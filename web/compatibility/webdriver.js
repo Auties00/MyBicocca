@@ -153,7 +153,8 @@ try {
 		hostname: '127.0.0.1',
 		port: desktop ? 4444 : firefox ? 4445 : 4723,
 		path: '/',
-		capabilities,
+		// Appium advertises BiDi before all navigation commands are available.
+		capabilities: { ...capabilities, 'wdio:enforceWebDriverClassic': true },
 		connectionRetryCount: 0,
 		connectionRetryTimeout: ios ? 900000 : 240000,
 		logLevel: 'warn'
@@ -194,6 +195,12 @@ try {
 		for (const route of routes) {
 			console.log(route);
 			// Do not match the previous document's heading while Safari is navigating.
+			// Unload any active file viewer, timers and pending client-side redirects.
+			// Unlike a new tab this also works in a single mobile WebDriver context.
+			await session.url('about:blank');
+			await session.waitUntil(() => session.execute(() => location.href === 'about:blank'), {
+				timeout: 15000
+			});
 			await session.url(url(site.demo, route));
 			await session.waitUntil(
 				async () => {

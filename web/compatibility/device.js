@@ -154,3 +154,35 @@ export async function swipe(session, ios, direction) {
 	}
 	await delay(1100);
 }
+
+// Allow a one-pixel rounding difference after rotation. Require matching
+// colours in both directions so an entirely missing label cannot pass.
+export function restored(before, after) {
+	const a = PNG.sync.read(before),
+		b = PNG.sync.read(after);
+	if (a.width !== b.width || a.height !== b.height) return false;
+	function differs(source, target) {
+		const { width, height } = source;
+		let changed = 0;
+		for (let y = 2; y < height - 2; y++) {
+			pixel: for (let x = 2; x < width - 2; x++) {
+				// The rounded corners expose the underlying animated page.
+				if ((x < 32 || x >= width - 32) && (y < 32 || y >= height - 32)) continue;
+				const i = 4 * (width * y + x);
+				for (let row = y - 1; row <= y + 1; row++)
+					for (let col = x - 1; col <= x + 1; col++) {
+						const j = 4 * (width * row + col);
+						if (
+							Math.abs(source.data[i] - target.data[j]) < 24 &&
+							Math.abs(source.data[i + 1] - target.data[j + 1]) < 24 &&
+							Math.abs(source.data[i + 2] - target.data[j + 2]) < 24
+						)
+							continue pixel;
+					}
+				if (++changed > width * height * 0.001) return true;
+			}
+		}
+		return false;
+	}
+	return !differs(a, b) && !differs(b, a);
+}

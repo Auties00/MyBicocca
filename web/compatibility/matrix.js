@@ -70,25 +70,28 @@ for (const [version, phone, large, tablet, pro] of [
 }
 for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
 	for (const family of ['phone', 'tablet', 'foldable']) {
-		targets.push({
-			kind: 'android',
-			runner: 'ubuntu-24.04',
-			api,
-			family,
-			id: 'android-' + api + '-' + family
-		});
+		for (const browser of ['chrome', 'firefox'])
+			targets.push({
+				kind: 'android',
+				browser,
+				runner: 'ubuntu-24.04',
+				api,
+				family,
+				id: 'android-' + api + '-' + family + '-' + browser
+			});
 	}
 }
 // Start expensive boots early, interleaving device families with quick desktop feedback.
 const priority = [
 	'ios-18.5-phone',
-	'android-34-phone',
+	'android-34-phone-chrome',
+	'android-34-phone-firefox',
 	'ios-15.5-tablet',
-	'android-31-tablet',
+	'android-31-tablet-chrome',
 	'macos-15-safari',
 	'windows-2022-firefox',
 	'ios-27.2-tablet',
-	'android-37.0-foldable'
+	'android-37.0-foldable-firefox'
 ];
 const rank = (t) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
 targets.sort((a, b) => rank(a) - rank(b));

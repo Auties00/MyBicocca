@@ -15,10 +15,22 @@ if ! available; then
   pkgutil --check-signature "$mount"/*.pkg
   pkgutil --expand-full "$mount"/*.pkg "$RUNNER_TEMP/expanded"
   hdiutil detach "$mount"
-  bundle=$(find "$RUNNER_TEMP/expanded" -name '*.simruntime' -type d -print -quit)
-  test -n "$bundle"
-  sudo mkdir -p /Library/Developer/CoreSimulator/Profiles/Runtimes
-  sudo mv "$bundle" /Library/Developer/CoreSimulator/Profiles/Runtimes/
+  # This legacy pkg stores the bundle contents directly under Payload.
+  # Locate the runtime by its layout rather than relying on a filename.
+  root=$(find "$RUNNER_TEMP/expanded" -type d -path '*/Contents/Resources/RuntimeRoot' -print -quit)
+  if [[ -z "$root" ]]; then
+   find "$RUNNER_TEMP/expanded" -maxdepth 3 -type d
+   exit 1
+  fi
+  bundle="${root%/Contents/Resources/RuntimeRoot}"
+  test -f "$bundle/Contents/Info.plist"
+  runtimes=/Library/Developer/CoreSimulator/Profiles/Runtimes
+  sudo mkdir -p "$runtimes"
+  sudo mv "$bundle" "$runtimes/iOS $VERSION.simruntime"
+  for attempt in {1..30}; do
+   if available; then break; fi
+   sleep 2
+  done
   xcrun simctl list runtimes
  else
   xcodebuild -downloadPlatform iOS -buildVersion "$VERSION"

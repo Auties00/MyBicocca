@@ -23,11 +23,14 @@ case "$KIND" in
  fi
  ;;
  ios|android)
+ if [[ "$KIND" == android ]]; then
+  sudo chmod 666 /dev/kvm
+  if [[ "$BROWSER" == firefox ]]; then exec bash android.sh; fi
+ fi
  npm install -g appium@4.1.0
  if [[ "$KIND" == ios ]]; then
   appium driver install xcuitest@13.11.1
  else
-  sudo chmod 666 /dev/kvm
   appium driver install uiautomator2@10.8.7
  fi
  appium --address 127.0.0.1 --allow-insecure uiautomator2:chromedriver_autodownload >driver.log 2>&1 &

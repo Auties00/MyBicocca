@@ -1,4 +1,4 @@
-import { markTarget } from './device.js';
+import { markTarget, restored } from './device.js';
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -186,6 +186,44 @@ async function offline() {
 	}
 	await page.waitForFunction(() => navigator.onLine);
 }
+// An isolated app window exercises Chromium's actual standalone display mode
+// without installing a persistent shortcut or changing the user's browser profile.
+async function standalone() {
+	const context = await chromium.launchPersistentContext('', {
+		channel,
+		args: ['--app=' + url(site.demo, 'settings/security')],
+		viewport: { width: 390, height: 844 }
+	});
+	try {
+		const app =
+			context.pages().find((tab) => tab.url().startsWith(url(site.demo, ''))) ?? context.pages()[0];
+		await app.waitForURL(url(site.demo, 'settings/security'));
+		if (!(await app.evaluate(() => matchMedia('(display-mode: standalone)').matches)))
+			throw Error('App window did not enter standalone mode');
+		await app.locator(openPin).click();
+		await app.locator(submit).waitFor();
+		await app.evaluate(() => document.fonts.ready.then(() => true));
+		const options = { animations: 'disabled', caret: 'hide', scale: 'css' };
+		await app.waitForTimeout(350);
+		const before = await app.locator(dialog).screenshot(options);
+		await app.setViewportSize({ width: 844, height: 390 });
+		await app.waitForTimeout(350);
+		check(await app.evaluate(inspectPage, submit));
+		await app.setViewportSize({ width: 390, height: 844 });
+		await app.waitForTimeout(350);
+		check(await app.evaluate(inspectPage, cancel));
+		const after = await app.locator(dialog).screenshot(options);
+		if (!restored(before, after)) {
+			writeFileSync('results/before.png', before);
+			writeFileSync('results/after.png', after);
+			throw Error('Dialog did not return to its portrait appearance');
+		}
+		await app.locator(cancel).click();
+		await app.locator(dialog).waitFor({ state: 'hidden' });
+	} finally {
+		await context.close();
+	}
+}
 async function run() {
 	await start();
 	if (shard !== undefined) return sweep();
@@ -195,7 +233,10 @@ async function run() {
 	await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'password');
 	await inspect('input[name=password]');
 	await axe('login');
-	if (name === 'chrome' || name === 'msedge') await offline();
+	if (name === 'chrome' || name === 'msedge') {
+		await offline();
+		await standalone();
+	}
 	for (const setup of catalog.setup) {
 		await visit(setup.route);
 		for (const step of setup.steps) await page.locator(step.click).first().click();

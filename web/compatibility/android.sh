@@ -5,7 +5,12 @@ export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/c
 # emulator still searches ~/.android. Never rely on either default.
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
 mkdir -p "$ANDROID_AVD_HOME"
-image="system-images;android-$API;google_apis_playstore;x86_64"
+case "$BROWSER" in
+ chrome) target=google_apis_playstore;;
+ firefox) target=google_apis;;
+ *) exit 1;;
+esac
+image="system-images;android-$API;$target;x86_64"
 sdkmanager "$image" "emulator" "platform-tools"
 case "$FAMILY" in
  phone) sizes=("720x1280 320" "1080x2340 440" "1440x3200 540");;
@@ -15,7 +20,7 @@ case "$FAMILY" in
 esac
 avdmanager create avd --name ci --package "$image" --device pixel_5 --force <<< no
 emulator -list-avds | grep -Fx ci
-emulator -avd ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
+emulator -avd ci -cores 2 -memory 3072 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
 pid=$!
 for attempt in {1..150}; do
  if ! kill -0 "$pid"; then cat emulator.log; exit 1; fi
@@ -25,15 +30,23 @@ done
 adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; }
 adb shell input keyevent 82
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb shell pm path com.android.chrome | grep package:
-version=162.0.1
-curl -fsSL --retry 3 "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk" -o "$RUNNER_TEMP/firefox.apk"
-echo "2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
-adb install -r "$RUNNER_TEMP/firefox.apk"
-curl -fsSL --retry 3 https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz -o "$RUNNER_TEMP/gecko.tar.gz"
-echo "e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e  $RUNNER_TEMP/gecko.tar.gz" | sha256sum -c -
-tar -xzf "$RUNNER_TEMP/gecko.tar.gz" -C "$RUNNER_TEMP"
-"$RUNNER_TEMP/geckodriver" --port 4445 >gecko.log 2>&1 &
+if [[ "$BROWSER" == chrome ]]; then
+ adb shell pm path com.android.chrome | grep package:
+else
+ # GeckoDriver cannot create its profile on emulated external storage on
+ # recent Android versions. Use internal storage on a disposable userdebug AVD.
+ adb -e root
+ adb -e wait-for-device
+ test "$(adb -e shell id -u | tr -d '\r')" = 0
+ version=162.0.1
+ curl -fsSL --retry 3 "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk" -o "$RUNNER_TEMP/firefox.apk"
+ echo "2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
+ adb install --no-streaming -r "$RUNNER_TEMP/firefox.apk"
+ curl -fsSL --retry 3 https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz -o "$RUNNER_TEMP/gecko.tar.gz"
+ echo "e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e  $RUNNER_TEMP/gecko.tar.gz" | sha256sum -c -
+ tar -xzf "$RUNNER_TEMP/gecko.tar.gz" -C "$RUNNER_TEMP"
+ "$RUNNER_TEMP/geckodriver" --port 4445 --android-storage internal >gecko.log 2>&1 &
+fi
 status=0
 i=0
 for config in "${sizes[@]}"; do
@@ -43,13 +56,19 @@ for config in "${sizes[@]}"; do
  if (( i % 2 == 0 )); then mode=gestural; theme=no; else mode=threebutton; theme=yes; fi
  adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$mode"
  adb shell cmd uimode night "$theme"
- for browser in chrome firefox; do
-  echo "::group::$browser $size $density $mode"
-  adb shell settings put system font_scale "$(case $i:$browser in 0:chrome) echo 1;; 0:firefox) echo 1.15;; 1:chrome) echo 1.3;; 1:firefox) echo 1.5;; 2:chrome) echo 0.85;; *) echo 2;; esac)"
-  if ! node webdriver.js "$browser"; then status=1; fi
-  mv results "device-$browser-$size"
-  echo "::endgroup::"
- done
+ echo "::group::$BROWSER $size $density $mode"
+ case "$i:$BROWSER" in
+  0:chrome) scale=1;;
+  0:firefox) scale=1.15;;
+  1:chrome) scale=1.3;;
+  1:firefox) scale=1.5;;
+  2:chrome) scale=0.85;;
+  *) scale=2;;
+ esac
+ adb shell settings put system font_scale "$scale"
+ if ! node webdriver.js "$BROWSER"; then status=1; fi
+ mv results "device-$BROWSER-$size"
+ echo "::endgroup::"
  i=$((i+1))
 done
 exit "$status"

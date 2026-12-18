@@ -1,9 +1,10 @@
+import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { targets } from './matrix.js';
-import { widths, check } from './checks.js';
-import { locate } from './device.js';
+import { widths, check, inspectPage } from './checks.js';
+import { locate, restored } from './device.js';
 
 test('all widths run exactly once per engine', () => {
 	for (const browser of ['chromium', 'firefox', 'webkit']) {
@@ -24,14 +25,15 @@ test('unique jobs cover every generation and device family', () => {
 		assert.equal(devices.filter((d) => d.startsWith('iPhone')).length, 3);
 		assert.equal(devices.filter((d) => d.startsWith('iPad')).length, 2);
 	}
-	for (let api = 31; api <= 37; api++)
-		assert.deepEqual(
-			targets
-				.filter((t) => parseInt(t.api) === api)
-				.map((t) => t.family)
-				.sort(),
-			['foldable', 'phone', 'tablet']
-		);
+	for (const browser of ['chrome', 'firefox'])
+		for (let api = 31; api <= 37; api++)
+			assert.deepEqual(
+				targets
+					.filter((t) => parseInt(t.api) === api && t.browser === browser)
+					.map((t) => t.family)
+					.sort(),
+				['foldable', 'phone', 'tablet']
+			);
 });
 test('a toolbar hiding even one edge fails before tapping', () => {
 	const image = new PNG({ width: 100, height: 100 });
@@ -50,4 +52,56 @@ test('a toolbar hiding even one edge fails before tapping', () => {
 	image.data.fill(0, 68 * 400);
 	assert.throws(() => locate(PNG.sync.write(image)), /missing/);
 	assert.throws(() => check({ error: 'Control covered' }), /covered/);
+});
+
+test('dialog buttons must clear both viewport edges and hit the intended control', () => {
+	const button = {
+		getBoundingClientRect: () => ({
+			top: 500,
+			bottom: 540,
+			left: 20,
+			right: 80,
+			width: 60,
+			height: 40
+		}),
+		contains: (node) => node === button
+	};
+	const viewport = { width: 320, height: 540, offsetTop: 0, offsetLeft: 0, scale: 1 };
+	const document = {
+		documentElement: { clientWidth: 320, scrollWidth: 320 },
+		querySelector: () => button,
+		elementFromPoint: () => button
+	};
+	const inspect = () =>
+		check(
+			runInNewContext('(' + inspectPage.toString() + ')("button")', {
+				window: { visualViewport: viewport },
+				document,
+				location: { href: 'http://localhost/' }
+			})
+		);
+	assert.equal(inspect().y, 520);
+	viewport.height = 520;
+	assert.throws(inspect, /outside visible viewport/);
+	viewport.offsetTop = 510;
+	assert.throws(inspect, /outside visible viewport/);
+	viewport.offsetTop = 20;
+	assert.equal(inspect().x, 50);
+	document.elementFromPoint = (_x, y) => (y > 530 ? { tagName: 'NAV' } : button);
+	assert.throws(inspect, /covered by NAV/);
+	document.documentElement.scrollWidth = 360;
+	assert.throws(inspect, /Horizontal page overflow/);
+});
+
+test('rotation allows fractional rounding but catches a missing action', () => {
+	function button(offset) {
+		const image = new PNG({ width: 120, height: 120 });
+		if (offset !== null)
+			for (let y = 50 + offset; y < 70 + offset; y++)
+				image.data.fill(255, 4 * (120 * y + 30), 4 * (120 * y + 90));
+		return PNG.sync.write(image);
+	}
+	assert.ok(restored(button(0), button(1)));
+	assert.ok(!restored(button(0), button(4)));
+	assert.ok(!restored(button(0), button(null)));
 });
