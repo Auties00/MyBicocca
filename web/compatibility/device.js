@@ -58,10 +58,9 @@ export function screen(ios) {
 		: execFileSync('adb', ['exec-out', 'screencap', '-p'], options);
 }
 
-export async function nativeTap(session, ios, selector, label) {
+export async function markTarget(session, selector, capture) {
 	const state = check(await session.execute(inspectPage, selector));
-	console.log(label, state);
-	writeFileSync('results/' + label + '.png', screen(ios));
+	console.log(state);
 	// Paint inside the actual control so clipping and the dialog top layer still apply.
 	await session.execute((s) => {
 		const target = document.querySelector(s);
@@ -83,8 +82,7 @@ export async function nativeTap(session, ios, selector, label) {
 		}
 	}, selector);
 	await delay(250);
-	const image = screen(ios);
-	writeFileSync('results/' + label + '-target.png', image);
+	const image = await capture();
 	await session.execute((s) => {
 		const target = document.querySelector(s);
 		target.querySelectorAll('[data-probe]').forEach((n) => n.remove());
@@ -95,6 +93,16 @@ export async function nativeTap(session, ios, selector, label) {
 	const after = check(await session.execute(inspectPage, selector));
 	if (Math.abs(after.y - state.y) > 1 || Math.abs(after.x - state.x) > 1)
 		throw Error('Target moved before tap');
+	return p;
+}
+
+export async function nativeTap(session, ios, selector, label) {
+	writeFileSync('results/' + label + '.png', screen(ios));
+	const p = await markTarget(session, selector, () => {
+		const image = screen(ios);
+		writeFileSync('results/' + label + '-target.png', image);
+		return image;
+	});
 	if (!ios) {
 		execFileSync('adb', [
 			'shell',
@@ -116,4 +124,33 @@ export async function nativeTap(session, ios, selector, label) {
 	} finally {
 		await session.switchContext(web);
 	}
+}
+
+export async function swipe(session, ios, direction) {
+	if (ios) {
+		const web = await session.getContext();
+		await session.switchContext('NATIVE_APP');
+		try {
+			await session.execute('mobile: swipe', { direction });
+		} finally {
+			await session.switchContext(web);
+		}
+	} else {
+		const { width, height } = PNG.sync.read(screen(false));
+		const x = Math.round(width / 2),
+			top = Math.round(height * 0.3),
+			bottom = Math.round(height * 0.68);
+		const [start, end] = direction === 'up' ? [bottom, top] : [top, bottom];
+		execFileSync('adb', [
+			'shell',
+			'input',
+			'swipe',
+			String(x),
+			String(start),
+			String(x),
+			String(end),
+			'380'
+		]);
+	}
+	await delay(1100);
 }

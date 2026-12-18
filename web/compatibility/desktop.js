@@ -1,3 +1,4 @@
+import { markTarget } from './device.js';
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -51,8 +52,26 @@ async function start(language = 'it', mode = 'light', dpr = 1) {
 		{ language, demo: site.demo }
 	);
 	if (!shard) await context.tracing.start({ screenshots: true, snapshots: true });
+	await newPage(context);
+}
+async function newPage(context) {
 	page = await context.newPage();
-	page.on('pageerror', (e) => errors.push(page.url() + ' ' + e.message));
+	const current = page;
+	// WebKit reports a deferred ResizeObserver delivery during a resize as
+	// an ErrorEvent. A repeating loop or any other exception must still fail.
+	let lastDeferred = -Infinity;
+	page.on('pageerror', (e) => {
+		if (e.message === 'ResizeObserver loop completed with undelivered notifications.') {
+			const now = performance.now();
+			const repeated = now - lastDeferred < 100;
+			lastDeferred = now;
+			if (!repeated) {
+				console.warn(current.url(), e.message);
+				return;
+			}
+		}
+		errors.push(current.url() + ' ' + e.message);
+	});
 	page.on('console', (m) => {
 		if (m.type() === 'error') console.error(m.text().slice(0, 350));
 	});
@@ -64,9 +83,14 @@ async function inspect(selector) {
 }
 async function visit(route) {
 	console.log(route);
-	await page.goto(url(site.demo, route), { waitUntil: 'domcontentloaded' });
+	// Keep the profile, but isolate each route's pending client-side navigation.
+	const previous = page;
+	await newPage(previous.context());
+	await page.setViewportSize(previous.viewportSize());
+	await previous.close();
+	await page.goto(url(site.demo, route), { waitUntil: 'load' });
 	await page.locator('main h1').first().waitFor();
-	await page.waitForFunction(() => !document.querySelector('.sk'));
+	await page.waitForFunction(() => !document.querySelector('.sk, .maplibregl-map:not(.ready)'));
 	if (
 		!(route === 'settings' && new URL(page.url()).pathname === '/settings/appearance') &&
 		new URL(page.url()).pathname !== new URL(url(site.demo, route)).pathname
@@ -90,7 +114,11 @@ async function modal() {
 	await inspect(cancel);
 }
 async function verifyActions() {
-	await page.locator(submit).click();
+	// Validate the full-screen marker detector against real rendered buttons on each engine.
+	const hit = await markTarget({ execute: (fn, arg) => page.evaluate(fn, arg) }, submit, () =>
+		page.screenshot({ scale: 'css' })
+	);
+	await page.mouse.click(hit.x, hit.y);
 	await page.locator(invalid).first().waitFor();
 	await inspect(cancel);
 	await page.locator(cancel).click();
@@ -120,6 +148,44 @@ async function sweep() {
 	}
 	await verifyActions();
 }
+async function navigation() {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await visit('services');
+	const tabs = '[data-shell-tabbar] a';
+	await page.locator(tabs).first().waitFor();
+	await page.mouse.move(160, 450);
+	for (const distance of [1200, -1200]) {
+		await page.mouse.wheel(0, distance);
+		await page.waitForTimeout(500);
+		await inspect(tabs);
+	}
+	await page.locator('.trail > button').first().click();
+	const field = 'dialog[open] [role=combobox]';
+	await page.locator(field).fill('Basi di Dati');
+	await page.waitForTimeout(450);
+	await inspect(field);
+	await page.keyboard.press('Escape');
+	if (await page.locator(field).isVisible()) await page.keyboard.press('Escape');
+	await page.locator(field).waitFor({ state: 'hidden' });
+	await inspect(tabs);
+	await page.setViewportSize({ width: 1280, height: 800 });
+}
+async function offline() {
+	// A cold offline reload should work after the production worker has taken control.
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+		timeout: 45000
+	});
+	await page.context().setOffline(true);
+	try {
+		await page.reload({ waitUntil: 'domcontentloaded' });
+		await page.locator('input[name=username]').waitFor();
+		await page.locator('button[type=submit]:disabled').waitFor();
+		await inspect();
+	} finally {
+		await page.context().setOffline(false);
+	}
+	await page.waitForFunction(() => navigator.onLine);
+}
 async function run() {
 	await start();
 	if (shard !== undefined) return sweep();
@@ -129,11 +195,24 @@ async function run() {
 	await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'password');
 	await inspect('input[name=password]');
 	await axe('login');
+	if (name === 'chrome' || name === 'msedge') await offline();
 	for (const setup of catalog.setup) {
 		await visit(setup.route);
 		for (const step of setup.steps) await page.locator(step.click).first().click();
 	}
-	for (const route of routes) await visit(route);
+	for (const route of routes) {
+		await visit(route);
+		for (const [width, height] of [
+			[390, 844],
+			[820, 1180],
+			[1280, 800]
+		]) {
+			await page.setViewportSize({ width, height });
+			await settle();
+			await inspect();
+		}
+	}
+	await navigation();
 	for (const [language, mode, dpr] of [
 		['it', 'light', 1],
 		['en', 'dark', 2]

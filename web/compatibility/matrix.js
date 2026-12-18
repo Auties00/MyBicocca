@@ -79,6 +79,19 @@ for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
 		});
 	}
 }
+// Start expensive boots early, interleaving device families with quick desktop feedback.
+const priority = [
+	'ios-18.5-phone',
+	'android-34-phone',
+	'ios-15.5-tablet',
+	'android-31-tablet',
+	'macos-15-safari',
+	'windows-2022-firefox',
+	'ios-27.2-tablet',
+	'android-37.0-foldable'
+];
+const rank = (t) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
+targets.sort((a, b) => rank(a) - rank(b));
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	appendFileSync(
 		process.env.GITHUB_OUTPUT,

@@ -4,13 +4,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { serve, url, routes } from './server.js';
 import { inspectPage, check, openPin, submit, cancel, pin, invalid, dialog } from './checks.js';
-import { nativeTap, screen } from './device.js';
+import { nativeTap, screen, swipe } from './device.js';
 
 const name = process.argv[2];
 const ios = name === 'ios',
 	desktop = name === 'safari',
 	firefox = name === 'firefox';
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' }).trim();
+const site = await serve();
 const capabilities = desktop
 	? { browserName: 'safari' }
 	: ios
@@ -20,9 +21,18 @@ const capabilities = desktop
 				'appium:automationName': 'XCUITest',
 				'appium:udid': process.env.UDID,
 				'appium:deviceName': process.env.DEVICE,
+				'appium:language': 'en',
+				'appium:locale': 'en_US',
 				'appium:forceSimulatorSoftwareKeyboardPresence': true,
 				'appium:connectHardwareKeyboard': false,
-				'appium:wdaLaunchTimeout': 120000,
+				'appium:wdaLaunchTimeout': 300000,
+				'appium:wdaStartupRetries': 1,
+				'appium:showXcodeLog': true,
+				'appium:usePrebuiltWDA': true,
+				'appium:derivedDataPath': process.env.WDA_BUILD,
+				'appium:webviewConnectTimeout': 120000,
+				'appium:webviewConnectRetries': 50,
+				'appium:safariInitialUrl': url(site.prod, 'login'),
 				'appium:newCommandTimeout': 180
 			}
 		: firefox
@@ -39,11 +49,10 @@ const capabilities = desktop
 					'appium:automationName': 'UiAutomator2',
 					'appium:deviceName': 'emulator',
 					'appium:newCommandTimeout': 180,
-					'appium:goog:chromeOptions': {
+					'appium:chromeOptions': {
 						args: ['--disable-fre', '--no-default-browser-check', '--no-first-run']
 					}
 				};
-const site = await serve();
 mkdirSync('results', { recursive: true });
 let session;
 async function wait(selector, present = true) {
@@ -62,14 +71,43 @@ async function rotate(landscape) {
 		adb('shell', 'settings', 'put', 'system', 'user_rotation', landscape ? '1' : '0');
 	}
 	await delay(1200);
-	await session.waitUntil(
-		() => session.execute((l) => screen.width > screen.height === l, landscape),
-		{ timeout: 10000 }
-	);
+	await session.waitUntil(() => session.execute((l) => innerWidth > innerHeight === l, landscape), {
+		timeout: 10000
+	});
 }
 async function keyboard() {
 	if (ios) return session.isKeyboardShown();
 	return /mInputShown=true|isInputViewShown=true/.test(adb('shell', 'dumpsys', 'input_method'));
+}
+async function toolbar() {
+	await session.url(url(site.demo, 'services'));
+	await wait('main h1');
+	await wait('.sk', false);
+	await delay(600);
+	const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current])';
+	const hasTabs = await session.execute((s) => !!document.querySelector(s), nav);
+	const states = [];
+	for (const direction of ['initial', 'up', 'down']) {
+		if (direction !== 'initial') await swipe(session, ios, direction);
+		const state = await inspect(hasTabs ? nav : undefined);
+		states.push({
+			direction,
+			height: state.height,
+			offset: state.top,
+			scroll: await session.execute(() => scrollY)
+		});
+		writeFileSync('results/toolbar-' + direction + '.png', screen(ios));
+	}
+	console.log('Toolbar geometry', states);
+	if (states.every((s) => s.height === states[0].height))
+		console.log('Fixed viewport during swipe. Toolbar collapse not confirmed on this device.');
+	if (hasTabs) {
+		const destination = await session.execute((s) => document.querySelector(s).pathname, nav);
+		await nativeTap(session, ios, nav, 'tabbar');
+		await session.waitUntil(() => session.execute((p) => location.pathname === p, destination), {
+			timeout: 10000
+		});
+	}
 }
 async function testDialog(label, withKeyboard) {
 	await session.url(url(site.demo, 'settings/security'));
@@ -117,32 +155,86 @@ try {
 		path: '/',
 		capabilities,
 		connectionRetryCount: 0,
-		connectionRetryTimeout: 240000,
+		connectionRetryTimeout: ios ? 900000 : 240000,
 		logLevel: 'warn'
 	});
 	console.log(session.capabilities);
 	await session.url(url(site.prod, 'login'));
 	await wait('input[name=username]');
 	await inspect();
-	if (!desktop) await rotate(false);
-	await testDialog('portrait', false);
+	// Keep collecting independent failures even when a native control intercepts a tap.
+	const failures = [];
+	async function scenario(label, run) {
+		console.log('Scenario', label);
+		try {
+			await run();
+		} catch (error) {
+			failures.push(error);
+			console.error(label, error);
+			const file = 'results/' + label + '-failure.png';
+			if (desktop) await session.saveScreenshot(file);
+			else writeFileSync(file, screen(ios));
+		}
+	}
+	if (!desktop)
+		await scenario('toolbar', async () => {
+			await rotate(false);
+			await toolbar();
+		});
+	await scenario('portrait', () => testDialog('portrait', false));
 	if (!desktop) {
-		await testDialog('keyboard', true);
-		await testDialog('landscape', false);
+		await scenario('keyboard', () => testDialog('keyboard', true));
+		await scenario('landscape', async () => {
+			await rotate(true);
+			await testDialog('landscape', false);
+		});
 		await rotate(false);
 	}
-	for (const route of routes) {
-		console.log(route);
-		await session.url(url(site.demo, route));
-		await wait('main h1');
-		await wait('.sk', false);
-		const state = await inspect();
-		if (
-			!(route === 'settings' && new URL(state.url).pathname === '/settings/appearance') &&
-			new URL(state.url).pathname !== new URL(url(site.demo, route)).pathname
-		)
-			throw Error('Redirect to ' + state.url);
+	await scenario('routes', async () => {
+		for (const route of routes) {
+			console.log(route);
+			// Do not match the previous document's heading while Safari is navigating.
+			await session.url(url(site.demo, route));
+			await session.waitUntil(
+				async () => {
+					const path = await session.execute(() => location.pathname);
+					return (
+						path === new URL(url(site.demo, route)).pathname ||
+						(route === 'settings' && path === '/settings/appearance')
+					);
+				},
+				{ timeout: 30000, timeoutMsg: 'Did not reach ' + route }
+			);
+			await wait('main h1');
+			await wait('.sk', false);
+			const state = await inspect();
+			if (
+				!(route === 'settings' && new URL(state.url).pathname === '/settings/appearance') &&
+				new URL(state.url).pathname !== new URL(url(site.demo, route)).pathname
+			)
+				throw Error('Redirect to ' + state.url);
+		}
+	});
+	// Each iPhone already exercised the system default. Split alternative
+	// positions across models so a missing preference is visible in CI.
+	if (ios && process.env.DEVICE.startsWith('iPhone')) {
+		const version = parseInt(process.env.VERSION);
+		const model = process.env.DEVICE;
+		const layout = model.includes('Max')
+			? 'Top'
+			: model.endsWith('e') || model.includes('SE')
+				? 'Bottom'
+				: version >= 26
+					? 'Compact'
+					: 'Bottom';
+		const { setPhoneToolbar } = await import('./safari.js');
+		await scenario('safari-' + layout, async () => {
+			await setPhoneToolbar(session, version, layout);
+			await testDialog('safari-' + layout, false);
+		});
 	}
+	if (failures.length)
+		throw new AggregateError(failures, 'Failed ' + failures.length + ' compatibility scenarios');
 } catch (error) {
 	try {
 		if (!desktop) writeFileSync('results/failure.png', screen(ios));

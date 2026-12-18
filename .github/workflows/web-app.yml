@@ -32,7 +32,7 @@ jobs:
     outputs:
       matrix: ${{ steps.coverage.outputs.matrix }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,6 +130,11 @@ jobs:
           name: web-app-demo-build
           path: web/web-app/build-demo
       - run: npm ci
+      - name: Set up Android SDK
+        if: matrix.kind == 'android'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - name: Run compatibility scenarios
         env:
           KIND: ${{ matrix.kind }}
@@ -153,17 +158,29 @@ jobs:
           retention-days: 3
       - name: Record result
         if: always()
-        run: echo "### ${{ matrix.id }} · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "### ${{ matrix.id }} - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
 
   verified:
     name: Web compatibility gate
     if: always()
     needs: [check, compatibility]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     steps:
+      - name: Summarize target results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '| Target | Result |'
+            echo '| --- | --- |'
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name | startswith("Web / ")) | "| [\(.name)](\(.html_url)) | \(.conclusion // .status) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Require build and every matrix job
         run: |
-          echo "Build **${{ needs.check.result }}** · Compatibility **${{ needs.compatibility.result }}**" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build **${{ needs.check.result }}** - Compatibility **${{ needs.compatibility.result }}**" >> "$GITHUB_STEP_SUMMARY"
           test "${{ needs.check.result }}" = success
           test "${{ needs.compatibility.result }}" = success
 
@@ -400,5 +417,5 @@ jobs:
             echo "| **Commit** | \`${SHORT_SHA}\` |"
             echo "| **Version ID** | \`${VERSION_ID}\` |"
             echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
-            echo "| **Rollback** | Run **Actions â†’ Web App Rollback** or \`npx wrangler rollback\` |"
+            echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
           } >> "$GITHUB_STEP_SUMMARY"

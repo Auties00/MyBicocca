@@ -26,8 +26,11 @@ test('unique jobs cover every generation and device family', () => {
 	}
 	for (let api = 31; api <= 37; api++)
 		assert.deepEqual(
-			targets.filter((t) => parseInt(t.api) === api).map((t) => t.family),
-			['phone', 'tablet', 'foldable']
+			targets
+				.filter((t) => parseInt(t.api) === api)
+				.map((t) => t.family)
+				.sort(),
+			['foldable', 'phone', 'tablet']
 		);
 });
 test('a toolbar hiding even one edge fails before tapping', () => {

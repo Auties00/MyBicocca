@@ -12,13 +12,15 @@ node desktop.js chromium
 node desktop.js webkit 0 4
 ```
 
-The last two arguments select a zero-based shard and shard count. The four shards per engine cover all 3,521 integer widths from 320 to 3,840 CSS pixels with the PIN dialog open at 900px height. The desktop suite also uses representative phone, tablet and desktop sizes and effective viewport sizes for desktop zoom. It runs axe on login and the PIN dialog, saves violations, and fails on critical issues. A missing heading, unexpected redirect, uncaught exception, horizontal page overflow or unreachable dialog action fails the scenario.
+The last two arguments select a zero-based shard and shard count. The four shards per engine cover all 3,521 integer widths from 320 to 3,840 CSS pixels with the PIN dialog open at 900px height. Playwright checks the demo route catalogue in separate tabs at phone, tablet and desktop sizes and exercises search and bottom navigation. Chrome and Edge also reload the production login offline after service worker activation. The desktop suite also uses representative phone, tablet and desktop sizes and effective viewport sizes for desktop zoom. It runs axe on login and the PIN dialog, saves violations, and fails on critical issues. A missing heading, unexpected redirect, uncaught exception, horizontal page overflow or unreachable dialog action fails the scenario.
 
 ## Mobile
 
 The matrix groups devices by runtime. On an isolated macOS runner use VERSION, DEVICES (a JSON array of simulator names) and KIND=ios. On an isolated Linux runner with KVM and the Android SDK use API, FAMILY and KIND=android. Run bash run.sh. These scripts change emulator settings and install automation tools on the disposable runner.
 
 Safari uses XCUITest. Android uses Chrome with UiAutomator2 and Firefox with GeckoDriver. The app runs on the runner's loopback interface and Android uses adb reverse. The production login and demo pages use separate origins. No credentials or live student records are needed.
+
+Native swipes exercise the browser toolbar. A fixed viewport is logged when collapse cannot be confirmed. On iPhones the suite tries a second run with a layout selected through Settings. The requested positions are spread across models. A missing Settings control fails the scenario.
 
 The PIN dialog test checks the visual viewport, samples hit targets, temporarily draws three markers inside the actual button and finds their locations in a full simulator or emulator screenshot. It removes the markers before tapping the physical screen coordinates. An empty submission must produce validation feedback and Cancel must close the dialog. Failure artifacts include the images and driver logs. If a browser bar covers the button, the markers disappear or the tap misses. Simulators do not reproduce all hardware behavior.
 
