@@ -183,7 +183,7 @@
 		padding-block: 2px;
 		padding-inline-start: calc(var(--depth) * var(--indent));
 		content-visibility: auto;
-		contain-intrinsic-size: auto 60px;
+		contain-intrinsic-block-size: auto 60px;
 		container-type: inline-size;
 	}
 

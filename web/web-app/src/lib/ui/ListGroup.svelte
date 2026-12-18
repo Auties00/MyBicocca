@@ -129,6 +129,6 @@
 
 	.lazy .rows > :global(li) {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 64px;
+		contain-intrinsic-block-size: auto 64px;
 	}
 </style>

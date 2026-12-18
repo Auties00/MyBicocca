@@ -63,10 +63,21 @@
 			if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 4;
 			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
 		};
+		const release = () => {
+			dialog.style.removeProperty('--visible-left');
+			dialog.style.removeProperty('--visible-width');
+			dialog.style.removeProperty('--visible-top');
+			dialog.style.removeProperty('--visible-height');
+			dialog.removeAttribute('data-compact');
+		};
 		const update = () => {
-			// Firefox may zoom a focused field when the keyboard opens. Follow
-			// that viewport without cancelling the user's own zoom gesture.
-			if (viewport.scale !== 1 && !dialog.contains(document.activeElement)) return;
+			// Firefox may zoom a focused field when the keyboard opens: follow that viewport. Any other
+			// zoom is the user's, who pans over the whole page: what was followed before no longer holds,
+			// least of all once the device has turned.
+			if (viewport.scale !== 1 && !dialog.contains(document.activeElement)) {
+				release();
+				return;
+			}
 			dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
 			dialog.style.setProperty('--visible-width', viewport.width + 'px');
 			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
@@ -75,18 +86,18 @@
 			revealField();
 		};
 		update();
+		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
+		const resized = new ResizeObserver(revealField);
+		resized.observe(dialog);
 		dialog.addEventListener('focusin', revealField);
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
 		return () => {
+			resized.disconnect();
 			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
-			dialog.style.removeProperty('--visible-left');
-			dialog.style.removeProperty('--visible-width');
-			dialog.style.removeProperty('--visible-top');
-			dialog.style.removeProperty('--visible-height');
-			dialog.removeAttribute('data-compact');
+			release();
 		};
 	}
 

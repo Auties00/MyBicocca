@@ -66,7 +66,7 @@
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 96px;
+		contain-intrinsic-block-size: auto 96px;
 	}
 
 	.head {
