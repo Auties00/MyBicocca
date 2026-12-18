@@ -9,7 +9,7 @@ import { university } from './university.js';
 export const NOW = Date.parse('2026-10-27T10:15:00+01:00');
 
 /* Runs before the app's own scripts, on every browser and phone alike. */
-function setup({ now, language }) {
+function setup({ now, language, loseStorage }) {
 	if (now) {
 		const RealDate = Date;
 		const offset = now - RealDate.now();
@@ -26,6 +26,45 @@ function setup({ now, language }) {
 		// Only at first: a test may change it, as a student does.
 		for (const key of ['mybicocca:language', 'PARAGLIDE_LOCALE'])
 			if (localStorage.getItem(key) === null) localStorage.setItem(key, language);
+	}
+	// What a page load depends on, noted as it goes wrong: the app shows "500" and no more.
+	const trace = (window.__ciTrace = []);
+	const note = (what, error) =>
+		trace.push(
+			`${Math.round(performance.now())} ms ${what}: ${error?.name ?? ''} ${error?.message ?? error}`
+		);
+	addEventListener('vite:preloadError', (event) => note('code', event.payload));
+	const { error: log } = console;
+	console.error = (...args) => {
+		for (const one of args) if (one instanceof Error) note('caught', one.stack ?? one);
+		log.apply(console, args);
+	};
+	if (window.IDBFactory) {
+		const { open } = IDBFactory.prototype;
+		let uses = 0;
+		IDBFactory.prototype.open = function (...args) {
+			const request = open.apply(this, args);
+			request.addEventListener('error', () => note('storage did not open', request.error));
+			request.addEventListener('blocked', () => note('storage', 'blocked'));
+			request.addEventListener('success', () => {
+				request.result.addEventListener('versionchange', () => note('storage', 'asked to close'));
+				request.result.addEventListener('close', () => note('storage', 'closed by the browser'));
+			});
+			return request;
+		};
+		const { transaction } = IDBDatabase.prototype;
+		IDBDatabase.prototype.transaction = function (...args) {
+			// As when another tab takes it away between two reads.
+			if (++uses === loseStorage) this.close();
+			try {
+				const started = transaction.apply(this, args);
+				started.addEventListener('abort', () => note('storage gave up', started.error));
+				return started;
+			} catch (error) {
+				note('storage refused', error);
+				throw error;
+			}
+		};
 	}
 	// A draft asks before it lets its page go. Nobody is there to answer.
 	addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true);
@@ -53,6 +92,7 @@ function setup({ now, language }) {
  * - `requests`: the last answers given;
  * - `language` of both builds. The demo's clock is always pinned;
  * - `css`: styles added to the pages, to find which one a browser cannot bear;
+ * - `loseStorage`: closes the app's storage just before its nth use;
  * - `errors`: the exceptions the pages threw.
  */
 export async function serve(probe) {
@@ -64,7 +104,11 @@ export async function serve(probe) {
 		const assets = sirv(root, { single: true, dev: true, dotfiles: true });
 		const shell = readFileSync(root + '/index.html', 'utf8');
 		const html = () => {
-			const config = { now: folder === 'build-demo' && NOW, language: site.language };
+			const config = {
+				now: folder === 'build-demo' && NOW,
+				language: site.language,
+				loseStorage: site.loseStorage
+			};
 			const scripts =
 				`<script>(${setup})(${JSON.stringify(config)})</script>` +
 				(probe ? '<script type="module" src="/__ci/probe.js"></script>' : '');

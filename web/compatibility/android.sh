@@ -81,11 +81,13 @@ cutout() {
 }
 # Newer images can restart the framework during first boot. Retry only
 # idempotent provisioning and retain the crash buffer on failure.
+# On a slow machine Android says that its own bars do not respond, over the page and every control in it.
 provision() {
  for attempt in {1..4}; do
   if adb shell wm dismiss-keyguard &&
      adb shell settings put system screen_off_timeout 2147483647 &&
-     adb shell settings put secure show_ime_with_hard_keyboard 1; then return; fi
+     adb shell settings put secure show_ime_with_hard_keyboard 1 &&
+     adb shell settings put global hide_error_dialogs 1; then return; fi
   adb logcat -b crash -d -t 100 || true
   wait_android
  done

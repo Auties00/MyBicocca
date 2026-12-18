@@ -51,8 +51,16 @@ export async function runSteps(driver, steps) {
 	}
 }
 
-/** Fails with every problem the audit found, not only the first. */
+/**
+ * Fails with every problem the audit found, not only the first. A layout answers a resize over some
+ * frames, many of them on a loaded machine: only what is still wrong after a while is wrong.
+ */
 export async function audit(driver, where, scope) {
-	const problems = await driver.evaluate(auditPage, scope);
-	if (problems.length) throw Error(where + ': ' + problems.join(' | '));
+	let problems;
+	for (const end = Date.now() + 4000; ; await delay(400)) {
+		problems = await driver.evaluate(auditPage, scope);
+		if (!problems.length) return;
+		if (Date.now() > end) break;
+	}
+	throw Error(where + ': ' + problems.join(' | '));
 }

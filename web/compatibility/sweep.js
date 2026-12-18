@@ -88,7 +88,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const report = new Report('widths-' + name + '-' + shard, {
 		browser: name
 	});
-	const browser = await open(name);
+	let browser;
+	await report.scenario('start the browser', async () => {
+		browser = await open(name);
+	});
+	if (!browser) {
+		report.finish();
+		site.close();
+		process.exit();
+	}
 	report.data.version = browser.version;
 	const only = process.env.ONLY && new RegExp(process.env.ONLY);
 	const jobs = share(Number(shard), Number(shards)).filter(
@@ -124,5 +132,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		report.finish();
 		await browser.close();
 		site.close();
+		// As in desktop.js: nothing may keep the process once the report is written.
+		process.exit();
 	}
 }

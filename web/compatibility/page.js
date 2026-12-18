@@ -90,12 +90,13 @@ export function layer() {
 }
 
 /* In the page: what is still on its way. */
-export const pending = () =>
-	!document.querySelector('main h1, h1')
-		? 'no heading yet'
-		: document.querySelector('.sk, .maplibregl-map:not(.ready)')
-			? 'still loading'
-			: true;
+export const pending = () => {
+	const heading = document.querySelector('main h1, h1');
+	if (heading?.textContent.trim() === '500')
+		throw Error('The app shows its error page. ' + (window.__ciTrace ?? []).join('; '));
+	if (!heading) return 'no heading yet';
+	return document.querySelector('.sk, .maplibregl-map:not(.ready)') ? 'still loading' : true;
+};
 
 /* In the page: signs the demo out of all it remembers, so no scenario meets another's bookings. */
 export async function forget() {

@@ -25,5 +25,8 @@ export const init: ClientInit = () => {
  * message; all are then shown as SvelteKit's error page does.
  */
 export const handleError: HandleClientError = (caught) => {
-	if (caught.kind === 'unknown') reportCaughtByKit(caught.error);
+	if (caught.kind !== 'unknown') return;
+	// Kit logs it only without this hook, and the page says no more than "500".
+	console.error(caught.error);
+	reportCaughtByKit(caught.error);
 };

@@ -37,7 +37,23 @@ const stopRecording = process.env.RECORD ? record('desktop') : undefined;
 // Before the browser, which may not start: the report then says so.
 const report = new Report(process.env.TARGET ?? name, { browser: name });
 if (process.env.PICTURES) mkdirSync(RESULTS + '/pages', { recursive: true });
-let browser = await open(name, { old });
+/** A browser that does not start is a failure to list like any other, not the end of the report. */
+async function start(what, options) {
+	let started;
+	await report.scenario('start ' + what, async () => {
+		started = await open(name, { old, ...options });
+	});
+	return started;
+}
+async function finish() {
+	await stopRecording?.();
+	report.finish();
+	site.close();
+	// A driver left over from a failed start would keep this process, and its job, for hours.
+	process.exit();
+}
+let browser = await start('the browser');
+if (!browser) await finish();
 report.data.version = browser.version;
 const chromium = name === 'chrome' || name === 'msedge';
 const safari = name === 'safari';
@@ -54,10 +70,11 @@ async function evidence(label) {
 	const state = await browser
 		.evaluate(inspectPage)
 		.catch((error) => ({ error: 'No page: ' + error.message }));
+	const trace = await browser.evaluate(() => window.__ciTrace).catch(() => undefined);
 	writeFileSync(
 		file + '.json',
 		JSON.stringify(
-			{ ...state, errors: site.errors, requests: site.requests.slice(-60) },
+			{ ...state, trace, errors: site.errors, requests: site.requests.slice(-60) },
 			null,
 			'\t'
 		)
@@ -325,13 +342,22 @@ await scenario('dialog after turning the screen twice', async () => {
 	await until(() => browser.evaluate((s) => !!document.querySelector(s), pin), 'the dialog');
 	await browser.evaluate(() => document.activeElement.blur());
 	await delay(500);
-	const before = await browser.screenshot();
+	// Pictures only of the size asked for: the window can lag behind what the page already knows.
+	const picture = async () => {
+		let image;
+		await until(async () => {
+			image = await browser.screenshot();
+			return image.readUInt32BE(16) === PHONE[0];
+		}, 'a picture as wide as the page');
+		return image;
+	};
+	const before = await picture();
 	await size(LANDSCAPE);
 	await delay(300);
 	await inspect(submit);
 	await size(PHONE);
 	await delay(500);
-	const after = await browser.screenshot();
+	const after = await picture();
 	if (!restored(before, after)) {
 		writeFileSync(RESULTS + '/before.png', before);
 		writeFileSync(RESULTS + '/after.png', after);
@@ -348,6 +374,21 @@ await scenario('turning a tablet on every page', async () => {
 		await delay(250);
 		await audit(browser, route);
 	}
+});
+await scenario('storage lost while the app starts', async () => {
+	// Another tab, or the browser, can take it away between any two reads of the first moments.
+	const problems = [];
+	try {
+		for (const use of process.env.LOSE?.split(',').map(Number) ?? [1, 2, 3, 5, 8]) {
+			site.loseStorage = use;
+			await visit('services')
+				.then(() => audit(browser, 'services'))
+				.catch((error) => problems.push('before use ' + use + ': ' + error.message));
+		}
+	} finally {
+		site.loseStorage = undefined;
+	}
+	if (problems.length) throw Error(problems.join(' || '));
 });
 await scenario('slow network', async () => {
 	site.network = 'slow';
@@ -384,8 +425,10 @@ await scenario('pdf', async () => {
 await browser.close();
 
 // Chrome 91 has no way to start an app window under its driver.
-if (chromium && process.env.OLD_VERSION !== '91') {
-	browser = await open(name, { old, app: url(site.demo, 'settings/security') });
+if (chromium && process.env.OLD_VERSION !== '91')
+	browser = await start('an app window', { app: url(site.demo, 'settings/security') });
+else browser = undefined;
+if (browser) {
 	await scenario('installed app window', async () => {
 		// Under a driver the window opens blank, but it is the app's: without tabs or an address bar.
 		await browser.goto(url(site.demo, 'settings/security'));
@@ -400,31 +443,31 @@ if (chromium && process.env.OLD_VERSION !== '91') {
 	await browser.close();
 }
 // English, dark, without motion, on denser screens.
-browser = await open(name, { old, calm: true });
-site.language = 'en';
-for (const [i, route] of [
-	'calendar?view=week',
-	'services',
-	'elearning/5101',
-	'settings/security',
-	'map',
-	'services/mensa'
-].entries())
-	await scenario('english dark ' + route, async () => {
-		await size(i % 2 ? boxes[0] : DESKTOP, [1.5, 2, 3][i % 3]);
-		await browser.goto(url(site.demo, '__ci/blank'));
-		await browser.evaluate(() => localStorage.setItem('mybicocca:theme', '{"mode":"dark"}'));
-		await visit(route);
-		const state = await browser.evaluate(() => [
-			document.documentElement.lang,
-			document.documentElement.dataset.theme,
-			matchMedia('(prefers-reduced-motion: reduce)').matches
-		]);
-		if (!safari && state.join() !== 'en,dark,true') throw Error('Got ' + state.join());
-		await audit(browser, 'english dark');
-		await axe('dark-' + route);
-	});
-await browser.close();
-await stopRecording?.();
-report.finish();
-site.close();
+browser = await start('the browser without motion', { calm: true });
+if (browser) {
+	site.language = 'en';
+	for (const [i, route] of [
+		'calendar?view=week',
+		'services',
+		'elearning/5101',
+		'settings/security',
+		'map',
+		'services/mensa'
+	].entries())
+		await scenario('english dark ' + route, async () => {
+			await size(i % 2 ? boxes[0] : DESKTOP, [1.5, 2, 3][i % 3]);
+			await browser.goto(url(site.demo, '__ci/blank'));
+			await browser.evaluate(() => localStorage.setItem('mybicocca:theme', '{"mode":"dark"}'));
+			await visit(route);
+			const state = await browser.evaluate(() => [
+				document.documentElement.lang,
+				document.documentElement.dataset.theme,
+				matchMedia('(prefers-reduced-motion: reduce)').matches
+			]);
+			if (!safari && state.join() !== 'en,dark,true') throw Error('Got ' + state.join());
+			await audit(browser, 'english dark');
+			await axe('dark-' + route);
+		});
+	await browser.close();
+}
+await finish();

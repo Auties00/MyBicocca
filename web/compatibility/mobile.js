@@ -440,6 +440,9 @@ async function offline() {
 	// The app keeps its shell: without a network the sign-in page opens and says so.
 	await probe.goto(url(site.prod, 'login'));
 	await probe.waitFor(() => probe.ask('controlled'), 'the service worker', 90000);
+	// A slow device may still be loading the page: cutting it off there tests something else.
+	await probe.waitFor(async () => (await probe.ask('pending')) === true, 'the sign-in page', 45000);
+	await delay(1500);
 	site.network = 'offline';
 	await probe.ask('go', url(site.prod, 'login')).catch(() => {});
 	await delay(1500);
@@ -668,3 +671,5 @@ try {
 	// A dead driver cannot end its session either.
 	await session?.deleteSession().catch((e) => console.error(e.message));
 }
+// As in desktop.js: nothing may keep the process once the report is written.
+process.exit();

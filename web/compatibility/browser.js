@@ -56,20 +56,45 @@ function capabilities(name, { app, old, calm } = {}) {
 export async function open(name, options) {
 	const caps = capabilities(name, options);
 	for (const key of Object.keys(caps)) if (caps[key] === undefined) delete caps[key];
-	const session = await remote({
-		capabilities: caps,
-		logLevel: 'error',
-		cacheDir: resolve('results/wdio-cache'),
-		connectionRetryTimeout: 120000,
-		connectionRetryCount: 1
-	});
+	// A driver sometimes never gets its browser going, an old one above all. Only the start is tried
+	// again, each time with a new driver. No check is.
+	let session;
+	for (let attempt = 1; !session; attempt++) {
+		try {
+			session = await remote({
+				capabilities: caps,
+				logLevel: 'error',
+				cacheDir: resolve('results/wdio-cache'),
+				connectionRetryTimeout: 90000,
+				connectionRetryCount: 0
+			});
+		} catch (error) {
+			if (attempt === 3) throw error;
+			console.warn(
+				'The browser did not start, attempt',
+				attempt + ':',
+				error.message.split('\n')[0]
+			);
+		}
+	}
 	await session.setTimeout({ script: 600000, pageLoad: 60000 });
 	const chromium = ['chrome', 'msedge'].includes(name);
 	return {
 		session,
 		name,
 		version: session.capabilities.browserVersion,
-		evaluate: (fn, arg) => session.execute(fn, arg),
+		/** Asked while a page gives way to the next one, the question goes to the next one. */
+		async evaluate(fn, arg) {
+			for (const end = Date.now() + 10000; ; await session.pause(150)) {
+				try {
+					return await session.execute(fn, arg);
+				} catch (error) {
+					const gone =
+						/find context|context was destroyed|no such (frame|realm)|aborted by navigation|document unloaded/i;
+					if (!gone.test(error.message) || Date.now() > end) throw error;
+				}
+			}
+		},
 		goto: (url) => session.url(url),
 		path: async () => new URL(await session.getUrl()).pathname,
 		async tap(selector) {
