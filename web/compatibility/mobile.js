@@ -34,6 +34,7 @@ const tablet = process.env.FAMILY !== 'phone' && !process.env.DEVICE?.startsWith
 const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const probe = bridge();
 const site = await serve(probe);
+site.noWebGL = ios;
 const report = new Report(process.env.TARGET ?? name, {
 	browser: ios ? 'safari' : name,
 	device: process.env.DEVICE ?? process.env.FAMILY,
@@ -604,9 +605,9 @@ try {
 		await delay(1500);
 		await dismissWelcome();
 	}
-	// A page that stops answering says nothing about itself. Take the process's stack, then load the
-	// page again without one kind of style after the other, to see which of them it hangs on.
-	async function hung(file, route) {
+	// A page that stops answering says nothing about itself: keep the stack of Safari's busiest page
+	// process. The device script keeps the crash reports.
+	async function hung(file) {
 		if (
 			!ios ||
 			(await probe.ask('url', undefined, 8000).then(
@@ -622,33 +623,6 @@ try {
 			.map((line) => line.trim().split(/\s+/))
 			.sort((x, y) => y[1] - x[1])[0];
 		if (busy) await run('sample', [busy[0], '3', '-file', file + '-stack.txt']).catch(() => {});
-		if (!route) return;
-		const found = {};
-		for (const [name, css] of Object.entries({
-			'nothing changed': '',
-			'text-wrap': '*{text-wrap:wrap!important}',
-			'container sizes': '*{min-block-size:0!important}',
-			containers: '*{container:none!important;container-type:normal!important}',
-			'content-visibility': '*{content-visibility:visible!important}',
-			animations: '*{animation:none!important;transition:none!important}',
-			'sticky and fixed': '*{position-anchor:none!important;animation-timeline:none!important}',
-			masks:
-				'*{mask:none!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'
-		})) {
-			site.css = css;
-			await run('xcrun', ['simctl', 'terminate', process.env.UDID, 'com.apple.mobilesafari']).catch(
-				() => {}
-			);
-			await run('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.demo, route)]);
-			await delay(9000);
-			found[name] = await probe.ask('url', undefined, 6000).then(
-				() => 'answers',
-				() => 'hangs'
-			);
-		}
-		site.css = '';
-		console.log('Without', JSON.stringify(found));
-		writeFileSync(file + '-styles.json', JSON.stringify(found, null, '\t'));
 	}
 	// Failures are collected. Only a dead browser ends the run, which then starts again once.
 	async function scenario(label, test) {
@@ -674,9 +648,7 @@ try {
 			async (failed) => {
 				const file = RESULTS + '/' + failed.replace(/[^\w.-]+/g, '_') + '-failure';
 				writeFileSync(file + '.png', await screen(ios));
-				await hung(file, failed.match(/^(?:page|landscape) (.+)/)?.[1]).catch((e) =>
-					console.warn('No stack:', e.message)
-				);
+				await hung(file).catch((e) => console.warn('No stack:', e.message));
 				const traces = await probe.ask('trace', undefined, 5000).catch(() => ({}));
 				const state = await probe
 					.ask('inspectPage', undefined, 5000)
