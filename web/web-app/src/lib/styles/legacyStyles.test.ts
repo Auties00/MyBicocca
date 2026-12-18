@@ -34,7 +34,9 @@ describe('legacyStyles', () => {
 
 	it('falls back from dynamic heights', () => {
 		expect(build('.a { max-height: calc(100dvh - 32px) }')).toContain(
-			tidy('@supports not (height: 1dvh) { max-height: calc(100vh - 32px) }')
+			tidy(
+				'@supports not (height: 1dvh) { max-height: calc(calc(100 * var(--window-vh, 1vh)) - 32px) }'
+			)
 		);
 	});
 

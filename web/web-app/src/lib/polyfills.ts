@@ -23,3 +23,11 @@ if (typeof Element !== 'undefined' && !('checkVisibility' in Element.prototype))
 		}
 	});
 }
+
+/* Chrome before 108 has no `dvh`. `legacyStyles.ts` writes those heights in terms of this one. */
+if (typeof document !== 'undefined' && !CSS.supports('height: 1dvh')) {
+	const measure = () =>
+		document.documentElement.style.setProperty('--window-vh', `${window.innerHeight / 100}px`);
+	measure();
+	window.addEventListener('resize', measure);
+}

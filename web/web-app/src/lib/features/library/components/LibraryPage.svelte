@@ -335,6 +335,11 @@
 		min-inline-size: 0;
 	}
 
+	/* One column no wider than the page: an implicit one grows to the widest card's content. */
+	.layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	/* One column: the photo heads the page, then how busy it is, where it is and its hours. */
 	@container page (width < 860px) {
 		.column {

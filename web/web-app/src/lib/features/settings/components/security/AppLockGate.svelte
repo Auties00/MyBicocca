@@ -71,6 +71,6 @@
 	}
 
 	.gate::backdrop {
-		background: var(--bg);
+		background: var(--bg, Canvas);
 	}
 </style>

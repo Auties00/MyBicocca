@@ -12,7 +12,8 @@ import type { Container, Declaration, Plugin, Rule } from 'postcss';
  * - `:popover-open`: the polyfill marks an open popover with a class instead;
  * - `overflow: clip`: what a box cuts off would widen the page;
  * - `cqi`, `cqw`: taken from the window, as if the container were no wider than a phone;
- * - `dvh` and its kin: the plain `vh`;
+ * - `dvh` and its kin: hundredths of the window as `polyfills.ts` measures it. A plain `vh` counts the
+ *   space under the address bar, where the end of a page that fits the window was out of reach;
  * - `translate`, `rotate` and `scale`: one `transform`.
  */
 export function legacyStyles(): Plugin {
@@ -51,10 +52,10 @@ export function legacyStyles(): Plugin {
 					return `min(${size}vw, ${Number((Number(size) * 4.2).toFixed(2))}px)`;
 				});
 				if (plain !== value) {
-					plain = plain.replaceAll(/\b([\d.]+)[dsl]vh\b/g, '$1vh');
+					plain = measured(plain);
 					declaration.after(unless('width: 1cqi', declaration.clone({ value: plain })));
 				}
-				const still = value.replaceAll(/\b([\d.]+)[dsl]vh\b/g, '$1vh');
+				const still = measured(value);
 				if (still !== value && plain === value) {
 					declaration.after(unless('height: 1dvh', declaration.clone({ value: still })));
 				}
@@ -78,6 +79,11 @@ export function legacyStyles(): Plugin {
 			});
 		}
 	};
+}
+
+/** The heights of the visible window, taken from the one `polyfills.ts` measures. */
+function measured(value: string): string {
+	return value.replaceAll(/\b([\d.]+)[dsl]vh\b/g, 'calc($1 * var(--window-vh, 1vh))');
 }
 
 /** Sizes compared with `<` and `>` as the `min-` and `max-` features every browser knows. */
