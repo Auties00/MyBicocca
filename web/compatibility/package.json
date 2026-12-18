@@ -10,6 +10,7 @@
 		"playwright": "1.66.0",
 		"pngjs": "7.0.0",
 		"sirv": "3.0.2",
-		"webdriverio": "10.1.0"
+		"webdriverio": "10.1.0",
+		"ws": "8.23.3"
 	}
 }

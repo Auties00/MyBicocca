@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { targets } from './matrix.js';
 import { widths, check, inspectPage } from './checks.js';
-import { locate, restored } from './device.js';
+import { locate, restored, orient } from './device.js';
 
 test('all widths run exactly once per engine', () => {
 	for (const browser of ['chromium', 'firefox', 'webkit']) {
@@ -104,4 +104,15 @@ test('rotation allows fractional rounding but catches a missing action', () => {
 	assert.ok(restored(button(0), button(1)));
 	assert.ok(!restored(button(0), button(4)));
 	assert.ok(!restored(button(0), button(null)));
+});
+
+test('simctl Landscape Left maps raw pixels to the coordinate space used by taps', () => {
+	const raw = new PNG({ width: 2, height: 4 });
+	raw.data.fill(255, 4, 8);
+	const portrait = PNG.sync.write(raw);
+	assert.equal(orient(portrait, false), portrait);
+	const rotated = PNG.sync.read(orient(portrait, true));
+	assert.deepEqual([rotated.width, rotated.height], [4, 2]);
+	assert.equal(rotated.data[0], 255);
+	assert.equal(rotated.data[4], 0);
 });

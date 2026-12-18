@@ -5,8 +5,6 @@ import { screen } from './device.js';
 // The Safari layout is a device preference. Use the actual Settings app on
 // disposable, English-language simulators. A missing control must fail the target.
 export async function setPhoneToolbar(session, version, layout) {
-	const web = await session.getContext();
-	await session.switchContext('NATIVE_APP');
 	async function select(labels) {
 		const predicate = labels
 			.map((label) => "label == '" + label + "' OR name == '" + label + "'")
@@ -19,14 +17,22 @@ export async function setPhoneToolbar(session, version, layout) {
 				await delay(700);
 				return;
 			}
-			await session.execute('mobile: swipe', { direction: 'up', velocity: 1150 });
+			const { width, height } = await session.getWindowRect();
+			await session.execute('mobile: dragFromToForDuration', {
+				fromX: width / 2,
+				toX: width / 2,
+				fromY: height * 0.78,
+				toY: height * 0.22,
+				duration: 0.35
+			});
 			await delay(450);
 		}
 		throw Error('Settings did not expose ' + labels.join(' / '));
 	}
 	try {
 		await session.execute('mobile: launchApp', { bundleId: 'com.apple.Preferences' });
-		await delay(1200);
+		await session.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
+		await delay(1600);
 		if (version >= 18) await select(['Apps']);
 		await select(['Safari']);
 		const option = version >= 26 ? layout : layout === 'Top' ? 'Single Tab' : 'Tab Bar';
@@ -36,8 +42,8 @@ export async function setPhoneToolbar(session, version, layout) {
 		writeFileSync('results/settings-failure.png', screen(true));
 		throw error;
 	} finally {
-		await session.execute('mobile: activateApp', { bundleId: 'com.apple.mobilesafari' });
+		await session.updateSettings({ defaultActiveApplication: 'auto' });
+		await session.execute('mobile: launchApp', { bundleId: 'com.apple.mobilesafari' });
 		await delay(700);
-		await session.switchContext(web);
 	}
 }

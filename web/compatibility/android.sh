@@ -23,9 +23,9 @@ emulator -list-avds | grep -Fx ci
 # Recent system images can leave too little writable space to stage an APK.
 config="$ANDROID_AVD_HOME/ci.avd/config.ini"
 sed -i '/^disk.dataPartition.size[[:space:]]*=/d' "$config"
-echo "disk.dataPartition.size=4096M" >> "$config"
+echo "disk.dataPartition.size=8192M" >> "$config"
 df -h "$ANDROID_AVD_HOME"
-emulator -avd ci -cores 2 -memory 3072 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
+emulator -avd ci -cores 4 -memory 4096 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
 pid=$!
 for attempt in {1..150}; do
  if ! kill -0 "$pid"; then cat emulator.log; exit 1; fi
@@ -33,30 +33,41 @@ for attempt in {1..150}; do
  sleep 3
 done
 adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; }
+# sys.boot_completed can remain set while system_server is restarting. Wait
+# for a stable package manager and window manager, including after adb root.
+wait_android() {
+ local consecutive=0
+ for attempt in {1..90}; do
+  if adb shell pm path android 2>/dev/null | grep -q package: &&
+     adb shell wm size 2>/dev/null | grep -q 'Physical size:' &&
+     adb shell settings get global device_provisioned 2>/dev/null | grep -q 1; then
+   consecutive=$((consecutive+1))
+   if (( consecutive == 4 )); then return; fi
+  else
+   consecutive=0
+  fi
+  sleep 3
+ done
+ adb logcat -b crash -d -t 100
+ return 1
+}
+wait_android
 adb shell df -h /data
 adb shell input keyevent 82
 adb shell settings put secure show_ime_with_hard_keyboard 1
 if [[ "$BROWSER" == chrome ]]; then
  adb shell pm path com.android.chrome | grep package:
 else
- # GeckoDriver cannot create its profile on emulated external storage on
- # recent Android versions. Use internal storage on a disposable userdebug AVD.
- adb -e root
- adb -e wait-for-device
- test "$(adb -e shell id -u | tr -d '\r')" = 0
  version=162.0.1
  curl -fsSL --retry 3 "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk" -o "$RUNNER_TEMP/firefox.apk"
  echo "2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
  adb install --no-streaming -r "$RUNNER_TEMP/firefox.apk"
- curl -fsSL --retry 3 https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz -o "$RUNNER_TEMP/gecko.tar.gz"
- echo "e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e  $RUNNER_TEMP/gecko.tar.gz" | sha256sum -c -
- tar -xzf "$RUNNER_TEMP/gecko.tar.gz" -C "$RUNNER_TEMP"
- "$RUNNER_TEMP/geckodriver" --port 4445 --android-storage internal >gecko.log 2>&1 &
 fi
 status=0
 i=0
 for config in "${sizes[@]}"; do
  read -r size density <<< "$config"
+ wait_android
  adb shell wm size "$size"
  adb shell wm density "$density"
  if (( i % 2 == 0 )); then mode=gestural; theme=no; else mode=threebutton; theme=yes; fi
@@ -72,7 +83,12 @@ for config in "${sizes[@]}"; do
   *) scale=2;;
  esac
  adb shell settings put system font_scale "$scale"
- if ! node webdriver.js "$BROWSER"; then status=1; fi
+ # Allow Android to finish the configuration change before starting the browser.
+ wait_android
+ if ! node webdriver.js "$BROWSER"; then
+  status=1
+  adb logcat -b crash -d -t 100 >results/crash.log || true
+ fi
  mv results "device-$BROWSER-$size"
  echo "::endgroup::"
  i=$((i+1))

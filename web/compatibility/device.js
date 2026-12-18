@@ -1,3 +1,4 @@
+import { paint, erase } from './markers.js';
 import { PNG } from 'pngjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -60,55 +61,43 @@ export function screen(ios) {
 	return readFileSync(file);
 }
 
-export async function markTarget(session, selector, capture) {
-	const state = check(await session.execute(inspectPage, selector));
+export async function markTarget(execute, selector, capture) {
+	const state = check(await execute(inspectPage, selector));
 	console.log(state);
 	// Paint inside the actual control so clipping and the dialog top layer still apply.
-	await session.execute((s) => {
-		const target = document.querySelector(s);
-		target.dataset.originalStyle = target.style.cssText;
-		if (getComputedStyle(target).position === 'static') target.style.position = 'relative';
-		for (const [top, color] of [
-			['4px', '#ff00a5'],
-			['50%', '#00ff6d'],
-			['calc(100% - 4px)', '#4600ff']
-		]) {
-			const dot = document.createElement('span');
-			dot.dataset.probe = 'true';
-			dot.style.cssText =
-				'display:block;position:absolute;z-index:2147483647;pointer-events:none;left:50%;transform:translate(-50%,-50%);width:10px;height:6px;top:' +
-				top +
-				';background:' +
-				color;
-			target.appendChild(dot);
-		}
-	}, selector);
-	// Allow the compositor to present the frame before taking a native screenshot.
-	await session.execute(
-		() =>
-			new Promise((resolve) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
-			)
-	);
-	await delay(250);
-	const image = await capture();
-	await session.execute((s) => {
-		const target = document.querySelector(s);
-		target.querySelectorAll('[data-probe]').forEach((n) => n.remove());
-		target.style.cssText = target.dataset.originalStyle;
-		delete target.dataset.originalStyle;
-	}, selector);
+	await execute(paint, selector);
+	let image;
+	try {
+		await delay(250);
+		image = await capture();
+	} finally {
+		await execute(erase, selector);
+	}
 	const p = locate(image);
-	const after = check(await session.execute(inspectPage, selector));
+	const after = check(await execute(inspectPage, selector));
 	if (Math.abs(after.y - state.y) > 1 || Math.abs(after.x - state.x) > 1)
 		throw Error('Target moved before tap');
 	return p;
 }
 
-export async function nativeTap(session, ios, selector, label) {
-	writeFileSync('results/' + label + '.png', screen(ios));
-	const p = await markTarget(session, selector, () => {
-		const image = screen(ios);
+// simctl preserves the portrait sensor coordinates for Landscape Left.
+export function orient(image, landscape) {
+	if (!landscape || image.readUInt32BE(16) > image.readUInt32BE(20)) return image;
+	const { data, width, height } = PNG.sync.read(image);
+	const out = new PNG({ width: height, height: width });
+	const pixels = new Uint32Array(data.buffer, data.byteOffset, width * height);
+	const result = new Uint32Array(out.data.buffer, out.data.byteOffset, width * height);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) result[(width - 1 - x) * height + y] = pixels[y * width + x];
+	return PNG.sync.write(out);
+}
+
+export async function nativeTap(session, ios, execute, selector, label) {
+	const rect = ios ? await session.getWindowRect() : null;
+	const capture = () => (ios ? orient(screen(true), rect.width > rect.height) : screen(false));
+	writeFileSync('results/' + label + '.png', capture());
+	const p = await markTarget(execute, selector, () => {
+		const image = capture();
 		writeFileSync('results/' + label + '-target.png', image);
 		return image;
 	});
@@ -122,28 +111,25 @@ export async function nativeTap(session, ios, selector, label) {
 		]);
 		return;
 	}
-	const web = await session.getContext();
-	await session.switchContext('NATIVE_APP');
-	try {
-		const { width, height } = await session.getWindowRect();
-		await session.execute('mobile: tap', {
-			x: Math.round((p.x * width) / p.width),
-			y: Math.round((p.y * height) / p.height)
-		});
-	} finally {
-		await session.switchContext(web);
-	}
+	const { width, height } = rect;
+	await session.execute('mobile: tap', {
+		x: Math.round((p.x * width) / p.width),
+		y: Math.round((p.y * height) / p.height)
+	});
 }
 
 export async function swipe(session, ios, direction) {
 	if (ios) {
-		const web = await session.getContext();
-		await session.switchContext('NATIVE_APP');
-		try {
-			await session.execute('mobile: swipe', { direction });
-		} finally {
-			await session.switchContext(web);
-		}
+		const { width, height } = await session.getWindowRect();
+		const top = height * 0.32,
+			bottom = height * 0.67;
+		await session.execute('mobile: dragFromToForDuration', {
+			duration: 0.2,
+			fromX: width / 2,
+			toX: width / 2,
+			fromY: direction === 'up' ? bottom : top,
+			toY: direction === 'up' ? top : bottom
+		});
 	} else {
 		const { width, height } = PNG.sync.read(screen(false));
 		const x = Math.round(width / 2),

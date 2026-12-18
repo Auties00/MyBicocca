@@ -16,9 +16,9 @@ The last two arguments select a zero-based shard and shard count. The four shard
 
 ## Mobile
 
-The matrix groups devices by runtime. On an isolated macOS runner use VERSION, DEVICES (a JSON array of simulator names) and KIND=ios. On an isolated Linux runner with KVM and the Android SDK use API, FAMILY, BROWSER (chrome or firefox) and KIND=android. Chrome runs on a Play Store image. Firefox uses a separate Google APIs userdebug emulator with adb root for GeckoDriver profile storage. Run bash run.sh. These scripts change emulator settings and install automation tools on the disposable runner.
+The matrix groups devices by runtime. On an isolated macOS runner use VERSION, DEVICES (a JSON array of simulator names) and KIND=ios. On an isolated Linux runner with KVM and the Android SDK use API, FAMILY, BROWSER (chrome or firefox) and KIND=android. Chrome runs on a Play Store image. Firefox runs on a separate Google APIs image and launches through an Android VIEW intent. Run bash run.sh. These scripts change emulator settings and install automation tools on the disposable runner.
 
-Safari uses XCUITest. Android uses Chrome with UiAutomator2 and Firefox with GeckoDriver. The app runs on the runner's loopback interface and Android uses adb reverse. The production login and demo pages use separate origins. No credentials or live student records are needed.
+Safari uses XCUITest. Android uses UiAutomator2 to start Chrome and adb for Firefox and native input. On mobile the loopback server adds a test-only script to HTML responses in memory. It connects to the same origin over a WebSocket and accepts a fixed set of commands for navigation, layout, focus and markers. This keeps DOM checks independent of Safari Web Inspector and GeckoDriver session startup. No probe is added to the build artifacts or deployments. The app runs on the runner's loopback interface and Android uses adb reverse. The production login and demo pages use separate origins. No credentials or live student records are needed.
 
 Native swipes exercise the browser toolbar. A fixed viewport is logged when collapse cannot be confirmed. On iPhones the suite tries a second run with a layout selected through Settings. The requested positions are spread across models. A missing Settings control fails the scenario.
 

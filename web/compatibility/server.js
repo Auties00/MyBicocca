@@ -6,16 +6,15 @@ export const catalog = JSON.parse(
 	readFileSync('../web-app/tools/screenshots/screenshots.json', 'utf8')
 );
 export const routes = [...new Set(catalog.shots.map((s) => s.route))];
-export async function serve() {
+export async function serve(probe) {
 	const servers = [];
 	async function host(folder) {
 		const assets = sirv('../web-app/' + folder, { single: true, dev: true, dotfiles: true });
 		const server = createServer((req, res) => {
-			if (req.url === '/__blank') {
-				res.setHeader('Content-Type', 'text/html');
-				res.end('<!doctype html><title>Reset</title>');
-			} else assets(req, res);
+			if (probe?.serve(req, res, folder)) return;
+			assets(req, res);
 		});
+		probe?.attach(server);
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
 		servers.push(server);
@@ -27,6 +26,7 @@ export async function serve() {
 		prod,
 		demo,
 		close() {
+			probe?.close();
 			for (const s of servers) {
 				s.close();
 				s.closeAllConnections();

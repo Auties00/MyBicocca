@@ -4,6 +4,15 @@ runtime="com.apple.CoreSimulator.SimRuntime.iOS-${VERSION//./-}"
 available() {
  xcrun simctl list runtimes -j | jq -e --arg runtime "$runtime" '.runtimes[] | select(.identifier == $runtime and .isAvailable)'
 }
+# WDA built with Xcode 16.4 repeatedly fails to attach on iOS 16.4.
+if [[ "$VERSION" == 16.4 ]]; then
+ for xcode in /Applications/Xcode_16.{2,1,0}.app; do
+  if [[ -d "$xcode" ]]; then
+   sudo xcode-select --switch "$xcode/Contents/Developer"
+   break
+  fi
+ done
+fi
 xcodebuild -version
 if ! available; then
  if [[ "$VERSION" == 15.5 ]]; then
@@ -50,6 +59,8 @@ while IFS= read -r DEVICE; do
  export UDID
  xcrun simctl boot "$UDID"
  xcrun simctl bootstatus "$UDID" -b
+ # Wait until SpringBoard accepts app launches before starting XCTest.
+ xcrun simctl launch "$UDID" com.apple.mobilesafari
  xcrun simctl ui "$UDID" appearance "$([[ "$DEVICE" == *Pro* ]] && echo dark || echo light)"
  if ! node webdriver.js ios; then status=1; fi
  mv results "device-$UDID"

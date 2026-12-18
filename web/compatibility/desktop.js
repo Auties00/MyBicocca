@@ -115,8 +115,10 @@ async function modal() {
 }
 async function verifyActions() {
 	// Validate the full-screen marker detector against real rendered buttons on each engine.
-	const hit = await markTarget({ execute: (fn, arg) => page.evaluate(fn, arg) }, submit, () =>
-		page.screenshot({ scale: 'css' })
+	const hit = await markTarget(
+		(fn, arg) => page.evaluate(fn, arg),
+		submit,
+		() => page.screenshot({ scale: 'css' })
 	);
 	await page.mouse.click(hit.x, hit.y);
 	await page.locator(invalid).first().waitFor();
@@ -140,14 +142,21 @@ async function keyboardViewport() {
 	await page.setViewportSize({ width: 360, height: 560 });
 	await settle();
 	try {
-		for (const top of [0, 72]) {
-			await page.evaluate((offset) => {
-				Object.defineProperties(visualViewport, {
-					height: { configurable: true, value: 304 },
-					offsetTop: { configurable: true, value: offset }
-				});
-				visualViewport.dispatchEvent(new Event(offset ? 'scroll' : 'resize'));
-			}, top);
+		for (const [height, top] of [
+			[304, 0],
+			[304, 72],
+			[191, 0]
+		]) {
+			await page.evaluate(
+				([height, offset]) => {
+					Object.defineProperties(visualViewport, {
+						height: { configurable: true, value: height },
+						offsetTop: { configurable: true, value: offset }
+					});
+					visualViewport.dispatchEvent(new Event(offset ? 'scroll' : 'resize'));
+				},
+				[height, top]
+			);
 			await settle();
 			for (const target of [pin, cancel, submit]) await inspect(target);
 		}
@@ -181,9 +190,17 @@ async function sweep() {
 			delete Array.prototype.toReversed;
 			delete Array.prototype.at;
 			delete Map.groupBy;
+			delete Array.prototype.findLast;
+			delete Array.prototype.findLastIndex;
+			delete Intl.DurationFormat;
+			delete AbortSignal.any;
+			delete AbortSignal.timeout;
+			delete Crypto.prototype.randomUUID;
+			delete Response.json;
 		});
 		await visit('settings/security');
 		await visit('elearning');
+		await visit('elearning/5101/content');
 	}
 }
 async function navigation() {
