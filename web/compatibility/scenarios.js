@@ -1,4 +1,4 @@
-// What a student does, written once and run by every driver: Playwright, SafariDriver, XCUITest and
+// What a student does, written once and run by every driver: WebdriverIO, SafariDriver, XCUITest and
 // Android. Steps find controls as a person does, by what they say, so they survive a restyle.
 //   press  a control, native where the driver can   fill   a field, with text
 //   see    something that must appear               gone   something that must disappear
@@ -333,7 +333,8 @@ export const flows = [
 	{
 		name: 'library-seat',
 		route: LIBRARY + '/book',
-		steps: [press('main a.zone'), see('main button.day')]
+		// A strip of days, or the month where there is room for it.
+		steps: [press('main a.zone'), see('main .day-chip, main button.day')]
 	},
 	{
 		name: 'appointment',

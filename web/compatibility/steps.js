@@ -57,7 +57,7 @@ export async function runSteps(driver, steps) {
  */
 export async function audit(driver, where, scope) {
 	let problems;
-	for (const end = Date.now() + 4000; ; await delay(400)) {
+	for (const end = Date.now() + (driver.patience ?? 4000); ; await delay(400)) {
 		problems = await driver.evaluate(auditPage, scope);
 		if (!problems.length) return;
 		if (Date.now() > end) break;

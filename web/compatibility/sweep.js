@@ -31,10 +31,49 @@ async function sweepPage({ route, from, to, press }) {
 			await until(() => find(press.layer), press.layer);
 			await pause(500);
 		}
+		// A box narrower than one of its words splits it over lines, a letter a line at worst. Long
+		// tokens (addresses, file names) may break; ordinary words may not. The browser says which lines
+		// each word lies on.
+		const range = frame.contentDocument.createRange();
+		const splits = (e) => {
+			const style = frame.contentWindow.getComputedStyle(e);
+			if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
+			if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
+			// Hidden for the eye by a box a pixel wide that cuts off what it holds.
+			for (let p = e.parentElement; p; p = p.parentElement)
+				if (frame.contentWindow.getComputedStyle(p).overflow !== 'visible' && p.clientWidth < 4)
+					return false;
+			for (const node of e.childNodes) {
+				if (node.nodeType !== 3) continue;
+				for (const word of node.data.matchAll(/[^\s\u00a0/-]{2,16}/g)) {
+					range.setStart(node, word.index);
+					range.setEnd(node, word.index + word[0].length);
+					const tops = new Set(
+						[...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))
+					);
+					if (tops.size > 1) return true;
+				}
+			}
+			return false;
+		};
 		const problem = () => {
 			const root = frame.contentDocument.documentElement;
-			if (root.scrollWidth > root.clientWidth + 1)
-				return `overflows by ${root.scrollWidth - root.clientWidth}px`;
+			if (root.scrollWidth > root.clientWidth + 1) {
+				// The deepest box that sticks out is the one to look at.
+				const wide = [...frame.contentDocument.querySelectorAll('body *')]
+					.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 1)
+					.pop();
+				const what = wide
+					? ` at ${wide.tagName.toLowerCase()}.${[...wide.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`
+					: '';
+				return `overflows by ${root.scrollWidth - root.clientWidth}px${what}`;
+			}
+			// Every fourth width: a split word lasts over many, and the map is slow to look at.
+			const heading =
+				frame.offsetWidth % 4 === 0 &&
+				[...frame.contentDocument.querySelectorAll('main h1, main h2')].find(splits);
+			if (heading)
+				return 'a word of "' + heading.textContent.trim().slice(0, 30) + '" split over lines';
 			for (const selector of press?.controls ?? []) {
 				const box = find(selector)?.getBoundingClientRect();
 				if (!box) return 'lost ' + selector;
@@ -65,7 +104,8 @@ export function ranges(bad) {
 	const out = [];
 	for (const [width, what] of bad) {
 		const last = out.at(-1);
-		if (last && last.to === width - 1) last.to = width;
+		// Some checks look at every fourth width only.
+		if (last && width - last.to <= 4) last.to = width;
 		else out.push({ from: width, to: width, what });
 	}
 	return out.map((r) => (r.from === r.to ? r.from : r.from + '-' + r.to) + ': ' + r.what);
