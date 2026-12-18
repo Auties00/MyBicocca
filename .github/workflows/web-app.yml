@@ -108,6 +108,9 @@ jobs:
       matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 330
+    env:
+      # The encoder of the films has no ARM build for Windows, which runs the x64 one as well.
+      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
     defaults:
       run:
         shell: bash
