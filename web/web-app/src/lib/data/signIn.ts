@@ -1,3 +1,4 @@
+import { deadline } from '#lib/api/signals.ts';
 import { MoodleTokenAuth, createMoodleApi } from '@mybicocca/data-api/elearning';
 import { createEsse3Api, type Esse3User } from '@mybicocca/data-api/esse3';
 import {
@@ -49,8 +50,8 @@ export async function authenticate(
 	username: string,
 	password: string
 ): Promise<{ ok: true; credentials: Credentials } | { ok: false; reason: SignInFailure }> {
-	const esse3Deadline = AbortSignal.timeout(ESSE3_DEADLINE_MS);
-	const moodleDeadline = AbortSignal.timeout(MOODLE_DEADLINE_MS);
+	const esse3Deadline = deadline(ESSE3_DEADLINE_MS);
+	const moodleDeadline = deadline(MOODLE_DEADLINE_MS);
 	const send = transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000, signal: esse3Deadline });
 	const token = new Esse3Token({ send, credentials: async () => ({ username, password }) });
 	const esse3 = createEsse3Api({ fetch: withEsse3Auth(send, token) });

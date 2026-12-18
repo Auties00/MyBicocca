@@ -48,17 +48,35 @@
 	function fitViewport(dialog: HTMLDialogElement) {
 		const viewport = window.visualViewport;
 		if (!viewport) return;
+		const revealField = () => {
+			const field = document.activeElement;
+			if (
+				!(field instanceof HTMLElement) ||
+				!field.matches('input, textarea, [contenteditable]') ||
+				!dialog.contains(field)
+			)
+				return;
+			const scroller = field.closest<HTMLElement>(viewport.height < 400 ? '.content' : '.body');
+			if (!scroller) return;
+			const bounds = scroller.getBoundingClientRect();
+			const rect = field.getBoundingClientRect();
+			if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 4;
+			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
+		};
 		const update = () => {
 			// Leave pinch zoom under the user's control.
 			if (viewport.scale !== 1) return;
 			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
 			dialog.style.setProperty('--visible-height', viewport.height + 'px');
 			dialog.toggleAttribute('data-compact', viewport.height < 400);
+			revealField();
 		};
 		update();
+		dialog.addEventListener('focusin', revealField);
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
 		return () => {
+			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
 			dialog.style.removeProperty('--visible-top');
@@ -96,24 +114,26 @@
 		closed
 	})}
 >
-	<header class="head">
-		<div class="heading">
-			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
-		</div>
-		{#if dismissible}
-			<IconButton
-				icon={IconX}
-				label={m.ui_close()}
-				size="sm"
-				onclick={() => {
-					open = false;
-					onclose?.();
-				}}
-			/>
-		{/if}
-	</header>
-	{#if children}<div class="body">{@render children()}</div>{/if}
+	<div class="content">
+		<header class="head">
+			<div class="heading">
+				<h2 id="{id}-title" class="title">{title}</h2>
+				{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
+			</div>
+			{#if dismissible}
+				<IconButton
+					icon={IconX}
+					label={m.ui_close()}
+					size="sm"
+					onclick={() => {
+						open = false;
+						onclose?.();
+					}}
+				/>
+			{/if}
+		</header>
+		{#if children}<div class="body">{@render children()}</div>{/if}
+	</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -224,8 +244,23 @@
 		padding: 0 24px 24px;
 	}
 
-	.head:has(+ .foot) {
+	.content {
+		display: contents;
+	}
+
+	.content:has(+ .foot) .head:only-child {
 		padding-block-end: 20px;
+	}
+
+	/* Keep the actions fixed while the title and form can scroll together. */
+	.dialog:global([data-compact]) .content {
+		display: block;
+		min-block-size: 0;
+		overflow: auto;
+	}
+
+	.dialog:global([data-compact]) .body {
+		overflow: visible;
 	}
 
 	.dialog:global([data-compact]) .head,

@@ -299,7 +299,7 @@
 	/* r replies to the post in focus (else to the discussion), e edits it, s stars the discussion. */
 	function keydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		if (replyId !== undefined || editId !== undefined) return;
 		const key = event.key.toLowerCase();
 		const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(

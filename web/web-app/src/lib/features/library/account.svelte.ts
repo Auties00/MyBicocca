@@ -1,3 +1,4 @@
+import { v4 as randomUUID } from 'uuid';
 import {
 	AffluencesAccountAuth,
 	AffluencesDeviceAuth,
@@ -60,7 +61,7 @@ async function initialLink(): Promise<StoredLink> {
 }
 
 async function initialDevice(): Promise<Device> {
-	const deviceId = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+	const deviceId = randomUUID().replace(/-/g, '').slice(0, 16);
 	if (!__DEMO__) return { deviceId, apiKey: null };
 	const { DemoAffluencesLink } = await import('#lib/demo/fixtures/affluences/account.ts');
 	return { deviceId, apiKey: DemoAffluencesLink.apiKey };

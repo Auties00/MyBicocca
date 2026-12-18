@@ -145,7 +145,9 @@ export function match(
 }
 
 export function json(body: unknown, init: ResponseInit = {}): Response {
-	return Response.json(body, init);
+	const headers = new Headers(init.headers);
+	if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+	return new Response(JSON.stringify(body), { ...init, headers });
 }
 
 /** A page for the SDK's scrapers. */

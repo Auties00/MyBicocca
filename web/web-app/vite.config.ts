@@ -207,6 +207,30 @@ function chunkGroups(): Rolldown.CodeSplittingOptions {
 }
 
 export default defineConfig(({ mode }) => ({
+	// Chrome 91 ignores whole @layer blocks, including the reset and design tokens.
+	// Keep the cascade intact on engines that understand layers.
+	css: {
+		postcss: {
+			plugins: [
+				{
+					postcssPlugin: 'legacy-global-styles',
+					Once(root, { postcss }) {
+						root.walkAtRules('layer', (layer) => {
+							if (!layer.nodes || !['reset', 'base', 'tokens', 'utilities'].includes(layer.params))
+								return;
+							const fallback = postcss.atRule({
+								name: 'supports',
+								params: 'not (color: revert-layer)'
+							});
+							for (const node of layer.nodes) fallback.append(node.clone());
+							layer.after(fallback);
+						});
+					}
+				}
+			]
+		}
+	},
+	build: { cssTarget: ['chrome91', 'safari15.5'] },
 	define: { __DEMO__: JSON.stringify(mode === 'demo') },
 	plugins: [
 		sveltekit({

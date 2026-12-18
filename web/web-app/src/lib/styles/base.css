@@ -124,6 +124,7 @@
 	}
 
 	body {
+		min-block-size: 100vh;
 		min-block-size: 100dvh;
 		background: var(--bg);
 		color: var(--text);

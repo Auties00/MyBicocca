@@ -262,7 +262,7 @@ export class CalendarController {
 	/** Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/- zoom. */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		const inGrid =
 			event.target instanceof Element && event.target.closest('[role="grid"], [role="radiogroup"]');
 		const key = event.key;

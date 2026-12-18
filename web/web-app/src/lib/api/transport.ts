@@ -1,3 +1,4 @@
+import { deadline, anySignal } from '#lib/api/signals.ts';
 import {
 	RelayHeader,
 	decodeSetCookies,
@@ -123,7 +124,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 					forbidden,
 					jar,
 					follow,
-					signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...callerSignals])
+					signal: anySignal([deadline(timeoutMs), ...callerSignals])
 				}
 			);
 
@@ -131,7 +132,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		if (method !== 'GET' || !RETRIED_STATUSES.has(response.status) || carriesPassword(headers))
 			return response;
 		await response.body?.cancel();
-		await pause(RETRY_DELAY_MS, AbortSignal.any(callerSignals));
+		await pause(RETRY_DELAY_MS, anySignal(callerSignals));
 		return attempt();
 	};
 }

@@ -442,3 +442,43 @@
 	inherits: true;
 	initial-value: 16px;
 }
+
+/* Preserve legibility on older Safari and Android releases. System colours
+   follow the selected colour scheme even before light-dark() was available. */
+@supports not (color: light-dark(black, white)) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--bg: Canvas;
+		--surface: Canvas;
+		--surface-raised: Canvas;
+		--surface-sunken: ButtonFace;
+		--surface-hover: ButtonFace;
+		--text: CanvasText;
+		--text-muted: CanvasText;
+		--text-subtle: CanvasText;
+		--accent: #9c0c35;
+		--accent-hover: #780026;
+		--accent-text: LinkText;
+		--on-accent: white;
+		--container: ButtonFace;
+		--container-hover: ButtonFace;
+		--container-press: ButtonFace;
+		--on-container: ButtonText;
+		--border: GrayText;
+		--border-strong: GrayText;
+		--hairline: GrayText;
+		--hairline-strong: GrayText;
+		--track: GrayText;
+		--focus: LinkText;
+		--scrim: rgba(0, 0, 0, 0.45);
+		--veil: Canvas;
+		--veil-raised: Canvas;
+		--danger: CanvasText;
+		--danger-solid: #a32012;
+		--danger-container: ButtonFace;
+		--on-danger-container: ButtonText;
+		--brand: #9c0c35;
+		--brand-text: LinkText;
+	}
+}
