@@ -54,7 +54,8 @@ case "$KIND" in
  export HEADLESS=0
  if [[ "$RUNNER_OS" == Linux ]]; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq xvfb >/dev/null
+  # The last one for Firefox 115, which newer systems no longer come with.
+  sudo apt-get install -y -qq xvfb libdbus-glib-1-2 >/dev/null
   # Ubuntu forbids the sandbox of browsers it did not install.
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
  fi

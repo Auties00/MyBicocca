@@ -179,8 +179,8 @@ async function dismissPasswordSuggestion() {
 			return;
 		}
 		const xml = await adb('exec-out', 'cat', view);
-		if (!/strong password|translate from|private translations/i.test(xml)) return;
-		const node = xml.match(/<node [^>]*(?:text|content-desc)="Not now"[^>]*>/i)?.[0];
+		if (!/strong password|translate from|private translations|save password/i.test(xml)) return;
+		const node = xml.match(/<node [^>]*(?:text|content-desc)="(?:Not now|Never save)"[^>]*>/i)?.[0];
 		const bounds = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
 		if (!bounds) return;
 		console.log('Dismissing Firefox suggestion');
@@ -308,6 +308,8 @@ const driver = {
 		await nativeTap(session, ios, execute, selector, 'tap-' + (taps++ % 6));
 	},
 	async type(selector, text) {
+		// Firefox asks to keep the password of the last sign-in, over the next page as well.
+		if (firefox) await dismissPasswordSuggestion();
 		await this.tap(selector);
 		await probe.waitFor(keyboard, 'software keyboard', 20000);
 		if (ios) {
@@ -467,7 +469,7 @@ try {
 		writeFileSync(
 			settings,
 			'prefs:\n  gfx.webrender.software: true\n  browser.translations.enable: false\n' +
-				'  intl.accept_languages: "it"\n  signon.generation.enabled: false\n'
+				'  intl.accept_languages: "it"\n  signon.generation.enabled: false\n  signon.rememberSignons: false\n'
 		);
 		await adb('push', settings, `/data/local/tmp/${pkg}-geckoview-config.yaml`);
 		await adb('shell', 'am', 'set-debug-app', '--persistent', pkg);

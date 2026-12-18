@@ -15,6 +15,8 @@ function capabilities(name, { app, old, calm } = {}) {
 	if (process.env.HEADLESS !== '0') args.push(old ? '--headless' : '--headless=new');
 	if (app) args.push('--app=' + app);
 	if (calm) args.push('--force-prefers-reduced-motion');
+	// The sandbox of a Chrome this old does not start on a current Linux.
+	if (old && process.platform === 'linux') args.push('--no-sandbox', '--disable-dev-shm-usage');
 	const env = process.env;
 	if (old && name === 'chrome')
 		// An older Chrome, with the driver of its own release.
