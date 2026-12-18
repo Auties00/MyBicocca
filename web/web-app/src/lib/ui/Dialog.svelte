@@ -64,8 +64,11 @@
 			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
 		};
 		const update = () => {
-			// Leave pinch zoom under the user's control.
-			if (viewport.scale !== 1) return;
+			// Firefox may zoom a focused field when the keyboard opens. Follow
+			// that viewport without cancelling the user's own zoom gesture.
+			if (viewport.scale !== 1 && !dialog.contains(document.activeElement)) return;
+			dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
+			dialog.style.setProperty('--visible-width', viewport.width + 'px');
 			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
 			dialog.style.setProperty('--visible-height', viewport.height + 'px');
 			dialog.toggleAttribute('data-compact', viewport.height < 400);
@@ -79,6 +82,8 @@
 			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
+			dialog.style.removeProperty('--visible-left');
+			dialog.style.removeProperty('--visible-width');
 			dialog.style.removeProperty('--visible-top');
 			dialog.style.removeProperty('--visible-height');
 			dialog.removeAttribute('data-compact');
@@ -142,10 +147,12 @@
 		--w: 520px;
 		position: fixed;
 		inset: 0;
+		left: var(--visible-left, 0px);
+		right: calc(100% - var(--visible-width, 100%) - var(--visible-left, 0px));
 		top: var(--visible-top, 0px);
 		bottom: calc(100% - var(--visible-height, 100%) - var(--visible-top, 0px));
 		margin: auto;
-		inline-size: min(100% - 32px, var(--w));
+		inline-size: min(var(--visible-width, 100%) - 32px, var(--w));
 		block-size: fit-content;
 		max-block-size: min(var(--visible-height, 100vh) - 32px, 760px);
 		border-radius: var(--r-xl);
@@ -230,13 +237,15 @@
 	}
 
 	.body {
-		flex: 1;
+		/* Safari can resolve a zero flex basis before sizing the fit-content dialog. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 16px 24px 24px;
 	}
 
 	.foot {
+		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap-reverse;
 		justify-content: flex-end;

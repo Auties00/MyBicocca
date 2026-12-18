@@ -12,7 +12,12 @@ const name = process.argv[2];
 const ios = name === 'ios',
 	desktop = name === 'safari',
 	firefox = name === 'firefox';
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' }).trim();
+const adb = (...args) =>
+	execFileSync('adb', args, {
+		encoding: 'utf8',
+		timeout: 45000,
+		maxBuffer: 8 * 1024 * 1024
+	}).trim();
 const probe = desktop ? undefined : bridge();
 const site = await serve(probe);
 const capabilities = desktop
@@ -101,19 +106,53 @@ async function rotate(landscape) {
 			const state = await probe.ask('inspectPage');
 			return (
 				physical.width > physical.height === landscape &&
-				state.layoutWidth > state.layoutHeight === landscape
+				(ios ? state.layoutWidth > state.layoutHeight : state.landscape) === landscape
 			);
 		},
 		landscape ? 'landscape' : 'portrait',
 		15000
 	);
 }
+// The browser's generated password suggestion replaces the keyboard in Safari
+// and Firefox. Decline that suggestion before testing actual keyboard visibility.
 async function dismissPasswordSuggestion() {
+	if (firefox) {
+		const view = '/data/local/tmp/mybicocca-window.xml';
+		adb('shell', 'rm', '-f', view);
+		const result = adb('shell', 'uiautomator', 'dump', view);
+		if (!result.includes(view)) {
+			console.warn('Android accessibility tree unavailable', result);
+			return;
+		}
+		const xml = adb('exec-out', 'cat', view);
+		if (!/strong password|translate from|private translations/i.test(xml)) return;
+		const node = xml.match(/<node [^>]*(?:text|content-desc)="Not now"[^>]*>/i)?.[0];
+		const bounds = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+		if (!bounds) return;
+		console.log('Dismissing Firefox suggestion');
+		const [, left, top, right, bottom] = bounds.map(Number);
+		adb(
+			'shell',
+			'input',
+			'tap',
+			String(Math.round((left + right) / 2)),
+			String(Math.round((top + bottom) / 2))
+		);
+		await delay(800);
+		return;
+	}
 	if (!ios) return;
-	const buttons = await session.$$(
-		'-ios predicate string:type == "XCUIElementTypeButton" AND label == "Not Now"'
+	const suggestion = await session.findElements(
+		'-ios predicate string',
+		'label CONTAINS[c] "strong password"'
 	);
-	for (const button of buttons) {
+	const predicate = suggestion.length
+		? 'label == "Not Now" OR (type == "XCUIElementTypeButton" AND (label == "Close" OR label == "Dismiss"))'
+		: 'label == "Not Now"';
+	const buttons = await session.$$('-ios predicate string:' + predicate);
+	// The system sheet is above Safari's web content. Prefer its final Close
+	// button to any earlier control in the page itself.
+	for (const button of [...buttons].reverse()) {
 		if (await button.isDisplayed()) {
 			console.log('Dismissing the iOS strong password suggestion');
 			await button.click();
@@ -131,8 +170,24 @@ async function toolbar() {
 	await wait('main h1');
 	await wait('.sk', false);
 	await delay(600);
+	if (firefox) await dismissPasswordSuggestion();
+	if (name === 'chrome' && Number(process.env.API) >= 33) {
+		// Android 13+ system images may ask to enable notifications on first launch.
+		await session.switchContext('NATIVE_APP');
+		const notices = await session.findElements(
+			'-android uiautomator',
+			'new UiSelector().textContains("Chrome notifications")'
+		);
+		if (notices.length) {
+			console.log('Declining Chrome notification onboarding');
+			await session.$('android=new UiSelector().text("No thanks")').click();
+			await delay(500);
+		}
+	}
 	const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current])';
 	const hasTabs = await probe.ask('exists', nav);
+	if (!hasTabs && (await inspect()).layoutWidth < 600)
+		throw Error('Missing phone tab bar on Services');
 	const states = [];
 	for (const direction of ['initial', 'up', 'down']) {
 		if (direction !== 'initial') await swipe(session, ios, direction);
@@ -189,9 +244,12 @@ async function testDialog(label, withKeyboard) {
 		await card.scrollIntoView({ block: 'center' });
 		await card.click();
 	} else {
-		await probe.ask('center', openPin);
+		// The illustration can exceed the landscape viewport. Tap the card's
+		// actual radio label, which remains a complete visible action.
+		const caption = openPin + ' + .caption';
+		await probe.ask('center', caption);
 		await delay(750);
-		await nativeTap(session, ios, execute, openPin, label + '-open');
+		await nativeTap(session, ios, execute, caption, label + '-open');
 	}
 	await wait(pin);
 	await delay(700);
@@ -203,7 +261,12 @@ async function testDialog(label, withKeyboard) {
 				await delay(900);
 				await dismissPasswordSuggestion();
 			}
-			await probe.waitFor(keyboard, 'software keyboard', 10000);
+			try {
+				await probe.waitFor(keyboard, 'software keyboard', 10000);
+			} catch (error) {
+				if (ios) writeFileSync('results/keyboard.xml', await session.getPageSource());
+				throw error;
+			}
 			await delay(500);
 			await inspect(pin);
 		} else if (await keyboard()) {
@@ -312,6 +375,8 @@ try {
 			await navigate(route);
 			await wait('main h1');
 			await wait('.sk', false);
+			// Give the map time to create its canvas and workers before unloading it.
+			if (route.split(/[/?]/)[0] === 'map') await delay(2500);
 			const state = await inspect();
 			if (
 				!(route === 'settings' && new URL(state.url).pathname === '/settings/appearance') &&

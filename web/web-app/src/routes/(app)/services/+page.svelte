@@ -9,7 +9,7 @@
 	const deadlines = useDeadlines();
 	const frame = useFrame();
 	/* The layout's answer comes with its first layout, before any paint: until then, the window's. */
-	const wide = new MediaQuery('(width >= 1376px)', true);
+	const wide = new MediaQuery('(min-width: 1376px)', true);
 	const twoPanes = $derived(frame?.twoPanes ?? wide.current);
 </script>
 

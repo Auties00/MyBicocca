@@ -57,6 +57,7 @@
 	.preview {
 		container: preview / inline-size;
 		inline-size: 100%;
+		min-inline-size: 0;
 		color: var(--text);
 	}
 
@@ -64,6 +65,7 @@
 		position: relative;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		aspect-ratio: 9 / 15;
 		overflow: hidden;
 		border-radius: 12px;
@@ -116,7 +118,8 @@
 
 	.numeral {
 		color: var(--accent-text);
-		font: 500 17cqi / 1 var(--font-display);
+		font: 500 1.5rem / 1 var(--font-display);
+		font-size: 17cqi;
 		letter-spacing: -0.03em;
 	}
 
@@ -434,6 +437,24 @@
 	@media (prefers-reduced-motion: reduce) {
 		.indicator {
 			animation: none;
+		}
+	}
+	@supports not (width: 1cqi) {
+		.screen {
+			aspect-ratio: 1;
+		}
+		.content {
+			padding: 8%;
+			gap: 8px;
+		}
+		.card {
+			padding: 8px;
+		}
+		.heading,
+		.line,
+		.button {
+			block-size: 6px;
+			border-radius: 3px;
 		}
 	}
 </style>

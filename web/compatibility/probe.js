@@ -2,14 +2,15 @@
 import { inspectPage } from './checks.js';
 import { paint, erase } from './markers.js';
 
-const socket = new WebSocket('ws://' + location.host + '/__ci');
+const socket = window === window.top && new WebSocket('ws://' + location.host + '/__ci');
 const query = (selector) => document.querySelector(selector);
 const commands = {
+	url: () => location.href,
 	inspectPage: (selector) => ({
 		...inspectPage(selector),
 		scroll: scrollY,
 		title: document.title,
-		landscape: screen.width > screen.height,
+		landscape: screen.orientation?.type?.startsWith('landscape') ?? screen.width > screen.height,
 		layoutWidth: innerWidth,
 		layoutHeight: innerHeight
 	}),
@@ -23,13 +24,14 @@ const commands = {
 		setTimeout(() => location.replace(href), 0);
 	}
 };
-socket.onmessage = async ({ data }) => {
-	const { id, action, arg } = JSON.parse(data);
-	try {
-		if (!Object.prototype.hasOwnProperty.call(commands, action)) throw Error('Unknown action');
-		const value = await commands[action](arg);
-		socket.send(JSON.stringify({ id, value }));
-	} catch (e) {
-		socket.send(JSON.stringify({ id, error: String(e) }));
-	}
-};
+if (socket)
+	socket.onmessage = async ({ data }) => {
+		const { id, action, arg } = JSON.parse(data);
+		try {
+			if (!Object.prototype.hasOwnProperty.call(commands, action)) throw Error('Unknown action');
+			const value = await commands[action](arg);
+			socket.send(JSON.stringify({ id, value }));
+		} catch (e) {
+			socket.send(JSON.stringify({ id, error: String(e) }));
+		}
+	};

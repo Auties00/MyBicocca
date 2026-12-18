@@ -8,6 +8,7 @@ export function bridge() {
 	let current,
 		id = 0;
 	const pending = new Map();
+	const clients = new Set();
 	function attach(server) {
 		const sockets = new WebSocketServer({
 			server,
@@ -19,6 +20,8 @@ export function bridge() {
 		});
 		sockets.on('connection', (socket) => {
 			current = socket;
+			clients.add(socket);
+			socket.on('close', () => clients.delete(socket));
 			socket.on('error', (e) => console.error(e.message));
 			socket.on('message', (data) => {
 				if (current !== socket) return;
@@ -32,6 +35,12 @@ export function bridge() {
 		if (['/__ci/probe.js', '/__ci/checks.js', '/__ci/markers.js'].includes(path)) {
 			res.setHeader('Content-Type', 'text/javascript');
 			res.end(readFileSync(new URL('./' + path.split('/').pop(), import.meta.url)));
+		} else if (path === '/__ci/reset') {
+			res.setHeader('Content-Type', 'text/html');
+			res.setHeader('Cache-Control', 'no-store');
+			res.end(
+				'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="/__ci/probe.js"></script>'
+			);
 		} else if (
 			req.headers['sec-fetch-dest'] === 'document' ||
 			req.headers.accept?.includes('text/html') ||
@@ -72,7 +81,7 @@ export function bridge() {
 			current.send(JSON.stringify({ id: key, action, arg }));
 		});
 	}
-	async function goto(url) {
+	async function loadDocument(url) {
 		const previous = url ? current : undefined;
 		if (url) await ask('go', url);
 		await waitFor(
@@ -81,5 +90,28 @@ export function bridge() {
 			45000
 		);
 	}
-	return { attach, serve, ask, goto, waitFor, close: () => current?.terminate() };
+	async function goto(url) {
+		if (!url) return loadDocument();
+		// Unload active SvelteKit navigation, PDF and map views before the next
+		// scenario. Safari can otherwise restore the previous route on pagehide.
+		const blank = new URL('/__ci/reset', url).href;
+		await loadDocument(blank);
+		await waitFor(async () => (await ask('url')) === blank, 'blank test document');
+		await loadDocument(url);
+		const path = new URL(url).pathname;
+		await waitFor(async () => {
+			const actual = new URL(await ask('url')).pathname;
+			return actual === path || (path === '/settings' && actual === '/settings/appearance');
+		}, path);
+	}
+	return {
+		attach,
+		serve,
+		ask,
+		goto,
+		waitFor,
+		close: () => {
+			for (const socket of clients) socket.terminate();
+		}
+	};
 }

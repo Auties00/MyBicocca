@@ -33,13 +33,26 @@ export async function setPhoneToolbar(session, version, layout) {
 		await session.execute('mobile: launchApp', { bundleId: 'com.apple.Preferences' });
 		await session.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
 		await delay(1600);
-		if (version >= 18) await select(['Apps']);
+		if (version >= 18) {
+			await select(['Apps']);
+			// A virtualised app list can skip entries on a slow simulator.
+			// Filter it with the native search field before selecting Safari.
+			const fields = await session.$$('-ios predicate string:type == "XCUIElementTypeSearchField"');
+			for (const field of fields) {
+				if (!(await field.isDisplayed())) continue;
+				await field.click();
+				await field.setValue('Safari');
+				await delay(1200);
+				break;
+			}
+		}
 		await select(['Safari']);
 		const option = version >= 26 ? layout : layout === 'Top' ? 'Single Tab' : 'Tab Bar';
 		await select([option]);
 		writeFileSync('results/safari-' + layout + '.png', screen(true));
 	} catch (error) {
 		writeFileSync('results/settings-failure.png', screen(true));
+		writeFileSync('results/settings.xml', await session.getPageSource());
 		throw error;
 	} finally {
 		await session.updateSettings({ defaultActiveApplication: 'auto' });

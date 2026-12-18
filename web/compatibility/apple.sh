@@ -6,12 +6,12 @@ available() {
 }
 # WDA built with Xcode 16.4 repeatedly fails to attach on iOS 16.4.
 if [[ "$VERSION" == 16.4 ]]; then
- for xcode in /Applications/Xcode_16.{2,1,0}.app; do
-  if [[ -d "$xcode" ]]; then
-   sudo xcode-select --switch "$xcode/Contents/Developer"
-   break
-  fi
- done
+ xcode=/Applications/Xcode_16.2.app
+ if [[ -d "$xcode" ]]; then
+  sudo xcode-select --switch "$xcode/Contents/Developer"
+  # actool needs a simulator matching its own SDK to compile WDA's icons.
+  xcodebuild -downloadPlatform iOS -buildVersion 18.2
+ fi
 fi
 xcodebuild -version
 if ! available; then

@@ -11,7 +11,7 @@ export async function paint(s) {
 		const dot = document.createElement('span');
 		dot.dataset.probe = 'true';
 		dot.style.cssText =
-			'display:block;position:absolute;z-index:2147483647;pointer-events:none;left:50%;transform:translate(-50%,-50%);width:10px;height:6px;top:' +
+			'display:block;position:absolute;z-index:2147483647;pointer-events:none;left:50%;transform:translate(-50%,-50%);width:10px;height:min(6px,18%);top:' +
 			top +
 			';background:' +
 			color;

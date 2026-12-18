@@ -51,6 +51,10 @@ test('a toolbar hiding even one edge fails before tapping', () => {
 	assert.equal(point.y, 50);
 	image.data.fill(0, 68 * 400);
 	assert.throws(() => locate(PNG.sync.write(image)), /missing/);
+	assert.throws(() => locate(PNG.sync.write(image), true), /missing/);
+	image.data.fill(0);
+	assert.equal(locate(PNG.sync.write(image), true), null);
+	assert.throws(() => locate(PNG.sync.write(image)), /missing/);
 	assert.throws(() => check({ violation: 'Control covered' }), /covered/);
 });
 
@@ -87,7 +91,7 @@ test('dialog buttons must clear both viewport edges and hit the intended control
 	assert.throws(inspect, /outside visible viewport/);
 	viewport.offsetTop = 20;
 	assert.equal(inspect().x, 50);
-	document.elementFromPoint = (_x, y) => (y > 530 ? { tagName: 'NAV' } : button);
+	document.elementFromPoint = (_x, y) => (y > 536 ? { tagName: 'NAV' } : button);
 	assert.throws(inspect, /covered by NAV/);
 	document.documentElement.scrollWidth = 360;
 	assert.throws(inspect, /Horizontal page overflow/);

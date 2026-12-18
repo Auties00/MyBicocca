@@ -33,8 +33,9 @@ export function inspectPage(selector) {
 		r.bottom > top + height + 1
 	)
 		return { ...result, violation: 'Control outside visible viewport' };
-	for (const fraction of [0.2, 0.5, 0.8]) {
-		const hit = document.elementFromPoint(x, r.top + fraction * r.height);
+	const edge = Math.min(2, r.height / 4);
+	for (const point of [r.top + edge, y, r.bottom - edge]) {
+		const hit = document.elementFromPoint(x, point);
 		if (!hit || !element.contains(hit))
 			return { ...result, violation: 'Control covered by ' + hit?.tagName + ' ' + hit?.className };
 	}

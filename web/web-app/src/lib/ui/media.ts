@@ -1,9 +1,9 @@
 import { MediaQuery } from 'svelte/reactivity';
 
 /* The size classes of ia.md, read from the window: one query each, shared by every reader. */
-export const compact = new MediaQuery('(width < 600px)', false);
-export const expanded = new MediaQuery('(width >= 1024px)', false);
-const large = new MediaQuery('(width >= 1440px)', false);
+export const compact = new MediaQuery('not all and (min-width: 600px)', false);
+export const expanded = new MediaQuery('(min-width: 1024px)', false);
+const large = new MediaQuery('(min-width: 1440px)', false);
 
 export const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
 

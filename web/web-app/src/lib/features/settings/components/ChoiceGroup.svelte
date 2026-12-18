@@ -27,8 +27,9 @@
 
 <style>
 	.group {
-		display: grid;
-		gap: 4px;
+		/* WebKit can size a grid fieldset from the previews' initial aspect ratio,
+		   leaving the following settings on top of the radio cards. */
+		display: block;
 		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
@@ -45,6 +46,7 @@
 	}
 
 	.description {
+		margin-block-start: 4px;
 		max-inline-size: 60ch;
 		color: var(--text-muted);
 		font: var(--type-meta);

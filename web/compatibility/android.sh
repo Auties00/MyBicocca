@@ -25,6 +25,8 @@ config="$ANDROID_AVD_HOME/ci.avd/config.ini"
 sed -i '/^disk.dataPartition.size[[:space:]]*=/d' "$config"
 echo "disk.dataPartition.size=8192M" >> "$config"
 df -h "$ANDROID_AVD_HOME"
+# Generate the host key before the Play Store image imports it during first boot.
+adb start-server
 emulator -avd ci -cores 4 -memory 4096 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
 pid=$!
 for attempt in {1..150}; do
@@ -34,7 +36,7 @@ for attempt in {1..150}; do
 done
 adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; }
 # sys.boot_completed can remain set while system_server is restarting. Wait
-# for a stable package manager and window manager, including after adb root.
+# for a stable package manager and window manager before installing or launching a browser.
 wait_android() {
  local consecutive=0
  for attempt in {1..90}; do
@@ -53,15 +55,31 @@ wait_android() {
 }
 wait_android
 adb shell df -h /data
-adb shell input keyevent 82
-adb shell settings put secure show_ime_with_hard_keyboard 1
+# Newer images can restart the framework during first boot. Retry only
+# idempotent provisioning and retain the crash buffer on failure.
+provision() {
+ for attempt in {1..4}; do
+  if adb shell wm dismiss-keyguard &&
+     adb shell settings put system screen_off_timeout 2147483647 &&
+     adb shell settings put secure show_ime_with_hard_keyboard 1; then return; fi
+  adb logcat -b crash -d -t 100 || true
+  wait_android
+ done
+ return 1
+}
+provision
 if [[ "$BROWSER" == chrome ]]; then
  adb shell pm path com.android.chrome | grep package:
 else
  version=162.0.1
  curl -fsSL --retry 3 "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk" -o "$RUNNER_TEMP/firefox.apk"
  echo "2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
- adb install --no-streaming -r "$RUNNER_TEMP/firefox.apk"
+ for attempt in {1..3}; do
+  if adb install --no-streaming -r "$RUNNER_TEMP/firefox.apk"; then break; fi
+  adb logcat -b crash -d -t 100 || true
+  if (( attempt == 3 )); then exit 1; fi
+  wait_android
+ done
 fi
 status=0
 i=0
@@ -85,7 +103,7 @@ for config in "${sizes[@]}"; do
  adb shell settings put system font_scale "$scale"
  # Allow Android to finish the configuration change before starting the browser.
  wait_android
- if ! node webdriver.js "$BROWSER"; then
+ if ! timeout --kill-after=20s 20m node webdriver.js "$BROWSER"; then
   status=1
   adb logcat -b crash -d -t 100 >results/crash.log || true
  fi

@@ -1,13 +1,20 @@
 import { paint, erase } from './markers.js';
 import { PNG } from 'pngjs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, inspectPage } from './checks.js';
 
+// A native gesture can trigger requests to this same Node process over adb
+// reverse. Keep the event loop free to serve them while Android handles input.
+const run = promisify(execFile);
+const input = (...args) =>
+	run('adb', ['shell', 'input', ...args], { timeout: 30000, killSignal: 'SIGKILL' });
+
 // A web screenshot cannot see the URL bar. Locate the control on the native screen,
 // including its top and bottom edges, without assuming a toolbar height or pixel ratio.
-export function locate(png) {
+export function locate(png, waitForPaint = false) {
 	const { data, width, height } = PNG.sync.read(png);
 	const points = [];
 	for (const [red, green, blue] of [
@@ -29,12 +36,14 @@ export function locate(png) {
 				n++;
 			}
 		}
-		if (n < 4)
-			throw Error(
-				'Target marker missing on device. Check keyboard, system bars and browser controls.'
-			);
+
 		points.push({ x: sx / n, y: sy / n, n });
 	}
+	if (waitForPaint && points.every((point) => point.n === 0)) return null;
+	if (points.some((point) => point.n < 4))
+		throw Error(
+			'Target marker missing on device. Check keyboard, system bars and browser controls.'
+		);
 	const [a, b, c] = points;
 	if (
 		Math.abs(a.x - b.x) > 3 ||
@@ -49,7 +58,7 @@ export function locate(png) {
 }
 
 export function screen(ios) {
-	const options = { maxBuffer: 32 * 1024 * 1024 };
+	const options = { timeout: 45000, maxBuffer: 32 * 1024 * 1024 };
 	if (!ios) return execFileSync('adb', ['exec-out', 'screencap', '-p'], options);
 	// Some versions of simctl leave stdout empty when passed "-" as the filename.
 	const file = 'results/simulator.png';
@@ -66,14 +75,19 @@ export async function markTarget(execute, selector, capture) {
 	console.log(state);
 	// Paint inside the actual control so clipping and the dialog top layer still apply.
 	await execute(paint, selector);
-	let image;
+	let p;
+	console.log('Waiting for painted target', selector);
 	try {
-		await delay(250);
-		image = await capture();
+		// AVD screenshots can lag the renderer by several frames after a rotation.
+		// Wait for paint only. Partial occlusion and ambiguous targets still fail.
+		for (let attempt = 0; attempt < 5; attempt++) {
+			await delay(300);
+			p = locate(await capture(), attempt < 4);
+			if (p) break;
+		}
 	} finally {
 		await execute(erase, selector);
 	}
-	const p = locate(image);
 	const after = check(await execute(inspectPage, selector));
 	if (Math.abs(after.y - state.y) > 1 || Math.abs(after.x - state.x) > 1)
 		throw Error('Target moved before tap');
@@ -102,13 +116,9 @@ export async function nativeTap(session, ios, execute, selector, label) {
 		return image;
 	});
 	if (!ios) {
-		execFileSync('adb', [
-			'shell',
-			'input',
-			'tap',
-			String(Math.round(p.x)),
-			String(Math.round(p.y))
-		]);
+		console.log('Tapping', label, p.x, p.y);
+		await input('tap', String(Math.round(p.x)), String(Math.round(p.y)));
+		console.log('Tapped', label);
 		return;
 	}
 	const { width, height } = rect;
@@ -136,16 +146,7 @@ export async function swipe(session, ios, direction) {
 			top = Math.round(height * 0.3),
 			bottom = Math.round(height * 0.68);
 		const [start, end] = direction === 'up' ? [bottom, top] : [top, bottom];
-		execFileSync('adb', [
-			'shell',
-			'input',
-			'swipe',
-			String(x),
-			String(start),
-			String(x),
-			String(end),
-			'380'
-		]);
+		await input('swipe', String(x), String(start), String(x), String(end), '380');
 	}
 	await delay(1100);
 }
