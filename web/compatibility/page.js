@@ -22,8 +22,17 @@ export function seek({ css, text }) {
 		let faded = getComputedStyle(target).pointerEvents === 'none';
 		for (let p = target; p && !faded; p = p.parentElement) {
 			const style = getComputedStyle(p);
+			// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
+			// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
+			// opened invisible.
+			let open = false;
+			try {
+				open = p.matches(':popover-open') && CSS.supports('selector(:popover-open)');
+			} catch {
+				// An older browser: the selector itself is an error.
+			}
 			// A fixed bar waiting outside the window cannot be scrolled to either.
-			faded = style.opacity === '0' || (style.position === 'fixed' && box.bottom <= 0);
+			faded = (style.opacity === '0' && !open) || (style.position === 'fixed' && box.bottom <= 0);
 		}
 		if (faded) continue;
 		// Inside a collapsed section the boxes remain but nothing is drawn.
