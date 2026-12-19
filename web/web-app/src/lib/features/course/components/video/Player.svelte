@@ -770,6 +770,38 @@
 		}
 	}
 
+	/* A phone on its side: the stage is wide but barely 210 px tall, and full-size buttons ran into the
+	   scrub bar. The transport and the bar take their phone sizes. */
+	@media (max-height: 500px) {
+		.stage:not(.fullscreen) .big {
+			inline-size: 56px;
+			block-size: 56px;
+		}
+
+		.stage:not(.fullscreen) .big :global(svg) {
+			inline-size: 26px;
+			block-size: 26px;
+		}
+
+		.stage:not(.fullscreen) .small {
+			inline-size: 40px;
+			block-size: 40px;
+		}
+
+		.stage:not(.fullscreen) .small :global(svg) {
+			inline-size: 18px;
+			block-size: 18px;
+		}
+
+		.stage:not(.fullscreen) .center {
+			margin-block-start: -20px;
+		}
+
+		.stage:not(.fullscreen) .controls {
+			padding-block-start: 16px;
+		}
+	}
+
 	.controls {
 		position: absolute;
 		inset: auto 0 0;
