@@ -230,7 +230,12 @@ async function declineSavingPassword() {
 			await delay(800);
 		}
 	}
-	const asked = await session.findElements('-ios predicate string', 'label == "Save Password?"');
+	// "Save Password?" from iOS 17; before, "Would you like to save this password to use with apps and
+	// websites?".
+	const asked = await session.findElements(
+		'-ios predicate string',
+		'label == "Save Password?" OR label BEGINSWITH[c] "Would you like to save this password"'
+	);
 	if (!asked.length) return;
 	const never = await session.findElements(
 		'-ios predicate string',
