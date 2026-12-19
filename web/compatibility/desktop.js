@@ -223,6 +223,10 @@ for (const spec of layers)
 		if ((spec.wide && box !== DESKTOP) || (spec.phone && box !== PHONE)) continue;
 		await scenario('layer ' + spec.name + ' ' + box.join('x'), async () => {
 			await size(box);
+			// Opera for Linux ships without an H.264 decoder (its users add one by hand) and says it
+			// plays it all the same: its lessons fail as they would for its users, which is Opera's.
+			if (spec.needs === 'video' && process.env.LABEL === 'opera')
+				return 'Opera for Linux has no H.264 decoder';
 			if (spec.needs === 'video' && !(await browser.evaluate(playsVideo)))
 				return 'This browser cannot play the lessons';
 			if (spec.needs === 'camera' && !(await browser.evaluate(hasCamera))) return 'No camera here';
@@ -471,8 +475,8 @@ await scenario('pdf', async () => {
 });
 await browser.close();
 
-// Chrome 91 has no way to start an app window under its driver.
-if (chromium && process.env.OLD_VERSION !== '91')
+// Chrome 91 has no way to start an app window under its driver, and Opera opens an ordinary one.
+if (chromium && process.env.OLD_VERSION !== '91' && process.env.LABEL !== 'opera')
 	browser = await start('an app window', { app: url(site.demo, 'settings/security') });
 else browser = undefined;
 if (browser) {
