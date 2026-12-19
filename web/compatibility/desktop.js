@@ -362,24 +362,48 @@ await scenario('dialog after turning the screen twice', async () => {
 		}, 'a picture as wide as the page');
 		return image;
 	};
-	// Where the dialog's parts are, to the hundredth of a pixel.
+	// Where the dialog's parts are, to the hundredth of a pixel, how it fits the window and where
+	// everything is scrolled.
 	const places = () =>
-		browser.evaluate(() =>
-			[...document.querySelectorAll('dialog[open], dialog[open] :is(h2, input, button)')]
-				.map((e) => [...Object.values(e.getBoundingClientRect().toJSON())].map((n) => n.toFixed(2)))
-				.join(' ')
-		);
-	const before = await picture();
-	const placed = await places();
+		browser.evaluate(() => {
+			const dialog = document.querySelector('dialog[open]');
+			const parts = [
+				...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
+			].map((e) => [...Object.values(e.getBoundingClientRect().toJSON())].map((n) => n.toFixed(2)));
+			const state = [
+				dialog?.getAttribute('style'),
+				dialog?.hasAttribute('data-compact'),
+				dialog?.hasAttribute('data-tiny'),
+				scrollX,
+				scrollY,
+				...[...(dialog?.querySelectorAll('*') ?? [])].map((e) => e.scrollTop)
+			];
+			return JSON.stringify([parts, state]);
+		});
+	// A resize is answered over some frames: the picture is taken once the parts hold still.
+	const still = async () => {
+		let last;
+		await until(async () => {
+			const now = await places();
+			const same = now === last;
+			last = now;
+			if (!same) await delay(300);
+			return same;
+		}, 'a still dialog');
+		const image = await picture();
+		if ((await places()) !== last) return still();
+		return [image, last];
+	};
+	const [before, placed] = await still();
 	await size(LANDSCAPE);
 	await delay(300);
 	await inspect(submit);
 	await size(PHONE);
 	await delay(500);
-	const after = await picture();
-	const moved = await places();
+	const [after, moved] = await still();
 	if (moved !== placed) throw Error('The dialog moved: ' + placed + ' became ' + moved);
-	if (!restored(before, after, 4)) {
+	// The same shapes may land on another pixel grid: blocks of 8 only see what came or went.
+	if (!restored(before, after, 8)) {
 		writeFileSync(RESULTS + '/before.png', before);
 		writeFileSync(RESULTS + '/after.png', after);
 		throw Error('The page did not return to its first appearance');

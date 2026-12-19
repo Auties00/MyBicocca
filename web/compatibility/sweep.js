@@ -45,7 +45,7 @@ async function sweepPage({ route, from, to, press }) {
 					return false;
 			for (const node of e.childNodes) {
 				if (node.nodeType !== 3) continue;
-				for (const word of node.data.matchAll(/[^\s\u00a0/-]{2,16}/g)) {
+				for (const word of node.data.matchAll(/[^\s\u00a0/\u2010-\u2015-]{2,16}/g)) {
 					range.setStart(node, word.index);
 					range.setEnd(node, word.index + word[0].length);
 					const tops = new Set(
