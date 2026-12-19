@@ -128,7 +128,7 @@ export function ranges(bad) {
 
 const dialog = {
 	open: '[name="app-lock"]:not(:checked) + .art',
-	layer: 'dialog[open] input[type="password"]',
+	layer: 'dialog[open] input[data-autofocus]',
 	controls: ['dialog[open] footer button:first-child', 'dialog[open] footer button:last-child']
 };
 /** What one of several machines sweeps. */

@@ -166,19 +166,21 @@
 		gap: 4px;
 		block-size: 100dvh;
 		padding: 12px var(--navigation-pane-padding) max(12px, var(--safe-bottom));
+		/* Clear of an iPhone's camera housing when it lies on that side. */
+		padding-inline-start: calc(var(--navigation-pane-padding) + var(--safe-left));
 		overflow-y: auto;
 		scrollbar-width: none;
 		box-shadow: inset -1px 0 0 var(--navigation-pane-divider);
 	}
 
 	.sidebar {
-		inline-size: var(--sidebar-w);
+		inline-size: calc(var(--sidebar-w) + var(--safe-left));
 	}
 
 	.rail {
 		--item-h: 60px;
 		--gap: 4px;
-		inline-size: var(--rail-w);
+		inline-size: calc(var(--rail-w) + var(--safe-left));
 		align-items: stretch;
 	}
 
