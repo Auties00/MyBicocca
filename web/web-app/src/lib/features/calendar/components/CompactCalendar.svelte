@@ -73,6 +73,8 @@
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(legend);
+		// The legend moves without resizing when the month above it grows (fonts, the month's events).
+		if (legend.parentElement) observer.observe(legend.parentElement);
 		observer.observe(document.documentElement);
 		update();
 		return () => observer.disconnect();
