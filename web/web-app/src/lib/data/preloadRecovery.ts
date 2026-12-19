@@ -44,13 +44,15 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 	const isStarting = options.isStarting ?? (() => !started);
 
 	let checking = false;
-	const onPreloadError = async () => {
+	const onPreloadError = async (event: Event) => {
 		if (checking || !isOnline()) return;
 
 		const lastReload = readTimestamp(storage);
 		if (lastReload !== null && now() - lastReload < cooldownMs) return;
 
-		if (!isStarting()) {
+		/* Starting, the page is reloaded at once: the error that would follow helps no one. */
+		if (isStarting()) event.preventDefault();
+		else {
 			checking = true;
 			const stale = await options.isStale().catch(() => false);
 			checking = false;
