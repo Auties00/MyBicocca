@@ -157,6 +157,18 @@ const priority = [
 ];
 const rank = (t) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
 targets.sort((a, b) => rank(a) - rank(b));
+/**
+ * Targets whose failures do not block the gate while a known problem outside the app is open. Each
+ * still runs in full every time; its entry names the problem, links its issue and expires, after
+ * which the matrix test fails until the entry is renewed or removed.
+ * @type {Record<string, { reason: string, issue: string, expires: string }>}
+ */
+export const quarantine = {};
+for (const [id, entry] of Object.entries(quarantine)) {
+	const target = targets.find((t) => t.id === id);
+	if (!target) throw Error(`Quarantine names no target: ${id}`);
+	target.quarantine = entry;
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	appendFileSync(
 		process.env.GITHUB_OUTPUT,
