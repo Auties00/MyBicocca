@@ -349,6 +349,26 @@ async function dismissWelcome() {
 		}
 	}
 }
+/**
+ * Chrome offers to translate the Italian pages in a bar over the top of the page, search and account
+ * buttons included. The flag that turns it off needs a debuggable build, which the store's images are
+ * not: it is swiped away, as a person does.
+ */
+async function dismissTranslate() {
+	if (name !== 'chrome' || !session) return;
+	await session.switchContext('NATIVE_APP').catch(() => {});
+	const offers = await session
+		.findElements('-android uiautomator', 'new UiSelector().textStartsWith("Translate page")')
+		.catch(() => []);
+	if (!offers.length) return;
+	const rect = await session.getElementRect(Object.values(offers[0])[0]).catch(() => undefined);
+	if (!rect) return;
+	console.log("Swiping away Chrome's offer to translate");
+	const x = String(Math.round(rect.x + rect.width / 2)),
+		y = Math.round(rect.y + rect.height / 2);
+	await adb('shell', 'input', 'swipe', x, String(y), x, String(Math.max(0, y - 400)), '250');
+	await delay(700);
+}
 async function toolbar() {
 	await visit('services');
 	await delay(600);
@@ -434,6 +454,7 @@ const driver = {
 	},
 	async tap(selector) {
 		await declineSavingPassword();
+		await dismissTranslate();
 		// All of it must show, not only its middle: a bar over one edge would take part of the presses.
 		const { violation } = await evaluate(inspectPage, selector);
 		if (violation) {
@@ -608,6 +629,7 @@ async function testLayer(spec) {
 		await delay(1500);
 		await declineSavingPassword();
 	}
+	await dismissTranslate();
 	await audit(driver, 'open');
 	const open = await evaluate(depth);
 	const lowest = await probe.ask('lowest');
@@ -815,6 +837,7 @@ try {
 		site.errors.length = 0;
 		await declineSavingPassword().catch(() => {});
 		await answerSamsung().catch(() => {});
+		await dismissTranslate().catch(() => {});
 		site.network = 'ok';
 		// "Pixel Launcher keeps stopping", over whatever is being tested.
 		if (!ios)
