@@ -4,8 +4,8 @@
     { "name": "Screenshot_CalendarEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "lesson_E3101Q107-2026-06-18-09:30" }] },
 
     { "name": "Screenshot_Elearning", "tab": "Elearning" },
-    { "name": "Screenshot_ElearningYear", "tab": "Elearning", "tap": ["join:string:elearning_filter_year:2|text:Informatica L"] },
-    { "name": "Screenshot_ElearningClosedCareer", "tab": "Elearning", "tap": ["join:string:elearning_filter_year:1|text:Matematica L"] },
+    { "name": "Screenshot_ElearningYear", "tab": "Elearning", "tap": ["string:elearning_filter_year:2"] },
+    { "name": "Screenshot_ElearningClosedCareer", "tab": "Elearning", "tap": ["text:Informatica L", "text:Matematica L", "string:elearning_filter_year:1"] },
     { "name": "Screenshot_ElearningAddCourse", "tab": "Elearning", "routes": [{ "type": "SheetRoute.AddCourse" }] },
     { "name": "Screenshot_ElearningCourse", "tab": "Elearning", "routes": [{ "type": "AppRoute.CourseDetail", "courseId": 5101 }] },
     { "name": "Screenshot_ElearningCourseContent", "tab": "Elearning", "routes": [{ "type": "AppRoute.CourseDetail", "courseId": 5101 }], "tap": ["elearning_course_tab_content"] },

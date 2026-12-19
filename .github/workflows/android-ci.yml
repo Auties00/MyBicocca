@@ -88,7 +88,11 @@ jobs:
       - name: Build release-mode demo & dev APKs (PR preview)
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: android
-        run: ./gradlew :apps:consumer:assembleDemoRelease :apps:consumer:assembleDevRelease --stacktrace
+        # Shrinking and packaging both at once, in the daemon that just ran the tests, runs out of heap.
+        run: |
+          ./gradlew --stop
+          ./gradlew :apps:consumer:assembleDemoRelease --stacktrace
+          ./gradlew :apps:consumer:assembleDevRelease --stacktrace
 
       # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
       # reminder comment on the pull request so the author knows the Update Screenshots workflow has
