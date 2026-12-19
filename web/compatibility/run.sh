@@ -126,7 +126,7 @@ case "$KIND" in
  ios|android)
  if [[ "$KIND" == android ]]; then
   sudo chmod 666 /dev/kvm
-  if [[ "$BROWSER" == firefox ]]; then exec bash android.sh; fi
+  if [[ "$BROWSER" == firefox || "$BROWSER" == samsung ]]; then exec bash android.sh; fi
  fi
  npm install -g appium@4.1.0
  if [[ "$KIND" == ios ]]; then

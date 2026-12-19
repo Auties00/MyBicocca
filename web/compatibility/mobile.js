@@ -30,10 +30,12 @@ import { flows, layers } from './scenarios.js';
 import { audit, runSteps, until } from './steps.js';
 
 // Everything a student does, on one phone or tablet: the browser's own bars, keyboard and rotation
-// first, then every page, layer and flow. Usage: node mobile.js <ios|chrome|firefox>
+// first, then every page, layer and flow. Usage: node mobile.js <ios|chrome|firefox|samsung>
 const name = process.argv[2];
 const ios = name === 'ios',
-	firefox = name === 'firefox';
+	firefox = name === 'firefox',
+	samsung = name === 'samsung';
+const SAMSUNG = 'com.sec.android.app.sbrowser';
 const tablet = process.env.FAMILY !== 'phone' && !process.env.DEVICE?.startsWith('iPhone');
 const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const probe = bridge();
@@ -210,7 +212,7 @@ async function declineSavingPassword() {
 	if (camera.length) {
 		const refuse = await session.findElements(
 			'-ios predicate string',
-			'type == "XCUIElementTypeButton" AND label IN {"Cancel", "Don’t Allow", "Don\'t Allow"}'
+			'type == "XCUIElementTypeButton" AND label IN {"Cancel", "Donï¿½t Allow", "Don\'t Allow"}'
 		);
 		if (refuse.length) {
 			console.log('Refusing the camera');
@@ -229,7 +231,54 @@ async function declineSavingPassword() {
 	await session.elementClick(Object.values(never[0])[0]);
 	await delay(800);
 }
+/**
+ * Samsung Internet's own questions: its welcome, saving a password, translating, being the default.
+ * Answered from the accessibility tree with what declines or goes on, never inside the page.
+ */
+async function answerSamsung() {
+	if (!samsung) return false;
+	const view = '/data/local/tmp/mybicocca-window.xml';
+	await adb('shell', 'rm', '-f', view).catch(() => {});
+	const result = await adb('shell', 'uiautomator', 'dump', view).catch((e) => e.message);
+	if (!result.includes(view)) return false;
+	const xml = await adb('exec-out', 'cat', view);
+	const wanted =
+		/^(continue|agree|accept|start|got it|ok|not now|later|no thanks|skip|never|never save|don.t allow|close)$/i;
+	// What lies inside the page's own view is the app: its buttons are not the browser's to answer.
+	let web = 0;
+	const found = [];
+	for (const tag of xml.matchAll(/<node\b[^>]*?(\/?)>|<\/node>/g)) {
+		if (tag[0] === '</node>') {
+			if (web) web--;
+			continue;
+		}
+		const inside = web > 0 || /class="android\.webkit\.WebView"/.test(tag[0]);
+		if (!tag[1] && inside) web++;
+		if (inside) continue;
+		const label =
+			tag[0].match(/ text="([^"]*)"/)?.[1] || tag[0].match(/content-desc="([^"]*)"/)?.[1];
+		const bounds = tag[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+		if (label && bounds && wanted.test(label.trim()))
+			found.push([label, bounds.slice(1).map(Number)]);
+	}
+	if (!found.length) return false;
+	const [label, [left, top, right, bottom]] = found[0];
+	console.log('Answering Samsung Internet: ' + label);
+	await adb(
+		'shell',
+		'input',
+		'tap',
+		String(Math.round((left + right) / 2)),
+		String(Math.round((top + bottom) / 2))
+	);
+	await delay(900);
+	return true;
+}
 async function dismissPasswordSuggestion() {
+	if (samsung) {
+		await answerSamsung();
+		return;
+	}
 	if (firefox) {
 		const view = '/data/local/tmp/mybicocca-window.xml';
 		await adb('shell', 'rm', '-f', view);
@@ -298,7 +347,7 @@ async function dismissWelcome() {
 async function toolbar() {
 	await visit('services');
 	await delay(600);
-	if (firefox) await dismissPasswordSuggestion();
+	if (firefox || samsung) await dismissPasswordSuggestion();
 	const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current])';
 	const hasTabs = await probe.ask('exists', nav);
 	if (!hasTabs && (await inspect()).layoutWidth < 600)
@@ -397,7 +446,7 @@ const driver = {
 	},
 	async type(selector, text) {
 		// Firefox asks to keep the password of the last sign-in, over the next page as well.
-		if (firefox) await dismissPasswordSuggestion();
+		if (firefox || samsung) await dismissPasswordSuggestion();
 		await this.tap(selector);
 		await probe.waitFor(keyboard, 'software keyboard', 20000);
 		// It may still be up for the field before: the first letter would go there.
@@ -672,6 +721,20 @@ try {
 			'-p',
 			pkg
 		);
+	} else if (samsung) {
+		await adb('shell', 'am', 'force-stop', SAMSUNG);
+		await adb(
+			'shell',
+			'am',
+			'start',
+			'-W',
+			'-a',
+			'android.intent.action.VIEW',
+			'-d',
+			url(site.prod, 'login'),
+			'-p',
+			SAMSUNG
+		);
 	} else {
 		// Nothing has been tested yet: a session that cannot start is the driver's failure.
 		session = await remote({
@@ -691,7 +754,18 @@ try {
 		if (ios) await run('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.prod, 'login')]);
 		else await session.url(url(site.prod, 'login'));
 	}
-	await probe.goto();
+	// Samsung Internet's welcome comes first, and the page only once it is answered.
+	let waiting = samsung;
+	const answering = (async () => {
+		for (let i = 0; waiting && i < 40; i++)
+			if (!(await answerSamsung().catch(() => false))) await delay(2000);
+	})();
+	try {
+		await probe.goto();
+	} finally {
+		waiting = false;
+		await answering;
+	}
 	if (await browserDied())
 		throw Object.assign(Error('The browser opened the page but draws no frames'), { died: true });
 	await wait('input[name=username]');
@@ -724,6 +798,7 @@ try {
 		if (only && !only.test(label)) return;
 		site.errors.length = 0;
 		await declineSavingPassword().catch(() => {});
+		await answerSamsung().catch(() => {});
 		site.network = 'ok';
 		// "Pixel Launcher keeps stopping", over whatever is being tested.
 		if (!ios)

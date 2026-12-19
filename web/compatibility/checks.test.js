@@ -222,14 +222,15 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 		[1, 2, 3].flatMap((n) =>
 			toRows(t, [report({ device: 'd' + n, scenarios: broken })], {
 				conclusion: 'failure',
-				html_url: 'https://github.com/' + 'x'.repeat(70)
-			})
+				html_url: `https://github.com/${t.id}/` + 'x'.repeat(70)
+			}).map((row) => ({ ...row, video: `https://films.example/${t.id}-${n}.mp4?v=abcdef1` }))
 		)
 	);
 	const text = comment({ rows, sha: 'abcdef123', runUrl: 'u' });
 	assert.ok(text.length <= 64000, String(text.length));
-	// Every device keeps its line in the tables, whatever was cut to fit.
-	assert.equal(text.match(/\[log\]\(https:\/\/github\.com\/x+\) \|$/gm).length, rows.length);
+	// Every job keeps its log and every device its film in the tables, whatever was cut to fit.
+	for (const t of targets) assert.ok(text.includes(`(https://github.com/${t.id}/x`), t.id);
+	for (const row of rows) assert.ok(text.includes(row.video), row.video);
 });
 
 test('the comment counts problems once, and an unfinished job as no failure', async () => {

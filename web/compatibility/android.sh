@@ -18,7 +18,7 @@ command -v avdmanager
 sdkmanager --version
 case "$BROWSER" in
  chrome) target=google_apis_playstore;;
- firefox) target=google_apis;;
+ firefox|samsung) target=google_apis;;
  *) exit 1;;
 esac
 image="system-images;android-$API;$target;x86_64"
@@ -102,6 +102,29 @@ if [[ "$BROWSER" == chrome ]]; then
 fi
 if [[ "$BROWSER" == chrome ]]; then
  adb shell pm path com.android.chrome | grep package:
+elif [[ "$BROWSER" == samsung ]]; then
+ # Samsung publishes no download of its own: the APK comes from APKMirror, which signs a link to it
+ # for each visit, and is pinned here by the hash APKMirror shows for it.
+ version=31.1.0.83 sum=fdc35e6f73ca4379d9a634f5bd67c9e8f0f6b44f505cd0f43d71628ee51090e1
+ adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a || { echo "This image runs no ARM apps"; exit 1; }
+ site=https://www.apkmirror.com
+ page="$site/apk/samsung-electronics-co-ltd/samsung-internet-for-android/samsung-browser-${version//./-}-release/samsung-browser-${version//./-}-android-apk-download/"
+ agent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+ jar="$RUNNER_TEMP/apkmirror.jar"
+ fetch() { curl -fsSL --retry 3 -A "$agent" -c "$jar" -b "$jar" "$@"; }
+ fetch -e "$site/" "$page" -o "$RUNNER_TEMP/variant.html"
+ key=$(grep -oE 'download/\?key=[0-9a-f]+' "$RUNNER_TEMP/variant.html" | head -n 1)
+ fetch -e "$page" "$page$key" -o "$RUNNER_TEMP/download.html"
+ file=$(grep -oE 'download\.php\?id=[0-9]+&(amp;)?key=[0-9a-f]+' "$RUNNER_TEMP/download.html" | head -n 1 | sed 's/&amp;/\&/')
+ fetch -e "$page$key" "$site/wp-content/themes/APKMirror/$file" -o "$RUNNER_TEMP/samsung.apk"
+ echo "$sum  $RUNNER_TEMP/samsung.apk" | sha256sum -c -
+ export BROWSER_VERSION="$version"
+ for attempt in {1..3}; do
+  if adb install --no-streaming -r "$RUNNER_TEMP/samsung.apk"; then break; fi
+  adb logcat -b crash -d -t 100 || true
+  if (( attempt == 3 )); then exit 1; fi
+  wait_android
+ done
 else
  # One Firefox per Android release, from 115, the oldest the app is built for, to the current one.
  # Mozilla publishes no checksums for these: each is pinned here.
@@ -144,6 +167,8 @@ for config in "${sizes[@]}"; do
   0:firefox) scale=1.15;;
   1:chrome) scale=1.3;;
   1:firefox) scale=1.5;;
+  0:samsung) scale=1;;
+  1:samsung) scale=1.3;;
   2:chrome) scale=0.85;;
   *) scale=2;;
  esac
@@ -172,7 +197,11 @@ for config in "${sizes[@]}"; do
   provision
   adb shell wm size "$size"
   adb shell wm density "$density"
-  adb shell am force-stop "$([[ $BROWSER == chrome ]] && echo com.android.chrome || echo org.mozilla.firefox)"
+  case "$BROWSER" in
+   chrome) adb shell am force-stop com.android.chrome;;
+   samsung) adb shell am force-stop com.sec.android.app.sbrowser;;
+   *) adb shell am force-stop org.mozilla.firefox;;
+  esac
  done
  if (( result )); then status=1; fi
  mv results "device-$BROWSER-$size"
