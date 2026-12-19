@@ -154,7 +154,11 @@ export async function workerState() {
 			() => 'registers when asked',
 			(e) => String(e?.name) + ': ' + String(e?.message)
 		);
-	return { controlled: !!navigator.serviceWorker.controller, states, error };
+	// How far the install got: what each of its caches holds by now.
+	const cached = {};
+	for (const name of (await globalThis.caches?.keys()) ?? [])
+		cached[name] = (await (await caches.open(name)).keys()).length;
+	return { controlled: !!navigator.serviceWorker.controller, states, error, cached };
 }
 export const blur = () => document.activeElement?.blur();
 
