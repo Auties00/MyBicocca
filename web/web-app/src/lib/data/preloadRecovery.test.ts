@@ -42,6 +42,22 @@ describe('installPreloadRecovery', () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
+	it('keeps the error of a starting app from surfacing, as it reloads', async () => {
+		const target = new EventTarget();
+		installPreloadRecovery({
+			target,
+			storage: memoryStorage(),
+			isOnline: () => true,
+			isStarting: () => true,
+			isStale: () => Promise.resolve(false),
+			reload: vi.fn(),
+			now: () => 100_000
+		});
+		const event = new Event('vite:preloadError', { cancelable: true });
+		target.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(true);
+	});
+
 	it('reloads a starting app only once within the cooldown', async () => {
 		const { fail, reload } = setup({ isStarting: () => true });
 		await fail();
