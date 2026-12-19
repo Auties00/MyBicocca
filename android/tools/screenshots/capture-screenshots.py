@@ -160,6 +160,12 @@ class Device:
         match = re.search(r'data="([^"]*)"', answer)
         return [route for route in match.group(1).split(",") if route] if match else []
 
+    def has_language(self, language):
+        """Whether the app is pinned to [language]; assumed so where the system can't tell (before Android 13)."""
+        answer = self.shell(f"cmd locale get-app-locales {PACKAGE} --user current", check=False)
+        match = re.search(r"are \[(.*?)\]", answer)
+        return match is None or match.group(1).split(",")[0] == language
+
     def frame(self):
         return self.adb("exec-out", "screencap", "-p", binary=True)
 
@@ -516,6 +522,8 @@ def main():
     pin_status_bar(device)
     problems = []
     try:
+        # Android drops broadcasts to an app that was never opened, so the first language would be lost.
+        launch(device, args.launch_wait)
         for language in args.languages:
             strings = strings_for(language)
             plurals = plurals_for(language)
@@ -527,6 +535,8 @@ def main():
                     device.send("language", language)
                     device.send("palette", palette)
                     time.sleep(1)
+                    if not device.has_language(language):
+                        sys.exit(f"The app did not switch to {language}.")
                     launch(device, args.launch_wait)
                     for shot in shots:
                         where = f"{language}/{folder.name}/{shot['name']}"
