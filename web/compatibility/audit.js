@@ -1,7 +1,7 @@
 // Self-contained: runs inside the page, on computers and, through the probe, on phones.
 // Scrolls to every control a student can use and checks that a finger would reach it there, that no
 // text is cut off without an ellipsis, and that the end of the page is not under a fixed bar.
-export function auditPage(scope) {
+export async function auditPage(scope) {
 	const problems = [];
 	const vv = window.visualViewport;
 	// Zoomed in, the rest of the page is a pan away: what counts is the page's own window.
@@ -79,6 +79,34 @@ export function auditPage(scope) {
 			hit.contains(e) ||
 			// A card whose link is stretched over it, or a label that stands for its field.
 			hit.closest('label')?.control === e);
+	/** Scrolls a control into view and says what keeps a finger from it, if anything. */
+	const look = (e, target) => {
+		target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+		const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+		if (!boxes.length) return;
+		const v = view();
+		const r = boxes.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+		const left = Math.max(r.left, v.left),
+			right = Math.min(r.right, v.left + v.width),
+			top = Math.max(r.top, v.top),
+			bottom = Math.min(r.bottom, v.top + v.height);
+		if (right - left < Math.min(r.width, 24) - 1 || bottom - top < Math.min(r.height, 24) - 1) {
+			return 'Cannot be scrolled into view: ' + name(e);
+		}
+		const x = (left + right) / 2,
+			y = (top + bottom) / 2;
+		const hit = document.elementFromPoint(x, y);
+		if (!belongs(hit, target) && !belongs(hit, e)) {
+			// A larger control may hold smaller ones of its own: look for any spot that still works.
+			const spots = [0.08, 0.25, 0.75, 0.92].flatMap((f) => [
+				[left + (right - left) * f, y],
+				[x, top + (bottom - top) * f]
+			]);
+			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
+				return 'Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing');
+		}
+	};
+	const later = [];
 	for (const e of root.querySelectorAll(controls)) {
 		if (e.disabled || e.type === 'hidden') continue;
 		const popover = e.closest('[popover]');
@@ -100,31 +128,19 @@ export function auditPage(scope) {
 		const clipped = getComputedStyle(e).clipPath !== 'none' || getComputedStyle(e).opacity === '0';
 		if ((own.width < 4 || own.height < 4 || clipped) && e.labels?.[0]) target = e.labels[0];
 		if (!shown(target)) continue;
-		target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-		const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
-		if (!boxes.length) continue;
-		const v = view();
-		const r = boxes.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-		const left = Math.max(r.left, v.left),
-			right = Math.min(r.right, v.left + v.width),
-			top = Math.max(r.top, v.top),
-			bottom = Math.min(r.bottom, v.top + v.height);
-		if (right - left < Math.min(r.width, 24) - 1 || bottom - top < Math.min(r.height, 24) - 1) {
-			problems.push('Cannot be scrolled into view: ' + name(e));
-			continue;
-		}
-		const x = (left + right) / 2,
-			y = (top + bottom) / 2;
-		const hit = document.elementFromPoint(x, y);
-		if (!belongs(hit, target) && !belongs(hit, e)) {
-			// A larger control may hold smaller ones of its own: look for any spot that still works.
-			const spots = [0.08, 0.25, 0.75, 0.92].flatMap((f) => [
-				[left + (right - left) * f, y],
-				[x, top + (bottom - top) * f]
-			]);
-			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
-				problems.push('Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing'));
-		}
+		const found = look(e, target);
+		if (found?.startsWith('Covered')) later.push([e, target]);
+		else if (found) problems.push(found);
+	}
+	// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
+	// once the page has caught up covers it.
+	for (const [e, target] of later) {
+		look(e, target);
+		await new Promise((done) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150)))
+		);
+		const found = look(e, target);
+		if (found) problems.push(found);
 	}
 	// A box narrower than one of its words splits it over lines, a letter a line at worst. Long
 	// tokens (addresses, file names) may break; ordinary words may not. The browser says which lines

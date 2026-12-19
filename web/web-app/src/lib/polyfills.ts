@@ -40,3 +40,19 @@ if (typeof document !== 'undefined' && !CSS.supports('height: 1dvh')) {
 if (typeof document !== 'undefined' && !('registerProperty' in CSS)) {
 	document.documentElement.dataset.unregistered = '';
 }
+
+/*
+ * Chrome before 102 has no inert. Svelte sets it as a property, which there never becomes the
+ * attribute base.css keys off (switched off, a faded scrim still took every tap): it does here.
+ */
+if (typeof HTMLElement !== 'undefined' && !('inert' in HTMLElement.prototype)) {
+	Object.defineProperty(HTMLElement.prototype, 'inert', {
+		configurable: true,
+		get(this: HTMLElement) {
+			return this.hasAttribute('inert');
+		},
+		set(this: HTMLElement, value: boolean) {
+			this.toggleAttribute('inert', Boolean(value));
+		}
+	});
+}
