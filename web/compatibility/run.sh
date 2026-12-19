@@ -83,14 +83,15 @@ fetch_other() {
  sudo apt-get update -qq
  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg" >/dev/null
  "$bin" --version || true
- "$bin" --headless=new --no-sandbox --no-first-run --remote-debugging-port=9333 about:blank >/dev/null 2>&1 &
- local pid=$! engine='' version
+ # On the virtual screen, as the checks run it: Opera has no headless mode.
+ xvfb-run -a "$bin" --no-sandbox --no-first-run --user-data-dir="$RUNNER_TEMP/probe-profile" --remote-debugging-port=9333 about:blank >/dev/null 2>&1 &
+ local engine='' version
  for attempt in {1..30}; do
   engine=$(curl -fsS http://127.0.0.1:9333/json/version 2>/dev/null | jq -r '."User-Agent"' | grep -oE 'Chrome/[0-9]+' | cut -d/ -f2 || true)
   if [[ -n "$engine" ]]; then break; fi
   sleep 1
  done
- kill "$pid" 2>/dev/null || true
+ pkill -f 'remote-debugging-port=9333' || true
  test -n "$engine"
  version=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json | jq -er --arg m "$engine" '.milestones[$m].version')
  curl -fsSL --retry 3 "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chromedriver-linux64.zip" -o chromedriver.zip

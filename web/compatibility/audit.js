@@ -133,6 +133,8 @@ export function auditPage(scope) {
 	const splits = (e) => {
 		const style = getComputedStyle(e);
 		if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
+		// Long names (packages, addresses) may break anywhere on purpose.
+		if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') return false;
 		if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
 		// Hidden for the eye by a box a pixel wide that cuts off what it holds; or clamped, where the
 		// ellipsis cuts the last word shown and the rest of it lies on a line that is not.

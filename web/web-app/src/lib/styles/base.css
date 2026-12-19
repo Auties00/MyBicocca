@@ -203,6 +203,15 @@
 		color: var(--c12);
 	}
 
+	/*
+	 * Chrome before 102 knows no inert: what is switched off that way (a faded scrim, a hidden bar)
+	 * would still take every tap there. Elsewhere this changes nothing.
+	 */
+	[inert],
+	[inert] * {
+		pointer-events: none !important;
+	}
+
 	:where(dialog, [popover])::backdrop {
 		background: transparent;
 	}

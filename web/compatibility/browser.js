@@ -51,12 +51,13 @@ function capabilities(name, { app, old, calm } = {}) {
 	if (name === 'firefox')
 		return {
 			browserName: 'firefox',
-			// An older Firefox has a geckodriver that supports it, and before 120 too little of BiDi.
+			// An older Firefox has a geckodriver that supports it, and before 128 too little of BiDi: no
+			// viewport before 120, no network events WebdriverIO waits for on every navigation before 128.
 			'wdio:geckodriverOptions':
 				old && existsSync(old.driver)
 					? { binary: resolve(old.driver) }
 					: driverAt(env.GECKOWEBDRIVER, 'geckodriver'),
-			...(old && Number(env.OLD_VERSION) < 120 && { 'wdio:enforceWebDriverClassic': true }),
+			...(old && Number(env.OLD_VERSION) < 128 && { 'wdio:enforceWebDriverClassic': true }),
 			'moz:firefoxOptions': {
 				...(old && { binary: resolve(old.browser) }),
 				args: env.HEADLESS === '0' ? [] : ['-headless'],
