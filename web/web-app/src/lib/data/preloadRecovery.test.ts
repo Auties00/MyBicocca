@@ -17,6 +17,7 @@ function setup(options: Partial<PreloadRecoveryOptions> = {}) {
 		target,
 		storage: memoryStorage(),
 		isOnline: () => true,
+		isStarting: () => false,
 		reload,
 		now: () => 100_000,
 		...options,
@@ -31,6 +32,23 @@ function setup(options: Partial<PreloadRecoveryOptions> = {}) {
 }
 
 describe('installPreloadRecovery', () => {
+	it('reloads at once when the code of the first page does not load', async () => {
+		const { fail, reload, isStale } = setup({
+			isStale: () => Promise.resolve(false),
+			isStarting: () => true
+		});
+		await fail();
+		expect(isStale).not.toHaveBeenCalled();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('reloads a starting app only once within the cooldown', async () => {
+		const { fail, reload } = setup({ isStarting: () => true });
+		await fail();
+		await fail();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
 	it('reloads once a new version is deployed', async () => {
 		const { fail, reload } = setup();
 		await fail();

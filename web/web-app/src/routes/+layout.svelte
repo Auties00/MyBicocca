@@ -3,6 +3,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { markStarted } from '#lib/data/preloadRecovery.ts';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
 	import { firstScreen } from '#lib/telemetry/loads.ts';
@@ -32,6 +33,7 @@
 	});
 
 	onMount(registerServiceWorker);
+	onMount(markStarted);
 
 	/*
 	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and

@@ -31,3 +31,12 @@ if (typeof document !== 'undefined' && !CSS.supports('height: 1dvh')) {
 	measure();
 	window.addEventListener('resize', measure);
 }
+
+/*
+ * Firefox before 128 and Safari before 16.4 register no custom properties (`@property`): a value
+ * such as ListDetail's `1em` stays unresolved and is read where it is used. The page says so to its
+ * styles.
+ */
+if (typeof document !== 'undefined' && !('registerProperty' in CSS)) {
+	document.documentElement.dataset.unregistered = '';
+}

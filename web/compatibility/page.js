@@ -90,11 +90,12 @@ export function layer() {
 	return dialog ? 'dialog' : null;
 }
 
-/* In the page: what is still on its way. */
+/* In the page: what is still on its way. The error page may give way to the page again: the app
+   reloads once when its code fails to load as it starts. */
 export const pending = () => {
 	const heading = document.querySelector('main h1, h1');
 	if (heading?.textContent.trim() === '500')
-		throw Error('The app shows its error page. ' + (window.__ciTrace ?? []).join('; '));
+		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
 	if (!heading) return 'no heading yet';
 	return document.querySelector('.sk, .maplibregl-map:not(.ready)') ? 'still loading' : true;
 };

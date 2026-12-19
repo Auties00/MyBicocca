@@ -278,12 +278,13 @@ async function toolbar() {
 }
 async function visit(route, port = site.demo) {
 	await probe.goto(url(port, route), () => evaluate(forget));
+	let state;
 	await probe.waitFor(
 		async () => {
-			const state = await probe.ask('pending');
+			state = await probe.ask('pending');
 			return state === true;
 		},
-		route,
+		() => route + (state ? ', ' + state : ''),
 		45000
 	);
 	// Give the map time to create its canvas and workers before unloading it.

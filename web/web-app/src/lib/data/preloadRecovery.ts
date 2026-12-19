@@ -1,9 +1,18 @@
 const STORAGE_KEY = 'mybicocca:preload-reload-at';
 const DEFAULT_COOLDOWN_MS = 30_000;
 
+let started = false;
+
+/** Called once the first page has mounted: from then on a page is left by navigating. */
+export function markStarted(): void {
+	started = true;
+}
+
 export interface PreloadRecoveryOptions {
 	/** Whether the server now serves another version than the one this tab runs. */
 	isStale: () => Promise<boolean>;
+	/** Whether the app is still starting, its first page not yet shown. */
+	isStarting?: () => boolean;
 	target?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
 	storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 	isOnline?: () => boolean;
@@ -19,7 +28,9 @@ export interface PreloadRecoveryOptions {
  *
  * Safari and Firefox dispatch it as well for the chunks still loading when the student leaves the
  * page, and reloading then would cancel that navigation and bring the old page back. So the version
- * is checked first: the error itself goes on to whoever asked for the chunk.
+ * is checked first: the error itself goes on to whoever asked for the chunk. While the app is still
+ * starting no navigation is under way, and a chunk that did not load would leave nothing but the
+ * error page: then it reloads at once, within the same cooldown.
  */
 export function installPreloadRecovery(options: PreloadRecoveryOptions): () => void {
 	if (typeof window === 'undefined' && !options.target) return () => undefined;
@@ -30,6 +41,7 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 	const reload = options.reload ?? (() => window.location.reload());
 	const now = options.now ?? Date.now;
 	const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+	const isStarting = options.isStarting ?? (() => !started);
 
 	let checking = false;
 	const onPreloadError = async () => {
@@ -38,10 +50,12 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 		const lastReload = readTimestamp(storage);
 		if (lastReload !== null && now() - lastReload < cooldownMs) return;
 
-		checking = true;
-		const stale = await options.isStale().catch(() => false);
-		checking = false;
-		if (!stale) return;
+		if (!isStarting()) {
+			checking = true;
+			const stale = await options.isStale().catch(() => false);
+			checking = false;
+			if (!stale) return;
+		}
 
 		writeTimestamp(storage, now());
 		reload();
