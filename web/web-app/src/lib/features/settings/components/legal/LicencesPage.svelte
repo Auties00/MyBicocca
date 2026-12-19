@@ -262,8 +262,10 @@
 		transform: rotate(180deg);
 	}
 
+	/* One column no wider than the licence: what does not wrap in the text scrolls inside it. */
 	.body {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		padding: 0 16px 16px;
 	}

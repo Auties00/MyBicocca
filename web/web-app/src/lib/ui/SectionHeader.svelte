@@ -61,9 +61,11 @@
 		text-transform: uppercase;
 	}
 
+	/* It may name an e-mail address, longer than a phone is wide. */
 	.description {
 		color: var(--text-muted);
 		font: var(--type-meta);
+		overflow-wrap: anywhere;
 	}
 
 	.actions {
