@@ -159,7 +159,10 @@ function setup({ now, language, loseStorage, noWebGL }) {
 		}
 		report(event.message + '\n' + (event.error?.stack ?? ''));
 	});
-	addEventListener('unhandledrejection', (event) => report('Unhandled ' + event.reason));
+	// After the page's own listeners: one that recovers (a reload) takes the rejection from the report.
+	addEventListener('unhandledrejection', (event) =>
+		setTimeout(() => event.defaultPrevented || report('Unhandled ' + event.reason))
+	);
 }
 
 /**
