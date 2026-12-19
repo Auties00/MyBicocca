@@ -13,6 +13,39 @@ import 'core-js/modules/es.array.find-last-index.js';
 import 'core-js/modules/es.object.has-own.js';
 import 'core-js/modules/web.structured-clone.js';
 
+/*
+ * Chrome before 98 keeps no reason with an abort, and before 100 has no throwIfAborted: on Android 12
+ * a lesson asked whether it was still wanted and failed before it loaded.
+ */
+if (typeof AbortController !== 'undefined' && !('reason' in AbortSignal.prototype)) {
+	const reasons = new WeakMap<AbortSignal, unknown>();
+	const abort = AbortController.prototype.abort;
+	AbortController.prototype.abort = function (this: AbortController, reason?: unknown) {
+		if (!this.signal.aborted)
+			reasons.set(
+				this.signal,
+				reason === undefined ? new DOMException('This operation was aborted', 'AbortError') : reason
+			);
+		abort.call(this);
+	};
+	Object.defineProperty(AbortSignal.prototype, 'reason', {
+		configurable: true,
+		get(this: AbortSignal) {
+			return reasons.get(this);
+		}
+	});
+}
+if (typeof AbortSignal !== 'undefined' && !('throwIfAborted' in AbortSignal.prototype)) {
+	Object.defineProperty(AbortSignal.prototype, 'throwIfAborted', {
+		configurable: true,
+		writable: true,
+		value(this: AbortSignal) {
+			if (this.aborted)
+				throw this.reason ?? new DOMException('This operation was aborted', 'AbortError');
+		}
+	});
+}
+
 /* Enough for what the app asks: whether an element has a box. Workers have no elements. */
 if (typeof Element !== 'undefined' && !('checkVisibility' in Element.prototype)) {
 	Object.defineProperty(Element.prototype, 'checkVisibility', {
