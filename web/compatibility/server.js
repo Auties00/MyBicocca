@@ -75,6 +75,7 @@ function setup({ now, language, loseStorage, noWebGL }) {
 		'mousedown',
 		'mouseup',
 		'click',
+		'change',
 		'focusin',
 		'focusout',
 		'cancel',
@@ -89,6 +90,10 @@ function setup({ now, language, loseStorage, noWebGL }) {
 				const what =
 					e instanceof Element
 						? e.tagName +
+							(e.getAttribute('name')
+								? `[${e.getAttribute('name')}=${e.getAttribute('value')}]`
+								: '') +
+							(e.closest('label') && e.tagName !== 'LABEL' ? ' in a label' : '') +
 							' ' +
 							(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)
 						: '';
