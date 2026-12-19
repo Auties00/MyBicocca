@@ -1,5 +1,5 @@
 // Self-contained: these run inside the page.
-export function inspectPage(selector) {
+export function inspectPage(selector?: string) {
 	const vv = window.visualViewport;
 	const left = vv?.offsetLeft || 0,
 		top = vv?.offsetTop || 0;
@@ -58,7 +58,7 @@ export const cancel = dialog + ' footer button:first-child';
 export const pin = dialog + ' input[data-autofocus]';
 export const invalid = dialog + ' input[aria-invalid="true"]';
 
-export function check(state) {
+export function check<T extends { violation?: string }>(state: T) {
 	if (state.violation) throw Error(JSON.stringify(state));
 	return state;
 }

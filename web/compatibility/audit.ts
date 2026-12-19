@@ -1,15 +1,19 @@
 // Self-contained: runs inside the page, on computers and, through the probe, on phones.
 // Scrolls to every control a student can use and checks that a finger would reach it there, that no
 // text is cut off without an ellipsis, and that the end of the page is not under a fixed bar.
-export async function auditPage(scope) {
-	const problems = [];
+
+/** Any element that can be pressed, with what a field has where it is one. */
+type Control = Element & Partial<Pick<HTMLInputElement, 'labels' | 'disabled' | 'name' | 'type'>>;
+
+export async function auditPage(scope?: string) {
+	const problems: string[] = [];
 	const vv = window.visualViewport;
 	// Zoomed in, the rest of the page is a pan away: what counts is the page's own window.
 	const view = () =>
 		vv && vv.width > innerWidth - 2
 			? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
 			: { left: 0, top: 0, width: innerWidth, height: innerHeight };
-	const name = (e) => {
+	const name = (e: Control) => {
 		const label =
 			e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.textContent || e.name || '';
 		const cls = (e.getAttribute('class') || '').replace(/\S*svelte-\S+/g, '').trim();
@@ -22,7 +26,7 @@ export async function auditPage(scope) {
 		);
 	};
 	// Older browsers know an open popover only through the polyfill's class.
-	const popped = (e) => {
+	const popped = (e: Element) => {
 		// :popover-open from Chrome 114, :open in Chrome 112 and 113, else the polyfill's class.
 		for (const selector of [':popover-open', ':open'])
 			try {
@@ -55,7 +59,7 @@ export async function auditPage(scope) {
 				(wide ? ' at ' + name(wide) : '')
 		);
 	}
-	const shown = (e) => {
+	const shown = (e: Element) => {
 		if (e.closest('[inert],[aria-hidden="true"],[hidden]')) return false;
 		// The content of a closed section keeps its boxes while it is not rendered.
 		const closed = e.closest('details:not([open])');
@@ -76,14 +80,14 @@ export async function auditPage(scope) {
 	const sheet = handle?.closest('.sheet');
 	const controls =
 		'a[href],button,input,select,textarea,summary,[contenteditable="true"],[role="button"]';
-	const belongs = (hit, e) =>
+	const belongs = (hit: Element | null, e: Element) =>
 		!!hit &&
 		(e.contains(hit) ||
 			hit.contains(e) ||
 			// A card whose link is stretched over it, or a label that stands for its field.
 			hit.closest('label')?.control === e);
 	/** Scrolls a control into view and says what keeps a finger from it, if anything. */
-	const look = (e, target, explain = false) => {
+	const look = (e: Control, target: Element, explain = false) => {
 		target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 		const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
 		if (!boxes.length) return;
@@ -116,8 +120,8 @@ export async function auditPage(scope) {
 			}
 		}
 	};
-	const later = [];
-	for (const e of root.querySelectorAll(controls)) {
+	const later: [Control, Element][] = [];
+	for (const e of root.querySelectorAll<Control>(controls)) {
 		if (e.disabled || e.type === 'hidden') continue;
 		const popover = e.closest('[popover]');
 		if (popover && !popped(popover)) continue;
@@ -129,7 +133,7 @@ export async function auditPage(scope) {
 		if (
 			sheet &&
 			e !== handle &&
-			sheet.contains(e) !== (handle.getAttribute('aria-expanded') === 'true')
+			sheet.contains(e) !== (handle!.getAttribute('aria-expanded') === 'true')
 		)
 			continue;
 		// The fields a design draws itself are invisible: their label is what is pressed.
@@ -156,8 +160,8 @@ export async function auditPage(scope) {
 	// tokens (addresses, file names) may break; ordinary words may not. The browser says which lines
 	// each word lies on.
 	const range = document.createRange();
-	const splits = (e) => {
-		const style = getComputedStyle(e);
+	const splits = (e: Element) => {
+		const style: CSSStyleDeclaration & { webkitHyphens?: string } = getComputedStyle(e);
 		if (
 			/nowrap|pre/.test(style.whiteSpace) ||
 			[style.hyphens, style.webkitHyphens].includes('auto')
@@ -168,7 +172,7 @@ export async function auditPage(scope) {
 		if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
 		// Hidden for the eye by a box a pixel wide that cuts off what it holds; or clamped, where the
 		// ellipsis cuts the last word shown and the rest of it lies on a line that is not.
-		for (let p = e; p; p = p.parentElement) {
+		for (let p: Element | null = e; p; p = p.parentElement) {
 			const look = getComputedStyle(p);
 			if (look.overflow !== 'visible' && p.clientWidth < 4) return false;
 			if (
@@ -179,7 +183,7 @@ export async function auditPage(scope) {
 		}
 		for (const node of e.childNodes) {
 			if (node.nodeType !== 3) continue;
-			for (const word of node.data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
+			for (const word of (node as Text).data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
 				if (word[0].length < 2 || word[0].length > 16) continue;
 				range.setStart(node, word.index);
 				range.setEnd(node, word.index + word[0].length);
@@ -201,7 +205,7 @@ export async function auditPage(scope) {
 		if (splits(e)) problems.push('A word split over lines: ' + name(e));
 	}
 	for (const e of root.querySelectorAll('*')) {
-		if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+		if (![...e.childNodes].some((n) => n.nodeType === 3 && (n as Text).data.trim())) continue;
 		const style = getComputedStyle(e);
 		if (!/hidden|clip/.test(style.overflow) || style.textOverflow === 'ellipsis') continue;
 		if (style.webkitLineClamp !== 'none' && style.webkitLineClamp) continue;
@@ -222,7 +226,7 @@ export async function auditPage(scope) {
 						!/fixed|sticky/.test(getComputedStyle(e).position) &&
 						// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
 						!e.closest('[data-no-pull]') &&
-						[...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) &&
+						[...e.childNodes].some((n) => n.nodeType === 3 && (n as Text).data.trim()) &&
 						!e.closest('dialog,[popover],.maplibregl-map')
 				)
 			: [];

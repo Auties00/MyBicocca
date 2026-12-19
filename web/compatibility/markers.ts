@@ -1,6 +1,6 @@
-export async function paint(s) {
-	const control = document.querySelector(s);
-	const target = control.tagName === 'INPUT' ? control.parentElement : control;
+export async function paint(s: string) {
+	const control = document.querySelector<HTMLElement>(s)!;
+	const target = control.tagName === 'INPUT' ? control.parentElement! : control;
 	target.dataset.originalStyle = target.style.cssText;
 	if (getComputedStyle(target).position === 'static') target.style.position = 'relative';
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
@@ -8,7 +8,7 @@ export async function paint(s) {
 	const box = control.getBoundingClientRect(),
 		around = target.getBoundingClientRect();
 	const field = control !== target;
-	const y = (offset) =>
+	const y = (offset: number) =>
 		field ? box.top - around.top - target.clientTop + target.scrollTop + offset + 'px' : null;
 	const left = field
 		? box.left - around.left - target.clientLeft + target.scrollLeft + box.width / 2 + 'px'
@@ -48,10 +48,10 @@ export async function paint(s) {
 		requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
 	);
 }
-export function erase(s) {
-	const control = document.querySelector(s);
-	const target = control.tagName === 'INPUT' ? control.parentElement : control;
+export function erase(s: string) {
+	const control = document.querySelector<HTMLElement>(s)!;
+	const target = control.tagName === 'INPUT' ? control.parentElement! : control;
 	target.querySelectorAll('[data-probe]').forEach((n) => n.remove());
-	target.style.cssText = target.dataset.originalStyle;
+	target.style.cssText = target.dataset.originalStyle!;
 	delete target.dataset.originalStyle;
 }

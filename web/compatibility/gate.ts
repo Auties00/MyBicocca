@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { quarantine, targets } from './matrix.ts';
+import { type Job, quarantine, targets } from './matrix.ts';
 
 // Whether the compatibility run passes: every target's job succeeded, except those quarantined for a
-// known problem outside the app. Usage: node gate.js <jobs.json> (the run's jobs: name, conclusion).
-const jobs = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-const result = (id) => jobs.find((job) => job.name === 'Web / ' + id)?.conclusion ?? 'missing';
+// known problem outside the app. Usage: node gate.ts <jobs.json> (the run's jobs: name, conclusion).
+const jobs: Job[] = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const result = (id: string) =>
+	jobs.find((job) => job.name === 'Web / ' + id)?.conclusion ?? 'missing';
 const failed = [];
 for (const target of targets) {
 	const outcome = result(target.id);

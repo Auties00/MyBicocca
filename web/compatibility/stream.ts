@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ export const STREAM = 'https://test-streams.mux.dev/x36xhzz';
 const SECONDS = 635;
 
 const folder = tmpdir() + '/mybicocca-stream-2';
-const types = { m3u8: 'application/vnd.apple.mpegurl', ts: 'video/mp2t' };
+const types: Record<string, string> = { m3u8: 'application/vnd.apple.mpegurl', ts: 'video/mp2t' };
 
 /**
  * A recording made here, so the player is tested without the Internet: the emulators often could not
@@ -33,8 +34,8 @@ function make() {
 }
 
 /** Answers for the stream, of which every quality is the same here. */
-export function stream(req, res) {
-	const name = req.url.match(/^\/__ci\/stream\/(?:url_\d+\/)?([\w]+\.(m3u8|ts))$/);
+export function stream(req: IncomingMessage, res: ServerResponse) {
+	const name = req.url!.match(/^\/__ci\/stream\/(?:url_\d+\/)?([\w]+\.(m3u8|ts))$/);
 	if (!name) return false;
 	make();
 	const [, file, kind] = name;

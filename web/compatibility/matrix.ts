@@ -1,7 +1,76 @@
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const targets = [];
+/** A known problem outside the app that keeps a target's failures from blocking the gate. */
+export interface Quarantine {
+	reason: string;
+	issue: string;
+	expires: string;
+}
+
+interface Common {
+	/** The GitHub Actions runner label the job runs on. */
+	runner: string;
+	/** The job's name after `Web / `, and the name of its report folder. */
+	id: string;
+	quarantine?: Quarantine;
+}
+export interface DesktopTarget extends Common {
+	kind: 'desktop';
+	browser: string;
+	pictures: boolean;
+}
+export interface OldTarget extends Common {
+	kind: 'old';
+	browser: string;
+	/** The browser's major version. */
+	old: string;
+}
+export interface OtherTarget extends Common {
+	kind: 'other';
+	browser: string;
+}
+export interface SweepTarget extends Common {
+	kind: 'sweep';
+	browser: string;
+	shard: number;
+	count: number;
+}
+export interface IosTarget extends Common {
+	kind: 'ios';
+	version: string;
+	family: 'phone' | 'tablet';
+	devices: string[];
+	turn: number;
+}
+export interface AndroidTarget extends Common {
+	kind: 'android';
+	browser: string;
+	api: string;
+	family: 'phone' | 'tablet' | 'foldable';
+}
+
+/**
+ * Each member of `T`, with the keys only other members have as optional `undefined`: code that reads
+ * `target.browser ?? 'safari'` on any target type-checks, and `kind` still narrows.
+ */
+type Exclusive<T, K extends PropertyKey = T extends unknown ? keyof T : never> = T extends unknown
+	? T & { [P in Exclude<K, keyof T>]?: undefined }
+	: never;
+
+/** One job of the matrix. */
+export type Target = Exclusive<
+	DesktopTarget | OldTarget | OtherTarget | SweepTarget | IosTarget | AndroidTarget
+>;
+
+/** A job of the workflow run, as GitHub's API lists it. */
+export interface Job {
+	name: string;
+	conclusion: string | null;
+	html_url?: string;
+}
+
+export const targets: Target[] = [];
 // Windows 11 is the consumer system. The other two are the servers built from Windows 10 and 11.
 for (const runner of [
 	'windows-2022',
@@ -105,7 +174,7 @@ for (const [version, phone, large, tablet, pro] of [
 	for (const [family, devices] of [
 		['phone', [compact, phone, large]],
 		['tablet', [tablet, pro]]
-	])
+	] as const)
 		devices.forEach((device, i) =>
 			targets.push({
 				kind: 'ios',
@@ -120,7 +189,7 @@ for (const [version, phone, large, tablet, pro] of [
 		);
 }
 for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
-	for (const family of ['phone', 'tablet', 'foldable']) {
+	for (const family of ['phone', 'tablet', 'foldable'] as const) {
 		for (const browser of ['chrome', 'firefox'])
 			targets.push({
 				kind: 'android',
@@ -134,7 +203,7 @@ for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
 }
 // Samsung Internet, as Samsung's phones and tablets ship it. Samsung publishes it only for ARM, and the
 // emulators that translate ARM on these x86 hosts are Android 11's, the oldest it runs on.
-for (const family of ['phone', 'tablet'])
+for (const family of ['phone', 'tablet'] as const)
 	targets.push({
 		kind: 'android',
 		browser: 'samsung',
@@ -155,15 +224,14 @@ const priority = [
 	'ios-27.2-tablet-1',
 	'android-37.0-foldable-firefox'
 ];
-const rank = (t) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
+const rank = (t: Target) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
 targets.sort((a, b) => rank(a) - rank(b));
 /**
  * Targets whose failures do not block the gate while a known problem outside the app is open. Each
  * still runs in full every time; its entry names the problem, links its issue and expires, after
  * which the matrix test fails until the entry is renewed or removed.
- * @type {Record<string, { reason: string, issue: string, expires: string }>}
  */
-export const quarantine = {};
+export const quarantine: Record<string, Quarantine> = {};
 for (const [id, entry] of Object.entries(quarantine)) {
 	const target = targets.find((t) => t.id === id);
 	if (!target) throw Error(`Quarantine names no target: ${id}`);
@@ -171,7 +239,7 @@ for (const [id, entry] of Object.entries(quarantine)) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	appendFileSync(
-		process.env.GITHUB_OUTPUT,
+		process.env.GITHUB_OUTPUT!,
 		'matrix=' + JSON.stringify({ include: targets }) + '\n'
 	);
 }

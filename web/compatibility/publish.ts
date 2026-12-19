@@ -3,17 +3,85 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { targets } from './matrix.ts';
+import { type Job, type Target, targets } from './matrix.ts';
+import type { ReportData, Scenario } from './report.ts';
 import { difference, NOTICEABLE } from './visual.ts';
 
 // Puts each run's film on R2 and writes the pull request's comment: a table per platform, with what
-// failed under it. Usage: node publish.js <folder of downloaded reports>. Without R2_BUCKET it
+// failed under it. Usage: node publish.ts <folder of downloaded reports>. Without R2_BUCKET it
 // uploads nothing and only writes comment.md.
 export const MARKER = '<!-- mybicocca-web-compatibility -->';
 const LIMIT = 64000;
 const run = promisify(execFile);
 
-const PLATFORMS = [
+/** A device's `report.json` as `collect` reads it back, with where its film is. */
+export interface Collected extends Omit<ReportData, 'target' | 'died'> {
+	target?: string;
+	/** Whether this attempt's browser died, so that the job ran it again. */
+	died?: boolean;
+	/** What the dying browser last said, as the device saved it. */
+	cause?: string;
+	video?: string;
+}
+
+/** A failed check, with `at` as the film's clock and `ms` as milliseconds into the run. */
+export interface Failure extends Omit<Scenario, 'at' | 'ms'> {
+	at: string;
+	ms: number;
+}
+
+export type RowStatus = 'passed' | 'failed' | 'broken' | 'cancelled' | 'not run';
+
+/** One line of the comment's tables: a device, or a job that left no report. */
+export interface Row {
+	target: Target;
+	device: string;
+	browser: string;
+	ok: boolean;
+	status: RowStatus;
+	state: string;
+	passed: number;
+	failed: Failure[];
+	time: string;
+	log?: string;
+	/** The film on disk. */
+	file?: string;
+	/** The film's address, once uploaded. */
+	video?: string;
+	/** Where the film is uploaded to. */
+	key?: string;
+	died?: boolean;
+	cause?: string;
+}
+
+/** What `compare` needs of a target. */
+export interface Pictured {
+	id: string;
+	browser?: string;
+	pictures?: boolean;
+}
+
+/** A page that no longer looks like its reference. */
+export interface Change {
+	target: Pictured;
+	name: string;
+	file: string;
+	share: number;
+	picture?: Buffer;
+}
+
+export interface Appearance {
+	known: number;
+	changed: Change[];
+}
+
+interface Upload {
+	key: string;
+	file: string;
+	type: string;
+}
+
+const PLATFORMS: [string, (t: Target) => boolean][] = [
 	['Windows', (t) => t.kind === 'desktop' && t.runner.startsWith('windows')],
 	['macOS', (t) => t.kind === 'desktop' && t.runner.startsWith('macos')],
 	['Linux', (t) => t.kind === 'desktop' && t.runner.startsWith('ubuntu')],
@@ -28,19 +96,21 @@ const PLATFORMS = [
 ];
 
 /** One entry per device: a phone job runs several, each in a folder of its own. */
-export function collect(folder, target) {
+export function collect(folder: string, target: Pick<Target, 'id'>): Collected[] {
 	const home = join(folder, 'report-' + target.id);
 	if (!existsSync(home)) return [];
-	const found = [];
-	const walk = (dir) => {
+	const found: Collected[] = [];
+	const walk = (dir: string) => {
 		for (const entry of readdirSync(dir, { withFileTypes: true })) {
 			const path = join(dir, entry.name);
 			if (entry.isDirectory()) walk(path);
 			else if (entry.name === 'report.json') {
 				const video = join(dir, 'video.mp4');
+				const data = JSON.parse(readFileSync(path, 'utf8'));
 				found.push({
-					...JSON.parse(readFileSync(path, 'utf8')),
+					...data,
 					died: /-died\b/.test(dir.slice(home.length)),
+					cause: typeof data.died === 'string' ? data.died : undefined,
 					video: existsSync(video) && statSync(video).size > 1000 ? video : undefined
 				});
 			}
@@ -50,14 +120,14 @@ export function collect(folder, target) {
 	return found.sort((a, b) => a.started - b.started);
 }
 
-const cell = (text) =>
+const cell = (text: string | undefined) =>
 	String(text ?? '')
 		.replace(/[|\r\n]+/g, ' ')
 		.replace(/</g, '&lt;');
-const minutes = (r) =>
+const minutes = (r: Collected) =>
 	r.ended ? Math.max(1, Math.round((r.ended - r.started) / 60000)) + ' min' : '';
 
-const SYSTEMS = {
+const SYSTEMS: Record<string, string> = {
 	'windows-2022': 'Windows Server 2022',
 	'windows-2025': 'Windows Server 2025',
 	'windows-11-arm': 'Windows 11 on Arm',
@@ -67,7 +137,7 @@ const SYSTEMS = {
 	'macos-15': 'macOS 15',
 	'macos-26': 'macOS 26'
 };
-const BROWSERS = {
+const BROWSERS: Record<string, string> = {
 	chrome: 'Chrome',
 	msedge: 'Edge',
 	firefox: 'Firefox',
@@ -77,9 +147,9 @@ const BROWSERS = {
 	opera: 'Opera',
 	samsung: 'Samsung Internet'
 };
-export const browserName = (name) => BROWSERS[name] ?? name ?? '';
+export const browserName = (name: string | undefined) => BROWSERS[name as string] ?? name ?? '';
 
-const ANDROID = {
+const ANDROID: Record<string, string> = {
 	30: '11',
 	31: '12',
 	32: '12L',
@@ -94,7 +164,7 @@ const ANDROID = {
  * What a failure says, without the page's measurements the phones attach to it, and with the first
  * few of several findings rather than all of them.
  */
-export function readable(error) {
+export function readable(error: string | undefined) {
 	const text = String(error ?? '').split('\n')[0];
 	const violation = text.match(/^(.*?)\{"url".*?"violation":"([^"]*)"/);
 	const parts = (violation ? violation[1] + violation[2] : text).split(/ \|\|? /);
@@ -104,27 +174,30 @@ export function readable(error) {
 }
 
 /** The same check failing the same way on several devices is one problem. */
-function problems(rows) {
-	const groups = new Map();
+function problems(rows: Row[]) {
+	const groups = new Map<
+		string,
+		{ check: string; what: string; where: { row: Row; f: Failure; size: string }[] }
+	>();
 	for (const row of rows)
 		for (const f of row.failed) {
 			const what = readable(f.error);
 			const check = f.name.replace(/ (\d+x\d+|\d+)$/, '');
 			const key = check + '\n' + what.replace(/\d+(\.\d+)?/g, '#').slice(0, 120);
 			if (!groups.has(key)) groups.set(key, { check, what, where: [] });
-			groups.get(key).where.push({ row, f, size: f.name.slice(check.length).trim() });
+			groups.get(key)!.where.push({ row, f, size: f.name.slice(check.length).trim() });
 		}
 	return [...groups.values()].sort((a, b) => b.where.length - a.where.length);
 }
 
 /** A film opened at the moment a check failed. */
-const film = (row, f) => {
+const film = (row: Row, f?: Failure) => {
 	if (!row.video) return '';
 	const seconds = f ? Math.max(0, Math.floor(f.ms / 1000) - 3) : 0;
 	return `[film${f ? ' at ' + f.at : ''}](${row.video}${seconds ? '#t=' + seconds : ''})`;
 };
 
-const STATES = {
+const STATES: Record<RowStatus, string> = {
 	passed: '✅',
 	failed: '❌',
 	broken: '💥',
@@ -132,15 +205,26 @@ const STATES = {
 	'not run': '⏳'
 };
 
-export function comment({ rows, sha, runUrl, limit = LIMIT }) {
+export function comment({
+	rows,
+	sha,
+	runUrl,
+	limit = LIMIT
+}: {
+	rows: Row[];
+	sha: string;
+	runUrl: string;
+	limit?: number;
+}) {
 	// A job counts once: as failed when any of its devices failed.
-	const jobs = new Map();
+	const jobs = new Map<string, RowStatus>();
 	for (const row of rows) {
 		const was = jobs.get(row.target.id);
-		const order = ['passed', 'not run', 'cancelled', 'broken', 'failed'];
+		const order: RowStatus[] = ['passed', 'not run', 'cancelled', 'broken', 'failed'];
 		if (!was || order.indexOf(row.status) > order.indexOf(was)) jobs.set(row.target.id, row.status);
 	}
-	const count = (status, of = [...jobs.values()]) => of.filter((s) => s === status).length;
+	const count = (status: RowStatus, of = [...jobs.values()]) =>
+		of.filter((s) => s === status).length;
 	const failedJobs = count('failed') + count('broken');
 	const unfinished = count('cancelled') + count('not run');
 	const finished = jobs.size - unfinished;
@@ -161,7 +245,7 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 		'| Platform | Passed | Failed | Did not finish |',
 		'| --- | ---: | ---: | ---: |',
 		...PLATFORMS.flatMap(([name, test]) => {
-			const own = [...jobs].filter(([id]) => test(rows.find((r) => r.target.id === id).target));
+			const own = [...jobs].filter(([id]) => test(rows.find((r) => r.target.id === id)!.target));
 			if (!own.length) return [];
 			const states = own.map(([, s]) => s);
 			const bad = count('failed', states) + count('broken', states);
@@ -172,7 +256,12 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 		}),
 		''
 	];
-	const build = (detail) => {
+	const build = (detail: {
+		problems: number;
+		devices: number;
+		text: number;
+		compact?: boolean;
+	}) => {
 		const out = [...head];
 		if (found.length) {
 			out.push('### What failed', '');
@@ -249,7 +338,7 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 							? `❌ ${row.failed.length} failed, ${row.passed} passed`
 							: `${STATES[row.status]} ${cell(row.state)}`;
 				out.push(
-					`| ${cell(row.device)} | ${cell(row.browser)} | ${result}${row.died ? ' (the browser died once; ran again)' : ''} | ${row.time} | ${film(row)} | ${row.log ? `[log](${row.log})` : ''} |`
+					`| ${cell(row.device)} | ${cell(row.browser)} | ${result}${row.died ? ` (the browser died once${row.cause ? ': ' + cell(row.cause.slice(0, 120)) : ''}; ran again)` : ''} | ${row.time} | ${film(row)} | ${row.log ? `[log](${row.log})` : ''} |`
 				);
 			}
 			out.push('', '</details>', '');
@@ -272,18 +361,18 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 	return build({ problems: 0, devices: 0, text: 0, compact: true }).slice(0, limit);
 }
 
-const clock = (ms) =>
+const clock = (ms: number) =>
 	Math.floor(ms / 60000) + ':' + String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
 
 /** A job by what it runs on, for when its devices are not known one by one. */
-const jobName = (target) =>
+const jobName = (target: Target) =>
 	target.kind === 'android'
 		? `Android ${ANDROID[target.api] ?? target.api} ${target.family}`
 		: target.kind === 'ios'
 			? `iOS ${target.version} ${target.family === 'phone' ? 'iPhones' : 'iPads'}`
 			: (SYSTEMS[target.runner] ?? target.id);
 
-export function toRows(target, reports, job) {
+export function toRows(target: Target, reports: Collected[], job?: Partial<Job>): Row[] {
 	const log = job?.html_url;
 	const ended = job ? job.conclusion === 'success' : undefined;
 	// A first attempt whose browser died was run again: the second one counts.
@@ -353,15 +442,16 @@ export function toRows(target, reports, job) {
 			passed: r.scenarios.filter((s) => s.status === 'passed').length,
 			failed,
 			state: whole ? (job?.conclusion ?? 'failed') : 'stopped early',
-			died: reports.some((o) => o.died && o.device === r.device && o.screen === r.screen)
+			died: reports.some((o) => o.died && o.device === r.device && o.screen === r.screen),
+			cause: reports.find((o) => o.died && o.device === r.device && o.screen === r.screen)?.cause
 		};
 	});
 }
 
 /** Uploads `files` ({ key, file, type }), six at a time. Returns the keys that made it. */
-async function put(bucket, files) {
+async function put(bucket: string, files: Upload[]) {
 	const todo = [...files];
-	const done = new Set();
+	const done = new Set<string>();
 	await Promise.all(
 		Array.from({ length: 6 }, async () => {
 			for (let one = todo.shift(); one; one = todo.shift()) {
@@ -376,7 +466,7 @@ async function put(bucket, files) {
 					} catch (error) {
 						if (attempt === 3)
 							console.warn(
-								`::warning::${one.key} was not uploaded: ${error.message.split('\n')[0]}`
+								`::warning::${one.key} was not uploaded: ${(error as Error).message.split('\n')[0]}`
 							);
 					}
 				}
@@ -387,7 +477,7 @@ async function put(bucket, files) {
 }
 
 /** The pages one machine pictured, by file name. */
-function pictures(folder, target) {
+function pictures(folder: string, target: Pictured) {
 	const dir = join(folder, 'report-' + target.id, 'results', 'pages');
 	return existsSync(dir) ? readdirSync(dir).map((name) => ({ name, file: join(dir, name) })) : [];
 }
@@ -396,8 +486,12 @@ function pictures(folder, target) {
  * The pages that no longer look like their reference, most changed first. `reference` gives the
  * picture `main` last stored, or undefined when there is none.
  */
-export async function compare(folder, reference, all = targets) {
-	const changed = [];
+export async function compare(
+	folder: string,
+	reference: (path: string) => Promise<Buffer | undefined>,
+	all: Pictured[] = targets
+): Promise<Appearance> {
+	const changed: Change[] = [];
 	let known = 0;
 	for (const target of all.filter((t) => t.pictures))
 		for (const { name, file } of pictures(folder, target)) {
@@ -410,7 +504,11 @@ export async function compare(folder, reference, all = targets) {
 	return { known, changed: changed.sort((a, b) => b.share - a.share) };
 }
 
-export function looks({ known, changed }, link, most = 25) {
+export function looks(
+	{ known, changed }: Appearance,
+	link?: (kind: 'before' | 'after' | 'where', at: string) => string,
+	most = 25
+) {
 	if (!known)
 		return '\n**Appearance:** no reference pictures yet. The first run on `main` stores them.\n';
 	if (!changed.length) return `\n**Appearance:** all ${known} pictures look as on \`main\`.\n`;
@@ -423,7 +521,7 @@ export function looks({ known, changed }, link, most = 25) {
 		...changed.slice(0, most).map((c) => {
 			const at = c.target.id + '/' + c.name;
 			const share = c.share < 0.01 ? '<1%' : Math.round(c.share * 100) + '%';
-			return `| ${cell(c.name.replace(/\.png$/, ''))} | ${c.target.browser} | ${share} | [before](${link('before', at)}) | [after](${link('after', at)}) | ${c.picture ? `[marked](${link('where', at)})` : 'other size'} |`;
+			return `| ${cell(c.name.replace(/\.png$/, ''))} | ${c.target.browser} | ${share} | [before](${link!('before', at)}) | [after](${link!('after', at)}) | ${c.picture ? `[marked](${link!('where', at)})` : 'other size'} |`;
 		}),
 		changed.length > most ? `\n${changed.length - most} more are not listed.` : '',
 		'</details>',
@@ -438,6 +536,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	if (R2_BUCKET && !base)
 		throw Error('ANDROID_PREVIEW_PUBLIC_URL is not set: films need an address');
 	if (mode === 'reference') {
+		if (!R2_BUCKET) throw Error('R2_BUCKET is not set: the reference pictures have nowhere to go');
 		// On main: what the pages look like now is what pull requests are compared with.
 		const files = targets
 			.filter((t) => t.pictures)
@@ -452,7 +551,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		console.log(`Stored ${done.size} of ${files.length} reference pictures`);
 		if (done.size < files.length) process.exitCode = 1;
 	} else {
-		const jobs = existsSync('jobs.json') ? JSON.parse(readFileSync('jobs.json', 'utf8')) : [];
+		const jobs: Job[] = existsSync('jobs.json')
+			? JSON.parse(readFileSync('jobs.json', 'utf8'))
+			: [];
 		const rows = targets.flatMap((target) =>
 			toRows(
 				target,
@@ -477,7 +578,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 			}
 			const files = rows
 				.filter((r) => r.key)
-				.map((r) => ({ key: r.key, file: r.file, type: 'video/mp4' }));
+				.map((r): Upload => ({ key: r.key!, file: r.file!, type: 'video/mp4' }));
 			for (const c of seen.changed.slice(0, 25)) {
 				const at = c.target.id + '/' + c.name;
 				files.push({ key: `${home}/after/${at}`, file: c.file, type: 'image/png' });
@@ -485,10 +586,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 				writeFileSync(c.file + '.where.png', c.picture);
 				files.push({ key: `${home}/where/${at}`, file: c.file + '.where.png', type: 'image/png' });
 			}
-			const done = await put(R2_BUCKET, files);
+			const done: ReadonlySet<string | undefined> = await put(R2_BUCKET, files);
 			for (const row of rows) if (done.has(row.key)) row.video = `${base}/${row.key}${stamp}`;
 		}
-		const link = (kind, at) =>
+		const link = (kind: 'before' | 'after' | 'where', at: string) =>
 			(kind === 'before'
 				? `${base}/web-reference/${at}`
 				: `${base}/pr-${PR_NUMBER}/web/${kind}/${at}`) + stamp;

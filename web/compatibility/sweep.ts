@@ -6,37 +6,54 @@ import { serve, url } from './server.ts';
 
 // Opens every page in a frame and gives the frame each width from 320 to 3840 pixels. The layout
 // answers to the frame's size as it does to a window's, in any browser, Safari included, and
-// thousands of widths take seconds. Usage: node sweep.js <browser> [shard] [shards]
+// thousands of widths take seconds. Usage: node sweep.ts <browser> [shard] [shards]
 const FROM = 320,
 	TO = 3840;
 
+type Browser = Awaited<ReturnType<typeof open>>;
+/** A layer to open before the sweep, and the controls in it that must stay in the frame. */
+type Press = { open: string; layer: string; controls: string[] };
+/** A width and what was wrong at it. */
+type Bad = [width: number, what: string];
+
 /* In the page. A first reading can precede what scripts lay out: only what lasts is a failure. */
-async function sweepPage({ route, from, to, press }) {
+async function sweepPage({
+	route,
+	from,
+	to,
+	press
+}: {
+	route: string;
+	from: number;
+	to: number;
+	press?: Press;
+}) {
 	const frame = document.createElement('iframe');
 	frame.style.cssText = `position:absolute;left:0;top:0;border:0;width:${from}px;height:900px`;
 	document.body.append(frame);
 	frame.src = route;
-	const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-	const until = async (test, what) => {
+	const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+	const until = async (test: () => unknown, what: string) => {
 		for (const end = Date.now() + 30000; Date.now() < end; await pause(50)) if (test()) return;
 		throw Error('Timed out waiting for ' + what);
 	};
-	const find = (selector) => frame.contentDocument?.querySelector(selector);
+	const find = (selector: string) => frame.contentDocument?.querySelector<HTMLElement>(selector);
 	try {
 		await until(() => find('h1'), 'a heading');
 		await until(() => !find('.sk'), 'the content');
 		if (press) {
 			await until(() => find(press.open), press.open);
-			find(press.open).click();
+			find(press.open)!.click();
 			await until(() => find(press.layer), press.layer);
 			await pause(500);
 		}
 		// A box narrower than one of its words splits it over lines, a letter a line at worst. Long
 		// tokens (addresses, file names) may break; ordinary words may not. The browser says which lines
 		// each word lies on.
-		const range = frame.contentDocument.createRange();
-		const splits = (e) => {
-			const style = frame.contentWindow.getComputedStyle(e);
+		const range = frame.contentDocument!.createRange();
+		const splits = (e: Element) => {
+			const style: CSSStyleDeclaration & { webkitHyphens?: string } =
+				frame.contentWindow!.getComputedStyle(e);
 			if (
 				/nowrap|pre/.test(style.whiteSpace) ||
 				[style.hyphens, style.webkitHyphens].includes('auto')
@@ -47,8 +64,8 @@ async function sweepPage({ route, from, to, press }) {
 			if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
 			// Hidden for the eye by a box a pixel wide that cuts off what it holds; or clamped, where the
 			// ellipsis cuts the last word shown and the rest of it lies on a line that is not.
-			for (let p = e; p; p = p.parentElement) {
-				const look = frame.contentWindow.getComputedStyle(p);
+			for (let p: Element | null = e; p; p = p.parentElement) {
+				const look = frame.contentWindow!.getComputedStyle(p);
 				if (look.overflow !== 'visible' && p.clientWidth < 4) return false;
 				if (
 					(look.webkitLineClamp && look.webkitLineClamp !== 'none') ||
@@ -58,7 +75,7 @@ async function sweepPage({ route, from, to, press }) {
 			}
 			for (const node of e.childNodes) {
 				if (node.nodeType !== 3) continue;
-				for (const word of node.data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
+				for (const word of (node as Text).data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
 					if (word[0].length < 2 || word[0].length > 16) continue;
 					range.setStart(node, word.index);
 					range.setEnd(node, word.index + word[0].length);
@@ -76,10 +93,10 @@ async function sweepPage({ route, from, to, press }) {
 			return false;
 		};
 		const problem = () => {
-			const root = frame.contentDocument.documentElement;
+			const root = frame.contentDocument!.documentElement;
 			if (root.scrollWidth > root.clientWidth + 1) {
 				// The deepest box that sticks out is the one to look at.
-				const wide = [...frame.contentDocument.querySelectorAll('body *')]
+				const wide = [...frame.contentDocument!.querySelectorAll('body *')]
 					.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 1)
 					.pop();
 				const what = wide
@@ -90,7 +107,7 @@ async function sweepPage({ route, from, to, press }) {
 			// Every fourth width: a split word lasts over many, and the map is slow to look at.
 			const heading =
 				frame.offsetWidth % 4 === 0 &&
-				[...frame.contentDocument.querySelectorAll('main h1, main h2')].find(splits);
+				[...frame.contentDocument!.querySelectorAll('main h1, main h2')].find(splits);
 			if (heading)
 				return 'a word of "' + heading.textContent.trim().slice(0, 30) + '" split over lines';
 			for (const selector of press?.controls ?? []) {
@@ -100,7 +117,7 @@ async function sweepPage({ route, from, to, press }) {
 					return selector + ' is outside';
 			}
 		};
-		const bad = [];
+		const bad: Bad[] = [];
 		for (let width = from; width <= to; width++) {
 			frame.style.width = width + 'px';
 			if (problem()) {
@@ -112,15 +129,15 @@ async function sweepPage({ route, from, to, press }) {
 		}
 		return { bad, widths: to - from + 1 };
 	} catch (error) {
-		return { error: String(error?.message ?? error) };
+		return { error: String((error as Error | undefined)?.message ?? error) };
 	} finally {
 		frame.remove();
 	}
 }
 
 /** "320-359: overflows by 39px" rather than forty lines. */
-export function ranges(bad) {
-	const out = [];
+export function ranges(bad: Bad[]) {
+	const out: { from: number; to: number; what: string }[] = [];
 	for (const [width, what] of bad) {
 		const last = out.at(-1);
 		// Some checks look at every fourth width only.
@@ -136,7 +153,7 @@ const dialog = {
 	controls: ['dialog[open] footer button:first-child', 'dialog[open] footer button:last-child']
 };
 /** What one of several machines sweeps. */
-export const share = (shard, shards) =>
+export const share = (shard: number, shards: number): { route: string; press?: Press }[] =>
 	[{ route: 'settings/security', press: dialog }, ...pages.map((route) => ({ route }))].filter(
 		(_, i) => i % shards === shard
 	);
@@ -147,7 +164,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const report = new Report('widths-' + name + '-' + shard, {
 		browser: name
 	});
-	let browser;
+	let browser: Browser | undefined;
 	await report.scenario('start the browser', async () => {
 		browser = await open(name);
 	});
@@ -163,8 +180,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	);
 	try {
 		await report.scenario('the sweep sees a broken page', async () => {
-			await browser.goto(url(site.demo, '__ci/blank'));
-			const { bad } = await browser.evaluate(sweepPage, {
+			await browser!.goto(url(site.demo, '__ci/blank'));
+			const { bad } = await browser!.evaluate(sweepPage, {
 				route: '/__ci/wide',
 				from: 480,
 				to: 520
@@ -175,8 +192,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		for (const { route, press } of jobs)
 			await report.scenario(route + (press ? ' with a dialog' : ''), async () => {
 				site.errors.length = 0;
-				await browser.goto(url(site.demo, '__ci/blank'));
-				const found = await browser.evaluate(sweepPage, {
+				await browser!.goto(url(site.demo, '__ci/blank'));
+				const found = await browser!.evaluate(sweepPage, {
 					route: '/' + route,
 					from: FROM,
 					to: TO,
@@ -191,7 +208,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		report.finish();
 		await browser.close();
 		site.close();
-		// As in desktop.js: nothing may keep the process once the report is written.
+		// As in desktop.ts: nothing may keep the process once the report is written.
 		process.exit();
 	}
 }

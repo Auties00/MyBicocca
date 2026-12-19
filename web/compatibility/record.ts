@@ -1,21 +1,27 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type ChildProcessByStdio } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { adb } from './device.ts';
 import { RESULTS } from './report.ts';
 
-const ffmpeg = () => createRequire(import.meta.url)('ffmpeg-static');
+const ffmpeg = (): string => createRequire(import.meta.url)('ffmpeg-static');
 
-async function ended(child, ms = 20000) {
+/** A recorder started here: its keys go in, what it says comes out. */
+type Recorder = ChildProcessByStdio<Writable, null, Readable>;
+/** Stops a recording and gives the files it left. */
+type Stop = () => Promise<string[]>;
+
+async function ended(child: ChildProcess, ms = 20000) {
 	if (child.exitCode !== null || child.signalCode !== null) return;
 	await Promise.race([new Promise((done) => child.once('exit', done)), delay(ms)]);
 	if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 }
 
 /* Android records three minutes at most, so one recording follows the other. */
-function android() {
-	const parts = [];
+function android(): Stop {
+	const parts: string[] = [];
 	let stopped = false;
 	const loop = (async () => {
 		for (let i = 0; !stopped && i < 60; i++) {
@@ -36,7 +42,7 @@ function android() {
 		stopped = true;
 		await adb('shell', 'pkill', '-INT', 'screenrecord').catch(() => {});
 		await Promise.race([loop, delay(15000)]);
-		const files = [];
+		const files: string[] = [];
 		for (const [i, part] of parts.entries()) {
 			const file = `${RESULTS}/part-${i}.mp4`;
 			await adb('pull', part, file)
@@ -48,7 +54,12 @@ function android() {
 	};
 }
 
-function command(program, args, file, stop) {
+function command(
+	program: string,
+	args: string[],
+	file: string,
+	stop: (child: Recorder) => void
+): Stop {
 	const child = spawn(program, args, { stdio: ['pipe', 'ignore', 'pipe'] });
 	let log = '';
 	child.stderr.on('data', (text) => (log = (log + text).slice(-2000)));
@@ -67,12 +78,12 @@ function command(program, args, file, stop) {
  * Films the screen of the device under test, browser bars included, until the returned function is
  * called. It leaves one small `video.mp4`. A recording that fails is reported and fails nothing.
  */
-export function record(kind) {
+export function record(kind: 'desktop' | 'android' | 'ios') {
 	const raw =
 		RESULTS + '/raw.' + (process.platform === 'darwin' && kind === 'desktop' ? 'mov' : 'mp4');
-	const interrupt = (child) => child.kill('SIGINT');
-	const quit = (child) => child.stdin.write('q');
-	const grab = (...input) =>
+	const interrupt = (child: Recorder) => child.kill('SIGINT');
+	const quit = (child: Recorder) => child.stdin.write('q');
+	const grab = (...input: string[]) =>
 		command(
 			ffmpeg(),
 			[
@@ -103,7 +114,7 @@ export function record(kind) {
 			: kind === 'ios'
 				? command(
 						'xcrun',
-						['simctl', 'io', process.env.UDID, 'recordVideo', '--codec=h264', '--force', raw],
+						['simctl', 'io', process.env.UDID!, 'recordVideo', '--codec=h264', '--force', raw],
 						raw,
 						interrupt
 					)
@@ -152,7 +163,7 @@ export function record(kind) {
 			if (status) console.warn('The recording was not converted:', stderr?.slice(-600));
 			else for (const file of [...files, list]) rmSync(file, { force: true });
 		} catch (error) {
-			console.warn('No recording:', error.message);
+			console.warn('No recording:', (error as Error).message);
 		}
 	};
 }

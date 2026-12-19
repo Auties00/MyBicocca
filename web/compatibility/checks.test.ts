@@ -1,12 +1,15 @@
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { PNG } from 'pngjs';
 import { bridge } from './bridge.ts';
-import { targets } from './matrix.ts';
+import { type IosTarget, type SweepTarget, targets } from './matrix.ts';
+import type { Collected } from './publish.ts';
+import type { Scenario } from './report.ts';
 import { check, inspectPage } from './checks.ts';
 import { locate, restored, orient } from './device.ts';
 
@@ -14,7 +17,9 @@ test('every page is swept exactly once per browser', async () => {
 	const { share } = await import('./sweep.ts');
 	const { pages } = await import('./pages.ts');
 	for (const browser of ['chrome', 'firefox', 'safari']) {
-		const parts = targets.filter((t) => t.kind === 'sweep' && t.browser === browser);
+		const parts = targets.filter(
+			(t): t is SweepTarget => t.kind === 'sweep' && t.browser === browser
+		);
 		const swept = parts.flatMap((t) => share(t.shard, t.count).map((job) => job.route));
 		// The security page goes twice: once more with its dialog open.
 		assert.deepEqual(swept.sort(), [...pages, 'settings/security'].sort());
@@ -35,7 +40,7 @@ test('unique jobs cover every generation and device family', () => {
 	assert.ok(targets.length < 256);
 	for (const version of [15, 16, 17, 18, 26, 27]) {
 		const devices = targets
-			.filter((t) => t.kind === 'ios' && parseInt(t.version) === version)
+			.filter((t): t is IosTarget => t.kind === 'ios' && parseInt(t.version) === version)
 			.flatMap((t) => t.devices);
 		assert.equal(devices.filter((d) => d.startsWith('iPhone')).length, 3);
 		assert.equal(devices.filter((d) => d.startsWith('iPad')).length, 2);
@@ -44,7 +49,7 @@ test('unique jobs cover every generation and device family', () => {
 		for (let api = 31; api <= 37; api++)
 			assert.deepEqual(
 				targets
-					.filter((t) => parseInt(t.api) === api && t.browser === browser)
+					.filter((t) => t.kind === 'android' && parseInt(t.api) === api && t.browser === browser)
 					.map((t) => t.family)
 					.sort(),
 				['foldable', 'phone', 'tablet']
@@ -56,14 +61,14 @@ test('a toolbar hiding even one edge fails before tapping', () => {
 		[30, [255, 0, 165]],
 		[50, [0, 255, 109]],
 		[70, [70, 0, 255]]
-	]) {
+	] as const) {
 		for (let dy = -2; dy <= 2; dy++)
 			for (let dx = -3; dx <= 3; dx++)
 				image.data.set([...color, 255], ((y + dy) * 100 + 50 + dx) * 4);
 	}
 	const point = locate(PNG.sync.write(image));
-	assert.equal(point.x, 50);
-	assert.equal(point.y, 50);
+	assert.equal(point!.x, 50);
+	assert.equal(point!.y, 50);
 	image.data.fill(0, 68 * 400);
 	assert.throws(() => locate(PNG.sync.write(image)), /missing/);
 	assert.throws(() => locate(PNG.sync.write(image), true), /missing/);
@@ -83,13 +88,13 @@ test('dialog buttons must clear both viewport edges and hit the intended control
 			width: 60,
 			height: 40
 		}),
-		contains: (node) => node === button
+		contains: (node: unknown) => node === button
 	};
 	const viewport = { width: 320, height: 540, offsetTop: 0, offsetLeft: 0, scale: 1 };
 	const document = {
 		documentElement: { clientWidth: 320, scrollWidth: 320 },
 		querySelector: () => button,
-		elementFromPoint: () => button
+		elementFromPoint: (_x: number, _y: number): object => button
 	};
 	const inspect = () =>
 		check(
@@ -113,7 +118,7 @@ test('dialog buttons must clear both viewport edges and hit the intended control
 });
 
 test('rotation allows fractional rounding but catches a missing action', () => {
-	function button(offset) {
+	function button(offset: number | null) {
 		const image = new PNG({ width: 120, height: 120 });
 		if (offset !== null)
 			for (let y = 50 + offset; y < 70 + offset; y++)
@@ -145,10 +150,10 @@ test('a question cut off by a navigation goes to the next document, a silent pag
 	probe.attach(server);
 	server.listen(0, '127.0.0.1');
 	await once(server, 'listening');
-	const origin = 'http://127.0.0.1:' + server.address().port;
-	const open = async (answer) => {
+	const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+	const open = async (answer: (socket: WebSocket, message: { id: unknown }) => void) => {
 		const socket = new WebSocket(origin.replace('http', 'ws') + '/__ci', { origin });
-		socket.on('message', (data) => answer(socket, JSON.parse(data)));
+		socket.on('message', (data) => answer(socket, JSON.parse(String(data))));
 		await once(socket, 'open');
 		return socket;
 	};
@@ -171,7 +176,7 @@ test('a question cut off by a navigation goes to the next document, a silent pag
 });
 
 const { readFileSync, readdirSync } = await import('node:fs');
-const files = (dir, test) =>
+const files = (dir: string, test: (file: string) => boolean) =>
 	readdirSync(dir, { recursive: true })
 		.map((f) => String(f).replaceAll('\\', '/'))
 		.filter(test);
@@ -201,7 +206,7 @@ test('every page of the app is opened', async () => {
 test('the comment keeps every job, never ticks a run that stopped, and fits', async () => {
 	const { comment, toRows } = await import('./publish.ts');
 	const { targets } = await import('./matrix.ts');
-	const report = (over) => ({
+	const report = (over?: Partial<Collected>): Collected => ({
 		started: 0,
 		ended: 60000,
 		device: 'd',
@@ -212,7 +217,8 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 		...over
 	});
 	const one = targets[0];
-	const ok = (reports, conclusion) => toRows(one, reports, { conclusion }).map((r) => r.ok);
+	const ok = (reports: Collected[], conclusion: string) =>
+		toRows(one, reports, { conclusion }).map((r) => r.ok);
 	assert.deepEqual(ok([report()], 'success'), [true]);
 	assert.deepEqual(ok([report({ ended: undefined })], 'cancelled'), [false]);
 	assert.deepEqual(ok([], 'failure'), [false]);
@@ -221,7 +227,7 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 		ok([report({ scenarios: [{ name: 'a', status: 'failed', error: 'x', at: 0 }] })], 'failure'),
 		[false]
 	);
-	const broken = Array.from({ length: 60 }, (_, i) => ({
+	const broken: Scenario[] = Array.from({ length: 60 }, (_, i) => ({
 		name: 'n' + i,
 		status: 'failed',
 		error: 'e|'.repeat(400),
@@ -245,7 +251,7 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 test('the comment counts problems once, and an unfinished job as no failure', async () => {
 	const { comment, toRows } = await import('./publish.ts');
 	const { targets } = await import('./matrix.ts');
-	const report = (failed) => ({
+	const report = (failed: boolean): Collected => ({
 		started: 0,
 		ended: 60000,
 		device: 'd',
@@ -255,7 +261,7 @@ test('the comment counts problems once, and an unfinished job as no failure', as
 		scenarios: [
 			{ name: 'page a', status: 'passed', at: 0 },
 			...(failed
-				? [{ name: 'layer b 390x844', status: 'failed', error: 'Covered: x', at: 5000 }]
+				? [{ name: 'layer b 390x844', status: 'failed' as const, error: 'Covered: x', at: 5000 }]
 				: [])
 		]
 	});
@@ -268,20 +274,23 @@ test('the comment counts problems once, and an unfinished job as no failure', as
 	const text = comment({ rows, sha: 'abcdef123', runUrl: 'u' });
 	assert.match(text, /## ❌ 1 problem on 2 of 2 finished jobs/);
 	assert.match(text, /1 job did not finish/);
-	assert.equal(text.match(/<b>layer b<\/b> at 390x844 · 2 devices/g).length, 1);
+	assert.equal(text.match(/<b>layer b<\/b> at 390x844 · 2 devices/g)!.length, 1);
 	assert.match(text, /⏹️ cancelled/);
 });
 
 test('the stand-in university accepts one password and keeps its answers to itself', async () => {
 	const { university, USERNAME, PASSWORD } = await import('./university.ts');
-	const ask = (url, login) => {
-		let status, body;
+	const ask = (url: string, login?: string) => {
+		let status: number | undefined, body: { jwt: string } | undefined;
 		const handled = university(
 			{
 				url,
 				headers: login ? { authorization: 'Basic ' + Buffer.from(login).toString('base64') } : {}
-			},
-			{ writeHead: (s) => (status = s), end: (b) => (body = JSON.parse(b)) }
+			} as IncomingMessage,
+			{
+				writeHead: (s: number) => (status = s),
+				end: (b: string) => (body = JSON.parse(b))
+			} as unknown as ServerResponse
 		);
 		return { handled, status, body };
 	};
@@ -289,13 +298,13 @@ test('the stand-in university accepts one password and keeps its answers to itse
 	assert.equal(ask('/login').handled, false);
 	assert.equal(ask(jwt, USERNAME + ':no').status, 401);
 	assert.equal(ask(jwt).status, 401);
-	assert.match(ask(jwt, USERNAME + ':' + PASSWORD).body.jwt, /\.ci$/);
+	assert.match(ask(jwt, USERNAME + ':' + PASSWORD).body!.jwt, /\.ci$/);
 	assert.equal(ask('/relay/elearning.unimib.it/login/index.php').status, 503);
 });
 
 test('a page that changed is noticed, one drawn a pixel off is not', async () => {
 	const { difference, NOTICEABLE } = await import('./visual.ts');
-	const page = (x, size = 100) => {
+	const page = (x: number, size = 100) => {
 		const png = new PNG({ width: size, height: 100 });
 		png.data.fill(255);
 		for (let y = 20; y < 40; y++)
@@ -306,7 +315,7 @@ test('a page that changed is noticed, one drawn a pixel off is not', async () =>
 	assert.ok(difference(page(10), page(11)).share < NOTICEABLE);
 	const moved = difference(page(10), page(50));
 	assert.ok(moved.share > 0.1);
-	assert.equal(PNG.sync.read(moved.picture).width, 100);
+	assert.equal(PNG.sync.read(moved.picture!).width, 100);
 	assert.equal(difference(page(10), page(10, 90)).share, 1);
 });
 
@@ -315,7 +324,7 @@ test('the comment lists the pages that changed, and says when there is nothing t
 	const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
 	const { tmpdir } = await import('node:os');
 	const { join } = await import('node:path');
-	const plain = (grey) => {
+	const plain = (grey: number) => {
 		const png = new PNG({ width: 40, height: 40 });
 		for (let i = 0; i < png.data.length; i += 4) png.data.set([grey, grey, grey, 255], i);
 		return PNG.sync.write(png);
@@ -326,7 +335,7 @@ test('the comment lists the pages that changed, and says when there is nothing t
 	for (const name of ['same.png', 'other.png', 'new.png'])
 		writeFileSync(join(dir, name), plain(200));
 	const one = [{ id: 'one', browser: 'chrome', pictures: true }];
-	const stored = { 'one/same.png': plain(200), 'one/other.png': plain(20) };
+	const stored: Record<string, Buffer> = { 'one/same.png': plain(200), 'one/other.png': plain(20) };
 	const seen = await compare(folder, async (path) => stored[path], one);
 	assert.deepEqual([seen.known, seen.changed.map((c) => c.name)], [2, ['other.png']]);
 	const text = looks(seen, (kind, at) => kind + ':' + at);

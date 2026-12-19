@@ -1,14 +1,17 @@
 // What runs inside the page. Each function stands alone: WebDriver sends its source to a desktop
 // browser, and on phones the probe imports this file and calls it by name.
 
+/** Any control a step may press: what a field has, where the element is one. */
+type Control = HTMLElement & Partial<Pick<HTMLInputElement, 'labels' | 'disabled' | 'value'>>;
+
 /** In the page: finds what a step is about and marks it for the driver. Self-contained. */
-export function seek({ css, text }) {
+export function seek({ css, text }: { css: string; text?: string }) {
 	for (const old of document.querySelectorAll('[data-ci-target]'))
 		old.removeAttribute('data-ci-target');
 	const wanted = text?.toLocaleLowerCase();
-	const found = [];
+	const found: [Control, HTMLElement][] = [];
 	let blocked = false;
-	for (const e of document.querySelectorAll(css)) {
+	for (const e of document.querySelectorAll<Control>(css)) {
 		const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
 		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
 		// A field the design draws itself is pressed through its label.
@@ -21,7 +24,7 @@ export function seek({ css, text }) {
 		if (getComputedStyle(target).visibility !== 'visible' || target.closest('[inert]')) continue;
 		// A bar that fades in later holds a second, invisible copy of some controls.
 		let faded = getComputedStyle(target).pointerEvents === 'none';
-		for (let p = target; p && !faded; p = p.parentElement) {
+		for (let p: HTMLElement | null = target; p && !faded; p = p.parentElement) {
 			const style = getComputedStyle(p);
 			// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
 			// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
@@ -52,12 +55,12 @@ export function seek({ css, text }) {
 	if (!found.length) return blocked ? 'disabled' : 'missing';
 	// Some controls have a twin parked out of sight, in a bar that slides in as the page scrolls. A
 	// person presses the one in reach, and scrolls only when there is none.
-	const within = ([, target]) => {
+	const within = ([, target]: [Control, HTMLElement]) => {
 		const r = target.getBoundingClientRect();
 		const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
 		return !!hit && (target.contains(hit) || hit.contains(target));
 	};
-	const scrolled = (one) => {
+	const scrolled = (one: [Control, HTMLElement]) => {
 		one[1].scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
 		return within(one);
 	};
@@ -85,7 +88,7 @@ export const depth = () =>
 
 /** In the page: what layer is open on top. Self-contained. */
 export function layer() {
-	const popped = (e) => {
+	const popped = (e: Element) => {
 		// :popover-open from Chrome 114, :open in Chrome 112 and 113, else the polyfill's class.
 		for (const selector of [':popover-open', ':open'])
 			try {
@@ -129,22 +132,23 @@ export async function forget() {
 
 /* In the page: the sheet a phone shows half open over the map and the month. */
 export const openSheet = () => {
-	const handle = document.querySelector('.sheet button.handle[aria-expanded="false"]');
+	const handle = document.querySelector<HTMLElement>('.sheet button.handle[aria-expanded="false"]');
 	if (!handle?.getBoundingClientRect().width) return false;
 	handle.click();
 	return true;
 };
 
-export const closeSheet = () => document.querySelector('.sheet button.handle')?.click();
+export const closeSheet = () =>
+	document.querySelector<HTMLElement>('.sheet button.handle')?.click();
 /* In the page: what a field holds. */
 /** In the page: what a field holds, a text editor's words included. */
-export const written = (selector) => {
-	const field = document.querySelector(selector);
+export const written = (selector: string) => {
+	const field = document.querySelector<Control>(selector);
 	if (!field) return undefined;
 	if (field.value !== undefined) return field.value;
 	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : undefined;
 };
-export const focused = (selector) =>
+export const focused = (selector: string) =>
 	!!document.activeElement?.closest(selector) ||
 	!!document.querySelector(selector)?.contains(document.activeElement);
 /* In the page: what the map's drawing looks like, for a failure to explain itself. */
@@ -166,7 +170,9 @@ export async function workerState() {
 	if (!('serviceWorker' in navigator)) return 'no service worker in this browser';
 	const regs = await navigator.serviceWorker.getRegistrations();
 	const states = regs.map((r) =>
-		['installing', 'waiting', 'active'].map((k) => k + ':' + (r[k]?.state ?? '-')).join(' ')
+		(['installing', 'waiting', 'active'] as const)
+			.map((k) => k + ':' + (r[k]?.state ?? '-'))
+			.join(' ')
 	);
 	let error = '';
 	if (!regs.length)
@@ -175,12 +181,12 @@ export async function workerState() {
 			(e) => String(e?.name) + ': ' + String(e?.message)
 		);
 	// How far the install got: what each of its caches holds by now.
-	const cached = {};
+	const cached: Record<string, number> = {};
 	for (const name of (await globalThis.caches?.keys()) ?? [])
 		cached[name] = (await (await caches.open(name)).keys()).length;
 	return { controlled: !!navigator.serviceWorker.controller, states, error, cached };
 }
-export const blur = () => document.activeElement?.blur();
+export const blur = () => (document.activeElement as HTMLElement | null)?.blur();
 
 /** In the page: whether this browser can play the lessons. Chromium's own builds lack the codec. */
 export const playsVideo = () =>
@@ -188,7 +194,7 @@ export const playsVideo = () =>
 	!!window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.4d401f,mp4a.40.2"');
 
 /** In the page: whether a finger or a mouse would reach the middle of it as things stand. */
-export const reachable = (selector) => {
+export const reachable = (selector: string) => {
 	const target = document.querySelector(selector);
 	if (!target) return false;
 	const r = target.getBoundingClientRect();

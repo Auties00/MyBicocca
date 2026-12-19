@@ -71,6 +71,7 @@ jobs:
         working-directory: web/compatibility
         run: |
           npm ci
+          npm run typecheck
           npm test
           node matrix.ts
 

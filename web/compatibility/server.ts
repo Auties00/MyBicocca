@@ -1,43 +1,87 @@
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import sirv from 'sirv';
 import { stream, STREAM } from './stream.ts';
 import { university } from './university.ts';
+import type { Bridge } from './bridge.ts';
+
+declare global {
+	interface Window {
+		/** WebGL draw calls so far. */
+		__ciDraws: number;
+		/** What a page load depended on and what of it went wrong. */
+		__ciTrace: string[];
+		/** The last presses and focus changes. */
+		__ciInputs: string[];
+	}
+}
+
+/** What the browser is set up with before the app's own scripts run. */
+type Setup = { now: number | false; language: string; loseStorage?: number; noWebGL?: boolean };
+
+/** Both builds' servers, and what a test changes in them. */
+export type Site = {
+	network: 'ok' | 'slow' | 'flaky' | 'offline';
+	language: string;
+	errors: string[];
+	requests: string[];
+	answers: number;
+	worker: string[];
+	loseStorage?: number;
+	noWebGL?: boolean;
+	/** The production build's port. */
+	prod: number;
+	/** The demo build's port. */
+	demo: number;
+	close: () => void;
+};
 
 /** Tuesday, 27 October 2026 at 10:15 in Rome, as in the app's own screenshots. */
 export const NOW = Date.parse('2026-10-27T10:15:00+01:00');
 
 /* Runs before the app's own scripts, on every browser and phone alike. */
-function setup({ now, language, loseStorage, noWebGL }) {
+function setup({ now, language, loseStorage, noWebGL }: Setup) {
 	if (now) {
 		const RealDate = Date;
 		const offset = now - RealDate.now();
-		window.Date = class extends RealDate {
-			constructor(...args) {
-				super(...(args.length ? args : [RealDate.now() + offset]));
+		const FixedDate = class extends RealDate {
+			constructor(...args: (number | string | Date)[]) {
+				super(...((args.length ? args : [RealDate.now() + offset]) as [number]));
 			}
 			static now() {
 				return RealDate.now() + offset;
 			}
 		};
+		// Called without new, Date gives the time as text; a class alone would throw.
+		window.Date = new Proxy(FixedDate, {
+			apply: () => new RealDate(RealDate.now() + offset).toString()
+		}) as DateConstructor;
 	}
 	// The iOS simulator draws WebGL through a stand-in for Metal that aborts Safari's GPU process on
 	// the runners' virtual Macs. There the map shows what it shows any browser without WebGL.
 	if (noWebGL) {
 		const { getContext } = HTMLCanvasElement.prototype;
-		HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+		HTMLCanvasElement.prototype.getContext = function (
+			this: HTMLCanvasElement,
+			kind: string,
+			...rest: [options?: unknown]
+		) {
 			return /webgl/i.test(kind) ? null : getContext.call(this, kind, ...rest);
-		};
+		} as typeof getContext;
 	}
 	// What WebGL draws, so a map that did not crash is also known to have drawn.
 	window.__ciDraws = 0;
-	for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-		for (const call of ['drawElements', 'drawArrays']) {
+	for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext] as (
+		| { prototype: Record<'drawElements' | 'drawArrays', (...args: number[]) => void> }
+		| undefined
+	)[])
+		for (const call of ['drawElements', 'drawArrays'] as const) {
 			const original = kind?.prototype[call];
 			if (original)
-				kind.prototype[call] = function (...args) {
+				kind.prototype[call] = function (...args: number[]) {
 					window.__ciDraws++;
 					return original.apply(this, args);
 				};
@@ -48,8 +92,9 @@ function setup({ now, language, loseStorage, noWebGL }) {
 			if (localStorage.getItem(key) === null) localStorage.setItem(key, language);
 	}
 	// What a page load depends on, noted as it goes wrong: the app shows "500" and no more.
-	const trace = (window.__ciTrace = []);
-	const note = (what, error) =>
+	const trace: string[] = (window.__ciTrace = []);
+	// Anything at all: an error, a message, or whatever a script threw.
+	const note = (what: string, error: any) =>
 		trace.push(
 			`${Math.round(performance.now())} ms ${what}: ${error?.name ?? ''} ${error?.message ?? error}`
 		);
@@ -67,7 +112,7 @@ function setup({ now, language, loseStorage, noWebGL }) {
 		true
 	);
 	// The last presses and where the focus went, for a press that did nothing.
-	const inputs = (window.__ciInputs = []);
+	const inputs: string[] = (window.__ciInputs = []);
 	for (const type of [
 		'pointerdown',
 		'pointerup',
@@ -85,7 +130,7 @@ function setup({ now, language, loseStorage, noWebGL }) {
 	])
 		addEventListener(
 			type,
-			(event) => {
+			(event: Event | MouseEvent) => {
 				const e = event.target;
 				const what =
 					e instanceof Element
@@ -106,7 +151,9 @@ function setup({ now, language, loseStorage, noWebGL }) {
 			},
 			{ capture: true, passive: true }
 		);
-	addEventListener('vite:preloadError', (event) => note('code', event.payload));
+	addEventListener('vite:preloadError', (event: Event & { payload?: unknown }) =>
+		note('code', event.payload)
+	);
 	const { error: log } = console;
 	console.error = (...args) => {
 		for (const one of args) if (one instanceof Error) note('caught', one.stack ?? one);
@@ -151,9 +198,9 @@ function setup({ now, language, loseStorage, noWebGL }) {
 	};
 	// A draft asks before it lets its page go. Nobody is there to answer.
 	addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true);
-	const report = (message) =>
+	const report = (message: unknown) =>
 		navigator.sendBeacon('/__ci/error', location.pathname + ' ' + String(message).slice(0, 2000));
-	let deferred = [];
+	let deferred: number[] = [];
 	addEventListener('error', (event) => {
 		if (!event.message) return;
 		// A ResizeObserver that answers a frame late is reported as an error, and older browsers do so
@@ -193,9 +240,9 @@ const WORKER_NOTES = `(() => {
 })();
 `;
 
-const sources = new Map();
+const sources = new Map<string, string | false>();
 /** The script with the address of the demo's recordings, which are played from here instead. */
-function recordings(file) {
+function recordings(file: string) {
 	if (!sources.has(file)) {
 		const source = existsSync(file) ? readFileSync(file, 'utf8') : '';
 		sources.set(file, source.includes(STREAM) && source);
@@ -214,8 +261,9 @@ function recordings(file) {
  * - `noWebGL`: canvases offer no WebGL;
  * - `errors`: the exceptions the pages threw.
  */
-export async function serve(probe) {
-	const site = {
+export async function serve(probe?: Bridge): Promise<Site> {
+	// The ports and `close` are added below, before it is returned.
+	const site: Omit<Site, 'prod' | 'demo' | 'close'> & Partial<Site> = {
 		network: 'ok',
 		language: 'it',
 		errors: [],
@@ -223,14 +271,14 @@ export async function serve(probe) {
 		answers: 0,
 		worker: []
 	};
-	const servers = [];
-	const asked = new Set();
-	async function host(folder) {
+	const servers: Server[] = [];
+	const asked = new Set<string>();
+	async function host(folder: string) {
 		const root = '../web-app/' + folder;
 		const assets = sirv(root, { single: true, dev: true, dotfiles: true });
 		const shell = readFileSync(root + '/index.html', 'utf8');
 		const html = () => {
-			const config = {
+			const config: Setup = {
 				now: folder === 'build-demo' && NOW,
 				language: site.language,
 				loseStorage: site.loseStorage,
@@ -242,10 +290,10 @@ export async function serve(probe) {
 			return shell.replace('<head>', () => '<head>' + scripts);
 		};
 		const server = createServer(async (req, res) => {
-			const path = req.url.split('?')[0];
+			const path = req.url!.split('?')[0];
 			// What the service worker says of its install: apart from the answers the page waits on.
 			if (path === '/__ci/sw') {
-				site.worker.push(`${Math.round(performance.now() / 1000)} s ${req.url.split('?')[1]}`);
+				site.worker.push(`${Math.round(performance.now() / 1000)} s ${req.url!.split('?')[1]}`);
 				if (site.worker.length > 40) site.worker.shift();
 				return res.writeHead(204).end();
 			}
@@ -280,7 +328,9 @@ export async function serve(probe) {
 			// A page is the app's shell whatever its address looks like, as on the host: a room named
 			// "U-BERGAMO-0.AU.10" is no file.
 			const page =
-				['document', 'iframe'].includes(req.headers['sec-fetch-dest']) ||
+				(['document', 'iframe'] as (string | undefined)[]).includes(
+					req.headers['sec-fetch-dest']
+				) ||
 				req.headers.accept?.includes('text/html') ||
 				path === '/';
 			if (page) {
@@ -310,7 +360,7 @@ export async function serve(probe) {
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
 		servers.push(server);
-		return server.address().port;
+		return (server.address() as AddressInfo).port;
 	}
 	site.prod = await host('build');
 	site.demo = await host('build-demo');
@@ -321,6 +371,8 @@ export async function serve(probe) {
 			s.closeAllConnections();
 		}
 	};
-	return site;
+	return site as Site;
 }
-export const url = (port, route) => 'http://127.0.0.1:' + port + '/' + route;
+
+export const url = (port: number, route: string) => 'http://127.0.0.1:' + port + '/' + route;
+
