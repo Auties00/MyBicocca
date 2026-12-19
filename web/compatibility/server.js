@@ -162,6 +162,29 @@ function setup({ now, language, loseStorage, noWebGL }) {
 	addEventListener('unhandledrejection', (event) => report('Unhandled ' + event.reason));
 }
 
+/**
+ * Put before the service worker: whether its install settles, and whether it still runs meanwhile.
+ * Safari on iOS has left one "installing" for good with all it had cached.
+ */
+const WORKER_NOTES = `(() => {
+	const note = (what) => fetch('/__ci/sw?' + what).catch(() => {});
+	let settled = false;
+	const alive = setInterval(() => (settled ? clearInterval(alive) : note('alive')), 5000);
+	const waitUntil = ExtendableEvent.prototype.waitUntil;
+	ExtendableEvent.prototype.waitUntil = function (promise) {
+		if (this.type === 'install' || this.type === 'activate') {
+			const type = this.type;
+			note(type);
+			Promise.resolve(promise).then(
+				() => { settled = type === 'activate'; note(type + '-settled'); },
+				(error) => { settled = true; note(type + '-failed-' + encodeURIComponent(String(error))); }
+			);
+		}
+		return waitUntil.call(this, promise);
+	};
+})();
+`;
+
 const sources = new Map();
 /** The script with the address of the demo's recordings, which are played from here instead. */
 function recordings(file) {
@@ -184,7 +207,14 @@ function recordings(file) {
  * - `errors`: the exceptions the pages threw.
  */
 export async function serve(probe) {
-	const site = { network: 'ok', language: 'it', errors: [], requests: [], answers: 0 };
+	const site = {
+		network: 'ok',
+		language: 'it',
+		errors: [],
+		requests: [],
+		answers: 0,
+		worker: []
+	};
 	const servers = [];
 	const asked = new Set();
 	async function host(folder) {
@@ -205,6 +235,12 @@ export async function serve(probe) {
 		};
 		const server = createServer(async (req, res) => {
 			const path = req.url.split('?')[0];
+			// What the service worker says of its install: apart from the answers the page waits on.
+			if (path === '/__ci/sw') {
+				site.worker.push(`${Math.round(performance.now() / 1000)} s ${req.url.split('?')[1]}`);
+				if (site.worker.length > 40) site.worker.shift();
+				return res.writeHead(204).end();
+			}
 			res.on('close', () => {
 				site.answers++;
 				site.requests.push(`${folder} ${res.statusCode} ${req.method} ${req.url}`);
@@ -243,6 +279,11 @@ export async function serve(probe) {
 				res.setHeader('Content-Type', 'text/html');
 				res.setHeader('Cache-Control', 'no-store');
 				return res.end(html());
+			}
+			if (path === '/service-worker.js' && existsSync(root + path)) {
+				res.setHeader('Content-Type', 'text/javascript');
+				res.setHeader('Cache-Control', 'no-store');
+				return res.end(WORKER_NOTES + readFileSync(root + path, 'utf8'));
 			}
 			const source = /\.js$/.test(path) && recordings(root + path);
 			if (source) {
