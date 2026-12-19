@@ -170,19 +170,24 @@ if [[ "$BROWSER" == samsung ]]; then
  adb shell "echo '_ --disable-help-ux' > /data/local/tmp/terrace-command-line"
  adb shell am set-debug-app --persistent "$pkg"
 fi
-if [[ "$BROWSER" == chrome && -n "${TESTDPC_SHA256:-}" ]]; then
- # Chrome's offers to translate and to save passwords have no flag in every version, but obey its
- # policies, which Android hands to apps through a device owner. The policies outlive clearing the
- # app's data, which the driver does at every session.
- curl -fsSL --retry 3 "https://github.com/googlesamples/android-testdpc/releases/download/v9.0.12/TestDPC_9.0.12.apk" -o "$RUNNER_TEMP/testdpc.apk"
- echo "$TESTDPC_SHA256  $RUNNER_TEMP/testdpc.apk" | sha256sum -c -
- adb install --no-streaming -r "$RUNNER_TEMP/testdpc.apk"
- adb shell dpm set-device-owner com.afwsamples.testdpc/.DeviceAdminReceiver
- adb shell dumpsys activity service com.afwsamples.testdpc set-app-restrictions "$pkg" \
-  TranslateEnabled=false PasswordManagerEnabled=false PasswordLeakDetectionEnabled=false \
-  AutofillAddressEnabled=false AutofillCreditCardEnabled=false BrowserSignin=0 \
-  NTPContentSuggestionsEnabled=false PrivacySandboxPromptEnabled=false
- adb shell dumpsys activity service com.afwsamples.testdpc get-app-restrictions "$pkg"
+# Chrome's offers to translate and to save passwords have no flag in every version, but obey its
+# policies, which Android hands to apps through a device owner. The policies outlive clearing the
+# app's data, which the driver does at every session. Without them the checks still run: the old
+# answers to those offers stay, and say when they were needed.
+policies() {
+ # Google's sample device owner, pinned by the hash of its release.
+ curl -fsSL --retry 3 "https://github.com/googlesamples/android-testdpc/releases/download/v9.0.12/TestDPC_9.0.12.apk" -o "$RUNNER_TEMP/testdpc.apk" &&
+  echo "aad38c1f608b1c7289405c4e866977f5d231502643ce2e2401a7c305808f9c00  $RUNNER_TEMP/testdpc.apk" | sha256sum -c - &&
+  adb install --no-streaming -r "$RUNNER_TEMP/testdpc.apk" &&
+  adb shell dpm set-device-owner com.afwsamples.testdpc/.DeviceAdminReceiver &&
+  adb shell dumpsys activity service com.afwsamples.testdpc set-app-restrictions "$pkg" \
+   TranslateEnabled=false PasswordManagerEnabled=false PasswordLeakDetectionEnabled=false \
+   AutofillAddressEnabled=false AutofillCreditCardEnabled=false BrowserSignin=0 \
+   NTPContentSuggestionsEnabled=false PrivacySandboxPromptEnabled=false &&
+  adb shell dumpsys activity service com.afwsamples.testdpc get-app-restrictions "$pkg"
+}
+if [[ "$BROWSER" == chrome ]]; then
+ policies || echo "::warning title=Popups::Chrome's policies could not be set"
 fi
 status=0
 i=0
