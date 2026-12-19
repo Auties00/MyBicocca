@@ -14,6 +14,7 @@ import {
 	forget,
 	hasCamera,
 	mapDrawn,
+	mapState,
 	layer,
 	openSheet,
 	pending,
@@ -510,10 +511,14 @@ async function testPage(route) {
 	const problems = [];
 	const look = (label) => audit(driver, label).catch((error) => problems.push(error.message));
 	await look('as it opens');
-	if (route.split(/[/?]/)[0] === 'map' && !site.noWebGL)
+	// Where the browser offers WebGL, the map must have drawn. Chrome on the emulators offers none (their
+	// only GPU draws in software): there the app's own fallback is what is checked.
+	if (route.split(/[/?]/)[0] === 'map' && !site.noWebGL && (await evaluate(mapState)).webgl2)
 		await probe
 			.waitFor(() => evaluate(mapDrawn), 'the map drawn', 20000)
-			.catch(() => problems.push('The map drew nothing'));
+			.catch(async () =>
+				problems.push('The map drew nothing: ' + JSON.stringify(await evaluate(mapState)))
+			);
 	if (await evaluate(openSheet)) {
 		await delay(900);
 		await look('sheet');

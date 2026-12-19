@@ -127,6 +127,17 @@ export const written = (selector) => document.querySelector(selector)?.value;
 export const focused = (selector) =>
 	!!document.activeElement?.closest(selector) ||
 	!!document.querySelector(selector)?.contains(document.activeElement);
+/* In the page: what the map's drawing looks like, for a failure to explain itself. */
+export const mapState = () => {
+	const gl = document.createElement('canvas').getContext('webgl2');
+	return {
+		draws: window.__ciDraws,
+		classes:
+			document.querySelector('.maplibregl-canvas')?.closest('.canvas')?.className ?? 'no canvas',
+		webgl2: !!gl,
+		renderer: gl?.getParameter(gl.RENDERER)
+	};
+};
 /* In the page: whether the map drew itself, rather than its fallback or nothing. */
 export const mapDrawn = () =>
 	window.__ciDraws > 0 && !!document.querySelector('.canvas.ready:not(.blank) .maplibregl-canvas');
