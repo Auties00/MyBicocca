@@ -228,7 +228,38 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 	);
 	const text = comment({ rows, sha: 'abcdef123', runUrl: 'u' });
 	assert.ok(text.length <= 64000, String(text.length));
-	assert.equal(text.match(/❌/g).length, rows.length);
+	// Every device keeps its line in the tables, whatever was cut to fit.
+	assert.equal(text.match(/\[log\]\(https:\/\/github\.com\/x+\) \|$/gm).length, rows.length);
+});
+
+test('the comment counts problems once, and an unfinished job as no failure', async () => {
+	const { comment, toRows } = await import('./publish.js');
+	const { targets } = await import('./matrix.js');
+	const report = (failed) => ({
+		started: 0,
+		ended: 60000,
+		device: 'd',
+		screen: 's',
+		version: '1',
+		browser: 'chrome',
+		scenarios: [
+			{ name: 'page a', status: 'passed', at: 0 },
+			...(failed
+				? [{ name: 'layer b 390x844', status: 'failed', error: 'Covered: x', at: 5000 }]
+				: [])
+		]
+	});
+	const [first, second, third] = targets.filter((t) => t.kind === 'desktop');
+	const rows = [
+		...toRows(first, [report(true)], { conclusion: 'failure' }),
+		...toRows(second, [report(true)], { conclusion: 'failure' }),
+		...toRows(third, [], { conclusion: 'cancelled' })
+	];
+	const text = comment({ rows, sha: 'abcdef123', runUrl: 'u' });
+	assert.match(text, /## ❌ 1 problem on 2 of 2 finished jobs/);
+	assert.match(text, /1 job did not finish/);
+	assert.equal(text.match(/<b>layer b<\/b> at 390x844 · 2 devices/g).length, 1);
+	assert.match(text, /⏹️ cancelled/);
 });
 
 test('the stand-in university accepts one password and keeps its answers to itself', async () => {

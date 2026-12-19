@@ -56,59 +56,183 @@ const cell = (text) =>
 const minutes = (r) =>
 	r.ended ? Math.max(1, Math.round((r.ended - r.started) / 60000)) + ' min' : '';
 
+const SYSTEMS = {
+	'windows-2022': 'Windows Server 2022',
+	'windows-2025': 'Windows Server 2025',
+	'windows-11-arm': 'Windows 11 on Arm',
+	'ubuntu-22.04': 'Ubuntu 22.04',
+	'ubuntu-24.04': 'Ubuntu 24.04',
+	'ubuntu-26.04': 'Ubuntu 26.04',
+	'macos-15': 'macOS 15',
+	'macos-26': 'macOS 26'
+};
+const BROWSERS = { chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', safari: 'Safari' };
+export const browserName = (name) => BROWSERS[name] ?? name ?? '';
+
+const ANDROID = {
+	31: '12',
+	32: '12L',
+	33: '13',
+	34: '14',
+	35: '15',
+	36: '16',
+	'37.0': '17'
+};
+
+/**
+ * What a failure says, without the page's measurements the phones attach to it, and with the first
+ * few of several findings rather than all of them.
+ */
+export function readable(error) {
+	const text = String(error ?? '').split('\n')[0];
+	const violation = text.match(/^(.*?)\{"url".*?"violation":"([^"]*)"/);
+	const parts = (violation ? violation[1] + violation[2] : text).split(/ \|\|? /);
+	return parts.length > 3
+		? parts.slice(0, 3).join('; ') + `; and ${parts.length - 3} more`
+		: parts.join('; ');
+}
+
+/** The same check failing the same way on several devices is one problem. */
+function problems(rows) {
+	const groups = new Map();
+	for (const row of rows)
+		for (const f of row.failed) {
+			const what = readable(f.error);
+			const check = f.name.replace(/ (\d+x\d+|\d+)$/, '');
+			const key = check + '\n' + what.replace(/\d+(\.\d+)?/g, '#').slice(0, 120);
+			if (!groups.has(key)) groups.set(key, { check, what, where: [] });
+			groups.get(key).where.push({ row, f, size: f.name.slice(check.length).trim() });
+		}
+	return [...groups.values()].sort((a, b) => b.where.length - a.where.length);
+}
+
+/** A film opened at the moment a check failed. */
+const film = (row, f) => {
+	if (!row.video) return '';
+	const seconds = f ? Math.max(0, Math.floor(f.ms / 1000) - 3) : 0;
+	return `[film${f ? ' at ' + f.at : ''}](${row.video}${seconds ? '#t=' + seconds : ''})`;
+};
+
+const STATES = {
+	passed: '✅',
+	failed: '❌',
+	broken: '💥',
+	cancelled: '⏹️',
+	'not run': '⏳'
+};
+
 export function comment({ rows, sha, runUrl, limit = LIMIT }) {
+	// A job counts once: as failed when any of its devices failed.
 	const jobs = new Map();
-	for (const row of rows) jobs.set(row.target.id, (jobs.get(row.target.id) ?? true) && row.ok);
-	const good = [...jobs.values()].filter(Boolean).length;
+	for (const row of rows) {
+		const was = jobs.get(row.target.id);
+		const order = ['passed', 'not run', 'cancelled', 'broken', 'failed'];
+		if (!was || order.indexOf(row.status) > order.indexOf(was)) jobs.set(row.target.id, row.status);
+	}
+	const count = (status, of = [...jobs.values()]) => of.filter((s) => s === status).length;
+	const failedJobs = count('failed') + count('broken');
+	const unfinished = count('cancelled') + count('not run');
+	const finished = jobs.size - unfinished;
+	const found = problems(rows);
+	const title = failedJobs
+		? `## ❌ ${found.length} ${found.length === 1 ? 'problem' : 'problems'} on ${failedJobs} of ${finished} finished jobs`
+		: unfinished
+			? `## ⏳ ${finished} of ${jobs.size} jobs finished, all passing so far`
+			: `## ✅ All ${jobs.size} jobs pass`;
+	const checks = rows.reduce((n, r) => n + r.passed + r.failed.length, 0);
 	const head = [
 		MARKER,
-		`### Web compatibility: ${good === jobs.size ? 'all ' + good + ' jobs pass' : jobs.size - good + ' of ' + jobs.size + ' jobs fail'}`,
+		title,
 		'',
-		`Commit \`${sha.slice(0, 7)}\` · [full run](${runUrl}). Every job runs to its end and lists all it found.`,
+		`Web compatibility of commit \`${sha.slice(0, 7)}\` · ${checks.toLocaleString('en')} checks on ${rows.length} devices · [the run](${runUrl})` +
+			(unfinished ? ` · ${unfinished} ${unfinished === 1 ? 'job' : 'jobs'} did not finish` : ''),
+		'',
+		'| Platform | Passed | Failed | Did not finish |',
+		'| --- | ---: | ---: | ---: |',
+		...PLATFORMS.flatMap(([name, test]) => {
+			const own = [...jobs].filter(([id]) => test(rows.find((r) => r.target.id === id).target));
+			if (!own.length) return [];
+			const states = own.map(([, s]) => s);
+			const bad = count('failed', states) + count('broken', states);
+			const open = count('cancelled', states) + count('not run', states);
+			return [
+				`| ${bad ? '❌' : open ? '⏳' : '✅'} ${name} | ${count('passed', states)} | ${bad || ''} | ${open || ''} |`
+			];
+		}),
 		''
 	];
 	const build = (detail) => {
 		const out = [...head];
+		if (found.length) {
+			out.push('### What failed', '');
+			for (const [n, p] of found.entries()) {
+				if (detail.problems <= n) {
+					out.push(
+						`${found.length - n} more problems are in the tables below and in the logs.`,
+						''
+					);
+					break;
+				}
+				const sizes = [...new Set(p.where.map((w) => w.size).filter(Boolean))];
+				const devices = new Set(p.where.map((w) => w.row)).size;
+				out.push(
+					`<details${n < 5 ? ' open' : ''}><summary><b>${cell(p.check)}</b>${sizes.length ? ' at ' + sizes.join(', ') : ''} · ${devices} ${devices === 1 ? 'device' : 'devices'}</summary>`,
+					'',
+					`> ${cell(p.what).slice(0, detail.text)}`,
+					''
+				);
+				const shown = new Set();
+				const lines = [];
+				for (const w of p.where) {
+					if (shown.has(w.row)) continue;
+					shown.add(w.row);
+					lines.push(
+						`- ${cell(w.row.device)} · ${cell(w.row.browser)}${w.row.video ? ' · ' + film(w.row, w.f) : ''}${w.row.log ? ` · [log](${w.row.log})` : ''}`
+					);
+				}
+				out.push(...lines.slice(0, detail.devices));
+				if (lines.length > detail.devices) out.push(`- and ${lines.length - detail.devices} more`);
+				out.push('', '</details>', '');
+			}
+		}
+		out.push('### Every device', '');
 		for (const [name, test] of PLATFORMS) {
 			const own = rows.filter((row) => test(row.target));
 			if (!own.length) continue;
-			const bad = own.filter((row) => !row.ok).length;
+			const bad = own.filter((r) => ['failed', 'broken'].includes(r.status)).length;
 			out.push(
-				`<details${bad ? ' open' : ''}><summary><b>${name}</b>: ${bad ? `${bad} of ${own.length} fail` : `${own.length} pass`}</summary>`,
+				`<details><summary>${bad ? '❌' : own.every((r) => r.status === 'passed') ? '✅' : '⏳'} <b>${name}</b>: ${own.length} ${own.length === 1 ? 'device' : 'devices'}${bad ? `, ${bad} failed` : ''}</summary>`,
 				'',
-				'| Device | Browser | Result | Time | Video | Log |',
+				'| Device | Browser | Checks | Time | Film | Log |',
 				'| --- | --- | --- | --- | --- | --- |'
 			);
 			for (const row of own) {
-				const result = row.ok
-					? '✅ ' + (row.passed ? row.passed + ' checks' : 'passed')
-					: '❌ ' +
-						(row.failed.length
-							? `${row.failed.length} of ${row.passed + row.failed.length}`
-							: cell(row.state));
+				const result =
+					row.status === 'passed'
+						? `✅ ${row.passed ? row.passed + ' passed' : 'passed'}`
+						: row.status === 'failed'
+							? `❌ ${row.failed.length} failed, ${row.passed} passed`
+							: `${STATES[row.status]} ${cell(row.state)}`;
 				out.push(
-					`| ${cell(row.device)} | ${cell(row.browser)} | ${result}${row.died ? ' (stopped, then ran again)' : ''} | ${row.time} | ${row.video ? `[watch](${row.video})` : ''} | ${row.log ? `[log](${row.log})` : ''} |`
+					`| ${cell(row.device)} | ${cell(row.browser)} | ${result}${row.died ? ' (the browser died once; ran again)' : ''} | ${row.time} | ${film(row)} | ${row.log ? `[log](${row.log})` : ''} |`
 				);
 			}
-			const failures = own.flatMap((row) =>
-				row.failed
-					.slice(0, detail)
-					.map(
-						(f) =>
-							`- **${cell(row.device)}, ${cell(row.browser)}: ${cell(f.name)}** at ${f.at}: ${cell(f.error).slice(0, detail > 5 ? 400 : 140)}`
-					)
-			);
-			if (failures.length) out.push('', ...failures);
 			out.push('', '</details>', '');
 		}
 		return out.join('\n');
 	};
 	// GitHub refuses a longer comment. The logs keep what is left out here.
-	for (const detail of [50, 12, 5, 2, 0]) {
+	for (const detail of [
+		{ problems: 40, devices: 30, text: 400 },
+		{ problems: 25, devices: 12, text: 240 },
+		{ problems: 15, devices: 6, text: 160 },
+		{ problems: 8, devices: 3, text: 120 },
+		{ problems: 3, devices: 2, text: 100 }
+	]) {
 		const text = build(detail);
 		if (text.length <= limit) return text;
 	}
-	return build(0).slice(0, limit);
+	return build({ problems: 0, devices: 0, text: 0 }).slice(0, limit);
 }
 
 const clock = (ms) =>
@@ -126,12 +250,30 @@ export function toRows(target, reports, job) {
 		return [
 			{
 				target,
-				device: target.runner,
-				browser: target.browser ?? 'safari',
+				device:
+					target.kind === 'android'
+						? `Android ${ANDROID[target.api] ?? target.api} ${target.family}`
+						: target.kind === 'ios'
+							? `iOS ${target.version} ${target.id.endsWith('phone') ? 'iPhones' : 'iPads'}`
+							: (SYSTEMS[target.runner] ?? target.id),
+				browser: `${browserName(target.browser ?? 'safari')} ${target.old ?? ''}`.trim(),
 				ok: ended ?? false,
 				passed: 0,
 				failed: [],
-				state: job?.conclusion ?? 'no result',
+				status:
+					ended === true
+						? 'passed'
+						: job?.conclusion === 'cancelled'
+							? 'cancelled'
+							: !job?.conclusion || job.conclusion === 'skipped'
+								? 'not run'
+								: 'broken',
+				state:
+					job?.conclusion === 'cancelled'
+						? 'cancelled'
+						: !job?.conclusion || job.conclusion === 'skipped'
+							? 'did not run'
+							: 'stopped before any check',
 				time: '',
 				log
 			}
@@ -139,18 +281,18 @@ export function toRows(target, reports, job) {
 	return last.map((r) => {
 		const failed = r.scenarios
 			.filter((s) => s.status === 'failed')
-			.map((s) => ({ ...s, at: clock(s.at) }));
+			.map((s) => ({ ...s, ms: s.at, at: clock(s.at) }));
 		const device =
 			target.kind === 'ios'
-				? `${r.device}, iOS ${r.version}, ${r.screen ?? ''}`
+				? `${r.device}, iOS ${r.version}${r.screen ? ', ' + r.screen : ''}`
 				: target.kind === 'android'
-					? `Android ${r.version}, ${r.screen ?? r.device}`
+					? `Android ${ANDROID[target.api] ?? r.version} ${target.family}, ${r.screen ?? r.device}`
 					: target.kind === 'sweep'
-						? `part ${target.shard + 1} of ${target.count}`
-						: target.runner;
+						? `${SYSTEMS[target.runner]}, pages ${target.shard + 1} of ${target.count}`
+						: (SYSTEMS[target.runner] ?? target.runner);
 		const browser = ['ios', 'android'].includes(target.kind)
-			? r.browser
-			: `${r.browser} ${String(r.version ?? '').split('.')[0]}`;
+			? browserName(r.browser)
+			: `${browserName(r.browser)} ${String(r.version ?? '').split('.')[0]}`.trim();
 		// Never a tick on a run that stopped halfway or whose job did not end well.
 		const whole = !!r.ended && !r.died;
 		return {
@@ -161,6 +303,13 @@ export function toRows(target, reports, job) {
 			log,
 			time: minutes(r),
 			ok: !failed.length && whole && (last.length > 1 || ended !== false),
+			status: failed.length
+				? 'failed'
+				: whole && (last.length > 1 || ended !== false)
+					? 'passed'
+					: job?.conclusion === 'cancelled'
+						? 'cancelled'
+						: 'broken',
 			passed: r.scenarios.filter((s) => s.status === 'passed').length,
 			failed,
 			state: whole ? (job?.conclusion ?? 'failed') : 'stopped early',
