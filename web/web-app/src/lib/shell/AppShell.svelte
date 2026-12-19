@@ -39,7 +39,38 @@
 	const mode = $derived(
 		compact.current ? 'tabs' : expanded.current && !shell.sidebarCollapsed ? 'sidebar' : 'rail'
 	);
-	const tabBar = $derived(compact.current && !chrome.immersive && !chrome.tabBarHidden);
+	/*
+	 * Chrome before 108 and Firefox shrink the page for the keyboard: the tab bar then rose above it
+	 * and covered the form being filled in a strip of a page. While a field has the focus and the
+	 * page is so much lower than it was at this width, the bar stands aside.
+	 */
+	let typing = $state(false);
+	$effect(() => {
+		let width = window.innerWidth;
+		let tallest = window.innerHeight;
+		const editing = () =>
+			document.activeElement instanceof HTMLElement &&
+			document.activeElement.matches('input, textarea, select, [contenteditable]');
+		const check = () => {
+			if (window.innerWidth !== width) {
+				width = window.innerWidth;
+				tallest = window.innerHeight;
+			}
+			if (!editing()) tallest = Math.max(tallest, window.innerHeight);
+			typing = editing() && window.innerHeight < tallest * 0.75;
+		};
+		// Leaving one field for the next, the focus is nowhere for a moment.
+		const left = () => setTimeout(check);
+		window.addEventListener('resize', check);
+		document.addEventListener('focusin', check);
+		document.addEventListener('focusout', left);
+		return () => {
+			window.removeEventListener('resize', check);
+			document.removeEventListener('focusin', check);
+			document.removeEventListener('focusout', left);
+		};
+	});
+	const tabBar = $derived(compact.current && !chrome.immersive && !chrome.tabBarHidden && !typing);
 
 	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
 	let bandHeight = $state(0);
