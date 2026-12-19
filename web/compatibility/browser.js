@@ -192,7 +192,16 @@ export async function open(name, options) {
 			else await session.setWindowSize(width, height);
 		},
 		async screenshot(file) {
-			const image = Buffer.from(await session.takeScreenshot(), 'base64');
+			// The page as sized: on macOS the classic command pictures the whole window instead.
+			const data = session.isBidi
+				? (
+						await session.browsingContextCaptureScreenshot({
+							context: await session.getWindowHandle(),
+							origin: 'viewport'
+						})
+					).data
+				: await session.takeScreenshot();
+			const image = Buffer.from(data, 'base64');
 			if (file) writeFileSync(file, image);
 			return image;
 		},
