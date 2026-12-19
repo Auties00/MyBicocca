@@ -38,7 +38,7 @@
 	let drag = $state(0);
 	let agendaProgress = $state(0);
 	let sheetRoom = $state(220);
-	/* What of the collapsed sheet lies over the month in a low window: the page scrolls that much more. */
+	/* Room below the month for the collapsed sheet in a low window, so the page scrolls past it. */
 	let sheetOverlap = $state(0);
 
 	const segments = $derived([
@@ -69,7 +69,10 @@
 			// From the top of the page, as it opens.
 			const room = window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - 16;
 			sheetRoom = Math.max(160, room);
-			sheetOverlap = Math.max(0, Math.round(160 - room));
+			// The page ends with the legend. To scroll the legend clear of a sheet that covers it, the page
+			// must go on below it for the sheet's height and the gap: it then scrolls by just what is
+			// covered.
+			sheetOverlap = room < 160 ? 160 + 16 : 0;
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(legend);
