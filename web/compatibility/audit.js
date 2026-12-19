@@ -201,6 +201,8 @@ export async function auditPage(scope) {
 					(e) =>
 						shown(e) &&
 						!/fixed|sticky/.test(getComputedStyle(e).position) &&
+						// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
+						!e.closest('[data-no-pull]') &&
 						[...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) &&
 						!e.closest('dialog,[popover],.maplibregl-map')
 				)

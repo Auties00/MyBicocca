@@ -11,6 +11,7 @@ function driverAt(folder, name) {
 	return file && existsSync(file) ? { binary: file } : undefined;
 }
 
+let safariSessions = 0;
 function capabilities(name, { app, old, calm } = {}) {
 	const args = ['--no-first-run', '--no-default-browser-check', '--lang=it'];
 	if (process.env.HEADLESS !== '0') args.push(old ? '--headless' : '--headless=new');
@@ -64,7 +65,13 @@ function capabilities(name, { app, old, calm } = {}) {
 				prefs: { 'intl.accept_languages': 'it', 'ui.prefersReducedMotion': calm ? 1 : 0 }
 			}
 		};
-	if (name === 'safari') return { browserName: 'safari', 'wdio:enforceWebDriverClassic': true };
+	// Each session its own port: the driver of the last one can take a while to let its own go.
+	if (name === 'safari')
+		return {
+			browserName: 'safari',
+			'wdio:enforceWebDriverClassic': true,
+			'wdio:safaridriverOptions': { port: 49200 + safariSessions++ }
+		};
 	throw Error('Unknown browser ' + name);
 }
 

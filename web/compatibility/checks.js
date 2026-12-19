@@ -37,9 +37,14 @@ export function inspectPage(selector) {
 	)
 		return { ...result, violation: 'Control outside visible viewport' };
 	const edge = Math.min(2, r.height / 4);
-	// A bar may cover what lies between the middle and an edge.
+	// A bar may cover what lies between the middle and an edge. A tall control (an event's card) only
+	// needs a finger's height around its middle: a sliver of it under a bar takes no press away.
 	const quarter = r.height / 4;
-	for (const point of [r.top + edge, y - quarter, y, y + quarter, r.bottom - edge]) {
+	const points =
+		r.height > 88
+			? [y - 22, y, y + 22]
+			: [r.top + edge, y - quarter, y, y + quarter, r.bottom - edge];
+	for (const point of points) {
 		const hit = document.elementFromPoint(x, point);
 		if (!hit || !element.contains(hit))
 			return { ...result, violation: 'Control covered by ' + hit?.tagName + ' ' + hit?.className };
