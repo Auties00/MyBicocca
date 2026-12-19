@@ -113,6 +113,23 @@ export async function open(name, options) {
 			);
 			// Only one SafariDriver may run: one left over from a session before refuses the next.
 			if (name === 'safari') {
+				// Whatever still holds the port it names: said, and stopped with any Safari left in automation.
+				const port = error.message.match(/running on port (\d+)/)?.[1];
+				if (port) {
+					const holder = spawnSync('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], {
+						encoding: 'utf8'
+					}).stdout.trim();
+					if (holder) {
+						console.warn(
+							'Port ' + port + ' is held by',
+							spawnSync('ps', ['-o', 'pid,user,command', '-p', holder.split('\n').join(',')], {
+								encoding: 'utf8'
+							}).stdout
+						);
+						for (const pid of holder.split('\n')) spawnSync('kill', [pid]);
+					}
+				}
+				spawnSync('pkill', ['-x', 'Safari']);
 				spawnSync('pkill', ['-x', 'safaridriver']);
 				for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', 'safaridriver']).status === 0; i++)
 					await new Promise((done) => setTimeout(done, 500));
