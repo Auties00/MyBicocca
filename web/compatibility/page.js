@@ -141,6 +141,21 @@ export const mapState = () => {
 /* In the page: whether the map drew itself, rather than its fallback or nothing. */
 export const mapDrawn = () =>
 	window.__ciDraws > 0 && !!document.querySelector('.canvas.ready:not(.blank) .maplibregl-canvas');
+/* In the page: what became of the service worker, for an offline check that waited in vain. */
+export async function workerState() {
+	if (!('serviceWorker' in navigator)) return 'no service worker in this browser';
+	const regs = await navigator.serviceWorker.getRegistrations();
+	const states = regs.map((r) =>
+		['installing', 'waiting', 'active'].map((k) => k + ':' + (r[k]?.state ?? '-')).join(' ')
+	);
+	let error = '';
+	if (!regs.length)
+		error = await navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).then(
+			() => 'registers when asked',
+			(e) => String(e?.name) + ': ' + String(e?.message)
+		);
+	return { controlled: !!navigator.serviceWorker.controller, states, error };
+}
 export const blur = () => document.activeElement?.blur();
 
 /** In the page: whether this browser can play the lessons. Chromium's own builds lack the codec. */

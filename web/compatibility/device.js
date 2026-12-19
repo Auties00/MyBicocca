@@ -80,8 +80,20 @@ export async function screen(ios) {
 	}
 	// Some versions of simctl leave stdout empty when passed "-" as the filename.
 	const file = RESULTS + '/simulator.png';
-	await run('xcrun', ['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file], options);
-	return readFileSync(file);
+	// A busy simulator refuses a picture now and then: ask again before giving up.
+	for (let turn = 1; ; turn++) {
+		try {
+			await run(
+				'xcrun',
+				['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file],
+				options
+			);
+			return readFileSync(file);
+		} catch (error) {
+			if (turn === 3) throw error;
+			await new Promise((done) => setTimeout(done, 1500));
+		}
+	}
 }
 
 export async function markTarget(execute, selector, capture) {
