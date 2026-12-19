@@ -67,10 +67,14 @@ if (!dev) {
 		const { request } = event;
 		const url = new URL(request.url);
 		if (request.method !== 'GET' || url.origin !== scope.origin) return;
+		// A cache that fails must not fail the file too: the network still has it. A page whose start
+		// failed so stayed blank.
+		const kept = (answer: Promise<Response>) =>
+			event.respondWith(answer.catch(() => fetch(request)));
 		if (request.mode === 'navigate') event.respondWith(navigate(event));
-		else if (url.pathname.startsWith(codeRoot)) event.respondWith(fromCode(event, url.pathname));
-		else if (isMap(url.pathname)) event.respondWith(fromMap(event, url.pathname));
-		else if (statics.has(url.pathname)) event.respondWith(fromShell(request, url.pathname));
+		else if (url.pathname.startsWith(codeRoot)) kept(fromCode(event, url.pathname));
+		else if (isMap(url.pathname)) kept(fromMap(event, url.pathname));
+		else if (statics.has(url.pathname)) kept(fromShell(request, url.pathname));
 	});
 }
 
