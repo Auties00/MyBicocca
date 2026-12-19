@@ -137,7 +137,13 @@ export const openSheet = () => {
 
 export const closeSheet = () => document.querySelector('.sheet button.handle')?.click();
 /* In the page: what a field holds. */
-export const written = (selector) => document.querySelector(selector)?.value;
+/** In the page: what a field holds, a text editor's words included. */
+export const written = (selector) => {
+	const field = document.querySelector(selector);
+	if (!field) return undefined;
+	if (field.value !== undefined) return field.value;
+	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : undefined;
+};
 export const focused = (selector) =>
 	!!document.activeElement?.closest(selector) ||
 	!!document.querySelector(selector)?.contains(document.activeElement);
