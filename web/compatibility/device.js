@@ -196,10 +196,13 @@ export function restored(before, after, block = 1) {
 	function differs(source, target) {
 		const { width, height } = source;
 		let changed = 0;
-		for (let y = 2; y < height - 2; y++) {
-			pixel: for (let x = 2; x < width - 2; x++) {
+		// Margins in the averaged picture's own units.
+		const edge = Math.max(1, Math.ceil(2 / block)),
+			corner = Math.ceil(32 / block);
+		for (let y = edge; y < height - edge; y++) {
+			pixel: for (let x = edge; x < width - edge; x++) {
 				// The rounded corners expose the underlying animated page.
-				if ((x < 32 || x >= width - 32) && (y < 32 || y >= height - 32)) continue;
+				if ((x < corner || x >= width - corner) && (y < corner || y >= height - corner)) continue;
 				const i = 4 * (width * y + x);
 				for (let row = y - 1; row <= y + 1; row++)
 					for (let col = x - 1; col <= x + 1; col++) {

@@ -114,6 +114,9 @@ test('rotation allows fractional rounding but catches a missing action', () => {
 	assert.ok(restored(button(0), button(1)));
 	assert.ok(!restored(button(0), button(4)));
 	assert.ok(!restored(button(0), button(null)));
+	// In blocks of 16, as the desktop compares a turned dialog: an edge a pixel lower is the same.
+	assert.ok(restored(button(0), button(1), 16));
+	assert.ok(!restored(button(0), button(null), 16));
 });
 
 test('simctl Landscape Left maps raw pixels to the coordinate space used by taps', () => {

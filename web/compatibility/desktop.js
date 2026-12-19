@@ -416,8 +416,8 @@ await scenario('dialog after turning the screen twice', async () => {
 	await delay(500);
 	const [after, moved] = await still();
 	if (moved !== placed) throw Error('The dialog moved: ' + placed + ' became ' + moved);
-	// The same shapes may land on another pixel grid: blocks of 8 only see what came or went.
-	if (!restored(before, after, 8)) {
+	// The same shapes may land a pixel apart: blocks of 16 only see what came, went or changed colour.
+	if (!restored(before, after, 16)) {
 		writeFileSync(RESULTS + '/before.png', before);
 		writeFileSync(RESULTS + '/after.png', after);
 		throw Error('The page did not return to its first appearance');
