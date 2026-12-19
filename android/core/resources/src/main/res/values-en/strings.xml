@@ -2145,11 +2145,15 @@
     <string name="search_action_order_canteen_alias_3">mensa order</string>
 
     <!-- Search: previously missing destinations -->
+    <string name="search_dest_mensa_menu_subtitle">Services · Canteen</string>
+    <string name="search_dest_mensa_menu_alias_1">daily menu</string>
+    <string name="search_dest_mensa_menu_alias_2">canteen menu</string>
+    <string name="search_dest_mensa_menu_alias_3">canteen orders</string>
+    <string name="search_dest_mensa_menu_alias_4">book a meal</string>
     <string name="search_dest_mensa_title">Canteen (Mensa)</string>
-    <string name="search_dest_mensa_subtitle">Services · Menu &amp; orders</string>
+    <string name="search_dest_mensa_subtitle">Services · Menu, allergens and bookings</string>
     <string name="search_dest_mensa_alias_1">lunch</string>
     <string name="search_dest_mensa_alias_2">dinner</string>
-    <string name="search_dest_mensa_alias_3">daily menu</string>
     <string name="search_dest_mensa_alias_4">ristocloud</string>
     <string name="search_dest_mensa_alias_5">mensa</string>
 
