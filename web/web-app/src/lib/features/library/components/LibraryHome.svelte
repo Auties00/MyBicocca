@@ -377,8 +377,10 @@
 		}
 	}
 
+	/* One column no wider than the section: an address in its header would widen it past the screen. */
 	.section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: var(--sp-4);
 		min-inline-size: 0;
