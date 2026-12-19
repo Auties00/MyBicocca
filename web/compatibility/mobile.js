@@ -157,11 +157,28 @@ async function rotate(landscape) {
 			if (!e.message.includes('Unable To Rotate Device')) throw e;
 			console.warn('Verifying rotation after a delayed orientation change');
 		}
-	} else {
-		await adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
-		await adb('shell', 'settings', 'put', 'system', 'user_rotation', landscape ? '1' : '0');
 	}
-	await delay(1200);
+	// The emulator now and then lets a turn asked through the settings go by: it is asked again, also
+	// through the window manager, before the turn counts as missing.
+	for (let attempt = 1; ; attempt++) {
+		if (!ios) {
+			await adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
+			await adb('shell', 'settings', 'put', 'system', 'user_rotation', landscape ? '1' : '0');
+			if (attempt > 1)
+				await adb('shell', 'wm', 'user-rotation', 'lock', landscape ? '1' : '0').catch(() => {});
+		}
+		await delay(1200);
+		try {
+			await turned(landscape, ios || attempt === 2 ? 30000 : 15000);
+			break;
+		} catch (error) {
+			if (ios || attempt === 2) throw error;
+			console.warn('The screen did not turn: asking again');
+		}
+	}
+	await settled();
+}
+async function turned(landscape, patience) {
 	await probe.waitFor(
 		async () => {
 			// simctl writes the raw portrait pixel buffer even after rotating.
@@ -176,15 +193,31 @@ async function rotate(landscape) {
 			);
 		},
 		landscape ? 'landscape' : 'portrait',
-		30000
+		patience
 	);
-	await settled();
 }
 // The browser's generated password suggestion replaces the keyboard in Safari
 // and Firefox. Decline that suggestion before testing actual keyboard visibility.
 /** Safari's "Save Password?" stays over the page after a password is sent, and takes every press. */
 async function declineSavingPassword() {
 	if (!ios) return;
+	// Safari before 16 asks for the camera in an alert over the whole page, which dims every mark.
+	// The simulator has no camera to give: the scanner's own answer to a refusal is what is checked.
+	const camera = await session.findElements(
+		'-ios predicate string',
+		'type == "XCUIElementTypeAlert" AND label CONTAINS "Access the Camera"'
+	);
+	if (camera.length) {
+		const refuse = await session.findElements(
+			'-ios predicate string',
+			'type == "XCUIElementTypeButton" AND label IN {"Cancel", "Don’t Allow", "Don\'t Allow"}'
+		);
+		if (refuse.length) {
+			console.log('Refusing the camera');
+			await session.elementClick(Object.values(refuse[0])[0]);
+			await delay(800);
+		}
+	}
 	const asked = await session.findElements('-ios predicate string', 'label == "Save Password?"');
 	if (!asked.length) return;
 	const never = await session.findElements(
@@ -505,6 +538,11 @@ async function testLayer(spec) {
 	if (spec.fill) await runSteps(driver, [spec.fill]);
 	else if (await keyboard()) await hideKeyboard();
 	await settled();
+	// What the layer asked of the system (the camera) comes in over it a moment later.
+	if (spec.needs === 'camera') {
+		await delay(1500);
+		await declineSavingPassword();
+	}
 	await audit(driver, 'open');
 	const open = await evaluate(depth);
 	const lowest = await probe.ask('lowest');

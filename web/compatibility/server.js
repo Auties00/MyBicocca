@@ -53,6 +53,19 @@ function setup({ now, language, loseStorage, noWebGL }) {
 		trace.push(
 			`${Math.round(performance.now())} ms ${what}: ${error?.name ?? ''} ${error?.message ?? error}`
 		);
+	// A recording that would not play: the player says only that something went wrong.
+	addEventListener(
+		'error',
+		(event) => {
+			const media = event.target;
+			if (media instanceof HTMLMediaElement)
+				note(
+					'media',
+					`${media.error?.code} ${media.error?.message} (${media.currentSrc.slice(0, 80)})`
+				);
+		},
+		true
+	);
 	// The last presses and where the focus went, for a press that did nothing.
 	const inputs = (window.__ciInputs = []);
 	for (const type of [
@@ -234,7 +247,13 @@ export async function serve(probe) {
 			const source = /\.js$/.test(path) && recordings(root + path);
 			if (source) {
 				res.setHeader('Content-Type', 'text/javascript');
-				return res.end(source.replaceAll(STREAM, `http://${req.headers.host}/__ci/stream`));
+				// The recording made here has the same AAC-LC sound at every quality: the demo's lowest says
+				// HE-AAC, and switching to it would change decoders for nothing.
+				return res.end(
+					source
+						.replaceAll(STREAM, `http://${req.headers.host}/__ci/stream`)
+						.replaceAll('mp4a.40.5,', 'mp4a.40.2,')
+				);
 			}
 			assets(req, res);
 		});
