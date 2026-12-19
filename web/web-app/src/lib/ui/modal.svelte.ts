@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { containOverscroll } from './overscroll.ts';
 
 interface ModalOptions {
 	open: () => boolean;
@@ -19,6 +20,12 @@ interface ModalOptions {
 export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 	return (dialog) => {
 		dialog.tabIndex = -1;
+
+		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
+		// pull area of its own the browser reloaded the app with the dialog and what was typed in it.
+		$effect(() => {
+			if (options.open()) return containOverscroll();
+		});
 
 		$effect(() => {
 			const open = options.open();
