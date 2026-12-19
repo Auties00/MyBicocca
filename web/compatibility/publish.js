@@ -18,6 +18,7 @@ const PLATFORMS = [
 	['macOS', (t) => t.kind === 'desktop' && t.runner.startsWith('macos')],
 	['Linux', (t) => t.kind === 'desktop' && t.runner.startsWith('ubuntu')],
 	['Older browsers', (t) => t.kind === 'old'],
+	['Other browsers', (t) => t.kind === 'other'],
 	['iPhone', (t) => t.kind === 'ios' && t.id.endsWith('phone')],
 	['iPad', (t) => t.kind === 'ios' && t.id.endsWith('tablet')],
 	['Android phones', (t) => t.kind === 'android' && t.family === 'phone'],
@@ -66,7 +67,16 @@ const SYSTEMS = {
 	'macos-15': 'macOS 15',
 	'macos-26': 'macOS 26'
 };
-const BROWSERS = { chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', safari: 'Safari' };
+const BROWSERS = {
+	chrome: 'Chrome',
+	msedge: 'Edge',
+	firefox: 'Firefox',
+	safari: 'Safari',
+	brave: 'Brave',
+	vivaldi: 'Vivaldi',
+	opera: 'Opera',
+	samsung: 'Samsung Internet'
+};
 export const browserName = (name) => BROWSERS[name] ?? name ?? '';
 
 const ANDROID = {
@@ -291,7 +301,7 @@ export function toRows(target, reports, job) {
 						? `${SYSTEMS[target.runner]}, pages ${target.shard + 1} of ${target.count}`
 						: (SYSTEMS[target.runner] ?? target.runner);
 		const browser = ['ios', 'android'].includes(target.kind)
-			? browserName(r.browser)
+			? `${browserName(r.browser)} ${String(r.browserVersion ?? '').split('.')[0]}`.trim()
 			: `${browserName(r.browser)} ${String(r.version ?? '').split('.')[0]}`.trim();
 		// Never a tick on a run that stopped halfway or whose job did not end well.
 		const whole = !!r.ended && !r.died;

@@ -35,7 +35,8 @@ const old = process.env.OLD_BROWSER && {
 };
 const stopRecording = process.env.RECORD ? record('desktop') : undefined;
 // Before the browser, which may not start: the report then says so.
-const report = new Report(process.env.TARGET ?? name, { browser: name });
+// Brave, Vivaldi and Opera are driven as the Chrome they are built on, under their own names.
+const report = new Report(process.env.TARGET ?? name, { browser: process.env.LABEL ?? name });
 if (process.env.PICTURES) mkdirSync(RESULTS + '/pages', { recursive: true });
 /** A browser that does not start is a failure to list like any other, not the end of the report. */
 async function start(what, options) {
@@ -54,7 +55,7 @@ async function finish() {
 }
 let browser = await start('the browser');
 if (!browser) await finish();
-report.data.version = browser.version;
+report.data.version = process.env.LABEL_VERSION ?? browser.version;
 const chromium = name === 'chrome' || name === 'msedge';
 const safari = name === 'safari';
 const PHONE = [390, 844],
@@ -62,17 +63,8 @@ const PHONE = [390, 844],
 	TABLET = [820, safari ? 900 : 1180],
 	DESKTOP = [1280, 800];
 // Safari has only windows, no narrower than a tablet: the width sweep and the iPhones cover the rest.
-// Firefox before 120 has only a window no narrower than 500 pixels, and is the extended release for
-// old computers: no phone runs it.
-const windowed = safari || (name === 'firefox' && Number(process.env.OLD_VERSION) < 120);
-const boxes = safari
-	? [TABLET, DESKTOP]
-	: windowed
-		? [LANDSCAPE, TABLET, DESKTOP]
-		: [PHONE, LANDSCAPE, TABLET, DESKTOP];
-const NARROW = safari
-	? 'Safari cannot make a window this narrow'
-	: 'Firefox before 120 cannot make a page this narrow, and no phone runs it';
+const boxes = safari ? [TABLET, DESKTOP] : [PHONE, LANDSCAPE, TABLET, DESKTOP];
+const NARROW = 'Safari cannot make a window this narrow';
 
 async function evidence(label) {
 	const file = RESULTS + '/' + label.replace(/[^\w.-]+/g, '_');
@@ -227,11 +219,7 @@ for (const route of pages)
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 for (const spec of layers)
-	for (const box of safari
-		? [TABLET, DESKTOP]
-		: windowed
-			? [LANDSCAPE, DESKTOP]
-			: [PHONE, LANDSCAPE, DESKTOP]) {
+	for (const box of safari ? [TABLET, DESKTOP] : [PHONE, LANDSCAPE, DESKTOP]) {
 		if ((spec.wide && box !== DESKTOP) || (spec.phone && box !== PHONE)) continue;
 		await scenario('layer ' + spec.name + ' ' + box.join('x'), async () => {
 			await size(box);
@@ -249,14 +237,14 @@ for (const spec of layers)
 		});
 	}
 for (const flow of flows)
-	for (const box of windowed ? [DESKTOP] : [PHONE, DESKTOP])
+	for (const box of safari ? [DESKTOP] : [PHONE, DESKTOP])
 		await scenario('flow ' + flow.name + ' ' + box[0], async () => {
 			await size(box);
 			await visit(flow.route, flow.prod ? site.prod : site.demo);
 			await runSteps(browser, flow.steps);
 		});
 await scenario('dialog at every usual size and zoom', async () => {
-	if (windowed) return NARROW;
+	if (safari) return NARROW;
 	await size(DESKTOP);
 	await visit('settings/security');
 	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
@@ -317,7 +305,7 @@ await scenario('dialog at every usual size and zoom', async () => {
 	if (problems.length) throw Error(problems.join(' | '));
 });
 await scenario('keyboard covering part of the page', async () => {
-	if (windowed) return NARROW;
+	if (safari) return NARROW;
 	await size([360, 560]);
 	await visit('settings/security');
 	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
@@ -359,7 +347,7 @@ await scenario('keyboard covering part of the page', async () => {
 	}
 });
 await scenario('dialog after turning the screen twice', async () => {
-	if (windowed) return NARROW;
+	if (safari) return NARROW;
 	await size(PHONE);
 	await visit('settings/security');
 	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
@@ -424,7 +412,7 @@ await scenario('dialog after turning the screen twice', async () => {
 	}
 });
 await scenario('turning a tablet on every page', async () => {
-	if (windowed) return NARROW;
+	if (safari) return NARROW;
 	// Chrome 120 and 124 crashed on this jump: one resize crosses 1024 px and splits the page.
 	for (const route of ['services', 'services/fees', 'settings/security', 'elearning', 'map']) {
 		await size([800, 1120]);

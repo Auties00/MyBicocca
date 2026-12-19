@@ -2,6 +2,7 @@ import { bridge } from './bridge.js';
 import { paint, erase } from './markers.js';
 import { remote } from 'webdriverio';
 import { writeFileSync } from 'node:fs';
+import { release } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { serve, url } from './server.js';
 import { cancel, check, dialog, inspectPage, invalid, openPin, pin, submit } from './checks.js';
@@ -12,6 +13,7 @@ import {
 	focused,
 	forget,
 	hasCamera,
+	mapDrawn,
 	layer,
 	openSheet,
 	pending,
@@ -34,12 +36,15 @@ const tablet = process.env.FAMILY !== 'phone' && !process.env.DEVICE?.startsWith
 const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const probe = bridge();
 const site = await serve(probe);
-site.noWebGL = ios;
+// Simulators on macOS 15 hosts (Darwin 24) lose the host's stand-in for the GPU on the map's WebGL 2
+// uniform blocks, and Safari's GPU process aborts. Newer hosts draw the map.
+site.noWebGL = ios && Number(release().split('.')[0]) < 25;
 const report = new Report(process.env.TARGET ?? name, {
 	browser: ios ? 'safari' : name,
 	device: process.env.DEVICE ?? process.env.FAMILY,
 	version: process.env.VERSION ?? process.env.API,
-	screen: process.env.SCREEN
+	screen: process.env.SCREEN,
+	browserVersion: process.env.BROWSER_VERSION
 });
 process.on('unhandledRejection', (error) => site.errors.push('Driver: ' + error.message));
 // Most checks talk to the page alone. After this many seconds without a command Appium closes the
@@ -505,6 +510,10 @@ async function testPage(route) {
 	const problems = [];
 	const look = (label) => audit(driver, label).catch((error) => problems.push(error.message));
 	await look('as it opens');
+	if (route.split(/[/?]/)[0] === 'map' && !site.noWebGL)
+		await probe
+			.waitFor(() => evaluate(mapDrawn), 'the map drawn', 20000)
+			.catch(() => problems.push('The map drew nothing'));
 	if (await evaluate(openSheet)) {
 		await delay(900);
 		await look('sheet');
@@ -594,6 +603,7 @@ try {
 			throw Object.assign(error, { died: true });
 		});
 		console.log(session.capabilities);
+		report.data.browserVersion ??= session.capabilities.browserVersion;
 		if (ios) await run('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.prod, 'login')]);
 		else await session.url(url(site.prod, 'login'));
 	}

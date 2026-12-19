@@ -28,17 +28,23 @@ for (const runner of [
 		});
 }
 // What Android 12 to 15 shipped with, and Firefox's long-term releases: students do not all update.
-for (const [browser, old] of [
-	['chrome', '91'],
-	['chrome', '100'],
-	['chrome', '120'],
-	['chrome', '124'],
-	['firefox', '115'],
-	['firefox', '128'],
-	['firefox', '140']
-])
+// The last five years of each engine, a few releases apart: Chrome as Android 12 shipped it (91) and
+// then every fourth; Firefox from 115, the oldest the app is built for and the extended release every
+// system of those years still gets (Windows 7 included), and some between; and Edge from 120, the oldest Microsoft still has a driver for (its engine before that
+// is Chrome's, tested above).
+const OLD = {
+	chrome: [91, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156],
+	firefox: [115, 120, 128, 134, 140, 146, 152, 156],
+	msedge: [120, 126, 132, 138, 144, 150, 156]
+};
+for (const [browser, old] of Object.entries(OLD).flatMap(([b, all]) =>
+	all.map((v) => [b, String(v)])
+))
 	targets.push({ kind: 'old', runner: 'ubuntu-24.04', browser, old, id: browser + '-' + old });
 // Every page at each width from 320 to 3840 pixels.
+// Browsers built on Chromium that people choose instead of Chrome and Edge, as their makers ship them.
+for (const browser of ['brave', 'vivaldi', 'opera'])
+	targets.push({ kind: 'other', runner: 'ubuntu-24.04', browser, id: browser });
 for (const [browser, runner] of [
 	['chrome', 'ubuntu-24.04'],
 	['firefox', 'ubuntu-24.04'],
