@@ -33,12 +33,19 @@ export async function runSteps(driver, steps) {
 				step.timeout
 			);
 		try {
-			if (step.do === 'press') {
-				await find('found');
-				await driver.tap(TARGET, what);
-			} else if (step.do === 'fill') {
-				await find('found');
-				await driver.type(TARGET, step.value);
+			if (step.do === 'press' || step.do === 'fill') {
+				// A control drawn anew between finding and pressing it (a player becoming ready) takes
+				// its mark with it: find it again, once.
+				for (let turn = 1; ; turn++) {
+					await find('found');
+					try {
+						if (step.do === 'press') await driver.tap(TARGET, what);
+						else await driver.type(TARGET, step.value);
+						break;
+					} catch (error) {
+						if (turn === 2 || !/Missing \[data-ci-target\]/.test(error.message)) throw error;
+					}
+				}
 			} else if (step.do === 'see') await find('found');
 			else if (step.do === 'gone') await find('missing');
 			else if (step.do === 'key') await driver.key(step.key);
