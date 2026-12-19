@@ -56,12 +56,13 @@
 	onscroll={() => tooltipState.current && tooltipState.release(tooltipState.current.anchor)}
 />
 
+<!-- A tooltip with nothing to say, fading out, is no tooltip: it has the role only while shown. -->
 <div
 	bind:this={el}
 	id={tooltipId}
 	class="tooltip"
 	popover="manual"
-	role="tooltip"
+	role={tooltipState.current ? 'tooltip' : undefined}
 	style:translate="{x}px {y}px"
 >
 	{#if tooltipState.current}
