@@ -88,7 +88,15 @@ provision() {
   if adb shell wm dismiss-keyguard &&
      adb shell settings put system screen_off_timeout 2147483647 &&
      adb shell settings put secure show_ime_with_hard_keyboard 1 &&
-     adb shell settings put global hide_error_dialogs 1; then return; fi
+     adb shell settings put global hide_error_dialogs 1 &&
+     adb shell settings put secure anr_show_background 0 &&
+     # No rotate button in the navigation bar, and no autofill or spelling offers over the keyboard.
+     adb shell settings put secure show_rotation_suggestions 0 &&
+     adb shell settings put secure autofill_service null &&
+     adb shell settings put secure spell_checker_enabled 0 &&
+     # Windows open and close at once. The animator scale stays: browsers read it as reduced motion.
+     adb shell settings put global window_animation_scale 0 &&
+     adb shell settings put global transition_animation_scale 0; then return; fi
   adb logcat -b crash -d -t 100 || true
   wait_android
  done
@@ -147,6 +155,35 @@ else
   wait_android
  done
 fi
+# The browsers' own offers are turned off before they start, not answered over the page. What is left
+# is caught by the checks, which name any browser window they find.
+case "$BROWSER" in
+ chrome) pkg=com.android.chrome;;
+ samsung) pkg=com.sec.android.app.sbrowser;;
+ *) pkg=org.mozilla.firefox;;
+esac
+# A browser that is already the default never asks to become it.
+adb shell cmd role add-role-holder android.app.role.BROWSER "$pkg" ||
+ echo "::warning title=Popups::$pkg could not be made the default browser"
+if [[ "$BROWSER" == samsung ]]; then
+ # Samsung Internet reads its flags like Chrome, from its own file, as the debug app.
+ adb shell "echo '_ --disable-help-ux' > /data/local/tmp/terrace-command-line"
+ adb shell am set-debug-app --persistent "$pkg"
+fi
+if [[ "$BROWSER" == chrome && -n "${TESTDPC_SHA256:-}" ]]; then
+ # Chrome's offers to translate and to save passwords have no flag in every version, but obey its
+ # policies, which Android hands to apps through a device owner. The policies outlive clearing the
+ # app's data, which the driver does at every session.
+ curl -fsSL --retry 3 "https://github.com/googlesamples/android-testdpc/releases/download/v9.0.12/TestDPC_9.0.12.apk" -o "$RUNNER_TEMP/testdpc.apk"
+ echo "$TESTDPC_SHA256  $RUNNER_TEMP/testdpc.apk" | sha256sum -c -
+ adb install --no-streaming -r "$RUNNER_TEMP/testdpc.apk"
+ adb shell dpm set-device-owner com.afwsamples.testdpc/.DeviceAdminReceiver
+ adb shell dumpsys activity service com.afwsamples.testdpc set-app-restrictions "$pkg" \
+  TranslateEnabled=false PasswordManagerEnabled=false PasswordLeakDetectionEnabled=false \
+  AutofillAddressEnabled=false AutofillCreditCardEnabled=false BrowserSignin=0 \
+  NTPContentSuggestionsEnabled=false PrivacySandboxPromptEnabled=false
+ adb shell dumpsys activity service com.afwsamples.testdpc get-app-restrictions "$pkg"
+fi
 status=0
 i=0
 for config in "${sizes[@]}"; do
@@ -197,11 +234,7 @@ for config in "${sizes[@]}"; do
   provision
   adb shell wm size "$size"
   adb shell wm density "$density"
-  case "$BROWSER" in
-   chrome) adb shell am force-stop com.android.chrome;;
-   samsung) adb shell am force-stop com.sec.android.app.sbrowser;;
-   *) adb shell am force-stop org.mozilla.firefox;;
-  esac
+  adb shell am force-stop "$pkg"
  done
  if (( result )); then status=1; fi
  mv results "device-$BROWSER-$size"
