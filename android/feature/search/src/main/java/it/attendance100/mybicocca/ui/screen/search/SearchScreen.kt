@@ -532,6 +532,7 @@ private fun SearchDestination.icon(): ImageVector = when (this) {
 
     SearchDestination.Library -> Icons.Outlined.Book
     SearchDestination.Mensa -> Icons.Outlined.Restaurant
+    SearchDestination.MensaMenu -> Icons.Outlined.Restaurant
     SearchDestination.CoffeecApp -> Icons.Outlined.Coffee
     SearchDestination.Deadlines -> Icons.Outlined.EventBusy
 

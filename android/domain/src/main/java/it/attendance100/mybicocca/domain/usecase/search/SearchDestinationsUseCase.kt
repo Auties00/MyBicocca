@@ -385,7 +385,6 @@ class SearchDestinationsUseCase @Inject constructor(
                 listOf(
                     R.string.search_dest_mensa_alias_1,
                     R.string.search_dest_mensa_alias_2,
-                    R.string.search_dest_mensa_alias_3,
                     R.string.search_dest_mensa_alias_4,
                     R.string.search_dest_mensa_alias_5,
                 ),
@@ -396,6 +395,16 @@ class SearchDestinationsUseCase @Inject constructor(
                     "food",
                     "meal",
                     "cafeteria",
+                ),
+            ),
+            Entry(
+                SearchDestination.MensaMenu,
+                R.string.mensa_hub_menu_title, R.string.search_dest_mensa_menu_subtitle,
+                listOf(
+                    R.string.search_dest_mensa_menu_alias_1,
+                    R.string.search_dest_mensa_menu_alias_2,
+                    R.string.search_dest_mensa_menu_alias_3,
+                    R.string.search_dest_mensa_menu_alias_4,
                 ),
             ),
             Entry(

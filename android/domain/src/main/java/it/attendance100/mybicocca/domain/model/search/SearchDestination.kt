@@ -28,6 +28,7 @@ enum class SearchDestination {
 
     // Previously unindexed Registry / Calendar / Profile modals
     Mensa,
+    MensaMenu,
     CoffeecApp,
     Deadlines,
     Calendars,

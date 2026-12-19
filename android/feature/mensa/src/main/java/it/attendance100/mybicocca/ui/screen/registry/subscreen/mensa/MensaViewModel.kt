@@ -608,6 +608,12 @@ class MensaViewModel @Inject constructor(
         openMenuForPlace(place, menuId)
     }
 
+    /** Opens "Menu and orders" on its first step, as from the canteen's home. */
+    fun openMenuFromSearch() {
+        _pager.value = null
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.PlacePicker)
+    }
+
     /** Opens the Personalize sheet directly on the Allergens tab. */
     fun openAllergensFromSearch() {
         _pager.value = null

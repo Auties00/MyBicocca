@@ -553,6 +553,10 @@ class GlobalSearchUseCase @Inject constructor(
                 tone = SearchStampTone.Secondary,
             )
 
+            SearchDestination.MensaMenu -> SearchPreview.DrawableBadge(
+                drawableRes = R.drawable.mensa_menu_card_u12,
+            )
+
             SearchDestination.Library -> SearchPreview.ShapeStamp(
                 glyph = SearchStampGlyph.Book,
                 shape = SearchStampShape.Cookie6,

@@ -207,4 +207,25 @@ class SearchNavigationTest {
         assertThat(SearchDestination.AccountSwitcher.toNavPlan(accountHooks))
             .containsExactly(SearchNavStep.OpenAccountSwitcher)
     }
+
+    @Test
+    fun `the canteen menu tile opens the menu inside the canteen sheet`() {
+        var opened = false
+        val menuHooks = SearchNavHooks(
+            selectCalendarDay = {},
+            openCalendarEvent = {},
+            selectBuilding = {},
+            selectRoom = { _, _ -> },
+            requestAddCourse = {},
+            requestHypotheticalCalculator = {},
+            openMensaMenu = { opened = true },
+        )
+
+        val plan = SearchDestination.MensaMenu.toNavPlan(menuHooks)
+        plan.filterIsInstance<SearchNavStep.Run>().single().action()
+
+        assertThat(opened).isTrue()
+        assertThat(plan.first()).isEqualTo(SearchNavStep.SwitchTab(ShellTab.Registry))
+        assertThat(plan.last()).isEqualTo(SearchNavStep.PushSheet(SheetRoute.Mensa))
+    }
 }
