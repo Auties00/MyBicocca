@@ -298,7 +298,9 @@
 	}
 
 	.body {
-		flex: 1;
+		/* As in Dialog: Safari resolves a zero basis before it sizes the fit-content sheet, and kept
+		   nothing of the body but what the header covered. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 4px 24px 24px;
