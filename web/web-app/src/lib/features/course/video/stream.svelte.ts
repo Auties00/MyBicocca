@@ -32,6 +32,14 @@ export async function loadMaster(scope: SessionScope, entryId: string): Promise<
 	return parseMaster(text, hlsUrl(entryId));
 }
 
+/**
+ * Where a native player that refuses the blob goes instead. The demo's recordings all play an open
+ * test stream (lib/demo/fixtures/kaltura/playback.course.ts), which Kaltura knows nothing of.
+ */
+function fallbackUrl(entryId: string): string {
+	return __DEMO__ ? 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' : hlsUrl(entryId);
+}
+
 /** The browser plays HLS neither natively nor through Media Source Extensions. */
 export class UnsupportedPlayback extends Error {
 	constructor() {
@@ -49,11 +57,12 @@ export class PlaybackFailure extends Error {
 }
 
 /**
- * A stream playing in a `<video>`: natively where the browser plays HLS, else through hls.js,
- * loaded on demand (Firefox). The master is played from a blob, so the demo's and the live
- * playlist take the same path; a native player that refuses blobs (Safari) falls back to
- * Kaltura's own address. A quality is pinned by playing that rendition alone (natively) or by
- * locking hls.js on its level.
+ * A stream playing in a `<video>`: natively in Safari, else through hls.js, loaded on demand. Others
+ * say they play HLS too, but Firefox on Android never gets past loading a blob and Chrome there
+ * refuses it: their own player is only for a browser hls.js can't use. The master is played from a
+ * blob, so the demo's and the live playlist take the same path; a native player that refuses blobs
+ * falls back to the recording's own address (fallbackUrl). A quality is pinned by playing that rendition alone (natively)
+ * or by locking hls.js on its level.
  */
 export class StreamSource {
 	/** -1 for automatic, else the index of the pinned rendition (highest bitrate first). */
@@ -85,15 +94,20 @@ export class StreamSource {
 		entryId: string,
 		{ signal, onfail }: { signal: AbortSignal; onfail: (error: PlaybackFailure) => void }
 	): Promise<StreamSource> {
-		if (video.canPlayType('application/vnd.apple.mpegurl') !== '') {
-			const source = new StreamSource(video, master, hlsUrl(entryId));
+		const native = () => {
+			const source = new StreamSource(video, master, fallbackUrl(entryId));
 			source.#play(source.#blob);
 			return source;
-		}
+		};
+		const playsHls = video.canPlayType('application/vnd.apple.mpegurl') !== '';
+		if (playsHls && navigator.vendor.startsWith('Apple')) return native();
 		const { default: Hls } = await import('hls.js');
 		signal.throwIfAborted();
-		if (!Hls.isSupported()) throw new UnsupportedPlayback();
-		const source = new StreamSource(video, master, hlsUrl(entryId));
+		if (!Hls.isSupported()) {
+			if (playsHls) return native();
+			throw new UnsupportedPlayback();
+		}
+		const source = new StreamSource(video, master, fallbackUrl(entryId));
 		const hls = new Hls();
 		let recovered = false;
 		hls.on(Hls.Events.ERROR, (_event, data) => {

@@ -10,6 +10,8 @@
 	}
 
 	html {
+		/* Firefox on Android enlarges some texts and not others on a page fitted to the screen (app.html). */
+		-moz-text-size-adjust: none;
 		-webkit-text-size-adjust: 100%;
 		text-size-adjust: 100%;
 		tab-size: 4;
@@ -124,6 +126,7 @@
 	}
 
 	body {
+		min-block-size: 100vh;
 		min-block-size: 100dvh;
 		background: var(--bg);
 		color: var(--text);
@@ -198,6 +201,15 @@
 	::selection {
 		background: var(--c5);
 		color: var(--c12);
+	}
+
+	/*
+	 * Chrome before 102 knows no inert: what is switched off that way (a faded scrim, a hidden bar)
+	 * would still take every tap there. Elsewhere this changes nothing.
+	 */
+	[inert],
+	[inert] * {
+		pointer-events: none !important;
 	}
 
 	:where(dialog, [popover])::backdrop {

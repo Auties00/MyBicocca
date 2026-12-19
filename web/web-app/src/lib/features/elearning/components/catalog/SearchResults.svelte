@@ -166,6 +166,8 @@
 		--indent: 14px;
 		--rail: 7px;
 		display: grid;
+		/* Or a narrower window leaves the rows as wide as they were. */
+		grid-template-columns: minmax(0, 1fr);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -183,7 +185,7 @@
 		padding-block: 2px;
 		padding-inline-start: calc(var(--depth) * var(--indent));
 		content-visibility: auto;
-		contain-intrinsic-size: auto 60px;
+		contain-intrinsic-block-size: auto 60px;
 		container-type: inline-size;
 	}
 

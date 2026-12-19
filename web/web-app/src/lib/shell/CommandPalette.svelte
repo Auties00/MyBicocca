@@ -488,7 +488,8 @@
 	}
 
 	.palette::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity 160ms var(--ease-out),

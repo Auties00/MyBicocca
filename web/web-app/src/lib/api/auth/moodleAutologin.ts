@@ -1,3 +1,4 @@
+import { deadline } from '#lib/api/signals.ts';
 import {
 	AUTOLOGIN_PATH,
 	type AutologinRequest,
@@ -55,7 +56,7 @@ export async function moodleAutologin(
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(request),
 			credentials: 'omit',
-			signal: AbortSignal.timeout(45_000)
+			signal: deadline(45_000)
 		});
 	} catch (error) {
 		if (error instanceof TypeError) {

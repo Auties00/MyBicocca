@@ -1,9 +1,13 @@
 // First: the language strategy must be defined before any message resolves a locale.
 import '#lib/features/settings/languageStrategy.ts';
+import '#lib/polyfills.ts';
+import '@oddbird/popover-polyfill';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
+import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
+import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 
 /**
  * Starts reading the stored accounts (and loading the SDK for the active one) as the app boots. It
@@ -12,7 +16,8 @@ import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
  */
 export const init: ClientInit = () => {
 	installTelemetry();
-	installPreloadRecovery();
+	installPreloadRecovery({ isStale: () => updated.check() });
+	installPressWhileTyping();
 	void session.load();
 };
 
@@ -22,5 +27,8 @@ export const init: ClientInit = () => {
  * message; all are then shown as SvelteKit's error page does.
  */
 export const handleError: HandleClientError = (caught) => {
-	if (caught.kind === 'unknown') reportCaughtByKit(caught.error);
+	if (caught.kind !== 'unknown') return;
+	// Kit logs it only without this hook, and the page says no more than "500".
+	console.error(caught.error);
+	reportCaughtByKit(caught.error);
 };

@@ -264,6 +264,8 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+		/* The camera's housing, when the phone lies the other way. */
+		padding-inline-end: var(--safe-right);
 	}
 
 	.main {

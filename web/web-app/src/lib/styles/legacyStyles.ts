@@ -1,0 +1,143 @@
+import type { Container, Declaration, Plugin, Rule } from 'postcss';
+
+/**
+ * Fallbacks for browsers a student may still have: Chrome from 91 (Android 12 as it shipped) and
+ * Safari from 15.5. They drop what they don't know without a word, which left menus open but
+ * invisible and a panel as wide as the map. Written once here, not in each component, and inside
+ * `@supports`, so current browsers skip them and the minifier doesn't merge them away.
+ *
+ * - `@layer`: Chrome before 99 ignores the whole block, reset and tokens included;
+ * - `@media (width < 600px)`: as `max-width`. The minifier writes `not (min-width: 600px)`, which Safari
+ *   before 16.4 and Chrome before 104 never match, so they lost every rule meant for phones;
+ * - `:popover-open`: the polyfill marks an open popover with a class instead, and Chrome 112 and 113
+ *   call the state `:open`;
+ * - `overflow: clip`: what a box cuts off would widen the page;
+ * - `cqi`, `cqw`: taken from the window, as if the container were no wider than a phone;
+ * - `dvh` and its kin: hundredths of the window as `polyfills.ts` measures it. A plain `vh` counts the
+ *   space under the address bar, where the end of a page that fits the window was out of reach;
+ * - `translate`, `rotate` and `scale`: one `transform`.
+ */
+export function legacyStyles(): Plugin {
+	return {
+		postcssPlugin: 'legacy-styles',
+		Once(root, { postcss }) {
+			const unless = (params: string, ...nodes: Declaration[]) => {
+				const rule = postcss.atRule({ name: 'supports', params: `not (${params})` });
+				rule.append(...nodes);
+				return rule;
+			};
+
+			root.walkAtRules('media', (media) => {
+				media.params = plainRanges(media.params);
+			});
+
+			const opened: Rule[] = [];
+			root.walkRules((rule) => {
+				if (rule.selector.includes(':popover-open')) opened.push(rule);
+			});
+			// Apart from the original: one unknown selector makes a browser drop the whole list. Chrome 112
+			// and 113 shipped popovers with the state called :open.
+			for (const rule of opened) {
+				for (const state of ['.\\:popover-open', ':open']) {
+					const selector = rule.selector.replaceAll(/(?<!\\):popover-open/g, state);
+					rule.after(rule.clone({ selector }));
+				}
+			}
+
+			const declarations: Declaration[] = [];
+			root.walkDecls((declaration) => void declarations.push(declaration));
+			const moved = new Set<Container>();
+			for (const declaration of declarations) {
+				const { prop, value, parent } = declaration;
+				if (prop === 'overflow' && value === 'clip') {
+					declaration.after(unless('overflow: clip', declaration.clone({ value: 'hidden' })));
+				}
+				let plain = value.replaceAll(/([\d.]+)cq[iw]\b/g, (_, size: string) => {
+					return `min(${size}vw, ${Number((Number(size) * 4.2).toFixed(2))}px)`;
+				});
+				if (plain !== value) {
+					plain = measured(plain);
+					declaration.after(unless('width: 1cqi', declaration.clone({ value: plain })));
+				}
+				const still = measured(value);
+				if (still !== value && plain === value) {
+					declaration.after(unless('height: 1dvh', declaration.clone({ value: still })));
+				}
+				if (!/^(translate|rotate|scale)$/.test(prop) || !parent || moved.has(parent)) continue;
+				moved.add(parent);
+				const transform = asTransform(parent);
+				if (transform) {
+					parent.append(
+						unless('translate: 0', postcss.decl({ prop: 'transform', value: transform }))
+					);
+				}
+			}
+
+			root.walkAtRules('layer', (layer) => {
+				if (!layer.nodes || !['reset', 'base', 'tokens', 'utilities'].includes(layer.params)) {
+					return;
+				}
+				const fallback = postcss.atRule({ name: 'supports', params: 'not (color: revert-layer)' });
+				for (const node of layer.nodes) fallback.append(node.clone());
+				layer.after(fallback);
+			});
+		}
+	};
+}
+
+/** The heights of the visible window, taken from the one `polyfills.ts` measures. */
+function measured(value: string): string {
+	return value.replaceAll(/\b([\d.]+)[dsl]vh\b/g, 'calc($1 * var(--window-vh, 1vh))');
+}
+
+/** Sizes compared with `<` and `>` as the `min-` and `max-` features every browser knows. */
+export function plainRanges(query: string): string {
+	const feature = (name: string, operator: string, size: string) => {
+		const value = Number.parseFloat(size);
+		const unit = size.slice(String(value).length);
+		// As near as the features get to leaving the size itself out.
+		const step = unit === 'px' ? 0.02 : 0.001;
+		const exact = operator.length === 2;
+		return operator.startsWith('<')
+			? `(max-${name}: ${exact ? size : Number((value - step).toFixed(3)) + unit})`
+			: `(min-${name}: ${exact ? size : Number((value + step).toFixed(3)) + unit})`;
+	};
+	const turned: Record<string, string> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+	const size = String.raw`[\d.]+(?:px|r?em)`;
+	return query
+		.replaceAll(
+			new RegExp(
+				String.raw`\(\s*(${size})\s*([<>]=?)\s*(width|height)\s*([<>]=?)\s*(${size})\s*\)`,
+				'g'
+			),
+			(_, from: string, first: string, name: string, second: string, to: string) =>
+				`${feature(name, turned[first], from)} and ${feature(name, second, to)}`
+		)
+		.replaceAll(
+			new RegExp(String.raw`\(\s*(${size})\s*([<>]=?)\s*(width|height)\s*\)`, 'g'),
+			(_, from: string, operator: string, name: string) => feature(name, turned[operator], from)
+		)
+		.replaceAll(
+			new RegExp(String.raw`\(\s*(width|height)\s*([<>]=?)\s*(${size})\s*\)`, 'g'),
+			(_, name: string, operator: string, to: string) => feature(name, operator, to)
+		);
+}
+
+/** The `transform` standing for a rule's separate properties, unless it has one of its own. */
+function asTransform(rule: Container): string | undefined {
+	const own = new Map<string, string>();
+	for (const node of rule.nodes ?? []) {
+		if (node.type === 'decl') own.set(node.prop, node.value);
+	}
+	if (own.has('transform')) return undefined;
+	const parts = ['translate', 'rotate', 'scale'].flatMap((name) => {
+		const value = own.get(name);
+		return value === undefined || value === 'none' ? [] : [`${name}(${split(value).join(', ')})`];
+	});
+	return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
+/** Splits on the spaces outside parentheses: `var(--tx, 0) -100%` has two parts. */
+function split(value: string): string[] {
+	return value.match(/(?:[^\s()]+(?:\((?:[^()]|\([^()]*\))*\))?)+/g) ?? [value];
+}

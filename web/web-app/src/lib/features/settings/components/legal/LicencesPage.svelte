@@ -166,7 +166,7 @@
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 56px;
+		contain-intrinsic-block-size: auto 56px;
 		interpolate-size: allow-keywords;
 	}
 

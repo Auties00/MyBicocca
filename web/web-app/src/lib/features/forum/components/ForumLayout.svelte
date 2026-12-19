@@ -96,7 +96,7 @@
 	/* j and k move through the discussions, n starts a new one. */
 	async function keydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || writing) return;
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		const key = event.key.toLowerCase();
 		if (key === 'n' && record?.canCreateDiscussions) {
 			event.preventDefault();

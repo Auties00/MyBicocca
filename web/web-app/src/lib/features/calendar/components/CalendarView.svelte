@@ -56,6 +56,18 @@
 		container: calendar / inline-size;
 	}
 
+	/*
+	 * The page around it needs the same minimum: on a phone held sideways the window is lower, and
+	 * before Chrome 129 a size container (the page is one) kept its overflow to itself, out of reach.
+	 */
+	:global([data-page-fill]):has(> .calendar) {
+		min-block-size: 480px;
+	}
+
+	:global([data-page-fill]):has(> .compact) {
+		min-block-size: 420px;
+	}
+
 	.compact {
 		--calendar-inline-start: var(--sp-4);
 		--calendar-inline-end: var(--sp-4);

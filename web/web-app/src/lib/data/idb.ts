@@ -38,6 +38,10 @@ function backend(): Promise<Backend> {
 				db.close();
 				opening = undefined;
 			};
+			// The browser dropped it: storage cleared, a disk gone.
+			db.onclose = () => {
+				opening = undefined;
+			};
 			return idbBackend(db);
 		},
 		() => memoryBackend()
@@ -138,23 +142,38 @@ function memoryBackend(): Backend {
 	};
 }
 
-export async function idbGet<T>(store: StoreName, key: string): Promise<T | undefined> {
-	return (await backend()).get<T>(store, key);
+/**
+ * Runs `operation`, once more on a new connection when the first one fails: another tab's upgrade or
+ * the browser itself can take a connection away between any two calls, and at the start of the app
+ * nothing would catch it. Each operation can be repeated without harm.
+ */
+async function using<T>(operation: (stores: Backend) => Promise<T>): Promise<T> {
+	const used = backend();
+	try {
+		return await operation(await used);
+	} catch {
+		if (opening === used) opening = undefined;
+		return operation(await backend());
+	}
 }
 
-export async function idbPut(store: StoreName, key: string, value: unknown): Promise<void> {
-	await (await backend()).put(store, key, value);
+export function idbGet<T>(store: StoreName, key: string): Promise<T | undefined> {
+	return using((stores) => stores.get<T>(store, key));
 }
 
-export async function idbDelete(store: StoreName, key: string): Promise<void> {
-	await (await backend()).delete(store, key);
+export function idbPut(store: StoreName, key: string, value: unknown): Promise<void> {
+	return using((stores) => stores.put(store, key, value));
 }
 
-export async function idbDeletePrefix(store: StoreName, prefix: string): Promise<void> {
-	await (await backend()).deletePrefix(store, prefix);
+export function idbDelete(store: StoreName, key: string): Promise<void> {
+	return using((stores) => stores.delete(store, key));
+}
+
+export function idbDeletePrefix(store: StoreName, prefix: string): Promise<void> {
+	return using((stores) => stores.deletePrefix(store, prefix));
 }
 
 /** The records whose key starts with `prefix`, by key. */
-export async function idbEntries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>> {
-	return (await backend()).entries<T>(store, prefix);
+export function idbEntries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>> {
+	return using((stores) => stores.entries<T>(store, prefix));
 }

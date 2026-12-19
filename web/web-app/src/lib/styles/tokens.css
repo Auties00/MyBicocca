@@ -376,6 +376,9 @@
 		--sidebar-w: 256px;
 		--safe-top: env(safe-area-inset-top, 0px);
 		--safe-bottom: env(safe-area-inset-bottom, 0px);
+		/* A phone on its side: the camera's housing is on one of these. */
+		--safe-left: env(safe-area-inset-left, 0px);
+		--safe-right: env(safe-area-inset-right, 0px);
 	}
 
 	@media (pointer: fine) {
@@ -441,4 +444,59 @@
 	syntax: '<length>';
 	inherits: true;
 	initial-value: 16px;
+}
+
+/*
+ * Chrome before 111 has no oklch(), which the whole palette is written in. System colours stay
+ * legible there and follow the colour scheme. light-dark() needs nothing here: the build translates
+ * it, so Safari 15.5 to 17.4 keep the real colours.
+ */
+@supports not (color: oklch(50% 0.1 10)) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--bg: Canvas;
+		--surface: Canvas;
+		--surface-raised: Canvas;
+		--surface-sunken: ButtonFace;
+		--surface-hover: ButtonFace;
+		--text: CanvasText;
+		--text-muted: CanvasText;
+		--text-subtle: CanvasText;
+		--accent: #9c0c35;
+		--accent-hover: #780026;
+		--accent-text: LinkText;
+		--on-accent: white;
+		--container: ButtonFace;
+		--container-hover: ButtonFace;
+		--container-press: ButtonFace;
+		--on-container: ButtonText;
+		--border: GrayText;
+		--border-strong: GrayText;
+		--hairline: GrayText;
+		--hairline-strong: GrayText;
+		--track: GrayText;
+		--focus: LinkText;
+		--scrim: rgba(0, 0, 0, 0.45);
+		--veil: Canvas;
+		--veil-raised: Canvas;
+		--danger: CanvasText;
+		--danger-solid: #a32012;
+		--danger-container: ButtonFace;
+		--on-danger-container: ButtonText;
+		--brand: #9c0c35;
+		--brand-text: LinkText;
+	}
+}
+
+/* Safari before 16.2 knows oklch() but can't mix colours: the lines and veils made of a mix. */
+@supports (color: oklch(50% 0.1 10)) and (not (color: color-mix(in oklch, red, red))) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--hairline: rgb(128 120 120 / 0.2);
+		--hairline-strong: rgb(128 120 120 / 0.34);
+		--veil: var(--bg);
+		--veil-raised: var(--surface-raised);
+	}
 }

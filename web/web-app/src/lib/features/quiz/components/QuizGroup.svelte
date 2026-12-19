@@ -104,7 +104,7 @@
 
 	.deferred {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 76px;
+		contain-intrinsic-block-size: auto 76px;
 	}
 
 	.heading {

@@ -136,6 +136,34 @@
 			header.removeEventListener('lostpointercapture', pointerup);
 		};
 	}
+
+	/*
+	 * Safari on iOS lays a modal dialog out against its large viewport, which reaches under its bottom
+	 * toolbar: a sheet set at the bottom showed its header and hid the rest behind the address bar. It
+	 * rises by what of it would be out of sight. Elsewhere that is nothing.
+	 */
+	function liftAboveToolbar(dialog: HTMLDialogElement) {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		let lift = 0;
+		const measure = () => {
+			// Offsets leave out the transforms of the entrance and the drag.
+			const bottom = dialog.offsetTop + dialog.offsetHeight + lift;
+			const next = Math.max(0, Math.round(bottom - (viewport.offsetTop + viewport.height)));
+			if (next === lift) return;
+			lift = next;
+			dialog.style.setProperty('--lift', `${lift}px`);
+		};
+		measure();
+		const resized = new ResizeObserver(measure);
+		resized.observe(dialog);
+		viewport.addEventListener('resize', measure);
+		return () => {
+			resized.disconnect();
+			viewport.removeEventListener('resize', measure);
+			dialog.style.removeProperty('--lift');
+		};
+	}
 </script>
 
 <dialog
@@ -149,6 +177,7 @@
 	aria-labelledby="{id}-title"
 	inert={closing}
 	style:--drag="{drag}px"
+	{@attach open ? liftAboveToolbar : undefined}
 	{@attach modal({
 		open: () => open,
 		dismissible: () => dismissible,
@@ -193,7 +222,8 @@
 	}
 
 	.overlay::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity var(--dur-slow) var(--ease-out),
@@ -268,7 +298,9 @@
 	}
 
 	.body {
-		flex: 1;
+		/* As in Dialog: Safari resolves a zero basis before it sizes the fit-content sheet, and kept
+		   nothing of the body but what the header covered. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 4px 24px 24px;
@@ -287,7 +319,7 @@
 	/* Compact: a bottom sheet that follows the finger. */
 	@media (width < 600px) {
 		.overlay {
-			inset: auto 0 0;
+			inset: auto 0 var(--lift, 0px);
 			inline-size: 100%;
 			max-inline-size: 100%;
 			max-block-size: calc(100dvh - var(--safe-top) - 24px);

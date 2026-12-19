@@ -11,6 +11,7 @@ import Icons from 'unplugin-icons/vite';
 import type { Manifest, Plugin, Rolldown } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { type BasemapTiles, unpackBasemap } from './scripts/basemapTiles.ts';
+import { legacyStyles } from './src/lib/styles/legacyStyles.ts';
 
 /** The Android app's offline basemap: PMTiles archive, style, glyphs and sprite. */
 const MAP_ASSETS = fileURLToPath(new URL('../../android/app/src/main/assets/map', import.meta.url));
@@ -207,6 +208,11 @@ function chunkGroups(): Rolldown.CodeSplittingOptions {
 }
 
 export default defineConfig(({ mode }) => ({
+	css: { postcss: { plugins: [legacyStyles()] } },
+	// The oldest a student may have. Vite's own default is Safari 16.4: one newer piece of syntax and a
+	// browser refuses the whole file, as it did with the PDF viewer.
+	build: { target: ['chrome91', 'edge91', 'firefox115', 'safari15.5'] },
+	worker: { format: 'es' },
 	define: { __DEMO__: JSON.stringify(mode === 'demo') },
 	plugins: [
 		sveltekit({

@@ -31,7 +31,7 @@ export function installShortcuts(actions: ShortcutActions): () => void {
 			actions.openPalette();
 			return;
 		}
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		if (key === 'b' && mod) {
 			event.preventDefault();
 			actions.toggleSidebar();

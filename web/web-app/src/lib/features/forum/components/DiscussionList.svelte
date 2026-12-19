@@ -163,7 +163,7 @@
 
 	.rows > li {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 118px;
+		contain-intrinsic-block-size: auto 118px;
 	}
 
 	.more {

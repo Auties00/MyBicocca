@@ -1,3 +1,4 @@
+import { v4 as randomUUID } from 'uuid';
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { telemetry } from '#lib/telemetry/index.ts';
 import {
@@ -291,7 +292,7 @@ class Session {
 		if (!outcome.ok) return outcome;
 		const { user, careers, moodle: learnt } = outcome.credentials;
 		const existing = this.accounts.find((account) => account.recordUserId === user.userId);
-		const id = existing?.id ?? crypto.randomUUID();
+		const id = existing?.id ?? randomUUID();
 		const now = Date.now();
 		const kept =
 			existing !== undefined && careers.some((career) => career.id === existing.selectedCareerId);

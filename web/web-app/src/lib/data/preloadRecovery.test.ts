@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { installPreloadRecovery } from './preloadRecovery.ts';
+import { installPreloadRecovery, type PreloadRecoveryOptions } from './preloadRecovery.ts';
 
 function memoryStorage() {
 	const map = new Map<string, string>();
@@ -9,112 +9,109 @@ function memoryStorage() {
 	};
 }
 
-function preloadEvent(): Event {
-	return new Event('vite:preloadError', { cancelable: true });
+function setup(options: Partial<PreloadRecoveryOptions> = {}) {
+	const target = new EventTarget();
+	const reload = vi.fn();
+	const isStale = vi.fn(options.isStale ?? (() => Promise.resolve(true)));
+	const dispose = installPreloadRecovery({
+		target,
+		storage: memoryStorage(),
+		isOnline: () => true,
+		isStarting: () => false,
+		reload,
+		now: () => 100_000,
+		...options,
+		isStale
+	});
+	/** Dispatches the error and waits for the version check it sets off. */
+	const fail = async () => {
+		target.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+		await new Promise((done) => setTimeout(done));
+	};
+	return { fail, reload, isStale, dispose };
 }
 
 describe('installPreloadRecovery', () => {
-	it('reloads once when online and prevents the unhandled preload error', () => {
-		const target = new EventTarget();
-		const storage = memoryStorage();
-		const reload = vi.fn();
-
-		const dispose = installPreloadRecovery({
-			target,
-			storage,
-			isOnline: () => true,
-			reload,
-			now: () => 100_000,
-			cooldownMs: 30_000
+	it('reloads at once when the code of the first page does not load', async () => {
+		const { fail, reload, isStale } = setup({
+			isStale: () => Promise.resolve(false),
+			isStarting: () => true
 		});
-
-		const event = preloadEvent();
-		target.dispatchEvent(event);
-
-		expect(event.defaultPrevented).toBe(true);
+		await fail();
+		expect(isStale).not.toHaveBeenCalled();
 		expect(reload).toHaveBeenCalledTimes(1);
-		dispose();
 	});
 
-	it('does not reload while offline', () => {
-		const target = new EventTarget();
-		const reload = vi.fn();
+	it('reloads a starting app only once within the cooldown', async () => {
+		const { fail, reload } = setup({ isStarting: () => true });
+		await fail();
+		await fail();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
 
-		const dispose = installPreloadRecovery({
-			target,
-			storage: memoryStorage(),
-			isOnline: () => false,
-			reload,
-			now: () => 100_000
-		});
+	it('reloads once a new version is deployed', async () => {
+		const { fail, reload } = setup();
+		await fail();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
 
-		const event = preloadEvent();
-		target.dispatchEvent(event);
-
-		expect(event.defaultPrevented).toBe(false);
+	it('leaves a chunk cut off by leaving the page alone', async () => {
+		const { fail, reload, isStale } = setup({ isStale: () => Promise.resolve(false) });
+		await fail();
+		expect(isStale).toHaveBeenCalledTimes(1);
 		expect(reload).not.toHaveBeenCalled();
-		dispose();
 	});
 
-	it('suppresses repeated reloads within the cooldown window and allows recovery afterwards', () => {
-		const target = new EventTarget();
-		const storage = memoryStorage();
-		const reload = vi.fn();
+	it('does not reload when the version cannot be read', async () => {
+		const { fail, reload } = setup({ isStale: () => Promise.reject(new Error('aborted')) });
+		await fail();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('still reloads for a new version after a chunk failed for another reason', async () => {
+		let stale = false;
+		const { fail, reload } = setup({ isStale: () => Promise.resolve(stale) });
+		await fail();
+		stale = true;
+		await fail();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not reload while offline', async () => {
+		const { fail, reload, isStale } = setup({ isOnline: () => false });
+		await fail();
+		expect(isStale).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('suppresses repeated reloads within the cooldown window and allows recovery afterwards', async () => {
 		let time = 100_000;
-
-		const dispose = installPreloadRecovery({
-			target,
-			storage,
-			isOnline: () => true,
-			reload,
-			now: () => time,
-			cooldownMs: 30_000
-		});
-
-		const first = preloadEvent();
-		target.dispatchEvent(first);
-		expect(first.defaultPrevented).toBe(true);
+		const { fail, reload } = setup({ now: () => time, cooldownMs: 30_000 });
+		await fail();
 		expect(reload).toHaveBeenCalledTimes(1);
 
 		time += 10_000;
-		const second = preloadEvent();
-		target.dispatchEvent(second);
-		expect(second.defaultPrevented).toBe(false);
+		await fail();
 		expect(reload).toHaveBeenCalledTimes(1);
 
 		time += 25_000;
-		const third = preloadEvent();
-		target.dispatchEvent(third);
-		expect(third.defaultPrevented).toBe(true);
+		await fail();
 		expect(reload).toHaveBeenCalledTimes(2);
-		dispose();
 	});
 
-	it('tolerates unavailable sessionStorage without throwing', () => {
-		const target = new EventTarget();
-		const reload = vi.fn();
-		const brokenStorage = {
-			getItem: () => {
-				throw new Error('denied');
-			},
-			setItem: () => {
-				throw new Error('denied');
-			}
+	it('tolerates unavailable sessionStorage without throwing', async () => {
+		const denied = () => {
+			throw new Error('denied');
 		};
-
-		const dispose = installPreloadRecovery({
-			target,
-			storage: brokenStorage,
-			isOnline: () => true,
-			reload,
-			now: () => 100_000
-		});
-
-		const event = preloadEvent();
-		target.dispatchEvent(event);
-
-		expect(event.defaultPrevented).toBe(true);
+		const { fail, reload } = setup({ storage: { getItem: denied, setItem: denied } });
+		await fail();
 		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('stops listening once disposed', async () => {
+		const { fail, reload, dispose } = setup();
 		dispose();
+		await fail();
+		expect(reload).not.toHaveBeenCalled();
 	});
 });

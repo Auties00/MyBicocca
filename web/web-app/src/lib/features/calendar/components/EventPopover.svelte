@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
@@ -17,7 +18,11 @@
 
 	let { eventId, event, courses, onclose }: Props = $props();
 
-	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Chrome 125 to 128 anchor but call the placement inset-area: placed by hand there (see Popover). */
+	const anchored =
+		typeof CSS !== 'undefined' &&
+		CSS.supports('anchor-name', '--a') &&
+		CSS.supports('position-area', 'block-end');
 
 	let surface = $state<HTMLElement>();
 	let x = $state<number>();
@@ -39,7 +44,7 @@
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
 	$effect(() => {
 		if (!surface) return;
-		const shown = surface.matches(':popover-open');
+		const shown = isPopoverOpen(surface);
 		const id = event ? eventId : null;
 		const source = id ? card(id) : null;
 		if (id && source) {
@@ -71,7 +76,7 @@
 	/* Escape closes the details wherever focus went, the body included. */
 	function keydown(key: KeyboardEvent) {
 		if (key.key !== 'Escape' || key.defaultPrevented || !eventId) return;
-		if (!surface?.matches(':popover-open')) return;
+		if (!surface || !isPopoverOpen(surface)) return;
 		key.preventDefault();
 		onclose(true);
 	}

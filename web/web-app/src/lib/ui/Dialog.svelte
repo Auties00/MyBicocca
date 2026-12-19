@@ -44,6 +44,81 @@
 
 	const id = $props.id();
 
+	/** Less than this above the keyboard has no room for a field and for actions that stay in place. */
+	const TINY = 140;
+
+	// The software keyboard can shrink and pan the visual viewport while dvh stays unchanged.
+	function fitViewport(dialog: HTMLDialogElement) {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const revealField = () => {
+			const field = document.activeElement;
+			if (
+				!(field instanceof HTMLElement) ||
+				!field.matches('input, textarea, [contenteditable]') ||
+				!dialog.contains(field)
+			)
+				return;
+			const scroller =
+				viewport.height < TINY
+					? dialog
+					: field.closest<HTMLElement>(dialog.hasAttribute('data-compact') ? '.content' : '.body');
+			if (!scroller) return;
+			const bounds = scroller.getBoundingClientRect();
+			const rect = field.getBoundingClientRect();
+			if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 4;
+			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
+		};
+		const release = () => {
+			dialog.style.removeProperty('--visible-left');
+			dialog.style.removeProperty('--visible-width');
+			dialog.style.removeProperty('--visible-top');
+			dialog.style.removeProperty('--visible-height');
+			dialog.removeAttribute('data-compact');
+			dialog.removeAttribute('data-tiny');
+		};
+		let followed: number | undefined;
+		const update = () => {
+			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
+			// once the focus has gone. Any other zoom is the user's, who pans over the whole page: what was
+			// followed before no longer holds, least of all once the device has turned.
+			const zoomed =
+				viewport.scale !== 1 && viewport.width < document.documentElement.clientWidth - 1;
+			if (dialog.contains(document.activeElement)) followed = viewport.scale;
+			else if (zoomed && viewport.scale !== followed) {
+				release();
+				return;
+			}
+			dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
+			dialog.style.setProperty('--visible-width', viewport.width + 'px');
+			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+			dialog.style.setProperty('--visible-height', viewport.height + 'px');
+			// Enlarged on a narrow phone, the title alone wraps over most of the height.
+			const narrow = viewport.width < 280 && viewport.height < 640;
+			dialog.toggleAttribute('data-compact', viewport.height < 400 || narrow);
+			dialog.toggleAttribute('data-tiny', viewport.height < TINY);
+			revealField();
+		};
+		update();
+		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
+		const resized = new ResizeObserver(revealField);
+		resized.observe(dialog);
+		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
+		const page = new ResizeObserver(update);
+		page.observe(document.documentElement);
+		dialog.addEventListener('focusin', revealField);
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		return () => {
+			resized.disconnect();
+			page.disconnect();
+			dialog.removeEventListener('focusin', revealField);
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+			release();
+		};
+	}
+
 	function closed() {
 		onclosed?.();
 		if (!returnFocus) return;
@@ -62,6 +137,7 @@
 	{role}
 	aria-labelledby="{id}-title"
 	aria-describedby={description ? `${id}-description` : undefined}
+	{@attach open ? fitViewport : undefined}
 	{@attach modal({
 		open: () => open,
 		dismissible: () => dismissible,
@@ -72,24 +148,26 @@
 		closed
 	})}
 >
-	<header class="head">
-		<div class="heading">
-			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
-		</div>
-		{#if dismissible}
-			<IconButton
-				icon={IconX}
-				label={m.ui_close()}
-				size="sm"
-				onclick={() => {
-					open = false;
-					onclose?.();
-				}}
-			/>
-		{/if}
-	</header>
-	{#if children}<div class="body">{@render children()}</div>{/if}
+	<div class="content">
+		<header class="head">
+			<div class="heading">
+				<h2 id="{id}-title" class="title">{title}</h2>
+				{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
+			</div>
+			{#if dismissible}
+				<IconButton
+					icon={IconX}
+					label={m.ui_close()}
+					size="sm"
+					onclick={() => {
+						open = false;
+						onclose?.();
+					}}
+				/>
+			{/if}
+		</header>
+		{#if children}<div class="body">{@render children()}</div>{/if}
+	</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -98,10 +176,14 @@
 		--w: 520px;
 		position: fixed;
 		inset: 0;
+		left: var(--visible-left, 0px);
+		right: calc(100% - var(--visible-width, 100%) - var(--visible-left, 0px));
+		top: var(--visible-top, 0px);
+		bottom: calc(100% - var(--visible-height, 100%) - var(--visible-top, 0px));
 		margin: auto;
-		inline-size: min(100% - 32px, var(--w));
+		inline-size: min(var(--visible-width, 100%) - 32px, var(--w));
 		block-size: fit-content;
-		max-block-size: min(100dvh - 32px, 760px);
+		max-block-size: min(var(--visible-height, 100vh) - 32px, 760px);
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -133,7 +215,8 @@
 	}
 
 	.dialog::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity var(--dur-base) var(--ease-out),
@@ -184,13 +267,15 @@
 	}
 
 	.body {
-		flex: 1;
+		/* Safari can resolve a zero flex basis before sizing the fit-content dialog. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 16px 24px 24px;
 	}
 
 	.foot {
+		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap-reverse;
 		justify-content: flex-end;
@@ -198,8 +283,43 @@
 		padding: 0 24px 24px;
 	}
 
-	.head:has(+ .foot) {
+	.content {
+		display: contents;
+	}
+
+	.content:has(+ .foot) .head:only-child {
 		padding-block-end: 20px;
+	}
+
+	/* Keep the actions fixed while the title and form can scroll together. */
+	.dialog:global([data-compact]) .content {
+		display: block;
+		min-block-size: 0;
+		overflow: auto;
+	}
+
+	.dialog:global([data-compact]) .body {
+		overflow: visible;
+	}
+
+	.dialog:global([data-compact]) .head,
+	.dialog:global([data-compact]) .body,
+	.dialog:global([data-compact]) .foot {
+		padding-block: 4px;
+	}
+
+	/*
+	 * A small phone on its side leaves under a hundred pixels above the keyboard: actions that stay in
+	 * place would fill them and hide what is typed. Everything scrolls, to the very edges.
+	 */
+	.dialog:global([data-tiny]) {
+		display: block;
+		max-block-size: calc(var(--visible-height, 100vh) - 8px);
+		overflow: auto;
+	}
+
+	.dialog:global([data-tiny]) .content {
+		overflow: visible;
 	}
 
 	@media (width < 600px) {

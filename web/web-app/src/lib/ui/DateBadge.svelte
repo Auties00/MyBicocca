@@ -29,6 +29,7 @@
 	class={['badge', size, course ? 'course' : tone]}
 	datetime={iso}
 	data-course={course}
+	role="img"
 	aria-label={full}
 >
 	{#if weekday}<span class="weekday" aria-hidden="true">{dayName}</span>{/if}

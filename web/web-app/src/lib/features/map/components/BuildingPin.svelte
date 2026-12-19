@@ -64,6 +64,9 @@
 		return pinShape(size.head, size.tail - offset.dy, offset.dx);
 	});
 	const label = $derived(pinLabel(building));
+	/* What the pin shows is part of its name, for who asks for it by voice: "BG" is not in "Bergamo". */
+	const title = $derived(buildingTitle(building));
+	const spoken = $derived(title.includes(label) ? title : `${label} – ${title}`);
 </script>
 
 <div
@@ -74,7 +77,7 @@
 	<button
 		type="button"
 		class="pin"
-		aria-label={buildingTitle(building)}
+		aria-label={spoken}
 		aria-current={selected ? 'location' : undefined}
 		tabindex={focusable ? undefined : -1}
 		style:--w={`${shape.width}px`}

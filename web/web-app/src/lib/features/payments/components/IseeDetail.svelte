@@ -106,7 +106,9 @@
 	.value {
 		margin-block-end: var(--sp-2);
 		font: var(--type-numeral-xl);
+		font-size: clamp(2rem, 12vw, 3.5rem);
 		font-size: clamp(2.5rem, 2rem + 4cqi, 3.5rem);
+		overflow-wrap: anywhere;
 		letter-spacing: var(--track-numeral);
 		font-variant-numeric: lining-nums tabular-nums;
 	}

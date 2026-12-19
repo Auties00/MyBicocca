@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import Kbd from './Kbd.svelte';
 	import { tooltipId, tooltipState } from './tooltip.svelte.ts';
 
@@ -13,10 +14,10 @@
 		const shown = tooltipState.current;
 		if (!el) return;
 		if (!shown) {
-			if (el.matches(':popover-open')) el.hidePopover();
+			if (isPopoverOpen(el)) el.hidePopover();
 			return;
 		}
-		if (!el.matches(':popover-open')) {
+		if (!isPopoverOpen(el)) {
 			/* Throws while another popover is opening (a menu opened from the keyboard): skip this one. */
 			try {
 				el.showPopover();
@@ -56,12 +57,13 @@
 	onscroll={() => tooltipState.current && tooltipState.release(tooltipState.current.anchor)}
 />
 
+<!-- A tooltip with nothing to say, fading out, is no tooltip: it has the role only while shown. -->
 <div
 	bind:this={el}
 	id={tooltipId}
 	class="tooltip"
 	popover="manual"
-	role="tooltip"
+	role={tooltipState.current ? 'tooltip' : undefined}
 	style:translate="{x}px {y}px"
 >
 	{#if tooltipState.current}

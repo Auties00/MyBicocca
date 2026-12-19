@@ -1,3 +1,4 @@
+import { durationLong } from '#lib/format/duration.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { calendarDays, formatDate, formatRelative, formatTime } from '#lib/format/dates.ts';
@@ -35,14 +36,7 @@ export function formatDay(at: number, now: number): string {
 /** "2 giorni e 4 ore", "12 minuti", "meno di un minuto". */
 export function formatSpan(ms: number): string {
 	if (Math.abs(ms) < 60_000) return m.assignment_less_than_minute();
-	const tag = intlLocale();
-	const format = cached(
-		'duration',
-		tag,
-		{ style: 'long' },
-		() => new Intl.DurationFormat(tag, { style: 'long' })
-	);
-	return format.format(spanOf(ms));
+	return durationLong(spanOf(ms));
 }
 
 /** "a.pdf, b.zip e c.py". */

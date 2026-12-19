@@ -293,7 +293,7 @@
 				data-tab-scroll={twoPanes ? `list:${listLabel}` : undefined}
 				bind:this={listPane}
 			>
-				{@render list()}
+				<div class="room">{@render list()}</div>
 			</section>
 			<section
 				class="detail"
@@ -344,12 +344,24 @@
 		font-size: var(--inherited-font-size);
 	}
 
+	/*
+	 * Unregistered, `--inherited-font-size` would be `1em` of the frame's threshold, and every pane's
+	 * text over a thousand pixels tall. The body's size is what the panes inherit wherever they are.
+	 */
+	:global(html[data-unregistered]) .split {
+		font-size: 1rem;
+	}
+
 	.list,
 	.detail {
 		min-inline-size: 0;
 	}
 
-	.list {
+	/*
+	 * The container is inside the pane, not the pane: Chrome 120 crashes when a container appears and
+	 * gains padding in one layout, which is what turning a tablet does to the list.
+	 */
+	.room {
 		container: list / inline-size;
 	}
 
