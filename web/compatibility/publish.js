@@ -19,8 +19,8 @@ const PLATFORMS = [
 	['Linux', (t) => t.kind === 'desktop' && t.runner.startsWith('ubuntu')],
 	['Older browsers', (t) => t.kind === 'old'],
 	['Other browsers', (t) => t.kind === 'other'],
-	['iPhone', (t) => t.kind === 'ios' && t.id.endsWith('phone')],
-	['iPad', (t) => t.kind === 'ios' && t.id.endsWith('tablet')],
+	['iPhone', (t) => t.kind === 'ios' && t.family === 'phone'],
+	['iPad', (t) => t.kind === 'ios' && t.family === 'tablet'],
 	['Android phones', (t) => t.kind === 'android' && t.family === 'phone'],
 	['Android tablets', (t) => t.kind === 'android' && t.family === 'tablet'],
 	['Android foldables', (t) => t.kind === 'android' && t.family === 'foldable'],
@@ -280,7 +280,7 @@ const jobName = (target) =>
 	target.kind === 'android'
 		? `Android ${ANDROID[target.api] ?? target.api} ${target.family}`
 		: target.kind === 'ios'
-			? `iOS ${target.version} ${target.id.endsWith('phone') ? 'iPhones' : 'iPads'}`
+			? `iOS ${target.version} ${target.family === 'phone' ? 'iPhones' : 'iPads'}`
 			: (SYSTEMS[target.runner] ?? target.id);
 
 export function toRows(target, reports, job) {
