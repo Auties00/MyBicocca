@@ -342,6 +342,8 @@ class SearchViewModelTest {
         vm.awaitOrder(theme.key, copy.key)
         vm.commitPick(copy)
         live.value = listOf(copy, theme)
+        // Ranking runs on a real background thread, which the test's virtual clock does not wait for.
+        vm.results.first { it.firstOrNull()?.key == copy.key }
 
         vm.submit()
 
