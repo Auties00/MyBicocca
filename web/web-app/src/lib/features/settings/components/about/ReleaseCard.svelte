@@ -71,6 +71,7 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 18px 20px;
@@ -103,11 +104,13 @@
 		border-end-end-radius: 0;
 	}
 
+	/* No narrower than its longest word: on a narrow screen the badge goes below rather than the
+	   name breaking in two. */
 	.titles {
 		display: grid;
 		flex: 1;
 		gap: 2px;
-		min-inline-size: 0;
+		min-inline-size: min(100%, min-content);
 	}
 
 	.title {
