@@ -13,12 +13,22 @@ export async function paint(s) {
 	const left = field
 		? box.left - around.left - target.clientLeft + target.scrollLeft + box.width / 2 + 'px'
 		: '50%';
-	// A tall control (an event's card) is pressed around its middle, as inspectPage checks it.
+	// A tall control (an event's card) is pressed around the middle of what of it shows: a timeline
+	// that scrolls may cut it off, and a mark on that edge is only half there.
 	const tall = !field && box.height > 88;
+	let shown = [box.top, box.bottom];
+	for (let p = control.parentElement; tall && p; p = p.parentElement)
+		if (getComputedStyle(p).overflow !== 'visible') {
+			const r = p.getBoundingClientRect();
+			shown = [Math.max(shown[0], r.top), Math.min(shown[1], r.bottom)];
+		}
+	shown = [Math.max(shown[0], 0), Math.min(shown[1], innerHeight)];
+	const middle = (shown[0] + shown[1]) / 2 - box.top;
+	const spread = Math.max(8, Math.min(22, (shown[1] - shown[0]) / 2 - 10));
 	for (const [top, color] of [
-		[y(4) ?? (tall ? 'calc(50% - 22px)' : '4px'), '#ff00a5'],
-		[y(box.height / 2) ?? '50%', '#00ff6d'],
-		[y(box.height - 4) ?? (tall ? 'calc(50% + 22px)' : 'calc(100% - 4px)'), '#4600ff']
+		[y(4) ?? (tall ? middle - spread + 'px' : '4px'), '#ff00a5'],
+		[y(box.height / 2) ?? (tall ? middle + 'px' : '50%'), '#00ff6d'],
+		[y(box.height - 4) ?? (tall ? middle + spread + 'px' : 'calc(100% - 4px)'), '#4600ff']
 	]) {
 		const dot = document.createElement('span');
 		dot.dataset.probe = 'true';
