@@ -34,6 +34,13 @@ function capabilities(name, { app, old, calm } = {}) {
 			'goog:chromeOptions': { args }
 		};
 	}
+	if (old && name === 'msedge')
+		return {
+			browserName: 'MicrosoftEdge',
+			'wdio:enforceWebDriverClassic': true,
+			'ms:edgeOptions': { binary: resolve(old.browser), args },
+			'wdio:edgedriverOptions': { binary: resolve(old.driver) }
+		};
 	if (name === 'msedge')
 		return {
 			browserName: 'MicrosoftEdge',
@@ -43,7 +50,12 @@ function capabilities(name, { app, old, calm } = {}) {
 	if (name === 'firefox')
 		return {
 			browserName: 'firefox',
-			'wdio:geckodriverOptions': driverAt(env.GECKOWEBDRIVER, 'geckodriver'),
+			// An older Firefox has a geckodriver that supports it, and before 120 too little of BiDi.
+			'wdio:geckodriverOptions':
+				old && existsSync(old.driver)
+					? { binary: resolve(old.driver) }
+					: driverAt(env.GECKOWEBDRIVER, 'geckodriver'),
+			...(old && Number(env.OLD_VERSION) < 120 && { 'wdio:enforceWebDriverClassic': true }),
 			'moz:firefoxOptions': {
 				...(old && { binary: resolve(old.browser) }),
 				args: env.HEADLESS === '0' ? [] : ['-headless'],
@@ -53,6 +65,19 @@ function capabilities(name, { app, old, calm } = {}) {
 	if (name === 'safari') return { browserName: 'safari', 'wdio:enforceWebDriverClassic': true };
 	throw Error('Unknown browser ' + name);
 }
+
+/*
+ * Firefox before 120 keeps its window at least 450 pixels wide (500 on Linux): a rule of its own
+ * toolbar's styles. The page's frame inside it takes any size, as in its Responsive Design Mode. A
+ * denser screen is a setting of the whole browser, which every later page keeps.
+ */
+const FRAME = `const [width, height, scale] = arguments;
+if (scale === 1) Services.prefs.clearUserPref('layout.css.devPixelsPerPx');
+else Services.prefs.setStringPref('layout.css.devPixelsPerPx', String(scale));
+const frame = gBrowser.selectedBrowser;
+for (const [side, length] of [['width', width], ['height', height]])
+	for (const bound of ['', 'min-', 'max-']) frame.style.setProperty(bound + side, length + 'px', 'important');
+frame.style.setProperty('flex', 'none', 'important');`;
 
 /** A desktop browser, with the few things the scenarios need of any device. */
 export async function open(name, options) {
@@ -81,7 +106,8 @@ export async function open(name, options) {
 	}
 	await session.setTimeout({ script: 600000, pageLoad: 60000 });
 	const chromium = ['chrome', 'msedge'].includes(name);
-	let windowed = false;
+	// Without BiDi, Firefox's page is sized through its frame.
+	let windowed = name === 'firefox' && !session.isBidi;
 	return {
 		session,
 		name,
@@ -133,12 +159,20 @@ export async function open(name, options) {
 					return;
 				} catch (error) {
 					if (!/unknown command/i.test(error.message)) throw error;
-					// Firefox before 120 has no such command: its window is sized instead.
+					// Firefox before 120 has no such command: its page's frame is sized instead.
 					windowed = true;
-					console.warn('No browsingContext.setViewport: sizing the window, at a density of 1');
 				}
 			}
-			if (windowed) {
+			if (windowed && name === 'firefox') {
+				// A window larger than the frame, so that the frame alone decides the page's size.
+				await session.setWindowSize(Math.max(width, 1280) + 50, height + 200);
+				await session.setMozContext('chrome');
+				try {
+					await session.executeScript(FRAME, [width, height, scale]);
+				} finally {
+					await session.setMozContext('content');
+				}
+			} else if (windowed) {
 				// The window holds the browser's own frame as well: give the page what was asked.
 				await session.setWindowSize(width, height);
 				const [inner, innerHeight] = await this.evaluate(() => [innerWidth, innerHeight]);

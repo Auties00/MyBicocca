@@ -31,6 +31,17 @@ function setup({ now, language, loseStorage, noWebGL }) {
 			return /webgl/i.test(kind) ? null : getContext.call(this, kind, ...rest);
 		};
 	}
+	// What WebGL draws, so a map that did not crash is also known to have drawn.
+	window.__ciDraws = 0;
+	for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+		for (const call of ['drawElements', 'drawArrays']) {
+			const original = kind?.prototype[call];
+			if (original)
+				kind.prototype[call] = function (...args) {
+					window.__ciDraws++;
+					return original.apply(this, args);
+				};
+		}
 	if (language) {
 		// Only at first: a test may change it, as a student does.
 		for (const key of ['mybicocca:language', 'PARAGLIDE_LOCALE'])

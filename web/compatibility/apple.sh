@@ -59,7 +59,9 @@ xcodebuild build-for-testing -project "$project" -scheme WebDriverAgentRunner -d
 # What Safari leaves when a page kills it. Without this a crash is only a blank screen.
 crashes() {
  mkdir -p "$1/crashes"
- find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$RUNNER_TEMP/started" \( -iname '*webkit*' -o -iname '*safari*' \) -exec cp {} "$1/crashes/" \; 2>/dev/null || true
+ find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$RUNNER_TEMP/started" \( -iname '*webkit*' -o -iname '*safari*' -o -iname '*SimMetal*' -o -iname '*MTLSim*' \) -exec cp {} "$1/crashes/" \; 2>/dev/null || true
+ # The host's stand-in for the GPU, whose loss takes Safari's graphics process with it.
+ log show --last 3m --style compact --predicate 'process CONTAINS "SimMetalHost"' 2>/dev/null | tail -n 300 >"$1/crashes/simmetalhost.log" || true
  xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "MobileSafari"' 2>/dev/null | grep -iE 'crash|terminat|exceeded|jetsam|context lost|GPU process|fault' | tail -n 300 >"$1/crashes/webkit.log" || true
 }
 status=0

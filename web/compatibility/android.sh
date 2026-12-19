@@ -103,9 +103,20 @@ fi
 if [[ "$BROWSER" == chrome ]]; then
  adb shell pm path com.android.chrome | grep package:
 else
- version=162.0.1
+ # One Firefox per Android release, from 115, the oldest the app is built for, to the current one.
+ # Mozilla publishes no checksums for these: each is pinned here.
+ case "$API" in
+  31) version=115.2.1 sum=f9e79b09c85608bd7165acab147174e16f3b3649ca32f13f0f5aa08ca5c2e487;;
+  32) version=122.1.0 sum=32020dfb38323f770c29fef4a78433e0bee2f3aced6df682e15f4ed865e9610b;;
+  33) version=128.0.3 sum=461e5f9ef4339d0ba488722cb4f960ae54dab3f4ac71ed3d3596317c78c9c005;;
+  34) version=136.0.2 sum=6bd7bdc67b436fc9ef591c84da6f3ec6f4f3c45be5c921762ee8c511be651d08;;
+  35) version=144.0.2 sum=bfdadc385fa9738ad43e945177b298ba041093e65d0fb8bf3c9ad67003c842de;;
+  36) version=152.0.6 sum=c36035c9b88bdbf1a95a573b775da38978642b5c106fa532b8f584a9b5071804;;
+  *) version=162.0.1 sum=2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a;;
+ esac
  curl -fsSL --retry 3 "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk" -o "$RUNNER_TEMP/firefox.apk"
- echo "2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
+ echo "$sum  $RUNNER_TEMP/firefox.apk" | sha256sum -c -
+ export BROWSER_VERSION="$version"
  for attempt in {1..3}; do
   if adb install --no-streaming -r "$RUNNER_TEMP/firefox.apk"; then break; fi
   adb logcat -b crash -d -t 100 || true

@@ -127,6 +127,9 @@ export const written = (selector) => document.querySelector(selector)?.value;
 export const focused = (selector) =>
 	!!document.activeElement?.closest(selector) ||
 	!!document.querySelector(selector)?.contains(document.activeElement);
+/* In the page: whether the map drew itself, rather than its fallback or nothing. */
+export const mapDrawn = () =>
+	window.__ciDraws > 0 && !!document.querySelector('.canvas.ready:not(.blank) .maplibregl-canvas');
 export const blur = () => document.activeElement?.blur();
 
 /** In the page: whether this browser can play the lessons. Chromium's own builds lack the codec. */

@@ -65,6 +65,5 @@ If the browser or its driver dies, the device starts again once, from the beginn
 - The iOS simulator draws WebGL through a stand-in for Metal that aborts Safari's graphics process on GitHub's virtual Macs. On iPhones and iPads the pages are given no WebGL, so the map shows the app's own fallback; the map's drawing is tested by Safari, Chrome and Firefox on the computers.
 - The app offers no installation on phones, so only the desktop app window is tested.
 - Chrome and Firefox on iOS, Samsung Internet and iPad split view are not covered.
-- Firefox 115 can only size its window, never narrower than 500 pixels: it is checked at tablet and desktop sizes. It is the extended release for old computers, and no phone runs it.
 - The app draws no page narrower than 320 pixels. Where large system text leaves less, as in Firefox on Android, it shrinks the page to fit.
 - Desktop zoom is tested as the window size it gives the page.

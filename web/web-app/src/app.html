@@ -49,9 +49,15 @@
 				var natural = viewport.content;
 				var fitScreen = function () {
 					var narrow = Math.min(screen.width, screen.height);
+					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
+					var scale = Math.floor((narrow / 320) * 1000) / 1000;
 					var content =
 						narrow < 320
-							? 'width=' + Math.round((screen.width * 320) / narrow) + ', viewport-fit=cover'
+							? 'width=' +
+								Math.round((screen.width * 320) / narrow) +
+								', initial-scale=' +
+								scale +
+								', viewport-fit=cover'
 							: natural;
 					if (viewport.content !== content) viewport.content = content;
 				};
