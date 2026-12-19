@@ -41,6 +41,23 @@
 			}
 		</style>
 		<script>
+			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page
+			   stays blank. Reload once, within the cooldown preloadRecovery.ts keeps (same key). */
+			addEventListener('unhandledrejection', function (event) {
+				var reason = event.reason;
+				var message = String((reason && reason.message) || reason);
+				if (window.__mybicoccaStarted) return;
+				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
+				try {
+					var last = Number(sessionStorage.getItem('mybicocca:preload-reload-at'));
+					if (last && Date.now() - last < 30000) return;
+					sessionStorage.setItem('mybicocca:preload-reload-at', String(Date.now()));
+				} catch (e) {
+					return;
+				}
+				event.preventDefault();
+				location.reload();
+			});
 			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
 			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and
 			   to the same size once the phone lies on its side. */

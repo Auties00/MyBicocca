@@ -6,6 +6,8 @@ let started = false;
 /** Called once the first page has mounted: from then on a page is left by navigating. */
 export function markStarted(): void {
 	started = true;
+	// For the page's own guard in app.html, which reloads a start that failed to load.
+	(window as Window & { __mybicoccaStarted?: boolean }).__mybicoccaStarted = true;
 }
 
 export interface PreloadRecoveryOptions {
