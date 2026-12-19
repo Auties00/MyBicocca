@@ -77,6 +77,12 @@ while IFS= read -r DEVICE; do
  xcrun simctl bootstatus "$UDID" -b
  # Wait until SpringBoard accepts app launches before starting XCTest.
  xcrun simctl launch "$UDID" com.apple.mobilesafari
+ # Safari's sheets that offer to save or suggest a password, and the keyboard's introduction to
+ # sliding, are turned off before Safari starts again rather than answered over the page.
+ xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
+ xcrun simctl spawn "$UDID" defaults write com.apple.WebUI AutoFillPasswords -bool NO
+ xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool YES
+ xcrun simctl launch "$UDID" com.apple.mobilesafari
  xcrun simctl ui "$UDID" appearance "$([[ "$DEVICE" == *Pro* ]] && echo dark || echo light)"
  # A larger system text on every second device.
  text=$([[ $turned == 1 ]] && echo accessibility-medium || echo large)

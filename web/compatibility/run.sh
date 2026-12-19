@@ -106,6 +106,52 @@ fetch_other() {
  export LABEL="$BROWSER" LABEL_VERSION="$("$bin" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)"
  echo "$BROWSER $LABEL_VERSION on Chromium $engine"
 }
+# The browsers' own offers (translate, save a password, sign in, become the default, what is new) are
+# turned off by policy before any profile exists, not answered over the page. Each build reads its
+# own folder; a browser ignores the policies it does not know.
+policies() {
+ local chromium='{"TranslateEnabled":false,"PasswordManagerEnabled":false,"PasswordLeakDetectionEnabled":false,"AutofillAddressEnabled":false,"AutofillCreditCardEnabled":false,"DefaultNotificationsSetting":2,"BrowserSignin":0,"SyncDisabled":true,"DefaultBrowserSettingEnabled":false,"MetricsReportingEnabled":false,"PrivacySandboxPromptEnabled":false,"PromotionsEnabled":false,"HideFirstRunExperience":true,"HubsSidebarEnabled":false,"ShowRecommendationsEnabled":false,"PromotionalTabsEnabled":false,"EdgeShoppingAssistantEnabled":false,"ShowMicrosoftRewards":false,"NonRemovableProfileEnabled":false,"DefaultBrowserSettingsCampaignEnabled":false,"BraveRewardsDisabled":true,"BraveWalletDisabled":true,"BraveVPNDisabled":true,"TorDisabled":true,"BraveAIChatEnabled":false}'
+ local firefox='{"policies":{"UserMessaging":{"WhatsNew":false,"FeatureRecommendations":false,"ExtensionRecommendations":false,"SkipOnboarding":true,"MoreFromMozilla":false},"DisableTelemetry":true,"OverrideFirstRunPage":"","OverridePostUpdatePage":"","PasswordManagerEnabled":false,"OfferToSaveLogins":false}}'
+ local dir
+ case "$RUNNER_OS" in
+  Linux)
+   for dir in /etc/opt/chrome /etc/opt/chrome_for_testing /etc/chromium /etc/opt/edge /etc/brave /etc/opera; do
+    sudo mkdir -p "$dir/policies/managed"
+    echo "$chromium" | sudo tee "$dir/policies/managed/ci.json" >/dev/null
+   done
+   sudo mkdir -p /etc/firefox/policies
+   echo "$firefox" | sudo tee /etc/firefox/policies/policies.json >/dev/null
+   if [[ -n "${OLD_BROWSER:-}" && "$BROWSER" == firefox ]]; then
+    mkdir -p "$(dirname "$OLD_BROWSER")/distribution"
+    echo "$firefox" >"$(dirname "$OLD_BROWSER")/distribution/policies.json"
+   fi
+   ;;
+  macOS)
+   local domain
+   for domain in com.google.Chrome com.microsoft.Edge; do
+    jq -r 'to_entries[] | "\(.key) \(.value | type) \(.value)"' <<< "$chromium" | while read -r key type value; do
+     case "$type" in boolean) flag=-bool;; *) flag=-int;; esac
+     sudo defaults write "/Library/Managed Preferences/$domain" "$key" "$flag" "$value"
+    done
+   done
+   sudo killall cfprefsd || true
+   if [[ -d /Applications/Firefox.app ]]; then
+    sudo mkdir -p /Applications/Firefox.app/Contents/Resources/distribution
+    echo "$firefox" | sudo tee /Applications/Firefox.app/Contents/Resources/distribution/policies.json >/dev/null
+   fi
+   ;;
+  Windows)
+   local key
+   for key in 'HKLM\SOFTWARE\Policies\Google\Chrome' 'HKLM\SOFTWARE\Policies\Microsoft\Edge'; do
+    jq -r 'to_entries[] | "\(.key) \(if .value == true then 1 elif .value == false then 0 else .value end)"' <<< "$chromium" | while read -r name value; do
+     MSYS_NO_PATHCONV=1 reg add "$key" /v "$name" /t REG_DWORD /d "$value" /f >/dev/null
+    done
+   done
+   dir='/c/Program Files/Mozilla Firefox'
+   if [[ -d "$dir" ]]; then mkdir -p "$dir/distribution"; echo "$firefox" >"$dir/distribution/policies.json"; fi
+   ;;
+ esac
+}
 case "$KIND" in
  desktop|sweep|old|other)
  export HEADLESS=0
@@ -120,6 +166,7 @@ case "$KIND" in
  fi
  if [[ "$KIND" == old ]]; then fetch_old; fi
  if [[ "$KIND" == other ]]; then fetch_other; BROWSER=chrome; fi
+ policies
  if [[ "$BROWSER" == safari ]]; then sudo safaridriver --enable; fi
  if [[ "$KIND" == sweep ]]; then on_screen node sweep.ts "$BROWSER" "$SHARD" "$COUNT"
  else RECORD=1 on_screen node desktop.ts "$BROWSER"; fi
