@@ -2801,6 +2801,9 @@
         <item quantity="one">Completa ordine (%1$d piatto)</item>
         <item quantity="other">Completa ordine (%1$d piatti)</item>
     </plurals>
+    <string name="mensa_dish_info_short">Info</string>
+    <string name="mensa_dish_add_short">Aggiungi</string>
+    <string name="mensa_dish_remove_short">Rimuovi</string>
     <string name="mensa_dish_details_button">Allergeni, ingredienti e valori nutrizionali</string>
     <string name="mensa_dish_flagged_contains">Contiene: %1$s</string>
     <string name="mensa_dish_flagged_traces">Possibili tracce di: %1$s</string>

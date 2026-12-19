@@ -2796,6 +2796,9 @@
         <item quantity="one">Complete order (%1$d dish)</item>
         <item quantity="other">Complete order (%1$d dishes)</item>
     </plurals>
+    <string name="mensa_dish_info_short">Info</string>
+    <string name="mensa_dish_add_short">Add</string>
+    <string name="mensa_dish_remove_short">Remove</string>
     <string name="mensa_dish_details_button">Allergens, ingredients and nutrition</string>
     <string name="mensa_dish_flagged_contains">Contains: %1$s</string>
     <string name="mensa_dish_flagged_traces">May contain traces of: %1$s</string>
