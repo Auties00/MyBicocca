@@ -21,6 +21,15 @@ test('every page is swept exactly once per browser', async () => {
 	}
 });
 
+test('every quarantined target names its problem, links an issue and has not expired', async () => {
+	const { quarantine } = await import('./matrix.js');
+	for (const [id, entry] of Object.entries(quarantine)) {
+		assert.ok(entry.reason, id);
+		assert.match(entry.issue, /^https:\/\/github\.com\/.+\/issues\/\d+$/, id);
+		assert.ok(Date.parse(entry.expires) > Date.now(), `${id} expired on ${entry.expires}`);
+	}
+});
+
 test('unique jobs cover every generation and device family', () => {
 	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
 	assert.ok(targets.length < 256);
