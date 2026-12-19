@@ -622,7 +622,9 @@ async function testLayer(spec) {
 	});
 	await until(async () => !!(await evaluate(layer)), 'a layer');
 	if (spec.fill) await runSteps(driver, [spec.fill]);
-	else if (await keyboard()) await hideKeyboard();
+	// Filled in or not, a person puts the keyboard away before reaching for the layer's buttons; then
+	// a narrow screen goes back to its own size, which Firefox leaves enlarged while a field is used.
+	if (await keyboard()) await hideKeyboard();
 	await settled();
 	// What the layer asked of the system (the camera) comes in over it a moment later.
 	if (spec.needs === 'camera') {
