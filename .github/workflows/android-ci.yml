@@ -37,6 +37,9 @@ jobs:
       # pinned in that file no longer resolve. (Java/Kotlin target 17 compiles cleanly on JDK 21.)
       - name: Set up the Gradle daemon JDK (JetBrains 21)
         uses: actions/setup-java@v4
+        env:
+          # JetBrains builds are looked up on the GitHub API, which soon refuses anonymous calls.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           distribution: jetbrains
           java-version: '21'
@@ -295,6 +298,9 @@ jobs:
 
       - name: Set up the Gradle daemon JDK (JetBrains 21)
         uses: actions/setup-java@v4
+        env:
+          # JetBrains builds are looked up on the GitHub API, which soon refuses anonymous calls.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           distribution: jetbrains
           java-version: '21'
