@@ -65,7 +65,8 @@ crashes() {
  xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "MobileSafari"' 2>/dev/null | grep -iE 'crash|terminat|exceeded|jetsam|context lost|GPU process|fault' | tail -n 300 >"$1/crashes/webkit.log" || true
 }
 status=0
-turned=0
+# Each job's first device: alternating across the jobs of a family.
+turned=${TURN:-0}
 while IFS= read -r DEVICE; do
  echo "::group::$DEVICE"
  export DEVICE

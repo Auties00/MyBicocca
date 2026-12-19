@@ -101,12 +101,23 @@ for (const [version, phone, large, tablet, pro] of [
 			? 'macos-26'
 			: 'macos-15';
 	const compact = runner === 'macos-15' ? 'iPhone SE (3rd generation)' : 'iPhone 17e';
+	// One simulator per job: several in a row ran past three hours, when the hosted Mac was lost.
 	for (const [family, devices] of [
 		['phone', [compact, phone, large]],
 		['tablet', [tablet, pro]]
-	]) {
-		targets.push({ kind: 'ios', runner, version, devices, id: 'ios-' + version + '-' + family });
-	}
+	])
+		devices.forEach((device, i) =>
+			targets.push({
+				kind: 'ios',
+				runner,
+				version,
+				family,
+				devices: [device],
+				// Every second device of a family turns first and has the larger text.
+				turn: i % 2,
+				id: `ios-${version}-${family}-${i + 1}`
+			})
+		);
 }
 for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
 	for (const family of ['phone', 'tablet', 'foldable']) {
@@ -134,14 +145,14 @@ for (const family of ['phone', 'tablet'])
 	});
 // Start expensive boots early, interleaving device families with quick desktop feedback.
 const priority = [
-	'ios-18.5-phone',
+	'ios-18.5-phone-1',
 	'android-34-phone-chrome',
 	'android-34-phone-firefox',
-	'ios-15.5-tablet',
+	'ios-15.5-tablet-1',
 	'android-31-tablet-chrome',
 	'macos-15-safari',
 	'windows-2022-firefox',
-	'ios-27.2-tablet',
+	'ios-27.2-tablet-1',
 	'android-37.0-foldable-firefox'
 ];
 const rank = (t) => (priority.includes(t.id) ? priority.indexOf(t.id) : priority.length);
