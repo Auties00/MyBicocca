@@ -181,6 +181,7 @@ async function rotate(landscape) {
 	await settled();
 }
 async function turned(landscape, patience) {
+	let seen = 'nothing yet';
 	await probe.waitFor(
 		async () => {
 			// simctl writes the raw portrait pixel buffer even after rotating.
@@ -189,12 +190,16 @@ async function turned(landscape, patience) {
 				? await session.getWindowRect()
 				: { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 			const state = await probe.ask('inspectPage');
+			seen = `screen ${physical.width}x${physical.height}, page ${state.layoutWidth}x${state.layoutHeight}, orientation ${state.landscape ? 'landscape' : 'portrait'}`;
+			const shape = state.layoutWidth > state.layoutHeight;
+			// Firefox with the keyboard up can go on naming the orientation it had: the page's own shape
+			// then says it turned.
 			return (
 				physical.width > physical.height === landscape &&
-				(ios ? state.layoutWidth > state.layoutHeight : state.landscape) === landscape
+				(ios ? shape === landscape : state.landscape === landscape || shape === landscape)
 			);
 		},
-		landscape ? 'landscape' : 'portrait',
+		() => (landscape ? 'landscape' : 'portrait') + ' (' + seen + ')',
 		patience
 	);
 }
