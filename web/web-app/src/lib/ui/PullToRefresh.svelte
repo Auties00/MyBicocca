@@ -1,16 +1,5 @@
-<script lang="ts" module>
-	/* Counted: pull areas nest (a thread in its forum), and only the last one out lets go. */
-	let containing = 0;
-
-	function containOverscroll(): () => void {
-		if (containing++ === 0) document.documentElement.style.overscrollBehaviorY = 'contain';
-		return () => {
-			if (--containing === 0) document.documentElement.style.overscrollBehaviorY = '';
-		};
-	}
-</script>
-
 <script lang="ts">
+	import { containOverscroll } from './overscroll.ts';
 	import type { Snippet } from 'svelte';
 	import { on } from 'svelte/events';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
