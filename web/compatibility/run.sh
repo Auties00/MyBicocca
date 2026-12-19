@@ -81,7 +81,8 @@ fetch_other() {
  # Opera's package asks whether to add its repository again: it is there already.
  echo 'opera-stable opera-stable/add-deb-source boolean false' | sudo debconf-set-selections
  sudo apt-get update -qq
- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg" >/dev/null
+ # Opera reads GNOME's desktop settings as it starts and aborts where their schemas are missing.
+ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg" gsettings-desktop-schemas >/dev/null
  "$bin" --version || true
  # On the virtual screen, as the checks run it: Opera has no headless mode.
  xvfb-run -a "$bin" --no-sandbox --no-first-run --no-default-browser-check --user-data-dir="$RUNNER_TEMP/probe-profile" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 about:blank >probe.log 2>&1 &

@@ -700,7 +700,10 @@ try {
 		writeFileSync(
 			settings,
 			'prefs:\n  gfx.webrender.software: true\n  browser.translations.enable: false\n' +
-				'  intl.accept_languages: "it"\n  signon.generation.enabled: false\n  signon.rememberSignons: false\n'
+				'  intl.accept_languages: "it"\n  signon.generation.enabled: false\n  signon.rememberSignons: false\n' +
+				// The emulator's own video decoder needs the host's GPU, which these hosts lack: every
+				// lesson failed to decode. Android's software decoder is what a phone without one uses.
+				'  media.hardware-video-decoding.enabled: false\n'
 		);
 		await adb('push', settings, `/data/local/tmp/${pkg}-geckoview-config.yaml`);
 		await adb('shell', 'am', 'set-debug-app', '--persistent', pkg);
