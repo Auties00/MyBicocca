@@ -77,8 +77,8 @@
 								', viewport-fit=cover'
 							: natural;
 					var held = natural + ', minimum-scale=1, maximum-scale=1';
-					if (viewport.content === content || (content === natural && viewport.content === held))
-						return;
+					// The same, or the same held at one scale for a moment (below).
+					if (viewport.content.indexOf(content) === 0) return;
 					// Unfolded, Firefox keeps the zoom it had on the narrow screen: the page is held at its
 					// own size for a moment, then free to zoom again.
 					if (content === natural) {
@@ -90,6 +90,31 @@
 				};
 				fitScreen();
 				addEventListener('resize', fitScreen);
+				// Firefox enlarges a field to type in on so narrow a screen and leaves the page so after: the
+				// rest of the page was a pan away, which a calendar's swipe takes for itself. Once the field
+				// is left, the page goes back to its fitted size, and is free to zoom again.
+				addEventListener(
+					'focusout',
+					function (event) {
+						var field = event.target;
+						if (!field || !field.matches || !field.matches('input, textarea, [contenteditable]'))
+							return;
+						setTimeout(function () {
+							var fitted = viewport.content;
+							var scale = /initial-scale=([\d.]+)/.exec(fitted);
+							var active = document.activeElement;
+							if (!scale || !window.visualViewport || fitted.indexOf('minimum-scale') >= 0) return;
+							if (active && active.matches('input, textarea, [contenteditable]')) return;
+							if (Math.abs(visualViewport.scale - Number(scale[1])) < 0.02) return;
+							viewport.content =
+								fitted + ', minimum-scale=' + scale[1] + ', maximum-scale=' + scale[1];
+							setTimeout(function () {
+								if (viewport.content.indexOf('minimum-scale') >= 0) viewport.content = fitted;
+							}, 300);
+						}, 400);
+					},
+					true
+				);
 			} catch (e) {}
 			/* Applies the saved theme before first paint. Keep the key in sync with theme.svelte.ts. */
 			try {
