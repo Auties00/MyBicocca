@@ -5,7 +5,7 @@ import { auditPage } from './audit.ts';
 import * as page from './page.ts';
 
 const socket = window === window.top && new WebSocket('ws://' + location.host + '/__ci');
-const query = (selector) => document.querySelector(selector);
+const query = (selector: string) => document.querySelector(selector);
 const top = () =>
 	page.layer() === 'dialog' ? [...document.querySelectorAll('dialog[open]')].pop() : undefined;
 const commands = {
@@ -16,7 +16,7 @@ const commands = {
 		new Promise((resolve) =>
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
 		),
-	inspectPage: (selector) => ({
+	inspectPage: (selector?: string) => ({
 		...inspectPage(selector),
 		scroll: scrollY,
 		title: document.title,
@@ -24,15 +24,17 @@ const commands = {
 		layoutWidth: innerWidth,
 		layoutHeight: innerHeight
 	}),
-	exists: (selector) => !!query(selector),
-	destination: (selector) => query(selector)?.pathname,
+	exists: (selector: string) => !!query(selector),
+	destination: (selector: string) => (query(selector) as HTMLAnchorElement | null)?.pathname,
 	trace: () => ({ trace: window.__ciTrace, inputs: window.__ciInputs }),
 	controlled: () => !!navigator.serviceWorker?.controller,
 	// The control nearest the bottom of the top layer: the one a browser bar would cover.
 	lowest: () => {
 		document.querySelector('[data-ci-lowest]')?.removeAttribute('data-ci-lowest');
 		const root = top();
-		const controls = [...(root?.querySelectorAll('button, a[href]') ?? [])].filter((e) => {
+		const controls = [
+			...(root?.querySelectorAll<HTMLElement & { disabled?: boolean }>('button, a[href]') ?? [])
+		].filter((e) => {
 			const r = e.getBoundingClientRect();
 			const bottom = (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? innerHeight);
 			return !e.disabled && r.width > 24 && r.height > 24 && r.top > 0 && r.bottom <= bottom;
@@ -49,16 +51,18 @@ const commands = {
 		button?.setAttribute('data-ci-closer', '');
 		return !!button;
 	},
-	center: (selector) => query(selector).scrollIntoView({ block: 'center' }),
+	center: (selector: string) => query(selector)!.scrollIntoView({ block: 'center' }),
 	paint,
 	erase,
-	go: (href) => {
+	go: (href: string) => {
 		setTimeout(() => location.replace(href), 0);
 	}
 };
 if (socket)
 	socket.onmessage = async ({ data }) => {
-		const { id, action, arg } = JSON.parse(data);
+		// Whatever the command takes, as the test sent it.
+		const { id, action, arg }: { id: number; action: keyof typeof commands; arg: never } =
+			JSON.parse(data);
 		try {
 			if (!Object.prototype.hasOwnProperty.call(commands, action)) throw Error('Unknown action');
 			const value = await commands[action](arg);

@@ -5,8 +5,12 @@ import { RESULTS } from './report.ts';
 
 // The Safari layout is a device preference. Use the actual Settings app on
 // disposable, English-language simulators. A missing control must fail the target.
-export async function setPhoneToolbar(session, version, layout) {
-	async function select(labels) {
+export async function setPhoneToolbar(
+	session: WebdriverIO.Browser,
+	version: number,
+	layout: 'Top' | 'Bottom' | 'Compact'
+) {
+	async function select(labels: string[]) {
 		const predicate = labels
 			.map((label) => "label == '" + label + "' OR name == '" + label + "'")
 			.join(' OR ');

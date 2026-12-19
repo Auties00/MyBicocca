@@ -5,13 +5,13 @@ import { PNG } from 'pngjs';
  * marks where. A pixel counts only if nothing like it stands within one pixel of its old place: text
  * is not drawn twice in exactly the same way. Another size counts as entirely different.
  */
-export function difference(before, after) {
+export function difference(before: Buffer, after: Buffer) {
 	const a = PNG.sync.read(before),
 		b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return { share: 1 };
 	const { width, height } = a;
 	const out = new PNG({ width, height });
-	const like = (i, j) =>
+	const like = (i: number, j: number) =>
 		Math.abs(a.data[i] - b.data[j]) < 26 &&
 		Math.abs(a.data[i + 1] - b.data[j + 1]) < 26 &&
 		Math.abs(a.data[i + 2] - b.data[j + 2]) < 26;
@@ -40,5 +40,5 @@ export function difference(before, after) {
 export const NOTICEABLE = 0.002;
 
 /** A page's picture, named after its address and size. */
-export const pictureName = (route, size) =>
+export const pictureName = (route: string, size: readonly number[]) =>
 	route.replace(/[^\w.-]+/g, '_') + '-' + size.join('x') + '.png';

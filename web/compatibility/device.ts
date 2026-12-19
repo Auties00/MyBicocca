@@ -1,17 +1,46 @@
 import { paint, erase } from './markers.ts';
 import { PNG } from 'pngjs';
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileOptions } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, inspectPage } from './checks.ts';
 import { RESULTS } from './report.ts';
 
+/**
+ * Runs a self-contained function inside the page with one argument and answers what it returned: a
+ * WebDriver script on a desktop, the probe's socket on a device.
+ */
+export type Execute = <T, A>(fn: (arg: A) => T, arg?: A) => Promise<Awaited<T>>;
+
+/** Pixels as PNG reads them: four bytes, RGBA, per pixel, row after row. */
+interface Picture {
+	width: number;
+	height: number;
+	data: Buffer;
+}
+
+/** What `inspectPage` says of a control: its middle, and what keeps a finger from it. */
+interface Control {
+	x: number;
+	y: number;
+	violation?: string;
+}
+
+/** The middle of the target's marks on the native screen, and that screen's size in pixels. */
+export interface Spot {
+	x: number;
+	y: number;
+	n: number;
+	width: number;
+	height: number;
+}
+
 // This process also serves the page, on Android through adb reverse. A synchronous command would
 // stop it from reading that tunnel, and adb, which shares one connection for both, could then
 // never answer the command. So no device command may block the event loop.
 export const run = promisify(execFile);
-export async function adb(...args) {
+export async function adb(...args: string[]): Promise<string> {
 	const { stdout } = await run('adb', args, {
 		encoding: 'utf8',
 		timeout: 45000,
@@ -20,11 +49,11 @@ export async function adb(...args) {
 	});
 	return stdout.trim();
 }
-const input = (...args) => adb('shell', 'input', ...args);
+const input = (...args: string[]) => adb('shell', 'input', ...args);
 
 // A web screenshot cannot see the URL bar. Locate the control on the native screen,
 // including its top and bottom edges, without assuming a toolbar height or pixel ratio.
-export function locate(png, waitForPaint = false) {
+export function locate(png: Buffer, waitForPaint = false): Spot | null {
 	const { data, width, height } = PNG.sync.read(png);
 	const points = [];
 	for (const [red, green, blue] of [
@@ -67,8 +96,12 @@ export function locate(png, waitForPaint = false) {
 	return { ...b, width, height };
 }
 
-export async function screen(ios) {
-	const options = { timeout: 60000, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 };
+export async function screen(ios: boolean): Promise<Buffer> {
+	const options: ExecFileOptions = {
+		timeout: 60000,
+		killSignal: 'SIGKILL',
+		maxBuffer: 32 * 1024 * 1024
+	};
 	if (!ios) {
 		const file = '/data/local/tmp/mybicocca.png';
 		await run('adb', ['shell', 'screencap', '-p', file], options);
@@ -85,7 +118,7 @@ export async function screen(ios) {
 		try {
 			await run(
 				'xcrun',
-				['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file],
+				['simctl', 'io', process.env.UDID!, 'screenshot', '--type=png', file],
 				options
 			);
 			return readFileSync(file);
@@ -96,12 +129,16 @@ export async function screen(ios) {
 	}
 }
 
-export async function markTarget(execute, selector, capture) {
-	const state = check(await execute(inspectPage, selector));
+export async function markTarget(
+	execute: Execute,
+	selector: string,
+	capture: () => Promise<Buffer>
+): Promise<Spot> {
+	const state = check((await execute(inspectPage, selector)) as Control);
 	console.log(state);
 	// Paint inside the actual control so clipping and the dialog top layer still apply.
 	await execute(paint, selector);
-	let p;
+	let p: Spot | null | undefined;
 	console.log('Waiting for painted target', selector);
 	try {
 		// AVD screenshots can lag the renderer by several frames after a rotation.
@@ -114,14 +151,15 @@ export async function markTarget(execute, selector, capture) {
 	} finally {
 		await execute(erase, selector);
 	}
-	const after = check(await execute(inspectPage, selector));
+	const after = check((await execute(inspectPage, selector)) as Control);
 	if (Math.abs(after.y - state.y) > 1 || Math.abs(after.x - state.x) > 1)
 		throw Error('Target moved before tap');
-	return p;
+	// The last attempt either throws or finds the target.
+	return p!;
 }
 
 // simctl preserves the portrait sensor coordinates for Landscape Left.
-export function orient(image, landscape) {
+export function orient(image: Buffer, landscape: boolean): Buffer {
 	if (!landscape || image.readUInt32BE(16) > image.readUInt32BE(20)) return image;
 	const { data, width, height } = PNG.sync.read(image);
 	const out = new PNG({ width: height, height: width });
@@ -132,10 +170,17 @@ export function orient(image, landscape) {
 	return PNG.sync.write(out);
 }
 
-export async function nativeTap(session, ios, execute, selector, label) {
-	const rect = ios ? await session.getWindowRect() : null;
+/** `session` is the Appium session, which only an iPhone or iPad needs: Android taps through adb. */
+export async function nativeTap(
+	session: WebdriverIO.Browser | undefined,
+	ios: boolean,
+	execute: Execute,
+	selector: string,
+	label: string
+) {
+	const rect = ios ? await session!.getWindowRect() : null;
 	const capture = async () =>
-		ios ? orient(await screen(true), rect.width > rect.height) : screen(false);
+		ios ? orient(await screen(true), rect!.width > rect!.height) : screen(false);
 	writeFileSync(RESULTS + '/' + label + '.png', await capture());
 	const p = await markTarget(execute, selector, async () => {
 		const image = await capture();
@@ -148,19 +193,23 @@ export async function nativeTap(session, ios, execute, selector, label) {
 		console.log('Tapped', label);
 		return;
 	}
-	const { width, height } = rect;
-	await session.execute('mobile: tap', {
+	const { width, height } = rect!;
+	await session!.execute('mobile: tap', {
 		x: Math.round((p.x * width) / p.width),
 		y: Math.round((p.y * height) / p.height)
 	});
 }
 
-export async function swipe(session, ios, direction) {
+export async function swipe(
+	session: WebdriverIO.Browser | undefined,
+	ios: boolean,
+	direction: 'up' | 'down'
+) {
 	if (ios) {
-		const { width, height } = await session.getWindowRect();
+		const { width, height } = await session!.getWindowRect();
 		const top = height * 0.32,
 			bottom = height * 0.67;
-		await session.execute('mobile: dragFromToForDuration', {
+		await session!.execute('mobile: dragFromToForDuration', {
 			duration: 0.2,
 			fromX: width / 2,
 			toX: width / 2,
@@ -182,7 +231,7 @@ export async function swipe(session, ios, direction) {
  * The picture in squares of `block` pixels, each the mean of its own. Text on half a pixel is drawn
  * a little differently each time; averaged, only what really changed still shows.
  */
-function average(image, block) {
+function average(image: Picture, block: number): Picture {
 	if (block === 1) return image;
 	const width = Math.floor(image.width / block),
 		height = Math.floor(image.height / block);
@@ -201,11 +250,11 @@ function average(image, block) {
 
 // Allow a one-pixel rounding difference after rotation. Require matching
 // colours in both directions so an entirely missing label cannot pass.
-export function restored(before, after, block = 1) {
+export function restored(before: Buffer, after: Buffer, block = 1) {
 	const a = average(PNG.sync.read(before), block),
 		b = average(PNG.sync.read(after), block);
 	if (a.width !== b.width || a.height !== b.height) return false;
-	function differs(source, target) {
+	function differs(source: Picture, target: Picture) {
 		const { width, height } = source;
 		let changed = 0;
 		// Margins in the averaged picture's own units.

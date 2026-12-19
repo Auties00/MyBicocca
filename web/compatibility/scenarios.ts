@@ -3,11 +3,50 @@
 //   press  a control, native where the driver can   fill   a field, with text
 //   see    something that must appear               gone   something that must disappear
 //   at     the address the app must reach
-const press = (css, text) => ({ do: 'press', css, text });
-const fill = (css, value) => ({ do: 'fill', css, value });
-const see = (css, text) => ({ do: 'see', css, text });
-const gone = (css) => ({ do: 'gone', css });
-const at = (path) => ({ do: 'at', path });
+/** One thing a student does or expects. Which fields it has depends on `do`. */
+export type Step = {
+	do: 'press' | 'fill' | 'see' | 'gone' | 'at' | 'key';
+	/** The controls it is about: `press`, `fill`, `see` and `gone`. */
+	css?: string;
+	/** What the control must say, in part: `press` and `see`. */
+	text?: string;
+	/** What to type: `fill`. */
+	value?: string;
+	/** A pattern for the address's path: `at`. */
+	path?: string;
+	/** The key: `key`. */
+	key?: string;
+	/** How long to look for the control, in milliseconds, when not the default. */
+	timeout?: number;
+};
+/** A layer that opens over a page, and the steps that open it. */
+export type Layer = {
+	name: string;
+	uses: string[];
+	route: string;
+	open: Step[];
+	/** Typed into the layer once it is open. */
+	fill?: Step;
+	/** What the browser must offer for the layer to open at all. */
+	needs?: 'video' | 'camera';
+	wide?: boolean;
+	phone?: boolean;
+};
+/** A task done from one end to the other. */
+export type Flow = {
+	name: string;
+	route: string;
+	steps: Step[];
+	/** Run on the production build rather than the demo. */
+	prod?: boolean;
+	draft?: boolean;
+};
+
+const press = (css: string, text?: string): Step => ({ do: 'press', css, text });
+const fill = (css: string, value: string): Step => ({ do: 'fill', css, value });
+const see = (css: string, text?: string): Step => ({ do: 'see', css, text });
+const gone = (css: string): Step => ({ do: 'gone', css });
+const at = (path: string): Step => ({ do: 'at', path });
 
 import { PASSWORD, USERNAME } from './university.ts';
 
@@ -31,7 +70,7 @@ const startAssignment = [
  * `uses` names the component that renders it, for the test that looks for layers nobody opens.
  * `wide` runs it only where the app shows its desktop layout, `phone` only on the phone layout.
  */
-export const layers = [
+export const layers: Layer[] = [
 	{
 		name: 'pin-create',
 		uses: ['settings/components/security/PinDialog'],
@@ -249,7 +288,7 @@ export const layers = [
 ];
 
 /** What must work from one end to the other. The demo keeps what they change until it reloads. */
-export const flows = [
+export const flows: Flow[] = [
 	{
 		// The only ones on the production build: the demo signs itself in.
 		name: 'sign-in-refused',
