@@ -38,6 +38,8 @@
 	let drag = $state(0);
 	let agendaProgress = $state(0);
 	let sheetRoom = $state(220);
+	/* What of the collapsed sheet lies over the month in a low window: the page scrolls that much more. */
+	let sheetOverlap = $state(0);
 
 	const segments = $derived([
 		{ value: 'day' as const, caption: m.calendar_view_day(), label: weekdayDay(date) },
@@ -64,7 +66,10 @@
 	/* The agenda sheet takes the room the month grid leaves, measured from the legend down. */
 	function measureRoom(legend: HTMLElement) {
 		const update = () => {
-			sheetRoom = Math.max(160, window.innerHeight - legend.getBoundingClientRect().bottom - 16);
+			// From the top of the page, as it opens.
+			const room = window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - 16;
+			sheetRoom = Math.max(160, room);
+			sheetOverlap = Math.max(0, Math.round(160 - room));
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(legend);
@@ -122,7 +127,7 @@
 				{:else if view === 'week'}
 					<CalendarTimeline {ctl} />
 				{:else}
-					<div class="month">
+					<div class="month" style:padding-block-end="{sheetOverlap}px">
 						<MonthGrid
 							month={monthOf(date)}
 							byDay={data.byDay}
