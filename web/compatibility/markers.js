@@ -13,10 +13,12 @@ export async function paint(s) {
 	const left = field
 		? box.left - around.left - target.clientLeft + target.scrollLeft + box.width / 2 + 'px'
 		: '50%';
+	// A tall control (an event's card) is pressed around its middle, as inspectPage checks it.
+	const tall = !field && box.height > 88;
 	for (const [top, color] of [
-		[y(4) ?? '4px', '#ff00a5'],
+		[y(4) ?? (tall ? 'calc(50% - 22px)' : '4px'), '#ff00a5'],
 		[y(box.height / 2) ?? '50%', '#00ff6d'],
-		[y(box.height - 4) ?? 'calc(100% - 4px)', '#4600ff']
+		[y(box.height - 4) ?? (tall ? 'calc(50% + 22px)' : 'calc(100% - 4px)'), '#4600ff']
 	]) {
 		const dot = document.createElement('span');
 		dot.dataset.probe = 'true';
