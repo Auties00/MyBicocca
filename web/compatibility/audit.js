@@ -83,7 +83,7 @@ export async function auditPage(scope) {
 			// A card whose link is stretched over it, or a label that stands for its field.
 			hit.closest('label')?.control === e);
 	/** Scrolls a control into view and says what keeps a finger from it, if anything. */
-	const look = (e, target) => {
+	const look = (e, target, explain = false) => {
 		target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 		const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
 		if (!boxes.length) return;
@@ -105,8 +105,15 @@ export async function auditPage(scope) {
 				[left + (right - left) * f, y],
 				[x, top + (bottom - top) * f]
 			]);
-			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
-				return 'Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing');
+			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target))) {
+				// Where it was and how far the page could go, the first time: what cannot be scrolled clear.
+				const where = !explain
+					? ''
+					: ` (at ${Math.round(y)} of ${Math.round(v.height)}, scrolled ${Math.round(scrollY)} of ${
+							document.documentElement.scrollHeight - innerHeight
+						}${hit ? ', its top at ' + Math.round(hit.getBoundingClientRect().top) : ''})`;
+				return 'Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing') + where;
+			}
 		}
 	};
 	const later = [];
@@ -142,7 +149,7 @@ export async function auditPage(scope) {
 		await new Promise((done) =>
 			requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150)))
 		);
-		const found = look(e, target);
+		const found = look(e, target, !problems.some((p) => p.startsWith('Covered')));
 		if (found) problems.push(found);
 	}
 	// A box narrower than one of its words splits it over lines, a letter a line at worst. Long
