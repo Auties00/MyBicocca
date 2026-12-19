@@ -89,6 +89,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -713,6 +714,34 @@ private fun StudentBadgePreviewCard(
 }
 
 /**
+ * Shrinks while [pressed] and bounces back on release. A quick tap is over before the shrink can be
+ * seen, so a copy ([copyToken] going up) plays the whole of it by itself.
+ */
+@Composable
+private fun rememberCopyPressScale(pressed: Boolean, copyToken: Int): State<Float> {
+    val scale = remember { Animatable(1f) }
+    var playedToken by remember { mutableIntStateOf(copyToken) }
+    LaunchedEffect(pressed, copyToken) {
+        if (pressed) {
+            scale.animateTo(COPY_PRESSED_SCALE, spring(stiffness = Spring.StiffnessMedium))
+            return@LaunchedEffect
+        }
+        if (playedToken != copyToken) {
+            if (scale.value > COPY_VISIBLE_SCALE) scale.animateTo(COPY_PRESSED_SCALE, tween(COPY_TAP_SHRINK_MS))
+            playedToken = copyToken
+        }
+        scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    }
+    return scale.asState()
+}
+
+private const val COPY_PRESSED_SCALE = 0.95f
+
+/** Above this the shrink has barely started, so it would go unnoticed. */
+private const val COPY_VISIBLE_SCALE = 0.965f
+private const val COPY_TAP_SHRINK_MS = 90
+
+/**
  * The copy row's preview: a 50 dp strip of the student badge centred on the copied line, or code
  * boxes for the fiscal code. A press shrinks it slightly and each copy pops a checkmark.
  */
@@ -724,11 +753,7 @@ private fun BadgeFieldPreviewCard(
     pressed: Boolean,
     studentBadgeSlot: (@Composable (CareerId, BadgeCardTheme, BadgeField?) -> Unit)?,
 ) {
-    val pressScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "badgeFieldPress",
-    )
+    val pressScale by rememberCopyPressScale(pressed = pressed, copyToken = copyToken)
     if (card.field == BadgeField.FiscalCode || studentBadgeSlot == null) {
         ReadOnlyCodeBoxes(
             code = card.value,
