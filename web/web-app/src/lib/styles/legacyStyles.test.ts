@@ -12,9 +12,11 @@ const build = (css: string) =>
 	tidy(postcss([legacyStyles()]).process(css, { from: undefined }).css);
 
 describe('legacyStyles', () => {
-	it('shows an open popover by the class the polyfill gives it, in a rule of its own', () => {
+	it("shows an open popover by the polyfill's class and by :open, each in a rule of its own", () => {
 		expect(build('.menu:popover-open { opacity: 1 }')).toBe(
-			tidy('.menu:popover-open { opacity: 1 } .menu.\\:popover-open { opacity: 1 }')
+			tidy(
+				'.menu:popover-open { opacity: 1 } .menu:open { opacity: 1 } .menu.\\:popover-open { opacity: 1 }'
+			)
 		);
 	});
 
