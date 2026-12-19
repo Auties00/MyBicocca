@@ -55,7 +55,7 @@ export const openPin = '[name="app-lock"]:not(:checked) + .art';
 export const dialog = 'dialog[open]';
 export const submit = dialog + ' footer button[type="submit"]';
 export const cancel = dialog + ' footer button:first-child';
-export const pin = dialog + ' input[type="password"][data-autofocus]';
+export const pin = dialog + ' input[data-autofocus]';
 export const invalid = dialog + ' input[aria-invalid="true"]';
 
 export function check(state) {

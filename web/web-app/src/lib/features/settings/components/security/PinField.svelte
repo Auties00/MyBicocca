@@ -4,6 +4,13 @@
 	import TextField from '#lib/ui/TextField.svelte';
 	import { PIN_MAX } from '../../lock/pin.ts';
 
+	/*
+	 * Two password fields, the PIN and its confirmation, read to Safari as a new account: it covered the
+	 * dialog offering a strong password. A text field masked like one is no password to any manager.
+	 * Where nothing can mask it, it stays a password field.
+	 */
+	const masked = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
+
 	interface Props {
 		label: string;
 		value: string;
@@ -25,9 +32,8 @@
 </script>
 
 <!--
-	Digits only, hidden as typed, and kept out of the browser's password manager. Browsers ignore
-	autocomplete="one-time-code" on passwords: Safari would cover the dialog offering a strong password for the
-	new PIN. A one-time code is never saved or suggested.
+	Digits only, hidden as typed, and kept out of the browser's password manager: a one-time code is
+	never saved or suggested.
 -->
 <TextField
 	{label}
@@ -36,7 +42,8 @@
 	{description}
 	{error}
 	icon={IconLockKey}
-	type="password"
+	type={masked ? 'text' : 'password'}
+	style={masked ? '-webkit-text-security: disc' : undefined}
 	inputmode="numeric"
 	pattern="[0-9]*"
 	maxlength={PIN_MAX}
