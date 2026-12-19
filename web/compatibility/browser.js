@@ -1,4 +1,6 @@
 import { remote } from 'webdriverio';
+// The driver WebdriverIO starts for Safari, which this module remembers until it is told to stop.
+import { stop as stopSafaridriver } from 'safaridriver';
 import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -11,7 +13,6 @@ function driverAt(folder, name) {
 	return file && existsSync(file) ? { binary: file } : undefined;
 }
 
-let safariSessions = 0;
 function capabilities(name, { app, old, calm } = {}) {
 	const args = ['--no-first-run', '--no-default-browser-check', '--lang=it'];
 	if (process.env.HEADLESS !== '0') args.push(old ? '--headless' : '--headless=new');
@@ -65,13 +66,7 @@ function capabilities(name, { app, old, calm } = {}) {
 				prefs: { 'intl.accept_languages': 'it', 'ui.prefersReducedMotion': calm ? 1 : 0 }
 			}
 		};
-	// Each session its own port: the driver of the last one can take a while to let its own go.
-	if (name === 'safari')
-		return {
-			browserName: 'safari',
-			'wdio:enforceWebDriverClassic': true,
-			'wdio:safaridriverOptions': { port: 49200 + safariSessions++ }
-		};
+	if (name === 'safari') return { browserName: 'safari', 'wdio:enforceWebDriverClassic': true };
 	throw Error('Unknown browser ' + name);
 }
 
@@ -129,11 +124,11 @@ export async function open(name, options) {
 						for (const pid of holder.split('\n')) spawnSync('kill', [pid]);
 					}
 				}
+				stopSafaridriver();
 				spawnSync('pkill', ['-x', 'Safari']);
 				spawnSync('pkill', ['-x', 'safaridriver']);
 				for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', 'safaridriver']).status === 0; i++)
 					await new Promise((done) => setTimeout(done, 500));
-				caps['wdio:safaridriverOptions'] = { port: 49200 + safariSessions++ };
 			}
 		}
 	}
@@ -238,7 +233,9 @@ export async function open(name, options) {
 		},
 		async close() {
 			await session.deleteSession().catch((error) => console.error(error.message));
-			// Only one SafariDriver may run, and it outlives its session for a while.
+			// Only one SafariDriver may run, and it outlives its session for a while. WebdriverIO's start
+			// of the next one refuses while it still knows of this one, whatever became of the process.
+			if (name === 'safari') stopSafaridriver();
 			if (name === 'safari')
 				for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', 'safaridriver']).status === 0; i++) {
 					if (i === 10) spawnSync('pkill', ['-x', 'safaridriver']);
