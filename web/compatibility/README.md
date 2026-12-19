@@ -8,20 +8,20 @@ One tool drives everything: [WebdriverIO](https://webdriver.io), through each br
 
 | File                      | What it holds                                                                     |
 | ------------------------- | --------------------------------------------------------------------------------- |
-| `matrix.js`               | Every job: systems, browsers and devices                                          |
-| `pages.js`                | Every page, with the demo's ids                                                   |
-| `scenarios.js`            | Every layer (dialog, sheet, menu) and flow, as steps                              |
-| `audit.js`, `page.js`     | What is checked inside the page                                                   |
-| `desktop.js`              | One desktop browser, current or old                                               |
-| `mobile.js`               | One phone or tablet                                                               |
-| `sweep.js`                | Every page at each width from 320 to 3840 pixels                                  |
-| `server.js`               | Serves both builds with a fixed clock, and can slow, interrupt or cut the network |
-| `stream.js`               | A recording made on the spot, so the player needs no Internet                     |
-| `report.js`, `publish.js` | Collects the failures, writes the comment                                         |
-| `record.js`               | Films the screen                                                                  |
-| `visual.js`               | Compares a page's picture with the one from `main`                                |
+| `matrix.ts`               | Every job: systems, browsers and devices                                          |
+| `pages.ts`                | Every page, with the demo's ids                                                   |
+| `scenarios.ts`            | Every layer (dialog, sheet, menu) and flow, as steps                              |
+| `audit.ts`, `page.ts`     | What is checked inside the page                                                   |
+| `desktop.ts`              | One desktop browser, current or old                                               |
+| `mobile.ts`               | One phone or tablet                                                               |
+| `sweep.ts`                | Every page at each width from 320 to 3840 pixels                                  |
+| `server.ts`               | Serves both builds with a fixed clock, and can slow, interrupt or cut the network |
+| `stream.ts`               | A recording made on the spot, so the player needs no Internet                     |
+| `report.ts`, `publish.ts` | Collects the failures, writes the comment                                         |
+| `record.ts`               | Films the screen                                                                  |
+| `visual.ts`               | Compares a page's picture with the one from `main`                                |
 
-Add a page to `pages.js` and a dialog or flow to `scenarios.js`. `npm test` fails when a page of the app is missing.
+Add a page to `pages.ts` and a dialog or flow to `scenarios.ts`. `npm test` fails when a page of the app is missing.
 
 ## Run it
 
@@ -30,9 +30,9 @@ Build both bundles in `web/web-app` first (`npm run build`, `npm run build:demo`
 ```sh
 npm ci
 npm test
-node desktop.js chrome             # or firefox, msedge, safari
-node sweep.js firefox 0 4          # the first of four parts
-ONLY='^page map' node desktop.js firefox
+node desktop.ts chrome             # or firefox, msedge, safari
+node sweep.ts firefox 0 4          # the first of four parts
+ONLY='^page map' node desktop.ts firefox
 ```
 
 `ONLY` is a regular expression on scenario names. `HEADLESS=0` shows the browser. `RESULTS` names the folder for reports and screenshots; runs side by side each need their own.

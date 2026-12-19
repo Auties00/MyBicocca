@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { writeFileSync } from 'node:fs';
-import { screen } from './device.js';
-import { RESULTS } from './report.js';
+import { screen } from './device.ts';
+import { RESULTS } from './report.ts';
 
 // The Safari layout is a device preference. Use the actual Settings app on
 // disposable, English-language simulators. A missing control must fail the target.

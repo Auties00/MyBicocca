@@ -86,7 +86,7 @@ while IFS= read -r DEVICE; do
  for attempt in 1 2; do
   result=0
   touch "$RUNNER_TEMP/started"
-  node mobile.js ios || result=$?
+  node mobile.ts ios || result=$?
   if (( result )); then crashes results; fi
   if (( result != 75 || attempt == 2 )); then break; fi
   echo "::warning title=Browser died::Safari on $DEVICE, iOS $VERSION stopped. Running the device again."

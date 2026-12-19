@@ -1,12 +1,12 @@
-import { bridge } from './bridge.js';
-import { paint, erase } from './markers.js';
+import { bridge } from './bridge.ts';
+import { paint, erase } from './markers.ts';
 import { remote } from 'webdriverio';
 import { writeFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { serve, url } from './server.js';
-import { cancel, check, dialog, inspectPage, invalid, openPin, pin, submit } from './checks.js';
-import { adb, markTarget, nativeTap, orient, run, screen, swipe } from './device.js';
+import { serve, url } from './server.ts';
+import { cancel, check, dialog, inspectPage, invalid, openPin, pin, submit } from './checks.ts';
+import { adb, markTarget, nativeTap, orient, run, screen, swipe } from './device.ts';
 import {
 	closeSheet,
 	depth,
@@ -22,12 +22,12 @@ import {
 	playsVideo,
 	reachable,
 	written
-} from './page.js';
-import { pages } from './pages.js';
-import { record } from './record.js';
-import { Report, RESULTS } from './report.js';
-import { flows, layers } from './scenarios.js';
-import { audit, runSteps, until } from './steps.js';
+} from './page.ts';
+import { pages } from './pages.ts';
+import { record } from './record.ts';
+import { Report, RESULTS } from './report.ts';
+import { flows, layers } from './scenarios.ts';
+import { audit, runSteps, until } from './steps.ts';
 
 // Everything a student does, on one phone or tablet: the browser's own bars, keyboard and rotation
 // first, then every page, layer and flow. Usage: node mobile.js <ios|chrome|firefox|samsung>
@@ -938,7 +938,7 @@ try {
 				: version >= 26
 					? 'Compact'
 					: 'Bottom';
-		const { setPhoneToolbar } = await import('./safari.js');
+		const { setPhoneToolbar } = await import('./safari.ts');
 		await scenario('safari-' + layout, async () => {
 			await setPhoneToolbar(session, version, layout);
 			await testDialog('safari-' + layout, false);

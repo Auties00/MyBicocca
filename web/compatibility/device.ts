@@ -1,11 +1,11 @@
-import { paint, erase } from './markers.js';
+import { paint, erase } from './markers.ts';
 import { PNG } from 'pngjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { check, inspectPage } from './checks.js';
-import { RESULTS } from './report.js';
+import { check, inspectPage } from './checks.ts';
+import { RESULTS } from './report.ts';
 
 // This process also serves the page, on Android through adb reverse. A synchronous command would
 // stop it from reading that tunnel, and adb, which shares one connection for both, could then

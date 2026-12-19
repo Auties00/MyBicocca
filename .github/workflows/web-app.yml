@@ -72,7 +72,7 @@ jobs:
         run: |
           npm ci
           npm test
-          node matrix.js
+          node matrix.ts
 
       - name: Install dependencies
         working-directory: web/web-app
@@ -250,7 +250,7 @@ jobs:
           test "${{ needs.check.result }}" = success
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | {name, conclusion}' | jq -s . > jobs.json
-          node gate.js jobs.json
+          node gate.ts jobs.json
 
   # Secrets stay out of the jobs that run the pull request's browsers: this one only reads their files.
   report:
@@ -290,7 +290,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | {name, conclusion, html_url}' | jq -s . > jobs.json
           npm ci --ignore-scripts
-          node publish.js reports
+          node publish.ts reports
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
       - name: Post or update the comment
         working-directory: web/compatibility
@@ -341,7 +341,7 @@ jobs:
           R2_PUBLIC_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL }}
         run: |
           npm ci --ignore-scripts
-          node publish.js reports reference
+          node publish.ts reports reference
 
   preview:
     name: Upload & verify PR previews

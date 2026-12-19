@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import sirv from 'sirv';
-import { stream, STREAM } from './stream.js';
-import { university } from './university.js';
+import { stream, STREAM } from './stream.ts';
+import { university } from './university.ts';
 
 /** Tuesday, 27 October 2026 at 10:15 in Rome, as in the app's own screenshots. */
 export const NOW = Date.parse('2026-10-27T10:15:00+01:00');
@@ -238,7 +238,7 @@ export async function serve(probe) {
 			};
 			const scripts =
 				`<script>(${setup})(${JSON.stringify(config)})</script>` +
-				(probe ? '<script type="module" src="/__ci/probe.js"></script>' : '');
+				(probe ? '<script type="module" src="/__ci/probe.ts"></script>' : '');
 			return shell.replace('<head>', () => '<head>' + scripts);
 		};
 		const server = createServer(async (req, res) => {

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { auditPage } from './audit.js';
-import { seek } from './page.js';
+import { auditPage } from './audit.ts';
+import { seek } from './page.ts';
 
 export const TARGET = '[data-ci-target]';
 

@@ -1,8 +1,8 @@
 // Served only by the loopback test server. No source code is evaluated over the socket.
-import { inspectPage } from './checks.js';
-import { paint, erase } from './markers.js';
-import { auditPage } from './audit.js';
-import * as page from './page.js';
+import { inspectPage } from './checks.ts';
+import { paint, erase } from './markers.ts';
+import { auditPage } from './audit.ts';
+import * as page from './page.ts';
 
 const socket = window === window.top && new WebSocket('ws://' + location.host + '/__ci');
 const query = (selector) => document.querySelector(selector);

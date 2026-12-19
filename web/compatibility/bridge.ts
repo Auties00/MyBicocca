@@ -1,5 +1,6 @@
 import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // A fixed set of DOM queries on the disposable local site. Safari can lose its
@@ -35,14 +36,16 @@ export function bridge() {
 	}
 	function serve(req, res) {
 		const path = req.url.split('?')[0];
-		if (/^\/__ci\/(probe|checks|markers|audit|page)\.js$/.test(path)) {
+		// The page's half of the probe, served as written with its types blanked out.
+		if (/^\/__ci\/(probe|checks|markers|audit|page)\.ts$/.test(path)) {
 			res.setHeader('Content-Type', 'text/javascript');
-			res.end(readFileSync(new URL('./' + path.split('/').pop(), import.meta.url)));
+			const source = readFileSync(new URL('./' + path.split('/').pop(), import.meta.url), 'utf8');
+			res.end(stripTypeScriptTypes(source));
 		} else if (path === '/__ci/reset') {
 			res.setHeader('Content-Type', 'text/html');
 			res.setHeader('Cache-Control', 'no-store');
 			res.end(
-				'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="/__ci/probe.js"></script>'
+				'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="/__ci/probe.ts"></script>'
 			);
 		} else return false;
 		return true;

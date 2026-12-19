@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { quarantine, targets } from './matrix.js';
+import { quarantine, targets } from './matrix.ts';
 
 // Whether the compatibility run passes: every target's job succeeded, except those quarantined for a
 // known problem outside the app. Usage: node gate.js <jobs.json> (the run's jobs: name, conclusion).

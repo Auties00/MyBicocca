@@ -3,8 +3,8 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { targets } from './matrix.js';
-import { difference, NOTICEABLE } from './visual.js';
+import { targets } from './matrix.ts';
+import { difference, NOTICEABLE } from './visual.ts';
 
 // Puts each run's film on R2 and writes the pull request's comment: a table per platform, with what
 // failed under it. Usage: node publish.js <folder of downloaded reports>. Without R2_BUCKET it
