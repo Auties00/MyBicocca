@@ -62,8 +62,9 @@ If the browser or its driver dies, the device starts again once, from the beginn
 
 - Systems are the ones GitHub offers: Windows 11 and the two Windows Servers, three Ubuntu releases, macOS 15 and 26. There is no runner for Windows 10 or macOS 12 to 14.
 - Phones and tablets are simulators and emulators. They do not show every behaviour of the hardware, and a foldable is a screen size, not a hinge.
-- The iOS simulator draws WebGL through a stand-in for Metal that aborts Safari's graphics process on GitHub's virtual Macs. On iPhones and iPads the pages are given no WebGL, so the map shows the app's own fallback; the map's drawing is tested by Safari, Chrome and Firefox on the computers.
+- On macOS 15 hosts, the iOS simulator's stand-in for the GPU fails on the map's WebGL 2 uniform blocks and takes Safari's graphics process with it. There (iOS 15.5 to 18.5) the pages get no WebGL and the map shows the app's own fallback; on the newer hosts (iOS 26 and 27) the map draws, and the suite checks that it did.
 - The app offers no installation on phones, so only the desktop app window is tested.
-- Chrome and Firefox on iOS, Samsung Internet and iPad split view are not covered.
+- Older browsers: Chrome from 91, Firefox from 115 (the oldest the app is built for) and Edge from 120 (the oldest Microsoft keeps a driver for), a few releases apart. Safari's age follows the system, so desktop Safari is only that of macOS 15 and 26; the iOS simulators cover Safari from 15.5.
+- Brave, Vivaldi and Opera run on Linux, as their makers ship them. Chrome and Firefox on iOS, Samsung Internet, Opera and Brave on Android, and iPad split view are not covered.
 - The app draws no page narrower than 320 pixels. Where large system text leaves less, as in Firefox on Android, it shrinks the page to fit.
 - Desktop zoom is tested as the window size it gives the page.
