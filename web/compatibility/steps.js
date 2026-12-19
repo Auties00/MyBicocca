@@ -35,7 +35,7 @@ export async function runSteps(driver, steps) {
 		try {
 			if (step.do === 'press' || step.do === 'fill') {
 				// A control drawn anew between finding and pressing it (a player becoming ready) takes
-				// its mark with it: find it again, once.
+				// its mark with it: find it again, up to twice.
 				for (let turn = 1; ; turn++) {
 					await find('found');
 					try {
@@ -43,7 +43,13 @@ export async function runSteps(driver, steps) {
 						else await driver.type(TARGET, step.value);
 						break;
 					} catch (error) {
-						if (turn === 2 || !/Missing \[data-ci-target\]/.test(error.message)) throw error;
+						if (
+							turn === 3 ||
+							!/Missing \[data-ci-target\]|data-ci-target\]" because element wasn't found/.test(
+								error.message
+							)
+						)
+							throw error;
 					}
 				}
 			} else if (step.do === 'see') await find('found');
