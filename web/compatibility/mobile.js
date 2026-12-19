@@ -591,7 +591,14 @@ async function testLayer(spec) {
 		return 'This browser cannot play the lessons';
 	if (spec.needs === 'camera' && !(await evaluate(hasCamera))) return 'No camera here';
 	await visit(spec.route);
-	await runSteps(driver, spec.open);
+	// A menu that closed again under a slow emulator's press leaves the next step nothing to press:
+	// open it once more from the start. One that never stays open fails the second time too.
+	await runSteps(driver, spec.open).catch(async (error) => {
+		if (!/"rect":\[0,0,0,0\]/.test(error.message)) throw error;
+		console.warn('The layer closed before its control was pressed: opening it again');
+		await visit(spec.route);
+		await runSteps(driver, spec.open);
+	});
 	await until(async () => !!(await evaluate(layer)), 'a layer');
 	if (spec.fill) await runSteps(driver, [spec.fill]);
 	else if (await keyboard()) await hideKeyboard();
