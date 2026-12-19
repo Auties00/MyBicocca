@@ -60,7 +60,7 @@ async function sweepPage({ route, from, to, press }) {
 					range.setEnd(node, word.index + word[0].length);
 					// One word may come in more than one box on its line: it is split when a box lies wholly
 					// below another.
-					const boxes = [...range.getClientRects()].filter((r) => r.width > 0);
+					const boxes = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
 					if (boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1))) return true;
 				}
 			}
