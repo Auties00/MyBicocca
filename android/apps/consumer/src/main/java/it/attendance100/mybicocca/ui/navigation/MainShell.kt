@@ -1208,6 +1208,7 @@ fun MainShell(
                                 openMensaAllergens = mensaViewModel::openAllergensFromSearch,
                                 openMensaFavourites = mensaViewModel::openFavouritesFromSearch,
                                 openMensaActiveOrders = mensaViewModel::openActiveOrdersFromSearch,
+                                openMensaMenu = mensaViewModel::openMenuFromSearch,
                                 openLibraryDetail = libraryViewModel::openLibraryFromSearch,
                                 openLibraryReservation = libraryViewModel::openReservationFromSearch,
                                 openLibraryQrScanner = libraryViewModel::openQrCheckInFromSearch,

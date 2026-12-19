@@ -2151,11 +2151,15 @@
     <string name="search_action_order_canteen_alias_3">asporto mensa</string>
 
     <!-- Search: previously missing destinations -->
+    <string name="search_dest_mensa_menu_subtitle">Servizi · Mensa</string>
+    <string name="search_dest_mensa_menu_alias_1">menu del giorno</string>
+    <string name="search_dest_mensa_menu_alias_2">menu mensa</string>
+    <string name="search_dest_mensa_menu_alias_3">ordini mensa</string>
+    <string name="search_dest_mensa_menu_alias_4">prenota pasto</string>
     <string name="search_dest_mensa_title">Mensa</string>
-    <string name="search_dest_mensa_subtitle">Servizi · Menu e ordini</string>
+    <string name="search_dest_mensa_subtitle">Servizi · Menù, allergeni e prenotazioni</string>
     <string name="search_dest_mensa_alias_1">pranzo</string>
     <string name="search_dest_mensa_alias_2">cena</string>
-    <string name="search_dest_mensa_alias_3">menu del giorno</string>
     <string name="search_dest_mensa_alias_4">ristocloud</string>
     <string name="search_dest_mensa_alias_5">canteen</string>
 

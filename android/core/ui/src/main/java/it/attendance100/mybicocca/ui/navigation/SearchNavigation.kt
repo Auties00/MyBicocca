@@ -72,6 +72,7 @@ class SearchNavHooks(
     val openMensaAllergens: () -> Unit = {},
     val openMensaFavourites: () -> Unit = {},
     val openMensaActiveOrders: () -> Unit = {},
+    val openMensaMenu: () -> Unit = {},
     val openLibraryDetail: (String) -> Unit = {},
     val openLibraryReservation: (String) -> Unit = {},
     val openLibraryQrScanner: () -> Unit = {},
@@ -374,6 +375,11 @@ fun SearchDestination.toNavPlan(
     SearchDestination.Refunds -> registrySheet(SheetRoute.Refunds)
     SearchDestination.Isee -> registrySheet(SheetRoute.Isee)
     SearchDestination.Mensa -> registrySheet(SheetRoute.Mensa)
+    SearchDestination.MensaMenu -> listOf(
+        SearchNavStep.SwitchTab(ShellTab.Registry),
+        SearchNavStep.Run { hooks?.openMensaMenu?.invoke() },
+        SearchNavStep.PushSheet(SheetRoute.Mensa),
+    )
     SearchDestination.CoffeecApp -> registrySheet(SheetRoute.CoffeecApp)
     SearchDestination.Deadlines -> registrySheet(SheetRoute.Deadlines)
 
