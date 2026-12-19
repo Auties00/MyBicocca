@@ -320,6 +320,7 @@ fun SearchOverlay(
                                 // Previews that are the row's content, not a decoration, always show.
                                 val expandTier3 = (focusedQuery && result.key in topThreeKeys) ||
                                     result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.StaffContactCard ||
+                                    result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.SupportCodeCard ||
                                     result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.BadgeFieldCard ||
                                     result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.MensaOrderCard
                                 SearchResultRow(
