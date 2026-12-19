@@ -180,7 +180,7 @@ for config in "${sizes[@]}"; do
   wait_android
   adb logcat -c || true
   result=0
-  timeout --kill-after=60s 80m node mobile.js "$BROWSER" || result=$?
+  timeout --kill-after=60s 80m node mobile.ts "$BROWSER" || result=$?
   if (( result )); then
    adb logcat -b crash -d -t 400 >results/crash.log || true
    adb logcat -b all -d 2>/dev/null | grep -aE 'am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing [0-9]+|Fatal signal|updatedPkg' | tail -n 200 >results/processes.log || true

@@ -4,7 +4,7 @@ import { stop as stopSafaridriver } from 'safaridriver';
 import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { reachable } from './page.js';
+import { reachable } from './page.ts';
 
 /* GitHub's images carry the driver that matches each browser. Elsewhere WebdriverIO fetches one. */
 const exe = process.platform === 'win32' ? '.exe' : '';

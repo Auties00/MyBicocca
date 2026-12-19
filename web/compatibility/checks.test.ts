@@ -5,14 +5,14 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { PNG } from 'pngjs';
-import { bridge } from './bridge.js';
-import { targets } from './matrix.js';
-import { check, inspectPage } from './checks.js';
-import { locate, restored, orient } from './device.js';
+import { bridge } from './bridge.ts';
+import { targets } from './matrix.ts';
+import { check, inspectPage } from './checks.ts';
+import { locate, restored, orient } from './device.ts';
 
 test('every page is swept exactly once per browser', async () => {
-	const { share } = await import('./sweep.js');
-	const { pages } = await import('./pages.js');
+	const { share } = await import('./sweep.ts');
+	const { pages } = await import('./pages.ts');
 	for (const browser of ['chrome', 'firefox', 'safari']) {
 		const parts = targets.filter((t) => t.kind === 'sweep' && t.browser === browser);
 		const swept = parts.flatMap((t) => share(t.shard, t.count).map((job) => job.route));
@@ -22,7 +22,7 @@ test('every page is swept exactly once per browser', async () => {
 });
 
 test('every quarantined target names its problem, links an issue and has not expired', async () => {
-	const { quarantine } = await import('./matrix.js');
+	const { quarantine } = await import('./matrix.ts');
 	for (const [id, entry] of Object.entries(quarantine)) {
 		assert.ok(entry.reason, id);
 		assert.match(entry.issue, /^https:\/\/github\.com\/.+\/issues\/\d+$/, id);
@@ -177,7 +177,7 @@ const files = (dir, test) =>
 		.filter(test);
 
 test('every page of the app is opened', async () => {
-	const { pages } = await import('./pages.js');
+	const { pages } = await import('./pages.ts');
 	const opened = pages.map((p) => p.split('?')[0]);
 	// Reached only through something a student starts: the flows open them.
 	const started = [
@@ -199,8 +199,8 @@ test('every page of the app is opened', async () => {
 });
 
 test('the comment keeps every job, never ticks a run that stopped, and fits', async () => {
-	const { comment, toRows } = await import('./publish.js');
-	const { targets } = await import('./matrix.js');
+	const { comment, toRows } = await import('./publish.ts');
+	const { targets } = await import('./matrix.ts');
 	const report = (over) => ({
 		started: 0,
 		ended: 60000,
@@ -243,8 +243,8 @@ test('the comment keeps every job, never ticks a run that stopped, and fits', as
 });
 
 test('the comment counts problems once, and an unfinished job as no failure', async () => {
-	const { comment, toRows } = await import('./publish.js');
-	const { targets } = await import('./matrix.js');
+	const { comment, toRows } = await import('./publish.ts');
+	const { targets } = await import('./matrix.ts');
 	const report = (failed) => ({
 		started: 0,
 		ended: 60000,
@@ -273,7 +273,7 @@ test('the comment counts problems once, and an unfinished job as no failure', as
 });
 
 test('the stand-in university accepts one password and keeps its answers to itself', async () => {
-	const { university, USERNAME, PASSWORD } = await import('./university.js');
+	const { university, USERNAME, PASSWORD } = await import('./university.ts');
 	const ask = (url, login) => {
 		let status, body;
 		const handled = university(
@@ -294,7 +294,7 @@ test('the stand-in university accepts one password and keeps its answers to itse
 });
 
 test('a page that changed is noticed, one drawn a pixel off is not', async () => {
-	const { difference, NOTICEABLE } = await import('./visual.js');
+	const { difference, NOTICEABLE } = await import('./visual.ts');
 	const page = (x, size = 100) => {
 		const png = new PNG({ width: size, height: 100 });
 		png.data.fill(255);
@@ -311,7 +311,7 @@ test('a page that changed is noticed, one drawn a pixel off is not', async () =>
 });
 
 test('the comment lists the pages that changed, and says when there is nothing to compare', async () => {
-	const { compare, looks } = await import('./publish.js');
+	const { compare, looks } = await import('./publish.ts');
 	const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
 	const { tmpdir } = await import('node:os');
 	const { join } = await import('node:path');

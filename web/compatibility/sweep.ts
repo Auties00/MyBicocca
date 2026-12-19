@@ -1,8 +1,8 @@
 import { pathToFileURL } from 'node:url';
-import { pages } from './pages.js';
-import { open } from './browser.js';
-import { Report } from './report.js';
-import { serve, url } from './server.js';
+import { pages } from './pages.ts';
+import { open } from './browser.ts';
+import { Report } from './report.ts';
+import { serve, url } from './server.ts';
 
 // Opens every page in a frame and gives the frame each width from 320 to 3840 pixels. The layout
 // answers to the frame's size as it does to a window's, in any browser, Safari included, and

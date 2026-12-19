@@ -2,8 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
-import { adb } from './device.js';
-import { RESULTS } from './report.js';
+import { adb } from './device.ts';
+import { RESULTS } from './report.ts';
 
 const ffmpeg = () => createRequire(import.meta.url)('ffmpeg-static');
 

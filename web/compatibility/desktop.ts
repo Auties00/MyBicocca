@@ -1,9 +1,9 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { open } from './browser.js';
-import { cancel, check, inspectPage, invalid, openPin, pin, submit } from './checks.js';
-import { markTarget, restored } from './device.js';
+import { open } from './browser.ts';
+import { cancel, check, inspectPage, invalid, openPin, pin, submit } from './checks.ts';
+import { markTarget, restored } from './device.ts';
 import {
 	closeSheet,
 	depth,
@@ -13,14 +13,14 @@ import {
 	openSheet,
 	pending,
 	playsVideo
-} from './page.js';
-import { pages } from './pages.js';
-import { record } from './record.js';
-import { Report, RESULTS } from './report.js';
-import { DIALOG, flows, layers } from './scenarios.js';
-import { serve, url } from './server.js';
-import { pictureName } from './visual.js';
-import { audit, runSteps, until } from './steps.js';
+} from './page.ts';
+import { pages } from './pages.ts';
+import { record } from './record.ts';
+import { Report, RESULTS } from './report.ts';
+import { DIALOG, flows, layers } from './scenarios.ts';
+import { serve, url } from './server.ts';
+import { pictureName } from './visual.ts';
+import { audit, runSteps, until } from './steps.ts';
 
 // Every page, layer and flow in one desktop browser. Usage: node desktop.js <browser>
 const [name = 'chrome'] = process.argv.slice(2);

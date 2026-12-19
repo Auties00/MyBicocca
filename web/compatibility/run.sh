@@ -121,8 +121,8 @@ case "$KIND" in
  if [[ "$KIND" == old ]]; then fetch_old; fi
  if [[ "$KIND" == other ]]; then fetch_other; BROWSER=chrome; fi
  if [[ "$BROWSER" == safari ]]; then sudo safaridriver --enable; fi
- if [[ "$KIND" == sweep ]]; then on_screen node sweep.js "$BROWSER" "$SHARD" "$COUNT"
- else RECORD=1 on_screen node desktop.js "$BROWSER"; fi
+ if [[ "$KIND" == sweep ]]; then on_screen node sweep.ts "$BROWSER" "$SHARD" "$COUNT"
+ else RECORD=1 on_screen node desktop.ts "$BROWSER"; fi
  ;;
  ios|android)
  if [[ "$KIND" == android ]]; then

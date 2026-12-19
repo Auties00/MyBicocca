@@ -9,7 +9,7 @@ const see = (css, text) => ({ do: 'see', css, text });
 const gone = (css) => ({ do: 'gone', css });
 const at = (path) => ({ do: 'at', path });
 
-import { PASSWORD, USERNAME } from './university.js';
+import { PASSWORD, USERNAME } from './university.ts';
 
 export const DIALOG = 'dialog[open]';
 const confirm = press(DIALOG + ' .buttons button:last-child');
