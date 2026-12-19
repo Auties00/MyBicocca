@@ -35,7 +35,8 @@ export async function runSteps(driver, steps) {
 		try {
 			if (step.do === 'press' || step.do === 'fill') {
 				// A control drawn anew between finding and pressing it (a player becoming ready) takes
-				// its mark with it: find it again, up to twice.
+				// its mark with it, and a banner that slides in late can come over it: find it again, up
+				// to twice. Finding scrolls a covered control clear, so what stays covered still fails.
 				for (let turn = 1; ; turn++) {
 					await find('found');
 					try {
@@ -45,7 +46,7 @@ export async function runSteps(driver, steps) {
 					} catch (error) {
 						if (
 							turn === 3 ||
-							!/Missing \[data-ci-target\]|data-ci-target\]" because element wasn't found/.test(
+							!/Missing \[data-ci-target\]|data-ci-target\]" because element wasn't found|"violation":"Control covered/.test(
 								error.message
 							)
 						)
