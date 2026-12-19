@@ -40,7 +40,15 @@ const OLD = {
 for (const [browser, old] of Object.entries(OLD).flatMap(([b, all]) =>
 	all.map((v) => [b, String(v)])
 ))
-	targets.push({ kind: 'old', runner: 'ubuntu-24.04', browser, old, id: browser + '-' + old });
+	targets.push({
+		kind: 'old',
+		// Firefox before 120 plays no video with the FFmpeg of Ubuntu 24.04 (6.1): it is run on the
+		// system of its own years.
+		runner: browser === 'firefox' && +old < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04',
+		browser,
+		old,
+		id: browser + '-' + old
+	});
 // Every page at each width from 320 to 3840 pixels.
 // Browsers built on Chromium that people choose instead of Chrome and Edge, as their makers ship them.
 for (const browser of ['brave', 'vivaldi', 'opera'])

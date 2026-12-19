@@ -84,15 +84,20 @@ fetch_other() {
  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg" >/dev/null
  "$bin" --version || true
  # On the virtual screen, as the checks run it: Opera has no headless mode.
- xvfb-run -a "$bin" --no-sandbox --no-first-run --user-data-dir="$RUNNER_TEMP/probe-profile" --remote-debugging-port=9333 about:blank >/dev/null 2>&1 &
+ xvfb-run -a "$bin" --no-sandbox --no-first-run --no-default-browser-check --user-data-dir="$RUNNER_TEMP/probe-profile" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 about:blank >probe.log 2>&1 &
  local engine='' version
- for attempt in {1..30}; do
-  engine=$(curl -fsS http://127.0.0.1:9333/json/version 2>/dev/null | jq -r '."User-Agent"' | grep -oE 'Chrome/[0-9]+' | cut -d/ -f2 || true)
+ for attempt in {1..90}; do
+  engine=$(curl -fsS http://127.0.0.1:9333/json/version 2>/dev/null | jq -r '."User-Agent" // ."Browser"' | grep -oE '(Chrome|Chromium)/[0-9]+' | head -n 1 | cut -d/ -f2 || true)
   if [[ -n "$engine" ]]; then break; fi
   sleep 1
  done
  pkill -f 'remote-debugging-port=9333' || true
- test -n "$engine"
+ if [[ -z "$engine" ]]; then
+  # The browser's own version names no engine: say why it never answered.
+  tail -n 40 probe.log
+  curl -sS http://127.0.0.1:9333/json/version || true
+  exit 1
+ fi
  version=$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json | jq -er --arg m "$engine" '.milestones[$m].version')
  curl -fsSL --retry 3 "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chromedriver-linux64.zip" -o chromedriver.zip
  unzip -q -o chromedriver.zip -d "$RUNNER_TEMP"
@@ -107,6 +112,8 @@ case "$KIND" in
   sudo apt-get update -qq
   # The last one for Firefox 115, which newer systems no longer come with.
   sudo apt-get install -y -qq xvfb libdbus-glib-1-2 >/dev/null
+  # Firefox plays H.264 through the system's FFmpeg, which runner images need not have.
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$(apt-cache search --names-only '^libavcodec[0-9]+$' | cut -d' ' -f1 | head -n 1)" >/dev/null
   # Ubuntu forbids the sandbox of browsers it did not install.
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
  fi
