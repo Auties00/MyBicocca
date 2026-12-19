@@ -401,9 +401,10 @@ const capture = async () => {
 /** Enlarged by the browser, the window shows a part of the page: drags it over to the control. */
 async function pan(selector) {
 	for (let i = 0; i < 4; i++) {
+		// Enlarged, or under a browser bar that only a finger's scroll folds away (Firefox's, whose page
+		// stops scrolling a bar's height short of its end while the bar shows): a person swipes.
 		const state = await evaluate(inspectPage, selector);
-		const zoomed = state.width < state.clientWidth - 2;
-		if (!zoomed || state.violation !== 'Control outside visible viewport') return;
+		if (state.violation !== 'Control outside visible viewport') return;
 		const image = await screen(ios);
 		const k = image.readUInt32BE(16) / state.width;
 		const [w, h] = [image.readUInt32BE(16), image.readUInt32BE(20)];
