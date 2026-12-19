@@ -125,6 +125,12 @@ class TaxesViewModel @Inject constructor(
     private val _events = Channel<TaxEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    /** Pending invoice deep-link from global search, consumed once invoices are loaded. */
+    data class PendingTaxInvoice(val invoiceId: Long, val isPaid: Boolean)
+
+    private val _pendingInvoice = MutableStateFlow<PendingTaxInvoice?>(null)
+    val pendingInvoice: StateFlow<PendingTaxInvoice?> = _pendingInvoice.asStateFlow()
+
     private val refreshMutex = Mutex()
 
     init {
@@ -141,6 +147,14 @@ class TaxesViewModel @Inject constructor(
     fun showCareer(careerId: CareerId) {
         val view = careers.value ?: return
         careerInView.show(view.accountId, careerId)
+    }
+
+    fun openInvoiceFromSearch(invoiceId: Long, isPaid: Boolean) {
+        _pendingInvoice.value = PendingTaxInvoice(invoiceId, isPaid)
+    }
+
+    fun clearPendingInvoice() {
+        _pendingInvoice.value = null
     }
 
     fun invoice(invoiceId: InvoiceId): TaxInvoice? =

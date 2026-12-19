@@ -3,7 +3,14 @@ package it.attendance100.mybicocca.ui.component.bar
 import androidx.compose.runtime.Immutable
 import androidx.annotation.StringRes
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -222,7 +229,7 @@ fun MyBicoccaTopBar(
     }
 
     LaunchedEffect(searchState.active) {
-        if (searchState.active) focusRequester.requestFocus()
+        if (searchState.active && searchState.focusOnOpen) focusRequester.requestFocus()
     }
 
     val p = maxOf(navProgress.floatValue, searchProgress.value)
@@ -312,9 +319,9 @@ fun MyBicoccaTopBar(
                             .padding(start = if (action != null) lerp(PageActionSlot, 0.dp, p) else 0.dp),
                         contentAlignment = BiasAlignment(horizontalBias = -p, verticalBias = -1f),
                     ) {
-                        WordmarkContent(
+                        RecentQueryOrWordmark(
+                            recentQuery = searchState.recentQuery,
                             alpha = fadeThroughCollapsed(p),
-                            Modifier.padding(top = 20.dp)
                         )
                         when (mode) {
                             BarMode.PAGE -> Unit
@@ -410,6 +417,39 @@ private fun LeadingSlot(
     }
 }
 
+
+/**
+ * While a just-left search can still be reopened, the pill shows its query instead of the
+ * wordmark; when the window closes the query shrinks away and the wordmark pops back in.
+ */
+@Composable
+private fun RecentQueryOrWordmark(recentQuery: String?, alpha: Float) {
+    AnimatedContent(
+        targetState = recentQuery,
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(320, delayMillis = 90), initialScale = 0.7f))
+                .togetherWith(fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.7f))
+        },
+        contentAlignment = Alignment.Center,
+        label = "recent-query-or-wordmark",
+    ) { query ->
+        if (query == null) {
+            WordmarkContent(alpha = alpha, Modifier.padding(top = 20.dp))
+        } else {
+            Text(
+                text = query,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 17.dp)
+                    .graphicsLayer { fadeThroughLayer(alpha) },
+            )
+        }
+    }
+}
 
 /**
  * Horizontal position comes from the parent's shared alignment anchor; the passed modifier owns

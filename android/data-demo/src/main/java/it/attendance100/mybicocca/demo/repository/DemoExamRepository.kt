@@ -22,6 +22,8 @@ import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.ExamType
 import it.attendance100.mybicocca.domain.repository.ExamRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -116,6 +118,15 @@ class DemoExamRepository @Inject constructor() : ExamRepository {
         bookings += booking
         return ExamBooking(key, booking.applicationListId, booking.studentId, booking.activityChoiceId)
     }
+
+    override fun observeCachedExamCalls(careerId: CareerId): Flow<List<ExamCall>> =
+        flow { emit(getExamCalls(careerId)) }
+
+    override fun observeCachedBookings(careerId: CareerId): Flow<List<BookedExam>> =
+        flow { emit(getBookings(careerId)) }
+
+    override fun observeCachedExamResults(careerId: CareerId): Flow<List<ExamResult>> =
+        flow { emit(getExamResults(careerId)) }
 
     override suspend fun getBookings(careerId: CareerId): List<BookedExam> =
         if (careerId == DemoStudent.closedCareerId) emptyList()

@@ -77,6 +77,7 @@ class MensaRepositoryImpl constructor(
 
     private val sessionFlow = MutableStateFlow<MensaSession?>(null)
     private val reservationsFlow = MutableStateFlow<List<MensaReservation>>(emptyList())
+    private val allDishesFlow = MutableStateFlow<List<MensaDish>>(emptyList())
 
     init {
         // Each account has its own sign-in, so switching accounts swaps the session.
@@ -230,6 +231,15 @@ class MensaRepositoryImpl constructor(
             .mapNotNull { (key, day) -> day.toDomain(key)?.let { it.date to it } }
             .sortedBy { it.first }
             .toMap()
+            .also { schedule ->
+                val seen = schedule.values
+                    .flatMap { it.mealTypes }
+                    .flatMap { it.courses }
+                    .flatMap { it.dishes }
+                if (seen.isNotEmpty()) {
+                    allDishesFlow.value = (allDishesFlow.value + seen).distinctBy { it.id }
+                }
+            }
 
     override suspend fun getAllUniversityDishes(): List<MensaDish> = coroutineScope {
         getMenus()
@@ -240,7 +250,9 @@ class MensaRepositoryImpl constructor(
             .flatMap { mealType -> mealType.courses }
             .flatMap { course -> course.dishes }
             .distinctBy { it.id }
-    }
+    }.also { allDishesFlow.value = it }
+
+    override fun observeCachedAllDishes(): Flow<List<MensaDish>> = allDishesFlow.asStateFlow()
 
     override suspend fun getAllergens(): List<MensaAllergen> =
         api.contract.getRequiredAllergens().requiredAllergens

@@ -47,6 +47,8 @@ import it.attendance100.mybicocca.domain.model.elearning.assignment.SubmissionSt
 import it.attendance100.mybicocca.ui.component.button.PrimaryActionButton
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import java.time.Instant
 
 /**
@@ -71,12 +73,12 @@ internal fun AssignmentOverviewPage(
     val status = assignment.submissionStatus
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillSheetPage(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {

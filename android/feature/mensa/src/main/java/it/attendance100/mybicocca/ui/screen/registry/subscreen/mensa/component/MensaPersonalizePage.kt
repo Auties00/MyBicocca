@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
-import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
@@ -97,7 +96,9 @@ internal fun MensaPersonalizePage(
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
     val tab = MensaPersonalizeTab.entries[pagerState.targetPage]
-    Column(modifier = modifier.fillSheetPage()) {
+    // Both tabs take the sheet's full height, so switching between a long allergen list and a
+    // short favourites list doesn't resize the sheet.
+    Column(modifier = modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = PagerDefaults.flingBehavior(
@@ -106,7 +107,7 @@ internal fun MensaPersonalizePage(
             ),
             overscrollEffect = null,
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().sheetBodyWeight(this),
+            modifier = Modifier.fillMaxWidth().weight(1f),
         ) { page ->
             when (MensaPersonalizeTab.entries[page]) {
                 MensaPersonalizeTab.FAVOURITES -> favourites()

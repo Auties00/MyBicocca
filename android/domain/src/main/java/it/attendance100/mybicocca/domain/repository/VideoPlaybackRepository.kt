@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoProgress
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoStream
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Contract for lecture-video (Kaltura) playback: on-demand stream resolution plus locally
@@ -32,6 +33,9 @@ interface VideoPlaybackRepository {
 
     /** Streams all saved progress of a course, keyed by course-module id. */
     fun observeCourseProgress(accountId: AccountId, courseId: CourseId): Flow<Map<Int, VideoProgress>>
+
+    /** Streams all saved video playback progress across all courses for [accountId], most recent first. */
+    fun observeAllProgress(accountId: AccountId): Flow<List<VideoProgress>> = flowOf(emptyList())
 
     /**
      * Persists the playback position; once it passes the completion threshold the video is

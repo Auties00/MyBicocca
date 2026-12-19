@@ -4,9 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
+import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.search.DictationEvent
 import it.attendance100.mybicocca.domain.model.search.SearchHistoryEntry
 import it.attendance100.mybicocca.domain.model.search.SearchResult
+import it.attendance100.mybicocca.domain.model.search.SearchToggleId
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.search.AddSearchHistoryEntryUseCase
 import it.attendance100.mybicocca.domain.usecase.search.ClearSearchHistoryUseCase
@@ -14,16 +18,16 @@ import it.attendance100.mybicocca.domain.usecase.search.DictateUseCase
 import it.attendance100.mybicocca.domain.usecase.search.GlobalSearchUseCase
 import it.attendance100.mybicocca.domain.usecase.search.ObserveSearchHistoryUseCase
 import it.attendance100.mybicocca.domain.usecase.search.RemoveSearchHistoryEntryUseCase
+import it.attendance100.mybicocca.domain.usecase.search.ToggleSearchPreferenceUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
-import it.attendance100.mybicocca.domain.model.career.isOpen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -32,18 +36,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Drives the global search overlay for the active account, across its open careers.
- *
- * [query] is user input, kept in [SavedStateHandle] so it survives process death. [results]
- * runs the matcher off the main thread on a debounced, trimmed copy of the query and
- * restarts whenever the account or its open careers change; [history] follows the active account.
- * [dictating] and [soundLevel] mirror a running dictation session. Actions persist
- * submitted queries and tapped results to history, remove single entries or clear them
- * all, and start/stop dictation.
+ * Drives the global search overlay for the active account, across its open careers, including
+ * inline preference toggles triggered from dual-zone result rows.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -56,11 +55,34 @@ class SearchViewModel @Inject constructor(
     private val removeHistoryEntry: RemoveSearchHistoryEntryUseCase,
     private val clearHistoryEntries: ClearSearchHistoryUseCase,
     private val dictate: DictateUseCase,
+    private val toggleSearchPreference: ToggleSearchPreferenceUseCase? = null,
 ) : ViewModel() {
+
+    /** Backwards-compatible 8-parameter constructor preserved for existing unit tests. */
+    constructor(
+        savedState: SavedStateHandle,
+        observeActiveAccount: ObserveActiveAccountUseCase,
+        globalSearch: GlobalSearchUseCase,
+        observeSearchHistory: ObserveSearchHistoryUseCase,
+        addHistoryEntry: AddSearchHistoryEntryUseCase,
+        removeHistoryEntry: RemoveSearchHistoryEntryUseCase,
+        clearHistoryEntries: ClearSearchHistoryUseCase,
+        dictate: DictateUseCase,
+    ) : this(
+        savedState = savedState,
+        observeActiveAccount = observeActiveAccount,
+        globalSearch = globalSearch,
+        observeSearchHistory = observeSearchHistory,
+        addHistoryEntry = addHistoryEntry,
+        removeHistoryEntry = removeHistoryEntry,
+        clearHistoryEntries = clearHistoryEntries,
+        dictate = dictate,
+        toggleSearchPreference = null,
+    )
 
     val query: StateFlow<String> = savedState.getStateFlow(KEY_QUERY, "")
 
-    private val activeAccount = observeActiveAccount()
+    val activeAccount: StateFlow<Account?> = observeActiveAccount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val accountAndCareers = activeAccount
@@ -79,6 +101,71 @@ class SearchViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyList())
 
+    /**
+     * A search left for a tab destination, kept for [RECENT_SEARCH_WINDOW_MS] so reopening Search
+     * shows the same query, results and scroll position.
+     */
+    private data class RecentSearch(
+        val query: String,
+        val results: List<SearchResult>,
+        val scrollIndex: Int,
+        val scrollOffset: Int,
+    )
+
+    private val recent = MutableStateFlow<RecentSearch?>(null)
+    private var recentExpiry: Job? = null
+
+    /** The stashed query while it can still be reopened, shown by the bar instead of the wordmark. */
+    val recentQuery: StateFlow<String?> = recent
+        .map { it?.query }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Results restored from [recent], shown until the user edits the restored query. */
+    private val pinnedResults = MutableStateFlow<List<SearchResult>?>(null)
+
+    val displayResults: StateFlow<List<SearchResult>> = combine(results, pinnedResults) { live, pinned ->
+        pinned ?: live
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyList())
+
+    /** Scroll position the overlay reports, and the one it should jump to after a restore. */
+    var scrollIndex = 0
+        private set
+    var scrollOffset = 0
+        private set
+    private val _restoreScroll = MutableStateFlow<Pair<Int, Int>?>(null)
+    val restoreScroll: StateFlow<Pair<Int, Int>?> = _restoreScroll.asStateFlow()
+
+    fun reportScroll(index: Int, offset: Int) {
+        scrollIndex = index
+        scrollOffset = offset
+    }
+
+    fun consumeRestoreScroll() {
+        _restoreScroll.value = null
+    }
+
+    fun stashForReturn() {
+        val q = query.value
+        if (q.isBlank()) return
+        recent.value = RecentSearch(q, displayResults.value, scrollIndex, scrollOffset)
+        recentExpiry?.cancel()
+        recentExpiry = viewModelScope.launch {
+            delay(RECENT_SEARCH_WINDOW_MS)
+            recent.value = null
+        }
+    }
+
+    /** Puts a still-fresh stashed search back; returns whether there was one. */
+    fun restoreRecent(): Boolean {
+        val stash = recent.value ?: return false
+        recentExpiry?.cancel()
+        recent.value = null
+        pinnedResults.value = stash.results
+        savedState[KEY_QUERY] = stash.query
+        _restoreScroll.value = stash.scrollIndex to stash.scrollOffset
+        return true
+    }
+
     val history: StateFlow<List<SearchHistoryEntry>> = activeAccount
         .map { it?.id }
         .distinctUntilChanged()
@@ -91,20 +178,15 @@ class SearchViewModel @Inject constructor(
     val dictating: StateFlow<Boolean> = _dictating.asStateFlow()
 
     private val _soundLevel = MutableStateFlow(0f)
-
-    /**
-     * Mic input level (0..1) while dictating, for the dialog's audio-reactive visuals.
-     * Engines that can't measure it never emit, so this just stays at rest.
-     */
     val soundLevel: StateFlow<Float> = _soundLevel.asStateFlow()
 
     private var dictationJob: Job? = null
 
     fun setQuery(value: String) {
+        if (value != query.value) pinnedResults.value = null
         savedState[KEY_QUERY] = value
     }
 
-    /** IME search action — commits the current query to history. */
     fun submit() {
         val q = query.value.trim()
         if (q.isEmpty()) return
@@ -118,15 +200,17 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { addHistoryEntry(accountId, q) }
     }
 
-    /**
-     * Records the (query, result key) pair when a result is tapped: the adaptive memory that
-     * makes the same query rank the same pick first next time.
-     */
     fun commitPick(result: SearchResult) {
         val q = query.value.trim()
         if (q.isEmpty()) return
         val accountId = activeAccount.value?.id ?: return
         viewModelScope.launch { addHistoryEntry(accountId, q, result.key) }
+    }
+
+    fun togglePreference(toggleId: SearchToggleId, enabled: Boolean) {
+        viewModelScope.launch {
+            toggleSearchPreference?.invoke(toggleId, enabled)
+        }
     }
 
     fun removeFromHistory(historyQuery: String) {
@@ -139,10 +223,6 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { clearHistoryEntries(accountId) }
     }
 
-    /**
-     * Caller must hold RECORD_AUDIO. Partial transcripts stream straight into the query so
-     * results update live while the user is still speaking.
-     */
     fun startDictation() {
         if (_dictating.value) return
         dictationJob = viewModelScope.launch {
@@ -155,8 +235,7 @@ class SearchViewModel @Inject constructor(
                     }
                     .collect { event ->
                         when (event) {
-                            is DictationEvent.Transcript ->
-                                savedState[KEY_QUERY] = event.transcript.text
+                            is DictationEvent.Transcript -> setQuery(event.transcript.text)
 
                             is DictationEvent.SoundLevel -> _soundLevel.value = event.level
                         }
@@ -167,7 +246,6 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /** Ends the dictation session, keeping whatever was heard so far. */
     fun stopDictation() {
         dictationJob?.cancel()
         dictationJob = null
@@ -175,15 +253,69 @@ class SearchViewModel @Inject constructor(
         _soundLevel.value = 0f
     }
 
-    /** Invoked when the search overlay closes: clears transient state but keeps history. */
     fun reset() {
         stopDictation()
+        pinnedResults.value = null
         savedState[KEY_QUERY] = ""
+        scrollIndex = 0
+        scrollOffset = 0
+    }
+
+    /**
+     * Handles search hits that execute directly in-place (such as switching theme palette,
+     * locking the app now, switching account/career, or marking a notification read).
+     * Returns `true` if the hit was handled in-place and should NOT close/navigate further.
+     */
+    fun handleInPlaceResult(result: SearchResult): Boolean {
+        val useCase = toggleSearchPreference ?: return false
+        return when (result) {
+            is SearchResult.ThemePaletteChoice -> {
+                viewModelScope.launch { runCatching { useCase.selectAppTheme(result.appTheme) } }
+                true
+            }
+
+            is SearchResult.AccountSwitch -> {
+                viewModelScope.launch { runCatching { useCase.switchAccount(result.accountId) } }
+                true
+            }
+
+            is SearchResult.CareerSwitch -> {
+                useCase.switchCareer(result.accountId, result.careerId)
+                true
+            }
+
+            is SearchResult.NotificationHistoryItem -> {
+                viewModelScope.launch { runCatching { useCase.markNotificationRead(result.historyId) } }
+                false
+            }
+
+            is SearchResult.Action -> when (result.action) {
+                it.attendance100.mybicocca.domain.model.search.SearchAction.LockAppNow -> {
+                    useCase.lockAppNow()
+                    true
+                }
+
+                it.attendance100.mybicocca.domain.model.search.SearchAction.ToggleDarkMode,
+                it.attendance100.mybicocca.domain.model.search.SearchAction.PdfDarkMode,
+                it.attendance100.mybicocca.domain.model.search.SearchAction.PdfScrollDirection -> {
+                    val sw = result.preview as? it.attendance100.mybicocca.domain.model.search.SearchPreview.ToggleSwitch
+                    if (sw != null) {
+                        viewModelScope.launch { runCatching { useCase(sw.toggleId, !sw.checked) } }
+                        true
+                    } else false
+                }
+
+                else -> false
+            }
+
+            else -> false
+        }
     }
 
     private companion object {
         const val KEY_QUERY = "search_query"
         const val QUERY_DEBOUNCE_MS = 120L
         const val STATE_KEEP_ALIVE_MS = 5_000L
+        const val RECENT_SEARCH_WINDOW_MS = 15_000L
     }
 }

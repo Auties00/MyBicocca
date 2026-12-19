@@ -24,11 +24,14 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.settings.FileOpenChoice
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.file.FileKind
 import it.attendance100.mybicocca.ui.component.file.openChooserIcon
 import it.attendance100.mybicocca.ui.component.file.openChooserLabel
+import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
 import it.attendance100.mybicocca.ui.navigation.FileOpenPreferences
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 
 /**
@@ -67,44 +70,53 @@ fun FileAssociationsPage(
     val haptic = rememberHapticManager()
     val navigator = LocalAppNavigator.current
     val choices by viewModel.choices.collectAsStateWithLifecycle()
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FILE_ASSOCIATION_KINDS.forEachIndexed { index, kind ->
-                SegmentedTile(
-                    isFirst = index == 0,
-                    isLast = index == FILE_ASSOCIATION_KINDS.lastIndex,
-                    title = stringResource(kind.openChooserLabel()),
-                    subtitle = choices[kind.preferenceKey].associationLabel(),
-                    onClick = {
-                        haptic.tap()
-                        kind.preferenceKey?.let {
-                            navigator?.navigate(SheetRoute.FileAssociationChooser(it))
-                        }
-                    },
-                    leading = {
-                        SegmentedIconChip(
-                            icon = kind.openChooserIcon(),
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            onContainer = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    },
-                    trailing = {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    },
-                )
+                val isFirst = index == 0
+                val isLast = index == FILE_ASSOCIATION_KINDS.lastIndex
+                SearchScrollFocusBox(
+                    targetKey = SearchFocusTargets.fileAssociation(kind.preferenceKey.orEmpty()),
+                    scrollState = scrollState,
+                    shape = segmentedShape(isFirst, isLast),
+                ) {
+                    SegmentedTile(
+                        isFirst = isFirst,
+                        isLast = isLast,
+                        title = stringResource(kind.openChooserLabel()),
+                        subtitle = choices[kind.preferenceKey].associationLabel(),
+                        onClick = {
+                            haptic.tap()
+                            kind.preferenceKey?.let {
+                                navigator?.navigate(SheetRoute.FileAssociationChooser(it))
+                            }
+                        },
+                        leading = {
+                            SegmentedIconChip(
+                                icon = kind.openChooserIcon(),
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                onContainer = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        },
+                        trailing = {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        },
+                    )
+                }
             }
         }
     }

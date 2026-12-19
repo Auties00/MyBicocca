@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
@@ -31,7 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -52,8 +57,12 @@ import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerPagerState
 import it.attendance100.mybicocca.ui.component.feedback.ErrorBanner
 import it.attendance100.mybicocca.ui.component.modal.SheetMotion
+import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
+import it.attendance100.mybicocca.ui.component.search.animateScrollAndCenterItem
 import it.attendance100.mybicocca.ui.component.text.SectionHeader
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
 import it.attendance100.mybicocca.ui.navigation.transitions.SharedElementKey
@@ -65,6 +74,7 @@ import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamValueMode
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.badgeWaveDebug.BadgeWaveDebugViewModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -98,6 +108,8 @@ fun ProfileContent(
 
     val navigator = LocalAppNavigator.current
     val animatedScope = LocalAnimatedContentScope.current
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
 
     LaunchedEffect(viewModel, navigator) {
         viewModel.openCalculatorRequests.collect {
@@ -106,6 +118,15 @@ fun ProfileContent(
     }
 
     val badgeCareer = pager?.targetCareer ?: activeCareer
+    var badgePlayToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(focusRequest?.id, account != null) {
+        val active = focusRequest ?: return@LaunchedEffect
+        if (active.targetKey != SearchFocusTargets.PROFILE_BADGE) return@LaunchedEffect
+        if (account == null) return@LaunchedEffect
+        coordinator.consume(active.id)
+        badgePlayToken++
+    }
 
     Column(modifier.testTag(ProfileTestTags.ROOT)) {
         ErrorBanner(
@@ -136,18 +157,25 @@ fun ProfileContent(
                     zIndexInOverlay = 3f,
                     boundsTransform = ProfileHeroBoundsTransform,
                 )
-                StudentCard(
-                    account = acc,
-                    career = badgeCareer,
-                    photoFile = photoFile,
-                    enabled = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(heroModifier)
-                        .testTag(ProfileTestTags.STUDENT_CARD),
-                    theme = badgeCardTheme,
-                    nameModifier = nameHeroModifier,
-                )
+                SearchLazyFocusBox(
+                    underline = false,
+                    playToken = badgePlayToken,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StudentCard(
+                        account = acc,
+                        career = badgeCareer,
+                        photoFile = photoFile,
+                        enabled = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(heroModifier)
+                            .testTag(ProfileTestTags.STUDENT_CARD),
+                        theme = badgeCardTheme,
+                        nameModifier = nameHeroModifier,
+                    )
+                }
                 if (AppBuildInfo.buildType == "debug" && !LocalIsTestEnvironment.current) {
                     val debugBarModifier = if (animatedScope != null) {
                         with(animatedScope) {
@@ -194,6 +222,7 @@ fun ProfileContent(
                 CareerProfile(
                     statsLoadable = transcript.stats,
                     rowsLoadable = transcript.rows,
+                    isActivePage = page.id == pager.targetId,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -208,11 +237,37 @@ private fun CareerProfile(
     statsLoadable: Loadable<TranscriptStats>,
     rowsLoadable: Loadable<List<TranscriptRow>>,
     modifier: Modifier = Modifier,
+    isActivePage: Boolean = true,
 ) {
     val stats = statsLoadable.valueOrNull()
     val rows = rowsLoadable.valueOrNull().orEmpty()
     val navigator = LocalAppNavigator.current
     val animatedScope = LocalAnimatedContentScope.current
+    val listState = rememberLazyListState()
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+    val scope = rememberCoroutineScope()
+    var highlightedTarget by remember { mutableStateOf<String?>(null) }
+    var highlightToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(focusRequest?.id, isActivePage, statsLoadable is Loadable.NotYetLoaded) {
+        if (!isActivePage || statsLoadable is Loadable.NotYetLoaded) return@LaunchedEffect
+        val active = focusRequest ?: return@LaunchedEffect
+        val targetItemIndex = when (active.targetKey) {
+            SearchFocusTargets.PROFILE_ARITHMETIC_AVG,
+            SearchFocusTargets.PROFILE_WEIGHTED_AVG,
+            SearchFocusTargets.PROFILE_PASSED_EXAMS,
+            SearchFocusTargets.PROFILE_CREDITS -> 0
+            SearchFocusTargets.PROFILE_GRADE_TREND -> 1
+            else -> return@LaunchedEffect
+        }
+        coordinator.consume(active.id)
+        scope.launch {
+            listState.animateScrollAndCenterItem(targetItemIndex)
+            highlightedTarget = active.targetKey
+            highlightToken++
+        }
+    }
 
     fun Modifier.staggeredSection(delayMs: Int, slideDivisor: Int): Modifier =
         if (animatedScope != null) {
@@ -235,6 +290,7 @@ private fun CareerProfile(
             SkeletonProfileContent(modifier = Modifier.testTag(ProfileTestTags.STATE_SKELETON))
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(ProfileTestTags.STATE_CONTENT),
@@ -254,6 +310,8 @@ private fun CareerProfile(
                         )
                         StatisticsGrid(
                             stats = stats,
+                            highlightedTarget = highlightedTarget,
+                            highlightToken = highlightToken,
                             onCalculateArithmetic = {
                                 navigator?.navigate(SheetRoute.HypotheticalGrade(weighted = false))
                             },
@@ -272,10 +330,17 @@ private fun CareerProfile(
                             title = stringResource(R.string.profile_trend),
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
-                        GradeTrendChart(
-                            rows = rows,
-                            modifier = Modifier.testTag(ProfileTestTags.GRADE_CHART),
-                        )
+                        SearchLazyFocusBox(
+                            underline = false,
+                            playToken = if (highlightedTarget == SearchFocusTargets.PROFILE_GRADE_TREND) highlightToken else 0,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            GradeTrendChart(
+                                rows = rows,
+                                modifier = Modifier.testTag(ProfileTestTags.GRADE_CHART),
+                            )
+                        }
                     }
                 }
             }
@@ -291,6 +356,8 @@ private fun CareerProfile(
 @Composable
 private fun StatisticsGrid(
     stats: TranscriptStats?,
+    highlightedTarget: String?,
+    highlightToken: Int,
     onCalculateArithmetic: () -> Unit,
     onCalculateWeighted: () -> Unit,
     onShowExams: () -> Unit,
@@ -306,88 +373,121 @@ private fun StatisticsGrid(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.height(rowHeight),
         ) {
-            StatCard(
+            SearchLazyFocusBox(
+                underline = false,
+                playToken = if (highlightedTarget == SearchFocusTargets.PROFILE_ARITHMETIC_AVG) highlightToken else 0,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag(ProfileTestTags.STAT_ARITHMETIC),
-                title = stringResource(R.string.profile_arithmetic_average),
-                value = stats?.arithmeticAverage?.let {
-                    String.format(
-                        Locale.getDefault(),
-                        "%.2f",
-                        it
-                    )
-                } ?: "—",
-                textColor = textColor,
-                icon = { m ->
-                    Icon(
-                        Icons.Filled.Calculate,
-                        contentDescription = stringResource(R.string.profile_calc_hypothetical),
-                        tint = primaryColor,
-                        modifier = m
-                    )
-                },
-                iconOnClick = onCalculateArithmetic,
-                onClick = onCalculateArithmetic,
-            )
-            StatCard(
+                    .fillMaxHeight(),
+            ) {
+                StatCard(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ProfileTestTags.STAT_ARITHMETIC),
+                    title = stringResource(R.string.profile_arithmetic_average),
+                    value = stats?.arithmeticAverage?.let {
+                        String.format(
+                            Locale.getDefault(),
+                            "%.2f",
+                            it
+                        )
+                    } ?: "—",
+                    textColor = textColor,
+                    icon = { m ->
+                        Icon(
+                            Icons.Filled.Calculate,
+                            contentDescription = stringResource(R.string.profile_calc_hypothetical),
+                            tint = primaryColor,
+                            modifier = m
+                        )
+                    },
+                    iconOnClick = onCalculateArithmetic,
+                    onClick = onCalculateArithmetic,
+                )
+            }
+            SearchLazyFocusBox(
+                underline = false,
+                playToken = if (highlightedTarget == SearchFocusTargets.PROFILE_WEIGHTED_AVG) highlightToken else 0,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag(ProfileTestTags.STAT_WEIGHTED),
-                title = stringResource(R.string.profile_weighted_average),
-                value = stats?.weightedAverage?.let {
-                    String.format(
-                        Locale.getDefault(),
-                        "%.2f",
-                        it
-                    )
-                } ?: "—",
-                textColor = textColor,
-                icon = { m ->
-                    Icon(
-                        Icons.Filled.Calculate,
-                        contentDescription = stringResource(R.string.profile_calc_hypothetical),
-                        tint = primaryColor,
-                        modifier = m
-                    )
-                },
-                iconOnClick = onCalculateWeighted,
-                onClick = onCalculateWeighted,
-            )
+                    .fillMaxHeight(),
+            ) {
+                StatCard(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ProfileTestTags.STAT_WEIGHTED),
+                    title = stringResource(R.string.profile_weighted_average),
+                    value = stats?.weightedAverage?.let {
+                        String.format(
+                            Locale.getDefault(),
+                            "%.2f",
+                            it
+                        )
+                    } ?: "—",
+                    textColor = textColor,
+                    icon = { m ->
+                        Icon(
+                            Icons.Filled.Calculate,
+                            contentDescription = stringResource(R.string.profile_calc_hypothetical),
+                            tint = primaryColor,
+                            modifier = m
+                        )
+                    },
+                    iconOnClick = onCalculateWeighted,
+                    onClick = onCalculateWeighted,
+                )
+            }
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.height(rowHeight),
         ) {
-            ProgressStatCard(
+            SearchLazyFocusBox(
+                underline = false,
+                playToken = if (highlightedTarget == SearchFocusTargets.PROFILE_PASSED_EXAMS) highlightToken else 0,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag(ProfileTestTags.PROGRESS_EXAMS),
-                title = stringResource(R.string.profile_exams_taken),
-                current = stats?.passedExamCount ?: 0,
-                total = stats?.plannedExamCount ?: 0,
-                textColor = textColor,
-                progressbar = true,
-                onClick = onShowExams,
-            )
-            ProgressStatCard(
+                    .fillMaxHeight(),
+            ) {
+                ProgressStatCard(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ProfileTestTags.PROGRESS_EXAMS),
+                    title = stringResource(R.string.profile_exams_taken),
+                    current = stats?.passedExamCount ?: 0,
+                    total = stats?.plannedExamCount ?: 0,
+                    textColor = textColor,
+                    progressbar = true,
+                    onClick = onShowExams,
+                )
+            }
+            SearchLazyFocusBox(
+                underline = false,
+                playToken = if (highlightedTarget == SearchFocusTargets.PROFILE_CREDITS) highlightToken else 0,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .testTag(ProfileTestTags.PROGRESS_CREDITS),
-                title = stringResource(R.string.profile_credits_earned),
-                current = stats?.passedCredits?.toInt() ?: 0,
-                total = stats?.totalCreditsRequired?.toInt() ?: 0,
-                textColor = textColor,
-                progressbar = true,
-                onClick = onShowCredits,
-            )
+                    .fillMaxHeight(),
+            ) {
+                ProgressStatCard(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ProfileTestTags.PROGRESS_CREDITS),
+                    title = stringResource(R.string.profile_credits_earned),
+                    current = stats?.passedCredits?.toInt() ?: 0,
+                    total = stats?.totalCreditsRequired?.toInt() ?: 0,
+                    textColor = textColor,
+                    progressbar = true,
+                    onClick = onShowCredits,
+                )
+            }
         }
     }
 }
+
 
 @Composable
 private fun ProfileBadgeWaveDebugBar(

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Read/replace access to the offline VAL_DID questionnaire-list mirrors. The activities list is
@@ -18,6 +19,9 @@ interface QuestionnaireCacheDao {
 
     @Query("SELECT * FROM cached_questionnaire_activity WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getActivities(careerId: Long): List<QuestionnaireActivityEntity>
+
+    @Query("SELECT * FROM cached_questionnaire_activity WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeActivities(careerId: Long): Flow<List<QuestionnaireActivityEntity>>
 
     @Query("DELETE FROM cached_questionnaire_activity WHERE career_id = :careerId")
     suspend fun clearActivities(careerId: Long)

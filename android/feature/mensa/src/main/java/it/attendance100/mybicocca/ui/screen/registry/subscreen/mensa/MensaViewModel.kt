@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaNewAccount
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaOrdersTab
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPersonalizeTab
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -303,6 +305,16 @@ class MensaViewModel @Inject constructor(
     private var pricingJob: Job? = null
     private var pendingMenuIdFocus: Int? = null
     private var pendingAfterLogin: MensaSubPage? = null
+    private var pendingReservationId: Int? = null
+
+    private val _pendingFocusDishId = MutableStateFlow<Int?>(null)
+    val pendingFocusDishId: StateFlow<Int?> = _pendingFocusDishId.asStateFlow()
+
+    private val _pendingOrdersTab = MutableStateFlow<MensaOrdersTab?>(null)
+    internal val pendingOrdersTab: StateFlow<MensaOrdersTab?> = _pendingOrdersTab.asStateFlow()
+
+    private val _pendingPersonalizeTab = MutableStateFlow<MensaPersonalizeTab?>(null)
+    internal val pendingPersonalizeTab: StateFlow<MensaPersonalizeTab?> = _pendingPersonalizeTab.asStateFlow()
 
     init {
         viewModelScope.launch { fetchMenus() }
@@ -339,6 +351,10 @@ class MensaViewModel @Inject constructor(
      */
     fun resetNavigation() {
         pendingAfterLogin = null
+        pendingReservationId = null
+        _pendingFocusDishId.value = null
+        _pendingOrdersTab.value = null
+        _pendingPersonalizeTab.value = null
         hubTrayIntroPlayed = false
         _selectedPlace.value = null
         _signInHintDismissed.value = false
@@ -551,6 +567,96 @@ class MensaViewModel @Inject constructor(
         if (_eligibility.value == null) {
             viewModelScope.launch { _eligibility.value = eligibilityProvider.getEligibility() }
         }
+    }
+
+    fun clearPendingFocusDishId() {
+        _pendingFocusDishId.value = null
+    }
+
+    internal fun clearPendingOrdersTab() {
+        _pendingOrdersTab.value = null
+    }
+
+    internal fun clearPendingPersonalizeTab() {
+        _pendingPersonalizeTab.value = null
+    }
+
+    /** Opens the All Dishes catalog and queues scrolling + opening the carousel directly on [dishId]. */
+    fun openDishInCatalogAndCarousel(dishId: Int) {
+        _pendingFocusDishId.value = dishId
+        _pager.value = null
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.FoodCatalog)
+        if (_catalog.value !is Loadable.Loaded) loadCatalog()
+        if (_eligibility.value == null) {
+            viewModelScope.launch { _eligibility.value = eligibilityProvider.getEligibility() }
+        }
+    }
+
+    /** Opens the menu directly for [place], optionally selecting a specific [menuId]. */
+    fun openMenuForPlace(place: MensaPlace, menuId: Int? = null) {
+        _pager.value = null
+        _selectedPlace.value = place
+        val resolvedMenu = menuId?.takeIf { it in place.menuIds } ?: defaultMenuFor(place)
+        selectMenu(resolvedMenu)
+        ensureMealAllowed()
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Menu)
+    }
+
+    /** Looks up a [MensaPlace] by enum name [placeKey] and opens its menu (or [menuId] if valid). */
+    fun openVenueByKey(placeKey: String, menuId: Int? = null) {
+        val place = MensaPlace.entries.firstOrNull { it.name == placeKey } ?: return
+        openMenuForPlace(place, menuId)
+    }
+
+    /** Opens the Personalize sheet directly on the Allergens tab. */
+    fun openAllergensFromSearch() {
+        _pager.value = null
+        _pendingPersonalizeTab.value = MensaPersonalizeTab.ALLERGENS
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Allergens)
+        if (_allergens.value !is Loadable.Loaded) loadAllergens()
+    }
+
+    /** Opens the Personalize sheet directly on the Favourites tab. */
+    fun openFavouritesFromSearch() {
+        _pager.value = null
+        _pendingPersonalizeTab.value = MensaPersonalizeTab.FAVOURITES
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Allergens)
+        if (_allergens.value !is Loadable.Loaded) loadAllergens()
+    }
+
+    /** Opens the Reservations page directly on the active orders tab. */
+    fun openActiveOrdersFromSearch() {
+        _pager.value = null
+        pendingReservationId = null
+        _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
+        if (session.value == null) {
+            _backStack.value = listOf(MensaSubPage.Home)
+            openLoginThen(MensaSubPage.Reservations)
+            return
+        }
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Reservations)
+        refreshReservations()
+    }
+
+    /** Opens the Reservations page on the active tab, jumping directly to [reservationId] detail if present. */
+    fun openReservationById(reservationId: Int) {
+        _pager.value = null
+        _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
+        if (session.value == null) {
+            pendingReservationId = reservationId
+            _backStack.value = listOf(MensaSubPage.Home)
+            openLoginThen(MensaSubPage.Reservations)
+            return
+        }
+        val existing = _reservations.value.valueOrNull()?.firstOrNull { it.id == reservationId }
+        _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Reservations)
+        if (existing != null) {
+            pendingReservationId = null
+            openReservationDetail(existing)
+        } else {
+            pendingReservationId = reservationId
+        }
+        refreshReservations()
     }
 
     fun retryCatalog() {
@@ -842,6 +948,10 @@ class MensaViewModel @Inject constructor(
         when (pendingAfterLogin) {
             MensaSubPage.TakeawayOrder -> enterTakeawayOrder()
             MensaSubPage.Reservations -> enterReservations()
+            MensaSubPage.Account -> {
+                _backStack.value = listOf(MensaSubPage.Home, MensaSubPage.Account)
+                viewModelScope.launch { runCatching { repository.refreshAccountInfo() } }
+            }
             else -> Unit
         }
         pendingAfterLogin = null
@@ -1125,6 +1235,14 @@ class MensaViewModel @Inject constructor(
             onSuccess = { list ->
                 _reservations.value = Loadable.Loaded(list)
                 _reservationsStatus.value = SyncStatus.Idle
+                val targetId = pendingReservationId
+                if (targetId != null) {
+                    pendingReservationId = null
+                    val match = list.firstOrNull { it.id == targetId }
+                    if (match != null && _backStack.value.lastOrNull() == MensaSubPage.Reservations) {
+                        openReservationDetail(match)
+                    }
+                }
             },
             onFailure = { cause ->
                 _reservationsStatus.value = if (cause is MensaNotLoggedInException) SyncStatus.Idle else SyncStatus.Failed(cause)

@@ -39,9 +39,9 @@ class SubsequenceMatch(
  * letter-digit transition 7, consecutive 4, gap -3/-1), with the first query character's
  * boundary bonus doubled.
  *
- * Two acceptance filters keep abbreviation noise out: the match must anchor on a word
- * start (a floating mid-word subsequence is meaningless), and the normalized score must
- * reach 0.5. Queries shorter than four characters never match.
+ * Two acceptance filters keep abbreviation noise out: the match and every run after a gap
+ * must start a word (a floating mid-word subsequence is meaningless), and the normalized
+ * score must reach 0.5. Queries shorter than four characters never match.
  */
 fun subsequenceMatch(query: String, text: String): SubsequenceMatch? {
     val n = query.length
@@ -134,6 +134,11 @@ fun subsequenceMatch(query: String, text: String): SubsequenceMatch? {
     }
 
     if (bonus[positions[0]] < BonusBoundary) return null
+    // Every run after a gap must also start a word: "carta" may not pick its letters out of
+    // the middle of "calendario vista".
+    for (k in 1 until n) {
+        if (positions[k] != positions[k - 1] + 1 && bonus[positions[k]] < BonusCamel) return null
+    }
 
     val perfect = n * (ScoreMatch + BonusConsecutive) +
         BonusBoundaryWhite * FirstCharBonusMultiplier - BonusConsecutive

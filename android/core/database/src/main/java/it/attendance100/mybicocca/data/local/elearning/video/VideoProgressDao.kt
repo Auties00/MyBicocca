@@ -24,6 +24,12 @@ interface VideoProgressDao {
 
     @Query(
         "SELECT * FROM elearning_video_progress " +
+            "WHERE account_id = :accountId ORDER BY last_updated_at_ms DESC"
+    )
+    fun observeAllForAccount(accountId: String): Flow<List<VideoProgressEntity>>
+
+    @Query(
+        "SELECT * FROM elearning_video_progress " +
             "WHERE account_id = :accountId AND cm_id = :cmId LIMIT 1"
     )
     suspend fun getOnce(accountId: String, cmId: Int): VideoProgressEntity?

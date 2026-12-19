@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Scroll model for the collapsing hero: the hero + tab bar + pager column is translated up by
@@ -43,13 +46,21 @@ class CollapsingHeaderState(private val morphDistancePx: Float) {
                 .coerceIn(0f, 1f)
         }
 
+    /**
+     * Pins the tab bar. Waits for the first real range, then holds the raw offset past any
+     * range: a course with a video sizes its hero in late, and a target taken from the range at
+     * call time would leave the bar short of pinned once the video grows the hero.
+     */
     suspend fun collapse(durationMs: Int = 500) {
+        withTimeoutOrNull(1_500L) { snapshotFlow { collapseRangePx }.first { it > 0f } }
         val from = offsetPx
         val to = collapseRangePx
-        if (from >= to) return
-        Animatable(from).animateTo(to, animationSpec = tween(durationMs)) {
-            collapsedPx = value
+        if (from < to) {
+            Animatable(from).animateTo(to, animationSpec = tween(durationMs)) {
+                collapsedPx = value
+            }
         }
+        collapsedPx = Float.MAX_VALUE
     }
 
     fun updateCollapseRange(rangePx: Float) {

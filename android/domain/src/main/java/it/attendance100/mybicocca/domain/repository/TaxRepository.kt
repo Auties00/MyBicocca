@@ -7,6 +7,8 @@ import it.attendance100.mybicocca.domain.model.tax.PaymentStatus
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxSummary
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Tuition and fee data of the active student, from Esse3.
@@ -22,9 +24,15 @@ interface TaxRepository {
 
     suspend fun getInvoices(careerId: CareerId): List<TaxInvoice>
 
+    fun observeCachedInvoices(careerId: CareerId): Flow<List<TaxInvoice>> = flowOf(emptyList())
+
     suspend fun getSummary(careerId: CareerId): TaxSummary
 
+    fun observeCachedSummary(careerId: CareerId): Flow<TaxSummary?> = flowOf(null)
+
     suspend fun getIseeDeclarations(careerId: CareerId): List<IseeDeclaration>
+
+    fun observeCachedIseeDeclarations(careerId: CareerId): Flow<List<IseeDeclaration>> = flowOf(emptyList())
 
     /** Starts an immediate pagoPA transaction and returns the redirect URL to open. */
     suspend fun startPagoPaPayment(careerId: CareerId, invoiceId: InvoiceId, returnUrl: String): String
@@ -43,4 +51,6 @@ interface TaxRepository {
 
     /** Fee refunds (rimborsi). Student-accessible via /lista-rimborsi/{persId}. */
     suspend fun getRefunds(careerId: CareerId): List<Refund>
+
+    fun observeCachedRefunds(careerId: CareerId): Flow<List<Refund>> = flowOf(emptyList())
 }

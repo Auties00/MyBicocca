@@ -1,5 +1,18 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo
 
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
+import androidx.compose.animation.core.animateDpAsState
+import it.attendance100.mybicocca.ui.component.search.LocalSearchSquiggleState
+import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,13 +215,49 @@ private fun WhatsNewAllVersionsContent(
 private fun ReleaseList(releases: List<ReleaseItem>, modifier: Modifier = Modifier) {
     val locale = currentLocale()
     val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM yyyy", locale) }
+    val listState = rememberLazyListState()
+    val coordinator = LocalSearchFocusCoordinator.current
+    val request = coordinator?.current?.collectAsStateWithLifecycle()?.value
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    var highlightToken by remember { mutableIntStateOf(0) }
+
+    // A searched release scrolls its title to the top: changelogs run long, so the user sees as
+    // much of that release's notes as fits rather than a centred slice of them.
+    LaunchedEffect(request?.id, releases) {
+        val active = request ?: return@LaunchedEffect
+        if (!active.targetKey.startsWith(SearchFocusTargets.APP_INFO_RELEASE_PREFIX)) return@LaunchedEffect
+        val wanted = active.targetKey.removePrefix(SearchFocusTargets.APP_INFO_RELEASE_PREFIX)
+        val index = releases.indexOfFirst {
+            if (wanted == "nightly") it.release.isPreRelease else it.release.versionName == wanted
+        }
+        if (index < 0) {
+            coordinator.consume(active.id)
+            return@LaunchedEffect
+        }
+        if (listState.firstVisibleItemIndex == index && listState.firstVisibleItemScrollOffset == 0) {
+            delay(300)
+        } else {
+            listState.animateScrollToItem(index)
+        }
+        highlighted = releases[index].release.versionName
+        highlightToken++
+        // Consumed last: clearing the request cancels this effect, the scroll included.
+        coordinator.consume(active.id)
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(releases, key = { it.release.versionName }) { item ->
-            ReleaseCard(item = item, dateFormatter = dateFormatter)
+            SearchLazyFocusBox(
+                playToken = if (item.release.versionName == highlighted) highlightToken else 0,
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                ReleaseCard(item = item, dateFormatter = dateFormatter)
+            }
         }
     }
 }
@@ -343,12 +392,16 @@ private fun ReleaseCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val appName = stringResource(R.string.app_name)
+                var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     // Release names carry the app name ("MyBicocca v0.0.6"); older ones do not.
                     text = if (release.title.startsWith(appName)) release.title else "$appName ${release.title}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    onTextLayout = { titleLayout = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .drawTitleSearchSquiggle(titleLayout),
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(
@@ -358,6 +411,11 @@ private fun ReleaseCard(
                     modifier = Modifier.size(20.dp),
                 )
             }
+            val squiggleGap by animateDpAsState(
+                targetValue = if (LocalSearchSquiggleState.current?.isVisible == true) 4.dp else 0.dp,
+                label = "releaseSquiggleGap",
+            )
+            Spacer(Modifier.height(squiggleGap))
             Text(
                 text = meta,
                 style = MaterialTheme.typography.labelMedium,

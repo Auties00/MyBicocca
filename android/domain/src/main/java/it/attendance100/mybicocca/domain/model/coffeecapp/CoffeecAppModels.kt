@@ -50,7 +50,7 @@ data class CoffeecAppCard(
     val brand: String? = null,
     val expiration: String? = null,
 ) {
-    val maskedNumber: String get() = "•••• •••• •••• $lastFour"
+    val maskedNumber: String get() = "•••• $lastFour"
 }
 
 /** An external wallet top-up method returned by `/payments/paysystems/users/{uid}`. */

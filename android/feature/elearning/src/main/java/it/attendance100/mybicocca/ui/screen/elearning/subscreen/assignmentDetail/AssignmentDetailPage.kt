@@ -62,6 +62,9 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.assignmentDetail
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.assignmentDetail.state.AssignmentPage
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -156,7 +159,7 @@ fun AssignmentDetailPage(
             },
             modifier = Modifier
                 .testTag(AssignmentDetailTestTags.ROOT)
-                .fillMaxSize()
+                .fillSheetPage()
                 .padding(top = 8.dp),
             key = ::displayKey,
             header = { target ->
@@ -264,7 +267,7 @@ fun AssignmentDetailPage(
 @Composable
 private fun LoadingBox(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillSheetState(),
         contentAlignment = Alignment.Center,
     ) { CircularProgressIndicator() }
 }
@@ -295,10 +298,10 @@ private fun ConfirmSubmitPage(
         .ifBlank { stringResource(R.string.elearning_assign_submission_recap) }
     val canSend = !form.requiresSubmissionStatement || statementAccepted
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {

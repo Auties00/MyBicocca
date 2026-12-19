@@ -38,7 +38,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,6 +72,24 @@ class TaxRepositoryImpl @Inject constructor(
 ) : TaxRepository {
 
     private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
+
+    override fun observeCachedInvoices(careerId: CareerId): Flow<List<TaxInvoice>> =
+        combine(
+            taxCacheDao.observeInvoices(careerId.value),
+            taxCacheDao.observeChargeItems(careerId.value),
+        ) { invoices, charges ->
+            val byInvoice = charges.groupBy { it.invoiceId }
+            invoices.map { it.toDomain(byInvoice[it.invoiceId].orEmpty().map { c -> c.toDomain() }) }
+        }.flowOn(Dispatchers.Default)
+
+    override fun observeCachedSummary(careerId: CareerId): Flow<TaxSummary?> =
+        taxCacheDao.observeSummary(careerId.value).map { it?.toDomain() }.flowOn(Dispatchers.Default)
+
+    override fun observeCachedIseeDeclarations(careerId: CareerId): Flow<List<IseeDeclaration>> =
+        taxCacheDao.observeIseeDeclarations(careerId.value).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    override fun observeCachedRefunds(careerId: CareerId): Flow<List<Refund>> =
+        taxCacheDao.observeRefunds(careerId.value).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     /**
      * Fetches lista-fatture (by persId) and addebiti-studente (by stuId) concurrently, then
