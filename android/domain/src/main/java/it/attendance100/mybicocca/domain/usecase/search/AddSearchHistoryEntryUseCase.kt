@@ -6,8 +6,7 @@ import javax.inject.Inject
 
 /**
  * Records a submitted query in the account's search history. When the search ended in a
- * tap, the picked result key records which result was opened, feeding the adaptive pick
- * boost.
+ * tap, the picked result key records which result was opened, feeding the habit boost.
  */
 class AddSearchHistoryEntryUseCase @Inject constructor(
     private val repository: SearchHistoryRepository,

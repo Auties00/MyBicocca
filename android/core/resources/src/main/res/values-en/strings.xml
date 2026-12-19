@@ -1938,7 +1938,6 @@
     <string name="search_action_add_account_subtitle">Account</string>
     <string name="search_action_add_account_alias_1">second account</string>
     <string name="search_action_add_account_alias_2">another account</string>
-    <string name="search_action_add_account_alias_3">switch account</string>
     <string name="search_action_add_account_alias_4">new login</string>
 
     <!-- Search: destinations -->
@@ -1968,10 +1967,14 @@
     <string name="search_dest_profile_alias_3">statistics</string>
     <string name="search_dest_profile_alias_4">student number</string>
     <string name="search_dest_profile_alias_5">career</string>
-    <string name="search_dest_profile_alias_6">transcript</string>
-    <string name="search_dest_profile_alias_7">exams taken</string>
     <string name="search_dest_profile_alias_8">credits</string>
     <string name="search_dest_profile_alias_9">cfu</string>
+    <string name="search_dest_account_switcher_title">Accounts</string>
+    <string name="search_dest_account_switcher_subtitle">Switch, add or remove accounts</string>
+    <string name="search_dest_account_switcher_alias_1">switch account</string>
+    <string name="search_dest_account_switcher_alias_2">change account</string>
+    <string name="search_dest_account_switcher_alias_3">your accounts</string>
+    <string name="search_dest_account_switcher_alias_4">remove account</string>
     <string name="search_dest_taxes_title">Fees</string>
     <string name="search_dest_taxes_subtitle">Services</string>
     <string name="search_dest_taxes_alias_1">payments</string>

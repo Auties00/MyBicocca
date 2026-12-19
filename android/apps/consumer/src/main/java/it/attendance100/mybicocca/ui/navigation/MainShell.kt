@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -1168,6 +1169,7 @@ fun MainShell(
                             searchViewModel.reset()
                         }
 
+                        val currentOnAddAccount by rememberUpdatedState(onAddAccount)
                         val searchNavHooks = remember(context) {
                             SearchNavHooks(
                                 selectCalendarDay = calendarViewModel::selectDay,
@@ -1195,6 +1197,7 @@ fun MainShell(
                                 },
                                 // Phase 2 deep-link hooks
                                 openCoffeecAppEmulator = coffeecAppViewModel::openEmulator,
+                                startAddAccount = { currentOnAddAccount() },
                                 openCoffeecAppScanner = coffeecAppViewModel::openDispenserScanner,
                                 openCoffeecAppTopUp = coffeecAppViewModel::openTopUpFromSearch,
                                 openCoffeecAppTag = coffeecAppViewModel::openTagFromSearch,

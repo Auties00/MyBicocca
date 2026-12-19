@@ -11,6 +11,7 @@ enum class SearchDestination {
     TabMap,
     TabRegistry,
     Profile,
+    AccountSwitcher,
     Settings,
     Taxes,
     ExamResults,

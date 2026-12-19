@@ -181,4 +181,30 @@ class SearchNavigationTest {
         plan.filterIsInstance<SearchNavStep.Run>().forEach { it.action() }
         assertThat(opened).isEqualTo(42)
     }
+
+    @Test
+    fun `adding an account starts the onboarding and the account tile opens the switcher`() {
+        var started = false
+        val accountHooks = SearchNavHooks(
+            selectCalendarDay = {},
+            openCalendarEvent = {},
+            selectBuilding = {},
+            selectRoom = { _, _ -> },
+            requestAddCourse = {},
+            requestHypotheticalCalculator = {},
+            startAddAccount = { started = true },
+        )
+
+        val add = SearchResult.Action(
+            action = SearchAction.AddAccount,
+            title = "Aggiungi un account",
+            subtitle = null,
+            score = 0.9,
+        ).toNavPlan(accountHooks)
+        (add.single() as SearchNavStep.Run).action()
+
+        assertThat(started).isTrue()
+        assertThat(SearchDestination.AccountSwitcher.toNavPlan(accountHooks))
+            .containsExactly(SearchNavStep.OpenAccountSwitcher)
+    }
 }

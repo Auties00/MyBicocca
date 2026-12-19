@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -514,6 +515,7 @@ private fun SearchDestination.icon(): ImageVector = when (this) {
     SearchDestination.TabElearning -> Icons.Outlined.School
     SearchDestination.TabMap -> Icons.Outlined.Apartment
     SearchDestination.Profile -> Icons.Outlined.Person
+    SearchDestination.AccountSwitcher -> Icons.Outlined.Group
     SearchDestination.StudentBadge -> Icons.Outlined.Badge
     SearchDestination.PassedExams,
     SearchDestination.CareerPassedExamsCount -> Icons.Outlined.WorkspacePremium

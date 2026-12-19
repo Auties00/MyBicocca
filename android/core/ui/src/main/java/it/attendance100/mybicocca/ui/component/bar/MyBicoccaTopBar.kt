@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -311,12 +312,16 @@ fun MyBicoccaTopBar(
                         Modifier.padding(top = 7.dp)
                     )
 
+                    val wordmarkInset by animateDpAsState(
+                        targetValue = if (action != null && searchState.recentQuery == null) PageActionSlot else 0.dp,
+                        label = "wordmark-inset",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                             // Makes up for the page action's slot, so the wordmark stays centred in the pill.
-                            .padding(start = if (action != null) lerp(PageActionSlot, 0.dp, p) else 0.dp),
+                            .padding(start = lerp(wordmarkInset, 0.dp, p)),
                         contentAlignment = BiasAlignment(horizontalBias = -p, verticalBias = -1f),
                     ) {
                         RecentQueryOrWordmark(
@@ -419,8 +424,8 @@ private fun LeadingSlot(
 
 
 /**
- * While a just-left search can still be reopened, the pill shows its query instead of the
- * wordmark; when the window closes the query shrinks away and the wordmark pops back in.
+ * While a just-left search can still be reopened, the pill shows its query as a hint, where the
+ * search field would have it; when the window closes the wordmark pops back in.
  */
 @Composable
 private fun RecentQueryOrWordmark(recentQuery: String?, alpha: Float) {
@@ -438,12 +443,12 @@ private fun RecentQueryOrWordmark(recentQuery: String?, alpha: Float) {
         } else {
             Text(
                 text = query,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
+                    .fillMaxWidth()
                     .padding(top = 17.dp)
                     .graphicsLayer { fadeThroughLayer(alpha) },
             )

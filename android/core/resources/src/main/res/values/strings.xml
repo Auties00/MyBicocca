@@ -1944,7 +1944,6 @@
     <string name="search_action_add_account_subtitle">Account</string>
     <string name="search_action_add_account_alias_1">secondo account</string>
     <string name="search_action_add_account_alias_2">altro account</string>
-    <string name="search_action_add_account_alias_3">cambia account</string>
     <string name="search_action_add_account_alias_4">nuovo accesso</string>
 
     <!-- Search: destinations -->
@@ -1974,10 +1973,14 @@
     <string name="search_dest_profile_alias_3">statistiche</string>
     <string name="search_dest_profile_alias_4">matricola</string>
     <string name="search_dest_profile_alias_5">carriera</string>
-    <string name="search_dest_profile_alias_6">libretto</string>
-    <string name="search_dest_profile_alias_7">esami sostenuti</string>
     <string name="search_dest_profile_alias_8">crediti</string>
     <string name="search_dest_profile_alias_9">cfu</string>
+    <string name="search_dest_account_switcher_title">Account</string>
+    <string name="search_dest_account_switcher_subtitle">Cambia, aggiungi o rimuovi account</string>
+    <string name="search_dest_account_switcher_alias_1">cambia account</string>
+    <string name="search_dest_account_switcher_alias_2">cambio account</string>
+    <string name="search_dest_account_switcher_alias_3">i tuoi account</string>
+    <string name="search_dest_account_switcher_alias_4">rimuovi account</string>
     <string name="search_dest_taxes_title">Tasse</string>
     <string name="search_dest_taxes_subtitle">Servizi</string>
     <string name="search_dest_taxes_alias_1">pagamenti</string>

@@ -48,6 +48,7 @@ import it.attendance100.mybicocca.domain.model.search.SearchStampGlyph
 import it.attendance100.mybicocca.domain.model.search.SearchStampShape
 import it.attendance100.mybicocca.domain.model.search.SearchStampTone
 import it.attendance100.mybicocca.domain.model.search.SearchToggleId
+import it.attendance100.mybicocca.domain.model.search.withScore
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.domain.model.settings.FileOpenChoice
@@ -75,6 +76,7 @@ import it.attendance100.mybicocca.domain.repository.UpdateRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -378,12 +380,11 @@ class GlobalSearchUseCase @Inject constructor(
             deep.rooms.mapNotNull { it.toResult(query, buildingNames) },
             primary.rows.mapNotNull { it.toResult(query, careerNames) },
         )
-        val recentQueries = primary.history.map { normalizeForSearch(it.query) }.toSet()
-        val pickBoosts = pickBoosts(query, primary.history)
+        val habits = SearchHabits.boosts(query, primary.history, Instant.now(AppClock.clock))
         return groups
             .flatMap { group ->
                 group
-                    .map { it.boosted(recentQueries, pickBoosts) }
+                    .map { it.boosted(habits) }
                     .sortedByDescending { it.score }
                     .take(MAX_PER_CATEGORY)
             }
@@ -1081,72 +1082,9 @@ class GlobalSearchUseCase @Inject constructor(
         )
     }
 
-    private fun pickBoosts(query: String, history: List<SearchHistoryEntry>): Map<String, Double> {
-        val queryNorm = normalizeForSearch(query)
-        if (queryNorm.isEmpty()) return emptyMap()
-        val boosts = HashMap<String, Double>()
-        for (entry in history) {
-            val pickedKey = entry.pickedKey ?: continue
-            val storedNorm = normalizeForSearch(entry.query)
-            val boost = when {
-                storedNorm == queryNorm -> PICK_BOOST_EXACT
-                storedNorm.startsWith(queryNorm) -> PICK_BOOST_PREFIX
-                else -> continue
-            }
-            val current = boosts[pickedKey] ?: 0.0
-            if (boost > current) boosts[pickedKey] = boost
-        }
-        return boosts
-    }
-
-    private fun SearchResult.boosted(
-        recentQueries: Set<String>,
-        pickBoosts: Map<String, Double>,
-    ): SearchResult {
-        var boost = if (normalizeForSearch(title) in recentQueries) RECENCY_BOOST else 0.0
-        if (score >= 0.70) {
-            pickBoosts[key]?.let { boost += it }
-        }
-        if (boost == 0.0) return this
-        val boostedScore = score + boost
-        return when (this) {
-            is SearchResult.Action -> copy(score = boostedScore)
-            is SearchResult.Destination -> copy(score = boostedScore)
-            is SearchResult.Course -> copy(score = boostedScore)
-            is SearchResult.CourseResource -> copy(score = boostedScore)
-            is SearchResult.CourseStaff -> copy(score = boostedScore)
-            is SearchResult.ForumThread -> copy(score = boostedScore)
-            is SearchResult.Assignment -> copy(score = boostedScore)
-            is SearchResult.Quiz -> copy(score = boostedScore)
-            is SearchResult.CalendarEntry -> copy(score = boostedScore)
-            is SearchResult.CalendarDay -> copy(score = boostedScore)
-            is SearchResult.Building -> copy(score = boostedScore)
-            is SearchResult.Room -> copy(score = boostedScore)
-            is SearchResult.TranscriptEntry -> copy(score = boostedScore)
-            is SearchResult.CanteenDish -> copy(score = boostedScore)
-            is SearchResult.MensaVenue -> copy(score = boostedScore)
-            is SearchResult.LibraryItem -> copy(score = boostedScore)
-            is SearchResult.LibraryBooking -> copy(score = boostedScore)
-            is SearchResult.TaxItem -> copy(score = boostedScore)
-            is SearchResult.ExamOutcome -> copy(score = boostedScore)
-            is SearchResult.BookedExamItem -> copy(score = boostedScore)
-            is SearchResult.BookableExamItem -> copy(score = boostedScore)
-            is SearchResult.AppointmentItem -> copy(score = boostedScore)
-            is SearchResult.QuestionnaireItem -> copy(score = boostedScore)
-            is SearchResult.VideoLecture -> copy(score = boostedScore)
-            is SearchResult.CourseGrade -> copy(score = boostedScore)
-            is SearchResult.CourseBadge -> copy(score = boostedScore)
-            is SearchResult.ExternalCalendarItem -> copy(score = boostedScore)
-            is SearchResult.ThemePaletteChoice -> copy(score = boostedScore)
-            is SearchResult.SyllabusPassage -> copy(score = boostedScore)
-            is SearchResult.ReleaseNotes -> copy(score = boostedScore)
-            is SearchResult.LanguageChoice -> copy(score = boostedScore)
-            is SearchResult.AccountSwitch -> copy(score = boostedScore)
-            is SearchResult.CareerSwitch -> copy(score = boostedScore)
-            is SearchResult.NotificationHistoryItem -> copy(score = boostedScore)
-            is SearchResult.BuildingDirections -> copy(score = boostedScore)
-            is SearchResult.ExamCourseMuteItem -> copy(score = boostedScore)
-        }
+    private fun SearchResult.boosted(habits: Map<String, Double>): SearchResult {
+        val boost = habits[key]?.takeIf { score >= MIN_SCORE_FOR_HABIT } ?: return this
+        return withScore(score + boost)
     }
 
     private fun formatFloat(value: Float): String {
@@ -1224,9 +1162,7 @@ class GlobalSearchUseCase @Inject constructor(
         const val UPCOMING_WINDOW = 100
         const val MAX_PER_CATEGORY = 8
         const val MAX_RESULTS = 30
-        const val RECENCY_BOOST = 0.05
-        const val PICK_BOOST_EXACT = 0.15
-        const val PICK_BOOST_PREFIX = 0.08
+        const val MIN_SCORE_FOR_HABIT = 0.70
         const val DATE_SCORE = 0.95
     }
 }

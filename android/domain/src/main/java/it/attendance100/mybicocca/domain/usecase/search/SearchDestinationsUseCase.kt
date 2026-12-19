@@ -131,8 +131,6 @@ class SearchDestinationsUseCase @Inject constructor(
                     R.string.search_dest_profile_alias_3,
                     R.string.search_dest_profile_alias_4,
                     R.string.search_dest_profile_alias_5,
-                    R.string.search_dest_profile_alias_6,
-                    R.string.search_dest_profile_alias_7,
                     R.string.search_dest_profile_alias_8,
                     R.string.search_dest_profile_alias_9,
                 ),
@@ -143,6 +141,23 @@ class SearchDestinationsUseCase @Inject constructor(
                     "gpa",
                     "personal info",
                     "user bio",
+                ),
+            ),
+            Entry(
+                SearchDestination.AccountSwitcher,
+                R.string.search_dest_account_switcher_title, R.string.search_dest_account_switcher_subtitle,
+                listOf(
+                    R.string.search_dest_account_switcher_alias_1,
+                    R.string.search_dest_account_switcher_alias_2,
+                    R.string.search_dest_account_switcher_alias_3,
+                    R.string.search_dest_account_switcher_alias_4,
+                ),
+                rawAliases = listOf(
+                    "account",
+                    "accounts",
+                    "account switcher",
+                    "logout",
+                    "sign out",
                 ),
             ),
             Entry(

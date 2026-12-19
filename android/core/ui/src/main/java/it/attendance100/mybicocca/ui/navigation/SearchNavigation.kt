@@ -55,6 +55,7 @@ class SearchNavHooks(
     val selectRoom: (BuildingCode, RoomCode) -> Unit,
     val requestAddCourse: () -> Unit,
     val requestHypotheticalCalculator: () -> Unit,
+    val startAddAccount: () -> Unit = {},
     val showCareer: (CareerId) -> Unit = {},
     val openCourseFile: (AppRoute.FileViewer) -> Unit = {},
     val openExternalUrl: (String) -> Unit = {},
@@ -320,6 +321,7 @@ fun SearchDestination.toNavPlan(
     SearchDestination.TabRegistry -> listOf(SearchNavStep.SwitchTab(ShellTab.Registry))
 
     SearchDestination.Profile -> listOf(SearchNavStep.PushSheet(SheetRoute.Profile))
+    SearchDestination.AccountSwitcher -> listOf(SearchNavStep.OpenAccountSwitcher)
     SearchDestination.StudentBadge -> listOf(
         SearchNavStep.Focus(SearchFocusTargets.PROFILE_BADGE, underline = false),
         SearchNavStep.PushSheet(SheetRoute.Profile),
@@ -518,7 +520,7 @@ private fun SearchAction.toNavPlan(hooks: SearchNavHooks): List<SearchNavStep> =
         underline = false,
     )
 
-    SearchAction.AddAccount -> listOf(SearchNavStep.OpenAccountSwitcher)
+    SearchAction.AddAccount -> listOf(SearchNavStep.Run { hooks.startAddAccount() })
 
     // Copied in place by the result row: nothing to navigate to.
     SearchAction.CopyMatricola,

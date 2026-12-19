@@ -5,8 +5,8 @@ import it.attendance100.mybicocca.domain.model.search.SearchHistoryEntry
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Per-account persistence of recent searches and of the result picked for each query —
- * the adaptive pick memory behind the unified search.
+ * Per-account persistence of recent searches and of the results opened from each query,
+ * which the unified search learns habits from.
  */
 interface SearchHistoryRepository {
     /** Streams the account's history, most recent first. */
@@ -14,9 +14,9 @@ interface SearchHistoryRepository {
 
     /**
      * Records [query] at the head of the account's history. Re-submitting an existing
-     * query (compared case-insensitively) moves it to the head; a null [pickedKey]
-     * preserves the pick already learned for that query, a non-null one replaces it. The
-     * history is bounded — the oldest entries fall off.
+     * query (compared case-insensitively) moves it to the head and keeps
+     * what was opened from it; a non-null [pickedKey] adds one more opening. The history is
+     * bounded — the oldest entries fall off.
      */
     suspend fun add(accountId: AccountId, query: String, pickedKey: String? = null)
 

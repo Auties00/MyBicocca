@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
 import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.search.DictationEvent
 import it.attendance100.mybicocca.domain.model.search.SearchHistoryEntry
 import it.attendance100.mybicocca.domain.model.search.SearchResult
 import it.attendance100.mybicocca.domain.model.search.SearchToggleId
+import it.attendance100.mybicocca.domain.model.search.withScore
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.search.AddSearchHistoryEntryUseCase
 import it.attendance100.mybicocca.domain.usecase.search.ClearSearchHistoryUseCase
@@ -27,15 +29,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -120,12 +125,54 @@ class SearchViewModel @Inject constructor(
         .map { it?.query }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Results restored from [recent], shown until the user edits the restored query. */
+    /**
+     * The results of the current search, locked so that neither learning from a tap nor a
+     * background sync reorders them under the user. Released by a new query, a new submit or
+     * another account; [recent] brings them back as they were.
+     */
     private val pinnedResults = MutableStateFlow<List<SearchResult>?>(null)
 
+    /** Bumped when the same query is searched again. */
+    private val searchRuns = MutableStateFlow(0)
+
     val displayResults: StateFlow<List<SearchResult>> = combine(results, pinnedResults) { live, pinned ->
-        pinned ?: live
+        pinned?.refreshedFrom(live) ?: live
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyList())
+
+    init {
+        viewModelScope.launch { pinSettledResults() }
+    }
+
+    private suspend fun pinSettledResults() {
+        var searched: Pair<AccountId?, String>? = null
+        combine(
+            activeAccount.map { it?.id }.distinctUntilChanged(),
+            query.map { it.trim() }.distinctUntilChanged(),
+            searchRuns,
+        ) { accountId, text, _ -> accountId to text }
+            .collectLatest { search ->
+                val previous = searched
+                searched = search
+                if (previous?.first != null && previous.first != search.first) pinnedResults.value = null
+                if (search.second.isEmpty() || pinnedResults.value != null) return@collectLatest
+                // Until the new query is ranked, [results] still holds the previous query's hits.
+                val outdated = results.value.takeIf { previous != search }
+                delay(RESULTS_SETTLE_MS)
+                val settled = results.first { it.isNotEmpty() && it !== outdated }
+                pinnedResults.compareAndSet(null, settled)
+            }
+    }
+
+    /** Same rows in the same order, with the current switches, badges and texts. */
+    private fun List<SearchResult>.refreshedFrom(live: List<SearchResult>): List<SearchResult> {
+        val current = live.associateBy { it.category to it.key }
+        return map { pinned ->
+            current[pinned.category to pinned.key]
+                ?.takeIf { it::class == pinned::class }
+                ?.withScore(pinned.score)
+                ?: pinned
+        }
+    }
 
     /** Scroll position the overlay reports, and the one it should jump to after a restore. */
     var scrollIndex = 0
@@ -172,6 +219,7 @@ class SearchViewModel @Inject constructor(
         .flatMapLatest { accountId ->
             if (accountId == null) flowOf(emptyList()) else observeSearchHistory(accountId)
         }
+        .map { it.take(MAX_LISTED_HISTORY) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyList())
 
     private val _dictating = MutableStateFlow(false)
@@ -183,13 +231,14 @@ class SearchViewModel @Inject constructor(
     private var dictationJob: Job? = null
 
     fun setQuery(value: String) {
-        if (value != query.value) pinnedResults.value = null
+        if (value.trim() != query.value.trim()) pinnedResults.value = null
         savedState[KEY_QUERY] = value
     }
 
     fun submit() {
-        val q = query.value.trim()
-        if (q.isEmpty()) return
+        if (query.value.isBlank()) return
+        pinnedResults.value = null
+        searchRuns.update { it + 1 }
         commitToHistory()
     }
 
@@ -204,6 +253,7 @@ class SearchViewModel @Inject constructor(
         val q = query.value.trim()
         if (q.isEmpty()) return
         val accountId = activeAccount.value?.id ?: return
+        displayResults.value.takeIf { it.isNotEmpty() }?.let { pinnedResults.compareAndSet(null, it) }
         viewModelScope.launch { addHistoryEntry(accountId, q, result.key) }
     }
 
@@ -317,5 +367,7 @@ class SearchViewModel @Inject constructor(
         const val QUERY_DEBOUNCE_MS = 120L
         const val STATE_KEEP_ALIVE_MS = 5_000L
         const val RECENT_SEARCH_WINDOW_MS = 15_000L
+        const val RESULTS_SETTLE_MS = 1_000L
+        const val MAX_LISTED_HISTORY = 20
     }
 }

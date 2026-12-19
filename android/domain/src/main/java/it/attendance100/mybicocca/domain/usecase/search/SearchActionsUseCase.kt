@@ -259,7 +259,6 @@ class SearchActionsUseCase @Inject constructor(
                 listOf(
                     R.string.search_action_add_account_alias_1,
                     R.string.search_action_add_account_alias_2,
-                    R.string.search_action_add_account_alias_3,
                     R.string.search_action_add_account_alias_4,
                 ),
                 rawAliases = listOf(

@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.search
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coVerify
@@ -28,12 +29,19 @@ import it.attendance100.mybicocca.domain.usecase.search.ObserveSearchHistoryUseC
 import it.attendance100.mybicocca.domain.usecase.search.RemoveSearchHistoryEntryUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
@@ -97,6 +105,16 @@ class SearchViewModelTest {
     private val clearHistoryEntries: ClearSearchHistoryUseCase = mockk(relaxed = true)
     private val dictate: DictateUseCase = mockk()
 
+    private val viewModels = mutableListOf<SearchViewModel>()
+
+    /** Ranking runs off the main thread: let it wind down while the test main dispatcher is still set. */
+    @After
+    fun stopViewModels() = runBlocking {
+        withTimeout(5_000) {
+            viewModels.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+        }
+    }
+
     private fun viewModel(
         savedState: SavedStateHandle = SavedStateHandle(),
         activeAccount: Account? = account,
@@ -116,7 +134,7 @@ class SearchViewModelTest {
             removeHistoryEntry = removeHistoryEntry,
             clearHistoryEntries = clearHistoryEntries,
             dictate = dictate,
-        )
+        ).also(viewModels::add)
     }
 
     @Test
@@ -283,5 +301,50 @@ class SearchViewModelTest {
 
         assertThat(vm.query.value).isEmpty()
         assertThat(vm.dictating.value).isFalse()
+    }
+
+    private fun actionHit(action: SearchAction, score: Double, title: String = action.name) =
+        SearchResult.Action(action = action, title = title, subtitle = null, score = score)
+
+    /** Waits until the overlay shows exactly [keys], in that order. */
+    private suspend fun SearchViewModel.awaitOrder(vararg keys: String): List<SearchResult> =
+        displayResults.first { shown -> shown.map { it.key } == keys.toList() }
+
+    @Test
+    fun `opening a result locks the order but keeps the rows live`() = runTest {
+        val theme = actionHit(SearchAction.ChangeTheme, 0.9)
+        val copy = actionHit(SearchAction.CopyMatricola, 0.8)
+        val live = MutableStateFlow<List<SearchResult>>(listOf(theme, copy))
+        val vm = viewModel()
+        every { globalSearch(any(), any(), any<List<Career>>()) } returns live
+        vm.setQuery("analisi")
+        vm.awaitOrder(theme.key, copy.key)
+
+        vm.commitPick(copy)
+        live.value = listOf(actionHit(SearchAction.CopyMatricola, 1.0, title = "Updated"), theme)
+
+        val locked = vm.displayResults.first { shown -> shown.any { it.title == "Updated" } }
+        assertThat(locked.map { it.key }).containsExactly(theme.key, copy.key).inOrder()
+        assertThat(locked[1].score).isEqualTo(0.8)
+
+        vm.setQuery("analisi 2")
+        vm.awaitOrder(copy.key, theme.key)
+    }
+
+    @Test
+    fun `submitting the same query again releases the order`() = runTest {
+        val theme = actionHit(SearchAction.ChangeTheme, 0.9)
+        val copy = actionHit(SearchAction.CopyMatricola, 0.8)
+        val live = MutableStateFlow<List<SearchResult>>(listOf(theme, copy))
+        val vm = viewModel()
+        every { globalSearch(any(), any(), any<List<Career>>()) } returns live
+        vm.setQuery("analisi")
+        vm.awaitOrder(theme.key, copy.key)
+        vm.commitPick(copy)
+        live.value = listOf(copy, theme)
+
+        vm.submit()
+
+        vm.awaitOrder(copy.key, theme.key)
     }
 }
