@@ -13,6 +13,7 @@ import {
 	focused,
 	forget,
 	hasCamera,
+	workerState,
 	mapDrawn,
 	mapState,
 	layer,
@@ -548,7 +549,13 @@ async function testPage(route) {
 async function offline() {
 	// The app keeps its shell: without a network the sign-in page opens and says so.
 	await probe.goto(url(site.prod, 'login'));
-	await probe.waitFor(() => probe.ask('controlled'), 'the service worker', 90000);
+	await probe
+		.waitFor(() => probe.ask('controlled'), 'the service worker', 90000)
+		.catch(async (e) => {
+			throw Error(
+				e.message + ': ' + JSON.stringify(await evaluate(workerState).catch((x) => x.message))
+			);
+		});
 	// A slow device may still be loading the page: cutting it off there tests something else.
 	await probe.waitFor(async () => (await probe.ask('pending')) === true, 'the sign-in page', 45000);
 	let asked = site.answers,
