@@ -25,7 +25,10 @@ export async function paint(s) {
 		dot.style.cssText =
 			'display:block;position:absolute;z-index:2147483647;pointer-events:none;left:' +
 			left +
-			';transform:translate(-50%,-50%);width:10px;height:min(6px,18%);top:' +
+			';transform:translate(-50%,-50%);width:10px;height:' +
+			// Well inside a tall card a hairline across it (the time now) takes too little to matter.
+			(tall ? '12px' : 'min(6px,18%)') +
+			';top:' +
 			top +
 			';background:' +
 			color;
