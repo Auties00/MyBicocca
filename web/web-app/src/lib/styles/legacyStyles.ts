@@ -9,7 +9,8 @@ import type { Container, Declaration, Plugin, Rule } from 'postcss';
  * - `@layer`: Chrome before 99 ignores the whole block, reset and tokens included;
  * - `@media (width < 600px)`: as `max-width`. The minifier writes `not (min-width: 600px)`, which Safari
  *   before 16.4 and Chrome before 104 never match, so they lost every rule meant for phones;
- * - `:popover-open`: the polyfill marks an open popover with a class instead;
+ * - `:popover-open`: the polyfill marks an open popover with a class instead, and Chrome 112 and 113
+ *   call the state `:open`;
  * - `overflow: clip`: what a box cuts off would widen the page;
  * - `cqi`, `cqw`: taken from the window, as if the container were no wider than a phone;
  * - `dvh` and its kin: hundredths of the window as `polyfills.ts` measures it. A plain `vh` counts the
@@ -34,10 +35,13 @@ export function legacyStyles(): Plugin {
 			root.walkRules((rule) => {
 				if (rule.selector.includes(':popover-open')) opened.push(rule);
 			});
-			// Apart from the original: one unknown selector makes a browser drop the whole list.
+			// Apart from the original: one unknown selector makes a browser drop the whole list. Chrome 112
+			// and 113 shipped popovers with the state called :open.
 			for (const rule of opened) {
-				const selector = rule.selector.replaceAll(/(?<!\\):popover-open/g, '.\\:popover-open');
-				rule.after(rule.clone({ selector }));
+				for (const state of ['.\\:popover-open', ':open']) {
+					const selector = rule.selector.replaceAll(/(?<!\\):popover-open/g, state);
+					rule.after(rule.clone({ selector }));
+				}
 			}
 
 			const declarations: Declaration[] = [];

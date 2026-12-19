@@ -172,7 +172,12 @@ export async function auditPage(scope) {
 				// One word may come in more than one box on its line: it is split when a box lies wholly
 				// below another.
 				const boxes = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
-				if (boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1))) return true;
+				const split = boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1));
+				// Safari 15 adds a box on the next line to some whole words: one box holding most of the
+				// word means it lies on one line.
+				const widest = Math.max(0, ...boxes.map((r) => r.width));
+				const whole = boxes.reduce((sum, r) => sum + r.width, 0);
+				if (split && widest < whole * 0.8) return true;
 			}
 		}
 		return false;

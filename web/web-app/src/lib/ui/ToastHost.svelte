@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import { cubicOut } from 'svelte/easing';
 	import type { TransitionConfig } from 'svelte/transition';
@@ -34,7 +35,7 @@
 	$effect(() => {
 		if (!host || toast.items.length === 0) return;
 		void toast.items[0].id;
-		if (host.matches(':popover-open')) host.hidePopover();
+		if (isPopoverOpen(host)) host.hidePopover();
 		host.showPopover();
 	});
 

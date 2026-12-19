@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	export type PopoverPlacement =
 		'bottom-start' | 'bottom-end' | 'top-start' | 'top-end' | 'right-start' | 'right-end';
 
@@ -132,7 +133,7 @@
 
 	$effect(() => {
 		if (!surface) return;
-		const shown = surface.matches(':popover-open');
+		const shown = isPopoverOpen(surface);
 		if (open && !shown) {
 			/* Opened from outside: build the content first, and show it once that has rendered. */
 			if (built) showFrom(opener);
