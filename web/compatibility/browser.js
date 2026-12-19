@@ -81,6 +81,7 @@ export async function open(name, options) {
 	}
 	await session.setTimeout({ script: 600000, pageLoad: 60000 });
 	const chromium = ['chrome', 'msedge'].includes(name);
+	let windowed = false;
 	return {
 		session,
 		name,
@@ -122,13 +123,28 @@ export async function open(name, options) {
 		key: (key) => session.keys(key),
 		/** Any size of page, however small a window the system allows. Safari has only windows. */
 		async size(width, height, scale = 1) {
-			if (session.isBidi)
-				await session.browsingContextSetViewport({
-					context: await session.getWindowHandle(),
-					viewport: { width, height },
-					devicePixelRatio: scale
-				});
-			else if (chromium)
+			if (session.isBidi && !windowed) {
+				try {
+					await session.browsingContextSetViewport({
+						context: await session.getWindowHandle(),
+						viewport: { width, height },
+						devicePixelRatio: scale
+					});
+					return;
+				} catch (error) {
+					if (!/unknown command/i.test(error.message)) throw error;
+					// Firefox before 120 has no such command: its window is sized instead.
+					windowed = true;
+					console.warn('No browsingContext.setViewport: sizing the window, at a density of 1');
+				}
+			}
+			if (windowed) {
+				// The window holds the browser's own frame as well: give the page what was asked.
+				await session.setWindowSize(width, height);
+				const [inner, innerHeight] = await this.evaluate(() => [innerWidth, innerHeight]);
+				if (inner !== width || innerHeight !== height)
+					await session.setWindowSize(width * 2 - inner, height * 2 - innerHeight);
+			} else if (chromium)
 				await session.sendCommandAndGetResult('Emulation.setDeviceMetricsOverride', {
 					width,
 					height,

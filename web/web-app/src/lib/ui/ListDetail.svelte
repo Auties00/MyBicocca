@@ -344,6 +344,14 @@
 		font-size: var(--inherited-font-size);
 	}
 
+	/*
+	 * Unregistered, `--inherited-font-size` would be `1em` of the frame's threshold, and every pane's
+	 * text over a thousand pixels tall. The body's size is what the panes inherit wherever they are.
+	 */
+	:global(html[data-unregistered]) .split {
+		font-size: 1rem;
+	}
+
 	.list,
 	.detail {
 		min-inline-size: 0;

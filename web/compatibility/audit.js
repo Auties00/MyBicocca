@@ -134,18 +134,27 @@ export function auditPage(scope) {
 		const style = getComputedStyle(e);
 		if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
 		if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
-		// Hidden for the eye by a box a pixel wide that cuts off what it holds.
-		for (let p = e.parentElement; p; p = p.parentElement)
-			if (getComputedStyle(p).overflow !== 'visible' && p.clientWidth < 4) return false;
+		// Hidden for the eye by a box a pixel wide that cuts off what it holds; or clamped, where the
+		// ellipsis cuts the last word shown and the rest of it lies on a line that is not.
+		for (let p = e; p; p = p.parentElement) {
+			const look = getComputedStyle(p);
+			if (look.overflow !== 'visible' && p.clientWidth < 4) return false;
+			if (
+				(look.webkitLineClamp && look.webkitLineClamp !== 'none') ||
+				look.textOverflow === 'ellipsis'
+			)
+				return false;
+		}
 		for (const node of e.childNodes) {
 			if (node.nodeType !== 3) continue;
-			for (const word of node.data.matchAll(/[^\s\u00a0/\u2010-\u2015-]{2,16}/g)) {
+			for (const word of node.data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
+				if (word[0].length < 2 || word[0].length > 16) continue;
 				range.setStart(node, word.index);
 				range.setEnd(node, word.index + word[0].length);
-				const tops = new Set(
-					[...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))
-				);
-				if (tops.size > 1) return true;
+				// One word may come in more than one box on its line: it is split when a box lies wholly
+				// below another.
+				const boxes = [...range.getClientRects()].filter((r) => r.width > 0);
+				if (boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1))) return true;
 			}
 		}
 		return false;
