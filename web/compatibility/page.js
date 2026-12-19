@@ -36,8 +36,13 @@ export function seek({ css, text }) {
 			faded = (style.opacity === '0' && !open) || (style.position === 'fixed' && box.bottom <= 0);
 		}
 		if (faded) continue;
-		// Inside a collapsed section the boxes remain but nothing is drawn.
+		// Inside a collapsed section the boxes remain but nothing is drawn. Before Chrome 105 there is
+		// no checkVisibility: what is hidden until found is looked for by hand.
 		if (target.checkVisibility && !target.checkVisibility()) continue;
+		let skipped = !!target.parentElement?.closest('[hidden]');
+		for (let p = target.parentElement; p && !skipped; p = p.parentElement)
+			skipped = getComputedStyle(p).contentVisibility === 'hidden';
+		if (skipped) continue;
 		if (e.disabled) {
 			blocked = true;
 			continue;
@@ -56,7 +61,10 @@ export function seek({ css, text }) {
 		one[1].scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
 		return within(one);
 	};
-	const [, target] = (found.length > 1 && (found.find(within) || found.find(scrolled))) || found[0];
+	const one = (found.length > 1 && (found.find(within) || found.find(scrolled))) || found[0];
+	// A banner or bar over the only one: a person scrolls it clear first.
+	if (found.length === 1 && !within(one)) scrolled(one);
+	const [, target] = one;
 	target.setAttribute('data-ci-target', '');
 	return 'found';
 }
@@ -65,21 +73,27 @@ export function seek({ css, text }) {
 export const depth = () =>
 	document.querySelectorAll('dialog[open]').length +
 	[...document.querySelectorAll('[popover]:not([role="tooltip"],.toaster)')].filter((e) => {
-		try {
-			return e.matches(':popover-open');
-		} catch {
-			return e.matches('.\\:popover-open');
-		}
+		// :popover-open from Chrome 114, :open in Chrome 112 and 113, else the polyfill's class.
+		for (const selector of [':popover-open', ':open'])
+			try {
+				return e.matches(selector);
+			} catch {
+				// Not a selector this browser knows: try the next.
+			}
+		return e.matches('.\\:popover-open');
 	}).length;
 
 /** In the page: what layer is open on top. Self-contained. */
 export function layer() {
 	const popped = (e) => {
-		try {
-			return e.matches(':popover-open');
-		} catch {
-			return e.matches('.\\:popover-open');
-		}
+		// :popover-open from Chrome 114, :open in Chrome 112 and 113, else the polyfill's class.
+		for (const selector of [':popover-open', ':open'])
+			try {
+				return e.matches(selector);
+			} catch {
+				// Not a selector this browser knows: try the next.
+			}
+		return e.matches('.\\:popover-open');
 	};
 	// A dialog opened from a menu stands above it, even where the menu is not closed for it.
 	const dialog = [...document.querySelectorAll('dialog[open]')].pop();

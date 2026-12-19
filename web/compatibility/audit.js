@@ -23,11 +23,14 @@ export async function auditPage(scope) {
 	};
 	// Older browsers know an open popover only through the polyfill's class.
 	const popped = (e) => {
-		try {
-			return e.matches(':popover-open');
-		} catch {
-			return e.matches('.\\:popover-open');
-		}
+		// :popover-open from Chrome 114, :open in Chrome 112 and 113, else the polyfill's class.
+		for (const selector of [':popover-open', ':open'])
+			try {
+				return e.matches(selector);
+			} catch {
+				// Not a selector this browser knows: try the next.
+			}
+		return e.matches('.\\:popover-open');
 	};
 	// A dialog opened from a menu stands above it, even where the menu is not closed for it.
 	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
@@ -148,7 +151,11 @@ export async function auditPage(scope) {
 	const range = document.createRange();
 	const splits = (e) => {
 		const style = getComputedStyle(e);
-		if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
+		if (
+			/nowrap|pre/.test(style.whiteSpace) ||
+			[style.hyphens, style.webkitHyphens].includes('auto')
+		)
+			return false;
 		// Long names (packages, addresses) may break anywhere on purpose.
 		if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') return false;
 		if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;

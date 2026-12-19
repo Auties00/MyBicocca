@@ -37,7 +37,11 @@ async function sweepPage({ route, from, to, press }) {
 		const range = frame.contentDocument.createRange();
 		const splits = (e) => {
 			const style = frame.contentWindow.getComputedStyle(e);
-			if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
+			if (
+				/nowrap|pre/.test(style.whiteSpace) ||
+				[style.hyphens, style.webkitHyphens].includes('auto')
+			)
+				return false;
 			// Long names (packages, addresses) may break anywhere on purpose.
 			if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') return false;
 			if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
