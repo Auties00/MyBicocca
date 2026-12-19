@@ -111,6 +111,13 @@ export async function open(name, options) {
 				attempt + ':',
 				error.message.split('\n')[0]
 			);
+			// Only one SafariDriver may run: one left over from a session before refuses the next.
+			if (name === 'safari') {
+				spawnSync('pkill', ['-x', 'safaridriver']);
+				for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', 'safaridriver']).status === 0; i++)
+					await new Promise((done) => setTimeout(done, 500));
+				caps['wdio:safaridriverOptions'] = { port: 49200 + safariSessions++ };
+			}
 		}
 	}
 	await session.setTimeout({ script: 600000, pageLoad: 60000 });
