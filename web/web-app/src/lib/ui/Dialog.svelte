@@ -109,12 +109,23 @@
 		dialog.addEventListener('focusin', revealField);
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
+		// Safari 15 turned with the keyboard up pans the page after its last viewport event: look again
+		// once the turn has settled.
+		let late: ReturnType<typeof setTimeout> | undefined;
+		const turned = () => {
+			update();
+			clearTimeout(late);
+			late = setTimeout(update, 600);
+		};
+		window.addEventListener('resize', turned);
 		return () => {
 			resized.disconnect();
 			page.disconnect();
 			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
+			window.removeEventListener('resize', turned);
+			clearTimeout(late);
 			release();
 		};
 	}
