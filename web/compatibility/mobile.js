@@ -592,12 +592,25 @@ async function testPage(route) {
 }
 async function offline() {
 	// The app keeps its shell: without a network the sign-in page opens and says so.
-	await probe.goto(url(site.prod, 'login'));
+	if (ios) {
+		// Safari on iOS may run a site's worker in an older process of the same site (both builds are
+		// served from 127.0.0.1) that it has since suspended, and the install then never ends. A
+		// student's Safari has one process for the app: start it afresh with only this page.
+		await session.execute('mobile: terminateApp', { bundleId: 'com.apple.mobilesafari' });
+		await delay(1500);
+		await run('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.prod, 'login')]);
+		await probe.goto();
+		await declineSavingPassword();
+	} else await probe.goto(url(site.prod, 'login'));
 	await probe
 		.waitFor(() => probe.ask('controlled'), 'the service worker', 90000)
 		.catch(async (e) => {
 			throw Error(
-				e.message + ': ' + JSON.stringify(await evaluate(workerState).catch((x) => x.message))
+				e.message +
+					': ' +
+					JSON.stringify(await evaluate(workerState).catch((x) => x.message)) +
+					' worker: ' +
+					site.worker.slice(-8).join(', ')
 			);
 		});
 	// A slow device may still be loading the page: cutting it off there tests something else.
