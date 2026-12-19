@@ -80,6 +80,7 @@ const BROWSERS = {
 export const browserName = (name) => BROWSERS[name] ?? name ?? '';
 
 const ANDROID = {
+	30: '11',
 	31: '12',
 	32: '12L',
 	33: '13',
@@ -213,9 +214,33 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 			out.push(
 				`<details><summary>${bad ? '❌' : own.every((r) => r.status === 'passed') ? '✅' : '⏳'} <b>${name}</b>: ${own.length} ${own.length === 1 ? 'device' : 'devices'}${bad ? `, ${bad} failed` : ''}</summary>`,
 				'',
-				'| Device | Browser | Checks | Time | Film | Log |',
-				'| --- | --- | --- | --- | --- | --- |'
+				...(detail.compact
+					? ['| Job | Browser | Devices | Films | Log |', '| --- | --- | --- | --- | --- |']
+					: [
+							'| Device | Browser | Checks | Time | Film | Log |',
+							'| --- | --- | --- | --- | --- | --- |'
+						])
 			);
+			if (detail.compact) {
+				// Too many devices for a line each: a line for each job, with a film for each device.
+				for (const id of new Set(own.map((row) => row.target.id))) {
+					const job = own.filter((row) => row.target.id === id);
+					const failed = job.filter((row) => row.status !== 'passed');
+					const result = failed.length
+						? `❌ ${failed.length} of ${job.length} devices`
+						: `✅ ${job.length} ${job.length === 1 ? 'device' : 'devices'}`;
+					const films = job
+						.filter((row) => row.video)
+						.map((row, i) => `[${i + 1}](${row.video})`)
+						.join(' ');
+					const log = job.find((row) => row.log)?.log;
+					out.push(
+						`| ${cell(jobName(job[0].target))} | ${cell(job[0].browser)} | ${result} | ${films} | ${log ? `[log](${log})` : ''} |`
+					);
+				}
+				out.push('', '</details>', '');
+				continue;
+			}
 			for (const row of own) {
 				const result =
 					row.status === 'passed'
@@ -237,16 +262,26 @@ export function comment({ rows, sha, runUrl, limit = LIMIT }) {
 		{ problems: 25, devices: 12, text: 240 },
 		{ problems: 15, devices: 6, text: 160 },
 		{ problems: 8, devices: 3, text: 120 },
-		{ problems: 3, devices: 2, text: 100 }
+		{ problems: 3, devices: 2, text: 100 },
+		{ problems: 3, devices: 2, text: 100, compact: true },
+		{ problems: 0, devices: 0, text: 0, compact: true }
 	]) {
 		const text = build(detail);
 		if (text.length <= limit) return text;
 	}
-	return build({ problems: 0, devices: 0, text: 0 }).slice(0, limit);
+	return build({ problems: 0, devices: 0, text: 0, compact: true }).slice(0, limit);
 }
 
 const clock = (ms) =>
 	Math.floor(ms / 60000) + ':' + String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
+
+/** A job by what it runs on, for when its devices are not known one by one. */
+const jobName = (target) =>
+	target.kind === 'android'
+		? `Android ${ANDROID[target.api] ?? target.api} ${target.family}`
+		: target.kind === 'ios'
+			? `iOS ${target.version} ${target.id.endsWith('phone') ? 'iPhones' : 'iPads'}`
+			: (SYSTEMS[target.runner] ?? target.id);
 
 export function toRows(target, reports, job) {
 	const log = job?.html_url;
@@ -260,12 +295,7 @@ export function toRows(target, reports, job) {
 		return [
 			{
 				target,
-				device:
-					target.kind === 'android'
-						? `Android ${ANDROID[target.api] ?? target.api} ${target.family}`
-						: target.kind === 'ios'
-							? `iOS ${target.version} ${target.id.endsWith('phone') ? 'iPhones' : 'iPads'}`
-							: (SYSTEMS[target.runner] ?? target.id),
+				device: jobName(target),
 				browser: `${browserName(target.browser ?? 'safari')} ${target.old ?? ''}`.trim(),
 				ok: ended ?? false,
 				passed: 0,

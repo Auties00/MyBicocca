@@ -121,6 +121,17 @@ for (const api of ['31', '32', '33', '34', '35', '36', '37.0']) {
 			});
 	}
 }
+// Samsung Internet, as Samsung's phones and tablets ship it. Samsung publishes it only for ARM, and the
+// emulators that translate ARM on these x86 hosts are Android 11's, the oldest it runs on.
+for (const family of ['phone', 'tablet'])
+	targets.push({
+		kind: 'android',
+		browser: 'samsung',
+		runner: 'ubuntu-24.04',
+		api: '30',
+		family,
+		id: 'android-30-' + family + '-samsung'
+	});
 // Start expensive boots early, interleaving device families with quick desktop feedback.
 const priority = [
 	'ios-18.5-phone',
