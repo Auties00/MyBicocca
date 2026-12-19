@@ -381,7 +381,10 @@ const driver = {
 		await declineSavingPassword();
 		// All of it must show, not only its middle: a bar over one edge would take part of the presses.
 		const { violation } = await evaluate(inspectPage, selector);
-		if (violation) await probe.ask('center', selector);
+		if (violation) {
+			console.log('Centering ' + selector + ': ' + violation);
+			await probe.ask('center', selector);
+		}
 		// Under the keyboard, and the page has no further to scroll: put the keyboard away, as a
 		// person does.
 		if (!(await evaluate(reachable, selector)) && (await keyboard())) {
@@ -547,10 +550,13 @@ async function testLayer(spec) {
 	const open = await evaluate(depth);
 	const lowest = await probe.ask('lowest');
 	if (lowest) {
+		// Firefox zooms in on a field it finds small, on a narrow screen: a person pans back.
+		if (!ios) await pan(lowest);
 		writeFileSync(RESULTS + '/layer-' + spec.name + '.png', await screen(ios));
 		await markTarget(execute, lowest, () => capture());
 	}
 	if (!(await probe.ask('closer'))) return;
+	if (!ios) await pan('[data-ci-closer]');
 	await nativeTap(session, ios, execute, '[data-ci-closer]', 'layer-' + spec.name + '-close');
 	await until(async () => (await evaluate(depth)) < open, 'it to close', 8000);
 }
