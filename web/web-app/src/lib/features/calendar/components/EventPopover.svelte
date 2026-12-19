@@ -17,7 +17,11 @@
 
 	let { eventId, event, courses, onclose }: Props = $props();
 
-	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Chrome 125 to 128 anchor but call the placement inset-area: placed by hand there (see Popover). */
+	const anchored =
+		typeof CSS !== 'undefined' &&
+		CSS.supports('anchor-name', '--a') &&
+		CSS.supports('position-area', 'block-end');
 
 	let surface = $state<HTMLElement>();
 	let x = $state<number>();

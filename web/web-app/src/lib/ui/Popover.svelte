@@ -44,7 +44,11 @@
 
 	const id = $props.id();
 	const anchor = `--popover-${id}`;
-	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Chrome 125 to 128 anchor but call the placement inset-area: they are placed by hand, as before. */
+	const anchored =
+		typeof CSS !== 'undefined' &&
+		CSS.supports('anchor-name', '--a') &&
+		CSS.supports('position-area', 'block-end');
 	/* Without a top layer the polyfill leaves it in its place, under whatever is drawn after. */
 	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
@@ -186,6 +190,9 @@
 		color: var(--text);
 		box-shadow: var(--elev-3), var(--inner-light);
 		position-try-fallbacks: flip-block, flip-inline;
+		/* The side with more room, and no taller than that room: a menu above a player's bottom bar in a
+		   low window would otherwise rise past the top of the screen, out of reach. It scrolls instead. */
+		position-try-order: most-block-size;
 		opacity: 0;
 		transform: scale(0.97) translateY(var(--from-y, -4px));
 		transform-origin: var(--origin, top left);
@@ -207,6 +214,12 @@
 		.popover:popover-open {
 			opacity: 0;
 			transform: scale(0.97) translateY(var(--from-y, -4px));
+		}
+	}
+
+	@supports (position-area: block-end) {
+		.popover:not(.manual) {
+			max-block-size: min(calc(100dvh - 32px), calc(100% - 12px));
 		}
 	}
 
