@@ -1,4 +1,5 @@
 import { remote } from 'webdriverio';
+import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { reachable } from './page.js';
@@ -144,7 +145,9 @@ export async function open(name, options) {
 		},
 		async type(selector, text) {
 			await session.$(selector).click();
-			await session.keys([...text]);
+			// SafariDriver drops keys sent as actions now and then: the field is given them itself.
+			if (name === 'safari') await session.$(selector).addValue(text);
+			else await session.keys([...text]);
 		},
 		key: (key) => session.keys(key),
 		/** Any size of page, however small a window the system allows. Safari has only windows. */
@@ -192,6 +195,14 @@ export async function open(name, options) {
 			if (file) writeFileSync(file, image);
 			return image;
 		},
-		close: () => session.deleteSession().catch((error) => console.error(error.message))
+		async close() {
+			await session.deleteSession().catch((error) => console.error(error.message));
+			// Only one SafariDriver may run, and it outlives its session for a while.
+			if (name === 'safari')
+				for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', 'safaridriver']).status === 0; i++) {
+					if (i === 10) spawnSync('pkill', ['-x', 'safaridriver']);
+					await new Promise((done) => setTimeout(done, 500));
+				}
+		}
 	};
 }
