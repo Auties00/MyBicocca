@@ -42,7 +42,12 @@ const probe = bridge();
 const site = await serve(probe);
 // Simulators on macOS 15 hosts (Darwin 24) lose the host's stand-in for the GPU on the map's WebGL 2
 // uniform blocks, and Safari's GPU process aborts. Newer hosts draw the map.
-site.noWebGL = ios && Number(release().split('.')[0]) < 25;
+// The iPad Pro's large canvas brings the host's stand-in for the GPU down on newer hosts too
+// (SimMetalHost, under the hosted Mac's paravirtual GPU), Safari with it: there the map's own fallback is
+// checked. Real iPads have no such stand-in.
+site.noWebGL =
+	ios &&
+	(Number(release().split('.')[0]) < 25 || (process.env.DEVICE ?? '').startsWith('iPad Pro'));
 const report = new Report(process.env.TARGET ?? name, {
 	browser: ios ? 'safari' : name,
 	device: process.env.DEVICE ?? process.env.FAMILY,
