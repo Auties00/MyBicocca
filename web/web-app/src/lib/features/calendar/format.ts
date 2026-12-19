@@ -16,6 +16,11 @@ export function weekdayShort(date: IsoDate): string {
 	return capitalize(intl({ weekday: 'short' }).format(toJsDate(date)).replace(/\.$/, ''));
 }
 
+/** "Giovedì", "Thursday": the weekday's whole name, capitalized. */
+export function weekdayLong(date: IsoDate): string {
+	return capitalize(intl({ weekday: 'long' }).format(toJsDate(date)));
+}
+
 /** "G", "T". */
 export function weekdayNarrow(date: IsoDate): string {
 	return intl({ weekday: 'narrow' }).format(toJsDate(date)).toLocaleUpperCase(intlLocale());

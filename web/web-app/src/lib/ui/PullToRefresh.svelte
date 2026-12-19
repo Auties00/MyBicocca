@@ -55,6 +55,9 @@
 	function atTop(target: EventTarget | null, root: HTMLElement): boolean {
 		if (window.scrollY > 0) return false;
 		if (!(target instanceof Element) || target.closest('[data-no-pull]')) return false;
+		/* An open dialog or menu stands above the page, even one that belongs to it: a swipe on it is
+		   no pull, and a refresh would take what it holds away. */
+		if (target.closest('dialog, [popover]') || document.querySelector('dialog[open]')) return false;
 		/* Nested pull areas (a forum inside its course): the innermost one refreshes. */
 		if (target.closest('[data-pull]') !== root) return false;
 		for (let node: Element | null = target; node && node !== root; node = node.parentElement) {

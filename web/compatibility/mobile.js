@@ -181,6 +181,20 @@ async function rotate(landscape) {
 }
 // The browser's generated password suggestion replaces the keyboard in Safari
 // and Firefox. Decline that suggestion before testing actual keyboard visibility.
+/** Safari's "Save Password?" stays over the page after a password is sent, and takes every press. */
+async function declineSavingPassword() {
+	if (!ios) return;
+	const asked = await session.findElements('-ios predicate string', 'label == "Save Password?"');
+	if (!asked.length) return;
+	const never = await session.findElements(
+		'-ios predicate string',
+		'type == "XCUIElementTypeButton" AND label IN {"Never for This Website", "Not Now"}'
+	);
+	if (!never.length) return;
+	console.log('Declining to save the password');
+	await session.elementClick(Object.values(never[0])[0]);
+	await delay(800);
+}
 async function dismissPasswordSuggestion() {
 	if (firefox) {
 		const view = '/data/local/tmp/mybicocca-window.xml';
@@ -330,6 +344,7 @@ const driver = {
 		throw Error('A phone has no such key');
 	},
 	async tap(selector) {
+		await declineSavingPassword();
 		// All of it must show, not only its middle: a bar over one edge would take part of the presses.
 		const { violation } = await evaluate(inspectPage, selector);
 		if (violation) await probe.ask('center', selector);
@@ -644,6 +659,7 @@ try {
 	async function scenario(label, test) {
 		if (only && !only.test(label)) return;
 		site.errors.length = 0;
+		await declineSavingPassword().catch(() => {});
 		site.network = 'ok';
 		// "Pixel Launcher keeps stopping", over whatever is being tested.
 		if (!ios)

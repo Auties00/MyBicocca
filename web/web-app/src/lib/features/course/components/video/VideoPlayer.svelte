@@ -204,6 +204,14 @@
 		background: oklch(0% 0 0);
 	}
 
+	/* A phone on its side: the player is nearly as tall as the screen, and stuck it would leave the
+	   rest of the page forever under it. It scrolls with the page; full screen is a tap away. */
+	@media (orientation: landscape) {
+		.player {
+			position: static;
+		}
+	}
+
 	.details {
 		display: grid;
 		gap: 6px;
