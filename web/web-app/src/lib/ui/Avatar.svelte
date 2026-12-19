@@ -80,4 +80,11 @@
 		font: 600 calc(var(--size) * 0.38) / 1 var(--font-ui);
 		letter-spacing: 0.02em;
 	}
+
+	/* Safari before 17.4 drops content with alternative text, and with it the initials. */
+	@supports not (content: '' / '') {
+		.initials::before {
+			content: attr(data-initials);
+		}
+	}
 </style>
