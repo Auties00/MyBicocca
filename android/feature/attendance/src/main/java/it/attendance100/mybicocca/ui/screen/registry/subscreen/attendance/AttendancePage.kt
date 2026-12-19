@@ -64,6 +64,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.component.AttendanceCourseCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.ext.label
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.state.AttendanceEvent
@@ -465,6 +466,7 @@ private fun CareerCourses(
                 courses = courses,
                 onOpenCourse = onOpenCourse,
                 bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
+                aboveFooter = showFooter || view?.several == true,
                 modifier = Modifier
                     .sheetBodyWeight(this)
                     .fillMaxWidth(),
@@ -518,11 +520,13 @@ private fun CourseList(
     courses: List<CourseAttendance>,
     onOpenCourse: (CourseAttendance) -> Unit,
     bottomPadding: Dp,
+    aboveFooter: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier
             .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = aboveFooter)
             .testTag(AttendanceTestTags.COURSE_LIST),
         contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),

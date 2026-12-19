@@ -63,6 +63,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.update.AppRelease
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo.component.ReleaseNotesView
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
@@ -247,7 +248,9 @@ private fun ReleaseList(releases: List<ReleaseItem>, modifier: Modifier = Modifi
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .sheetScrollClip(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -292,6 +295,7 @@ private fun MergedNotes(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
     ) {

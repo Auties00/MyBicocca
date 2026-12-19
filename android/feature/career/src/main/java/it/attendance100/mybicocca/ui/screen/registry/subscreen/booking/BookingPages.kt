@@ -66,6 +66,7 @@ import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingCourseGroup
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingTarget
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -168,7 +169,8 @@ private fun ExamCalendarList(
         modifier = Modifier
             .testTag(BookingTestTags.CALENDAR_CONTENT)
             .fillSheetPage()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -331,8 +333,9 @@ fun CallPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val facts = buildList {

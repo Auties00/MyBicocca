@@ -40,6 +40,7 @@ import it.attendance100.mybicocca.core.os.systemPrimaryLocale
 import it.attendance100.mybicocca.ui.component.button.MorphKnob
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
 import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
@@ -109,8 +110,9 @@ fun LanguagePage() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(scrollState)
             .padding(bottom = 24.dp),
     ) {
         val osLocale = systemPrimaryLocale(context)

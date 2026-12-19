@@ -100,6 +100,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDate
@@ -520,7 +521,8 @@ private fun RefundsFilterList(
         LazyColumn(
             modifier = Modifier
                 .fillSheetPage()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true),
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -669,7 +671,8 @@ fun RefundDetailPage(
     LazyColumn(
         modifier = modifier
             .fillSheetPage()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

@@ -47,6 +47,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.document.AcademicTitle
 import it.attendance100.mybicocca.domain.model.document.TitleField
 import it.attendance100.mybicocca.domain.model.document.TitleStatus
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.TitleSection
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emblemShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.icon
@@ -73,7 +74,8 @@ fun TitleDetailPage(
     LazyColumn(
         modifier = modifier
             .fillSheetPage()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

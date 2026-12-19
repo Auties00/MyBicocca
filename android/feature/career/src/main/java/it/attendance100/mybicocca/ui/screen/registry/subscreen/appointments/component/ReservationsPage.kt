@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
@@ -76,8 +77,10 @@ internal fun ReservationsPage(
                 modifier = Modifier
                     .sheetBodyWeight(this)
                     .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .sheetScrollClip(aboveFooter = onPrenota != null)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, bottom = if (onPrenota != null) 8.dp else 24.dp)
+                    .padding(bottom = if (onPrenota != null) 8.dp else 24.dp)
                     .testTag(AppointmentsTestTags.RESERVATIONS_LIST),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

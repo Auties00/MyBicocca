@@ -74,6 +74,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.component.BookedExamCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.displayTitle
@@ -657,7 +658,8 @@ private fun ActiveList(
                     .testTag(AppelliTestTags.STATE_CONTENT)
                     .sheetBodyWeight(this)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .sheetScrollClip(aboveFooter = showFooter || view?.several == true),
                 contentPadding = PaddingValues(top = 4.dp, bottom = if (showFooter || view?.several == true) 8.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

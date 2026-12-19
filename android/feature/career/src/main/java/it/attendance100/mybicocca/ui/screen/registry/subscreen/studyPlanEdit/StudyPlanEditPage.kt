@@ -90,6 +90,7 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditViewModel.Companion.PATH_SEGMENT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.state.StudyPlanEditEvent
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
@@ -553,8 +554,11 @@ private fun PathChoicePage(
 ) {
     val scheme = MaterialTheme.colorScheme
     LazyColumn(
-        modifier = Modifier.fillSheetPage(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        modifier = Modifier
+            .fillSheetPage()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = true),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(options, key = { _, option -> option.schemaId }) { index, option ->
@@ -730,8 +734,11 @@ private fun RulePage(
     val hasPostNote = !rule.postNote.isNullOrBlank()
 
     LazyColumn(
-        modifier = Modifier.fillSheetPage(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        modifier = Modifier
+            .fillSheetPage()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = true),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (hasPreNote) {

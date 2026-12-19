@@ -18,6 +18,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentService
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.directoryIcon
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.displayName
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.durationLabel
@@ -34,8 +35,9 @@ internal fun TypesPage(
     Column(
         modifier = modifier
             .fillSheetPage()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

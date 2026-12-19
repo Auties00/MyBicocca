@@ -47,6 +47,7 @@ import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservatio
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.decodeQrDataUrl
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import java.time.format.DateTimeFormatter
@@ -83,6 +84,7 @@ internal fun ReservationDetailPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState()),
         ) {
             val qr = remember(reservation.qrCodeDataUrl) {

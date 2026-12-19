@@ -30,6 +30,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
@@ -102,8 +103,9 @@ internal fun SlotsPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
+                .sheetScrollClip(aboveFooter = true)
+                .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

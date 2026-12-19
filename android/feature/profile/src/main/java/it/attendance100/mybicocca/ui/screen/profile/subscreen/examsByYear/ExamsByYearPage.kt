@@ -59,6 +59,7 @@ import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
 import it.attendance100.mybicocca.ui.component.search.animateScrollAndCenterItem
 import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
@@ -282,7 +283,8 @@ private fun ExamsListPage(
                 state = listState,
                 modifier = Modifier
                     .fillSheetPage()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .sheetScrollClip(aboveFooter = true),
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
