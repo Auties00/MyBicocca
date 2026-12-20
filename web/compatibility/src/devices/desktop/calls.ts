@@ -11,6 +11,7 @@ import { targetIdOf, type CdpTarget } from './cdp.ts';
 import { isDead, isUnloaded } from './errors.ts';
 import { checkpoint } from './lease.ts';
 import { CALL, ORIGIN, POLL, START } from './scripts.ts';
+import { firstLine } from '../../errors.ts';
 
 type Session = WebdriverIO.Browser;
 type Answer = { missing?: boolean; moved?: boolean; state?: string; value?: unknown };
@@ -60,7 +61,10 @@ export class PageCalls {
 		const end = Date.now() + timeout;
 		const late = () => Error(`window.__ci.${name} did not answer in ${timeout} ms`);
 		const unloaded = (cause?: unknown) =>
-			Error(`The document unloaded during window.__ci.${name}`, { cause });
+			Error(
+				`The document unloaded during window.__ci.${name}${cause ? ` (${firstLine(cause)})` : ''}`,
+				{ cause }
+			);
 		for (;;) {
 			checkpoint();
 			const left = end - Date.now();
@@ -95,7 +99,13 @@ export class PageCalls {
 				result !== null &&
 				('value' in result || 'missing' in result || 'moved' in result);
 			if (!answered || result.moved) {
-				if (!again) throw unloaded();
+				// What the driver gave back, so a result misread as an unload shows itself.
+				if (!again)
+					throw unloaded(
+						Error(
+							`The driver answered ${answered ? 'that the document moved' : (JSON.stringify(result) ?? String(result))}`
+						)
+					);
 				await delay(150);
 				continue;
 			}

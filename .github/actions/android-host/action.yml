@@ -27,10 +27,12 @@ runs:
       shell: bash
       run: |
         sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-        yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0' >/dev/null
+        # The shell runs with pipefail: `yes` ends on a broken pipe once sdkmanager stops reading.
+        (yes || true) | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0' >/dev/null
         sudo rm -rf "$sdk/cmdline-tools/latest"
         sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
-        "$sdk/cmdline-tools/latest/bin/avdmanager" list device -c | grep -qx pixel_fold
+        devices=$("$sdk/cmdline-tools/latest/bin/avdmanager" list device -c)
+        grep -qx pixel_fold <<<"$devices" || { echo "avdmanager has no pixel_fold: $devices" >&2; exit 1; }
     - name: Cache Appium
       id: appium
       uses: actions/cache@v4
