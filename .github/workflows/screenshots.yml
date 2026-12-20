@@ -195,6 +195,19 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
+      # Maven Central sometimes refuses GitHub's runners for a while (429), always at the first download.
+      - name: Load the build, retrying refused downloads
+        working-directory: android
+        run: |
+          set -o pipefail
+          for wait in 30 60 120 240 0; do
+            ./gradlew help -q 2>&1 | tee /tmp/load.log && exit 0
+            grep -q "status code 429" /tmp/load.log || exit 1
+            [ "$wait" = 0 ] && exit 1
+            echo "::warning::Maven Central answered 429, trying again in ${wait}s"
+            sleep "$wait"
+          done
+
       # Checked and built before the emulator boots so a compile or catalogue error fails fast and
       # the emulator's time is spent on screenshots only. The script then runs with --skip-build.
       - name: Check and build the demo APK
