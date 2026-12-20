@@ -13,6 +13,7 @@ import { z } from 'zod';
 import {
 	CheckedTarget,
 	Durations,
+	ipadWithoutLayouts,
 	MOVABLE_BARS,
 	Quarantine,
 	type Screen,
@@ -250,7 +251,8 @@ export const IOS_UNSUPPORTED = '15.4';
 
 for (const { version, phones, tablets } of IOS) {
 	// The tab bar: at the bottom on the compact iPhone, at the top on the large one, and compact
-	// (from iOS 26) or at the bottom on the regular one; on the iPad, separate or compact.
+	// (from iOS 26) or at the bottom on the regular one; on the iPad, separate or compact, except on
+	// iPadOS 26.0 to 26.3, which have no such setting (separate, at the top, only).
 	phones.forEach((device, i) =>
 		ios(
 			{ kind: 'ios', version, family: 'phone', device },
@@ -262,7 +264,7 @@ for (const { version, phones, tablets } of IOS) {
 		ios(
 			{ kind: 'ios', version, family: 'tablet', device },
 			String(i + 1),
-			i === 0 ? 'top' : 'compact'
+			i === 0 || ipadWithoutLayouts(version) ? 'top' : 'compact'
 		)
 	);
 }
