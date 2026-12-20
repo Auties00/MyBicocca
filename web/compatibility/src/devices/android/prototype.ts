@@ -1,5 +1,5 @@
-// The prototype the plan asks for before Firefox and Samsung Internet leave the probe, which also
-// proves the chromedriver attach (`androidUseRunningApp`) for every Chromium browser and in-app view.
+// Proves a driver can replace the in-page probe for Firefox and Samsung Internet (and the
+// chromedriver attach, `androidUseRunningApp`, for every Chromium browser and in-app view).
 // It runs AndroidDevice itself (launch, open, call, press, fill, back, forward, reload) against the
 // real site and page bundle, cold start after cold start. Run inside android-emulator-runner, one
 // browser per job:
@@ -12,14 +12,16 @@
 // 115 and 122 and on both Samsung releases, MYBICOCCA_DRIVERS names the browser.
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Env } from '../../config/env.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
 import { serveWith } from '../../site/server.ts';
-import { makeBuilds } from '../../site/testing.ts';
+import { makeBuilds } from '../../site/sampleBuilds.ts';
 import type { Device } from '../device.ts';
 import { Emulator } from './adb.ts';
 import { appOf, chromiumFlags, driving, type AndroidTarget } from './browsers.ts';
-import { launch } from './index.ts';
+import { launch } from './launch.ts';
 import { provision } from './provision.ts';
+import { firstLine } from '../../errors.ts';
 
 const COLD_STARTS = Number(process.env.PROTOTYPE_COLD_STARTS ?? 3);
 
@@ -43,7 +45,7 @@ async function step(steps: Step[], name: string, work: () => Promise<string | vo
 		steps.push({ name, ok: true, ms: Date.now() - start, detail: detail ?? undefined });
 		return true;
 	} catch (error) {
-		steps.push({ name, ok: false, ms: Date.now() - start, detail: (error as Error).message.split('\n')[0] });
+		steps.push({ name, ok: false, ms: Date.now() - start, detail: firstLine(error) });
 		return false;
 	}
 }
@@ -113,6 +115,7 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
 
 async function main() {
 	const [browser, version] = process.argv.slice(2);
+	const { MYBICOCCA_CACHE: cache } = Env.pick({ MYBICOCCA_CACHE: true }).parse(process.env);
 	const emulator = await Emulator.connect();
 	await emulator.ready();
 	const api = String(await emulator.api());
@@ -124,7 +127,7 @@ async function main() {
 	const screen: Screen = { text: 1, dark: false, turned: false, navigation: 'threebutton' };
 	const target = CheckedTarget.parse({
 		kind: 'android',
-		runner: 'ubuntu-latest',
+		runner: 'ubuntu-24.04',
 		id: `prototype-${browser}${version ? '-' + version : ''}`,
 		browser,
 		api,
@@ -136,7 +139,7 @@ async function main() {
 		...(browser === 'customtabs' && { host: version ?? 'chrome' }),
 		screens: [screen]
 	}) as AndroidTarget;
-	await provision(target, emulator);
+	await provision(target, cache, emulator);
 
 	const builds = makeBuilds();
 	for (let n = 1; n <= 4; n++) await writeFile(join(builds.demo, `prototype-${n}.html`), PAGE(n));
@@ -150,7 +153,7 @@ async function main() {
 			await emulator.sh(['am', 'force-stop', appOf(target)?.package ?? 'it.mybicocca.compat']);
 			let device: Device | undefined;
 			await step(steps, `cold start ${run} (${driving(target)})`, async () => {
-				device = await launch(target, screen, site, results);
+				device = await launch(target, screen, { site, results, cache });
 				label = `${device.info.browser} ${device.info.browserVersion}${device.info.basedOn ? ` (${device.info.basedOn})` : ''} on ${device.info.system}`;
 			});
 			if (!device) continue;

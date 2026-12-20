@@ -207,6 +207,8 @@ export class Recorder {
 		const text = errorText(error) || 'failed';
 		if (entry) entry.error = text;
 		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
+		// Asked of the device itself: the scenario's lease may have been abandoned.
+		await c.device?.collectCrashes?.(join(c.results, 'crashes', name.replace(/[^\w.-]+/g, '_'))).catch(() => {});
 		const device = c.active ?? c.device;
 		if (!device || !entry) return;
 		const base = `evidence/${String(entry.index).padStart(3, '0')}-${slug(name)}`;

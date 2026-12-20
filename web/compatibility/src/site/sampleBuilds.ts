@@ -1,6 +1,6 @@
-// For the site's tests only: two small builds in a temp folder, shaped like SvelteKit's (shell, build
-// id, hashed files, and a service worker that keeps the shell for offline starts as the app's does),
-// and the page's real bundles.
+// Two small builds in a temp folder, shaped like SvelteKit's (shell, build id, hashed files, and a
+// service worker that keeps the shell for offline starts as the app's does), and the page's real
+// bundles: what the site's tests serve, and the pages the Android driver prototype adds its own to.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';

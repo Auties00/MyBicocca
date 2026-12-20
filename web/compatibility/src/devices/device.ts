@@ -16,32 +16,13 @@
 //   reason instead of failing.
 // - Popups are prevented while provisioning; `popups.answer` is only the fallback.
 import type { z } from 'zod';
-import type { AndroidBrowser, DesktopBrowser, IosBrowser, OtherBrowser } from '../config/schema.ts';
+import type { Browser as BrowserSchema, DeviceInfo as DeviceInfoSchema } from '../config/schema.ts';
 import type { PageApi } from '../page/index.ts';
 
-export type Browser =
-	| z.infer<typeof DesktopBrowser>
-	| z.infer<typeof OtherBrowser>
-	| z.infer<typeof AndroidBrowser>
-	| z.infer<typeof IosBrowser>;
+export type Browser = z.infer<typeof BrowserSchema>;
 
-/** Who and what the run is about, for the report and the comment. */
-export interface DeviceInfo {
-	platform: 'desktop' | 'ios' | 'android';
-	browser: Browser;
-	/** The browser's own version, as it reports it. */
-	browserVersion: string;
-	/** For browsers built on another's engine: that engine and its version (`Chromium 138`). */
-	basedOn?: string;
-	/** The system and its version: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`, `macOS 15`. */
-	system: string;
-	/** The device: `iPhone 16 Pro`, `Pixel 5`, or the runner for desktops. */
-	device: string;
-	/** The screen as configured, in words: size, density, navigation, text size, theme. */
-	screen: string;
-	/** Whether presses are touches. */
-	touch: boolean;
-}
+/** Who and what the run is about, for the report and the comment (config/schema.ts). */
+export type DeviceInfo = z.infer<typeof DeviceInfoSchema>;
 
 /** Thrown when the browser or its driver stopped answering. */
 export class DeviceDied extends Error {
@@ -65,11 +46,22 @@ export class Abandoned extends Error {
 	override name = 'Abandoned';
 }
 
+/** A control as messages name it: its selector, and the text `seek` looks for in it. */
+export function describeControl(what: { css: string; text?: string }): string {
+	return what.text ? `${what.css} "${what.text}"` : what.css;
+}
+
 /** A point on the screen in pixels of a `screen` screenshot. */
 export interface Point {
 	x: number;
 	y: number;
 }
+
+/**
+ * The time zone a scenario starts in where the configuration names none: where the students are.
+ * Time-zone scenarios set their own.
+ */
+export const HOME_TIME_ZONE = 'Europe/Rome';
 
 /** What a device can be set to between scenarios. Each implementation applies what it supports. */
 export interface Settings {
@@ -235,9 +227,10 @@ export interface Device {
 	 * one; the suite then skips, with `Unsupported`, at the step that needs it and no earlier.
 	 *
 	 * - Found by what is new: the windows (handles, web view contexts) there are now against those
-	 *   there were before the action, never by the order a driver lists them in. Waits a few seconds
-	 *   for one to appear; none throws an `Error` saying so (`The page opened no tab`), which the
-	 *   suite reports as a failure, not a skip.
+	 *   there were before the action, never by the order a driver lists them in. `expect`, the path
+	 *   the step expects the tab at, tells apart several that are new where a device can see their
+	 *   addresses. Waits a few seconds for one to appear; none throws an `Error` saying so (`The page
+	 *   opened no tab`), which the suite reports as a failure, not a skip.
 	 * - Returned once its document is interactive (`document.readyState` past `loading`), with the
 	 *   page's settings applied to it as to the page (the emulated media, time zone, touch), and the
 	 *   site's setup and page bundles running in it, as in any document the site serves.
@@ -251,9 +244,15 @@ export interface Device {
 	 * While a scenario works in it, the suite sets `Context.active` to it, so a failure's evidence
 	 * (screenshot, page source, trace) pictures the tab rather than the page behind it.
 	 */
-	opened?: () => Promise<Device>;
+	opened?: (expect?: RegExp) => Promise<Device>;
 	/** Opens an address as an installed app (desktop app window, Home Screen web app). */
 	install?: (url: string) => Promise<Device>;
+	/**
+	 * After a failed scenario: what the browser's crashes left since the last collection (crash
+	 * reports, logs), copied into `dir`. The suite asks the device itself, not a scenario's lease,
+	 * which may have been abandoned.
+	 */
+	collectCrashes?: (dir: string) => Promise<void>;
 	/**
 	 * Films the screen as the student sees it, bars included: ffmpeg on desktop, Appium's recorder on
 	 * Android (one file per scenario, under its 30-minute cap), simctl on iOS.

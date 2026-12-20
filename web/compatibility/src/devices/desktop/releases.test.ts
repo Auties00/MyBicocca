@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Unsupported } from '../device.ts';
-import { byVersion, googleMd5 } from './lock.ts';
+import { byVersion, googleMd5 } from '../../pins/lock.ts';
+import { geckodriverFor } from '../geckodriver.ts';
 import {
-	geckodriverFor,
 	isPuppeteer,
 	readLock,
 	resolveChromedriver,
@@ -27,8 +27,7 @@ const lock: Lock = {
 					sha256: 'b'.repeat(64),
 					path: 'chromedriver_linux64/chromedriver'
 				}
-			},
-			'120': { version: '120.0.1' }
+			}
 		},
 		msedge: {
 			'109': {
@@ -43,9 +42,9 @@ describe('releases', () => {
 	it('finds a pinned release', () => {
 		const release = resolveRelease(lock, 'chrome', 91);
 		assert.equal(release.version, '91.0.4472.0');
-		assert.ok(isPuppeteer(release.browser!));
-		assert.ok(!isPuppeteer(release.driver!));
-		assert.match(resolveRelease(lock, 'msedge', 109).image!, /@sha256:/);
+		assert.ok('browser' in release && isPuppeteer(release.browser) && !isPuppeteer(release.driver));
+		const edge = resolveRelease(lock, 'msedge', 109);
+		assert.ok('image' in edge && /@sha256:/.test(edge.image));
 	});
 
 	it('says how to pin a release that is missing, and why old Edge cannot run', () => {
@@ -58,10 +57,6 @@ describe('releases', () => {
 				assert.match(error.message, /no driver or image/);
 				return true;
 			}
-		);
-		assert.throws(
-			() => resolveRelease(lock, 'chrome', 120),
-			/neither an image nor a browser and a driver/
 		);
 	});
 
@@ -88,6 +83,17 @@ describe('releases', () => {
 			'115.10.0esr',
 			'115.47.0esr'
 		]);
+	});
+
+	it('refuses a lockfile entry with neither an image nor a browser and a driver', () => {
+		const folder = mkdtempSync(join(tmpdir(), 'lock-'));
+		try {
+			const file = join(folder, 'releases.lock.json');
+			writeFileSync(file, JSON.stringify({ linux: { chrome: { '120': { version: '120.0.1' } } } }));
+			assert.throws(() => readLock(file), /releases\.lock\.json:/);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
 	});
 
 	it('keeps a lockfile where every entry can be installed', () => {
@@ -138,7 +144,7 @@ describe('the lockfile and the matrix', () => {
 				}
 			})
 			.map((t) => t.id);
-		assert.deepEqual(missing, [], 'run node src/devices/desktop/lock.ts --matrix');
+		assert.deepEqual(missing, [], 'run node src/cli/lock.ts --matrix');
 	});
 
 	it('pins chromedriver by Chromium milestone for Brave, Vivaldi and Opera, and fails on one missing', () => {

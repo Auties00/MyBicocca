@@ -2,8 +2,7 @@
 // Android SDK and the Gradle wrapper next to it (Gradle 9.3.1, its download checked by hash; the
 // wrapper is the repository's app's own, copied). Built on the runner
 // rather than kept as a binary: the sources are the whole app, and a debug build is debuggable, which
-// is what lets chromedriver reach the WebView.
-//   node src/devices/android/apps/build.ts
+// is what lets chromedriver reach the WebView. Provisioning builds it (provision.ts).
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const TEST_APK = join(here, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
+const TEST_APK = join(here, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
 
 /** The test app's APK, built once per runner. */
 export async function testApp(): Promise<string> {
@@ -31,5 +30,3 @@ export async function testApp(): Promise<string> {
 	if (!existsSync(TEST_APK)) throw Error('Gradle built no ' + TEST_APK);
 	return TEST_APK;
 }
-
-if (import.meta.main) console.log(await testApp());

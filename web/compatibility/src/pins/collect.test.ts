@@ -62,7 +62,13 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 					driver: { source: 'chromedriver', buildId: '157.0.8103.78', sha256: HASH }
 				}
 			},
-			firefox: { '115': { version: '115.47.0esr', browser: { source: 'firefox', buildId: 'esr_115.47.0esr', sha256: HASH } } },
+			firefox: {
+				'115': {
+					version: '115.47.0esr',
+					browser: { source: 'firefox', buildId: 'esr_115.47.0esr', sha256: HASH },
+					driver: { url: 'https://github.com/mozilla/geckodriver/releases/download/v0.35.0/geckodriver-v0.35.0-linux64.tar.gz', sha256: HASH, path: 'geckodriver' }
+				}
+			},
 			msedge: {
 				'104': { version: '104.0.1293.70', image: `selenium/standalone-edge@sha256:${HASH}`, tag: '104.0-20220831' },
 				'120': {
@@ -71,7 +77,8 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 						url: 'https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_120.0.2210.144-1_amd64.deb',
 						sha256: HASH.toUpperCase(),
 						path: 'opt/microsoft/msedge/msedge'
-					}
+					},
+					driver: { url: 'https://msedgedriver.microsoft.com/120.0.2210.144/edgedriver_linux64.zip', sha256: HASH, path: 'msedgedriver' }
 				}
 			}
 		}
@@ -83,8 +90,10 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 		'desktop linux chrome 157 browser',
 		'desktop linux chrome 157 driver',
 		'desktop linux firefox 115 browser',
+		'desktop linux firefox 115 driver',
 		'desktop linux msedge 104 image',
-		'desktop linux msedge 120 browser'
+		'desktop linux msedge 120 browser',
+		'desktop linux msedge 120 driver'
 	]);
 	const url = (id: string) => (pins[id] as Extract<Pinned, { kind: 'url' }>).url;
 	assert.equal(url('desktop linux chrome 91 browser'), 'https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/870763/chrome-linux.zip');

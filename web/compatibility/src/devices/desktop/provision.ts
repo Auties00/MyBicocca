@@ -10,6 +10,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Installed } from '../../config/env.ts';
+import type { OldBrowser } from '../../config/support.ts';
 import type { Target } from '../../config/schema.ts';
 import { Unsupported } from '../device.ts';
 import { policySteps, writePolicies, type System } from './policies.ts';
@@ -18,33 +20,11 @@ import {
 	installArtifact,
 	readLock,
 	resolveChromedriver,
-	resolveRelease,
-	type LockBrowser
+	resolveRelease
 } from './releases.ts';
 
-/** What provisioning put on the machine for `launch`. Plain JSON: the CLI passes it to each process. */
-export interface Installed {
-	/** The browser to start; absent: the system's own. */
-	binary?: string;
-	/** Its driver; absent: the runner's, or one WebdriverIO fetches. */
-	driver?: string;
-	/** The driver version to fetch for a browser that has no driver binary here (Edge Beta). */
-	driverVersion?: string;
-	/** A Selenium image that carries the browser and its driver (Edge 104–119). */
-	image?: string;
-	/** The browser's own version, when known before it starts. */
-	version?: string;
-	/** For Brave, Vivaldi and Opera: `Chromium 138`. */
-	basedOn?: string;
-	/** The engine's major version, when known before the start. */
-	major?: number;
-	/** The screen resolution provisioning set (Windows runners start at 1024×768); `launch` checks it. */
-	screen?: { width: number; height: number };
-}
-
-/** The resolution Windows runners are set to: room for a 1280×800 window at 150%. */
 /** The resolution Windows runners are set to: room for the largest scaled window, 1280×800 at 150%. */
-export const WINDOWS_SCREEN = { width: 2560, height: 1440 };
+const WINDOWS_SCREEN = { width: 2560, height: 1440 };
 
 /**
  * A PowerShell script that reads the primary display's resolution (`WxH`), and first sets it when a
@@ -225,12 +205,12 @@ export const OTHER = {
 } as const;
 
 /** The first version number in a browser's `--version`. */
-export function versionIn(text: string): string | undefined {
+function versionIn(text: string): string | undefined {
 	return text.match(/\d+(?:\.\d+)+/)?.[0];
 }
 
 /** The Chromium a browser is built on, as it tells DevTools (its own version names no engine). */
-export function engineIn(versionJson: {
+function engineIn(versionJson: {
 	Browser?: string;
 	'User-Agent'?: string;
 }): number | undefined {
@@ -317,7 +297,7 @@ async function other(browser: keyof typeof OTHER, cacheDir: string): Promise<Ins
 }
 
 /** Where each system keeps Edge Beta once installed. */
-export const EDGE_BETA: Record<System, string> = {
+const EDGE_BETA: Record<System, string> = {
 	linux: '/usr/bin/microsoft-edge-beta',
 	darwin: '/Applications/Microsoft Edge Beta.app/Contents/MacOS/Microsoft Edge Beta',
 	win32: 'C:\\Program Files (x86)\\Microsoft\\Edge Beta\\Application\\msedge.exe'
@@ -377,14 +357,14 @@ export async function provision(
 	if (target.kind === 'old') {
 		if (target.browser === 'safari')
 			throw new Unsupported('Old Safari releases are out of scope (they need a bare-metal Mac)');
-		const release = resolveRelease(readLock(), target.browser as LockBrowser, target.old);
-		if (release.image) {
+		const release = resolveRelease(readLock(), target.browser as OldBrowser, target.old);
+		if ('image' in release) {
 			sh('docker', ['pull', '-q', release.image]);
 			installed = { image: release.image, version: release.version, major: target.old };
 		} else
 			installed = {
-				binary: await installArtifact(release.browser!, cacheDir),
-				driver: await installArtifact(release.driver!, cacheDir),
+				binary: await installArtifact(release.browser, cacheDir),
+				driver: await installArtifact(release.driver, cacheDir),
 				version: release.version,
 				major: target.old
 			};

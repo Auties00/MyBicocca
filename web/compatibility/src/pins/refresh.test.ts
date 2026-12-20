@@ -21,9 +21,10 @@ test('the chromedriver window covers the milestones Brave, Vivaldi and Opera may
 
 test('what lock.ts added is reported per release', () => {
 	const release = (version: string) => ({ version, driver: { source: 'chromedriver' as const, buildId: version, sha256: HASH } });
+	const chrome = { ...release('133.0.3'), browser: { source: 'chrome' as const, buildId: '133.0.3', sha256: HASH } };
 	const before: Lock = { linux: { chromedriver: { '159': release('159.0.1') } } };
 	const after: Lock = {
-		linux: { chromedriver: { '159': release('159.0.1'), '161': release('161.0.2') }, chrome: { '133': release('133.0.3') } }
+		linux: { chromedriver: { '159': release('159.0.1'), '161': release('161.0.2') }, chrome: { '133': chrome } }
 	};
 	assert.deepEqual(lockAdditions(before, after), ['chromedriver 161: 161.0.2', 'chrome 133: 133.0.3']);
 	assert.deepEqual(lockAdditions(after, after), []);

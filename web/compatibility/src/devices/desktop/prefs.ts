@@ -2,7 +2,7 @@
 // password, sign in, become the default, what is new) never come over the page. Policies go where
 // each build reads them, before any profile exists (policies.ts); prefs travel in the session's
 // capabilities and reach the builds that ignore a policy folder (an unpacked old release, a policy
-// unknown to its version). The same set the old suite's CI scripts wrote.
+// unknown to its version).
 import type { Settings } from '../device.ts';
 
 /** Chromium's enterprise policies (Chrome, Edge, Brave, Vivaldi, Opera): each ignores those it does not know. */
@@ -53,12 +53,12 @@ export const FIREFOX_POLICIES = {
 } as const;
 
 /** Every browser's default font size, in CSS pixels. */
-export const DEFAULT_FONT_SIZE = 16;
+const DEFAULT_FONT_SIZE = 16;
 /** Every browser's default monospace font size, in CSS pixels, which follows the default one. */
-export const DEFAULT_FIXED_FONT_SIZE = 13;
+const DEFAULT_FIXED_FONT_SIZE = 13;
 
 /** What a profile starts with, beyond the popups: the language and the text sizes. */
-export interface ProfileOptions {
+interface ProfileOptions {
 	/** The browser's own language and the languages it asks pages for (`it`). */
 	language: string;
 	/** The default font size in CSS pixels (Settings.fontSize). */

@@ -1,22 +1,20 @@
-// Pins older releases in releases.lock.json: the newest build of each major version asked for, the
-// driver of its time, and the SHA-256 of every archive, read from the publisher where it publishes
-// one (Firefox's SHA256SUMS, Microsoft's package index, Docker Hub's digests) and hashed from the
-// download where it does not (Chrome for Testing, Chromium snapshots, drivers). The weekly job runs it
-// with the versions config/support.ts picks and opens a PR with the result.
-//
-// Usage: node src/devices/desktop/lock.ts chrome:91 firefox:115 msedge:109 ...
+// Pins older desktop releases in releases.lock.json: the newest build of each major version asked
+// for, the driver of its time, and the SHA-256 of every archive, read from the publisher where it
+// publishes one (Firefox's SHA256SUMS, Microsoft's package index, Docker Hub's digests) and hashed
+// from the download where it does not (Chrome for Testing, Chromium snapshots, drivers). The weekly
+// job runs it (src/cli/lock.ts) with the versions config/support.ts picks and opens a PR with the
+// result.
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { parseArgs } from 'node:util';
+import type { OldBrowser } from '../config/support.ts';
+import { geckodriverFor } from '../devices/geckodriver.ts';
 import {
-	geckodriverFor,
 	LOCK_FILE,
-	readLock,
 	sourceFor,
+	type Chromedriver,
 	type Lock,
-	type LockBrowser,
 	type Release
-} from './releases.ts';
+} from '../devices/desktop/releases.ts';
 
 async function text(url: string): Promise<string> {
 	const response = await fetch(url);
@@ -198,7 +196,7 @@ async function edgePackage(major: number): Promise<Release> {
 	};
 }
 
-export async function pin(browser: LockBrowser, major: number): Promise<Release> {
+export async function pin(browser: OldBrowser, major: number): Promise<Release> {
 	switch (sourceFor(browser, major)) {
 		case 'chrome-for-testing':
 			return chromeForTesting(major);
@@ -214,7 +212,7 @@ export async function pin(browser: LockBrowser, major: number): Promise<Release>
 }
 
 /** Chrome for Testing's chromedriver for a Chromium milestone: Brave, Vivaldi and Opera use it. */
-export async function chromedriver(milestone: number): Promise<Release> {
+export async function chromedriver(milestone: number): Promise<Chromedriver> {
 	const all = JSON.parse(
 		await text(
 			'https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone.json'
@@ -229,42 +227,11 @@ export async function chromedriver(milestone: number): Promise<Release> {
 	};
 }
 
-function write(lock: Lock) {
+/** Writes the lockfile, each browser's releases in version order. */
+export function write(lock: Lock) {
 	for (const key of Object.keys(lock.linux ?? {}) as (keyof Lock[string])[])
 		lock.linux![key] = Object.fromEntries(
 			Object.entries(lock.linux![key]!).sort(([a], [b]) => Number(a) - Number(b))
 		);
 	writeFileSync(LOCK_FILE, JSON.stringify(lock, null, '\t') + '\n');
-}
-
-if (import.meta.main) {
-	// `--matrix`: every old release the matrix asks for that is not pinned yet.
-	const { positionals, values } = parseArgs({
-		allowPositionals: true,
-		options: { matrix: { type: 'boolean' } }
-	});
-	const lock: Lock = readLock();
-	const linux = (lock.linux ??= {});
-	const specs = [...positionals];
-	if (values.matrix) {
-		const { targets } = await import('../../config/matrix.ts');
-		for (const t of targets)
-			if (t.kind === 'old' && !linux[t.browser as LockBrowser]?.[t.old])
-				specs.push(`${t.browser}:${t.old}`);
-	}
-	for (const spec of specs) {
-		const [key, major] = spec.split(':') as [LockBrowser | 'chromedriver', string];
-		if (
-			!['chrome', 'firefox', 'msedge', 'chromedriver'].includes(key) ||
-			!/^\d+$/.test(major ?? '')
-		)
-			throw Error(`Not browser:major: ${spec}`);
-		const release =
-			key === 'chromedriver' ? await chromedriver(Number(major)) : await pin(key, Number(major));
-		(linux[key] ??= {})[major] = release;
-		console.log(`${key} ${major}: ${release.version}`);
-		// Written after each, so that a failure keeps what was pinned before it.
-		write(lock);
-	}
-	write(lock);
 }

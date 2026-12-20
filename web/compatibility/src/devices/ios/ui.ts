@@ -11,7 +11,6 @@ import { quote } from './popups.ts';
 /** What these helpers need of the session: XCUITest in the native context. */
 export interface Native {
 	readonly browser: WebdriverIO.Browser;
-	/** The browser's bundle id. */
 	readonly bundle: string;
 	native(): Promise<void>;
 	/** The screen's size in points, upright. */
@@ -36,7 +35,7 @@ export async function displayed(ui: Native, predicate: string): Promise<string[]
 	return shown;
 }
 
-export async function rectOf(ui: Native, id: string): Promise<Rect> {
+async function rectOf(ui: Native, id: string): Promise<Rect> {
 	return (await ui.browser.getElementRect(id)) as Rect;
 }
 
@@ -74,7 +73,7 @@ export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
 }
 
 /** XCUITest's press-and-drag takes a press of 0.5 to 60 seconds before the drag. */
-export const holdSeconds = (seconds: number) => Math.min(60, Math.max(0.5, seconds));
+const holdSeconds = (seconds: number) => Math.min(60, Math.max(0.5, seconds));
 
 /** A press held, then dragged: a divider, a window's corner. */
 export async function hold(ui: Native, from: Point, to: Point, seconds = 0.6) {
@@ -93,7 +92,7 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	await ui.browser.updateSettings({ defaultActiveApplication: ui.bundle });
 	try {
 		const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
-		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return rectOf(ui, id);
+		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return await rectOf(ui, id);
 		throw Error("The browser's window is not in the accessibility tree");
 	} finally {
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
@@ -170,7 +169,7 @@ async function closePageMenu(ui: Native) {
 }
 
 /** The steps of Safari's Page Zoom, in percent. */
-export const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
+const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 
 /**
  * Safari's Page Zoom for the page's site, through its page menu: the percentage between the two

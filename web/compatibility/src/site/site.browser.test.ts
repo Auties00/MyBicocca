@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveWith } from './server.ts';
 import { Recording } from './stream.ts';
-import { bundles, makeBuilds, STAND_IN, VERSION } from './testing.ts';
+import { bundles, makeBuilds, STAND_IN, VERSION } from './sampleBuilds.ts';
 
 const builds = makeBuilds();
 // A recording long enough that ffmpeg is still making it while a page asks for it: a request the site

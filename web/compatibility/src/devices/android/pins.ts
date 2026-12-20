@@ -8,6 +8,7 @@
 // - Opera: Opera's own server, which publishes a .sha256sum next to each APK.
 // - TestDPC: Google's sample device owner, from its GitHub release.
 // - geckodriver: Mozilla's GitHub releases.
+import { FIREFOX_CURRENT, SAMSUNG_CURRENT } from '../../config/pins.ts';
 import type { AndroidTarget } from './browsers.ts';
 
 export type Source = { kind: 'direct'; url: string } | { kind: 'apkmirror'; page: string };
@@ -64,8 +65,6 @@ export const FIREFOX: Readonly<Record<string, Pin>> = {
 	'152': firefox('152.0.6', 'c36035c9b88bdbf1a95a573b775da38978642b5c106fa532b8f584a9b5071804'),
 	'162': firefox('162.0.1', '2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a')
 };
-/** The current Firefox: what Custom Tabs hosted by Firefox run on. */
-export const FIREFOX_CURRENT = '162';
 
 /** Firefox 115 and 122, the releases the geckodriver prototype must pass on before Firefox leaves the probe. */
 export const FIREFOX_PROTOTYPE = ['115', '122'] as const;
@@ -103,8 +102,6 @@ export const SAMSUNG: Readonly<Record<string, Pin>> = {
 		'samsung-internet-for-android-16-0-2-19-release/samsung-internet-browser-16-0-2-19-android-apk-download/'
 	)
 };
-/** The current Samsung Internet: what Custom Tabs hosted by Samsung Internet run on. */
-export const SAMSUNG_CURRENT = '31';
 
 /** Edge publishes ARM builds only: it runs on images with ARM translation. */
 export const EDGE: Pin = {
@@ -226,7 +223,7 @@ export const TESTDPC: Pin = {
 	format: 'apk'
 };
 
-/** geckodriver for Linux x86_64: 0.35 for Firefox before 128, 0.37 from it on. */
+/** geckodriver for Linux x86_64, for the releases devices/geckodriver.ts picks for Android's Firefox (115 on). */
 export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sha256: string; file: string }>> = {
 	'0.35.0': {
 		url: 'https://github.com/mozilla/geckodriver/releases/download/v0.35.0/geckodriver-v0.35.0-linux64.tar.gz',
@@ -239,6 +236,11 @@ export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sh
 		file: 'geckodriver-v0.37.1-linux64.tar.gz'
 	}
 };
+
+/** Whether a geckodriver release is pinned for Android. */
+export function pinnedGeckodriver(version: string): version is keyof typeof GECKODRIVER {
+	return Object.hasOwn(GECKODRIVER, version);
+}
 
 function pick(table: Readonly<Record<string, Pin>>, name: string, major: string | undefined): Pin {
 	if (!major) throw Error(`${name} is pinned by its major version, and the target names none`);

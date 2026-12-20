@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
-import { deviceName, physicalSize } from './index.ts';
 import { apiLevel } from './pins.ts';
-import { cutoutsOf, densityFor, describeScreen, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
+import { cutoutsOf, densityFor, describeScreen, deviceName, physicalSize, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
 
 const pixel5 = { width: 1080, height: 2340 };
 const base: Screen = { text: 1, dark: false, turned: false };
@@ -95,9 +94,9 @@ android
 test('the configuration in words', () => {
 	assert.equal(
 		describeScreen({ size: '1080x2340', density: 440, navigation: 'gestural', cutout: 'hole', text: 1.15, dark: true, turned: true, bars: 'bottom', posture: 'half' }),
-		'1080x2340, 440 dpi, gesture navigation, hole cutout, text ×1.15, dark, landscape, bottom bar, half open'
+		'1080x2340, 440 dpi, gestures, hole cutout, text 115%, dark, landscape, bars bottom, half'
 	);
-	assert.equal(describeScreen({ ...base, displaySize: 300 }, pixel5), '1080x2340, 300 dp wide (576 dpi), text ×1, light');
+	assert.equal(describeScreen({ ...base, displaySize: 300 }, pixel5), '1080x2340, 576 dpi, display 300, text 100%, light');
 });
 
 test('device names and physical sizes', () => {
@@ -108,13 +107,11 @@ test('device names and physical sizes', () => {
 });
 
 // Every screen the matrix runs, on an image of its API level as AOSP ships it: what the
-// configuration asks for must exist there. Known gaps (reported to the config): the hole cutout
-// before Android 11.
+// configuration asks for must exist there.
 for (const t of targets)
 	if (t.kind === 'android') {
 		const api = apiLevel(t.api);
-		const gap = api < 30 && t.screens.some((s) => s.cutout === 'hole') ? 'config: no hole cutout before Android 11 (API 30)' : undefined;
-		test(`the matrix's ${t.id} screens can be set`, { todo: gap }, () => {
+		test(`the matrix's ${t.id} screens can be set`, () => {
 			for (const screen of t.screens) screenCommands(screen, pixel5, image(api), api);
 		});
 	}

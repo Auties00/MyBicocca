@@ -3,12 +3,12 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { cacheDir, fetchPinned } from './download.ts';
+import { freePort } from '../../net.ts';
+import { fetchPinned } from './download.ts';
 import { GECKODRIVER } from './pins.ts';
 
 /** Appium's address. The workflow starts it once per job (versions in the report's CI steps). */
@@ -48,36 +48,25 @@ export async function ensureAppium(log = join(tmpdir(), 'appium.log')): Promise<
 }
 
 /** Where Appium keeps the chromedrivers it downloads, cached by the workflow between runs. */
-export function chromedriverDir(): string {
-	return join(cacheDir(), 'chromedriver');
-}
-
-export async function freePort(): Promise<number> {
-	return new Promise((done, fail) => {
-		const server = createServer();
-		server.once('error', fail);
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			server.close(() => (address && typeof address === 'object' ? done(address.port) : fail(Error('No port'))));
-		});
-	});
+export function chromedriverDir(cache: string): string {
+	return join(cache, 'chromedriver');
 }
 
 /** The pinned geckodriver binary, unpacked once. */
-export async function geckodriver(version: keyof typeof GECKODRIVER): Promise<string> {
+export async function geckodriver(version: keyof typeof GECKODRIVER, cache: string): Promise<string> {
 	const pin = GECKODRIVER[version];
-	const dir = join(cacheDir(), `geckodriver-${version}`);
+	const dir = join(cache, `geckodriver-${version}`);
 	const binary = join(dir, 'geckodriver');
 	if (existsSync(binary)) return binary;
-	const archive = await fetchPinned({ sha256: pin.sha256, file: pin.file, source: { kind: 'direct', url: pin.url } });
+	const archive = await fetchPinned({ sha256: pin.sha256, file: pin.file, source: { kind: 'direct', url: pin.url } }, cache);
 	await mkdir(dir, { recursive: true });
 	await promisify(execFile)('tar', ['xzf', archive, '-C', dir], { timeout: 60_000, killSignal: 'SIGKILL' });
 	return binary;
 }
 
 /** Starts geckodriver on a free port; it talks to the emulator through the adb server. */
-export async function startGeckodriver(version: keyof typeof GECKODRIVER, log = join(tmpdir(), 'geckodriver.log')) {
-	const binary = await geckodriver(version);
+export async function startGeckodriver(version: keyof typeof GECKODRIVER, cache: string, log = join(tmpdir(), 'geckodriver.log')) {
+	const binary = await geckodriver(version, cache);
 	const port = await freePort();
 	const child = spawn(binary, ['--host', '127.0.0.1', '--port', String(port), '--log', 'info'], {
 		stdio: ['ignore', 'pipe', 'pipe']

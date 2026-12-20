@@ -157,6 +157,26 @@ export const AndroidBrowser = z.enum([
 	'webview'
 ]);
 export const IosBrowser = z.enum(['safari', 'firefox', 'sfsafariviewcontroller', 'wkwebview']);
+/** Every browser and in-app view a device can be. */
+export const Browser = z.union([DesktopBrowser, OtherBrowser, AndroidBrowser, IosBrowser]);
+export const Platform = z.enum(['desktop', 'ios', 'android']);
+
+/** Who and what a run is about, as its device says (devices/device.ts): for the report and the comment. */
+export const DeviceInfo = z.object({
+	platform: Platform,
+	browser: Browser,
+	/** The browser's own version, as it reports it. */
+	browserVersion: z.string(),
+	/** For browsers built on another's engine: that engine and its version (`Chromium 138`). */
+	basedOn: z.string().optional(),
+	/** The system and its version: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`, `macOS 15`. */
+	system: z.string(),
+	/** The device: `iPhone 16 Pro`, `Pixel 5`, or the runner for desktops. */
+	device: z.string(),
+	/** The screen as configured, in words: size, density, navigation, text size, theme. */
+	screen: z.string(),
+	touch: z.boolean()
+});
 /** Why an older release is in the matrix, by the rule in config/support.ts. */
 export const OldReason = z.enum(['lowest', 'frozen', 'traffic']);
 

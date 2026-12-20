@@ -27,7 +27,7 @@ const unescape = (s: string) =>
 	s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** Whether a node is the view the page draws in: a WebView, or GeckoView's engine view. */
-export function isPageView(cls: string, id: string): boolean {
+function isPageView(cls: string, id: string): boolean {
 	return /WebView$/.test(cls) || /GeckoView/.test(cls) || /:id\/engineView$/.test(id);
 }
 
@@ -121,7 +121,7 @@ export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
  * an offer: saving a password, translating, notifications, a welcome that needs going past. Samsung
  * Internet's welcome is only gone past by agreeing.
  */
-export const DECLINE =
+const DECLINE =
 	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start)$/i;
 
 /** The first control that answers a question over the page, with the question's words. */

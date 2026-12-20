@@ -54,7 +54,7 @@ async function provision(target: Target, env: Environment, boot: boolean): Promi
 	}
 	if (target.kind === 'android') {
 		if (boot) await (await import('../devices/android/index.ts')).boot(target);
-		await (await import('../devices/android/index.ts')).provision(target);
+		await (await import('../devices/android/index.ts')).provision(target, env.MYBICOCCA_CACHE);
 		return { env: {} };
 	}
 	const desktop = await import('../devices/desktop/index.ts');

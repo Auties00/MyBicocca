@@ -1,27 +1,16 @@
 // The processes a desktop run owns besides the browser: the virtual screen on Linux, Safari's own
 // driver per session, and Selenium's Edge image. Each is started and stopped here, and nothing else
-// on the machine is touched.
+// on the machine is touched. The browser's own processes are found here by the profile they use.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { chmodSync, existsSync, readFileSync } from 'node:fs';
+import { version as osVersion } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-
-/** A free TCP port on the loopback interface. */
-export function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once('error', reject);
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			server.close(() =>
-				typeof address === 'object' && address ? resolve(address.port) : reject(Error('No port'))
-			);
-		});
-	});
-}
+import { messageOf } from '../../errors.ts';
+import { freePort } from '../../net.ts';
+import { exited } from '../../time.ts';
 
 /** Waits for a WebDriver server's `/status` to say it is ready. */
-export async function waitReady(url: string, ms: number, process?: ChildProcess): Promise<void> {
+async function waitReady(url: string, ms: number, process?: ChildProcess): Promise<void> {
 	const end = Date.now() + ms;
 	let last = '';
 	while (Date.now() < end) {
@@ -33,7 +22,7 @@ export async function waitReady(url: string, ms: number, process?: ChildProcess)
 			if (response.ok && body.value?.ready !== false) return;
 			last = body.value?.message ?? String(response.status);
 		} catch (error) {
-			last = (error as Error).message;
+			last = messageOf(error);
 		}
 		await delay(250);
 	}
@@ -101,9 +90,54 @@ export function childDrivers(): number[] {
 		.split('\n')
 		.map((line) => line.trim().split(/\s+/))
 		.filter(
-			([, ppid, comm]) => Number(ppid) === process.pid && names.test((comm ?? '').split('/').pop()!)
+			([, ppid, comm]) => Number(ppid) === process.pid && names.test((comm ?? '').split('/').pop() ?? '')
 		)
 		.map(([pid]) => Number(pid));
+}
+
+/** Processes whose command line names a folder, with whether each is a browser's main process. */
+export function processesWith(folder: string): { pid: number; main: boolean; command: string }[] {
+	const lines =
+		process.platform === 'win32'
+			? spawnSync(
+					'powershell',
+					[
+						'-NoProfile',
+						'-Command',
+						'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'
+					],
+					{ encoding: 'utf8', maxBuffer: 1 << 26 }
+				).stdout
+			: spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+	const found: { pid: number; main: boolean; command: string }[] = [];
+	for (const line of lines.split('\n')) {
+		const m = line.trim().match(/^(\d+) (.*)$/);
+		if (!m || !m[2].includes(folder)) continue;
+		found.push({
+			pid: Number(m[1]),
+			main: !/--type=|-contentproc|chromedriver|msedgedriver|geckodriver/.test(m[2]),
+			command: m[2]
+		});
+	}
+	return found;
+}
+
+/** The executable a command line starts (quoted on Windows when its path has spaces). */
+export function executableOf(command: string): string {
+	return command.startsWith('"') ? command.slice(1, command.indexOf('"', 1)) : command.split(' ')[0];
+}
+
+/** The system in words: `Windows Server 2025 Datacenter`, `Ubuntu 24.04.1 LTS`, `macOS 15.5`. */
+export function systemName(): string {
+	if (process.platform === 'linux')
+		try {
+			return readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? 'Linux';
+		} catch {
+			return 'Linux';
+		}
+	if (process.platform === 'darwin')
+		return 'macOS ' + spawnSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).stdout.trim();
+	return osVersion();
 }
 
 /** The pids of lines `pid name` whose name is a driver's. */
@@ -111,7 +145,7 @@ export function driversIn(lines: string, names: RegExp): number[] {
 	return lines
 		.split('\n')
 		.map((line) => line.trim().match(/^(\d+) (.+)$/))
-		.filter((m): m is RegExpMatchArray => !!m && names.test(m[2]!.trim()))
+		.filter((m): m is RegExpMatchArray => !!m && names.test(m[2].trim()))
 		.map((m) => Number(m[1]));
 }
 
@@ -184,11 +218,11 @@ export interface Driver {
  * What runs in a Selenium image before it stops: the image's user (seluser) made the profiles'
  * files, which the runner's user must be able to delete afterwards.
  */
-export function profilesCleanup(): string[] {
+function profilesCleanup(): string[] {
 	return ['chmod', '-R', 'a+rwX', CONTAINER_PROFILES];
 }
 
-export const SAFARIDRIVER = '/usr/bin/safaridriver';
+const SAFARIDRIVER = '/usr/bin/safaridriver';
 
 /**
  * Ends a Safari left in automation (hung, or from a session before): a new session refuses while one
@@ -222,8 +256,7 @@ export async function startSafaridriver(): Promise<Driver> {
 			forget();
 			if (child.exitCode !== null) return;
 			child.kill();
-			await Promise.race([new Promise((done) => child.once('exit', done)), delay(5000)]);
-			if (child.exitCode === null) child.kill('SIGKILL');
+			await exited(child, 5000);
 		}
 	};
 }
@@ -307,7 +340,7 @@ export async function startSelenium(
 		const logs = spawnSync('docker', ['logs', '--tail', '40', container], { encoding: 'utf8' });
 		spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
 		forget();
-		throw Error(`${(error as Error).message}\n${logs.stdout}${logs.stderr}`);
+		throw Error(`${messageOf(error)}\n${logs.stdout}${logs.stderr}`);
 	}
 	return {
 		port,

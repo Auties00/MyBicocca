@@ -1,6 +1,7 @@
 // What depends only on the iOS version, the device and the screen configuration: no simulator here,
 // so all of it is unit-tested (versions.test.ts).
 import type { Screen, TargetOf } from '../../config/schema.ts';
+import { describeScreen as inWords } from '../../report/names.ts';
 import type { WindowMode } from '../device.ts';
 
 export type IosTarget = TargetOf<'ios'>;
@@ -64,7 +65,7 @@ export const PACKAGES: Record<string, { url: string; size: number }> = {
 export const PACKAGE_MAX_XCODE = 26;
 
 /** How the runtime gets onto the runner when it is missing. */
-export type RuntimeSource = { kind: 'package'; url: string; size: number } | { kind: 'xcodebuild'; args: string[] };
+type RuntimeSource = { kind: 'package'; url: string; size: number } | { kind: 'xcodebuild'; args: string[] };
 
 export function runtimeSource(version: string): RuntimeSource {
 	const { major, minor } = parseVersion(version);
@@ -85,7 +86,7 @@ export function xcodeFor(version: string): { app: string; platform: string } | u
 }
 
 /** UIContentSizeCategory names as `simctl ui content_size` takes them, with their body text size. */
-export const CONTENT_SIZES = [
+const CONTENT_SIZES = [
 	['extra-small', 14],
 	['small', 15],
 	['medium', 16],
@@ -99,7 +100,7 @@ export const CONTENT_SIZES = [
 	['accessibility-extra-extra-large', 47],
 	['accessibility-extra-extra-extra-large', 53]
 ] as const;
-export type ContentSize = (typeof CONTENT_SIZES)[number][0];
+type ContentSize = (typeof CONTENT_SIZES)[number][0];
 
 /** The content size whose body text is nearest the factor of the default (`large`, 17 pt). */
 export function contentSize(factor: number): ContentSize {
@@ -156,7 +157,7 @@ export function barEdge(where: NonNullable<Screen['bars']>): 'top' | 'bottom' {
  * - Firefox for iOS: `profile.SearchBarPositionUsersPrefsKey` (`top`/`bottom`) in its app group's
  *   defaults (ProfilePrefsReader.swift); the iPad has its address bar at the top only.
  */
-export type BarsPlan = { plist: 'safari' | 'firefox'; values: Record<string, number | boolean | string> } | { unsupported: string };
+type BarsPlan = { plist: 'safari' | 'firefox'; values: Record<string, number | boolean | string> } | { unsupported: string };
 
 export function barsPlan(target: Pick<IosTarget, 'browser' | 'family' | 'device'>, version: string, where: NonNullable<Screen['bars']>): BarsPlan {
 	const { major, minor } = parseVersion(version);
@@ -229,15 +230,13 @@ export function screenCommands(udid: string, screen: Screen): string[][] {
 	];
 }
 
-/** The screen configuration in words, for the report. */
+/**
+ * The screen configuration in words, for the report: the shared words, after the content size it
+ * comes to, and without a bar position that does not exist on this browser.
+ */
 export function describeScreen(target: IosTarget, screen: Screen) {
-	const parts = [
-		screen.turned ? 'landscape' : 'portrait',
-		`text ${contentSize(screen.text)}`,
-		screen.dark ? 'dark' : 'light'
-	];
-	if (screen.bars && !('unsupported' in barsPlan(target, target.version, screen.bars))) parts.push(`bar ${screen.bars}`);
-	return parts.join(', ');
+	const bars = screen.bars && !('unsupported' in barsPlan(target, target.version, screen.bars)) ? screen.bars : undefined;
+	return inWords({ ...screen, bars }, [`content size ${contentSize(screen.text)}`]);
 }
 
 /**

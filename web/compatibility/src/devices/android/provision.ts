@@ -12,8 +12,6 @@
 // - Chromium flags and Firefox prefs read as the debug app (browsers.ts);
 // - TestDPC policies for Chrome and Edge (policies.ts);
 // - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run.
-//
-//   node src/devices/android/provision.ts '<target JSON>'      (inside android-emulator-runner)
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -37,15 +35,13 @@ import {
 	type BrowserApp
 } from './browsers.ts';
 import { fetchPinned } from './download.ts';
-import { parseTarget } from './emulator.ts';
+import { messageOf } from '../../errors.ts';
+import { HOME_TIME_ZONE } from '../device.ts';
 import { pinsFor, type Pin } from './pins.ts';
 import { applyPolicies } from './policies.ts';
 
-/** The time zone the run starts in, and every scenario's reset returns to: the students'. */
-export const HOME_TIME_ZONE = 'Europe/Rome';
-
 /** The settings that keep Android's own windows away, applied again after every reboot. */
-export const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'global', key: string, value: string]> = [
+const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'global', key: string, value: string]> = [
 	['system', 'screen_off_timeout', '2147483647'],
 	['secure', 'show_ime_with_hard_keyboard', '1'],
 	['global', 'hide_error_dialogs', '1'],
@@ -60,7 +56,7 @@ export const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'g
 ];
 
 /** Tablets and foldables can show apps in free windows; set before any window opens. */
-export const WINDOWING_SETTINGS: ReadonlyArray<['global', string, string]> = [
+const WINDOWING_SETTINGS: ReadonlyArray<['global', string, string]> = [
 	['global', 'enable_freeform_support', '1'],
 	['global', 'force_resizable_activities', '1']
 ];
@@ -134,7 +130,7 @@ async function checkPackaging(pin: Pin, file: string) {
 }
 
 /** Installs a pin, after its Trichrome library; an ARM-only app only where the image translates ARM. */
-export async function installPin(emulator: Emulator, pin: Pin) {
+async function installPin(emulator: Emulator, pin: Pin, cache: string) {
 	if (pin.abi !== 'x86_64') {
 		const abis = (await emulator.sh(['getprop', 'ro.product.cpu.abilist'])).trim().split(',');
 		if (!abis.includes(pin.abi))
@@ -142,14 +138,14 @@ export async function installPin(emulator: Emulator, pin: Pin) {
 	}
 	const candidates = [pin, ...(pin.alternative ? [pin.alternative] : [])];
 	for (const [i, candidate] of candidates.entries()) {
-		const file = await fetchPinned(candidate);
+		const file = await fetchPinned(candidate, cache);
 		await checkPackaging(candidate, file);
 		try {
 			await emulator.install(candidate.format === 'apkm' ? await splits(file) : [file]);
 			return;
 		} catch (error) {
 			// Signed with another key than the image's own copy: the other signature may install.
-			const other = /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test((error as Error).message);
+			const other = /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(messageOf(error));
 			if (!other || i === candidates.length - 1) throw error;
 			console.warn(`${candidate.what} is signed with another key than the image's: trying ${candidates[i + 1].what}`);
 		}
@@ -170,7 +166,7 @@ export async function installedVersion(emulator: Emulator, pkg: string): Promise
 }
 
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
-export async function writeFlags(emulator: Emulator, app: BrowserApp) {
+async function writeFlags(emulator: Emulator, app: BrowserApp) {
 	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(FIREFOX_PREFS));
 	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name)));
 	else return;
@@ -202,7 +198,8 @@ async function installed(emulator: Emulator, pkg: string): Promise<boolean> {
 	return (await emulator.sh(['pm', 'path', pkg]).catch(() => '')).includes('package:');
 }
 
-export async function provision(target: AndroidTarget, emulator?: Emulator): Promise<void> {
+/** `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE, which CI caches by pins.ts). */
+export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator): Promise<void> {
 	emulator ??= await Emulator.connect();
 	const log = (line: string) => console.log(`[provision ${target.id}] ${line}`);
 	await emulator.ready();
@@ -217,7 +214,7 @@ export async function provision(target: AndroidTarget, emulator?: Emulator): Pro
 
 	for (const pin of pinsFor(target)) {
 		log(`Installing ${pin.what}`);
-		await installPin(emulator, pin);
+		await installPin(emulator, pin, cache);
 		const version = await installedVersion(emulator, pin.package);
 		if (!version?.startsWith(pin.version)) throw Error(`${pin.what} was installed, but ${pin.package} reports ${version}`);
 	}
@@ -247,12 +244,10 @@ export async function provision(target: AndroidTarget, emulator?: Emulator): Pro
 	if (app.name === 'edge') await warmEdge(emulator);
 	if (app.name === 'chrome' || app.name === 'edge') {
 		log(`Handing ${app.label} its policies through TestDPC`);
-		await applyPolicies(emulator, [app.package]);
+		await applyPolicies(emulator, [app.package], cache);
 	}
 	// geckodriver writes the same prefs into its own config file when it starts Firefox.
 	if (app.name === 'firefox' && driving(target) === 'geckodriver') log('Firefox will be started by geckodriver');
 	await emulator.sh(['am', 'force-stop', app.package]);
 	if (target.browser === 'customtabs') await emulator.sh(['am', 'force-stop', TEST_APP.package]);
 }
-
-if (import.meta.main) await provision(parseTarget(process.argv[2] ?? process.env.MYBICOCCA_TARGET ?? ''));

@@ -18,9 +18,9 @@ import type { AndroidTarget } from './browsers.ts';
  * runners have no GPU); no back camera; and no snapshot, loaded or saved, so each boot is cold and
  * the same.
  */
-export const EMULATOR_OPTIONS = '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot';
+const EMULATOR_OPTIONS = '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot';
 
-export interface RunnerInputs {
+interface RunnerInputs {
 	'api-level': string;
 	target: 'google_apis' | 'google_apis_playstore';
 	arch: 'x86_64';
@@ -58,7 +58,7 @@ export function runnerInputs(target: AndroidTarget): RunnerInputs {
  * The SDK packages besides the system image: the emulator, adb, and build-tools for aapt2, which
  * reads a downloaded Chrome's or WebView's manifest (provision.ts).
  */
-export const SDK_PACKAGES = ['emulator', 'platform-tools', 'build-tools;36.0.0'] as const;
+const SDK_PACKAGES = ['emulator', 'platform-tools', 'build-tools;36.0.0'] as const;
 
 /** The SDK package of the target's system image, as sdkmanager names it (and the workflow caches it). */
 export function systemImage(target: AndroidTarget): string {
@@ -66,7 +66,7 @@ export function systemImage(target: AndroidTarget): string {
 }
 
 /** Parses a target given as JSON, as the matrix carries it. */
-export function parseTarget(json: string): AndroidTarget {
+function parseTarget(json: string): AndroidTarget {
 	const target = CheckedTarget.parse(JSON.parse(json));
 	if (target.kind !== 'android') throw Error(`${target.id} is not an Android target`);
 	return target;

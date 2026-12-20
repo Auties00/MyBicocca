@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { serveWith } from './server.ts';
 import { Recording } from './stream.ts';
-import { bundles, makeBuilds } from './testing.ts';
+import { bundles, makeBuilds } from './sampleBuilds.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'stream-test-'));
 // A short recording, made here: the real one is the demo's ten minutes.

@@ -3,11 +3,7 @@
 // the background stops at its next command, wherever it is: in a member, in a helper that member
 // called, in a retry loop, in a wait. It can no longer switch the session's context or touch the
 // browser the next scenario uses.
-
-/** Thrown by every command of an abandoned lease. */
-export class Abandoned extends Error {
-	override name = 'Abandoned';
-}
+import { Abandoned } from '../device.ts';
 
 export class Token {
 	abandoned = false;

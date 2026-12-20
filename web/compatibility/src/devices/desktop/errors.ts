@@ -1,11 +1,13 @@
 // What a driver's error means, from its message: drivers, versions and WebdriverIO word the same
 // condition differently, and these tables are where each wording seen is kept.
+import { driverGone, errorWords } from '../driverErrors.ts';
 
-/** The browser or its driver is gone: the session cannot go on (DeviceDied). */
+/**
+ * The desktop drivers' own words, beyond the shared core, for a browser or driver that is gone: the
+ * session cannot go on (DeviceDied). A crashed tab counts: the session cannot carry on in it.
+ */
 const DEAD = [
-	/invalid session id/i,
 	/session (?:deleted|not found|is not active|timed out)/i,
-	/no such session/i,
 	/chrome not reachable/i,
 	/disconnected: (?:not connected to DevTools|unable to connect)/i,
 	/target window already closed/i,
@@ -14,10 +16,13 @@ const DEAD = [
 	/failed to decode response from marionette/i,
 	/tried to run command without establishing a connection/i,
 	/failed to write request to stream/i,
-	/ECONNREFUSED|ECONNRESET|EPIPE|socket hang up|fetch failed|other side closed/i,
 	/A session id is required/i,
 	/WebSocket is not open|socket (?:closed|disconnected)/i,
 	/session was closed|browser has closed the connection/i,
+	// WebdriverIO's BiDi socket closed under a pending command: its error is named `session ended`.
+	/session ended: .*closed the connection/i,
+	// WebdriverIO's BiDi socket closed under a pending command (`session ended`).
+	/session ended: .*closed the connection/i,
 	/page crash|tab crashed/i,
 	/CDP connection closed/i
 ];
@@ -48,27 +53,16 @@ const UNSUPPORTED = [
 	/is not supported/i
 ];
 
-function message(error: unknown): string {
-	if (error instanceof Error) return `${error.name}: ${error.message}`;
-	return String(error);
-}
-
 export function isDead(error: unknown): boolean {
-	const text = message(error);
-	return DEAD.some((pattern) => pattern.test(text));
+	return driverGone(error, DEAD);
 }
 
 export function isUnloaded(error: unknown): boolean {
-	const text = message(error);
+	const text = errorWords(error);
 	return !isDead(error) && UNLOADED.some((pattern) => pattern.test(text));
 }
 
 export function isUnsupported(error: unknown): boolean {
-	const text = message(error);
+	const text = errorWords(error);
 	return !isDead(error) && UNSUPPORTED.some((pattern) => pattern.test(text));
-}
-
-/** The first line of an error, for messages that name it. */
-export function firstLine(error: unknown): string {
-	return message(error).split('\n')[0]!;
 }

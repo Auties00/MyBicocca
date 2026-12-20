@@ -1,0 +1,157 @@
+// The iPad's windows (multitasking modes, iPadOS 26's resizable windows), the tabs a page opens, and
+// a page installed as a Home Screen web app: each found again in the web inspector and driven as a
+// device of its own under the same lease.
+import { setTimeout as delay } from 'node:timers/promises';
+import { Abandoned, DeviceDied, Unsupported, type Device, type WindowMode } from '../device.ts';
+import type { IosDevice } from './device.ts';
+import { pickOpened, type WebContext } from './popups.ts';
+import { removeWebClips } from './provision.ts';
+import { until } from './shell.ts';
+import * as ui from './ui.ts';
+import { SAFARI, parseVersion, windowFits, windowModes } from './versions.ts';
+
+/** What windows and tabs need of the device. */
+type View = Pick<
+	IosDevice,
+	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling'
+>;
+
+export async function setWindow(d: View, mode: WindowMode) {
+	const { core } = d;
+	const modes = windowModes(core.sim.version, core.target.device);
+	if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
+	const from = core.state.window;
+	if (mode === from) return;
+	core.state.window = mode;
+	core.mappings.clear();
+	if (parseVersion(core.sim.version).major >= 26) {
+		const option = { full: 'Full Screen Apps', 'ipados-windows': 'Windowed Apps', 'stage-manager': 'Stage Manager' }[mode as 'full'];
+		await ui.settings(d.native, 'Multitasking & Gestures', option).catch((error: Error) => {
+			// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
+			if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
+				throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
+			throw error;
+		});
+	} else {
+		if (from === 'stage-manager') await ui.stageManager(d.native, false, core.target.device, core.sim.version);
+		// Out of Split View or Slide Over first: the menu offers each mode from full screen.
+		else if (from !== 'full') await ui.multitask(d.native, 'full');
+		if (mode === 'stage-manager') await ui.stageManager(d.native, true, core.target.device, core.sim.version);
+		else if (mode !== 'full') await ui.multitask(d.native, mode as 'split-half');
+	}
+	await delay(1000);
+	const own = await ui.appWindow(d.native);
+	const { screen } = await d.screenPoints();
+	if (!windowFits(mode, own, screen))
+		throw Error(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
+	core.context = undefined;
+	await d.toWeb();
+}
+
+/** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for. */
+export async function resize(d: View, width: number, height: number, ratio?: number) {
+	const { core } = d;
+	if (core.state.window !== 'ipados-windows') throw Error('Only a browser in an iPadOS window can be resized: set the windowing to ipados-windows first');
+	let viewport = await d.viewport();
+	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw Error(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
+	for (let attempt = 0; attempt < 4 && (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1); attempt++) {
+		const { webView } = await d.screenPoints();
+		const pointsPerCss = webView ? webView.width / viewport.visual.width : 1;
+		await ui.resizeWindow(d.native, (width - viewport.innerWidth) * pointsPerCss, (height - viewport.innerHeight) * pointsPerCss);
+		core.mappings.clear();
+		core.context = undefined;
+		viewport = await d.viewport();
+	}
+	if (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1)
+		throw Error(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
+}
+
+/**
+ * The tab the last press or navigation opened: the browser's page that was not there before it
+ * (by its address when several are new), once its document is interactive. Same lease; closed by
+ * `reset`; it is in front, so native input reaches it.
+ */
+export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
+	const { core } = d;
+	if (core.target.browser === 'wkwebview')
+		throw Error(
+			'The WKWebView test app loads window.open into its one web view (apps/WKWebView/main.swift): no second window opens, and the page that opened it is gone'
+		);
+	const before = core.before;
+	if (!before) throw Error('No press or navigation came before: nothing can have opened a tab');
+	let chosen: WebContext | undefined;
+	let handedOver = false;
+	try {
+		await until('the page the last action opened', 30000, async () => {
+			const fresh = (await d.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && !before.has(c.id));
+			// SFSafariViewController has no tabs: a window it hands to Safari is Safari's page.
+			handedOver = core.target.browser === 'sfsafariviewcontroller' && fresh.some((c) => c.bundleId === SAFARI);
+			chosen = pickOpened(fresh.filter(core.page), expect);
+			return !!chosen;
+		});
+	} catch (error) {
+		if (error instanceof Abandoned || error instanceof DeviceDied || !/Timed out/.test(String(error))) throw error;
+		if (handedOver) throw Error('SFSafariViewController handed the new window to Safari: the app has no second window, and the page lost its opener');
+		throw Error(
+			`No new page in the web inspector 30 s after the last action (${core.target.browser}): the window did not open, opened in the same view, or is not inspectable`
+		);
+	}
+	const id = chosen!.id;
+	core.extra.add(id);
+	const tab: IosDevice = d.sibling({ ...d.info }, (c) => c.id === id, d.app, async () => {
+		// A window the page opened may close itself; its opener's page is found again.
+		await tab.script('window.close(); return true', false).catch((error: Error) => {
+			if (error instanceof Abandoned) throw error;
+		});
+		core.extra.delete(id);
+		core.context = undefined;
+	});
+	core.context = undefined;
+	core.expected = chosen!.url;
+	await tab.toWeb(60000);
+	await tab.ready();
+	return tab;
+}
+
+/** Between scenarios: tabs the page opened are closed, by starting the browser again on one page. */
+export async function closeTabs(d: View) {
+	const { core } = d;
+	const pages = (await d.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && core.page(c) && (!c.url || /^https?:/.test(c.url)));
+	if (pages.length > 1 || core.extra.size) await d.reopenNow(core.blank);
+	core.extra.clear();
+}
+
+/** iOS 26 and later: the page added to the Home Screen and opened from there, as a device of its own. */
+export async function installWebApp(d: View, url: string): Promise<Device> {
+	const { core } = d;
+	if (core.installed) await core.installed.close();
+	// Icons of earlier installs go; SpringBoard forgets them when it starts again.
+	if (await removeWebClips(core.sim.udid, d.token)) {
+		await d.sim().spawnProcess(['launchctl', 'stop', 'com.apple.SpringBoard']);
+		await delay(5000);
+		await d.driver.execute('mobile: activateApp', { bundleId: SAFARI });
+		core.context = undefined;
+	}
+	await d.open(url);
+	// A name of its own, so its icon is the one opened whatever else is on the Home Screen.
+	const name = `CI app ${++core.installs}`;
+	await ui.addToHomeScreen(d.native, name);
+	const app: IosDevice = d.sibling(
+		{ ...d.info, screen: `${d.info.screen}, Home Screen web app` },
+		(c) => !!c.bundleId && c.bundleId !== SAFARI,
+		undefined,
+		async () => {
+			core.installed = undefined;
+			await d.driver.execute('mobile: pressButton', { name: 'home' });
+			await d.driver.execute('mobile: activateApp', { bundleId: SAFARI });
+			core.context = undefined;
+			core.mappings.clear();
+		}
+	);
+	core.installed = app;
+	core.context = undefined;
+	core.expected = url;
+	await app.toWeb(120000);
+	await app.ready();
+	return app;
+}

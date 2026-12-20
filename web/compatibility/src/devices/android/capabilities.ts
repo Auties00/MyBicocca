@@ -10,7 +10,7 @@
 import { FIREFOX_EXTRAS, FIREFOX_PREFS, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
 
 /** Appium closes a session after this long without a command; longer than any job. */
-export const QUIET_SECONDS = 4 * 60 * 60;
+const QUIET_SECONDS = 4 * 60 * 60;
 
 export interface SessionPlan {
 	serial: string;
@@ -87,7 +87,7 @@ export function socketFrom(procNetUnix: string, own: string[] = []): string | un
 	);
 }
 
-export interface GeckoPlan {
+interface GeckoPlan {
 	serial: string;
 	package: string;
 }

@@ -5,7 +5,7 @@
 // Node's own WebSocket client; the address comes from the session's `debuggerAddress`.
 
 /** A DevTools error, named by the method that failed (`Runtime.evaluate: Execution context was destroyed.`). */
-export class CdpError extends Error {
+class CdpError extends Error {
 	override name = 'CdpError';
 }
 

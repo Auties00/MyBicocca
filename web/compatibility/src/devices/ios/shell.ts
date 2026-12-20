@@ -3,6 +3,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Simctl } from 'node-simctl';
+import { Abandoned, DeviceDied } from '../device.ts';
+import { messageOf } from '../../errors.ts';
 
 export interface RunOptions {
 	timeout?: number;
@@ -12,7 +14,7 @@ export interface RunOptions {
 	stream?: boolean;
 }
 
-export class CommandFailed extends Error {
+class CommandFailed extends Error {
 	override name = 'CommandFailed';
 	readonly stdout: string;
 	readonly stderr: string;
@@ -75,7 +77,7 @@ export function run(program: string, args: string[], options: RunOptions = {}): 
 export const xcrun = (args: string[], options?: RunOptions) => run('xcrun', args, options);
 
 /** Errors a wait or a retry never waits through: the lease was abandoned, or the browser died. */
-const FINAL = new Set(['Abandoned', 'DeviceDied']);
+const final = (error: unknown) => error instanceof Abandoned || error instanceof DeviceDied;
 
 /** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. */
 export async function retry<T>(times: number, pause: number, work: () => Promise<T>): Promise<T> {
@@ -83,7 +85,7 @@ export async function retry<T>(times: number, pause: number, work: () => Promise
 		try {
 			return await work();
 		} catch (error) {
-			if (attempt >= times || (error instanceof Error && FINAL.has(error.name))) throw error;
+			if (attempt >= times || final(error)) throw error;
 			await delay(pause);
 		}
 	}
@@ -98,11 +100,11 @@ export async function until(what: string, timeout: number, check: () => Promise<
 			if (await check()) return;
 			last = undefined;
 		} catch (error) {
-			if (error instanceof Error && FINAL.has(error.name)) throw error;
+			if (final(error)) throw error;
 			last = error;
 		}
 		if (Date.now() > end)
-			throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${(last as Error).message}` : ''));
+			throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
 		await delay(every);
 	}
 }

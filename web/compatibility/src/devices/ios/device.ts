@@ -10,27 +10,34 @@
 // abandoned scenario stops at its next command: it cannot switch the context, end the next
 // scenario's film or session, press Home, or touch the page the next scenario uses.
 //
-// What is set is proven: settings are read back in the page, bar positions are read back from the
-// browser's plist and measured on the screen, window modes are measured, typed text is read back.
-// Anything not as asked for throws.
-//
-// The only scripts sent to the page are fixed strings that reach `window.__ci` and read the document's
-// state (address, readyState, viewport, media queries, the focused field's value): no function source.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdir, readFile, rename, rm } from 'node:fs/promises';
+// What is set is proven: settings are read back in the page (settings.ts), bar positions are read
+// back from the browser's plist and measured on the screen (bars.ts), window modes are measured
+// (windows.ts), typed text is read back. Anything not as asked for throws. The page gets only the
+// fixed scripts of scripts.ts; films are film.ts's.
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
+import { messageOf } from '../../errors.ts';
 import type { Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
-import { hooks } from '../../suite/context.ts';
-import { DeviceDied, Unsupported, type CallOptions, type Device, type DeviceInfo, type Point, type Settings, type WindowMode } from '../device.ts';
-import { findMarkers, markersGone, type Markers } from '../native.ts';
+import {
+	Abandoned,
+	DeviceDied,
+	describeControl,
+	type CallOptions,
+	type Device,
+	type DeviceInfo,
+	type Point,
+	type WindowMode
+} from '../device.ts';
+import { explainMarkers, findMarkers, markersGone, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
+import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
-import { encodeArgs, needsTurn, runFfmpeg, videoSize } from './film.ts';
+import { filmStart, filmStop, type Film } from './film.ts';
 import {
 	crop,
 	estimate,
@@ -46,36 +53,23 @@ import {
 	viewportBox,
 	type Mapping
 } from './geometry.ts';
-import { Abandoned, Token, guarded } from './lease.ts';
-import { PAGE_BUTTONS, POPUPS, PageError, WINDOWS, buttons, died, lostContext, pickContext, pickOpened, type WebContext } from './popups.ts';
+import { Token, guarded } from './lease.ts';
+import { PAGE_BUTTONS, POPUPS, PageError, WINDOWS, buttons, died, lostContext, pickContext, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
 	clearSafariTabs,
 	collectCrashes,
 	provisioned,
-	readDefault,
 	reboot,
-	removeWebClips,
-	unwriteBars,
-	writeBars,
 	type Provisioned
 } from './provision.ts';
+import { DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { change, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
-import {
-	SAFARI,
-	barEdge,
-	barsPlan,
-	contentSize,
-	defaultsEqual,
-	describeScreen,
-	isTablet,
-	parseVersion,
-	windowFits,
-	windowModes,
-	type IosTarget
-} from './versions.ts';
+import { SAFARI, describeScreen, isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
+import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
 
 export interface LaunchOptions {
 	/** The site: its blank page is where the browser starts and every scenario begins. */
@@ -92,58 +86,6 @@ type Chooser = (context: WebContext) => boolean;
 const NATIVE = 'NATIVE_APP';
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
-/** How much taller Safari's separate tab bar is than its compact one on iPad, at least (points). */
-const SEPARATE_TAB_ROW = 20;
-
-/** Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. */
-const START = `var id = arguments[0], name = arguments[1], args = arguments[2];
-if (!window.__ci || typeof window.__ci[name] !== 'function') return { missing: true };
-var calls = window.__ciCalls || (window.__ciCalls = {});
-var call = calls[id] = { done: false };
-var answer;
-try { answer = window.__ci[name].apply(window.__ci, args); }
-catch (e) { delete calls[id]; return { done: true, error: String(e && e.stack || e) }; }
-if (answer && typeof answer.then === 'function') {
-  answer.then(function (v) { call.done = true; call.value = v === undefined ? null : v; },
-    function (e) { call.done = true; call.error = String(e && e.stack || e); });
-  return { pending: true };
-}
-delete calls[id];
-return { done: true, value: answer === undefined ? null : answer };`;
-/** Reads a pending call; a document that unloaded no longer has it. */
-const POLL = `var calls = window.__ciCalls, call = calls && calls[arguments[0]];
-if (!call) return { gone: true };
-if (!call.done) return { pending: true };
-delete calls[arguments[0]];
-return call;`;
-/** The document: its address, a token of its own (a new document has a new one), its state. */
-const DOC = `if (!window.__ciDoc) window.__ciDoc = Math.random().toString(36).slice(2);
-return { url: location.href, token: window.__ciDoc, ready: document.readyState };`;
-const VIEWPORT = `var v = window.visualViewport;
-return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: devicePixelRatio,
-  visual: v ? { offsetLeft: v.offsetLeft, offsetTop: v.offsetTop, width: v.width, height: v.height, scale: v.scale }
-    : { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1 },
-  scrollX: scrollX, scrollY: scrollY };`;
-/** What the page sees of the settings, to prove them. */
-const SEES = `return { dark: matchMedia('(prefers-color-scheme: dark)').matches,
-  reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };`;
-const FOCUSED_VALUE = `var e = document.activeElement; return e && 'value' in e ? String(e.value) : null;`;
-const USER_AGENT = 'return navigator.userAgent';
-
-/** Whether a user agent is Safari's desktop one (it says Macintosh, and neither iPhone nor iPad). */
-export function desktopAgent(agent: string) {
-	return /Macintosh/.test(agent) && !/iPhone|iPad/.test(agent);
-}
-
-/** Whether a viewport width is the one Page Zoom should give, within rounding. */
-export function zoomed(width: number, expected: number) {
-	return Math.abs(width - expected) <= Math.max(2, expected * 0.01);
-}
-
-type Answer = { missing?: true; pending?: true; gone?: true; done?: true; value?: unknown; error?: string };
-type Doc = { url: string; token: string; ready: string };
-type Sees = { dark: boolean; reducedMotion: boolean; timeZone: string };
 
 /** What a scenario can change, kept so that `reset` puts back only what changed. */
 interface State {
@@ -160,15 +102,8 @@ interface State {
 	bars?: 'top' | 'bottom' | 'compact';
 }
 
-interface Film {
-	child: ChildProcess;
-	raw: string;
-	out: string;
-	landscape: boolean;
-}
-
 /** The simulator, the session and what every view of the device shares. */
-class Core {
+export class Core {
 	browser!: WebdriverIO.Browser;
 	context?: string;
 	/** The chooser the current web context was picked for. */
@@ -192,7 +127,11 @@ class Core {
 	shots = 0;
 	/** Since when crash evidence belongs to this browser. */
 	since = new Date();
-	/** The time zone the page saw at launch, before any scenario set one: what `reset` puts back. */
+	/**
+	 * The time zone the page saw at launch, before any scenario set one: what `reset` puts back. It
+	 * is the host's (the runner's, usually UTC), not HOME_TIME_ZONE: setting that at launch would
+	 * cost a browser restart per configuration (`launchctl setenv TZ`).
+	 */
 	pageTimeZone?: string;
 	readonly appium: Appium;
 	readonly target: IosTarget;
@@ -251,8 +190,6 @@ class Core {
 	}
 }
 
-let crashHook = false;
-
 export async function launch(target: IosTarget, screen: Screen, options: LaunchOptions): Promise<Device> {
 	const sim = options.provisioned ?? provisioned();
 	await mkdir(options.results, { recursive: true });
@@ -270,16 +207,6 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 	} catch (error) {
 		await device.close().catch(() => {});
 		throw error;
-	}
-	if (!crashHook) {
-		crashHook = true;
-		// What Safari, WebKit and the GPU stand-in left, after every failed scenario.
-		const before = hooks.failed;
-		hooks.failed = async (name, error, c) => {
-			await before(name, error, c);
-			await collectCrashes(sim.udid, join(c.results, 'crashes', name.replace(/[^\w.-]+/g, '_')), core.since).catch(() => {});
-			core.since = new Date();
-		};
 	}
 	return device;
 }
@@ -312,7 +239,7 @@ async function describe(core: Core): Promise<DeviceInfo> {
 	};
 }
 
-class IosDevice implements Device {
+export class IosDevice implements Device {
 	readonly info: DeviceInfo;
 	readonly orientation: NonNullable<Device['orientation']>;
 	readonly keyboard: NonNullable<Device['keyboard']>;
@@ -324,16 +251,17 @@ class IosDevice implements Device {
 	readonly window?: Device['window'];
 	readonly install?: Device['install'];
 	readonly opened: NonNullable<Device['opened']>;
+	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
 	private calls = 0;
-	private readonly core: Core;
+	readonly core: Core;
 	private readonly chooser: Chooser;
-	private readonly token: Token;
+	readonly token: Token;
 	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
-	private readonly app?: string;
+	readonly app?: string;
 	private readonly onClose?: () => Promise<void>;
 	/** The driver as this view's lease sees it. */
-	private readonly driver: WebdriverIO.Browser;
-	private readonly native: ui.Native;
+	readonly driver: WebdriverIO.Browser;
+	readonly native: ui.Native;
 
 	constructor(core: Core, info: DeviceInfo, chooser: Chooser, token: Token, app?: string, onClose?: () => Promise<void>) {
 		this.core = core;
@@ -363,37 +291,54 @@ class IosDevice implements Device {
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
 		this.bars = {
 			measure: () => this.guard('bars', async () => this.inPixels((await this.screenPoints()).bars)),
-			fold: () => this.guard('bars', () => this.fold()),
-			...(movable ? { place: (where: 'top' | 'bottom' | 'compact') => this.guard('bars', () => this.place(where)) } : {})
+			fold: () => this.guard('bars', () => fold(this)),
+			...(movable ? { place: (where: 'top' | 'bottom' | 'compact') => this.guard('bars', () => place(this, where)) } : {})
 		};
 		this.popups = {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows())
 		};
 		this.film = {
-			start: (file) => this.guard('film', () => this.filmStart(file)),
-			stop: () => this.guard('film', () => this.filmStop())
+			start: (file) => this.guard('film', () => filmStart(this, file)),
+			stop: () => this.guard('film', () => filmStop(this))
 		};
-		this.apply = (settings) => this.guard('apply', () => this.change(settings));
+		this.apply = (settings) => this.guard('apply', () => change(this, settings));
 		const major = parseVersion(core.sim.version).major;
 		if (isTablet(core.target)) {
 			const modes = windowModes(core.sim.version, core.target.device);
-			this.windowing = { modes, set: (mode) => this.guard('windowing', () => this.setWindow(mode)) };
+			this.windowing = { modes, set: (mode) => this.guard('windowing', () => setWindow(this, mode)) };
 			if (major >= 26)
 				this.window = {
-					resize: (width, height, ratio) => this.guard('window', () => this.resize(width, height, ratio)),
+					resize: (width, height, ratio) => this.guard('window', () => resize(this, width, height, ratio)),
 					// Not documented: a size iPadOS will not give fails `resize`, which measures what it got.
 					min: { width: 320, height: 320 },
 					emulated: false
 				};
 		}
-		this.opened = () => this.guard('opened', () => this.openedTab());
-		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => this.installWebApp(url));
+		this.opened = (expect) => this.guard('opened', () => openedTab(this, expect));
+		// What Safari, WebKit and the GPU stand-in left since the last collection.
+		this.collectCrashes = (dir) =>
+			this.guard('crashes', async () => {
+				try {
+					await collectCrashes(core.sim.udid, dir, core.since, token);
+				} finally {
+					core.since = new Date();
+				}
+			});
+		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}
 
 	/** Another view of the same session, with its own lease. */
 	private view(token: Token) {
 		return new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose);
+	}
+
+	/**
+	 * A device for another web view of the same session (a tab the page opened, an installed web
+	 * app), under this view's lease.
+	 */
+	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>) {
+		return new IosDevice(this.core, info, chooser, this.token, app, onClose);
 	}
 
 	// ---- Commands, contexts and death -----------------------------------------------------------
@@ -405,12 +350,12 @@ class IosDevice implements Device {
 			return await work();
 		} catch (error) {
 			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
-			throw new DeviceDied(`${what}: ${(error as Error).message}`, { cause: error });
+			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
 		}
 	}
 
 	/** simctl for this simulator, after the lease is checked. */
-	private sim() {
+	sim() {
 		this.token.check('simctl');
 		return simctl(this.core.sim.udid);
 	}
@@ -421,7 +366,7 @@ class IosDevice implements Device {
 		this.core.context = NATIVE;
 	}
 
-	private async contexts(): Promise<WebContext[]> {
+	async contexts(): Promise<WebContext[]> {
 		const listed = (await this.driver.getAppiumContexts()) as unknown as (string | WebContext)[];
 		return listed.map((c) => (typeof c === 'string' ? { id: c } : c));
 	}
@@ -430,7 +375,7 @@ class IosDevice implements Device {
 	 * Switches to this device's web view, waiting for the inspector to list it (cold starts take
 	 * minutes). A browser that is not running, or a page that never comes back, is DeviceDied.
 	 */
-	private async toWeb(timeout = WEBVIEW_TIMEOUT) {
+	async toWeb(timeout = WEBVIEW_TIMEOUT) {
 		const { core } = this;
 		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return;
 		const end = Date.now() + timeout;
@@ -487,19 +432,19 @@ class IosDevice implements Device {
 		}
 	}
 
-	private script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
+	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
 		return this.inWeb(() => this.driver.execute(source, ...args) as Promise<T>, rerun);
 	}
 
-	private doc() {
+	doc() {
 		return this.script<Doc>(DOC, true);
 	}
 
-	private viewport() {
+	viewport() {
 		return this.script<Viewport>(VIEWPORT, true);
 	}
 
-	private async ready(timeout = 60000) {
+	async ready(timeout = 60000) {
 		await until('the document to be interactive', timeout, async () => /interactive|complete/.test((await this.doc()).ready), 250);
 	}
 
@@ -607,7 +552,7 @@ class IosDevice implements Device {
 	}
 
 	/** The screen in points, the bars over the page and the web views, from the accessibility tree. */
-	private async screenPoints() {
+	async screenPoints() {
 		const frame = await this.frame();
 		const screen = { width: frame.size.width / frame.scale, height: frame.size.height / frame.scale };
 		await this.toNative();
@@ -653,7 +598,7 @@ class IosDevice implements Device {
 
 	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
 	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
-		const name = what.text ? `${what.css} "${what.text}"` : what.css;
+		const name = describeControl(what);
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const sought = await this.call('seek', [what]);
 			if (sought !== 'found') throw Error(`${name}: ${sought === 'missing' ? 'not found' : 'disabled'}`);
@@ -680,7 +625,7 @@ class IosDevice implements Device {
 				if (map) this.core.mappings.set(this.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
 				return { at: result.found, scale };
 			}
-			throw Error(`${name}: ${explain(result)}`);
+			throw Error(`${name}: ${explainMarkers(result)}`);
 		}
 		throw Error(`${name} kept moving while it was looked for`);
 	}
@@ -792,72 +737,6 @@ class IosDevice implements Device {
 		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown()));
 	}
 
-	private async fold() {
-		const { bars: before, screen } = await this.screenPoints();
-		const x = screen.width / 2;
-		await ui.flick(this.native, { x, y: screen.height * 0.67 }, { x, y: screen.height * 0.32 }, 250);
-		this.core.mappings.clear();
-		await delay(1200);
-		const after = (await this.screenPoints()).bars;
-		return after.top + after.bottom < before.top + before.bottom - 4;
-	}
-
-	/**
-	 * Moves the bar: written where the browser reads it, the browser started again (on the blank page,
-	 * where the bar is proven), then the page it was on opened again.
-	 */
-	private async place(where: 'top' | 'bottom' | 'compact') {
-		const { core } = this;
-		const url = (await this.doc()).url;
-		const before = core.state.bars;
-		const plan = barsPlan(core.target, core.sim.version, where);
-		if ('unsupported' in plan) throw new Unsupported(plan.unsupported);
-		// On iPad the bar is at the top either way: the separate tab bar is a row taller than the
-		// compact one, measured on the blank page with each.
-		const compare = this.ipadSafari() && before !== undefined && before !== where;
-		let measured = 0;
-		if (compare) {
-			await this.reopenNow(core.blank);
-			measured = (await this.screenPoints()).bars.top;
-		}
-		core.state.bars = where;
-		const written = await writeBars(core.sim.udid, core.configured, where, this.token);
-		if ('unsupported' in written) throw new Unsupported(written.unsupported);
-		await this.reopenNow(core.blank);
-		const top = await this.proveBars(where, written);
-		if (compare) this.proveTabRow(where === 'top' ? top - measured : measured - top, where);
-		if (url !== core.blank) await this.open(url);
-	}
-
-	private ipadSafari() {
-		return this.core.target.browser === 'safari' && isTablet(this.core.target);
-	}
-
-	private proveTabRow(taller: number, where: string) {
-		if (taller < SEPARATE_TAB_ROW)
-			throw Error(`Safari on iPad did not change its tab bar to ${where} (the top bars changed by ${Math.round(taller)} points): EnableStandaloneTabBar is not read`);
-	}
-
-	/**
-	 * Proves a bar position after the browser started again: the browser kept the values (Safari
-	 * removes PreferredCapsuleLayoutStyle values it does not accept, at launch), and the address bar
-	 * is at the edge asked for. Returns the top bars' height (points).
-	 */
-	private async proveBars(where: 'top' | 'bottom' | 'compact', written: { plist: string; values: Record<string, number | boolean | string> }) {
-		const { core } = this;
-		for (const [key, value] of Object.entries(written.values)) {
-			const read = await readDefault(core.sim.udid, written.plist, key, this.token);
-			if (!defaultsEqual(read, value)) throw Error(`${core.target.browser} did not keep ${key} = ${value} at launch (it reads ${read ?? 'nothing'})`);
-		}
-		const { bars } = await this.screenPoints();
-		if (!this.ipadSafari()) {
-			const edge = barEdge(where);
-			const onEdge = edge === 'top' ? bars.top > bars.bottom : bars.bottom > bars.top;
-			if (!onEdge) throw Error(`The address bar is not at the ${edge} (${where}): bars ${Math.round(bars.top)} points above, ${Math.round(bars.bottom)} below`);
-		}
-		return bars.top;
-	}
-
 	/** At launch: the configuration's bar position exists here and took effect. */
 	async prepare() {
 		const { core } = this;
@@ -867,25 +746,7 @@ class IosDevice implements Device {
 			await cameraDenied(core.sim.udid, true, this.token);
 			await this.reopenNow(core.blank);
 		}
-		const where = core.screen.bars;
-		if (!where) return;
-		const plan = barsPlan(core.target, core.sim.version, where);
-		if ('unsupported' in plan) throw Error(`The configuration's bar position: ${plan.unsupported}`);
-		const written = await writeBars(core.sim.udid, core.configured, where, this.token);
-		if ('unsupported' in written) throw Error(written.unsupported);
-		await this.reopenNow(core.blank);
-		const top = await this.proveBars(where, written);
-		if (this.ipadSafari()) {
-			// Proven against the other layout: Safari started with each in turn.
-			const other = where === 'top' ? 'compact' : 'top';
-			const switched = await writeBars(core.sim.udid, core.configured, other, this.token);
-			if ('unsupported' in switched) throw Error(switched.unsupported);
-			await this.reopenNow(core.blank);
-			const otherTop = await this.proveBars(other, switched);
-			await writeBars(core.sim.udid, core.configured, where, this.token);
-			await this.reopenNow(core.blank);
-			this.proveTabRow(where === 'top' ? top - otherTop : otherTop - top, where);
-		}
+		await prepareBars(this);
 	}
 
 	private async answer(): Promise<string[]> {
@@ -915,208 +776,7 @@ class IosDevice implements Device {
 		return this.script<Sees>(SEES, true);
 	}
 
-	/**
-	 * Applies settings, recording each before it is tried (a failure half way leaves `reset` knowing
-	 * what to put back), then proves what the page can see.
-	 */
-	private async change(settings: Partial<Settings>) {
-		const { core } = this;
-		const safari = core.target.browser === 'safari';
-		let relaunch = false;
-		if (settings.forcedColors) throw new Unsupported('iOS has no forced colours');
-		// Desktop browsers' font settings: phones have none (text size is textScale).
-		if (settings.fontSize !== undefined && settings.fontSize !== 16) throw new Unsupported(`iOS browsers have no default font size setting (asked for ${settings.fontSize})`);
-		if (settings.minimumFontSize !== undefined && settings.minimumFontSize !== 0)
-			throw new Unsupported(`iOS browsers have no minimum font size setting (asked for ${settings.minimumFontSize})`);
-		if (settings.pointer === 'fine') throw new Unsupported('The simulator has no fine pointer to give the page');
-		if (settings.colorScheme && settings.colorScheme !== core.state.colorScheme) {
-			core.state.colorScheme = settings.colorScheme;
-			await this.sim().setAppearance(settings.colorScheme);
-		}
-		if (settings.textScale !== undefined && settings.textScale !== core.state.textScale) {
-			const changed = contentSize(settings.textScale) !== contentSize(core.state.textScale);
-			core.state.textScale = settings.textScale;
-			if (changed) {
-				await this.sim().setContentSize(contentSize(settings.textScale));
-				await delay(1000);
-			}
-		}
-		if (settings.reducedMotion !== undefined && settings.reducedMotion !== core.state.reducedMotion) {
-			core.state.reducedMotion = settings.reducedMotion;
-			await this.sim().spawnProcess(['defaults', 'write', 'com.apple.Accessibility', 'ReduceMotionEnabled', '-int', settings.reducedMotion ? '1' : '0']);
-			relaunch = true;
-		}
-		if (settings.timeZone !== undefined && settings.timeZone !== core.state.timeZone) {
-			core.state.timeZone = settings.timeZone;
-			// Read by the browser's processes when they start.
-			await this.sim().spawnProcess(['launchctl', 'setenv', 'TZ', settings.timeZone]);
-			relaunch = true;
-		}
-		if (relaunch) await this.reopenNow((await this.doc()).url);
-		await this.proveSettings(settings);
-		if (settings.zoom !== undefined && settings.zoom !== core.state.zoom.percent) {
-			if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no page zoom this suite can set`);
-			const width = (await this.viewport()).innerWidth;
-			core.state.zoom = { percent: settings.zoom, origin: new URL((await this.doc()).url).origin };
-			const from = await ui.zoom(this.native, settings.zoom);
-			core.mappings.clear();
-			await this.ready();
-			await this.proveZoom(width, from, settings.zoom);
-		}
-		if (settings.desktopSite !== undefined && settings.desktopSite !== core.state.desktopSite.on) {
-			if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no desktop site this suite can ask for`);
-			core.state.desktopSite = { on: settings.desktopSite, origin: new URL((await this.doc()).url).origin };
-			await ui.desktopSite(this.native, settings.desktopSite);
-			core.mappings.clear();
-			await this.ready();
-			await this.proveDesktopSite(settings.desktopSite);
-		}
-	}
-
-	/** Page Zoom proven in the page: its viewport is as many CSS pixels narrower as the zoom is larger. */
-	private async proveZoom(before: number, from: number, to: number) {
-		const expected = (before * from) / to;
-		let width = 0;
-		try {
-			await until(`the page at ${to}% Page Zoom`, 10000, async () => {
-				width = (await this.viewport()).innerWidth;
-				return zoomed(width, expected);
-			});
-		} catch (error) {
-			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-			throw Error(`Page Zoom ${to}%: the page is ${width} CSS pixels wide, not about ${Math.round(expected)}`);
-		}
-	}
-
-	/** The desktop or mobile site proven in the page: Safari asks for the desktop site as a Mac. */
-	private async proveDesktopSite(desktop: boolean) {
-		let agent = '';
-		try {
-			await until(`the ${desktop ? 'desktop' : 'mobile'} site`, 15000, async () => {
-				agent = await this.script<string>(USER_AGENT, true);
-				return desktopAgent(agent) === desktop;
-			});
-		} catch (error) {
-			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-			throw Error(`Asked for the ${desktop ? 'desktop' : 'mobile'} site, the page says it runs in ${agent}`);
-		}
-	}
-
-	/** What the page sees must be what was set: theme, motion, time zone. */
-	private async proveSettings(settings: Partial<Settings>) {
-		const wanted = settings.colorScheme !== undefined || settings.reducedMotion !== undefined || settings.timeZone !== undefined;
-		if (!wanted) return;
-		let seen: Sees | undefined;
-		try {
-			await until('the page to see the settings', 10000, async () => {
-				seen = await this.sees();
-				return (
-					(settings.colorScheme === undefined || seen.dark === (settings.colorScheme === 'dark')) &&
-					(settings.reducedMotion === undefined || seen.reducedMotion === settings.reducedMotion) &&
-					(settings.timeZone === undefined || seen.timeZone === settings.timeZone)
-				);
-			});
-		} catch (error) {
-			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-			throw Error(`The page does not see the settings applied: ${JSON.stringify(settings)}; it sees ${JSON.stringify(seen)}`);
-		}
-	}
-
-	/** Puts back what a scenario changed: per-site settings on their site, the rest anywhere. */
-	private async restore() {
-		const { core } = this;
-		const base = core.baseline();
-		const state = core.state;
-		if (state.timeZone !== undefined) {
-			await this.sim().spawnProcess(['launchctl', 'unsetenv', 'TZ']);
-			state.timeZone = undefined;
-			await this.reopenNow(core.blank);
-			// Back to what the page saw at launch.
-			if (core.pageTimeZone) await this.proveSettings({ timeZone: core.pageTimeZone });
-		}
-		if (state.bars !== base.bars) {
-			if (base.bars) await this.place(base.bars);
-			else if (state.bars) {
-				// The configuration names no position: the browser keeps its own layout.
-				const moved = state.bars;
-				state.bars = undefined;
-				if (await unwriteBars(core.sim.udid, core.configured, moved, this.token)) await this.reopenNow(core.blank);
-			}
-		}
-		for (const [key, origin] of [
-			['zoom', state.zoom.percent !== base.zoom.percent ? state.zoom.origin : undefined],
-			['desktopSite', state.desktopSite.on !== base.desktopSite.on ? state.desktopSite.origin : undefined]
-		] as const) {
-			if (!origin) continue;
-			await this.open(`${origin}/__ci/blank`);
-			// The menu reads its own state: asked for the baseline, it moves there from wherever it is.
-			if (key === 'zoom') {
-				const width = (await this.viewport()).innerWidth;
-				const from = await ui.zoom(this.native, base.zoom.percent);
-				await this.ready();
-				await this.proveZoom(width, from, base.zoom.percent);
-				state.zoom = { percent: base.zoom.percent };
-			} else {
-				await ui.desktopSite(this.native, base.desktopSite.on);
-				await this.ready();
-				await this.proveDesktopSite(base.desktopSite.on);
-				state.desktopSite = { on: base.desktopSite.on };
-			}
-		}
-		await this.change({ colorScheme: base.colorScheme, textScale: base.textScale, reducedMotion: base.reducedMotion });
-	}
-
 	// ---- Windows of the iPad ---------------------------------------------------------------------
-
-	private async setWindow(mode: WindowMode) {
-		const { core } = this;
-		const modes = windowModes(core.sim.version, core.target.device);
-		if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
-		const from = core.state.window;
-		if (mode === from) return;
-		core.state.window = mode;
-		core.mappings.clear();
-		if (parseVersion(core.sim.version).major >= 26) {
-			const option = { full: 'Full Screen Apps', 'ipados-windows': 'Windowed Apps', 'stage-manager': 'Stage Manager' }[mode as 'full'];
-			await ui.settings(this.native, 'Multitasking & Gestures', option).catch((error: Error) => {
-				// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
-				if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
-					throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
-				throw error;
-			});
-		} else {
-			if (from === 'stage-manager') await ui.stageManager(this.native, false, core.target.device, core.sim.version);
-			// Out of Split View or Slide Over first: the menu offers each mode from full screen.
-			else if (from !== 'full') await ui.multitask(this.native, 'full');
-			if (mode === 'stage-manager') await ui.stageManager(this.native, true, core.target.device, core.sim.version);
-			else if (mode !== 'full') await ui.multitask(this.native, mode as 'split-half');
-		}
-		await delay(1000);
-		const own = await ui.appWindow(this.native);
-		const { screen } = await this.screenPoints();
-		if (!windowFits(mode, own, screen))
-			throw Error(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
-		core.context = undefined;
-		await this.toWeb();
-	}
-
-	/** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for. */
-	private async resize(width: number, height: number, ratio?: number) {
-		const { core } = this;
-		if (core.state.window !== 'ipados-windows') throw Error('Only a browser in an iPadOS window can be resized: set the windowing to ipados-windows first');
-		let viewport = await this.viewport();
-		if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw Error(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
-		for (let attempt = 0; attempt < 4 && (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1); attempt++) {
-			const { webView } = await this.screenPoints();
-			const pointsPerCss = webView ? webView.width / viewport.visual.width : 1;
-			await ui.resizeWindow(this.native, (width - viewport.innerWidth) * pointsPerCss, (height - viewport.innerHeight) * pointsPerCss);
-			core.mappings.clear();
-			core.context = undefined;
-			viewport = await this.viewport();
-		}
-		if (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1)
-			throw Error(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
-	}
 
 	// ---- Tabs the page opens ----------------------------------------------------------------------
 
@@ -1125,98 +785,7 @@ class IosDevice implements Device {
 		this.core.before = new Set((await this.contexts()).map((c) => c.id));
 	}
 
-	/**
-	 * The tab the last press or navigation opened: the browser's page that was not there before it
-	 * (by its address when several are new), once its document is interactive. Same lease; closed by
-	 * `reset`; it is in front, so native input reaches it.
-	 */
-	private async openedTab(): Promise<Device> {
-		const { core } = this;
-		if (core.target.browser === 'wkwebview')
-			throw Error(
-				'The WKWebView test app loads window.open into its one web view (apps/WKWebView/main.swift): no second window opens, and the page that opened it is gone'
-			);
-		const before = core.before;
-		if (!before) throw Error('No press or navigation came before: nothing can have opened a tab');
-		let chosen: WebContext | undefined;
-		let handedOver = false;
-		try {
-			await until('the page the last action opened', 30000, async () => {
-				const fresh = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && !before.has(c.id));
-				// SFSafariViewController has no tabs: a window it hands to Safari is Safari's page.
-				handedOver = core.target.browser === 'sfsafariviewcontroller' && fresh.some((c) => c.bundleId === SAFARI);
-				chosen = pickOpened(fresh.filter(core.page));
-				return !!chosen;
-			});
-		} catch (error) {
-			if (error instanceof Abandoned || error instanceof DeviceDied || !/Timed out/.test(String(error))) throw error;
-			if (handedOver) throw Error('SFSafariViewController handed the new window to Safari: the app has no second window, and the page lost its opener');
-			throw Error(
-				`No new page in the web inspector 30 s after the last action (${core.target.browser}): the window did not open, opened in the same view, or is not inspectable`
-			);
-		}
-		const id = chosen!.id;
-		core.extra.add(id);
-		const tab: IosDevice = new IosDevice(core, { ...this.info }, (c) => c.id === id, this.token, this.app, async () => {
-			// A window the page opened may close itself; its opener's page is found again.
-			await tab.script('window.close(); return true', false).catch((error: Error) => {
-				if (error instanceof Abandoned) throw error;
-			});
-			core.extra.delete(id);
-			core.context = undefined;
-		});
-		core.context = undefined;
-		core.expected = chosen!.url;
-		await tab.toWeb(60000);
-		await tab.ready();
-		return tab;
-	}
-
-	/** Between scenarios: tabs the page opened are closed, by starting the browser again on one page. */
-	private async closeTabs() {
-		const { core } = this;
-		const pages = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && core.page(c) && (!c.url || /^https?:/.test(c.url)));
-		if (pages.length > 1 || core.extra.size) await this.reopenNow(core.blank);
-		core.extra.clear();
-	}
-
 	// ---- Installed web app (iOS 26 and later) ----------------------------------------------------
-
-	private async installWebApp(url: string): Promise<Device> {
-		const { core } = this;
-		if (core.installed) await core.installed.close();
-		// Icons of earlier installs go; SpringBoard forgets them when it starts again.
-		if (await removeWebClips(core.sim.udid, this.token)) {
-			await this.sim().spawnProcess(['launchctl', 'stop', 'com.apple.SpringBoard']);
-			await delay(5000);
-			await this.driver.execute('mobile: activateApp', { bundleId: SAFARI });
-			core.context = undefined;
-		}
-		await this.open(url);
-		// A name of its own, so its icon is the one opened whatever else is on the Home Screen.
-		const name = `CI app ${++core.installs}`;
-		await ui.addToHomeScreen(this.native, name);
-		const app: IosDevice = new IosDevice(
-			core,
-			{ ...this.info, screen: `${this.info.screen}, Home Screen web app` },
-			(c) => !!c.bundleId && c.bundleId !== SAFARI,
-			this.token,
-			undefined,
-			async () => {
-				core.installed = undefined;
-				await this.driver.execute('mobile: pressButton', { name: 'home' });
-				await this.driver.execute('mobile: activateApp', { bundleId: SAFARI });
-				core.context = undefined;
-				core.mappings.clear();
-			}
-		);
-		core.installed = app;
-		core.context = undefined;
-		core.expected = url;
-		await app.toWeb(120000);
-		await app.ready();
-		return app;
-	}
 
 	// ---- Lifecycle --------------------------------------------------------------------------------
 
@@ -1224,12 +793,12 @@ class IosDevice implements Device {
 		return this.guard('reset', async () => {
 			const { core } = this;
 			if (core.installed && core.installed !== this) await core.installed.close();
-			if (this.windowing && core.state.window !== 'full') await this.setWindow('full');
-			await this.restore();
+			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
+			await restore(this);
 			const turned = core.screen.turned ? 'landscape' : 'portrait';
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.hideKeyboard();
-			await this.closeTabs();
+			await closeTabs(this);
 			await this.open(core.blank);
 			// Without it presses start from an estimate; the markers still decide.
 			await this.calibrate().catch((error: Error) => {
@@ -1276,7 +845,7 @@ class IosDevice implements Device {
 				if (error instanceof Abandoned) throw error;
 			});
 			core.since = new Date();
-			await this.filmStop().catch((error: Error) => {
+			await filmStop(this).catch((error: Error) => {
 				if (error instanceof Abandoned) throw error;
 			});
 			await Promise.race([this.driver.deleteSession().catch(() => {}), delay(15000)]);
@@ -1306,7 +875,7 @@ class IosDevice implements Device {
 	}
 
 	/** The browser ended and started fresh at the address: Safari with no tab restored. */
-	private async reopenNow(url: string) {
+	async reopenNow(url: string) {
 		const { core } = this;
 		const bundle = core.bundle;
 		await this.sim().terminateApp(bundle).catch(() => {});
@@ -1330,7 +899,7 @@ class IosDevice implements Device {
 		this.token.check('close');
 		if (this.onClose) return this.onClose();
 		const { core } = this;
-		await this.filmStop().catch((error: Error) => {
+		await filmStop(this).catch((error: Error) => {
 			if (error instanceof Abandoned) throw error;
 			console.warn(`The last film was not finished: ${error.message}`);
 		});
@@ -1341,74 +910,7 @@ class IosDevice implements Device {
 
 	// ---- Films ------------------------------------------------------------------------------------
 
-	private async filmStart(file: string) {
-		const { core } = this;
-		await this.filmStop();
-		const raw = `${file}.raw.mp4`;
-		this.token.check('film');
-		const child = spawn('xcrun', ['simctl', 'io', core.sim.udid, 'recordVideo', '--codec=h264', '--force', raw], { stdio: ['ignore', 'pipe', 'pipe'] });
-		const film: Film = { child, raw, out: file, landscape: core.state.orientation === 'landscape' };
-		core.film = film;
-		const kill = () => child.kill('SIGKILL');
-		process.once('exit', kill);
-		child.once('exit', () => process.off('exit', kill));
-		let said = '';
-		await new Promise<void>((resolve, reject) => {
-			// simctl says when it records; one that says nothing is given ten seconds.
-			const timer = setTimeout(resolve, 10000);
-			const hear = (chunk: Buffer) => {
-				said = (said + chunk.toString()).slice(-4000);
-				if (/Recording started/i.test(said)) {
-					clearTimeout(timer);
-					resolve();
-				}
-			};
-			child.stdout?.on('data', hear);
-			child.stderr?.on('data', hear);
-			child.once('error', (error) => {
-				clearTimeout(timer);
-				if (core.film === film) core.film = undefined;
-				reject(error);
-			});
-			child.once('exit', (code) => {
-				clearTimeout(timer);
-				if (core.film === film) core.film = undefined;
-				reject(Error(`simctl stopped recording at once (${code}): ${said.slice(-500)}`));
-			});
-		});
-	}
-
-	/** Ends the recording and makes the film small and upright; a raw film is kept if that fails. */
-	private async filmStop() {
-		this.token.check('film');
-		const film = this.core.film;
-		this.core.film = undefined;
-		if (!film) return;
-		const { child } = film;
-		if (child.exitCode === null && child.signalCode === null) {
-			// simctl finishes the file on an interrupt.
-			child.kill('SIGINT');
-			await Promise.race([new Promise((done) => child.once('exit', done)), delay(20000)]);
-			if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-		}
-		try {
-			const size = videoSize(await runFfmpeg(['-hide_banner', '-i', film.raw], 60000, true));
-			await runFfmpeg(encodeArgs(film.raw, film.out, needsTurn(size, film.landscape)));
-			await rm(film.raw, { force: true });
-		} catch (error) {
-			await rename(film.raw, film.out).catch(() => {});
-			throw Error(`The film was kept as simctl recorded it: ${(error as Error).message}`);
-		}
-	}
 }
-
-function explain(result: Markers) {
-	if ('missing' in result) return `no marker pixels on the ${result.screen.width}x${result.screen.height} screen (keyboard, bars or a sheet over it?)`;
-	if ('covered' in result) return `partly covered: ${result.seen} of the marker colours seen`;
-	if ('ambiguous' in result) return `${result.count} copies of the control on the screen`;
-	return 'found';
-}
-
 
 /** For the unit tests of leases: the device's classes, built around a stand-in driver. */
 export const internals = { Core, IosDevice };

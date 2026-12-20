@@ -1,6 +1,6 @@
 // The XCUITest session's capabilities, per browser. Pages are driven through Appium's web context with
-// a long webviewConnectTimeout: cold starts with it worked 3/3 on iOS 15.5 (30–50 s) and 27.2
-// (99–369 s), where the default 5 s failed. Appium's automation session hung: not used.
+// a long webviewConnectTimeout (WEBVIEW_TIMEOUT), not through Appium's automation session, which
+// hangs on a cold start.
 import { APPS, FENNEC, SAFARI, parseVersion, type IosTarget } from './versions.ts';
 
 /**
@@ -27,7 +27,7 @@ export const FIREFOX_ARGUMENTS = [
 	'DISABLE_ANIMATIONS'
 ];
 
-export interface SessionInputs {
+interface SessionInputs {
 	udid: string;
 	/** The runtime's version, as simctl lists it. */
 	version: string;

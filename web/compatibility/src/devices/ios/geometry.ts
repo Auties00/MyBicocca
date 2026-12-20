@@ -85,7 +85,7 @@ export function mappingKey(viewport: Viewport, landscape: boolean) {
 }
 
 /** An element of XCUITest's page source with its frame, outside the page's own web view. */
-export interface NativeElement extends Box {
+interface NativeElement extends Box {
 	type: string;
 	label: string;
 }
