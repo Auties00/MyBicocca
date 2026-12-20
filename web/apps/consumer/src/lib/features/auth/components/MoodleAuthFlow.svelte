@@ -21,9 +21,22 @@
 		onerror?: (message: string) => void;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
+		/** Opens the sign-in again; by default without a state. */
+		launch?: () => Window | null;
+		/**
+		 * Whether a sign-in's message is for this flow, by the state it was opened with: by default
+		 * only those opened without one. Only the flow it is for answers it.
+		 */
+		accepts?: (state: string | undefined) => boolean;
 	}
 
-	let { onauthenticated, onerror, initialPopup = null }: Props = $props();
+	let {
+		onauthenticated,
+		onerror,
+		initialPopup = null,
+		launch = () => openRemoteMoodleLoginPopup(),
+		accepts = (state) => state === undefined
+	}: Props = $props();
 
 	const launchedOnOpen = untrack(() => initialPopup);
 
@@ -71,7 +84,7 @@
 		popupClosedEarly = false;
 		authError = null;
 		stage = 'waiting';
-		const win = openRemoteMoodleLoginPopup();
+		const win = launch();
 		watchPopup(win);
 	}
 
@@ -119,10 +132,12 @@
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
 				const msg = event.data as MoodleAuthChannelMessage | null;
-				const replyAck = () => bc?.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage);
-				if (msg?.type === 'tokens') {
+				if (msg?.type === 'ack' || !msg || !accepts(msg.state)) return;
+				const replyAck = () =>
+					bc?.postMessage({ type: 'ack', state: msg.state } satisfies MoodleAuthChannelMessage);
+				if (msg.type === 'tokens') {
 					completeTokens(msg.tokens, replyAck);
-				} else if (msg?.type === 'error') {
+				} else if (msg.type === 'error') {
 					handleRemoteError(msg.message, replyAck);
 				}
 			};
@@ -131,19 +146,20 @@
 		const onWindowMessage = (event: MessageEvent<unknown>) => {
 			if (event.origin !== window.location.origin) return;
 			const msg = event.data as MoodleAuthChannelMessage | null;
+			if (msg?.type === 'ack' || !msg || !accepts(msg.state)) return;
 			const replyAck = () => {
 				try {
 					(event.source as Window | null)?.postMessage(
-						{ type: 'ack' } satisfies MoodleAuthChannelMessage,
+						{ type: 'ack', state: msg.state } satisfies MoodleAuthChannelMessage,
 						window.location.origin
 					);
 				} catch {
 					// Ignore closed source window.
 				}
 			};
-			if (msg?.type === 'tokens') {
+			if (msg.type === 'tokens') {
 				completeTokens(msg.tokens, replyAck);
-			} else if (msg?.type === 'error') {
+			} else if (msg.type === 'error') {
 				handleRemoteError(msg.message, replyAck);
 			}
 		};

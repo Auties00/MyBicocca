@@ -358,6 +358,8 @@
 		{:else}
 			<MoodleAuthFlow
 				initialPopup={flow.moodlePopup}
+				launch={() => flow.launchMoodle()}
+				accepts={(state) => flow.opensMoodle(state)}
 				onauthenticated={async (tokens) => {
 					await flow.completeElearning(tokens);
 				}}
