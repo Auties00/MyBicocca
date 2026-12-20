@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::grid::{CellClass, FloorGrid};
 
 /// A mounted beacon in the building frame (metres; `z` is its height above its own floor).
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +29,7 @@ pub struct WalkableArea {
 pub struct Venue {
     pub beacons: Vec<Beacon>,
     pub walkable: Vec<WalkableArea>,
+    grids: BTreeMap<i32, FloorGrid>,
     by_id: BTreeMap<String, usize>,
 }
 
@@ -41,8 +44,34 @@ impl Venue {
         Venue {
             beacons,
             walkable,
+            grids: BTreeMap::new(),
             by_id,
         }
+    }
+
+    /// Floor plans as grids. A floor's grid takes the place of its walkable areas.
+    pub fn with_grids(mut self, grids: Vec<FloorGrid>) -> Self {
+        self.grids = grids.into_iter().map(|g| (g.floor, g)).collect();
+        self
+    }
+
+    pub fn grid(&self, floor: i32) -> Option<&FloorGrid> {
+        self.grids.get(&floor)
+    }
+
+    /// Whether the building has this floor. Without any grid nothing is known, so any floor does.
+    pub fn has_floor(&self, floor: i32) -> bool {
+        self.grids.is_empty() || self.grids.contains_key(&floor)
+    }
+
+    /// Floors with at least one beacon.
+    pub fn beacon_floors(&self) -> BTreeSet<i32> {
+        self.beacons.iter().map(|b| b.floor).collect()
+    }
+
+    /// Close enough to a staircase or lift to have just taken it.
+    pub fn is_near_connector(&self, floor: i32, x: f64, y: f64) -> bool {
+        self.grid(floor).is_none_or(|g| g.is_near_connector(x, y))
     }
 
     pub fn beacon_index(&self, id: &str) -> Option<usize> {
@@ -51,6 +80,9 @@ impl Venue {
 
     /// With no walkable areas on a floor, the whole floor counts as walkable.
     pub fn is_walkable(&self, floor: i32, x: f64, y: f64) -> bool {
+        if let Some(g) = self.grid(floor) {
+            return g.class_at(x, y) != CellClass::Blocked;
+        }
         let mut any = false;
         for a in self.walkable.iter().filter(|a| a.floor == floor) {
             any = true;
@@ -61,10 +93,12 @@ impl Venue {
         !any
     }
 
-    /// The segment stays walkable at both ends and at points every half metre along it.
+    /// The segment stays walkable at both ends and at points along it: every half metre, or every
+    /// half cell on a grid, so it cannot step over a wall.
     pub fn move_is_walkable(&self, floor: i32, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
         let len = libm::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-        let n = (len / 0.5) as usize + 1;
+        let spacing = self.grid(floor).map_or(0.5, |g| g.cell_size() / 2.0);
+        let n = (len / spacing) as usize + 1;
         (1..=n).all(|i| {
             let f = i as f64 / n as f64;
             self.is_walkable(floor, x0 + f * (x1 - x0), y0 + f * (y1 - y0))
@@ -75,6 +109,11 @@ impl Venue {
     pub fn nearest_walkable(&self, floor: i32, x: f64, y: f64) -> (f64, f64) {
         if self.is_walkable(floor, x, y) {
             return (x, y);
+        }
+        if let Some(g) = self.grid(floor) {
+            return g
+                .nearest(x, y, |c| c != CellClass::Blocked)
+                .unwrap_or((x, y));
         }
         let mut best = (x, y);
         let mut best_d = f64::INFINITY;

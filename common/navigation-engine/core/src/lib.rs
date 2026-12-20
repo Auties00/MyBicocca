@@ -7,6 +7,8 @@
 pub mod engine;
 pub mod event;
 pub mod filter;
+pub mod floors;
+pub mod grid;
 pub mod maths;
 pub mod signal;
 pub mod venue;
@@ -14,4 +16,5 @@ pub mod venue;
 pub use engine::{Engine, EngineConfig};
 pub use event::SensorEvent;
 pub use filter::Estimate;
+pub use grid::{CellClass, FloorGrid, GridSource};
 pub use venue::{Beacon, Venue, WalkableArea};

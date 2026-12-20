@@ -2,7 +2,10 @@
 use std::fs;
 use std::path::Path;
 
-use navigation_core::{Beacon, Engine, EngineConfig, Estimate, SensorEvent, Venue, WalkableArea};
+use navigation_core::floors::FloorDetector;
+use navigation_core::{
+    Beacon, Engine, EngineConfig, Estimate, FloorGrid, GridSource, SensorEvent, Venue, WalkableArea,
+};
 use serde::Deserialize;
 
 type Res<T> = Result<T, String>;
@@ -229,7 +232,10 @@ mod csv_tests {
 
 #[derive(Deserialize)]
 struct WalkableFile {
+    #[serde(default)]
     areas: Vec<AreaJson>,
+    #[serde(default)]
+    grids: Vec<GridSource>,
 }
 #[derive(Deserialize)]
 struct AreaJson {
@@ -237,35 +243,54 @@ struct AreaJson {
     vertices: Vec<[f64; 2]>,
 }
 
-pub fn read_walkable(path: &Path) -> Res<Vec<WalkableArea>> {
+/// Where people can walk: polygons under `areas`, or floor grids under `grids`.
+pub fn read_walkable(path: &Path) -> Res<(Vec<WalkableArea>, Vec<FloorGrid>)> {
     let text =
         fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let f: WalkableFile =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(f.areas
+    let grids = f
+        .grids
+        .iter()
+        .map(FloorGrid::from_source)
+        .collect::<Res<Vec<_>>>()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let areas = f
+        .areas
         .into_iter()
         .map(|a| WalkableArea {
             floor: a.floor,
             vertices: a.vertices.into_iter().map(|v| (v[0], v[1])).collect(),
         })
-        .collect())
+        .collect();
+    Ok((areas, grids))
 }
 
 pub struct Outcome {
     pub events: usize,
     pub steps: u64,
+    /// Floor changes the barometer reported, and how many the filter took.
+    pub floors_seen: Vec<(i64, i32)>,
+    pub floors_taken: u32,
     pub estimates: Vec<Estimate>,
 }
 
-pub fn replay(venue: Venue, events: &[SensorEvent], seed: u64) -> Outcome {
-    let mut engine = Engine::new(venue, EngineConfig::default(), seed);
+pub fn replay(venue: Venue, events: &[SensorEvent], config: EngineConfig, seed: u64) -> Outcome {
+    let mut detector = FloorDetector::new(config.floors.clone());
+    let mut engine = Engine::new(venue, config, seed);
+    let mut floors_seen = vec![];
     let mut estimates = vec![];
     for e in events {
+        if let SensorEvent::Pressure { t_ns, hpa } = e {
+            floors_seen.extend(detector.on_pressure(*t_ns, *hpa).map(|k| (*t_ns, k)));
+        }
         estimates.extend(engine.push(e));
     }
     Outcome {
         events: events.len(),
         steps: engine.steps_taken(),
+        floors_seen,
+        floors_taken: engine.floor_changes(),
         estimates,
     }
 }
@@ -296,6 +321,7 @@ pub struct Args {
     pub filter: String,
     pub p1m: f64,
     pub n: f64,
+    pub storey: f64,
 }
 
 pub fn parse_args(argv: &[String]) -> Res<Args> {
@@ -336,6 +362,7 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
         filter: m.get("filter").cloned().unwrap_or_else(|| "E5".into()),
         p1m: num(&m, "p1m", -60.0)?,
         n: num(&m, "n", 2.0)?,
+        storey: num(&m, "storey", EngineConfig::default().floors.storey_m)?,
     };
     if a.keep_every == 0 {
         return Err("--keep-every must be at least 1".into());
@@ -351,7 +378,8 @@ pub fn run(a: &Args) -> Res<()> {
     if beacons.is_empty() {
         return Err(format!("no mounted beacons for layout {}", a.layout));
     }
-    let venue = Venue::new(beacons, read_walkable(Path::new(&a.walkable))?);
+    let (areas, grids) = read_walkable(Path::new(&a.walkable))?;
+    let venue = Venue::new(beacons, areas).with_grids(grids);
     let entries =
         fs::read_dir(&a.sessions).map_err(|e| format!("cannot read {}: {e}", a.sessions))?;
     let mut dirs: Vec<_> = entries
@@ -366,9 +394,11 @@ pub fn run(a: &Args) -> Res<()> {
         match replay_one(a, &venue, &dir, &name) {
             Ok(None) => {}
             Ok(Some(out)) => println!(
-                "{name}: events={} steps={} estimates={}",
+                "{name}: events={} steps={} floors={:?} taken={} estimates={}",
                 out.events,
                 out.steps,
+                out.floors_seen.iter().map(|f| f.1).collect::<Vec<_>>(),
+                out.floors_taken,
                 out.estimates.len()
             ),
             Err(e) => {
@@ -389,7 +419,10 @@ fn replay_one(a: &Args, venue: &Venue, dir: &Path, name: &str) -> Res<Option<Out
         return Ok(None);
     }
     let events = read_session(dir)?;
-    let out = replay(venue.clone(), &events, a.seed);
+    let mut config = EngineConfig::default();
+    config.floors.storey_m = a.storey;
+    config.filter.storey_m = a.storey;
+    let out = replay(venue.clone(), &events, config, a.seed);
     write_estimates(
         &Path::new(&a.out).join(name).join("est.csv"),
         &out.estimates,

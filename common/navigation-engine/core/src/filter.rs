@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use rand_chacha::ChaCha8Rng;
 
+use crate::grid::CellClass;
 use crate::maths::{deg, normal, uniform, wrap_angle, TAU};
 use crate::signal::{BeaconWindow, Step};
 use crate::venue::Venue;
@@ -50,12 +51,24 @@ pub struct FilterConfig {
     pub init_uniform_share: f64,
     /// The same for particles redrawn by recovery and reinjection.
     pub reinject_uniform_share: f64,
+    /// Share of new particles placed in rooms rather than in corridors, stairs and lifts.
+    pub room_share: f64,
+    /// Weight kept by a particle that steps from a corridor into a room: most people walk past.
+    pub room_entry: f64,
+    /// Height of one storey, metres, and what its slab takes off a beacon's signal, dB.
+    pub storey_m: f64,
+    pub slab_loss_db: f64,
+    /// Only a beacon at least this strong says which floor new particles go on, dBm: weaker ones are
+    /// heard through the slab.
+    pub same_floor_dbm: f64,
+    /// Weight kept by particles away from any stairs or lift when the barometer reports a change.
+    pub floor_change_penalty: f64,
 }
 
 impl Default for FilterConfig {
     fn default() -> Self {
         FilterConfig {
-            particles: 1000,
+            particles: 2000,
             heading_noise: deg(4.0),
             phi_walk: deg(0.5),
             step_len_mean: 0.65,
@@ -84,6 +97,12 @@ impl Default for FilterConfig {
             recovery_drop: 0.7,
             init_uniform_share: 0.5,
             reinject_uniform_share: 0.25,
+            room_share: 0.02,
+            room_entry: 0.02,
+            storey_m: 4.0,
+            slab_loss_db: 15.0,
+            same_floor_dbm: -80.0,
+            floor_change_penalty: 0.05,
         }
     }
 }
@@ -128,6 +147,7 @@ pub struct ParticleFilter {
     fit_long: Option<f64>,
     poor_windows: u32,
     pub recoveries: u32,
+    pub floor_changes: u32,
 }
 
 impl ParticleFilter {
@@ -145,6 +165,7 @@ impl ParticleFilter {
             fit_long: None,
             poor_windows: 0,
             recoveries: 0,
+            floor_changes: 0,
         }
     }
 
@@ -154,13 +175,21 @@ impl ParticleFilter {
 
     fn predicted(&self, venue: &Venue, j: usize, floor: i32, x: f64, y: f64, bias: f64) -> f64 {
         let b = &venue.beacons[j];
-        let dz = self.cfg.phone_height - b.z + 3.5 * (floor - b.floor) as f64;
+        let floors = floor - b.floor;
+        let dz = self.cfg.phone_height - b.z + self.cfg.storey_m * floors as f64;
         let d = libm::sqrt((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) + dz * dz).max(0.5);
         b.p1m - 10.0 * b.n * libm::log10(d) + bias
+            - self.cfg.slab_loss_db * floors.unsigned_abs() as f64
     }
 
-    /// A point drawn evenly over the walkable areas of `floor`; None when the floor has none.
+    /// A random walkable point of `floor`, mostly in its corridors when the plan tells them apart;
+    /// None when nothing is known about the floor.
     fn uniform_walkable(&mut self, venue: &Venue, floor: i32) -> Option<(f64, f64)> {
+        if let Some(g) = venue.grid(floor) {
+            let public = uniform(&mut self.rng) >= self.cfg.room_share;
+            let u = uniform(&mut self.rng);
+            return g.pick(public, u).or_else(|| g.pick(!public, u));
+        }
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for a in venue.walkable.iter().filter(|a| a.floor == floor) {
             for &(x, y) in &a.vertices {
@@ -192,10 +221,22 @@ impl ParticleFilter {
         let mut heard: Vec<(usize, f64)> = w.readings.iter().map(|(k, v)| (*k, v.0)).collect();
         heard.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         let n_uniform = ((n as f64) * uniform_share) as usize;
+        let strongest = &venue.beacons[heard[0].0];
+        let here = self.main_floor();
+        // Through a slab the beacons still say where along the building, on the floor we are on.
+        let floor_for = |j: usize| match here {
+            Some(f) if heard[0].1 < self.cfg.same_floor_dbm => f,
+            _ => venue.beacons[j].floor,
+        };
+        let floor_uniform = match here {
+            Some(f) if heard[0].1 < self.cfg.same_floor_dbm => f,
+            _ => strongest.floor,
+        };
+        let floors: Vec<i32> = heard.iter().map(|(j, _)| floor_for(*j)).collect();
         let mut ps = Vec::with_capacity(n);
         for i in 0..n {
             if i < n_uniform {
-                let floor = venue.beacons[heard[0].0].floor;
+                let floor = floor_uniform;
                 if let Some((x, y)) = self.uniform_walkable(venue, floor) {
                     let bias = self.draw_bias();
                     let p = self.fresh_particle(x, y, floor, bias);
@@ -210,21 +251,29 @@ impl ParticleFilter {
             };
             let (j, r) = heard[pick];
             let b = &venue.beacons[j];
+            let floor = floors[pick];
             let bias = self.draw_bias();
-            let d_est = libm::pow(10.0, (b.p1m + bias - r) / (10.0 * b.n));
+            let slab = self.cfg.slab_loss_db * (floor - b.floor).unsigned_abs() as f64;
+            let in_room = uniform(&mut self.rng) < self.cfg.room_share;
+            let d_est = libm::pow(10.0, (b.p1m + bias - slab - r) / (10.0 * b.n));
             let radius = d_est.clamp(1.0, 8.0) + 2.0;
             let mut placed = None;
             for _ in 0..200 {
                 let rr = radius * libm::sqrt(uniform(&mut self.rng));
                 let a = TAU * uniform(&mut self.rng);
                 let (x, y) = (b.x + rr * libm::cos(a), b.y + rr * libm::sin(a));
-                if venue.is_walkable(b.floor, x, y) {
+                let ok = match venue.grid(floor).map(|g| g.class_at(x, y)) {
+                    Some(CellClass::Blocked) => false,
+                    Some(CellClass::Room) => in_room,
+                    Some(_) => !in_room,
+                    None => venue.is_walkable(floor, x, y),
+                };
+                if ok {
                     placed = Some((x, y));
                     break;
                 }
             }
-            let (x, y) = placed.unwrap_or_else(|| venue.nearest_walkable(b.floor, b.x, b.y));
-            let floor = b.floor;
+            let (x, y) = placed.unwrap_or_else(|| venue.nearest_walkable(floor, b.x, b.y));
             let p = self.fresh_particle(x, y, floor, bias);
             ps.push(p);
         }
@@ -290,6 +339,61 @@ impl ParticleFilter {
         self.normalise();
     }
 
+    /// The floor holding most of the weight.
+    fn main_floor(&self) -> Option<i32> {
+        let mut by_floor: BTreeMap<i32, f64> = BTreeMap::new();
+        for p in &self.ps {
+            *by_floor.entry(p.floor).or_insert(0.0) += libm::exp(p.logw);
+        }
+        by_floor
+            .into_iter()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(f, _)| f)
+    }
+
+    /// The barometer saw one floor up (+1) or down (-1). Particles near stairs or a lift go there;
+    /// the others stay and lose weight, so a pressure jump from a door or window does not move the
+    /// position when nobody is near the stairs.
+    pub fn on_floor_change(&mut self, venue: &Venue, delta: i32) {
+        self.normalise();
+        let Some(here) = self.main_floor() else {
+            return;
+        };
+        let can_move = |p: &Particle| {
+            venue.has_floor(p.floor + delta) && venue.is_near_connector(p.floor, p.x, p.y)
+        };
+        let near: f64 = self
+            .ps
+            .iter()
+            .filter(|p| can_move(p))
+            .map(|p| libm::exp(p.logw))
+            .sum();
+        // Where no beacon can correct the position, the change itself is the best landmark.
+        let snap =
+            near < 0.02 && !venue.beacon_floors().contains(&here) && venue.has_floor(here + delta);
+        if near < 0.02 && !snap {
+            return;
+        }
+        let lw_away = libm::log(self.cfg.floor_change_penalty);
+        for p in self.ps.iter_mut() {
+            if snap && p.floor == here {
+                if let Some((x, y)) = venue
+                    .grid(p.floor)
+                    .and_then(|g| g.nearest(p.x, p.y, CellClass::is_connector))
+                {
+                    (p.x, p.y) = (x, y);
+                }
+            } else if !can_move(p) {
+                p.logw += lw_away;
+                continue;
+            }
+            p.floor += delta;
+            (p.x, p.y) = venue.nearest_walkable(p.floor, p.x, p.y);
+        }
+        self.normalise();
+        self.floor_changes += 1;
+    }
+
     pub fn on_yaw(&mut self, yaw: f64) {
         self.yaw_now = yaw;
     }
@@ -305,6 +409,13 @@ impl ParticleFilter {
             let d = p.s * (1.0 + 0.05 * normal(&mut self.rng));
             let (nx, ny) = (p.x + d * libm::cos(th), p.y + d * libm::sin(th));
             if venue.move_is_walkable(p.floor, p.x, p.y, nx, ny) {
+                if let Some(g) = venue.grid(p.floor) {
+                    if g.class_at(nx, ny) == CellClass::Room
+                        && g.class_at(p.x, p.y) != CellClass::Room
+                    {
+                        p.logw += libm::log(c.room_entry);
+                    }
+                }
                 p.x = nx;
                 p.y = ny;
             } else {
@@ -364,9 +475,6 @@ impl ParticleFilter {
             let (floor, x, y, pb) = (self.ps[i].floor, self.ps[i].x, self.ps[i].y, self.ps[i].b);
             let mut ll_heard = 0.0;
             for (j, (r, _)) in &w.readings {
-                if (venue.beacons[*j].floor - floor).abs() > 1 {
-                    continue;
-                }
                 let e = r - self.predicted(venue, *j, floor, x, y, pb);
                 let sg = if e > 0.0 { c.sigma_high } else { c.sigma_low };
                 let pdf = norm * libm::exp(-0.5 * e * e / (sg * sg));
@@ -465,7 +573,10 @@ impl ParticleFilter {
         if self.ps.is_empty() {
             return None;
         }
-        let w = self.weights();
+        let mut w = self.weights();
+        // Between beacon windows wall hits leave the weights unnormalised.
+        let total: f64 = w.iter().sum();
+        w.iter_mut().for_each(|v| *v /= total);
         let mut cells: BTreeMap<(i32, i64, i64), (f64, Vec<usize>)> = BTreeMap::new();
         for (i, p) in self.ps.iter().enumerate() {
             let key = (
@@ -665,5 +776,156 @@ mod tests {
             )
             .unwrap();
         assert!((e.x - venue.beacons[0].x).abs() < 0.15, "x = {}", e.x);
+    }
+
+    /// Two floors of a 100 m corridor with stairs at x 60-64; beacons on floor 1 only.
+    fn two_floors() -> Venue {
+        let grid = |floor| {
+            crate::grid::FloorGrid::from_source(&crate::grid::GridSource {
+                floor,
+                x0: 0.0,
+                y0: 5.9,
+                cell: 0.2,
+                width: 500,
+                rows: vec!["300c20s180c".to_string(); 11],
+            })
+            .unwrap()
+        };
+        let v = corridor();
+        Venue::new(v.beacons, vec![]).with_grids(vec![grid(1), grid(2)])
+    }
+
+    /// Stands at `x` on floor 1 for 15 s, then the barometer reports one floor up.
+    fn stand_then_climb(x: f64) -> (Venue, ParticleFilter) {
+        let venue = two_floors();
+        let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(3));
+        for k in 1..=15 {
+            let w = BeaconWindow {
+                t_ns: k * 1_000_000_000,
+                readings: readings_at(&venue, x, 0.0),
+            };
+            pf.on_window(&venue, &w);
+        }
+        pf.on_floor_change(&venue, 1);
+        (venue, pf)
+    }
+
+    fn readings_at(venue: &Venue, x: f64, loss: f64) -> BTreeMap<usize, (f64, u32)> {
+        venue
+            .beacons
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| (b.x - x).abs() < 10.0)
+            .map(|(j, b)| {
+                let d = libm::sqrt((x - b.x) * (x - b.x) + 2.0);
+                (j, (b.p1m - 20.0 * libm::log10(d) - loss, 1))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn climbing_at_the_stairs_changes_floor_and_stays_there() {
+        let (venue, mut pf) = stand_then_climb(62.0);
+        assert_eq!(pf.estimate(&venue, 0).unwrap().floor, 2);
+        // Upstairs the same beacons come faintly through the slab.
+        let mut last = None;
+        for k in 16..=40 {
+            let w = BeaconWindow {
+                t_ns: k * 1_000_000_000,
+                readings: readings_at(&venue, 62.0, 25.0),
+            };
+            last = pf.on_window(&venue, &w);
+        }
+        assert_eq!(last.unwrap().floor, 2);
+    }
+
+    #[test]
+    fn a_pressure_jump_away_from_stairs_is_ignored() {
+        let (venue, pf) = stand_then_climb(20.0);
+        assert_eq!(pf.estimate(&venue, 0).unwrap().floor, 1);
+    }
+
+    #[test]
+    fn beacons_undo_a_wrong_floor_change() {
+        let (venue, mut pf) = stand_then_climb(62.0);
+        let mut last = None;
+        for k in 16..=25 {
+            let w = BeaconWindow {
+                t_ns: k * 1_000_000_000,
+                readings: readings_at(&venue, 62.0, 0.0),
+            };
+            last = pf.on_window(&venue, &w);
+        }
+        assert_eq!(last.unwrap().floor, 1);
+    }
+
+    /// A corridor (y 6-8) with a room above it, joined by a door at x 30-31.
+    fn corridor_and_room() -> Venue {
+        let mut rows = vec!["500c".to_string(); 10];
+        rows.push("150.5c345.".into());
+        rows.extend(vec!["125.50r325.".to_string(); 24]);
+        let grid = crate::grid::GridSource {
+            floor: 1,
+            x0: 0.0,
+            y0: 6.0,
+            cell: 0.2,
+            width: 500,
+            rows,
+        };
+        Venue::new(corridor().beacons, vec![])
+            .with_grids(vec![crate::grid::FloorGrid::from_source(&grid).unwrap()])
+    }
+
+    #[test]
+    fn follows_someone_through_a_door() {
+        let venue = corridor_and_room();
+        let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(5));
+        let (mut x, mut y, mut last) = (10.0, 7.0, None);
+        for k in 1..=90i64 {
+            // Along the corridor to the door, then 3.3 m into the room, then still.
+            let yaw = if x < 30.4 {
+                0.0
+            } else {
+                core::f64::consts::FRAC_PI_2
+            };
+            if k > 6 && y < 10.2 {
+                x += 0.65 * libm::cos(yaw);
+                y += 0.65 * libm::sin(yaw);
+                let t_ns = k * 500_000_000;
+                pf.on_step(
+                    &venue,
+                    &Step {
+                        t_ns,
+                        yaw,
+                        amplitude: 1.0,
+                    },
+                );
+            }
+            if k % 2 == 0 {
+                let readings = venue
+                    .beacons
+                    .iter()
+                    .enumerate()
+                    .map(|(j, b)| (j, libm::hypot(x - b.x, y - b.y)))
+                    .filter(|(_, d)| *d < 10.0)
+                    .map(|(j, d)| (j, (-60.0 - 20.0 * libm::log10(d.max(1.0)), 1)))
+                    .collect();
+                last = pf.on_window(
+                    &venue,
+                    &BeaconWindow {
+                        t_ns: k * 500_000_000,
+                        readings,
+                    },
+                );
+            }
+        }
+        let e = last.unwrap();
+        assert!(e.y > 8.2, "still in the corridor at y = {}", e.y);
+        assert!(
+            libm::hypot(e.x - x, e.y - y) < 2.5,
+            "({}, {}) vs ({x}, {y})",
+            e.x,
+            e.y
+        );
     }
 }

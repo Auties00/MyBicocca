@@ -6,7 +6,9 @@ use std::sync::Mutex;
 use jni::objects::{JClass, JDoubleArray, JString};
 use jni::sys::{jboolean, jdouble, jlong, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
-use navigation_core::{Beacon, Engine, EngineConfig, Estimate, SensorEvent, Venue, WalkableArea};
+use navigation_core::{
+    Beacon, Engine, EngineConfig, Estimate, FloorGrid, GridSource, SensorEvent, Venue, WalkableArea,
+};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -44,12 +46,13 @@ struct AreaJson {
 struct WalkableJson {
     #[serde(default)]
     areas: Vec<AreaJson>,
+    #[serde(default)]
+    grids: Vec<GridSource>,
 }
 
-/// An engine plus the estimate it gave last.
+/// One running engine.
 pub struct Session {
     engine: Engine,
-    latest: Option<Estimate>,
 }
 
 impl Session {
@@ -74,6 +77,11 @@ impl Session {
                 n: b.n,
             })
             .collect();
+        let grids = walkable
+            .grids
+            .iter()
+            .map(FloorGrid::from_source)
+            .collect::<Result<Vec<_>, _>>()?;
         let areas = walkable
             .areas
             .into_iter()
@@ -83,19 +91,20 @@ impl Session {
             })
             .collect();
         Ok(Session {
-            engine: Engine::new(Venue::new(beacons, areas), EngineConfig::default(), seed),
-            latest: None,
+            engine: Engine::new(
+                Venue::new(beacons, areas).with_grids(grids),
+                EngineConfig::default(),
+                seed,
+            ),
         })
     }
 
     pub fn push(&mut self, ev: &SensorEvent) {
-        if let Some(e) = self.engine.push(ev).pop() {
-            self.latest = Some(e);
-        }
+        self.engine.push(ev);
     }
 
-    pub fn latest(&self) -> Option<&Estimate> {
-        self.latest.as_ref()
+    pub fn latest(&self) -> Option<Estimate> {
+        self.engine.current()
     }
 
     pub fn steps(&self) -> u64 {
@@ -187,6 +196,17 @@ pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_pushGameRot
     with(handle, |s| {
         s.push(&SensorEvent::GameRotation { t_ns, x, y, z, w })
     });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_pushPressure(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    t_ns: jlong,
+    hpa: jdouble,
+) {
+    with(handle, |s| s.push(&SensorEvent::Pressure { t_ns, hpa }));
 }
 
 #[no_mangle]
