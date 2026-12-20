@@ -1,9 +1,10 @@
 // What the device layer needs from the page's code. src/page/index.ts exports `api`, an object that
-// satisfies PageCore and adds every other check the suite calls. The bundle (src/page/build.ts)
-// makes it `window.__ci` in the page; Device.call reaches it by name, so nothing is ever sent as
-// source text and helpers can be shared freely between functions.
+// satisfies PageCore and adds every check the suite calls, and `PageApi = typeof api`: both are
+// contracts. The bundle (src/page/build.ts) makes `api` into `window.__ci` in every document,
+// including the suite's own pages; Device.call reaches it by name, so nothing is ever sent as source
+// text and helpers are shared freely. Arguments and results are JSON.
 //
-// Only types here: this file is imported by Node code and by the page's code alike.
+// Only types and constants here: imported by Node code and by the page's code alike.
 
 /** A rectangle in CSS pixels of the layout viewport, as getBoundingClientRect gives it. */
 export interface Rect {
@@ -20,7 +21,6 @@ export interface Viewport {
 	devicePixelRatio: number;
 	/** The visual viewport: what pinch zoom and an open keyboard leave visible. */
 	visual: { offsetLeft: number; offsetTop: number; width: number; height: number; scale: number };
-	/** The page's scroll position. */
 	scrollX: number;
 	scrollY: number;
 }
@@ -30,13 +30,13 @@ export type Sought = 'found' | 'missing' | 'disabled';
 
 export interface PageCore {
 	/**
-	 * Finds the control a step is about, as a person would (visible, enabled, in reach; scrolled
-	 * clear of bars that cover it), and marks it with `data-ci-target`. Clears any older mark.
+	 * Finds the control a step is about as a person would (visible, enabled, in reach; scrolled
+	 * clear of bars that cover it), and marks it with `data-ci-target`, clearing any older mark.
 	 */
 	seek(what: { css: string; text?: string }): Sought;
 	/** The marked control's box and the viewport, or null when nothing is marked. */
 	target(): { rect: Rect; viewport: Viewport } | null;
-	/** Draws the three coloured marker pixels on the marked control, after two frames. */
+	/** Draws the three marker pixels on the marked control, then waits two frames. */
 	paint(): Promise<void>;
 	/** Removes the markers and restores the control's own style. */
 	erase(): void;

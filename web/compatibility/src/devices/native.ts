@@ -4,11 +4,20 @@
 // the layout says it should be.
 import type { Point } from './device.ts';
 
+/** What a search for the markers found. The reasons feed the step's error message. */
+export type Markers =
+	| { found: Point }
+	| { missing: true; screen: { width: number; height: number } }
+	/** Some colours seen, not all three in a column: something covers part of the control. */
+	| { covered: true; seen: number }
+	/** More than one set: the screenshot holds two copies of the control. */
+	| { ambiguous: true; count: number };
+
 /**
- * Where the markers are in a PNG screenshot: the middle one, in screenshot pixels, or null.
- * `near` narrows the search to a box around a predicted point first (then the whole screen).
+ * Searches a PNG screenshot for the markers. `near` narrows the search to a box around the predicted
+ * point first, then the whole screen.
  */
-export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Point | null {
+export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
 	void png;
 	void near;
 	throw Error('Not written yet');
