@@ -8,6 +8,8 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.parameters
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffLanguage
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
+import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleSlot
+import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleSpan
 import it.attendance100.mybicocca.data.remote.runtime.RestApi
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -20,18 +22,20 @@ class EasyStaffScheduleApi(
 ) : RestApi(client, json, "", EasyStaffRuntime.policy) {
 
     /**
-     * The week of lessons of some years of a study program.
+     * The lessons of some years of a study program, for one week or the whole academic year.
      *
      * @param academicYear The first calendar year of the academic year.
      * @param program The code of the study program.
      * @param years The codes of the years of the study program.
      * @param week A day of the week.
+     * @param span How much to answer with: the week of `date`, or every lesson of the academic year (several megabytes for a large program).
      */
     suspend fun getScheduleByProgram(
         academicYear: String,
         program: String,
         years: List<String>,
         week: LocalDate,
+        span: EasyStaffScheduleSpan = EasyStaffScheduleSpan.AcademicYear,
         language: EasyStaffLanguage = EasyStaffLanguage.Italian
     ): List<EasyStaffScheduleCell> {
         return jsonList(HttpMethod.Post, "/PortaleStudentiUnimib/grid_call.php", deserializer = serializer<List<EasyStaffScheduleCell>>(), server = EasyStaffServer.Main.url, envelope = listOf("celle")) {
@@ -41,7 +45,42 @@ class EasyStaffScheduleApi(
                 append("include", "corso")
                 append("empty_box", "1")
                 append("highlighted_date", "0")
+                append("ar_codes_", "")
+                append("ar_select_", "")
+                append("anno", academicYear)
+                append("corso", program)
+                years.forEach { append("anno2[]", it) }
+                append("date", week.format(DateTimeFormatter.ofPattern("dd-MM-yyyy")))
+                append("all_events", span.value)
+                append("_lang", language.value)
+            }))
+        }
+    }
+
+    /**
+     * The weekly slots of the lessons of some years of a study program over the academic year, as the timetable's list layout shows them: one cell per recurring slot, with no dates and no event ids. About a tenth of the size of the year's lessons.
+     *
+     * @param academicYear The first calendar year of the academic year.
+     * @param program The code of the study program.
+     * @param years The codes of the years of the study program.
+     * @param week Any day of the academic year.
+     */
+    suspend fun getScheduleSlotsByProgram(
+        academicYear: String,
+        program: String,
+        years: List<String>,
+        week: LocalDate,
+        language: EasyStaffLanguage = EasyStaffLanguage.Italian
+    ): List<EasyStaffScheduleSlot> {
+        return jsonList(HttpMethod.Post, "/PortaleStudentiUnimib/grid_call.php", deserializer = serializer<List<EasyStaffScheduleSlot>>(), server = EasyStaffServer.Main.url, envelope = listOf("celle")) {
+            setBody(FormDataContent(parameters {
+                append("view", "easycourse")
+                append("form-type", "corso")
+                append("include", "corso")
+                append("empty_box", "1")
+                append("highlighted_date", "0")
                 append("all_events", "1")
+                append("visualizzazione_orario", "list")
                 append("ar_codes_", "")
                 append("ar_select_", "")
                 append("anno", academicYear)

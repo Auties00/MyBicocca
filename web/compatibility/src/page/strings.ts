@@ -39,7 +39,7 @@ async function catalogue(language: string) {
 }
 
 /**
- * The app's Italian interface strings that its English catalogue says otherwise (web-app/messages).
+ * The app's Italian interface strings that its English catalogue says otherwise (its messages).
  * University data (course names, dates) is in no catalogue, so it is never matched.
  */
 export async function uiStrings(): Promise<UiStrings> {

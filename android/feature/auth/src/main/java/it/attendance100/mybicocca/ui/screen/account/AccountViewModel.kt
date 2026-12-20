@@ -1,0 +1,162 @@
+package it.attendance100.mybicocca.ui.screen.account
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.usecase.account.GetUserPhotoUseCase
+import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountEventsUseCase
+import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountsUseCase
+import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.account.SignOutUseCase
+import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
+import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.account.AccountEvent as DomainAccountEvent
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class AccountViewModel @Inject constructor(
+    observeAccounts: ObserveAccountsUseCase,
+    observeActiveAccount: ObserveActiveAccountUseCase,
+    observeEvents: ObserveAccountEventsUseCase,
+    private val switchAccountUseCase: SwitchAccountUseCase,
+    private val signOutUseCase: SignOutUseCase,
+    private val getUserPhotoUseCase: GetUserPhotoUseCase,
+) : ViewModel() {
+
+    val accounts: StateFlow<List<Account>> = observeAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyList())
+
+    val activeAccount: StateFlow<Account?> = observeActiveAccount()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val careers: StateFlow<List<Career>> = activeAccount
+        .map { it?.academic?.careers.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyList())
+
+    val userPhoto: StateFlow<File?> = activeAccount
+        .map { it?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id ->
+            if (id == null) flowOf<File?>(null)
+            else flow<File?> {
+                emit(null)
+                fetchPhoto(id)?.let { emit(it) }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
+
+    // Avatars for every stored account, not just the active one, so each profile card can
+    // render its photo. Fetches are disk-cached per account and hit a per-account Esse3
+    // client, so loading another account's photo never disturbs the active session. A miss
+    // (e.g. a session still being restored at startup) shows the placeholder and is retried by
+    // [loadMissingPhotos]; the active account's photo is the one [userPhoto] already loaded.
+    private val photoCache = mutableMapOf<AccountId, File?>()
+    private val _photos = MutableStateFlow<Map<AccountId, File?>>(emptyMap())
+    val photos: StateFlow<Map<AccountId, File?>> =
+        combine(_photos, activeAccount.map { it?.id }.distinctUntilChanged(), userPhoto) { photos, activeId, active ->
+            if (activeId == null || active == null) photos else photos + (activeId to active)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyMap())
+
+    init {
+        viewModelScope.launch {
+            accounts.collect { list -> list.forEach { loadPhoto(it.id) } }
+        }
+    }
+
+    /** Fetches every stored account's photo that has not loaded yet; called when the switcher opens. */
+    fun loadMissingPhotos() {
+        accounts.value.forEach { loadPhoto(it.id) }
+    }
+
+    private fun loadPhoto(id: AccountId) {
+        if (id in photoCache) return
+        photoCache[id] = null
+        viewModelScope.launch {
+            val photo = fetchPhoto(id)
+            if (photo == null) {
+                photoCache.remove(id)
+            } else {
+                photoCache[id] = photo
+                _photos.value = photoCache.filterValues { it != null }
+            }
+        }
+    }
+
+    /**
+     * A just-added account is listed before its credentials are saved, so the first fetch can
+     * fail; it is retried a few times rather than waiting for the switcher to reopen.
+     */
+    private suspend fun fetchPhoto(id: AccountId): File? {
+        PHOTO_RETRY_DELAYS_MS.forEach { wait ->
+            runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let { return File(it) }
+            delay(wait)
+        }
+        return runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let(::File)
+    }
+
+    private val _ownEvents = Channel<AccountEvent>(Channel.BUFFERED)
+
+    val events: Flow<AccountEvent> = merge(
+        _ownEvents.receiveAsFlow(),
+        observeEvents().map(::mapDomainEvent),
+    )
+
+    fun switchAccount(accountId: AccountId) {
+        viewModelScope.launch {
+            switchAccountUseCase(accountId)
+            activeAccount.value
+                ?.takeIf { it.id == accountId }
+                ?.let { _ownEvents.send(AccountEvent.Switched(it)) }
+        }
+    }
+
+    fun signOut(accountId: AccountId) {
+        viewModelScope.launch {
+            try {
+                // Sign-out must run to completion even if the switcher sheet closes right after swiping.
+                withContext(NonCancellable) { signOutUseCase(accountId) }
+                _ownEvents.send(AccountEvent.SignedOut(accountId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ownEvents.send(AccountEvent.SignOutFailed(accountId, e))
+            }
+        }
+    }
+
+    private fun mapDomainEvent(event: DomainAccountEvent): AccountEvent = when (event) {
+        is DomainAccountEvent.NewCareerAvailable -> AccountEvent.NewCareerAvailable(event.accountId, event.career)
+        is DomainAccountEvent.RequireReauth -> AccountEvent.RequireReauth(event.accountId, event.cause)
+        is DomainAccountEvent.CredentialsLost -> AccountEvent.CredentialsLost(event.accountId)
+    }
+
+    private companion object {
+        const val KEEP_ALIVE_MS = 5_000L
+        val PHOTO_RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
+    }
+}

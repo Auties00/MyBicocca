@@ -1,0 +1,167 @@
+<script lang="ts">
+	import IconCalendarPlus from '~icons/ph/calendar-plus';
+	import IconHeadset from '~icons/ph/headset-duotone';
+	import IconVideoCamera from '~icons/ph/video-camera';
+	import { now } from '#lib/data/clock.svelte.ts';
+	import { romeDate } from '#lib/format/rome.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { shellHref } from '#lib/shell/nav.ts';
+	import BookingCard from '#lib/ui/BookingCard.svelte';
+	import BookingCardSkeleton from '#lib/ui/BookingCardSkeleton.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import Fab from '#lib/ui/Fab.svelte';
+	import { expanded } from '#lib/ui/media.ts';
+	import Page from '#lib/ui/Page.svelte';
+	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Sections from '#lib/ui/Sections.svelte';
+	import { displayName, serviceSection } from '../directory.ts';
+	import { sectionLabels, shortWhen } from '../format.ts';
+	import { directoryHref, reservationHref } from '../links.ts';
+	import { split, type Reservation } from '../reservation.ts';
+	import { useReservations } from '../useReservations.svelte.ts';
+
+	const reservations = useReservations();
+
+	const time = $derived(now.current.getTime());
+
+	const lists = $derived(split(reservations.data ?? [], time));
+	const loaded = $derived(reservations.data !== undefined);
+	const empty = $derived(loaded && lists.upcoming.length === 0 && lists.past.length === 0);
+	const gate = new LoadingGate(() => !loaded);
+
+	const subtitle = $derived(
+		!loaded
+			? undefined
+			: lists.upcoming.length > 0
+				? m.appointments_upcoming_count({ count: lists.upcoming.length })
+				: m.appointments_none_upcoming()
+	);
+	const ids = $props.id();
+</script>
+
+<svelte:head>
+	<title>{m.appointments_title()} · {m.app_name()}</title>
+</svelte:head>
+
+{#snippet upcoming()}
+	<ul class="cards" role="list">
+		{#each lists.upcoming as reservation (reservation.code)}
+			<li>{@render card(reservation)}</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet past()}
+	<ul class="cards" role="list">
+		{#each lists.past as reservation (reservation.code)}
+			<li>{@render card(reservation)}</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet card(reservation: Reservation)}
+	{@const ended = reservation.end < time}
+	<BookingCard
+		href={reservationHref(reservation.code)}
+		date={romeDate(reservation.start)}
+		past={ended}
+		title={displayName(reservation.serviceName)}
+		subtitle={sectionLabels[
+			serviceSection({ name: reservation.serviceName, group: reservation.serviceGroup })
+		]()}
+		status={ended ? { label: m.appointments_ended() } : undefined}
+		when={shortWhen(reservation, time)}
+		place={reservation.webConferenceUrl
+			? { label: m.appointments_video_call(), icon: IconVideoCamera }
+			: reservation.areaName
+				? { label: reservation.areaName, name: true }
+				: { label: m.appointments_location_tbc(), pending: true }}
+	/>
+{/snippet}
+
+<Page width="dashboard">
+	<PageHeader
+		title={m.appointments_title()}
+		{subtitle}
+		back={{ href: shellHref('services'), label: m.shell_services() }}
+		loading={!loaded && { eyebrow: false }}
+	>
+		<!-- From 1024 px up; below, booking is the floating button. -->
+		{#snippet actions()}
+			{#if expanded.current && !empty}
+				<Button variant="solid" icon={IconCalendarPlus} href={directoryHref()}>
+					{m.appointments_book_action()}
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
+
+	{#if !loaded}
+		<section class="group" aria-busy="true" aria-labelledby="{ids}-upcoming">
+			<SectionHeader id="{ids}-upcoming" title={m.appointments_upcoming_heading()} />
+			<div class="cards">
+				{#if gate.visible}<BookingCardSkeleton />{/if}
+			</div>
+		</section>
+	{:else if empty}
+		<EmptyState
+			size="page"
+			icon={IconHeadset}
+			title={m.appointments_empty_title()}
+			body={m.appointments_empty_body()}
+		>
+			{#snippet action()}
+				<Button variant="solid" icon={IconCalendarPlus} href={directoryHref()}>
+					{m.appointments_book_action()}
+				</Button>
+			{/snippet}
+		</EmptyState>
+	{:else}
+		<Sections
+			label={m.appointments_title()}
+			beside
+			sections={[
+				{
+					id: 'upcoming',
+					title: m.appointments_upcoming_heading(),
+					count: lists.upcoming.length,
+					content: upcoming
+				},
+				{
+					id: 'past',
+					title: m.appointments_past_heading(),
+					count: lists.past.length,
+					content: past
+				}
+			].filter((section) => section.count > 0)}
+		/>
+	{/if}
+	{#if !empty}
+		<Fab icon={IconCalendarPlus} label={m.appointments_book_action()} href={directoryHref()} />
+	{/if}
+</Page>
+
+<style>
+	.group {
+		display: grid;
+		gap: var(--sp-3);
+	}
+
+	/* As many columns as cards wide enough for the place's name fit. */
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+		gap: var(--sp-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		min-block-size: 132px;
+	}
+
+	.cards > li {
+		display: grid;
+	}
+</style>

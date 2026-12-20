@@ -1,0 +1,134 @@
+<script lang="ts">
+	import '../swatch.css';
+	import '../weekColumns.css';
+	import { onMount } from 'svelte';
+	import { session } from '#lib/data/session.svelte.ts';
+	import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
+	import { takePendingCalendar } from '#lib/features/calendars/pending.ts';
+	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { CalendarController } from '../controller.svelte.ts';
+	import { provideEventVisibility } from '../visibility.ts';
+	import CalendarsSheet from './CalendarsSheet.svelte';
+	import CompactCalendar from './CompactCalendar.svelte';
+	import EventOverlay from './EventOverlay.svelte';
+	import ImportPane from './ImportPane.svelte';
+	import WideCalendar from './WideCalendar.svelte';
+
+	const ctl = new CalendarController();
+	provideEventVisibility({
+		hidden: (event) => !ctl.data.shows(event),
+		show: (event) => {
+			const owner = ctl.data.owners.get(event.id);
+			if (owner) ctl.calendars.setVisible([owner], true);
+		}
+	});
+
+	/* A calendar link opened from outside, or before signing in: its preview opens beside the week. */
+	let importing = $state.raw<CalendarImport | null>(null);
+	onMount(() => {
+		const fragment = takePendingCalendar();
+		const scope = session.current;
+		if (fragment && scope) {
+			importing = new CalendarImport(fragment, scope, ctl.calendars.usedColors, ctl.today);
+		}
+	});
+
+	registerShortcuts(() => [
+		{ keys: [['t']], label: m.calendar_go_to_today() },
+		{ keys: [['d'], ['w'], ['m']], label: m.calendar_keys_views() },
+		{ keys: [['c']], label: m.calendars_keys_open() },
+		{ keys: [['left'], ['right']], label: m.calendar_keys_step() },
+		...(ctl.view === 'month'
+			? [{ keys: [['up'], ['down']], label: m.calendar_keys_step_month() }]
+			: []),
+		...(ctl.view === 'month' ? [] : [{ keys: [['+'], ['-']], label: m.calendar_keys_zoom() }]),
+		...(ctl.nav.eventId && ctl.docked
+			? [{ keys: [['esc']], label: m.calendar_detail_close() }]
+			: [])
+	]);
+</script>
+
+<svelte:window onkeydown={ctl.keydown} onpagehide={ctl.remember} />
+
+<div
+	class={['calendar', { compact: ctl.compact }]}
+	bind:this={ctl.root}
+	bind:clientWidth={ctl.width}
+>
+	<!-- Nothing for the few frames storage takes: the grid paints once, in its final shape. -->
+	{#if ctl.data.primed}
+		{#if ctl.compact}
+			<CompactCalendar {ctl} />
+		{:else}
+			<WideCalendar {ctl} />
+		{/if}
+	{/if}
+</div>
+
+{#if ctl.overlaid}
+	<EventOverlay {ctl} />
+{/if}
+
+<CalendarsSheet
+	manager={ctl.calendars}
+	onmanagecourses={ctl.manageCourses}
+	onimport={(fragment) => {
+		if (session.current) {
+			importing = new CalendarImport(
+				fragment,
+				session.current,
+				ctl.calendars.usedColors,
+				ctl.today
+			);
+		}
+	}}
+/>
+<ImportPane
+	{importing}
+	shown={ctl.data.events}
+	onadd={async (calendar) => {
+		const store = ctl.calendars.store;
+		if (store && (await calendar.add(store))) {
+			toast.success(m.calendars_import_added({ name: calendar.name }));
+			importing = null;
+		} else {
+			toast.error(m.calendars_failed());
+		}
+	}}
+	onclose={() => (importing = null)}
+/>
+<ManageCourses bind:open={ctl.managing} careerId={ctl.managedCareer} />
+
+<style>
+	/* The page fills the window under the top bar; on phones it runs under the floating tab bar. */
+	.calendar {
+		--calendar-bg: var(--bg);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-block-size: 480px;
+		container: calendar / inline-size;
+		overscroll-behavior-y: contain;
+	}
+
+	/*
+	 * The page around it needs the same minimum: on a phone held sideways the window is lower, and
+	 * before Chrome 129 a size container (the page is one) kept its overflow to itself, out of reach.
+	 */
+	:global([data-page-fill]):has(> .calendar) {
+		min-block-size: 480px;
+	}
+
+	:global([data-page-fill]):has(> .compact) {
+		min-block-size: 420px;
+	}
+
+	.compact {
+		--calendar-inline-start: var(--sp-4);
+		--calendar-inline-end: var(--sp-4);
+		min-block-size: 420px;
+	}
+</style>

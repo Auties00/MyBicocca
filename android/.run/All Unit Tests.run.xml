@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
     <configuration default="false" name="All Unit Tests" type="JUnit" factoryName="JUnit">
-        <module name="MyBicocca.app" />
+        <module name="MyBicocca.apps.consumer" />
         <shortenClasspath name="MANIFEST" />
         <option name="PACKAGE_NAME" value="" />
         <option name="MAIN_CLASS_NAME" value="" />
@@ -22,7 +22,7 @@
             </option>
             <option name="taskNames">
                 <list>
-                    <option value=":app:testDebugUnitTest" />
+                    <option value=":apps:consumer:testDebugUnitTest" />
                 </list>
             </option>
             <option name="vmOptions" />

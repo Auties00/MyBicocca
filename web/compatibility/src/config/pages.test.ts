@@ -1,21 +1,29 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { appPath } from './app.ts';
 import { pages } from './pages.ts';
 import { flows, layers } from './scenarios.ts';
 
-const APP = fileURLToPath(new URL('../../../web-app/src/', import.meta.url));
+const APP = appPath('src/');
 
 const files = (dir: string, keep: (file: string) => boolean) =>
 	readdirSync(dir, { recursive: true })
 		.map((f) => String(f).replaceAll('\\', '/'))
 		.filter(keep);
 
-/** A route of the app (`elearning/[course]`) as a pattern for the pages that open it. */
+/**
+ * A route of the app (`elearning/[course]`, `profile/[...path]`) as a pattern for the pages that
+ * open it: a rest parameter takes any number of segments, none included.
+ */
 const shape = (route: string) =>
 	new RegExp(
-		'^' + route.replace(/[.*+?^${}()|\\]/g, '\\$&').replace(/\[[^\]]*\]+/g, '[^/]+') + '$'
+		'^' +
+			route
+				.replace(/[.*+?^${}()|\\]/g, '\\$&')
+				.replace(/\/?\[\\\.\\\.\\\.[^\]]*\]$/, '(?:/.*)?')
+				.replace(/\[[^\]]*\]+/g, '[^/]+') +
+			'$'
 	);
 
 /** Every route a signed-in student can open, without its layout groups: `services/exams/[call]`. */

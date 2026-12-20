@@ -1,0 +1,228 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="120dp"
+            android:height="120dp"
+            android:viewportWidth="120"
+            android:viewportHeight="120">
+            <group android:name="phone_clip">
+                <clip-path
+                    android:pathData="M 60,10 A 50,50 0 1,0 60,110 A 50,50 0 1,0 60,10 Z" />
+                <group
+                    android:name="phone"
+                    android:pivotX="60"
+                    android:pivotY="118">
+                    <path
+                        android:name="phone_body_fill"
+                        android:fillAlpha="0.22"
+                        android:fillColor="#FFFFFFFF"
+                        android:pathData="M 47,30 L 73,30 A 9,9 0 0,1 82,39 L 82,115 A 9,9 0 0,1 73,124 L 47,124 A 9,9 0 0,1 38,115 L 38,39 A 9,9 0 0,1 47,30 Z" />
+                    <path
+                        android:name="phone_screen"
+                        android:fillAlpha="0.10"
+                        android:fillColor="#FFFFFFFF"
+                        android:pathData="M 48,34 L 72,34 A 6,6 0 0,1 78,40 L 78,118 A 6,6 0 0,1 72,124 L 48,124 A 6,6 0 0,1 42,118 L 42,40 A 6,6 0 0,1 48,34 Z" />
+                    <path
+                        android:name="phone_notch"
+                        android:fillAlpha="0.9"
+                        android:fillColor="#FFFFFFFF"
+                        android:pathData="M 55.25,37 L 64.75,37 A 1.25,1.25 0 0,1 64.75,39.5 L 55.25,39.5 A 1.25,1.25 0 0,1 55.25,37 Z" />
+                    <path
+                        android:name="phone_body_stroke"
+                        android:fillAlpha="0.95"
+                        android:fillColor="#FFFFFFFF"
+                        android:fillType="evenOdd"
+                        android:pathData="M 47.0,28.5 L 73.0,28.5 A 10.5,10.5 0 0,1 83.5,39.0 L 83.5,115.0 A 10.5,10.5 0 0,1 73.0,125.5 L 47.0,125.5 A 10.5,10.5 0 0,1 36.5,115.0 L 36.5,39.0 A 10.5,10.5 0 0,1 47.0,28.5 Z M 47.0,31.5 L 73.0,31.5 A 7.5,7.5 0 0,1 80.5,39.0 L 80.5,115.0 A 7.5,7.5 0 0,1 73.0,122.5 L 47.0,122.5 A 7.5,7.5 0 0,1 39.5,115.0 L 39.5,39.0 A 7.5,7.5 0 0,1 47.0,31.5 Z" />
+                    <!-- Last in the group: Compose drops the group's animation for paths after a nested group. -->
+                    <group android:name="screen_clip">
+                        <clip-path
+                            android:pathData="M 48,34 L 72,34 A 6,6 0 0,1 78,40 L 78,118 A 6,6 0 0,1 72,124 L 48,124 A 6,6 0 0,1 42,118 L 42,40 A 6,6 0 0,1 48,34 Z" />
+                        <group android:name="glare_group">
+                            <path
+                                android:name="glare"
+                                android:fillAlpha="0.12"
+                                android:fillColor="#FFFFFFFF"
+                                android:pathData="M 42,66 L 78,46 L 78,64 L 42,84 Z" />
+                        </group>
+                    </group>
+                </group>
+            </group>
+            <group
+                android:name="ring_group"
+                android:pivotX="60"
+                android:pivotY="60">
+                <path
+                    android:name="ring"
+                    android:pathData="M 60,8 A 52,52 0 1,0 60,112 A 52,52 0 1,0 60,8 Z"
+                    android:strokeAlpha="1.0"
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4.5" />
+            </group>
+            <path
+                android:name="x_stroke_1"
+                android:pathData="M 42,42 L 78,78"
+                android:strokeAlpha="1.0"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="7"
+                android:trimPathEnd="0" />
+            <path
+                android:name="x_stroke_2"
+                android:pathData="M 78,42 L 42,78"
+                android:strokeAlpha="1.0"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="7"
+                android:trimPathEnd="0" />
+        </vector>
+    </aapt:attr>
+    <target android:name="phone">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:startOffset="0"
+                    android:duration="220"
+                    android:valueFrom="1.0"
+                    android:valueTo="0.6"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_linear_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:startOffset="0"
+                    android:duration="220"
+                    android:valueFrom="1.0"
+                    android:valueTo="0.6"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_linear_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="phone_body_fill">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="fillAlpha"
+                android:startOffset="0"
+                android:duration="220"
+                android:valueFrom="0.22"
+                android:valueTo="0"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_linear_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="phone_screen">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="fillAlpha"
+                android:startOffset="0"
+                android:duration="220"
+                android:valueFrom="0.10"
+                android:valueTo="0"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_linear_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="glare">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="fillAlpha"
+                android:startOffset="0"
+                android:duration="220"
+                android:valueFrom="0.12"
+                android:valueTo="0"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_linear_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="phone_notch">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="fillAlpha"
+                android:startOffset="0"
+                android:duration="220"
+                android:valueFrom="0.9"
+                android:valueTo="0"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_linear_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="phone_body_stroke">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="fillAlpha"
+                android:startOffset="0"
+                android:duration="220"
+                android:valueFrom="0.95"
+                android:valueTo="0"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_linear_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="ring_group">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:startOffset="180"
+                    android:duration="120"
+                    android:valueFrom="1.0"
+                    android:valueTo="1.08"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:startOffset="300"
+                    android:duration="120"
+                    android:valueFrom="1.08"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:startOffset="180"
+                    android:duration="120"
+                    android:valueFrom="1.0"
+                    android:valueTo="1.08"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:startOffset="300"
+                    android:duration="120"
+                    android:valueFrom="1.08"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="x_stroke_1">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="trimPathEnd"
+                android:startOffset="260"
+                android:duration="260"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="x_stroke_2">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="trimPathEnd"
+                android:startOffset="560"
+                android:duration="260"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -16,7 +16,7 @@ node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop target
 MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches
 ```
 
-The builds come from `web/web-app` (`npm run build`, and for the demo
+The builds come from `web/apps/consumer` (`npm run build`, and for the demo
 `VITE_DEMO_STREAM=/__ci/stream npm run build:demo`); point the suite at them with
 `MYBICOCCA_PROD_BUILD` and `MYBICOCCA_DEMO_BUILD` when they are elsewhere. Android targets take
 `--boot` to start an emulator locally; iOS targets need a Mac with Xcode.

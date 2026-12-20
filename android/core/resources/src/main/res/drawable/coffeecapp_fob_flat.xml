@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The key fob seen flat and upright, with the slot for its ring: the fob when a code does not
+     lead to a tag the user can link. Drawn black and tinted by the app; the symbol goes on the
+     round body, centred at (100, 158). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="240dp"
+    android:viewportWidth="200"
+    android:viewportHeight="240">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M158.66,132.4 A64,64 0 1,1 41.34,132.4 L78,48.4 A24,24 0 0,1 122,48.4 Z M91.5,51.5 L108.5,51.5 A4.5,4.5 0 0,1 108.5,60.5 L91.5,60.5 A4.5,4.5 0 0,1 91.5,51.5 Z" />
+</vector>

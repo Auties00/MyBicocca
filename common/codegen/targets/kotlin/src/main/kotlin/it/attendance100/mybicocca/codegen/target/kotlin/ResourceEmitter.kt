@@ -16,6 +16,9 @@ internal class ResourceEmitter(private val spec: ApiSpec, private val layout: Ko
 
     fun emit(file: KotlinFile) {
         file.import("kotlinx.serialization.DeserializationStrategy")
+        file.import("kotlinx.serialization.ExperimentalSerializationApi")
+        file.import("kotlinx.serialization.json.decodeFromStream")
+        file.import("java.util.zip.GZIPInputStream")
         file.body.apply {
             line("/** The data the SDK ships along with its code, read out of its resources. */")
             block("object $name {") {
@@ -26,9 +29,12 @@ internal class ResourceEmitter(private val spec: ApiSpec, private val layout: Ko
                     line("fun ${KotlinSyntax.identifier(resource.name)}(): $type = read(${KotlinSyntax.string("/" + path(resource))}, $type.serializer())")
                     line()
                 }
+                line("@OptIn(ExperimentalSerializationApi::class)")
                 block("private fun <T> read(name: String, deserializer: DeserializationStrategy<T>): T {") {
-                    line("val stream = $name::class.java.getResourceAsStream(name) ?: error(\"The SDK lacks its resource \$name\")")
-                    line("return stream.use { ${layout.runtime.substringAfterLast('.')}.json.decodeFromString(deserializer, it.readBytes().decodeToString()) }")
+                    line("val stream = $name::class.java.getResourceAsStream(\"\$name.gz\")?.let(::GZIPInputStream)")
+                    line("    ?: $name::class.java.getResourceAsStream(name)")
+                    line("    ?: error(\"The SDK lacks its resource \$name\")")
+                    line("return stream.buffered().use { ${layout.runtime.substringAfterLast('.')}.json.decodeFromStream(deserializer, it) }")
                 }
             }
         }

@@ -2,15 +2,21 @@
 package it.attendance100.mybicocca.data.remote.elearning.api
 
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleWebCatalog
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
 
 /** The data the SDK ships along with its code, read out of its resources. */
 object MoodleWebResources {
     /** The catalog of the courses on the university's Moodle, as its category pages list them, crawled ahead of time: searching it needs no network or account. Decoded on every call: keep the result. */
     fun catalog(): MoodleWebCatalog = read("/it/attendance100/mybicocca/data/remote/elearning/api/moodle-web/catalog.json", MoodleWebCatalog.serializer())
 
+    @OptIn(ExperimentalSerializationApi::class)
     private fun <T> read(name: String, deserializer: DeserializationStrategy<T>): T {
-        val stream = MoodleWebResources::class.java.getResourceAsStream(name) ?: error("The SDK lacks its resource $name")
-        return stream.use { MoodleWebRuntime.json.decodeFromString(deserializer, it.readBytes().decodeToString()) }
+        val stream = MoodleWebResources::class.java.getResourceAsStream("$name.gz")?.let(::GZIPInputStream)
+            ?: MoodleWebResources::class.java.getResourceAsStream(name)
+            ?: error("The SDK lacks its resource $name")
+        return stream.buffered().use { MoodleWebRuntime.json.decodeFromStream(deserializer, it) }
     }
 }

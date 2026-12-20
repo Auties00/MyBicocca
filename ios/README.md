@@ -1,7 +1,12 @@
 # MyBicocca for iOS
 
-The iOS app will live here. For now this folder holds [`DataApi`](DataApi), the Swift package
-the app will use to talk to the university's services.
+Modular Swift Package layout mirroring Android (`apps/consumer`, `apps/admin`, `core/*`, `feature/*`) and Web (`apps/consumer`, `apps/admin`, `packages/*`):
+
+- [`Apps/Consumer/`](Apps/Consumer): consumer iOS app shell for students (and future professor workflows).
+- [`Apps/Admin/`](Apps/Admin): operations & metrics iOS app shell.
+- [`Packages/Core/`](Packages/Core): shared `CoreCommon`, `CoreDomain`, `CoreData`, and `CoreUI` modules.
+- [`Packages/Features/`](Packages/Features): shared consumer feature modules (`FeatureShell` and future per-feature targets).
+- [`DataApi/`](DataApi): generated Swift SDK (`DataApi` and `Telemetry` products) built from [`common/api`](../common/api) and [`common/telemetry`](../common/telemetry).
 
 ## DataApi
 
@@ -18,37 +23,16 @@ The package mirrors the Android SDK: one module per service, each split the same
 | `Elearning`      | `elearning`       | Moodle, Moodle's pages and Kaltura             |
 | `EasyStaff`      | `easystaff`       | Agenda Web, EasyBadge and Portale Planning     |
 | `Affluences`     | `affluences`      | Affluences: library study rooms                |
+| `CoffeecApp`     | `coffeecapp`      | CoffeecApp (BitX) vending machines and wallet  |
+| `Compass`        | `compass`         | Mensa (Compass) menus and orders               |
 | `DataApiRuntime` | `runtime`         | What the generated code builds on              |
+| `Telemetry`      | `observability`   | Telemetry catalog types                        |
 
-Inside each module:
-
-| Folder    | Android folder | Contents                                         |
-|-----------|----------------|--------------------------------------------------|
-| `API`     | `api`          | The entry point, one service per module, the client |
-| `Models`  | `dto`          | Records, enums, credentials and scrapers         |
-| `Errors`  | `exception`    | The error each API throws                        |
-| `Resources` | `resources`  | Data the module ships, such as the course catalog, which `<Prefix>Resources` decodes |
-
-Add the `DataApi` product to the app and import the modules it needs:
-
-```swift
-import Esse3
-
-let esse3 = Esse3Api(configuration: RestConfiguration(
-    baseURL: Esse3Client.defaultConfiguration.baseURL,
-    headers: ["Authorization": "Basic …"]
-))
-let careers = try await esse3.careers.getCareers(userId: "…")
-```
-
-A request the service rejects throws the API's error, such as `Esse3Error`, with the status and
-the service's error code.
-
-Run the tests with `swift test` from `DataApi` (macOS only). The live tests call the real
-services, so they are skipped unless `LIVE_TESTS=1`:
+Run the `DataApi` tests with `swift test` from `ios/DataApi` (macOS only). The live tests call the
+real services, so they are skipped unless `LIVE_TESTS=1`:
 
 ```sh
-LIVE_TESTS=1 MOODLE_TOKEN=… swift test --filter LiveTests.Moodle
+LIVE_TESTS=1 MOODLE_TOKEN=... swift test --filter LiveTests.Moodle
 ```
 
 See "Live tests" in the [codegen README](../common/codegen) for what they check.

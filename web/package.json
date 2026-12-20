@@ -1,0 +1,36 @@
+{
+	"name": "mybicocca-web-workspace",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"workspaces": [
+		"packages/*",
+		"apps/*"
+	],
+	"scripts": {
+		"sync:phantom-stream": "npm run sync:phantom-stream -w @mybicocca/relay",
+		"dev:consumer": "npm run dev -w @mybicocca/consumer",
+		"dev:admin": "npm run dev -w @mybicocca/admin",
+		"build": "npm run build:consumer && npm run build:admin",
+		"build:consumer": "npm run build -w @mybicocca/consumer",
+		"build:consumer:demo": "npm run build:demo -w @mybicocca/consumer",
+		"build:admin": "npm run build -w @mybicocca/admin",
+		"check": "npm run check -w @mybicocca/consumer && npm run check -w @mybicocca/admin",
+		"test": "npm run test -w @mybicocca/consumer",
+		"typecheck": "npm run sync:phantom-stream && tsc -p packages/data-api && tsc -p packages/data-api/test && tsc -p packages/relay && tsc -p packages/telemetry",
+		"lint": "prettier --check apps packages && eslint apps packages",
+		"format": "prettier --write apps packages"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@types/node": "^24.19.2",
+		"eslint": "^10.13.0",
+		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-svelte": "^3.23.1",
+		"globals": "^17.13.0",
+		"prettier": "^3.9.10",
+		"prettier-plugin-svelte": "^3.5.1",
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.72.1"
+	}
+}

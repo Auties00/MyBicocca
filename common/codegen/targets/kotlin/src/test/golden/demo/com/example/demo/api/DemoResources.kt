@@ -2,15 +2,21 @@
 package com.example.demo.api
 
 import com.example.demo.dto.DemoOwner
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
 
 /** The data the SDK ships along with its code, read out of its resources. */
 object DemoResources {
     /** The item owners, fetched ahead of time. Decoded on every call: keep the result. */
     fun owners(): DemoOwner = read("/com/example/demo/api/demo/owners.json", DemoOwner.serializer())
 
+    @OptIn(ExperimentalSerializationApi::class)
     private fun <T> read(name: String, deserializer: DeserializationStrategy<T>): T {
-        val stream = DemoResources::class.java.getResourceAsStream(name) ?: error("The SDK lacks its resource $name")
-        return stream.use { DemoRuntime.json.decodeFromString(deserializer, it.readBytes().decodeToString()) }
+        val stream = DemoResources::class.java.getResourceAsStream("$name.gz")?.let(::GZIPInputStream)
+            ?: DemoResources::class.java.getResourceAsStream(name)
+            ?: error("The SDK lacks its resource $name")
+        return stream.buffered().use { DemoRuntime.json.decodeFromStream(deserializer, it) }
     }
 }

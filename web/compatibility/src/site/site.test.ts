@@ -525,8 +525,8 @@ describe('serve', () => {
 			delete process.env.MYBICOCCA_PROD_BUILD;
 			delete process.env.MYBICOCCA_DEMO_BUILD;
 			const usual = defaultBuilds();
-			assert.match(usual.prod, /web-app[\\/]build$/);
-			assert.match(usual.demo, /web-app[\\/]build-demo$/);
+			assert.match(usual.prod, /consumer[\\/]build$/);
+			assert.match(usual.demo, /consumer[\\/]build-demo$/);
 			process.env.MYBICOCCA_DEMO_BUILD = 'elsewhere/build-demo-ci';
 			assert.equal(defaultBuilds().demo, join(process.cwd(), 'elsewhere', 'build-demo-ci'));
 			assert.equal(defaultBuilds().prod, usual.prod);

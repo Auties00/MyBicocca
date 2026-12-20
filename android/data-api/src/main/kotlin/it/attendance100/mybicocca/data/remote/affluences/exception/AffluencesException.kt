@@ -22,5 +22,32 @@ class AffluencesException(
 
         /** The operation needs the account's token. */
         const val MISSING_AUTH_TOKEN = "missing_auth_token"
+
+        /** The session auth token or validation token is invalid or revoked. */
+        const val INVALID_TOKEN = "invalid_token"
+
+        /** No reservations exist for this email address. */
+        const val NOT_FOUND = "not_found"
+
+        /** The x-app-version build code is not on Affluences' allowlist. */
+        const val INVALID_VERSION = "error_invalid_version"
+
+        /** The resource requires a phone number (e.g. carrels). */
+        const val PHONE_REQUIRED = "phone_required"
+
+        /** The email address does not match the resource's allowed domains. */
+        const val EMAIL_REQUIREMENTS_DO_NOT_MATCH = "email_requirements_do_not_match"
+
+        /** The reservation was already confirmed. */
+        const val RESERVATION_ALREADY_CONFIRMED = "reservation_already_confirmed"
+
+        /** A cancelled reservation cannot be confirmed. */
+        const val RESERVATION_CANCELLED_CANNOT_CONFIRM = "reservation_cancelled_cannot_confirm"
+
+        /** The 2-hour email confirmation window has expired. */
+        const val RESERVATION_CONFIRMATION_TIMEOUT = "reservation_confirmation_timeout"
+
+        /** The email confirmation token is invalid. */
+        const val RESERVATION_EMAIL_TOKEN_INVALID = "reservation_email_token_invalid"
     }
 }

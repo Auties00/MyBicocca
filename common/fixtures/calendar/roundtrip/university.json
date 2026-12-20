@@ -1,0 +1,62 @@
+{
+  "examStart": "Inizio alle {time}",
+  "lessons": [
+    {
+      "id": "lesson_1460056",
+      "date": "2026-12-07",
+      "start": "10:30",
+      "end": "12:30",
+      "title": "Basi di Dati",
+      "building": "U6",
+      "room": "U6-15",
+      "teachers": ["Mario Rossi", "Anna Bianchi"],
+      "cancelled": false
+    },
+    {
+      "id": "lesson_1460057",
+      "date": "2026-12-09",
+      "start": "14:30",
+      "end": "16:30",
+      "title": "Algoritmi e Strutture Dati",
+      "building": "U14",
+      "room": null,
+      "teachers": [],
+      "cancelled": true
+    },
+    {
+      "id": "lesson_1460090",
+      "date": "2026-12-07",
+      "start": "08:30",
+      "end": "10:30",
+      "title": "Linguaggi di Programmazione",
+      "building": null,
+      "room": "Aula Magna",
+      "teachers": ["Luca Verdi"],
+      "cancelled": false
+    }
+  ],
+  "exams": [
+    {
+      "id": "exam_E3101Q109_12",
+      "date": "2027-01-20",
+      "start": "09:00",
+      "end": "11:00",
+      "title": "Basi di Dati",
+      "building": "U7",
+      "room": "Lab 714",
+      "examTypeLabel": "Scritto",
+      "cancelled": false
+    },
+    {
+      "id": "exam_E3101Q110_3",
+      "date": "2027-02-02",
+      "start": "14:00",
+      "end": "16:00",
+      "title": "Algoritmi e Strutture Dati",
+      "building": null,
+      "room": null,
+      "examTypeLabel": null,
+      "cancelled": false
+    }
+  ]
+}

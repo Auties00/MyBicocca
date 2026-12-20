@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { appPath } from './app.ts';
 import {
 	buildTargets,
 	COVERAGE,
@@ -20,7 +21,7 @@ import {
 } from './support.ts';
 
 test('the web app is built for the browsers browser-support.json declares', () => {
-	const vite = readFileSync(new URL('../../../web-app/vite.config.ts', import.meta.url), 'utf8');
+	const vite = readFileSync(appPath('vite.config.ts'), 'utf8');
 	// Vite reads the file itself: no second list of targets may creep back in.
 	assert.match(vite, /target: JSON\.parse\(readFileSync\(new URL\('browser-support\.json'/);
 	assert.doesNotMatch(vite, /target:\s*\[/);
@@ -28,9 +29,9 @@ test('the web app is built for the browsers browser-support.json declares', () =
 });
 
 test('the lowest supported releases come from browser-support.json', () => {
-	const file = JSON.parse(
-		readFileSync(new URL('../../../web-app/browser-support.json', import.meta.url), 'utf8')
-	) as { targets: string[] };
+	const file = JSON.parse(readFileSync(appPath('browser-support.json'), 'utf8')) as {
+		targets: string[];
+	};
 	const of = (engine: string) => {
 		const target = file.targets.find((t) => new RegExp(`^${engine}[\\d.]+$`).test(t));
 		assert.ok(target, engine);

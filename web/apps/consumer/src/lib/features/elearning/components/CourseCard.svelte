@@ -1,0 +1,571 @@
+<script lang="ts">
+	import IconStar from '~icons/ph/star';
+	import IconStarFill from '~icons/ph/star-fill';
+	import IconClipboardText from '~icons/ph/clipboard-text';
+	import IconExam from '~icons/ph/exam';
+	import IconBooks from '~icons/ph/books';
+	import { calendarDays } from '#lib/format/dates.ts';
+	import { dueLabel, dueTone, type DueTone } from '#lib/format/due.ts';
+	import { formatPercent } from '#lib/format/numbers.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { courseSlot } from '#lib/ui/courseSlot.ts';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { activeEditions } from '../choices.svelte.ts';
+	import { periodLabel } from '../courseCode.ts';
+	import type { CourseGroup, EnrolledCourse } from '../courses.ts';
+	import type { CourseDeadline } from '../deadlines.ts';
+	import { courseHref, deadlineHref } from '../links.ts';
+
+	interface Props {
+		group: CourseGroup;
+		/** The deadlines of each course, by course id, already pruned to the recent ones. */
+		deadlines: ReadonlyMap<number, CourseDeadline[]>;
+		starred: boolean;
+		onstar: (group: CourseGroup, starred: boolean) => void;
+		now: Date;
+		/** The heading level of the course title, under its section's. */
+		level?: 2 | 3;
+		/** Just enrolled in and brought into view: marked for a moment. */
+		revealed?: boolean;
+	}
+
+	let { group, deadlines, starred, onstar, now, level = 3, revealed = false }: Props = $props();
+
+	const MAX_DEADLINES = 3;
+	const id = $props.id();
+
+	const active = $derived(
+		group.editions.find((edition) => edition.id === activeEditions.get(group.key)) ??
+			group.editions[0]
+	);
+	const activeIndex = $derived(group.editions.indexOf(active));
+	/* Set by a click on the star: the pop plays when starring, not whenever a starred card mounts. */
+	let toggled = $state(false);
+	const due = $derived(deadlines.get(active.id) ?? []);
+	const shown = $derived(due.slice(0, MAX_DEADLINES));
+	const extra = $derived(due.length - shown.length);
+	const tabbed = $derived(group.editions.length > 1);
+
+	/*
+	 * Every tab names its academic year, as on Android; two editions of one year (another
+	 * programme's) are told apart by their code too.
+	 */
+	const tabLabels = $derived.by(() => {
+		const periods = group.editions.map(
+			(edition) => periodLabel(edition.code) ?? m.elearning_period_none()
+		);
+		return new Map(
+			group.editions.map((edition, index) => [
+				edition.id,
+				periods.indexOf(periods[index]) === periods.lastIndexOf(periods[index])
+					? periods[index]
+					: `${periods[index]} · ${edition.code.code ?? edition.shortName}`
+			])
+		);
+	});
+
+	function select(edition: EnrolledCourse) {
+		activeEditions.set(group.key, edition.id);
+	}
+
+	/* Arrow keys move between the edition tabs, as in any tab list. */
+	function tabKey(event: KeyboardEvent, index: number) {
+		const last = group.editions.length - 1;
+		const next =
+			event.key === 'ArrowRight'
+				? index === last
+					? 0
+					: index + 1
+				: event.key === 'ArrowLeft'
+					? index === 0
+						? last
+						: index - 1
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? last
+							: -1;
+		if (next < 0) return;
+		event.preventDefault();
+		select(group.editions[next]);
+		document.getElementById(`${id}-tab-${next}`)?.focus();
+	}
+
+	function dueOf(deadline: CourseDeadline): { text: string; tone: DueTone } {
+		const days = calendarDays(now, new Date(deadline.dueAt));
+		return { text: dueLabel(days), tone: dueTone(days) };
+	}
+</script>
+
+<!--
+	A card of the page's surfaces, as Services' groups are: the course's hue only marks it, in the
+	chip by its name and its progress. It spans three rows of the list's grid (name, progress,
+	deadlines) and shares them with its neighbours, so a row of cards lines up.
+-->
+<article
+	class={['card', { revealed }]}
+	data-course={courseSlot(active.id)}
+	aria-labelledby="{id}-title"
+>
+	<div class="head">
+		<span class="mark" aria-hidden="true"><IconBooks /></span>
+		<div class="titles">
+			<svelte:element this={`h${level}`} class="title" id="{id}-title">
+				<a class="link" href={courseHref(active.id)}>{active.fullName}</a>
+			</svelte:element>
+			<p class="meta">
+				{#if !tabbed}<span>{tabLabels.get(active.id)}</span>{/if}
+				<span class="code" translate="no">{active.idNumber ?? active.shortName}</span>
+			</p>
+		</div>
+		<button
+			type="button"
+			class={['star', { starred, toggled }]}
+			aria-pressed={starred}
+			aria-label={starred ? m.elearning_remove_favorite() : m.elearning_add_favorite()}
+			{@attach tooltip(starred ? m.elearning_remove_favorite() : m.elearning_add_favorite())}
+			onclick={() => {
+				toggled = true;
+				onstar(group, !starred);
+			}}
+		>
+			{#if starred}<IconStarFill aria-hidden="true" />{:else}<IconStar aria-hidden="true" />{/if}
+		</button>
+	</div>
+
+	<div class="middle">
+		{#if tabbed}
+			<!-- Each academic year the course was taken in is an edition of its own. -->
+			<div
+				class="editions"
+				role="tablist"
+				aria-label={m.elearning_editions_label({ name: active.fullName })}
+			>
+				{#each group.editions as edition, index (edition.id)}
+					<button
+						type="button"
+						id="{id}-tab-{index}"
+						class={['edition', { active: edition.id === active.id }]}
+						role="tab"
+						aria-selected={edition.id === active.id}
+						aria-controls="{id}-panel"
+						tabindex={edition.id === active.id ? 0 : -1}
+						onclick={() => select(edition)}
+						onkeydown={(event) => tabKey(event, index)}
+					>
+						{tabLabels.get(edition.id)}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#if active.progress !== null}
+			{@const percent = formatPercent(active.progress / 100)}
+			<div
+				class="progress"
+				id="{id}-panel"
+				role={tabbed ? 'tabpanel' : undefined}
+				aria-labelledby={tabbed ? `${id}-tab-${activeIndex}` : undefined}
+			>
+				<span class="track" aria-hidden="true">
+					<span class="fill" style:--progress={active.progress / 100}></span>
+				</span>
+				<span class="percent" aria-label={m.elearning_progress({ percent })}>{percent}</span>
+			</div>
+		{/if}
+	</div>
+
+	<div class="body">
+		{#if shown.length > 0}
+			<ul class="deadlines" aria-label={m.elearning_deadlines_label({ name: active.fullName })}>
+				{#each shown as deadline (deadline.eventId)}
+					{@const label = dueOf(deadline)}
+					<li>
+						<a class="deadline" href={deadlineHref(deadline)}>
+							<span
+								class="kind"
+								title={deadline.kind === 'assign'
+									? m.elearning_deadline_assign()
+									: m.elearning_deadline_quiz()}
+							>
+								{#if deadline.kind === 'assign'}
+									<IconClipboardText aria-hidden="true" />
+								{:else}
+									<IconExam aria-hidden="true" />
+								{/if}
+								<span class="sr-only">
+									{deadline.kind === 'assign'
+										? m.elearning_deadline_assign()
+										: m.elearning_deadline_quiz()}:
+								</span>
+							</span>
+							<span class="name">{deadline.title}</span>
+							<span class={['due', label.tone]}>{label.text}</span>
+						</a>
+					</li>
+				{/each}
+				{#if extra > 0}
+					<li class="extra">{m.elearning_deadline_extra({ count: extra })}</li>
+				{/if}
+			</ul>
+		{/if}
+	</div>
+</article>
+
+<style>
+	.card {
+		position: relative;
+		display: grid;
+		grid-row: span 3;
+		grid-template-rows: subgrid;
+		row-gap: 0;
+		min-inline-size: 0;
+		border-radius: var(--r-lg);
+		background: var(--surface);
+		box-shadow: var(--inner-light);
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	@media (hover: hover) {
+		.card:has(.link:hover) {
+			background: var(--surface-hover);
+			transition-duration: 0s;
+		}
+	}
+
+	.card:has(.link:focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	/* The mark of a course just enrolled in: a ring that glows twice and fades. */
+	.card::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 2px var(--course-bar);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.revealed::before {
+		animation: reveal 2.4s var(--ease-in-out) 300ms both;
+	}
+
+	@keyframes reveal {
+		20%,
+		60% {
+			opacity: 1;
+		}
+		40% {
+			opacity: 0.35;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.revealed::before {
+			animation: reveal-still 2.4s steps(1, end) 300ms both;
+		}
+	}
+
+	@keyframes reveal-still {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+
+	.head {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: start;
+		gap: 12px;
+		padding: 16px 10px 10px 16px;
+	}
+
+	.mark {
+		display: grid;
+		place-items: center;
+		inline-size: 36px;
+		block-size: 36px;
+		border-radius: var(--r-md);
+		background: var(--course-container);
+		color: var(--course-ink);
+	}
+
+	.mark :global(svg) {
+		inline-size: var(--icon);
+		block-size: var(--icon);
+	}
+
+	.titles {
+		display: grid;
+		gap: 2px;
+		min-inline-size: 0;
+	}
+
+	.title {
+		font: var(--type-row-title);
+		text-wrap: balance;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.link {
+		color: var(--text);
+		text-decoration: none;
+		outline: none;
+	}
+
+	/* The whole card opens the course; the star, the editions and the deadlines sit above it. */
+	.link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 8px;
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
+
+	.code {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums slashed-zero;
+	}
+
+	.star {
+		position: relative;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		inline-size: 36px;
+		block-size: 36px;
+		margin-block-start: -2px;
+		border-radius: var(--r-pill);
+		color: var(--text-subtle);
+		cursor: pointer;
+		touch-action: manipulation;
+		transition:
+			transform var(--dur-spring) var(--spring-pop),
+			background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.star :global(svg) {
+		inline-size: 20px;
+		block-size: 20px;
+	}
+
+	.star.starred {
+		color: var(--gold);
+	}
+
+	.star.starred.toggled :global(svg) {
+		animation: pop var(--dur-spring) var(--spring-pop);
+	}
+
+	@media (hover: hover) {
+		.star:hover {
+			background: var(--state-hover);
+			transition-duration: var(--dur-spring), 0s;
+		}
+	}
+
+	.star:active {
+		transform: scale(0.88);
+		transition-duration: var(--dur-instant), 0s;
+	}
+
+	.middle {
+		display: grid;
+		align-content: end;
+		gap: 10px;
+		padding: 0 16px 14px;
+	}
+
+	.editions {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		gap: 4px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.edition {
+		flex: none;
+		padding: 4px 10px;
+		border-radius: var(--r-pill);
+		color: var(--text-muted);
+		font: var(--type-label);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: pointer;
+		touch-action: manipulation;
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.edition.active {
+		background: var(--course-container);
+		color: var(--course-ink);
+		box-shadow: none;
+	}
+
+	@media (hover: hover) {
+		.edition:not(.active):hover {
+			background: var(--state-hover);
+		}
+	}
+
+	.edition:focus-visible {
+		outline-offset: 2px;
+	}
+
+	.progress {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.track {
+		block-size: 4px;
+		overflow: hidden;
+		border-radius: var(--r-pill);
+		background: var(--surface-sunken);
+	}
+
+	.fill {
+		display: block;
+		block-size: 100%;
+		background: var(--course-bar);
+		transform: scaleX(var(--progress));
+		transform-origin: left;
+	}
+
+	.percent {
+		color: var(--text-muted);
+		font: var(--type-label);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.body {
+		min-inline-size: 0;
+		container-type: inline-size;
+	}
+
+	.deadlines {
+		position: relative;
+		z-index: 2;
+		display: grid;
+		margin: 0;
+		padding: 4px 6px 6px;
+		border-block-start: 1px solid var(--hairline);
+		list-style: none;
+	}
+
+	.deadline {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 10px;
+		min-block-size: 40px;
+		padding: 6px 10px;
+		border-radius: var(--r-sm);
+		color: var(--text);
+		font: var(--type-ui);
+		text-decoration: none;
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	@media (hover: hover) {
+		.deadline:hover {
+			background: var(--state-hover);
+			transition-duration: 0s;
+		}
+	}
+
+	.deadline:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.kind {
+		display: grid;
+		color: var(--course-ink);
+	}
+
+	.kind :global(svg) {
+		inline-size: var(--icon-sm);
+		block-size: var(--icon-sm);
+	}
+
+	.name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		text-wrap: pretty;
+	}
+
+	.due {
+		font: var(--type-meta);
+		white-space: nowrap;
+	}
+
+	.due.danger {
+		color: var(--danger);
+		font-weight: 600;
+	}
+
+	.due.warning {
+		color: var(--warning);
+		font-weight: 600;
+	}
+
+	.due.muted {
+		color: var(--text-muted);
+	}
+
+	.extra {
+		padding: 4px 10px 2px 36px;
+		color: var(--text-muted);
+		font: var(--type-label);
+	}
+
+	/* A narrow card puts the due label under the title rather than squeezing both onto a line. */
+	@container (width < 340px) {
+		.deadline {
+			grid-template-columns: auto minmax(0, 1fr);
+			row-gap: 0;
+		}
+
+		.kind {
+			grid-row: span 2;
+		}
+
+		.due {
+			grid-column: 2;
+		}
+	}
+
+	@keyframes pop {
+		from {
+			transform: scale(0.4);
+		}
+	}
+</style>

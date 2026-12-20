@@ -4,15 +4,21 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/web-app/**'
+      - 'web/apps/**'
+      - 'web/packages/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
       - 'web/compatibility/**'
-      - 'android/app/src/main/assets/map/**'
+      - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too. Every PR
   # starts the workflow, so its gate can be a required check; the first job decides whether the web
   # app is touched at all.
   pull_request:
+    # Closed too, for the previews' cleanup; nothing else runs then.
+    types: [opened, synchronize, reopened, closed]
   # Also started by the screenshot bot on a pull request's branch (its token starts no pull_request
   # run): `pr` names the pull request, so the run reports and gates as that pull request's.
   workflow_dispatch:
@@ -25,18 +31,22 @@ on:
 permissions:
   contents: read
 
-# A run takes hours: one that started finishes, and the newest commit gets the next full run.
+# A run takes hours: one that started finishes, and the newest commit gets the next full run. A
+# closed pull request's run stops, so its previews are deleted at once and stay deleted.
 concurrency:
   group: web-app-${{ github.event.pull_request.number || inputs.pr || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 jobs:
   changes:
     name: Web app touched
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       web: ${{ steps.diff.outputs.web }}
+      # The compatibility matrix tests the student app only (the admin app is not tested yet).
+      compat: ${{ steps.diff.outputs.compat }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,11 +57,17 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" != pull_request ]; then echo web=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$BASE...HEAD" | grep -qE '^(web/web-app/|web/compatibility/|android/app/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'; then
+          if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "$BASE...HEAD")
+          if grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)' <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
             echo web=false >> "$GITHUB_OUTPUT"
+          fi
+          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'; then
+            echo compat=true >> "$GITHUB_OUTPUT"
+          else
+            echo compat=false >> "$GITHUB_OUTPUT"
           fi
 
   check:
@@ -76,7 +92,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Check the compatibility suite and write its matrix
         id: coverage
@@ -89,59 +105,61 @@ jobs:
           node src/config/matrix.ts
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Lint
-        working-directory: web/web-app
+        working-directory: web
         run: npm run lint
 
       - name: Type-check app & service worker
-        working-directory: web/web-app
+        working-directory: web
         run: npm run check
 
       - name: Type-check workspaces
-        working-directory: web/web-app
+        working-directory: web
         run: npm run typecheck
 
       - name: Unit tests
-        working-directory: web/web-app
+        working-directory: web
         run: npm test
 
       - name: Build production bundle
-        working-directory: web/web-app
+        working-directory: web
         run: npm run build
 
       # The compatibility suite's own demo: its lessons play the recording the test site serves, so
       # no job needs the Internet for them. The public preview below keeps the open stream.
       - name: Build the demo for the compatibility suite
-        working-directory: web/web-app
+        working-directory: web
         run: |
-          VITE_DEMO_STREAM=/__ci/stream npm run build:demo
-          mv build-demo build-demo-ci
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
 
       - name: Build demo bundle
-        working-directory: web/web-app
-        run: npm run build:demo
+        if: github.event_name == 'pull_request'
+        working-directory: web
+        run: npm run build:consumer:demo
 
       - name: Verify Wrangler bundle
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: npx wrangler versions upload --dry-run
 
       - name: Upload built app
         uses: actions/upload-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
           include-hidden-files: true
           retention-days: 14
           overwrite: true
 
       - name: Upload built demo app
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-build
-          path: web/web-app/build-demo
+          path: web/apps/consumer/build-demo
           include-hidden-files: true
           retention-days: 14
           overwrite: true
@@ -150,7 +168,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-ci-build
-          path: web/web-app/build-demo-ci
+          path: web/apps/consumer/build-demo-ci
           include-hidden-files: true
           retention-days: 14
           overwrite: true
@@ -160,7 +178,7 @@ jobs:
   firefox-ios:
     name: Build Firefox for iOS
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.compat == 'true'
     runs-on: xcode-27
     timeout-minutes: 180
     defaults:
@@ -192,8 +210,8 @@ jobs:
   # every screen configuration; the same command reproduces a target on a laptop.
   compatibility-linux:
     name: Web / ${{ matrix.id }}
-    needs: check
-    if: needs.check.outputs.matrix-linux != ''
+    needs: [changes, check]
+    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.matrix-linux != ''
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-linux) }}
@@ -208,7 +226,7 @@ jobs:
       CI: 'true'
       MYBICOCCA_RESULTS: results
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -221,11 +239,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
       - uses: actions/download-artifact@v4
         with:
           name: web-app-demo-ci-build
-          path: web/web-app/build-demo-ci
+          path: web/apps/consumer/build-demo-ci
       - run: npm ci
       # Pinned browsers, drivers and APKs, checked against their hashes on every use.
       - uses: actions/cache@v4
@@ -309,8 +327,8 @@ jobs:
 
   compatibility-windows:
     name: Web / ${{ matrix.id }}
-    needs: check
-    if: needs.check.outputs.matrix-windows != ''
+    needs: [changes, check]
+    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.matrix-windows != ''
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-windows) }}
@@ -325,7 +343,7 @@ jobs:
       CI: 'true'
       MYBICOCCA_RESULTS: results
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
       # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
       npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
     steps:
@@ -340,11 +358,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
       - uses: actions/download-artifact@v4
         with:
           name: web-app-demo-ci-build
-          path: web/web-app/build-demo-ci
+          path: web/apps/consumer/build-demo-ci
       - run: npm ci
       - uses: actions/cache@v4
         with:
@@ -377,9 +395,9 @@ jobs:
 
   compatibility-macos:
     name: Web / ${{ matrix.id }}
-    needs: [check, firefox-ios]
+    needs: [changes, check, firefox-ios]
     # Firefox for iOS failing to build fails only the jobs that run it, which say why.
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.matrix-macos != '' }}
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.matrix-macos != '' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-macos) }}
@@ -394,7 +412,7 @@ jobs:
       CI: 'true'
       MYBICOCCA_RESULTS: results
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -407,11 +425,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
       - uses: actions/download-artifact@v4
         with:
           name: web-app-demo-ci-build
-          path: web/web-app/build-demo-ci
+          path: web/apps/consumer/build-demo-ci
       - run: npm ci
       - uses: actions/cache@v4
         with:
@@ -467,7 +485,8 @@ jobs:
   # browser and in-app view). These run it on every run until then; the gate does not judge them.
   android-prototype:
     name: Prototype / ${{ matrix.name }}
-    needs: check
+    needs: [changes, check]
+    if: needs.changes.outputs.compat == 'true'
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -493,7 +512,7 @@ jobs:
       CI: 'true'
       MYBICOCCA_RESULTS: results
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -506,11 +525,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
       - uses: actions/download-artifact@v4
         with:
           name: web-app-demo-ci-build
-          path: web/web-app/build-demo-ci
+          path: web/apps/consumer/build-demo-ci
       - run: npm ci
       - name: Allow the emulator to use KVM
         run: |
@@ -546,9 +565,9 @@ jobs:
   # on R2, the comparison of pictures with main's, and visual.json for the gate.
   report:
     name: Publish the compatibility report
-    needs: [check, compatibility-linux, compatibility-windows, compatibility-macos]
+    needs: [changes, check, compatibility-linux, compatibility-windows, compatibility-macos]
     # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
-    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -616,7 +635,7 @@ jobs:
   # then re-running this job) re-runs nothing else.
   verified:
     name: Web compatibility gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [changes, check, compatibility-linux, compatibility-windows, compatibility-macos, report]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -660,8 +679,13 @@ jobs:
         if: needs.changes.outputs.web == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          COMPAT: ${{ needs.changes.outputs.compat }}
         run: |
           test "${{ needs.check.result }}" = success
+          if [ "$COMPAT" != true ]; then
+            echo "Only the admin app changed: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > jobs.json
           # The gate decides whether this run is a pull request's (its event, the dispatch's pr input,
@@ -669,14 +693,17 @@ jobs:
           node src/publish/gate.ts jobs.json --visual visual.json
 
   preview:
-    name: Upload & verify PR previews
+    name: Deploy & verify PR previews
     needs: check
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
+    # secrets.* can't be read in a step's if:, so its presence is exposed through the job env.
+    env:
+      HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -686,52 +713,73 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
 
       - name: Download built demo app
         uses: actions/download-artifact@v4
         with:
           name: web-app-demo-build
-          path: web/web-app/build-demo
+          path: web/apps/consumer/build-demo
 
-      - name: Upload live preview
-        id: upload_live
-        working-directory: web/web-app
+      - name: Deploy isolated live Worker Preview
+        id: preview_live
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload-live.ndjson"
-          rm -f "$OUTPUT_FILE"
-          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
-            --preview-alias "pr-${PR_NUMBER}" \
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview-live.ndjson"
+          SECRETS_FILE="$RUNNER_TEMP/wrangler-preview-secrets.json"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          rm -f "$OUTPUT_FILE" "$SECRETS_FILE"
+          EXTRA_ARGS=()
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
+          fi
+          if [ "$HAS_TURNSTILE_SECRET" = "true" ]; then
+            node -e '
+              const fs = require("node:fs");
+              fs.writeFileSync(process.argv[1], JSON.stringify({ TURNSTILE_SECRET: process.env.TURNSTILE_SECRET }), { mode: 0o600 });
+            ' "$SECRETS_FILE"
+            EXTRA_ARGS+=(--secrets-file "$SECRETS_FILE")
+          fi
+          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler preview \
+            --name "pr-${PR_NUMBER}" \
             --tag "pr-${PR_NUMBER}-${SHORT_SHA}" \
-            --message "PR #${PR_NUMBER} (${SHORT_SHA})"
+            --message "PR #${PR_NUMBER} (${SHORT_SHA})" \
+            --ignore-base-config \
+            "${EXTRA_ARGS[@]}"
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
-            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
-            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
-            const url = entry.preview_alias_url || entry.preview_url || "";
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `preview_url=${url}\n`);
+            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "preview");
+            if (!entry?.deployment_id) throw new Error("Missing preview deployment_id in Wrangler output");
+            const previewUrl = entry.preview_urls?.[0] ?? entry.deployment_urls?.[0] ?? "";
+            const deploymentUrl = entry.deployment_urls?.[0] ?? "";
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `deployment_id=${entry.deployment_id}\n`);
+            fs.appendFileSync(out, `preview_url=${previewUrl}\n`);
+            fs.appendFileSync(out, `deployment_url=${deploymentUrl}\n`);
           ' "$OUTPUT_FILE"
 
-      - name: Upload demo preview
-        id: upload_demo
-        working-directory: web/web-app
+      - name: Deploy isolated demo Worker Preview
+        id: preview_demo
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -741,26 +789,31 @@ jobs:
           SHORT_SHA="${HEAD_SHA::7}"
           rm -rf build
           mv build-demo build
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload-demo.ndjson"
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview-demo.ndjson"
           rm -f "$OUTPUT_FILE"
-          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
-            --preview-alias "pr-${PR_NUMBER}-demo" \
+          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler preview \
+            --name "pr-${PR_NUMBER}-demo" \
             --tag "pr-${PR_NUMBER}-demo-${SHORT_SHA}" \
-            --message "PR #${PR_NUMBER} demo (${SHORT_SHA})"
+            --message "PR #${PR_NUMBER} demo (${SHORT_SHA})" \
+            --ignore-base-config
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
-            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
-            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
-            const url = entry.preview_alias_url || entry.preview_url || "";
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `preview_url=${url}\n`);
+            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "preview");
+            if (!entry?.deployment_id) throw new Error("Missing preview deployment_id in Wrangler output");
+            const previewUrl = entry.preview_urls?.[0] ?? entry.deployment_urls?.[0] ?? "";
+            const deploymentUrl = entry.deployment_urls?.[0] ?? "";
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `deployment_id=${entry.deployment_id}\n`);
+            fs.appendFileSync(out, `preview_url=${previewUrl}\n`);
+            fs.appendFileSync(out, `deployment_url=${deploymentUrl}\n`);
           ' "$OUTPUT_FILE"
 
       - name: Smoke-test live & demo previews
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
-          LIVE_URL: ${{ steps.upload_live.outputs.preview_url }}
-          DEMO_URL: ${{ steps.upload_demo.outputs.preview_url }}
+          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
+          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
         run: |
           if [ -z "$LIVE_URL" ] || [ -z "$DEMO_URL" ]; then
             echo "Preview URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable live PR previews."
@@ -775,8 +828,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LIVE_URL: ${{ steps.upload_live.outputs.preview_url }}
-          DEMO_URL: ${{ steps.upload_demo.outputs.preview_url }}
+          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
+          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
         run: |
           MARKER="<!-- mybicocca-web-preview -->"
           SHORT_SHA="${HEAD_SHA::7}"
@@ -790,7 +843,7 @@ jobs:
           | **Demo Preview** | ${DEMO_URL} |
           | **Commit** | \`${SHORT_SHA}\` |
 
-          Smoke checks passed against both Cloudflare Workers previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker).
+          Smoke checks passed against both isolated Cloudflare Worker Previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
@@ -800,16 +853,11 @@ jobs:
             gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
           fi
 
-  release:
-    name: Upload, verify & promote to web.mybicocca.it
-    needs: verified
-    # Only main's own commits: the screenshot bot dispatches runs on pull requests' branches too.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+  cleanup-preview:
+    name: Delete PR previews
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: production
-      url: https://web.mybicocca.it
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -819,79 +867,83 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
+        run: npm ci
+
+      - name: Delete Worker Previews
+        working-directory: web/apps/consumer
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          npx wrangler preview delete --name "pr-${PR_NUMBER}" --skip-confirmation || true
+          npx wrangler preview delete --name "pr-${PR_NUMBER}-demo" --skip-confirmation || true
+
+  release:
+    name: Deploy & verify web.mybicocca.it
+    needs: verified
+    # Only main's own commits: the screenshot bot dispatches runs on pull requests' branches too.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://web.mybicocca.it
+    # secrets.* can't be read in a step's if:, so its presence is exposed through the job env.
+    env:
+      HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
         run: npm ci
 
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
 
-      - name: Upload immutable version (0% traffic)
-        id: upload
-        working-directory: web/web-app
+      - name: Deploy Worker & Chromium Container
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
-          rm -f "$OUTPUT_FILE"
-          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
-            --tag "sha-${SHORT_SHA}" \
-            --message "Release ${SHORT_SHA} (run ${GITHUB_RUN_ID})"
-          node -e '
-            const fs = require("node:fs");
-            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
-            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
-            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
-            const out = process.env.GITHUB_OUTPUT;
-            fs.appendFileSync(out, `version_id=${entry.version_id}\n`);
-            fs.appendFileSync(out, `preview_url=${entry.preview_url ?? ""}\n`);
-          ' "$OUTPUT_FILE"
-
-      - name: Smoke-test immutable version before promoting
-        working-directory: web/web-app
-        env:
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
-        run: |
-          if [ -z "$PREVIEW_URL" ]; then
-            echo "Version URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable pre-promotion smoke checks."
-            exit 1
+          EXTRA_ARGS=()
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
           fi
-          node scripts/smoke.ts "$PREVIEW_URL"
+          npx wrangler deploy "${EXTRA_ARGS[@]}"
 
-      - name: Promote immutable version to 100%
-        working-directory: web/web-app
+      - name: Sync Turnstile secret (if configured)
+        if: env.HAS_TURNSTILE_SECRET == 'true'
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-        run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          npx wrangler versions deploy "${VERSION_ID}@100%" \
-            --yes \
-            --message "Promote ${SHORT_SHA} after smoke checks"
-
-      - name: Sync custom domain triggers
-        working-directory: web/web-app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler triggers deploy
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        run: printf '%s' "$TURNSTILE_SECRET" | npx wrangler secret put TURNSTILE_SECRET
 
       - name: Verify production origin
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: node scripts/smoke.ts https://web.mybicocca.it
 
       - name: Write release summary
-        env:
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           {
@@ -900,7 +952,6 @@ jobs:
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| **Commit** | \`${SHORT_SHA}\` |"
-            echo "| **Version ID** | \`${VERSION_ID}\` |"
-            echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
+            echo "| **Mode** | \`wrangler deploy\` (Worker + Durable Objects + Chromium Container) |"
             echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
           } >> "$GITHUB_STEP_SUMMARY"

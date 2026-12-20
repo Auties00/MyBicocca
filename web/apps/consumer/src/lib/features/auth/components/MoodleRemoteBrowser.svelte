@@ -1,0 +1,489 @@
+<script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import {
+		MOODLE_BROWSER_SESSION_PATH,
+		clampViewport,
+		type BrowserSessionPhase,
+		type ClientBrowserMessage,
+		type CreateBrowserSessionResponse,
+		type ServerBrowserMessage
+	} from '@mybicocca/relay/browser-protocol';
+	import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { DomMirrorController } from '../domMirrorClient.ts';
+
+	interface Props {
+		/** Called once the remote browser intercepts and verifies the Moodle mobile token. */
+		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
+		/** Called when starting or maintaining the remote browser session fails. */
+		onerror?: (message: string) => void;
+	}
+
+	let { onauthenticated, onerror }: Props = $props();
+
+	let stageEl = $state<HTMLDivElement>();
+	let mirrorHostEl = $state<HTMLDivElement>();
+	let turnstileEl = $state<HTMLDivElement>();
+	let awaitingTurnstile = $state(false);
+	let turnstileWidgetId: string | null = null;
+
+	interface TurnstileApi {
+		render(
+			container: HTMLElement,
+			options: {
+				sitekey: string;
+				theme?: 'auto' | 'light' | 'dark';
+				callback: (token: string) => void;
+				'error-callback'?: () => void;
+				'expired-callback'?: () => void;
+			}
+		): string;
+		remove(widgetId: string): void;
+	}
+
+	function loadTurnstileScript(): Promise<TurnstileApi> {
+		const win = window as unknown as { turnstile?: TurnstileApi };
+		if (win.turnstile) return Promise.resolve(win.turnstile);
+		return new Promise<TurnstileApi>((resolve, reject) => {
+			const existing = document.querySelector<HTMLScriptElement>(
+				'script[data-cf-turnstile="true"]'
+			);
+			if (existing) {
+				existing.addEventListener('load', () =>
+					win.turnstile ? resolve(win.turnstile) : reject(new Error('Turnstile unavailable'))
+				);
+				existing.addEventListener('error', () => reject(new Error('Turnstile failed to load')));
+				return;
+			}
+			const script = document.createElement('script');
+			script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+			script.async = true;
+			script.defer = true;
+			script.dataset.cfTurnstile = 'true';
+			script.onload = () =>
+				win.turnstile ? resolve(win.turnstile) : reject(new Error('Turnstile unavailable'));
+			script.onerror = () => reject(new Error('Turnstile failed to load'));
+			document.head.appendChild(script);
+		});
+	}
+
+	function clearTurnstile(): void {
+		awaitingTurnstile = false;
+		const win = window as unknown as { turnstile?: TurnstileApi };
+		if (turnstileWidgetId && win.turnstile) {
+			try {
+				win.turnstile.remove(turnstileWidgetId);
+			} catch {
+				// Ignore widget teardown errors.
+			}
+		}
+		turnstileWidgetId = null;
+	}
+
+	async function obtainTurnstileToken(siteKey: string): Promise<string> {
+		const api = await loadTurnstileScript();
+		awaitingTurnstile = true;
+		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+		if (!turnstileEl) throw new Error('Turnstile mount unavailable');
+		return await new Promise<string>((resolve, reject) => {
+			turnstileWidgetId = api.render(turnstileEl!, {
+				sitekey: siteKey,
+				theme: 'auto',
+				callback: (token) => {
+					clearTurnstile();
+					resolve(token);
+				},
+				'error-callback': () => {
+					clearTurnstile();
+					reject(new Error('Verification failed. Please try again.'));
+				},
+				'expired-callback': () => {
+					clearTurnstile();
+					reject(new Error('Verification expired. Please try again.'));
+				}
+			});
+		});
+	}
+
+	let phase = $state<BrowserSessionPhase>('starting');
+	let hasPainted = $state(false);
+
+	let remoteWidth = 420;
+	let remoteHeight = 640;
+	let remoteDpr = 1;
+
+	let ws: WebSocket | null = null;
+	let mirror: DomMirrorController | null = null;
+	let pingTimer: ReturnType<typeof setInterval> | undefined;
+	let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+	let activeRun = 0;
+	let destroyed = false;
+	let failed = false;
+	let pendingChunks: Record<string, { parts: string[]; received: number }> = Object.create(null);
+
+	function measureViewport(): { width: number; height: number; dpr: number } {
+		const rect = stageEl?.getBoundingClientRect();
+		const width = rect && rect.width >= 240 ? Math.floor(rect.width) : window.innerWidth;
+		const height = rect && rect.height >= 300 ? Math.floor(rect.height) : window.innerHeight;
+		return clampViewport({
+			width,
+			height,
+			dpr: window.devicePixelRatio || 1
+		});
+	}
+
+	function sendCommand(payload: ClientBrowserMessage): void {
+		if (ws && ws.readyState === WebSocket.OPEN) {
+			ws.send(JSON.stringify(payload));
+		}
+	}
+
+	function destroyMirror(): void {
+		mirror?.destroy();
+		mirror = null;
+	}
+
+	function closeSocket(): void {
+		clearInterval(pingTimer);
+		pingTimer = undefined;
+		pendingChunks = Object.create(null);
+		if (ws) {
+			const current = ws;
+			ws = null;
+			current.onopen = null;
+			current.onmessage = null;
+			current.onerror = null;
+			current.onclose = null;
+			try {
+				current.close(1000, 'client_closed');
+			} catch {
+				// Ignore close errors.
+			}
+		}
+	}
+
+	function reportError(message: string): void {
+		if (failed || destroyed || phase === 'completing') return;
+		failed = true;
+		clearTurnstile();
+		closeSocket();
+		destroyMirror();
+		onerror?.(message || m.onboarding_elearning_error_invalid());
+	}
+
+	async function startSession(): Promise<void> {
+		const runId = ++activeRun;
+		closeSocket();
+		destroyMirror();
+		failed = false;
+		hasPainted = false;
+		phase = 'starting';
+
+		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+		if (runId !== activeRun || destroyed || !mirrorHostEl) return;
+
+		const vp = measureViewport();
+		remoteWidth = vp.width;
+		remoteHeight = vp.height;
+		remoteDpr = vp.dpr;
+
+		mirror = new DomMirrorController({
+			container: mirrorHostEl,
+			onCommand: (cmd) => sendCommand(cmd),
+			onFirstPaint: () => {
+				if (runId === activeRun && !destroyed) hasPainted = true;
+			}
+		});
+
+		try {
+			const postSession = (turnstileToken?: string) =>
+				fetch(MOODLE_BROWSER_SESSION_PATH, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						viewport: vp,
+						...(turnstileToken ? { turnstileToken } : {})
+					})
+				});
+
+			let res = await postSession();
+			if (runId !== activeRun || destroyed) return;
+
+			if (!res.ok) {
+				const err = (await res.json().catch(() => ({}))) as {
+					error?: string;
+					message?: string;
+					turnstileSiteKey?: string;
+				};
+				if (res.status === 403 && err.error === 'turnstile_required' && err.turnstileSiteKey) {
+					const token = await obtainTurnstileToken(err.turnstileSiteKey);
+					if (runId !== activeRun || destroyed) return;
+					res = await postSession(token);
+					if (runId !== activeRun || destroyed) return;
+				} else {
+					reportError(err.message ?? m.onboarding_elearning_error_invalid());
+					return;
+				}
+			}
+
+			if (!res.ok) {
+				const err = (await res.json().catch(() => ({}))) as { message?: string };
+				reportError(err.message ?? m.onboarding_elearning_error_invalid());
+				return;
+			}
+			const created = (await res.json()) as CreateBrowserSessionResponse;
+			if (runId !== activeRun || destroyed) return;
+
+			if (created.queuePosition > 0) {
+				phase = 'queued';
+			}
+
+			connectWs(created.wsPath, runId);
+		} catch (err) {
+			if (runId === activeRun && !destroyed) {
+				reportError(
+					err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
+				);
+			}
+		}
+	}
+
+	function handleServerMessage(msg: ServerBrowserMessage): void {
+		switch (msg.type) {
+			case 'chunk': {
+				if (msg.total <= 0 || msg.index < 0 || msg.index >= msg.total) return;
+				let entry = pendingChunks[msg.id];
+				if (!entry) {
+					entry = { parts: new Array<string>(msg.total), received: 0 };
+					pendingChunks[msg.id] = entry;
+				}
+				if (entry.parts[msg.index] === undefined) entry.received++;
+				entry.parts[msg.index] = msg.data;
+				if (entry.received === msg.total) {
+					delete pendingChunks[msg.id];
+					try {
+						const reassembled = JSON.parse(entry.parts.join('')) as ServerBrowserMessage;
+						if (reassembled.type !== 'chunk') handleServerMessage(reassembled);
+					} catch {
+						// Ignore malformed reassembled payload.
+					}
+				}
+				return;
+			}
+
+			case 'status':
+				phase = msg.phase;
+				break;
+
+			case 'nav':
+				break;
+
+			case 'ps_message':
+				mirror?.applyPhantomStreamMessage(msg.docSeq, msg.psType, msg.payload);
+				break;
+
+			case 'dom_stylesheet':
+				mirror?.applyStylesheet(msg);
+				break;
+
+			case 'dom_canvas':
+				mirror?.applyCanvasSnapshot(msg.docSeq, msg.nodeId, msg.dataUrl);
+				break;
+
+			case 'auth_success':
+				phase = 'completing';
+				closeSocket();
+				destroyMirror();
+				void onauthenticated({
+					wsToken: msg.wsToken,
+					privateToken: msg.privateToken
+				});
+				break;
+
+			case 'error':
+				reportError(msg.message || m.onboarding_elearning_error_invalid());
+				break;
+		}
+	}
+
+	function connectWs(wsPath: string, runId: number): void {
+		closeSocket();
+		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+		const socket = new WebSocket(`${proto}//${location.host}${wsPath}`);
+		socket.binaryType = 'arraybuffer';
+		ws = socket;
+
+		socket.onopen = () => {
+			if (runId !== activeRun || destroyed) {
+				socket.close();
+				return;
+			}
+			const current = measureViewport();
+			if (
+				Math.abs(current.width - remoteWidth) >= 4 ||
+				Math.abs(current.height - remoteHeight) >= 4
+			) {
+				remoteWidth = current.width;
+				remoteHeight = current.height;
+				remoteDpr = current.dpr;
+				sendCommand({ type: 'resize', ...current });
+			}
+			pingTimer = setInterval(() => sendCommand({ type: 'ping' }), 20_000);
+		};
+
+		socket.onmessage = (event) => {
+			if (runId !== activeRun || destroyed) return;
+			if (event.data instanceof ArrayBuffer) {
+				mirror?.applyAssetFrame(event.data);
+				return;
+			}
+			if (typeof Blob !== 'undefined' && event.data instanceof Blob) {
+				void event.data.arrayBuffer().then((buf) => {
+					if (runId === activeRun && !destroyed) mirror?.applyAssetFrame(buf);
+				});
+				return;
+			}
+			if (typeof event.data !== 'string') return;
+			let msg: ServerBrowserMessage;
+			try {
+				msg = JSON.parse(event.data) as ServerBrowserMessage;
+			} catch {
+				return;
+			}
+			handleServerMessage(msg);
+		};
+
+		socket.onerror = () => {
+			if (runId === activeRun && !destroyed) {
+				reportError(m.onboarding_elearning_error_invalid());
+			}
+		};
+
+		socket.onclose = (ev) => {
+			clearInterval(pingTimer);
+			pingTimer = undefined;
+			if (runId !== activeRun || destroyed) return;
+			if (ev.code === 4001) {
+				phase = 'starting';
+				connectWs(wsPath, runId);
+				return;
+			}
+			reportError(m.onboarding_elearning_error_invalid());
+		};
+	}
+
+	function syncResize(): void {
+		clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(() => {
+			if (!ws || ws.readyState !== WebSocket.OPEN) return;
+			const next = measureViewport();
+			if (
+				Math.abs(next.width - remoteWidth) < 4 &&
+				Math.abs(next.height - remoteHeight) < 4 &&
+				Math.abs(next.dpr - remoteDpr) < 0.05
+			) {
+				return;
+			}
+			remoteWidth = next.width;
+			remoteHeight = next.height;
+			remoteDpr = next.dpr;
+			sendCommand({ type: 'resize', ...next });
+		}, 140);
+	}
+
+	onMount(() => {
+		void startSession();
+
+		const ro = new ResizeObserver(syncResize);
+		if (stageEl) ro.observe(stageEl);
+
+		return () => {
+			ro.disconnect();
+			clearTimeout(resizeTimer);
+		};
+	});
+
+	onDestroy(() => {
+		destroyed = true;
+		clearTimeout(resizeTimer);
+		clearTurnstile();
+		closeSocket();
+		destroyMirror();
+	});
+</script>
+
+<svelte:window onresize={syncResize} />
+
+<div class="remote-browser">
+	<div class="stage" bind:this={stageEl}>
+		<div class={['mirror-host', { visible: hasPainted }]} bind:this={mirrorHostEl}></div>
+
+		{#if awaitingTurnstile}
+			<div class="turnstile-layer" role="status">
+				<div bind:this={turnstileEl}></div>
+			</div>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.remote-browser {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr);
+		block-size: var(--vv-height, 100dvh);
+		inline-size: 100%;
+		padding-block-start: var(--safe-top);
+		padding-block-end: var(--sheet-safe-bottom);
+		background: #fff;
+		color-scheme: light;
+		overflow: hidden;
+	}
+
+	.stage {
+		position: relative;
+		inline-size: 100%;
+		block-size: 100%;
+		min-block-size: 0;
+		overflow: hidden;
+		background: #fff;
+	}
+
+	.mirror-host {
+		inline-size: 100%;
+		block-size: 100%;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-out);
+	}
+
+	.mirror-host.visible {
+		opacity: 1;
+	}
+
+	.mirror-host :global([data-phantomstream-ui='viewer']) {
+		position: relative;
+		inline-size: 100%;
+		block-size: 100%;
+	}
+
+	.mirror-host :global([data-phantomstream-ui='viewer'] > iframe) {
+		display: block !important;
+		width: 100% !important;
+		height: 100% !important;
+		inline-size: 100% !important;
+		block-size: 100% !important;
+		inset: 0 !important;
+		transform: none !important;
+		border: 0;
+		background: #fff;
+		color-scheme: light;
+	}
+
+	.turnstile-layer {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+		background: #fff;
+	}
+</style>
