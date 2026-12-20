@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appPath } from '../config/app.ts';
 import type { Fixture } from './contract.ts';
 import { MOODLE_BROWSER, session, WS_TOKEN } from './moodle.ts';
+import { resolveWorkspacePackages } from './workspace.ts';
 
 export const USERNAME = 'm.rossi99@campus.unimib.it';
 export const PASSWORD = 'prova-ci';
@@ -84,6 +85,8 @@ interface Demo {
  * type check stays out of the web app's sources (which it checks itself).
  */
 async function load<T>(path: string): Promise<T> {
+	// The workspace's packages it imports, wherever the workspace is not installed (workspace.ts).
+	resolveWorkspacePackages();
 	return (await import(new URL(path, DEMO).href)) as T;
 }
 

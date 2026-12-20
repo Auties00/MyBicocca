@@ -31,7 +31,14 @@ fi
 cd "$src"
 sh ./bootstrap.sh
 derived="$src/derived"
-# Macros and package plugins are trusted by flag: no one is there to press Trust & Enable.
+# Macros and package plugins are trusted by flag: no one is there to press Trust & Enable. Mozilla's
+# own CI (bitrise/common.yml, skip_macro_validation) also turns the macro fingerprint check off.
+defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
+# For the Apple silicon simulator only, as Mozilla builds it (bitrise/pull-requests.yml:
+# ONLY_ACTIVE_ARCH=YES on an arm64 simulator). A generic destination otherwise builds x86_64 as well,
+# and the macros' swift-syntax (prebuilt by Xcode for the host's architecture) has no x86_64 modules:
+# "Unable to resolve module dependency: 'SwiftSyntax'" in ModifiedCopyMacros. The iOS jobs that run
+# it are on Apple silicon (matrix.ts: the newest iOS, on xcode-27).
 xcodebuild build \
  -project firefox-ios/Client.xcodeproj \
  -scheme Fennec \
@@ -40,6 +47,7 @@ xcodebuild build \
  -derivedDataPath "$derived" \
  -skipMacroValidation \
  -skipPackagePluginValidation \
+ ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
  COMPILER_INDEX_STORE_ENABLE=NO \
  -quiet

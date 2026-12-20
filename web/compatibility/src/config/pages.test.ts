@@ -43,8 +43,6 @@ const unopened: Record<string, string> = {
 	'elearning/[course]/quiz/[quiz]/attempt/[attempt]': 'the quiz flow starts an attempt',
 	'elearning/[course]/assignment/[assign]/submit': 'the assignment flow starts a submission',
 	'login/moodle-remote': "the sign-in flow's E-Learning tab, opened by the onboarding",
-	'login/moodle-callback':
-		"Moodle's web+mybicocca redirect, which only the browser's protocol handler opens: the onboarding signs in through the remote tab",
 	'dev/ui': "the developers' component gallery, no page of the student's"
 };
 
