@@ -199,7 +199,10 @@ jobs:
       # the emulator's time is spent on screenshots only. The script then runs with --skip-build.
       - name: Check and build the demo APK
         working-directory: android
-        run: ./gradlew :apps:consumer:demoCheck --stacktrace
+        # The daemon would keep its memory while the emulator runs.
+        run: |
+          ./gradlew :apps:consumer:demoCheck --stacktrace
+          ./gradlew --stop
 
       - name: Enable KVM
         run: |
@@ -216,7 +219,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7_pro
-          script: python3 android/tools/screenshots/capture-screenshots.py --skip-build ${{ needs.plan.outputs.android_flags }}
+          script: python3 -u android/tools/screenshots/capture-screenshots.py --skip-build ${{ needs.plan.outputs.android_flags }}
 
       - name: Upload the captured Android screenshots
         if: always()
