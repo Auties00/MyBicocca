@@ -12,8 +12,8 @@ import { describeScreen, parseSize, type Physical } from './screen.ts';
 import { shellCommands } from './ui.ts';
 
 export { provision } from './provision.ts';
-export { runnerInputs, systemImage } from './emulator.ts';
-export { chromiumFlags } from './browsers.ts';
+export { boot, runnerInputs, systemImage } from './emulator.ts';
+export { chromiumFlags, driving } from './browsers.ts';
 export { CHROMIUM_POLICIES } from './policies.ts';
 
 /** `pixel_tablet` → `Pixel Tablet`. */

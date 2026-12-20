@@ -13,6 +13,13 @@
 	@media (hover: none) { .touch:hover .only { opacity: 1; } }
 	.touch .only { opacity: 0; }
 	dialog button { display: block; margin: 8px 0; }
+	/* As the app's TextField: the box draws the ring through :focus-within, the field none of its own. */
+	.box, .bare { box-shadow: inset 0 0 0 1px #888; padding: 4px; margin: 8px 0; }
+	.box:focus-within { outline: 2px solid rgb(0, 90, 200); }
+	.box input, .box input:focus-visible, .bare input, .bare input:focus-visible { outline: none; border: 0; }
+	/* A switch drawn by its picture: the checkbox itself is invisible. */
+	.switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+	.switch .art { display: inline-block; width: 60px; height: 32px; background: #ccc; }
 	dialog button:focus-visible { outline: 3px solid rgb(0, 90, 200); }
 </style>
 </head>
@@ -28,6 +35,9 @@
 	<div class="touch"><span class="only"><button>Hidden on mice</button></span></div>
 	<button class="icon" id="unnamed"></button>
 	<img id="broken" src="/missing.png" alt="Missing">
+	<div class="box"><input id="boxed" aria-label="Name in a box"></div>
+	<div class="bare"><input id="bare" aria-label="Name with no focus ring"></div>
+	<label class="switch"><input type="checkbox" id="lock" onchange="this.checked && document.getElementById('layer').showModal()"><span class="art" id="lock-art">Lock</span></label>
 	<button id="opener" onclick="document.getElementById('layer').showModal()">Open</button>
 	<dialog id="layer" onkeydown="trap(event)">
 		<h2>A layer</h2>
@@ -36,6 +46,14 @@
 	</dialog>
 </main>
 <script>
+	// As the app does when its dialog closes: the focus goes back to the field that opened it.
+	document.getElementById('layer').addEventListener('close', () => {
+		const lock = document.getElementById('lock');
+		if (lock.checked) {
+			lock.checked = false;
+			lock.focus();
+		}
+	});
 	// As the app's dialogs do: Tab from the last control goes back to the first, Shift+Tab the other way.
 	function trap(event) {
 		if (event.key !== 'Tab') return;

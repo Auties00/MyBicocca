@@ -135,12 +135,14 @@ function cacheControl(path: string) {
 
 /**
  * What a request is for: `Sec-Fetch-Dest`, or where a browser sends none (Safari before 16.4) a guess
- * from what it accepts and the file's extension.
+ * from what it accepts and the file's extension. A request that says `empty` but asks for HTML is a
+ * page too: in Firefox, the service worker passes a controlled page's navigations on as such fetches.
  */
 function destination(c: Context<Env>) {
 	const sent = c.req.header('sec-fetch-dest');
-	if (sent) return sent;
-	if ((c.req.header('accept') ?? '').includes('text/html')) return 'document';
+	const html = (c.req.header('accept') ?? '').includes('text/html');
+	if (sent && !(sent === 'empty' && html)) return sent;
+	if (html) return 'document';
 	if (/\.m?js$/.test(c.req.path)) return 'script';
 	if (/\.css$/.test(c.req.path)) return 'style';
 	return 'empty';
@@ -742,9 +744,14 @@ class TestSite implements Site {
 				const answer = await statics(c, async () => {});
 				if (answer) return answer;
 			}
-			// A page is the app's shell whatever its address looks like, as on the host: a room named
-			// "U-BERGAMO-0.AU.10" is no file. Anything else that is not there is a 404.
-			if (['document', 'iframe', 'frame'].includes(destination(c)))
+			// A page is the app's shell whatever its address looks like, as in the host's single-page
+			// mode: whatever asks for HTML (a room named "U-BERGAMO-0.AU.10" is no file), and any address
+			// without a file extension outside the build's own folders and the site's. A missing file with
+			// an extension is a 404.
+			const path = c.req.path;
+			const extension = path.slice(path.lastIndexOf('/') + 1).includes('.');
+			const own = /^\/(_app|__ci|relay)\//.test(path);
+			if (['document', 'iframe', 'frame'].includes(destination(c)) || (!extension && !own))
 				return this.#document(c, build.page());
 			await next();
 			return undefined;
