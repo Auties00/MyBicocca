@@ -489,6 +489,36 @@ describe('collection', () => {
 	});
 });
 
+describe("Moodle's sign-in socket", () => {
+	/** How the socket at `ticket` answers the upgrade: its HTTP status, or `open`. */
+	const connect = (query: string) =>
+		new Promise<number | 'open'>((done, fail) => {
+			const address = site.url('prod', 'relay/x/moodle-browser/ws' + query).replace(/^http/, 'ws');
+			const socket = new WebSocket(address);
+			socket.on('open', () => {
+				socket.close();
+				done('open');
+			});
+			socket.on('unexpected-response', (_request, response) => done(response.statusCode ?? 0));
+			socket.on('error', fail);
+		});
+
+	it('refuses a socket without a ticket, or with one it never issued, as the relay does', async () => {
+		assert.equal(await connect(''), 400);
+		assert.equal(await connect('?ticket='), 400);
+		assert.equal(await connect('?ticket=00000000-0000-4000-8000-000000000000'), 404);
+	});
+
+	it('opens the socket at the address its session gives, until the scenario ends', async () => {
+		const answer = await get('prod', 'relay/x/moodle-browser/session', { method: 'POST' });
+		const { wsPath } = (await answer.json()) as { wsPath: string };
+		const query = wsPath.slice(wsPath.indexOf('?'));
+		assert.equal(await connect(query), 'open');
+		site.reset();
+		assert.equal(await connect(query), 404, 'a ticket of an earlier scenario');
+	});
+});
+
 describe('redeploy', () => {
 	it('serves a newer demo build: a new build id in its unhashed files only', async () => {
 		const version = async (build: 'prod' | 'demo') =>
