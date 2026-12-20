@@ -15,6 +15,16 @@ import type { OldBrowser } from '../../config/support.ts';
 import type { Target } from '../../config/schema.ts';
 import { Unsupported } from '../device.ts';
 import { policySteps, writePolicies, type System } from './policies.ts';
+import {
+	changeMeaning,
+	chooseMode,
+	readDisplay,
+	sizesText,
+	sizeText,
+	WINDOW,
+	windowNeed,
+	type Size
+} from './display.ts';
 import { ensureScreen, killTree, stopScreen } from './processes.ts';
 import {
 	installArtifact,
@@ -23,82 +33,36 @@ import {
 	resolveRelease
 } from './releases.ts';
 
-/** The resolution Windows runners are set to: room for the largest scaled window, 1280×800 at 150%. */
-const WINDOWS_SCREEN = { width: 2560, height: 1440 };
-
 /**
- * A PowerShell script that reads the primary display's resolution (`WxH`), and first sets it when a
- * size is given: user32's ChangeDisplaySettingsEx through P/Invoke, which client Windows has too
- * (Set-DisplayResolution is Windows Server's alone, and windows-11-arm is a client system).
+ * Sets a Windows runner's screen (the hosted images start at 1024×768) to the smallest mode its
+ * display offers that holds the target's window at the target's scaling, and reads it back. Where
+ * none does it sets the largest: the configuration then fails at start (Desktop.checkScreen), naming
+ * the modes offered, and provisioning goes on. A mode that does not take fails provisioning.
  */
-export function displayScript(size?: { width: number; height: number }): string {
-	return `$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class CiDisplay {
-	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-	public struct DEVMODE {
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
-		public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
-		public int dmFields; public int dmPositionX; public int dmPositionY;
-		public int dmDisplayOrientation; public int dmDisplayFixedOutput;
-		public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
-		public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
-		public int dmDisplayFlags; public int dmDisplayFrequency; public int dmICMMethod; public int dmICMIntent;
-		public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2;
-		public int dmPanningWidth; public int dmPanningHeight;
-	}
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	public static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
-}
-"@
-function Read-CiDisplay {
-	$dm = New-Object CiDisplay+DEVMODE
-	$dm.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($dm)
-	if (-not [CiDisplay]::EnumDisplaySettings([NullString]::Value, -1, [ref]$dm)) { throw 'EnumDisplaySettings failed' }
-	return $dm
-}
-${
-	size
-		? `$dm = Read-CiDisplay
-$dm.dmPelsWidth = ${size.width}
-$dm.dmPelsHeight = ${size.height}
-# DM_PELSWIDTH | DM_PELSHEIGHT; CDS_UPDATEREGISTRY | CDS_GLOBAL
-$dm.dmFields = 0x80000 -bor 0x100000
-$result = [CiDisplay]::ChangeDisplaySettingsEx([NullString]::Value, [ref]$dm, [IntPtr]::Zero, 0x1 -bor 0x8, [IntPtr]::Zero)
-if ($result -ne 0) { throw "ChangeDisplaySettingsEx returned $result" }
-`
-		: ''
-}$now = Read-CiDisplay
-"$($now.dmPelsWidth)x$($now.dmPelsHeight)"`;
-}
-
-/** The `WxH` a display script printed. */
-export function parseDisplay(out: string): { width: number; height: number } | undefined {
-	const m = out.trim().match(/(\d+)x(\d+)\s*$/);
-	return m ? { width: Number(m[1]), height: Number(m[2]) } : undefined;
-}
-
-/**
- * Sets a Windows runner's screen resolution (the hosted images start at 1024×768) and reads it
- * back: a runner where it does not take fails provisioning.
- */
-function windowsScreen(): Installed['screen'] {
-	const wanted = WINDOWS_SCREEN;
-	const out = sh('powershell', [
-		'-NoProfile',
-		'-NonInteractive',
-		'-Command',
-		displayScript(wanted)
-	]);
-	const now = parseDisplay(out);
-	if (!now || now.width !== wanted.width || now.height !== wanted.height)
-		throw Error(`The screen is ${out.trim()}, not the ${wanted.width}x${wanted.height} asked for`);
-	return wanted;
+function windowsScreen(scale: number): Installed['screen'] {
+	const need = windowNeed(WINDOW, scale);
+	const before = readDisplay();
+	const { mode, fits } = chooseMode(before.offered, need);
+	const window = `a ${sizeText(WINDOW)} window at ${Math.round(scale * 100)}% takes ${sizeText(need)}`;
+	console.log(
+		`The display offers ${sizesText(before.offered)} and is at ${sizeText(before.current)}; ${window}: ${
+			fits
+				? `setting ${sizeText(mode)}`
+				: `no mode holds it, setting the largest, ${sizeText(mode)} (the configuration fails at start)`
+		}`
+	);
+	const same = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+	if (same(before.current, mode)) return mode;
+	const after = readDisplay(mode);
+	if (after.set !== 0)
+		throw Error(
+			`Setting the display to ${sizeText(mode)} failed: ChangeDisplaySettingsEx returned ${after.set} (${changeMeaning(after.set ?? NaN)}); the display offers ${sizesText(after.offered)}`
+		);
+	if (!same(after.current, mode))
+		throw Error(
+			`The display is ${sizeText(after.current)} after setting ${sizeText(mode)}; it offers ${sizesText(after.offered)}`
+		);
+	return mode;
 }
 
 export interface ProvisionOptions {
@@ -371,7 +335,8 @@ export async function provision(
 	} else if (target.kind === 'other') installed = await other(target.browser, cacheDir);
 	else if (target.kind === 'desktop' && target.channel === 'beta' && target.browser === 'msedge')
 		installed = edgeBeta(system);
-	if (system && process.platform === 'win32') installed.screen = windowsScreen();
+	if (system && process.platform === 'win32')
+		installed.screen = windowsScreen(target.kind === 'desktop' ? target.scale : 1);
 	if (system) {
 		writePolicies(
 			policySteps(
