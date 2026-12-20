@@ -1,0 +1,137 @@
+// The XCUITest session's capabilities, per browser. Pages are driven through Appium's web context with
+// a long webviewConnectTimeout: cold starts with it worked 3/3 on iOS 15.5 (30–50 s) and 27.2
+// (99–369 s), where the default 5 s failed. Appium's automation session hung: not used.
+import { APPS, FENNEC, SAFARI, parseVersion, type IosTarget } from './versions.ts';
+
+/** Appium ends a session after this long without a command; longer than any run. */
+const QUIET = 4 * 60 * 60;
+
+/** Firefox's own launch arguments that skip its onboarding and offers (LaunchArguments.swift). */
+export const FIREFOX_ARGUMENTS = [
+	'FIREFOX_PERFORMANCE_TEST',
+	'FIREFOX_SKIP_INTRO',
+	'FIREFOX_SKIP_WHATS_NEW',
+	'FIREFOX_SKIP_ETP_COVER_SHEET',
+	'FIREFOX_SKIP_CONTEXTUAL_HINTS',
+	'FIREFOX_SKIP_SPONSORED_SHORTCUTS',
+	'FIREFOX_SKIP_TERMS_OF_USE',
+	'SKIP_DEFAULT_BROWSER_ONBOARDING',
+	'SKIP_APPLE_INTELLIGENCE',
+	'DISABLE_ANIMATIONS'
+];
+
+export interface SessionInputs {
+	udid: string;
+	/** The runtime's version, as simctl lists it. */
+	version: string;
+	/** Where WDA was built for testing (provisioning). */
+	wda: string;
+	/** The page the browser starts on: the site's blank page. */
+	blank: string;
+}
+
+export function capabilities(target: IosTarget, inputs: SessionInputs): Record<string, unknown> {
+	const common = {
+		platformName: 'iOS',
+		'appium:automationName': 'XCUITest',
+		'appium:udid': inputs.udid,
+		'appium:deviceName': target.device,
+		'appium:platformVersion': inputs.version,
+		// Provisioning booted and configured the simulator: no reset, no second UI launch.
+		'appium:noReset': true,
+		'appium:isHeadless': true,
+		'appium:simulatorStartupTimeout': 420000,
+		// Typing goes through the software keyboard, as a student's does.
+		'appium:forceSimulatorSoftwareKeyboardPresence': true,
+		'appium:connectHardwareKeyboard': false,
+		// Compiled once per runner, outside the session's startup budget.
+		'appium:usePrebuiltWDA': true,
+		'appium:derivedDataPath': inputs.wda,
+		'appium:wdaLaunchTimeout': 300000,
+		'appium:wdaStartupRetries': 1,
+		'appium:showXcodeLog': true,
+		'appium:newCommandTimeout': QUIET,
+		'appium:webviewConnectTimeout': 300000,
+		// The final budget of any script in the page; Device.call keeps its own, shorter, timeouts.
+		'appium:webviewAtomWaitTimeout': 900000,
+		'appium:fullContextList': true,
+		// Popups are prevented, and the fallback names what it answers: nothing is accepted silently.
+		'appium:autoAcceptAlerts': false,
+		'appium:autoDismissAlerts': false,
+		// Appium advertises BiDi before its navigation commands work.
+		'wdio:enforceWebDriverClassic': true
+	};
+	switch (target.browser) {
+		case 'safari':
+			return {
+				...common,
+				browserName: 'Safari',
+				'appium:safariInitialUrl': inputs.blank,
+				'appium:safariIgnoreFraudWarning': true,
+				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
+				// only when every app's are; the device picks a page by its app's bundle id.
+				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
+			};
+		case 'firefox':
+			return {
+				...common,
+				'appium:bundleId': FENNEC,
+				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
+				'appium:autoWebview': false
+			};
+		case 'wkwebview':
+			return {
+				...common,
+				'appium:bundleId': APPS.wkwebview.bundle,
+				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
+				'appium:autoWebview': true
+			};
+		case 'sfsafariviewcontroller':
+			return {
+				...common,
+				'appium:bundleId': APPS.sfsafariviewcontroller.bundle,
+				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
+				// The page runs in Safari's view service, not in the app.
+				'appium:additionalWebviewBundleIds': ['com.apple.SafariViewService', '*'],
+				'appium:includeSafariInWebviews': true,
+				'appium:autoWebview': false
+			};
+	}
+}
+
+/**
+ * What an app starts with: Firefox its arguments that skip onboarding (it opens pages from
+ * `simctl openurl`); the test apps the page to open (read as the `url` default).
+ */
+export function launchArguments(target: Pick<IosTarget, 'browser'>, url: string): string[] {
+	if (target.browser === 'firefox') return FIREFOX_ARGUMENTS;
+	if (target.browser === 'safari') return [];
+	return ['-url', url];
+}
+
+/** The address that opens a page in the browser from outside it (`simctl openurl`). */
+export function openUrl(target: Pick<IosTarget, 'browser'>, url: string) {
+	switch (target.browser) {
+		case 'safari':
+			return url;
+		case 'firefox':
+			// Fennec's internal scheme (Fennec.xcconfig: MOZ_INTERNAL_URL_SCHEME).
+			return `fennec://open-url?url=${encodeURIComponent(url)}`;
+		case 'wkwebview':
+		case 'sfsafariviewcontroller':
+			return `${APPS[target.browser].scheme}://open?url=${encodeURIComponent(url)}`;
+	}
+}
+
+/** The app that shows the page. */
+export function bundleOf(target: Pick<IosTarget, 'browser'>) {
+	switch (target.browser) {
+		case 'safari':
+			return SAFARI;
+		case 'firefox':
+			return FENNEC;
+		case 'wkwebview':
+		case 'sfsafariviewcontroller':
+			return APPS[target.browser].bundle;
+	}
+}

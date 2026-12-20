@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FIREFOX_ARGUMENTS, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { encodeArgs, needsTurn, videoSize } from './film.ts';
+import { Abandoned, Token, guarded } from './lease.ts';
+import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
+import { until } from './shell.ts';
+import type { IosTarget } from './versions.ts';
+
+const target = (browser: IosTarget['browser']): IosTarget => ({
+	kind: 'ios',
+	id: 'ios-15-5-iphone-se',
+	runner: 'macos-15',
+	reportOnly: false,
+	browser,
+	version: '15.5',
+	family: 'phone',
+	device: 'iPhone SE (3rd generation)',
+	screen: { text: 1, dark: false, turned: false }
+});
+const inputs = { udid: 'UDID', version: '15.5', wda: '/tmp/wda', blank: 'http://127.0.0.1:4000/__ci/blank' };
+
+test("Safari on iOS 26 and later lists every app's web views, for Home Screen web apps", () => {
+	assert.equal(capabilities(target('safari'), inputs)['appium:additionalWebviewBundleIds'], undefined);
+	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
+});
+
+test("Safari is driven through Appium's web context with a long connect timeout", () => {
+	const caps = capabilities(target('safari'), inputs);
+	assert.equal(caps.browserName, 'Safari');
+	assert.equal(caps['appium:automationName'], 'XCUITest');
+	assert.equal(caps['appium:webviewConnectTimeout'], 300000);
+	assert.equal(caps['appium:safariInitialUrl'], inputs.blank);
+	assert.equal(caps['appium:usePrebuiltWDA'], true);
+	assert.equal(caps['appium:derivedDataPath'], '/tmp/wda');
+	assert.equal(caps['appium:noReset'], true);
+	assert.equal(caps['appium:connectHardwareKeyboard'], false);
+	assert.equal(caps['appium:forceSimulatorSoftwareKeyboardPresence'], true);
+	assert.equal(caps['appium:autoAcceptAlerts'], false);
+	assert.equal(caps['appium:fullContextList'], true);
+	assert.equal(caps['appium:bundleId'], undefined);
+});
+
+test('the apps start with their page, Firefox with its onboarding skipped', () => {
+	const firefox = capabilities(target('firefox'), inputs);
+	assert.equal(firefox['appium:bundleId'], 'org.mozilla.ios.Fennec');
+	assert.deepEqual(firefox['appium:processArguments'], { args: FIREFOX_ARGUMENTS });
+	assert.equal(firefox.browserName, undefined);
+	const web = capabilities(target('wkwebview'), inputs);
+	assert.deepEqual(web['appium:processArguments'], { args: ['-url', inputs.blank] });
+	const sheet = capabilities(target('sfsafariviewcontroller'), inputs);
+	assert.deepEqual(sheet['appium:additionalWebviewBundleIds'], ['com.apple.SafariViewService', '*']);
+	assert.deepEqual(launchArguments(target('safari'), inputs.blank), []);
+});
+
+test('addresses that open a page from outside the browser', () => {
+	const url = 'http://127.0.0.1:4000/a?b=c';
+	assert.equal(openUrl(target('safari'), url), url);
+	assert.equal(openUrl(target('firefox'), url), 'fennec://open-url?url=http%3A%2F%2F127.0.0.1%3A4000%2Fa%3Fb%3Dc');
+	assert.equal(openUrl(target('wkwebview'), url), 'ci-wkwebview://open?url=http%3A%2F%2F127.0.0.1%3A4000%2Fa%3Fb%3Dc');
+	assert.equal(bundleOf(target('sfsafariviewcontroller')), 'ci.compat.sfsafariviewcontroller');
+});
+
+test('popups are found and declined in iOS 15 and later wordings', () => {
+	const camera = POPUPS.find((p) => p.name === 'Refusing the camera')!;
+	assert.match(camera.find, /Access the Camera/);
+	assert.match(camera.find, /use your camera/);
+	assert.equal(buttons(camera), 'type == "XCUIElementTypeButton" AND label IN {"Don\u2019t Allow", "Don\'t Allow", "Cancel"}');
+	const password = POPUPS.find((p) => p.name === 'Declining to save the password')!;
+	assert.match(password.find, /Save Password\?/);
+	assert.match(password.find, /Would you like to save this password/);
+	assert.equal(POPUPS.find((p) => p.name.includes('strong password'))!.keyboardDown, true);
+});
+
+test('which errors mean the browser died: driver and transport errors only', () => {
+	assert.equal(died(Error('invalid session id')), true);
+	assert.equal(died(Error('connect ECONNREFUSED 127.0.0.1:4723')), true);
+	assert.equal(died(Error('A session is either terminated or not started')), true);
+	assert.equal(died(Error('no such element')), false);
+	// What the page threw never is, whatever it says.
+	assert.equal(died(new PageError('seek threw in the page: invalid session id')), false);
+	assert.equal(died(Object.assign(Error('crashed: ECONNRESET in my app'), { name: 'javascript error' })), false);
+	assert.equal(died(Error('javascript error: socket hang up')), false);
+	assert.equal(died('invalid session id'), false);
+});
+
+test('a page that went away is told apart from other failures', () => {
+	assert.equal(lostContext(Error('No such context found')), true);
+	assert.equal(lostContext(Error('Remote debugger is not connected')), true);
+	assert.equal(lostContext(Error('invalid session id')), false);
+	assert.equal(lostContext(new PageError('not connected')), false);
+	assert.equal(lostContext(Error('no such element')), false);
+});
+
+test("the browser's page is the only one, or the one at the address opened; never a guess", () => {
+	const blank = { id: 'WEBVIEW_1', url: 'http://127.0.0.1:4000/__ci/blank' };
+	const home = { id: 'WEBVIEW_2', url: 'internal://local/about/home' };
+	const other = { id: 'WEBVIEW_3', url: 'http://127.0.0.1:4001/login#top' };
+	assert.equal(pickContext([]), undefined);
+	assert.equal(pickContext([home]), home);
+	assert.equal(pickContext([home, blank]), blank);
+	assert.equal(pickContext([blank, other], 'http://127.0.0.1:4001/login'), other);
+	assert.throws(() => pickContext([blank, other]), /2 pages could be/);
+	assert.throws(() => pickContext([blank, other], 'http://127.0.0.1:4002/'), /0 of them/);
+});
+
+test('films are made small and turned upright when simctl kept the portrait shape', () => {
+	const said = "Input #0, mov,mp4: Duration: 00:00:03.00\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 1170x2532, 1543 kb/s, 60 fps";
+	assert.deepEqual(videoSize(said), { width: 1170, height: 2532 });
+	assert.equal(videoSize('no video'), undefined);
+	assert.equal(needsTurn({ width: 1170, height: 2532 }, true), true);
+	assert.equal(needsTurn({ width: 2532, height: 1170 }, true), false);
+	assert.equal(needsTurn({ width: 1170, height: 2532 }, false), false);
+	const args = encodeArgs('raw.mp4', 'film.mp4', true);
+	assert.deepEqual(args.slice(args.indexOf('-r'), args.indexOf('-r') + 2), ['-r', '8']);
+	assert.match(args[args.indexOf('-vf') + 1], /^transpose=2,scale=/);
+	assert.doesNotMatch(encodeArgs('raw.mp4', 'film.mp4', false)[encodeArgs('raw.mp4', 'film.mp4', false).indexOf('-vf') + 1], /transpose/);
+	assert.equal(args.at(-1), 'film.mp4');
+});
+
+/** A stand-in for the driver that logs the commands that reach it. */
+function fakeDriver() {
+	const sent: string[] = [];
+	const driver = {
+		sessionId: 'S',
+		async getUrl() {
+			sent.push('getUrl');
+			return 'http://x/';
+		},
+		async execute(script: string) {
+			sent.push(script);
+			return 1;
+		}
+	};
+	return { driver, sent };
+}
+
+test('an abandoned lease sends no further command, wherever its code is', async () => {
+	const { driver, sent } = fakeDriver();
+	const token = new Token('lease');
+	const leased = guarded(() => driver, token);
+	assert.equal(await leased.getUrl(), 'http://x/');
+	assert.equal(leased.sessionId, 'S');
+	// Code still running from the abandoned scenario: a loop that would go on to the next page.
+	const running = (async () => {
+		for (;;) {
+			await leased.execute('poll');
+			await delay(5);
+		}
+	})();
+	await delay(20);
+	token.abandon();
+	await assert.rejects(running, Abandoned);
+	const count = sent.length;
+	assert.throws(() => leased.getUrl(), Abandoned);
+	assert.throws(() => leased.sessionId, Abandoned);
+	await delay(20);
+	assert.equal(sent.length, count);
+	// Another lease of the same driver goes on.
+	const next = guarded(() => driver, new Token('lease'));
+	assert.equal(await next.execute('next'), 1);
+	assert.equal(sent.at(-1), 'next');
+});
+
+test('a method taken before abandonment still checks when it is called', async () => {
+	const { driver, sent } = fakeDriver();
+	const token = new Token();
+	const execute = guarded(() => driver, token).execute;
+	token.abandon();
+	assert.throws(() => execute('late'), Abandoned);
+	assert.equal(sent.length, 0);
+});
+
+test('the driver is looked up on every use, so a restart’s new session is the one used', async () => {
+	let current = fakeDriver();
+	const leased = guarded(() => current.driver, new Token());
+	await leased.execute('one');
+	const old = current;
+	current = fakeDriver();
+	await leased.execute('two');
+	assert.deepEqual(old.sent, ['one']);
+	assert.deepEqual(current.sent, ['two']);
+});
+
+test('waits stop at once when the lease is abandoned or the browser died', async () => {
+	const token = new Token();
+	token.abandon();
+	const started = Date.now();
+	await assert.rejects(
+		until('never', 10000, async () => {
+			token.check();
+			return false;
+		}),
+		Abandoned
+	);
+	assert.ok(Date.now() - started < 1000);
+	// Other errors are waited through until the time is up.
+	let tries = 0;
+	await assert.rejects(
+		until('flaky', 300, async () => {
+			tries++;
+			throw Error('not yet');
+		}, 50),
+		/Timed out .* flaky: not yet/
+	);
+	assert.ok(tries > 1);
+});
