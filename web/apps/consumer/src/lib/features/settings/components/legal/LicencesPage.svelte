@@ -126,8 +126,10 @@
 		margin-block-start: 8px;
 	}
 
+	/* Columns no wider than the page: a licence's longest line must not widen them (it scrolls). */
 	.packages {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-4);
 	}
 
@@ -158,6 +160,7 @@
 
 	.list {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 	}
 
@@ -270,11 +273,7 @@
 		padding: 0 16px 16px;
 	}
 
-	/* Its longest line must not size the columns around it (the list and detail side by side size
-	   theirs by their content): it counts as no width there and fills the width it is given. */
 	.text {
-		inline-size: 0;
-		min-inline-size: 100%;
 		max-block-size: 36rem;
 		margin: 0;
 		padding: 12px 14px;
