@@ -389,6 +389,9 @@ const SIZES = {
 } as const;
 const POSTURES = ['closed', 'half', 'open'] as const;
 const CUTOUTS = ['none', 'tall', 'corner', 'hole'] as const;
+/** The hole-punch cutout overlay came with Android 11 (API 30); tall and corner exist from Android 9. */
+const cutoutsFor = (api: string) =>
+	Number(api) >= 30 ? CUTOUTS : CUTOUTS.filter((c) => c !== 'hole');
 /** Android font scales, from the smallest Settings offers to the largest. */
 export const ANDROID_TEXT = [0.85, 1, 1.15, 1.3, 1.5, 2] as const;
 /** A smallest width under 320 dp, from a larger display size. */
@@ -421,7 +424,8 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			screen.size = size;
 			if (t.family === 'phone' && i === small) screen.displaySize = SMALL_DISPLAY;
 			else screen.density = density;
-			screen.cutout = CUTOUTS[at(4, i, CUTOUTS.length)];
+			const cutouts = cutoutsFor(t.api);
+			screen.cutout = cutouts[at(4, i, cutouts.length)];
 		}
 		if (movable && (t.family === 'phone' || screen.posture === 'closed'))
 			screen.bars = at(1, i, 2) ? 'bottom' : 'top';

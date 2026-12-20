@@ -246,6 +246,8 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 		return;
 	}
 	if (t.kind !== 'android') return;
+	if (Number(t.api) < 30 && t.screens.some((s) => s.cutout === 'hole'))
+		issue('the hole-punch cutout overlay comes with Android 11 (API 30)');
 	if (t.host && t.browser !== 'customtabs') issue('only Custom Tabs have a host browser');
 	if (t.browser === 'customtabs' && !t.host) issue('Custom Tabs need a host browser');
 	if (t.chrome && t.browser !== 'chrome') issue('only Chrome comes from the image or pinned');
