@@ -252,7 +252,7 @@ export const IOS_UNSUPPORTED = '15.4';
 for (const { version, phones, tablets } of IOS) {
 	// The tab bar: at the bottom on the compact iPhone, at the top on the large one, and compact
 	// (from iOS 26) or at the bottom on the regular one; on the iPad, separate or compact, except on
-	// iPadOS 26.0 to 26.3, which have no such setting (separate, at the top, only).
+	// iPadOS 26.0 to 26.3, which have no such setting: there the bar is left as Safari has it.
 	phones.forEach((device, i) =>
 		ios(
 			{ kind: 'ios', version, family: 'phone', device },
@@ -264,7 +264,7 @@ for (const { version, phones, tablets } of IOS) {
 		ios(
 			{ kind: 'ios', version, family: 'tablet', device },
 			String(i + 1),
-			i === 0 || ipadWithoutLayouts(version) ? 'top' : 'compact'
+			ipadWithoutLayouts(version) ? undefined : i === 0 ? 'top' : 'compact'
 		)
 	);
 }
@@ -372,6 +372,8 @@ const SAMSUNG_CURRENT = '31';
  * month (statcounter.json), since WebView ships on Chrome's schedule; provisioning pins the build.
  */
 const WEBVIEW_PINNED = String(snapshot.stable.chrome);
+/** The oldest level the pinned WebView's x86_64 builds install on. */
+const WEBVIEW_OLDEST = '32';
 
 const DEVICE = { phone: 'pixel_5', tablet: 'pixel_tablet', foldable: 'pixel_fold' } as const;
 const SIZES = {
@@ -407,7 +409,8 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 	const small = (k >>> 8) & 1 ? at(9, 0, count) : -1;
 	return Array.from({ length: count }, (_, i): Screen => {
 		const screen: Screen = {
-			navigation: at(0, i, 2) ? 'threebutton' : 'gestural',
+			// Gesture navigation came with Android 10 (API 29).
+			navigation: Number(t.api) < 29 || at(0, i, 2) ? 'threebutton' : 'gestural',
 			text: ANDROID_TEXT[at(12, i, ANDROID_TEXT.length)],
 			dark: at(3, i, 2) === 1,
 			turned: at(2, i, 2) === 1
@@ -499,8 +502,8 @@ for (const family of families(ARM)) {
 for (const family of ['phone', 'tablet'] as const)
 	android({ kind: 'android', browser: 'opera', api: ARM, family, image: 'google_apis' }, 'opera');
 // The in-app views, on the oldest level they install on and the newest: Chrome's Custom Tabs, and the
-// system WebView, pinned.
-for (const level of [IN_APP_OLDEST, NEWEST]) {
+// system WebView, pinned (its x86 builds need API 32).
+for (const level of [IN_APP_OLDEST, NEWEST])
 	android(
 		{
 			kind: 'android',
@@ -512,6 +515,7 @@ for (const level of [IN_APP_OLDEST, NEWEST]) {
 		},
 		'customtabs'
 	);
+for (const level of [WEBVIEW_OLDEST, NEWEST])
 	android(
 		{
 			kind: 'android',
@@ -523,7 +527,6 @@ for (const level of [IN_APP_OLDEST, NEWEST]) {
 		},
 		'webview'
 	);
-}
 
 // ── Quarantine ───────────────────────────────────────────────────────────────────────────────────
 /**

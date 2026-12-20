@@ -241,8 +241,8 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 			issue("the iPad's tab bar is never at the bottom");
 		else if (t.family === 'phone' && s.bars === 'compact' && parseInt(t.version) < 26)
 			issue("the iPhone's compact tab bar comes with iOS 26");
-		else if (t.family === 'tablet' && s.bars === 'compact' && ipadWithoutLayouts(t.version))
-			issue('iPadOS 26.0 to 26.3 offer no tab bar layout');
+		else if (t.family === 'tablet' && ipadWithoutLayouts(t.version))
+			issue('iPadOS 26.0 to 26.3 offer no tab bar layout to choose');
 		return;
 	}
 	if (t.kind !== 'android') return;
