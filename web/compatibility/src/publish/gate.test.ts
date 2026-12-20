@@ -115,5 +115,24 @@ describe('the gate’s visual approval', () => {
 		assert.match(result.problems[0], /event could not be read/);
 	});
 
+	test('judges a run dispatched for a pull request as its run, at its head only', async () => {
+		const args = files(visual);
+		writeFileSync(join(dir, 'event.json'), JSON.stringify({ inputs: { pr: '7' } }));
+		const api = (head: string) =>
+			mockedGitHub({
+				'/repos/o/r/pulls/7': { number: 7, head: { sha: head, repo: { full_name: 'o/r' } }, base: { sha: 'b' } },
+				'/repos/o/r/issues/7/comments': [{ id: 1, body: body({ home: true, grades: true }), user: bot }]
+			}).fetcher;
+		const dispatched = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: 'head1' };
+		const ok = await main(args, { targets: [desktop('a')], env: dispatched, fetcher: api('head1'), today: '2026-12-20' });
+		assert.equal(ok.ok, true);
+		const stale = await main(args, { targets: [desktop('a')], env: dispatched, fetcher: api('newer'), today: '2026-12-20' });
+		assert.equal(stale.ok, false);
+		assert.match(stale.problems[0], /Pull request #7 could not be used: the run tested head1, not the head of #7/);
+		rmSync(join(dir, 'visual.json'));
+		const missing = await main(args, { targets: [desktop('a')], env: dispatched, fetcher: api('head1'), today: '2026-12-20' });
+		assert.equal(missing.ok, false, 'visual.json is required, as for a pull_request run');
+	});
+
 	test('cleans up', () => rmSync(dir, { recursive: true, force: true }));
 });

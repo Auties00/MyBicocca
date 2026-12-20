@@ -30,7 +30,7 @@ export async function main(args: string[], env: NodeJS.ProcessEnv = process.env,
 	const [file] = args;
 	if (!file || !existsSync(file)) throw Error('Usage: node src/publish/post.ts <comment.md>');
 	const event = env.GITHUB_EVENT_PATH && existsSync(env.GITHUB_EVENT_PATH) ? PullRequestEvent.parse(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))) : {};
-	const pr = prNumber(event);
+	const pr = prNumber(event, env.GITHUB_EVENT_NAME);
 	if (pr === undefined) throw Error('Not a pull request: there is nowhere to post');
 	const gh = gitHub(env, fetcher);
 	if (!gh) throw Error('No GitHub token (GH_TOKEN, with pull-requests: write)');

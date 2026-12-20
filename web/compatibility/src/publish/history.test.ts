@@ -6,7 +6,7 @@ import { keys } from './store.ts';
 import { mockedS3 } from './fixtures/mocks.ts';
 import { Jobs, Matrix, collect, readJson } from './load.ts';
 
-const root = fileURLToPath(new URL('./fixtures/reports', import.meta.url));
+const root = fileURLToPath(new URL('./fixtures/run', import.meta.url));
 const jobs = collect(root, {
 	jobs: readJson(`${root}/jobs.json`, Jobs, 'jobs'),
 	matrix: readJson(`${root}/matrix.json`, Matrix, 'matrix')

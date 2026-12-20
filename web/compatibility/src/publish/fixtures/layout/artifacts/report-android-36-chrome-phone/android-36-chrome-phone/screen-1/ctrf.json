@@ -1,0 +1,54 @@
+{
+	"reportFormat": "CTRF",
+	"specVersion": "0.3.0",
+	"results": {
+		"tool": {
+			"name": "node:test"
+		},
+		"summary": {
+			"tests": 2,
+			"passed": 2,
+			"failed": 0,
+			"skipped": 0,
+			"pending": 0,
+			"other": 0,
+			"start": 1797725800000,
+			"stop": 1797726700000
+		},
+		"tests": [
+			{
+				"name": "the browser starts",
+				"status": "passed",
+				"duration": 1000,
+				"extra": {
+					"notes": [],
+					"film": "films/001-start.mp4",
+					"filmAt": 0
+				}
+			},
+			{
+				"name": "the home page loads",
+				"status": "passed",
+				"duration": 1000,
+				"extra": {
+					"notes": []
+				}
+			}
+		],
+		"environment": {
+			"extra": {
+				"target": "android-36-chrome-phone",
+				"platform": "android",
+				"device": "Pixel 8",
+				"browser": "chrome",
+				"browserVersion": "144.0",
+				"system": "Android 16 (API 36)",
+				"screen": "text 100%, light",
+				"started": 1797725800000,
+				"ended": 1797726700000,
+				"died": [],
+				"unprevented": []
+			}
+		}
+	}
+}
