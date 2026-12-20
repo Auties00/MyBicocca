@@ -15,6 +15,14 @@ declare global {
 	 * so other builds drop each `__DEMO__ ? import(...) : ...` and ship none of the demo.
 	 */
 	const __DEMO__: boolean;
+
+	interface ImportMetaEnv {
+		/**
+		 * Where the demo's recordings play from (`vite build --mode demo`), resolved against the page;
+		 * unset, the open test stream on the Internet. The compatibility suite sets `/__ci/stream`.
+		 */
+		readonly VITE_DEMO_STREAM?: string;
+	}
 }
 
 export {};

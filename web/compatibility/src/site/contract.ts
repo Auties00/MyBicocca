@@ -39,7 +39,18 @@ export interface Site {
 	fixture: Fixture;
 	/** The demo build's fixed clock (midnight and DST scenarios set their own), or false. */
 	now: number | false;
+	/**
+	 * The language the page sees (`navigator.language(s)`), `it` unless the options say otherwise; empty
+	 * leaves the browser's own. Only the navigator changes: the app follows it as it follows the system,
+	 * and its Settings show "System".
+	 */
 	language: string;
+	/**
+	 * Also stores `language` as the app's own choice (`mybicocca:language`, `PARAGLIDE_LOCALE`) where
+	 * none is stored yet, for a scenario that needs a chosen language rather than the system's. False
+	 * unless a scenario sets it; `reset` puts it back.
+	 */
+	seedLanguage: boolean;
 	/**
 	 * Loses the page's storage just before its Nth IndexedDB transaction (the scenarios use 1, 2, 3,
 	 * 5, 8), so the loss lands exactly between two reads, on every device alike.

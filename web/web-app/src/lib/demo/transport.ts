@@ -14,6 +14,7 @@ import {
 	type DemoRequest,
 	type DemoRoute
 } from './router.ts';
+import { ciFixture, originalBody, originalUrl, reshapeResponse } from './ciFixture.ts';
 import { readScenarioRules, scenarioFor, serviceOf } from './scenarios.ts';
 import { resetDemoState } from './state.ts';
 import { DEMO_MOODLE_SESSION, DEMO_PRIVATE_TOKEN, DEMO_WS_TOKEN, esse3Accepts } from './tokens.ts';
@@ -42,9 +43,13 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function dispatch(
 	jar: CookieJar,
 	input: RequestInfo | URL,
-	init: RequestInit = {}
+	given: RequestInit = {}
 ): Promise<Response> {
-	const url = new URL(input instanceof Request ? input.url : String(input));
+	// The compatibility suite's account, when its test site asked for one (ciFixture.ts).
+	const fixture = ciFixture();
+	const asked = new URL(input instanceof Request ? input.url : String(input));
+	const url = fixture === 'huge' ? originalUrl(asked) : asked;
+	const init = fixture === 'huge' ? { ...given, body: originalBody(given.body) } : given;
 	const method = (init.method ?? 'GET').toUpperCase() as DemoMethod;
 	const headers = new Headers(init.headers);
 	const cookie = [jar.header(url), headers.get('cookie')].filter(Boolean).join('; ');
@@ -88,13 +93,16 @@ async function dispatch(
 		refused ??
 		(scenario === 'error'
 			? failure(url)
-			: await answer(method, url, request, scenario === 'empty'));
+			: await reshapeResponse(
+					await answer(method, url, request, scenario === 'empty' || fixture === 'empty'),
+					fixture
+				));
 	const setCookies = response.headers.get(DEMO_SET_COOKIE);
 	if (setCookies !== null) {
 		jar.store(decodeSetCookies(setCookies), url);
 		response.headers.delete(DEMO_SET_COOKIE);
 	}
-	if (response.url === '') Object.defineProperty(response, 'url', { value: url.href });
+	if (response.url === '') Object.defineProperty(response, 'url', { value: asked.href });
 	return response;
 }
 
