@@ -5,6 +5,7 @@ export {
 	DEFAULT_SETTINGS,
 	EXPECTED_POLICIES,
 	launch,
+	policyCheck,
 	type DesktopDevice,
 	type DesktopTarget,
 	type LaunchOptions

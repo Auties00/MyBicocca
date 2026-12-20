@@ -7,7 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { DeviceDied, Unsupported, type CallOptions, type Device } from '../device.ts';
-import { launch, type DesktopDevice, type DesktopTarget } from './device.ts';
+import { launch, policyCheck, type DesktopDevice, type DesktopTarget } from './device.ts';
 import { serve, type TestSite } from './fixture.test-page.ts';
 import { childDrivers, killTree } from './processes.ts';
 
@@ -92,13 +92,8 @@ for (const browser of ['msedge', 'firefox'] as const)
 				pictures: false
 			};
 
-			/** This machine's launch: headless, and no policy check, which only CI's provisioning passes. */
-			const local = () => ({
-				blank: site.url('/blank'),
-				headless: true,
-				cacheDir,
-				verifyPolicies: false
-			});
+			/** This machine's launch: headless, with the drivers kept between runs. */
+			const local = () => ({ blank: site.url('/blank'), headless: true, cacheDir });
 
 			before(async () => {
 				site = await serve();
@@ -349,11 +344,21 @@ for (const browser of ['msedge', 'firefox'] as const)
 				}
 			});
 
-			it('fails a start where provisioning’s policies are not active (none here)', async () => {
+			it('checks the policies on its own, failing only that check where none are active (here)', async () => {
+				const launches = device.launches;
+				await device.restart();
+				assert.equal(
+					device.launches,
+					launches + 1,
+					'a start reads no policies, and does not fail on them'
+				);
+				const check = policyCheck(device)!;
 				await assert.rejects(
-					launch({ ...target, id: `${target.id}-policies` }, { ...local(), verifyPolicies: true }),
+					check(),
 					/does not show these policies active: .*PasswordManagerEnabled/
 				);
+				await device.open(site.url('/page'));
+				assert.equal(await device.call('url', []), site.url('/page'), 'the browser goes on');
 			});
 
 			it('fails a call at once while a dialog is open, naming it, and goes on once it is answered', async () => {

@@ -88,11 +88,6 @@ export interface LaunchOptions {
 	settings?: Partial<Settings>;
 	/** The window's usual size. Default 1280×800. */
 	window?: { width: number; height: number };
-	/**
-	 * Fails each start unless the browser shows provisioning's policies active (`chrome://policy`,
-	 * `about:policies`). Default: on CI (`CI=true`), where provisioning wrote them.
-	 */
-	verifyPolicies?: boolean;
 }
 
 export interface DesktopDevice extends Device {
@@ -100,6 +95,18 @@ export interface DesktopDevice extends Device {
 	browserPid(): Promise<number | undefined>;
 	/** How many times the browser was started: a setting that relaunches adds one. */
 	readonly launches: number;
+	/**
+	 * Fails unless the browser shows provisioning's policies active (`chrome://policy`, Firefox's
+	 * policy service). Not part of any start: the suite runs it once per run as a scenario of its own,
+	 * so that a policy problem fails that scenario and the rest still run.
+	 */
+	checkPolicies(): Promise<void>;
+}
+
+/** The policy check of a desktop device (`DesktopDevice.checkPolicies`); absent on other devices. */
+export function policyCheck(device: Device): (() => Promise<void>) | undefined {
+	const check = (device as Partial<DesktopDevice>).checkPolicies;
+	return check && (() => check.call(device));
 }
 
 /** What a scenario starts from when the configuration says nothing. */
@@ -127,7 +134,7 @@ export class DialogOpen extends Error {
 	}
 }
 
-/** Policies each browser must show active once provisioning wrote them (`verifyPolicies`). */
+/** Policies each browser must show active once provisioning wrote them (`checkPolicies`). */
 export const EXPECTED_POLICIES: Record<'chromium' | 'firefox', string[]> = {
 	chromium: ['TranslateEnabled', 'PasswordManagerEnabled', 'BrowserSignin'],
 	firefox: ['PasswordManagerEnabled', 'OfferToSaveLogins', 'DisableTelemetry']
@@ -572,8 +579,6 @@ class Desktop implements DesktopDevice {
 		}
 		if (this.engine === 'safari') await this.measureMin();
 		else if (!this.#app) await this.checkScreen();
-		if (!this.#app && (this.options.verifyPolicies ?? process.env.CI === 'true'))
-			await this.checkPolicies();
 		await this.emulate();
 		if (this.#viewport || this.#settings.zoom !== 100) await this.resize(this.#viewport);
 		if (this.#cpu !== 1) await this.cdp('Emulation.setCPUThrottlingRate', { rate: this.#cpu });
@@ -786,7 +791,11 @@ class Desktop implements DesktopDevice {
 	}
 
 	/** Fails unless the browser shows provisioning's policies active. Opera reads none (known). */
-	async checkPolicies() {
+	checkPolicies(): Promise<void> {
+		return this.guard(() => this.readPolicies());
+	}
+
+	async readPolicies() {
 		if (this.engine === 'safari' || this.target.browser === 'opera') return;
 		const firefox = this.engine === 'firefox';
 		const text = await this.readPage(firefox ? 'about:policies' : 'chrome://policy');

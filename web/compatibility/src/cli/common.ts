@@ -41,7 +41,7 @@ export function resultsFor(root: string, target: Target, index: number) {
 const suite = (name: string) => fileURLToPath(new URL(`../suite/${name}.test.ts`, import.meta.url));
 
 /** Every area, in the order a configuration runs them. The popup safety net comes last. */
-export const AREAS = [
+const AREAS = [
 	'start',
 	// Before any page of the app loads: the interrupted network needs code no worker has cached yet.
 	'network',
