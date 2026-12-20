@@ -4,7 +4,7 @@
 // move on only by closing);
 // and the on-screen keyboard covering part of the page (a real one on phones and tablets, the visual
 // viewport as real phones' keyboards leave it on desktops) never hides the dialog's field or buttons.
-import { layers, USERNAME } from '../config/scenarios.ts';
+import { DIALOG, layers, toEsse3, USERNAME } from '../config/scenarios.ts';
 import type { Device } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import { area, scenario, skip } from './context.ts';
@@ -59,9 +59,10 @@ area((c) => {
 		const d = c.device;
 		const key = keys(d);
 		await visit(d, c.site, 'login', { build: 'prod' });
-		await runSteps(d, [{ do: 'fill', css: 'input[name=username]', value: USERNAME }]);
+		// The Esse3 sign-in, in its dialog of the onboarding.
+		await runSteps(d, [...toEsse3, { do: 'fill', css: DIALOG + ' input[name=username]', value: USERNAME }]);
 		await key('Enter');
-		await until(() => d.call('focused', ['input[name=password]'], { again: true }), (f) => f, 'the password to take the focus', 10_000);
+		await until(() => d.call('focused', [DIALOG + ' input[name=password]'], { again: true }), (f) => f, 'the password to take the focus', 10_000);
 	});
 
 	const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';

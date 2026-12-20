@@ -1,7 +1,8 @@
 // The setup bundle (build.ts): runs in every document before the app's own scripts, with the options
 // the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the language (and seeds the app's stored
 // preference where asked), loses or blocks storage,
-// takes WebGL away, counts WebGL draws, keeps the page's trace and input log, and reports every
+// takes WebGL away, counts WebGL draws, keeps the page's trace and input log, sends the production
+// build's direct requests to Moodle to the university stand-in, and reports every
 // uncaught exception, unhandled rejection and console.error to the server (options.ts: ERROR_PATH).
 // Each part is guarded: one that fails is reported and the others still run.
 import locales from 'ci:locales';
@@ -414,6 +415,24 @@ function noAutoplay() {
 	};
 }
 
+/** Where the production build asks Moodle's web service straight from the browser (its CORS lets it). */
+const MOODLE_DIRECT = 'https://elearning.unimib.it/webservice/';
+
+/**
+ * The production build's requests to Moodle's web service go to the university stand-in, at the
+ * address the site answers the relayed ones on (`/relay/<host><path>`), as a hosts file would send
+ * them: nothing leaves the machine. Everything else is left alone.
+ */
+function university() {
+	const original = window.fetch.bind(window);
+	window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+		if (!url.startsWith(MOODLE_DIRECT)) return original(input, init);
+		const local = '/relay/' + url.slice('https://'.length);
+		return original(input instanceof Request ? new Request(local, input) : local, init);
+	};
+}
+
 function setup(options: Partial<SetupOptions>) {
 	window.__ciTrace = [];
 	guarded('reporting', reporting);
@@ -431,6 +450,7 @@ function setup(options: Partial<SetupOptions>) {
 			const write = watchPreference();
 			if (options.seedLanguage && options.language) seed(options.language, write);
 		});
+	if (options.build === 'prod') guarded('university', university);
 	guarded('storage', () => indexedDb(options.blockStorage ? undefined : options.loseStorage));
 	if (options.blockStorage) guarded('blockStorage', block);
 	guarded('webgl', () => webgl(!!options.noWebGL));

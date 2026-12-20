@@ -1,5 +1,6 @@
-// Every page a signed-in student can open, with the demo's own ids. pages.test.ts fails when a route
-// of the app is missing here. Parsed when imported, so a malformed or repeated entry fails loudly.
+// Every page a signed-in student can open, with the demo's own ids, and the onboarding (the demo's
+// tour, `login?tour`, on the steps an address can name). pages.test.ts fails when a route of the app is
+// missing here. Parsed when imported, so a malformed or repeated entry fails loudly.
 import { z } from 'zod';
 import { Page } from './schema.ts';
 
@@ -7,6 +8,9 @@ export const pages: readonly Page[] = z
 	.array(Page)
 	.refine((all) => new Set(all).size === all.length, 'A page is listed twice')
 	.parse([
+		'login?tour',
+		'login?tour&step=language',
+		'login?tour&step=theme',
 		'calendar?view=day',
 		'calendar?view=week',
 		'calendar?view=month',

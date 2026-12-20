@@ -221,6 +221,11 @@ export interface Device {
 	cpu?: (slowdown: number) => Promise<void>;
 	/** The page as the browser prints it, as PDF. */
 	print?: () => Promise<Buffer>;
+	/**
+	 * The tab the page opened last (`window.open`), as a device of its own once its document is
+	 * interactive; its calls fail once it has closed. Other windows are closed between scenarios.
+	 */
+	opened?: () => Promise<Device>;
 	/** Opens an address as an installed app (desktop app window, Home Screen web app). */
 	install?: (url: string) => Promise<Device>;
 	/**

@@ -69,7 +69,7 @@ area(() => {
 		await d.call('go', [login]);
 		await delay(1500);
 		await until(
-			async () => (await d.call('pending', [], { again: true })) === true && (await d.call('exists', ['input[name=username]'], { again: true })),
+			async () => (await d.call('pending', [], { again: true })) === true && (await d.call('exists', ['main h1'], { again: true })),
 			(ok) => ok,
 			'the sign-in page from the cache',
 			30_000

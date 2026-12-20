@@ -9,6 +9,7 @@ import { z } from 'zod';
  *   press  a control, native where the device can   fill   a field, with text
  *   see    something that must appear               gone   something that must disappear
  *   at     the address the app must reach          key    one key on the keyboard
+ *   tab    carry on in the tab the page opened, or back in the page's own
  */
 export const Step = z.discriminatedUnion('do', [
 	z.object({ do: z.literal('press'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
@@ -20,7 +21,12 @@ export const Step = z.discriminatedUnion('do', [
 	/** The browser's own navigation, as a student uses it in the middle of a task. */
 	z.object({ do: z.literal('back') }),
 	z.object({ do: z.literal('forward') }),
-	z.object({ do: z.literal('reload') })
+	z.object({ do: z.literal('reload') }),
+	/**
+	 * Where the steps after it happen: `opened`, the tab the page opened last (a sign-in in a tab of
+	 * its own); `page`, the page's own tab again.
+	 */
+	z.object({ do: z.literal('tab'), to: z.enum(['opened', 'page']) })
 ]);
 export type Step = z.infer<typeof Step>;
 

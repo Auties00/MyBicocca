@@ -13,7 +13,8 @@
 // and, shaped like the app's own files:
 //   /__ci/stream/…                         the recording made here (the demo built with
 //                                          VITE_DEMO_STREAM=/__ci/stream plays it)
-//   /relay/…                               the university stand-in
+//   /relay/…                               the university stand-in, Moodle's sign-in socket
+//                                          (/relay/x/moodle-browser/ws) included
 //
 // What the lists hold. Every entry starts with `#<generation>`, the scenario it belongs to: `reset()`
 // starts the next one.
@@ -71,7 +72,8 @@ import { NOW, type Fixture, type Network, type Site, type SiteOptions } from './
 import { inject, SETUP_PATH, setupScript, type Bundles, type CiSetup } from './inject.ts';
 import { ProbeServer } from './probe.ts';
 import { Recording, STREAM_PATH } from './stream.ts';
-import { RELAY, University } from './university.ts';
+import { MOODLE_BROWSER, signIn } from './moodle.ts';
+import { PASSWORD, RELAY, University, USERNAME } from './university.ts';
 
 export { PASSWORD, USERNAME } from './university.ts';
 export type { CiSetup } from './inject.ts';
@@ -405,17 +407,16 @@ class TestSite implements Site {
 	}
 
 	async #listen(name: Name) {
-		const sockets = this.probe
-			? (new WebSocketServer({
-					noServer: true,
-					maxPayload: 16 * 1024 * 1024
-				}) as unknown as WebSocketServerLike)
-			: undefined;
+		// The probe's sockets, and Moodle's sign-in (src/site/moodle.ts).
+		const sockets = new WebSocketServer({
+			noServer: true,
+			maxPayload: 16 * 1024 * 1024
+		}) as unknown as WebSocketServerLike;
 		const server = createAdaptorServer({
 			fetch: this.#app(this.#builds[name]).fetch,
 			// The suite shares this process: its Request and Response stay Node's own.
 			overrideGlobalObjects: false,
-			websocket: sockets && { server: sockets }
+			websocket: { server: sockets }
 		}) as Server;
 		this.#servers.push(server);
 		server.listen(0, '127.0.0.1');
@@ -694,6 +695,13 @@ class TestSite implements Site {
 				},
 				upgradeWebSocket((c) => probe.events(c.req.query(PROBE_DOC_PARAM)))
 			);
+
+		// Moodle's sign-in page, mirrored into the sign-in tab as the relay's browser does; the student is
+		// the stand-in's own (src/site/university.ts).
+		app.get(
+			MOODLE_BROWSER.ws,
+			upgradeWebSocket(() => signIn({ username: USERNAME, password: PASSWORD }))
+		);
 
 		app.use('*', (c, next) => this.#shape(name, c, next));
 

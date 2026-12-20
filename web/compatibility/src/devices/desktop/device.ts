@@ -265,6 +265,7 @@ class Desktop implements DesktopDevice {
 	readonly cpu?: Device['cpu'];
 	readonly print?: Device['print'];
 	readonly install?: Device['install'];
+	readonly opened?: Device['opened'];
 	readonly film?: Device['film'];
 
 	/** The device whose browser this one shows a window of: itself, or the page's for an app window. */
@@ -372,6 +373,7 @@ class Desktop implements DesktopDevice {
 			windows: () => this.guard(async () => (await this.others()).map((w) => w.name))
 		};
 		if (this.engine !== 'safari') this.inspect = (url) => this.guard(() => this.readPage(url));
+		this.opened = () => this.guard(() => this.openedTab());
 		if (this.engine === 'chromium')
 			this.cpu = (slowdown) =>
 				this.guard(async () => {
@@ -1364,7 +1366,12 @@ class Desktop implements DesktopDevice {
 				]
 			}
 		]);
-		await s.releaseActions();
+		try {
+			await s.releaseActions();
+		} catch (error) {
+			// A tab the page opened may close itself on the press (a sign-in handing back its session).
+			if (!this.isWindowOfOwner || !/no such window|window already closed/i.test(String(error))) throw error;
+		}
 	}
 
 	press(what: { css: string; text?: string }): Promise<void> {
@@ -1396,12 +1403,12 @@ class Desktop implements DesktopDevice {
 			checkpoint();
 			await this.tap(x, y);
 			checkpoint();
-			// SafariDriver drops keys sent as actions now and then: the field is given them itself.
-			if (this.engine === 'safari') {
-				const s = await this.on();
-				const element = await s.findElement('css selector', '[data-ci-target]');
-				await s.elementSendKeys(elementId(element), text);
-			} else await this.keys([...text]);
+			// SafariDriver drops keys sent as actions now and then: the field is given them itself, unless
+			// it is in a frame (a mirrored sign-in page), where the page's document cannot name it.
+			const s = this.engine === 'safari' ? await this.on() : undefined;
+			const [element] = (await s?.findElements('css selector', '[data-ci-target]')) ?? [];
+			if (s && element) await s.elementSendKeys(elementId(element), text);
+			else await this.keys([...text]);
 		});
 	}
 
@@ -1652,6 +1659,25 @@ class Desktop implements DesktopDevice {
 		this.#apps.push(app);
 		await app.start(url);
 		return app;
+	}
+
+	/**
+	 * The tab the page opened last, as a device showing that window of this browser: the newest
+	 * window that is neither the page's nor an app's, given the page's settings. Reset closes it.
+	 */
+	async openedTab(): Promise<Device> {
+		const s = this.live();
+		const mine = new Set([this.#handle, ...this.appHandles()]);
+		let handle: string | undefined;
+		for (let i = 0; i < 40 && !handle; i++) {
+			checkpoint();
+			handle = (await s.getWindowHandles()).filter((h) => !mine.has(h)).at(-1);
+			if (!handle) await delay(250);
+		}
+		if (!handle) throw Error('The page opened no tab');
+		const tab = new Desktop(this.target, this.options, { url: '', owner: this, handle });
+		await tab.emulate();
+		return tab;
 	}
 
 	/** Asks the running browser for an app window; returns its handle, or nothing if none came. */

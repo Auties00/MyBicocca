@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import type { Fixture } from './contract.ts';
+import { MOODLE_BROWSER, WS_TOKEN } from './moodle.ts';
 import { PASSWORD, University, USERNAME } from './university.ts';
 
 const API = '/relay/s3w.si.unimib.it/e3rest/api/';
@@ -32,11 +33,22 @@ async function ask(
 
 describe('the university stand-in', () => {
 	it('loads the demo’s fixtures, all but those Node cannot load', () => {
-		// Exam results and room bookings (the data API's generated client): their endpoints answer 404
-		// here. A change in the list is seen.
+		// Exam results and room bookings (the data API's generated client), and Moodle's assignments,
+		// files and forums (TypeScript Node cannot strip): their endpoints answer 404 here. A change in
+		// the list is seen.
 		assert.deepEqual(
 			university.missing.map((m) => m.split(':')[0]),
-			['esse3/examsCalendar.results.ts', 'planning/availability.ts', 'planning/reservations.ts']
+			[
+				'esse3/examsCalendar.results.ts',
+				'moodle/assign.assignment.ts',
+				'moodle/assign.elearning.ts',
+				'moodle/draftArea.ts',
+				'moodle/files.assignment.ts',
+				'moodle/files.course.ts',
+				'moodle/forum.ts',
+				'planning/availability.ts',
+				'planning/reservations.ts'
+			]
 		);
 	});
 
@@ -110,6 +122,40 @@ describe('the university stand-in', () => {
 			relayed: '404',
 			body: { retCode: -1, retErrMsg: 'Nessun dato trovato' }
 		});
+	});
+
+	it("answers Moodle's web service with the token its sign-in hands over, and refuses any other", async () => {
+		const site = async (wstoken: string) => {
+			const answer = await university.answer(
+				{
+					method: 'POST',
+					path: '/relay/elearning.unimib.it/webservice/rest/server.php',
+					search: '?moodlewsrestformat=json&wsfunction=core_webservice_get_site_info',
+					headers: new Headers({ 'content-type': 'application/x-www-form-urlencoded' }),
+					body: new URLSearchParams({ wstoken }).toString()
+				},
+				'normal'
+			);
+			assert.ok(answer);
+			return { status: answer.status, body: (await answer.json()) as any };
+		};
+		const signed = await site(WS_TOKEN);
+		assert.equal(signed.status, 200);
+		assert.equal(signed.body.username, USERNAME);
+		const refused = await site('0123456789abcdef0123456789abcdef');
+		assert.equal(refused.status, 200);
+		assert.equal(refused.body.errorcode, 'invalidtoken');
+	});
+
+	it("answers the relay's own endpoints of Moodle's sign-in browser", async () => {
+		const answer = async (method: string, path: string) =>
+			university.answer({ method, path, search: '', headers: new Headers(), body: '' }, 'normal');
+		const config = await answer('GET', MOODLE_BROWSER.config);
+		assert.deepEqual(await config?.json(), { turnstileSiteKey: null });
+		assert.equal((await answer('POST', MOODLE_BROWSER.prewarm))?.status, 204);
+		const created = (await (await answer('POST', MOODLE_BROWSER.session))?.json()) as any;
+		assert.equal(created.queuePosition, 0);
+		assert.ok(created.wsPath.startsWith(MOODLE_BROWSER.ws + '?ticket='));
 	});
 
 	it('answers as each fixture, as the demo build does', async () => {

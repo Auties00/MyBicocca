@@ -26,23 +26,44 @@ const shape = (route: string) =>
 			'$'
 	);
 
-/** Every route a signed-in student can open, without its layout groups: `services/exams/[call]`. */
-const routes = files(APP + 'routes/(app)', (f) => f.endsWith('+page.svelte')).map((f) =>
-	f.replace(/\/?\+page\.svelte$/, '').replace(/\/?\([^)]*\)/g, '')
+/**
+ * Every route of the app, without its layout groups: `services/exams/[call]`, and outside the signed-in
+ * pages (`(app)`) the sign-in and the links that lead into the app.
+ */
+const routes = files(APP + 'routes', (f) => f.endsWith('+page.svelte')).map((f) =>
+	f
+		.replace(/\/?\+page\.svelte$/, '')
+		.replace(/\/?\([^)]*\)/g, '')
+		.replace(/^\//, '')
 );
+
+/** Routes no page opens, each with why. */
+const unopened: Record<string, string> = {
+	// Reached only through something a student starts: the flows open them.
+	'elearning/[course]/quiz/[quiz]/attempt/[attempt]': 'the quiz flow starts an attempt',
+	'elearning/[course]/assignment/[assign]/submit': 'the assignment flow starts a submission',
+	'login/moodle-remote': "the sign-in flow's E-Learning tab, opened by the onboarding",
+	'login/moodle-callback':
+		"Moodle's web+mybicocca redirect, which only the browser's protocol handler opens: the onboarding signs in through the remote tab",
+	calendario: "a shared calendar's link: it hands the calendar to the calendar page at once",
+	cartella: "the older form of a shared calendar's link, handled as calendario",
+	'dev/ui': "the developers' component gallery, no page of the student's"
+};
 
 test('every page of the app is opened', () => {
 	const opened = pages.map((p) => p.split('?')[0]);
-	// Reached only through something a student starts: the flows open them.
-	const started = [
-		'elearning/[course]/quiz/[quiz]/attempt/[attempt]',
-		'elearning/[course]/assignment/[assign]/submit'
-	];
 	assert.ok(routes.length > 50, `only ${routes.length} routes found under ${APP}`);
+	for (const route of Object.keys(unopened))
+		assert.ok(routes.includes(route), `${route} is listed as not opened, and is no route of the app`);
 	const missing = routes.filter((route) => !opened.some((p) => shape(route).test(p)));
 	assert.deepEqual(
-		missing.filter((route) => !started.includes(route)),
+		missing.filter((route) => !(route in unopened)),
 		[]
+	);
+	assert.deepEqual(
+		Object.keys(unopened).filter((route) => opened.some((p) => shape(route).test(p))),
+		[],
+		'a route listed as not opened is opened'
 	);
 });
 
