@@ -31,6 +31,7 @@ import {
 } from './matrix.ts';
 import {
 	CheckedTarget,
+	ipadWithoutLayouts,
 	type Durations,
 	type Screen,
 	type Target,
@@ -254,9 +255,12 @@ test('every bar position, text size, theme, cutout and posture gets the full sui
 		const expected = parseInt(version) >= 26 ? ['bottom', 'compact', 'top'] : ['bottom', 'top'];
 		assert.deepEqual([...bars].sort(), expected, version);
 	}
+	// Separate and compact on every iPad that has the setting; none chosen where it has not.
+	for (const t of ios.filter((t) => t.family === 'tablet'))
+		assert.equal(t.screen.bars === undefined, ipadWithoutLayouts(t.version), t.id);
 	assert.deepEqual(
 		values(
-			ios.filter((t) => t.family === 'tablet').map((t) => t.screen),
+			ios.filter((t) => t.family === 'tablet' && !ipadWithoutLayouts(t.version)).map((t) => t.screen),
 			'bars'
 		),
 		new Set(['top', 'compact'])
