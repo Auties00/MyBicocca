@@ -435,6 +435,17 @@ for (const browserName of browsers)
 			assert.match(await browser.execute(() => String(window.fetch)), /\[native code\]/);
 		});
 
+		test('setup keeps window.open from opening anything, only when asked', async () => {
+			const windows = (await browser.getWindowHandles()).length;
+			await open('clean', { noWindows: true });
+			assert.equal(await browser.execute(() => window.open('/fixtures/clean.html', '_blank') === null), true);
+			await delay(500);
+			assert.equal((await browser.getWindowHandles()).length, windows, 'no window opened');
+			assert.deepEqual(site.errors, []);
+			await open('clean');
+			assert.match(await browser.execute(() => String(window.open)), /\[native code\]/);
+		});
+
 		test('target, paint and erase', async () => {
 			await open('controls');
 			assert.equal(await call('target'), null, 'nothing marked yet');

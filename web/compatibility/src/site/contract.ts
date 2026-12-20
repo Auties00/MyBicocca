@@ -59,6 +59,12 @@ export interface Site {
 	/** Makes storage throw, as a browser that blocks it does. */
 	blockStorage: boolean;
 	noWebGL: boolean;
+	/**
+	 * `window.open` gives nothing in the page, as in an in-app browser that opens no second window:
+	 * the app's sign-in then takes its same-tab path. False unless a scenario sets it; `reset` puts it
+	 * back.
+	 */
+	noWindows: boolean;
 
 	/**
 	 * Same-origin requests that failed (4xx/5xx, aborted), uncaught exceptions and console.error the
@@ -73,7 +79,7 @@ export interface Site {
 	readonly worker: string[];
 	/**
 	 * Before each scenario: network ok, normal fixture, clock, language and WebGL as the options gave
-	 * them, no storage loss or blocking, errors cleared.
+	 * them, no storage loss or blocking, windows opening, errors cleared.
 	 */
 	reset(): void;
 	/** Serves a newer build of the demo, for the service worker's update across a deploy. */

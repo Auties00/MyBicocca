@@ -175,6 +175,20 @@ describe('a tab step with a fallback in place', () => {
 	});
 });
 
+describe('at, with what the address must lack', () => {
+	it('waits until the path matches and the query no longer holds it, and fails if it stays', async () => {
+		const page = fake('page', 'http://127.0.0.1/login?step=elearning&moodle_state=abc');
+		setTimeout(() => (page.url = 'http://127.0.0.1/login?step=elearning'), 300);
+		await runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state' }]);
+
+		page.url = 'http://127.0.0.1/login?step=elearning#moodle_state=abc';
+		await assert.rejects(
+			runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state', timeout: 800 }]),
+			/waiting for the address \^\/login\$ without moodle_state \(last: \/login\?step=elearning#moodle_state=abc\)/
+		);
+	});
+});
+
 describe('presses', () => {
 	it('wait out a control that turns busy between holding still and the press', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
