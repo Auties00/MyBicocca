@@ -1,0 +1,38 @@
+import { errorMessage } from '#lib/data/errorMessage.ts';
+import { toDataError } from '#lib/data/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { accountFailure, tagFailure } from './model.ts';
+
+/** A failed CoffeecApp action in a sentence: the data layer's wording, else a generic retry. */
+export function describeError(
+	error: unknown,
+	fallback: string = m.coffeecapp_action_failed()
+): string {
+	const data = toDataError(error);
+	return data.kind === 'unknown' || data.kind === 'rejected' ? fallback : errorMessage(data);
+}
+
+/** A rejected account change, naming the field BitX objected to when it said which. */
+export function describeAccountError(error: unknown, fallback?: string): string {
+	switch (accountFailure(error)) {
+		case 'wrong_password':
+			return m.coffeecapp_password_wrong_old();
+		case 'new_password':
+			return m.coffeecapp_password_rejected();
+		case 'code':
+			return m.coffeecapp_phone_code_invalid();
+		case 'other':
+			return describeError(error, fallback);
+	}
+}
+
+export function describeTagError(error: unknown): string {
+	switch (tagFailure(error)) {
+		case 'invalid':
+			return m.coffeecapp_tag_unknown();
+		case 'in_use':
+			return m.coffeecapp_tag_in_use();
+		case 'other':
+			return describeError(error, m.coffeecapp_tag_link_failed());
+	}
+}

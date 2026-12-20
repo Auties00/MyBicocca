@@ -3,11 +3,16 @@ import IconBooks from '~icons/ph/books';
 import IconCalculator from '~icons/ph/calculator';
 import IconCalendarPlus from '~icons/ph/calendar-plus';
 import IconClipboard from '~icons/ph/clipboard-text';
+import IconNfc from '~icons/ph/contactless-payment';
+import IconCreditCard from '~icons/ph/credit-card';
+import IconDrop from '~icons/ph/drop';
 import IconHeadset from '~icons/ph/headset';
 import IconPlus from '~icons/ph/plus';
+import IconQrCode from '~icons/ph/qr-code';
 import IconReceipt from '~icons/ph/receipt';
 import IconTranslate from '~icons/ph/translate';
 import IconTree from '~icons/ph/tree-structure';
+import type { CoffeecAppSection } from '#lib/features/coffeecapp/model.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { catalogItems } from '#lib/shell/catalog.ts';
 import type { PaletteItem } from '#lib/shell/palette.svelte.ts';
@@ -26,8 +31,47 @@ interface Action {
 	aliases: () => string;
 }
 
+/** A part of the CoffeecApp page, which acts on the hash once the account has loaded. */
+function coffeecApp(part: CoffeecAppSection): Href {
+	return `${resolve('services/coffeecapp')}#${part}` as Href;
+}
+
+const COFFEECAPP_PLACE = () => [m.shell_services(), m.shell_service_coffeecapp()];
+
 /** Android's search actions the shell's catalogue doesn't hold (it has check-in, theme, account). */
 const ACTIONS: readonly Action[] = [
+	{
+		id: 'coffeecapp-top-up',
+		href: coffeecApp('top-up'),
+		icon: IconDrop,
+		title: m.search_action_coffeecapp_top_up,
+		place: COFFEECAPP_PLACE,
+		aliases: m.search_action_coffeecapp_top_up_aliases
+	},
+	{
+		id: 'coffeecapp-dispenser',
+		href: coffeecApp('dispenser'),
+		icon: IconQrCode,
+		title: m.search_action_coffeecapp_dispenser,
+		place: COFFEECAPP_PLACE,
+		aliases: m.search_action_coffeecapp_dispenser_aliases
+	},
+	{
+		id: 'coffeecapp-link-tag',
+		href: coffeecApp('link-tag'),
+		icon: IconNfc,
+		title: m.search_action_coffeecapp_link_tag,
+		place: COFFEECAPP_PLACE,
+		aliases: m.search_action_coffeecapp_link_tag_aliases
+	},
+	{
+		id: 'coffeecapp-cards',
+		href: coffeecApp('cards'),
+		icon: IconCreditCard,
+		title: m.search_action_coffeecapp_cards,
+		place: COFFEECAPP_PLACE,
+		aliases: m.search_action_coffeecapp_cards_aliases
+	},
 	{
 		id: 'book-exam',
 		href: resolve('services/exams/book'),

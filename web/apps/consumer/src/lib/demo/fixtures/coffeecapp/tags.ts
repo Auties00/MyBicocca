@@ -8,8 +8,9 @@ export const routes = [
 		empty: () => json([])
 	}),
 	route(`POST ${api}/tags/users/:uid`, async (request) => {
+		// Linked by its tag URL; the account lists it by the UID at its end.
 		const { uid } = await request.json<{ uid: string }>();
-		const tag = { uid, sid: 'demo-tag' };
+		const tag = { uid: uid.split('/').pop() ?? uid, sid: 'demo-tag' };
 		coffeecAppAccount().tags = [tag];
 		return json(tag);
 	}),

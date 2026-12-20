@@ -45,6 +45,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import it.attendance100.mybicocca.core.os.restingOrientation
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.os.LocalHapticManager
@@ -370,7 +371,7 @@ private fun rememberPlayerIsBuffering(player: Player?): Boolean {
 
 /**
  * Holds the activity in sensor landscape with the system bars hidden (revealable by swipe) while
- * in composition, restoring the previous orientation and bar behaviour on dispose.
+ * in composition, restoring the resting orientation and the bar behaviour on dispose.
  */
 @Composable
 private fun ForceLandscapeImmersive(activity: Activity?) {
@@ -380,14 +381,13 @@ private fun ForceLandscapeImmersive(activity: Activity?) {
         } else {
             val window = activity.window
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            val previousOrientation = activity.requestedOrientation
             val previousBehavior = controller.systemBarsBehavior
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
             onDispose {
-                activity.requestedOrientation = previousOrientation
+                activity.requestedOrientation = activity.restingOrientation()
                 controller.systemBarsBehavior = previousBehavior
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }

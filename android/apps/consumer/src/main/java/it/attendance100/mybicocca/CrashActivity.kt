@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import it.attendance100.mybicocca.core.crash.GlobalExceptionHandler
+import it.attendance100.mybicocca.core.os.applyRestingOrientation
 import it.attendance100.mybicocca.ui.screen.crash.CrashScreen
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 
@@ -22,6 +23,7 @@ class CrashActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyRestingOrientation()
         enableEdgeToEdge()
 
         val stackTrace = GlobalExceptionHandler.stackTraceFromIntent(intent)

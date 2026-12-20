@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -113,12 +115,15 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.wideHeroSlot
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntSize
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
@@ -127,8 +132,8 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppO
  * The onboarding, full screen, in either [mode]. The first launch ends by growing the Complete
  * mockup into the app. Adding an account plays that ending backwards on the way in: the screen
  * opens on the wordmark the app bar's one flew to, then shrinks it into the Welcome mockup once
- * [awaitEntered] returns (the app has faded out). Leaving from the Welcome page ([onCancel]) grows
- * that mockup back into the app, and the Complete page enters the app as on the first launch.
+ * [awaitEntered] returns (the app has faded out). Leaving unfinished ([onCancel]) has no animation
+ * of its own, and the Complete page enters the app as on the first launch.
  */
 @Composable
 fun OnboardingScreen(
@@ -423,9 +428,8 @@ fun OnboardingContent(
         if (readyToEnter && handoffJob == null) onEnterApp()
     }
 
-    // The account is being saved under the hand-off, so back has nothing to undo; nor while the
-    // app is still shrinking into the Welcome mockup.
-    BackHandler(enabled = handoffJob != null || introRunning) {}
+    // The account is being saved under the hand-off, so back has nothing to undo.
+    BackHandler(enabled = handoffJob != null) {}
 
     LaunchedEffect(step) {
         if (step != OnboardingStep.Esse3 && showEsse3Modal) {
@@ -451,7 +455,8 @@ fun OnboardingContent(
             handoffJob = null
             onHandoffCancelled()
         }
-        if (step != zoomStep && zoomingToApp) {
+        // The intro plays on when the user moves past the Welcome page before it ends.
+        if (step != zoomStep && zoomingToApp && !introRunning) {
             zoomingToApp = false
             gatherProgress.snapTo(0f)
             zoomProgress.snapTo(0f)
@@ -466,21 +471,24 @@ fun OnboardingContent(
             withTimeoutOrNull(2_500L) {
                 snapshotFlow { welcome3DReady }.first { it }
             }
-            delay(INTRO_HOLD_MS.milliseconds)
-            // Exact reverse of the Complete -> App hand-off: crossfade from the centered wordmark
-            // into the 3D phone screen, reverse the logo fly-through and shape swirl while pulling
-            // the 3D phone back into its hero slot, then release the 15 orbiting icons.
-            zoomProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = ADD_ACCOUNT_ZOOM_MS, easing = FastOutSlowInEasing),
-            )
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                haptic.spring()
+            // The Complete -> App hand-off in reverse, but quicker: the wordmark fades into the 3D phone
+            // screen, the phone pulls back into its hero slot, and the orbiting icons come out as it lands.
+            coroutineScope {
+                launch {
+                    delay(INTRO_GATHER_DELAY_MS.milliseconds)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        haptic.spring()
+                    }
+                    gatherProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                    )
+                }
+                zoomProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = INTRO_ZOOM_MS, easing = IntroZoomEasing),
+                )
             }
-            gatherProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            )
             zoomingToApp = false
             introRunning = false
             return@LaunchedEffect
@@ -560,61 +568,22 @@ fun OnboardingContent(
         }
     }
 
-    // Leaving an added account from its Welcome page zooms the 3D phone back into the app.
-    val leaveToApp: () -> Unit = leave@{
-        val close = onClose ?: return@leave
-        if (handoffJob != null || introRunning) return@leave
-        handoffJob = scope.launch {
-            if (use3D && !reducedMotion) {
-                zoomStep = OnboardingStep.Welcome
-                zoomingToApp = true
-                gatherProgress.snapTo(0f)
-                zoomProgress.snapTo(0f)
-                gatherProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-                )
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    haptic.spring()
-                }
-                zoomProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = ADD_ACCOUNT_ZOOM_MS, easing = FastOutSlowInEasing),
-                )
-                delay(LEAVE_HOLD_MS.milliseconds)
-            } else {
-                val root = rootCoords
-                val phone = welcomePhoneCoords
-                val canZoom = !reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached
-                if (canZoom) {
-                    zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
-                    zoomRootSize = root.size
-                    zoomStep = OnboardingStep.Welcome
-                    zoomingToApp = true
-                    zoomProgress.snapTo(0f)
-                    zoomProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
-                    )
-                    delay(LEAVE_HOLD_MS.milliseconds)
-                }
-            }
-            close()
-        }
+    val chromeAlphaProvider: () -> Float = {
+        if (zoomingToApp && step == zoomStep) (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f)) else 1f
     }
+    // Buttons work from when they can be seen, without waiting for the intro to end.
+    val chromeShown: () -> Boolean = { chromeAlphaProvider() >= CHROME_SHOWN_ALPHA }
+
     // Leaving after a sign-in would throw it away, so that asks first.
     val requestClose: () -> Unit = {
-        if (!state.hasInFlightWork) {
-            if (state.hasSignedIn) confirmingDiscard = true else leaveToApp()
+        if (!state.hasInFlightWork && handoffJob == null && chromeShown()) {
+            if (state.hasSignedIn) confirmingDiscard = true else onClose?.invoke()
         }
     }
     BackHandler(enabled = onClose != null && step == OnboardingStep.Welcome && !state.canGoBack) {
         requestClose()
     }
 
-    val chromeAlphaProvider: () -> Float = {
-        if (zoomingToApp) (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f)) else 1f
-    }
     val use3DAddWelcomeHandoff = use3D && addingAccount && step == OnboardingStep.Welcome
     val use3DCompleteHandoff = use3D && step == OnboardingStep.Complete
     val use3DHandoffStep = use3DAddWelcomeHandoff || use3DCompleteHandoff
@@ -731,12 +700,13 @@ fun OnboardingContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .graphicsLayer { alpha = if (use3DHandoffStep) 1f else chromeAlphaProvider() },
+                .graphicsLayer { alpha = if (use3DHandoffStep) 1f else chromeAlphaProvider() }
+                .ignoreTouchesAfterMove(state.position),
         ) {
             OnboardingTopBar(
                 visible = step != OnboardingStep.Welcome,
                 canGoBack = state.canGoBack,
-                enabled = !state.hasInFlightWork && !zoomingToApp,
+                enabled = !state.hasInFlightWork && (!zoomingToApp || introRunning),
                 currentStepNumber = state.trackedStepNumber,
                 totalSteps = state.trackedStepTotal,
                 currentSegmentFill = state.currentSegmentFill,
@@ -758,7 +728,7 @@ fun OnboardingContent(
                 when (currentStep) {
                     OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        onStart = { if (!introRunning && !zoomingToApp) callbacks.onNext() },
+                        onStart = { if (chromeShown()) callbacks.onNext() },
                         addingAccount = addingAccount,
                         use3D = use3D,
                         external3DHero = use3D && addingAccount,
@@ -935,7 +905,7 @@ fun OnboardingContent(
         DiscardAccountDialog(
             onDiscard = {
                 confirmingDiscard = false
-                leaveToApp()
+                onClose?.invoke()
             },
             onKeep = { confirmingDiscard = false },
         )
@@ -1056,6 +1026,42 @@ fun OnboardingContent(
     }
 }
 
+/** Where in the flow the user is, down to the question inside a step. */
+private val OnboardingUiState.position: List<Any?>
+    get() = listOf(
+        currentStep,
+        themeStage,
+        coursesYearIndex,
+        elearningCoursesYearIndex,
+        protectionStage,
+    )
+
+/**
+ * Ignores touches from when [position] changes until the new page has slid in, so the second tap of
+ * a double tap can't press the next page's button, or the same button now asking something else.
+ */
+@Composable
+private fun Modifier.ignoreTouchesAfterMove(position: List<Any?>): Modifier {
+    val current by rememberUpdatedState(position)
+    var settled by remember { mutableStateOf(position) }
+    LaunchedEffect(position) {
+        if (settled != position) {
+            // Counted in frames, so it starts once the new page is drawn, however slow the phone.
+            val start = withFrameMillis { it }
+            while (withFrameMillis { it } - start < MOVE_SETTLE_MS) Unit
+            settled = position
+        }
+    }
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (settled != current) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
 /** [value] while [hold] is false; the last such value while it is true. */
 @Composable
 private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
@@ -1086,8 +1092,19 @@ private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
     )
 }
 
+// Outlasts the slide between pages (380 ms).
+private const val MOVE_SETTLE_MS = 450
 private const val ZOOM_MS = 680
-private const val ADD_ACCOUNT_ZOOM_MS = 3_400
+
+/** Pulling back from the wordmark when adding an account, and when the icons start to come out. */
+private const val INTRO_ZOOM_MS = 1_700
+private const val INTRO_GATHER_DELAY_MS = 1_100L
+
+/** Leaves the wordmark at once and spends its time on the landing. */
+private val IntroZoomEasing = CubicBezierEasing(0.2f, 0f, 0.1f, 1f)
+
+/** How opaque the buttons must be to react while they fade in. */
+private const val CHROME_SHOWN_ALPHA = 0.3f
 
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
 private const val HANDOFF_HOLD_MS = 1_00L
@@ -1100,9 +1117,6 @@ private const val FLAT_HANDOFF_HOLD_MS = 1_000L
  * animation and reset back to CompleteStep instead of finishing onboarding.
  */
 private const val DEBUG_REPLAY_COMPLETE_HANDOFF = false
-
-/** The same beat when leaving an added account unsaved: nothing is being saved under it. */
-private const val LEAVE_HOLD_MS = 250L
 
 /** How long the wordmark rests once it has flown in, before the app shrinks into the mockup. */
 private const val INTRO_HOLD_MS = 150L

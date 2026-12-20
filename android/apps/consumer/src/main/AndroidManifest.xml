@@ -243,11 +243,13 @@
 
     <activity
         android:name="com.google.android.gms.oss.licenses.OssLicensesMenuActivity"
+        android:screenOrientation="behind"
         android:theme="@style/Theme.MyBicocca.OssLicenses"
         tools:replace="android:theme" />
 
     <activity
         android:name="com.google.android.gms.oss.licenses.OssLicensesActivity"
+        android:screenOrientation="behind"
         android:theme="@style/Theme.MyBicocca.OssLicenses"
         tools:replace="android:theme" />
 

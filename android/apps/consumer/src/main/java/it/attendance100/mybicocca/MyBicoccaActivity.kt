@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.SamsungHardwareColorResolver
+import it.attendance100.mybicocca.core.os.applyRestingOrientation
 import it.attendance100.mybicocca.core.os.getDeviceType
 import it.attendance100.mybicocca.data.auth.CareerRefresher
 import it.attendance100.mybicocca.data.courseselection.CareerCourseSync
@@ -163,6 +164,7 @@ class MyBicoccaActivity : AppCompatActivity() {
         splashScreen.setKeepOnScreenCondition { !hardwareReady.get() }
 
         super.onCreate(savedInstanceState)
+        applyRestingOrientation()
 
         lifecycleScope.launch {
             hardwareFinish.value = SamsungHardwareColorResolver.resolve(applicationContext)
@@ -240,6 +242,12 @@ class MyBicoccaActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Folding or unfolding the device changes whether it may turn. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyRestingOrientation()
     }
 
     override fun onNewIntent(intent: Intent) {
