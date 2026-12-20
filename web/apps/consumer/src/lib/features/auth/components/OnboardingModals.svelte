@@ -365,6 +365,7 @@
 				}}
 				onerror={(message) => {
 					flow.moodlePopup = null;
+					flow.forgetMoodleProgress();
 					flow.elearningError = message;
 				}}
 			/>

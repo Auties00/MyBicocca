@@ -62,7 +62,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
-	import { MOODLE_RESUME_QUERY } from '../moodleHandoff.ts';
+	import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY } from '../moodleHandoff.ts';
 	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
@@ -77,12 +77,6 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
-
-	/*
-	 * Back from an E-Learning sign-in that found no tab to hand its tokens to (an in-app browser
-	 * without a second tab): the onboarding goes on from where it was, before its address is synced.
-	 */
-	flow.resumeMoodle(new URL(window.location.href).searchParams.get(MOODLE_RESUME_QUERY));
 
 	/*
 	 * Each year of the courses and of the e-learning courses is a page of its step with its own
@@ -103,6 +97,22 @@
 			else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
 		}
 	});
+
+	/*
+	 * Back from an E-Learning sign-in that found no tab to hand its tokens to (an in-app browser
+	 * without a second tab): the onboarding goes on from where it was, its history rebuilt, and the
+	 * address drops what the sign-in brought (see `stepHref`). Before this tab itself goes to the
+	 * sign-in, the history goes back to where the onboarding started.
+	 */
+	const arrival = new URL(window.location.href).searchParams;
+	const resumeState = arrival.get(MOODLE_RESUME_QUERY);
+	if (resumeState) {
+		stepNav.hold();
+		void flow
+			.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY))
+			.then((outcome) => stepNav.release(outcome === 'none' ? undefined : 'elearning'));
+	}
+	flow.leaveForSignIn = () => stepNav.rewind();
 
 	/*
 	 * A friend's calendar comes from the QR code their app shows, as on Android; without a camera,
@@ -210,33 +220,27 @@
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
 
-	/*
-	 * The address drops the state it came back for, so Back and a reload are an ordinary onboarding.
-	 * Tokens a sign-in left while this tab slept are taken on coming back to it, or as they are left.
-	 */
+	/* Tokens a sign-in sealed while this tab slept are taken on coming back to it. */
 	onMount(() => {
-		const url = new URL(window.location.href);
-		if (url.searchParams.has(MOODLE_RESUME_QUERY)) {
-			url.searchParams.delete(MOODLE_RESUME_QUERY);
-			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-		}
-		const claim = () => flow.claimMoodleTokens();
+		const claim = () => {
+			if (document.visibilityState !== 'hidden') void flow.claimMoodleTokens();
+		};
 		window.addEventListener('focus', claim);
 		window.addEventListener('pageshow', claim);
-		window.addEventListener('storage', claim);
+		document.addEventListener('visibilitychange', claim);
 		return () => {
 			window.removeEventListener('focus', claim);
 			window.removeEventListener('pageshow', claim);
-			window.removeEventListener('storage', claim);
+			document.removeEventListener('visibilitychange', claim);
 		};
 	});
 
 	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
 	onMount(() => {
 		const url = new URL(window.location.href);
-		const redirectedError = url.searchParams.get('elearning_error');
-		if (redirectedError) {
-			url.searchParams.delete('elearning_error');
+		const redirectedError = url.searchParams.get(MOODLE_ERROR_QUERY);
+		if (redirectedError && !resumeState) {
+			url.searchParams.delete(MOODLE_ERROR_QUERY);
 			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 			flow.elearningError = redirectedError;
 			flow.moodleModalOpen = true;

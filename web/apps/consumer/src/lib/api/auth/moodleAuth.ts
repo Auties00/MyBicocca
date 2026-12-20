@@ -26,11 +26,14 @@ export interface MoodleTokens {
 }
 
 /**
- * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the
- * onboarding opened the sign-in with: the answer (`ack`) names it, so only that onboarding answers.
+ * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the sign-in
+ * was opened with (see `moodleHandoff.ts`): `ready` only wakes the tab holding it, which takes the
+ * sealed tokens and answers (`ack`) naming it. `tokens` is a sign-in opened without a state, taken
+ * only by the tab that opened it.
  */
 export type MoodleAuthChannelMessage =
-	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
+	| { type: 'ready'; state: string }
+	| { type: 'tokens'; tokens: MoodleTokens }
 	| { type: 'error'; message: string; state?: string }
 	| { type: 'ack'; state?: string };
 
@@ -207,15 +210,12 @@ export function prewarmRemoteMoodleBrowser(origin?: string): void {
 
 /**
  * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a new browser
- * tab. Call synchronously inside a click handler to avoid popup blockers. With `url`, that address
- * (the sign-in with its state and return path); where no tab opens (an in-app browser), this tab
- * goes there instead.
+ * tab, at `url` when given (the sign-in with its state). Call synchronously inside a click handler
+ * to avoid popup blockers. Null where no tab opens.
  */
 export function openRemoteMoodleLoginPopup(origin?: string, url?: string): Window | null {
 	if (typeof window === 'undefined') return null;
 	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
-	const popup = window.open(url ?? `${base}${MOODLE_REMOTE_PATH}`, '_blank');
-	if (popup === null && url !== undefined) window.location.assign(url);
-	return popup;
+	return window.open(url ?? `${base}${MOODLE_REMOTE_PATH}`, '_blank');
 }

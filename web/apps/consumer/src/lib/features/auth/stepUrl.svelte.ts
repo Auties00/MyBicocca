@@ -1,12 +1,10 @@
 import { afterNavigate, pushState, replaceState } from '$app/navigation';
+import { page } from '$app/state';
 import { untrack } from 'svelte';
 import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 import type { OnboardingController, OnboardingStep } from './onboarding.svelte.ts';
+import { STEP_PARAM, YEAR_PARAM, stepHref } from './stepHref.ts';
 
-/** The query parameter that names the step on screen, so each step has its own address. */
-const STEP_PARAM = 'step';
-/** The query parameter that names the year on screen, on the steps that go through the years. */
-const YEAR_PARAM = 'year';
 /**
  * The steps a reload comes back to: they keep nothing in memory, and picking a language reloads
  * the page on its step.
@@ -20,21 +18,25 @@ export interface YearUrl {
 	choose: (year: string) => void;
 }
 
-/** The page's own address with the step and year set, or the year dropped; other parameters stay. */
+/** How many entries this page's onboarding has added to the history before the one on screen. */
+function depth(): number {
+	const value = (page.state as { onboardingDepth?: unknown }).onboardingDepth;
+	return typeof value === 'number' ? value : 0;
+}
+
 function writeUrl(
 	from: { href: string },
 	step: OnboardingStep,
 	year: string | undefined,
-	mode: 'push' | 'replace'
+	mode: 'push' | 'replace',
+	at = mode === 'push' ? depth() + 1 : depth()
 ): void {
-	const url = new URL(from.href);
-	url.searchParams.set(STEP_PARAM, step);
-	if (year === undefined) url.searchParams.delete(YEAR_PARAM);
-	else url.searchParams.set(YEAR_PARAM, year);
+	const url = stepHref(from.href, step, year);
+	const state = { onboardingDepth: at } as App.PageState;
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page's own address
-	if (mode === 'push') pushState(url, {});
+	if (mode === 'push') pushState(url, state);
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page's own address
-	else replaceState(url, {});
+	else replaceState(url, state);
 }
 
 /*
@@ -44,9 +46,19 @@ function writeUrl(
  * Back action: history when the step before is one the user came from, otherwise a step back inside
  * the current one.
  */
-export function syncStepUrl(flow: OnboardingController, years?: YearUrl): { back: () => void } {
+export function syncStepUrl(
+	flow: OnboardingController,
+	years?: YearUrl
+): {
+	back: () => void;
+	hold: () => void;
+	release: (resumed?: OnboardingStep) => void;
+	rewind: () => Promise<void>;
+} {
 	const visited = new SvelteSet<OnboardingStep>();
 	let started = false;
+	/* While an E-Learning sign-in's return is read, the address waits for where it lands. */
+	let held = false;
 
 	/* Back on the step the page reloaded on, with the steps before it there to go back to. */
 	const resumed = new SvelteURLSearchParams(window.location.search).get(STEP_PARAM);
@@ -61,6 +73,7 @@ export function syncStepUrl(flow: OnboardingController, years?: YearUrl): { back
 		const step = flow.step;
 		const year = years?.shown();
 		untrack(() => {
+			if (held) return;
 			visited.add(step);
 			const current = new SvelteURLSearchParams(window.location.search);
 			if (!started) {
@@ -91,6 +104,47 @@ export function syncStepUrl(flow: OnboardingController, years?: YearUrl): { back
 	});
 
 	return {
+		/** Writes nothing while the onboarding reads what an E-Learning sign-in brought back. */
+		hold() {
+			held = true;
+		},
+		/**
+		 * Writes the address again. With `resumed` (the onboarding put back on that step after the
+		 * sign-in), the history is rebuilt as the student walked it: an entry for each step on the
+		 * way, this page's own, so Back goes through them with nothing lost.
+		 */
+		release(resumed?: OnboardingStep) {
+			held = false;
+			started = true;
+			if (resumed === undefined) {
+				visited.add(flow.step);
+				writeUrl(window.location, flow.step, years?.shown(), 'replace');
+				return;
+			}
+			const walk = [...flow.stepsBefore(resumed), resumed];
+			walk.forEach((step, index) => {
+				visited.add(step);
+				writeUrl(window.location, step, undefined, index === 0 ? 'replace' : 'push', index);
+			});
+		},
+		/**
+		 * Goes back to the entry this page's onboarding started on, before this tab leaves for the
+		 * sign-in: the entries after it are dropped once the onboarding comes back and rebuilds them.
+		 */
+		rewind() {
+			const count = depth();
+			if (count <= 0) return Promise.resolve();
+			return new Promise<void>((resolve) => {
+				const done = () => {
+					window.removeEventListener('popstate', done);
+					clearTimeout(timer);
+					resolve();
+				};
+				const timer = setTimeout(done, 1_000);
+				window.addEventListener('popstate', done);
+				history.go(-count);
+			});
+		},
 		back() {
 			if (flow.hasInFlightWork) return;
 			const withinStep =
