@@ -204,8 +204,9 @@
 	}
 
 	/*
-	 * Chrome before 102 knows no inert: what is switched off that way (a faded scrim, a hidden bar)
-	 * would still take every tap there. Elsewhere this changes nothing.
+	 * Where the browser knows no inert (Chrome before 102), the app loads a polyfill that keeps it out
+	 * of the focus, but whose own style lets a part that turns pointer events back on (TopBar's) take
+	 * taps. This is the rest of it. Elsewhere it changes nothing.
 	 */
 	[inert],
 	[inert] * {

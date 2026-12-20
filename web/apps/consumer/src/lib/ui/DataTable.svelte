@@ -311,6 +311,14 @@
 		outline-offset: -2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		a.name:focus-visible::after {
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
+	}
+
 	.linked {
 		cursor: pointer;
 		transition: background-color var(--dur-fast) var(--ease-out);

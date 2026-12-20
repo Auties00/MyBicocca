@@ -110,6 +110,15 @@
 		outline-offset: -2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		.name:focus-visible::after {
+			border-radius: var(--r-md);
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
+	}
+
 	.icon {
 		display: grid;
 		place-items: center;

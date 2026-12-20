@@ -73,25 +73,3 @@ if (typeof document !== 'undefined' && !CSS.supports('height: 1dvh')) {
 if (typeof document !== 'undefined' && !('registerProperty' in CSS)) {
 	document.documentElement.dataset.unregistered = '';
 }
-
-/**
- * Whether the browser itself knows inert. Where it does not, what inert switches off takes no tap
- * (base.css) but can still take the focus.
- */
-export const nativeInert = typeof HTMLElement === 'undefined' || 'inert' in HTMLElement.prototype;
-
-/*
- * Chrome before 102 has no inert. Svelte sets it as a property, which there never becomes the
- * attribute base.css keys off (switched off, a faded scrim still took every tap): it does here.
- */
-if (!nativeInert) {
-	Object.defineProperty(HTMLElement.prototype, 'inert', {
-		configurable: true,
-		get(this: HTMLElement) {
-			return this.hasAttribute('inert');
-		},
-		set(this: HTMLElement, value: boolean) {
-			this.toggleAttribute('inert', Boolean(value));
-		}
-	});
-}
