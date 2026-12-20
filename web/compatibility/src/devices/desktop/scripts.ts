@@ -6,6 +6,7 @@
 //   ABORT        ends every call still running in the page (a lease abandoned)
 //   ORIGIN       which document this is
 //   RELOAD, DOCUMENT  a reload through the page, and the document that follows it
+//   PLACE        a new tab's document, waited for until interactive
 //   METRICS      the window's sizes, pixel ratio and screen (scaling checks, Safari's windows)
 //   FIREFOX_FRAME  Firefox before 128 sizes its page's frame in its chrome context
 
@@ -100,6 +101,9 @@ export const RELOAD =
 
 /** `[timeOrigin, readyState]` of the document now in the window. */
 export const DOCUMENT = 'return [performance.timeOrigin, document.readyState];';
+
+/** `[readyState, href]` of the document in a window: a new tab's first page, once it is interactive. */
+export const PLACE = 'return [document.readyState, location.href];';
 
 /** Firefox before 128: the page's frame takes any size, as in its Responsive Design Mode. */
 export const FIREFOX_FRAME = `const [width, height, scale] = arguments;

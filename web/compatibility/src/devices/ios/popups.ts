@@ -85,6 +85,28 @@ export function lostContext(error: unknown): boolean {
 	);
 }
 
+/** The address the redesigned app's E-Learning sign-in opens in a new tab (it talks to its opener). */
+export const OPENED_PATH = '/login/moodle-remote';
+
+/**
+ * The tab the last action opened, among the pages that were not there before it: the only one; else
+ * the one at OPENED_PATH. Undefined while none is there yet, or while new tabs have no address yet.
+ */
+export function pickOpened(fresh: WebContext[]): WebContext | undefined {
+	if (fresh.length <= 1) return fresh[0];
+	const path = (url: string) => {
+		try {
+			return new URL(url).pathname;
+		} catch {
+			return '';
+		}
+	};
+	const sign = fresh.filter((c) => c.url && path(c.url) === OPENED_PATH);
+	if (sign.length === 1) return sign[0];
+	if (fresh.every((c) => !c.url || c.url === 'about:blank')) return undefined;
+	throw Error(`${fresh.length} new pages after the last action (${fresh.map((c) => c.url ?? c.id).join(', ')}), ${sign.length} of them at ${OPENED_PATH}`);
+}
+
 /** A web view as Appium lists it with `fullContextList`. */
 export interface WebContext {
 	id: string;

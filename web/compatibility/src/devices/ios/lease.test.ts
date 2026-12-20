@@ -123,3 +123,34 @@ test("desktop font settings are refused unless at their defaults", async () => {
 	await device.apply({ fontSize: 16, minimumFontSize: 0 });
 	assert.deepEqual(sent, []);
 });
+
+test("the tab a press opened: the only new page, or the sign-in's when several are new", async () => {
+	const { pickOpened } = await import('./popups.ts');
+	const sign = { id: 'WEBVIEW_1.3', url: 'http://127.0.0.1:4000/login/moodle-remote?state=x' };
+	const other = { id: 'WEBVIEW_1.4', url: 'http://127.0.0.1:4000/help' };
+	const blank = { id: 'WEBVIEW_1.5', url: 'about:blank' };
+	assert.equal(pickOpened([]), undefined);
+	assert.equal(pickOpened([other]), other);
+	assert.equal(pickOpened([sign, other]), sign);
+	// New tabs that have no address yet are waited for.
+	assert.equal(pickOpened([blank, { id: 'WEBVIEW_1.6' }]), undefined);
+	assert.throws(() => pickOpened([other, { id: 'WEBVIEW_1.7', url: 'http://127.0.0.1:4000/news' }]), /2 new pages .* 0 of them at \/login\/moodle-remote/);
+});
+
+test('opened(): the lease is checked, and what cannot open a second window says so', async () => {
+	const { device, core, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.opened(), Abandoned);
+	// Nothing was pressed or opened yet on this device.
+	await assert.rejects(device.opened(), /No press or navigation came before/);
+	const web = new internals.IosDevice(
+		new internals.Core({ ...target, browser: 'wkwebview' }, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results'),
+		info,
+		() => true,
+		new Token()
+	);
+	await assert.rejects(web.opened(), /loads window\.open into its one web view/);
+	assert.deepEqual(sent, []);
+	void core;
+});

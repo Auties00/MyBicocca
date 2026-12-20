@@ -59,12 +59,13 @@ import {
 	ABORT,
 	CALL,
 	DOCUMENT,
-	RELOAD,
 	FIREFOX_FRAME,
 	keyCode,
 	METRICS,
 	ORIGIN,
+	PLACE,
 	POLL,
+	RELOAD,
 	START
 } from './scripts.ts';
 
@@ -290,7 +291,12 @@ class Desktop implements DesktopDevice {
 	#baseRatio = 1;
 	#launchOnly = new Set<keyof Settings>();
 	#closedAtStart: string[] = [];
+	/** Windows of this browser the device owns besides the page: app windows and opened tabs. */
 	readonly #apps: Desktop[] = [];
+	/** The browser's windows as they were before the last action that could open one. */
+	#known = new Set<string>();
+	/** Whether this device is a tab the page opened (`opened()`). */
+	readonly #tab: boolean;
 	readonly #cdp = new Map<string, CdpTarget>();
 	/** Firefox: the documents (realms) calls are waiting in, and what ends each wait. */
 	/**
@@ -318,11 +324,13 @@ class Desktop implements DesktopDevice {
 	constructor(
 		target: DesktopTarget,
 		options: LaunchOptions,
-		app?: { url: string; owner?: Desktop; handle?: string }
+		app?: { url: string; owner?: Desktop; handle?: string; tab?: boolean }
 	) {
 		this.target = target;
 		this.options = options;
-		this.#app = app && { url: app.url };
+		// A tab the page opened is a window of the browser like an app's, but no installed app.
+		this.#app = app && !app.tab ? { url: app.url } : undefined;
+		this.#tab = !!app?.tab;
 		this.#owner = app?.owner ?? this;
 		if (app?.handle) this.#handle = app.handle;
 		const browser = target.browser as DesktopName;
@@ -332,7 +340,7 @@ class Desktop implements DesktopDevice {
 		this.#baseRatio = this.scale;
 		const installed = options.installed ?? {};
 		const usual = this.usual;
-		this.#screenBase = `${usual.width}×${usual.height} window${this.scale !== 1 ? ` at ${Math.round(this.scale * 100)}%` : ''}${options.headless ? ', headless' : ''}${app ? ', installed app' : ''}`;
+		this.#screenBase = `${usual.width}×${usual.height} window${this.scale !== 1 ? ` at ${Math.round(this.scale * 100)}%` : ''}${options.headless ? ', headless' : ''}${app?.tab ? ', opened tab' : app ? ', installed app' : ''}`;
 		for (const key of this.engine === 'chromium'
 			? CHROMIUM_LAUNCH_ONLY
 			: this.engine === 'firefox'
@@ -757,6 +765,7 @@ class Desktop implements DesktopDevice {
 
 	async navigate(url: string) {
 		this.navigated();
+		await this.snapshotWindows();
 		await (await this.on()).navigateTo(url);
 	}
 
@@ -1345,7 +1354,13 @@ class Desktop implements DesktopDevice {
 			: 'mouse';
 	}
 
+	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
+	async snapshotWindows() {
+		this.#owner.#known = new Set(await this.live().getWindowHandles());
+	}
+
 	async tap(x: number, y: number) {
+		await this.snapshotWindows();
 		const s = await this.on();
 		await s.performActions([
 			{
@@ -1370,7 +1385,8 @@ class Desktop implements DesktopDevice {
 			await s.releaseActions();
 		} catch (error) {
 			// A tab the page opened may close itself on the press (a sign-in handing back its session).
-			if (!this.isWindowOfOwner || !/no such window|window already closed/i.test(String(error))) throw error;
+			if (!this.isWindowOfOwner || !/no such window|window already closed/i.test(String(error)))
+				throw error;
 		}
 	}
 
@@ -1383,6 +1399,7 @@ class Desktop implements DesktopDevice {
 	}
 
 	async keys(codes: string[]) {
+		await this.snapshotWindows();
 		const s = await this.on();
 		await s.performActions([
 			{
@@ -1403,13 +1420,46 @@ class Desktop implements DesktopDevice {
 			checkpoint();
 			await this.tap(x, y);
 			checkpoint();
-			// SafariDriver drops keys sent as actions now and then: the field is given them itself, unless
-			// it is in a frame (a mirrored sign-in page), where the page's document cannot name it.
-			const s = this.engine === 'safari' ? await this.on() : undefined;
-			const [element] = (await s?.findElements('css selector', '[data-ci-target]')) ?? [];
-			if (s && element) await s.elementSendKeys(elementId(element), text);
-			else await this.keys([...text]);
+			// SafariDriver drops keys sent as actions now and then: the field is given them itself, in
+			// the frame that holds it when it is in one (a mirrored sign-in page).
+			if (this.engine !== 'safari' || !(await this.typeIntoMarked(text)))
+				await this.keys([...text]);
 		});
+	}
+
+	/**
+	 * Types into the control `seek` marked with Element Send Keys, looking for it in the page and
+	 * then in its frames (same-origin ones, which a page can mark controls in), a few levels deep.
+	 * Returns whether it was found.
+	 */
+	async typeIntoMarked(text: string): Promise<boolean> {
+		const s = await this.on();
+		// WebDriver's Switch To Frame, which WebdriverIO keeps out of its types (its own switchFrame
+		// wants its element objects): an element reference picks the frame, null the top document.
+		const frames = s as unknown as { switchToFrame(id: object | null): Promise<void> };
+		const search = async (depth: number): Promise<boolean> => {
+			const [element] = await s.findElements('css selector', '[data-ci-target]');
+			if (element) {
+				await s.elementSendKeys(elementId(element), text);
+				return true;
+			}
+			if (depth >= 3) return false;
+			for (const frame of await s.findElements('css selector', 'iframe, frame')) {
+				checkpoint();
+				await frames.switchToFrame(frame);
+				try {
+					if (await search(depth + 1)) return true;
+				} finally {
+					await s.switchToParentFrame();
+				}
+			}
+			return false;
+		};
+		try {
+			return await search(0);
+		} finally {
+			await frames.switchToFrame(null);
+		}
 	}
 
 	swipe(from: Point, to: Point, ms = 300): Promise<void> {
@@ -1481,7 +1531,7 @@ class Desktop implements DesktopDevice {
 
 	// ---- windows, popups, the browser's pages ----
 
-	/** The windows of this browser's app windows beside its page. */
+	/** The windows of this browser the device owns beside its page: app windows and opened tabs. */
 	appHandles(): Set<string> {
 		return new Set(this.#owner.#apps.filter((a) => a.#owner === this.#owner).map((a) => a.#handle));
 	}
@@ -1662,22 +1712,56 @@ class Desktop implements DesktopDevice {
 	}
 
 	/**
-	 * The tab the page opened last, as a device showing that window of this browser: the newest
-	 * window that is neither the page's nor an app's, given the page's settings. Reset closes it.
+	 * The tab the page opened last, as a device showing that window of this browser, once its
+	 * document is interactive. It is found by comparing the browser's windows with those before the
+	 * last action (press, key, fill, open): handle order means nothing. It counts among the device's
+	 * own windows (no popup to report or close) and reset closes it.
 	 */
 	async openedTab(): Promise<Device> {
+		const o = this.#owner;
 		const s = this.live();
-		const mine = new Set([this.#handle, ...this.appHandles()]);
-		let handle: string | undefined;
-		for (let i = 0; i < 40 && !handle; i++) {
+		const mine = new Set([o.#handle, ...this.appHandles()]);
+		let fresh: string[] = [];
+		for (let i = 0; i < 40 && !fresh.length; i++) {
 			checkpoint();
-			handle = (await s.getWindowHandles()).filter((h) => !mine.has(h)).at(-1);
-			if (!handle) await delay(250);
+			fresh = (await s.getWindowHandles()).filter((h) => !o.#known.has(h) && !mine.has(h));
+			if (!fresh.length) await delay(250);
 		}
-		if (!handle) throw Error('The page opened no tab');
-		const tab = new Desktop(this.target, this.options, { url: '', owner: this, handle });
+		if (!fresh.length) throw Error('The page opened no tab');
+		if (fresh.length > 1)
+			throw Error(`The page opened ${fresh.length} tabs at once: which came last is not known`);
+		const handle = fresh[0]!;
+		o.#known.add(handle);
+		const tab = new Desktop(this.target, this.options, { url: '', owner: o, handle, tab: true });
+		o.#apps.push(tab);
+		await tab.untilInteractive();
 		await tab.emulate();
 		return tab;
+	}
+
+	/**
+	 * Waits until this window's document is interactive. A new tab shows about:blank first, before
+	 * the address it was opened at: that one counts only if it stays.
+	 */
+	async untilInteractive(ms = 30_000) {
+		const until = Date.now() + ms;
+		for (;;) {
+			checkpoint();
+			const [state, href] = (await (
+				await this.on()
+			)
+				.executeScript(PLACE, [])
+				.catch((error: unknown) => {
+					if (isDead(error)) throw error;
+					return ['loading', ''];
+				})) as [string, string];
+			if (state !== 'loading' && href !== 'about:blank') return;
+			if (Date.now() > until) {
+				if (state !== 'loading') return;
+				throw Error(`The opened tab's document did not become interactive in ${ms} ms`);
+			}
+			await delay(100);
+		}
 	}
 
 	/** Asks the running browser for an app window; returns its handle, or nothing if none came. */
@@ -1779,6 +1863,10 @@ class Desktop implements DesktopDevice {
 	}
 
 	async reopen(url: string): Promise<void> {
+		if (this.#tab)
+			throw new Unsupported(
+				'A tab the page opened is not reopened by itself: the page opens it again'
+			);
 		if (this.isWindowOfOwner) {
 			// The installed app started fresh: its window closed, and a new one asked for.
 			await this.closeWindow();
