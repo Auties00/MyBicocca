@@ -235,6 +235,31 @@ for (const { name, capabilities } of BROWSERS)
 			site.reset();
 		});
 
+		it('takes a script the page gave up on without leaving as no error', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			site.network = 'slow';
+			// No document follows, as when SvelteKit drops its preloads on a client-side navigation.
+			await b.execute(() => {
+				const script = document.createElement('script');
+				script.src = '/_app/immutable/entry/app.js?dropped';
+				document.head.append(script);
+				setTimeout(() => window.stop(), 100);
+			});
+			await until(
+				() =>
+					site.requests.some((r) =>
+						/ demo aborted GET \/_app\/immutable\/entry\/app\.js\?dropped$/.test(r)
+					),
+				() => 'the dropped script: ' + site.requests.slice(-5).join('; ')
+			);
+			await pause(2200);
+			assert.deepEqual(site.errors, []);
+			site.reset();
+		});
+
 		it('notes what the service worker does, and installs the update a redeploy serves', async (t) => {
 			const b = edge(t);
 			if (!b) return;

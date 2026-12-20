@@ -20,12 +20,13 @@
 // - `requests`: every request but the suite's own traffic (setup, reports, worker notes), as
 //   `#3 demo 200 GET /path`; `cut` when the site cut it, `aborted` when the browser gave up on it, and
 //   `#2 late …` for one that ended after the scenario it began in. The newest 2,000 are kept.
-// - `errors`: same-origin answers of 4xx and 5xx; requests for a document, script or style the browser
-//   gave up on (other aborts, such as a player's segments or a map's tiles, are routine); and what the
-//   pages reported. Not: the university's refusals (they are its answers, relayed), the site's own
-//   cuts, icons browsers look for by themselves, anything from an earlier scenario, and requests a
-//   navigation cut short (begun before a new document was asked for, on any build, and given up within
-//   2 s of it: `aborted by navigation` in `requests`). The newest 1,000 are kept; past that the first
+// - `errors`: same-origin answers of 4xx and 5xx; a page the browser gave up on with no other document
+//   asked for within 2 s after (a page that never loaded); and what the pages reported. Other aborts
+//   (scripts, styles, fetches, a player's segments, a map's tiles) are only in `requests`, as `aborted`,
+//   or `aborted by navigation` when a new document was asked for (on any build) within 2 s before: a
+//   script that matters fails visibly in the page, which reports it. Not either: the university's
+//   refusals (they are its answers, relayed), the site's own cuts, icons browsers look for by
+//   themselves, and anything from an earlier scenario. The newest 1,000 are kept; past that the first
 //   entry says how many earlier ones were dropped.
 // - `worker`: what the service worker said, the newest 200; a note repeated in a row is counted on
 //   the entry before rather than added.
@@ -101,9 +102,7 @@ export interface Builds {
 export function defaultBuilds(): Builds {
 	const folder = (variable: string, name: string) => {
 		const named = process.env[variable];
-		return named
-			? resolve(named)
-			: appPath(name);
+		return named ? resolve(named) : appPath(name);
 	};
 	return {
 		prod: folder('MYBICOCCA_PROD_BUILD', 'build'),
@@ -148,8 +147,12 @@ function destination(c: Context<Env>) {
 	return 'empty';
 }
 
-/** Requests that leave the page broken when they never arrive. */
-const VITAL = new Set(['document', 'iframe', 'frame', 'script', 'style']);
+/**
+ * Requests whose abort can matter by itself: a page that never loaded. Scripts and styles are left to
+ * the page (an import that fails throws, and the page reports it); SvelteKit drops preloads on every
+ * client-side navigation, which no document request marks.
+ */
+const PAGES = new Set(['document', 'iframe', 'frame']);
 
 /**
  * Put before the service worker: whether its install settles, and whether it still runs meanwhile.
@@ -505,7 +508,7 @@ class TestSite implements Site {
 		const shown = clip(url.pathname + url.search, 300);
 		const method = c.req.method;
 		const kind = destination(c);
-		const vital = VITAL.has(kind);
+		const page = PAGES.has(kind);
 		const generation = this.#generation;
 		const started = performance.now();
 		if (kind === 'document') {
@@ -535,7 +538,13 @@ class TestSite implements Site {
 			const relay = url.pathname.startsWith(RELAY);
 			if (relay && finished) this.#answers++;
 			if (late || cut || navigated || relay || ICON_PROBE.test(url.pathname)) return;
-			if (!finished && vital) this.#error(`${tag} aborted request: ${build} ${method} ${shown}`);
+			// A page given up on counts unless another document follows (the browser went elsewhere).
+			if (!finished && page)
+				setTimeout(() => {
+					const followed = this.#navigations.some((at) => at > started);
+					if (!followed && generation === this.#generation)
+						this.#error(`${tag} aborted request: ${build} ${method} ${shown}`);
+				}, NAVIGATION_WINDOW).unref();
 			else if (finished && status >= 400)
 				this.#error(`${tag} failed request: ${build} ${status} ${method} ${shown}`);
 		});

@@ -286,7 +286,7 @@ describe('collection', () => {
 		assert.ok(!site.requests.some((r) => r.includes('/__ci/setup.js')));
 	});
 
-	it('counts only aborted documents, scripts and styles as errors', async () => {
+	it('leaves aborted scripts, styles and fetches to the page, in requests only', async () => {
 		site.reset();
 		site.network = 'slow';
 		const abort = async (route: string, headers: Record<string, string>) => {
@@ -295,17 +295,36 @@ describe('collection', () => {
 			setTimeout(() => controller.abort(), 50);
 			await assert.rejects(asked);
 		};
+		// As SvelteKit drops its preloads on a client-side navigation: no document request marks it.
 		await abort('assets/style.css', { 'sec-fetch-dest': 'style' });
 		await abort('_app/immutable/entry/app.js', { 'sec-fetch-dest': 'script' });
 		await abort('map-assets/abc123/tiles/0/0/0.pbf', { 'sec-fetch-dest': 'empty' });
-		await abort('__ci/stream/000.ts', { 'sec-fetch-dest': 'video' });
 		await abort('assets/style.css', { 'sec-fetch-dest': 'image' });
-		await pause(100);
-		assert.deepEqual(untagged(site.errors), [
-			'aborted request: demo GET /assets/style.css',
-			'aborted request: demo GET /_app/immutable/entry/app.js'
-		]);
-		assert.equal(site.requests.filter((r) => r.includes(' demo aborted ')).length, 5);
+		await pause(2200);
+		assert.deepEqual(site.errors, []);
+		assert.equal(site.requests.filter((r) => / demo aborted GET /.test(r)).length, 4);
+		site.reset();
+	});
+
+	it('counts a page given up on only when no other document follows', async () => {
+		site.reset();
+		site.network = 'slow';
+		const page = (route: string) => {
+			const controller = new AbortController();
+			const asked = get('demo', route, {
+				signal: controller.signal,
+				headers: { 'sec-fetch-dest': 'document', accept: 'text/html' }
+			});
+			setTimeout(() => controller.abort(), 50);
+			return assert.rejects(asked);
+		};
+		// Left for another page: the next document is asked for.
+		await page('calendar?left');
+		await get('prod', '__ci/blank', { headers: { 'sec-fetch-dest': 'document' } });
+		// Never loaded, and nothing after it.
+		await page('calendar?never');
+		await pause(2200);
+		assert.deepEqual(untagged(site.errors), ['aborted request: demo GET /calendar?never']);
 		site.reset();
 	});
 
