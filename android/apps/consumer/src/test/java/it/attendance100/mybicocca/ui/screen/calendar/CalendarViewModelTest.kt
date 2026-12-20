@@ -551,7 +551,8 @@ class CalendarViewModelTest {
         backgroundScope.launch(collector) { vm.allDayEvents.collect {} }
         backgroundScope.launch(collector) { vm.anyHidden.collect {} }
 
-        assertThat(vm.eventsByDay.value[today]).containsExactly(exam)
+        // Grouped on Dispatchers.Default, so it may not be there yet.
+        assertThat(vm.eventsByDay.first { today in it }[today]).containsExactly(exam)
         assertThat(vm.dayEvents.value).isEqualTo(Loadable.Loaded(listOf(exam)))
         assertThat(vm.events.value).isEqualTo(Loadable.Loaded(listOf(exam)))
         // Two hours of exam alone; with the hidden lesson the day would be busier.
