@@ -6,10 +6,10 @@ import { signIn, WS_TOKEN } from './moodle.ts';
 const STUDENT = { username: 'm.rossi99@campus.unimib.it', password: 'prova-ci' };
 
 /** One tab's sign-in over a socket that keeps what it is sent. */
-function tab() {
+function tab(options: { down?: boolean } = {}) {
 	const sent: any[] = [];
 	const socket = { send: (data: string) => sent.push(JSON.parse(data)) } as unknown as WSContext;
-	const events = signIn(STUDENT);
+	const events = signIn(STUDENT, options);
 	events.onOpen?.(new Event('open'), socket);
 	const page = () => sent.filter((m) => m.type === 'ps_message').at(-1);
 	/** The id of the page's element whose markup matches. */
@@ -62,6 +62,13 @@ describe("Moodle's sign-in stand-in", () => {
 				submit
 			);
 		}
+	});
+
+	it('says at once that the remote browser cannot start, when it is down, and shows no page', () => {
+		const { sent } = tab({ down: true });
+		assert.deepEqual(sent, [
+			{ type: 'error', code: 'browser_unavailable', message: 'Unable to start remote browser container.' }
+		]);
 	});
 
 	it('drops what was meant for a page no longer shown', () => {

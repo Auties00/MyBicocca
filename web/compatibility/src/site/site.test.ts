@@ -105,6 +105,7 @@ describe('documents', () => {
 		site.blockStorage = true;
 		site.noWebGL = true;
 		site.noWindows = true;
+		site.remoteBrowserDown = true;
 		site.network = 'slow';
 		site.fixture = 'huge';
 		assert.deepEqual(await setup('demo'), {
@@ -132,6 +133,7 @@ describe('documents', () => {
 		assert.equal(site.blockStorage, false);
 		assert.equal(site.noWebGL, false);
 		assert.equal(site.noWindows, false);
+		assert.equal(site.remoteBrowserDown, false);
 		assert.deepEqual(site.errors, []);
 		const after = await setup('demo');
 		assert.equal(after.loseStorage, undefined);

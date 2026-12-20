@@ -2,6 +2,7 @@
 // app's pages, and the jobs of the matrix. Parsed with zod where they are read from outside (the
 // matrix from GITHUB_OUTPUT, a target from the command line), and used as plain types elsewhere.
 import { z } from 'zod';
+import { RUNNERS, type Runner } from './runners.ts';
 
 /**
  * One thing a student does or expects. Steps find controls as a person does, by what they say, so
@@ -83,6 +84,8 @@ export const Flow = z.object({
 	 * same-tab paths are taken on every device.
 	 */
 	noWindows: z.boolean().optional(),
+	/** The relay's remote browser for Moodle's sign-in cannot start (`Site.remoteBrowserDown`). */
+	remoteBrowserDown: z.boolean().optional(),
 	draft: z.boolean().optional()
 });
 export type Flow = z.infer<typeof Flow>;
@@ -133,8 +136,8 @@ export const Screen = z.object({
 export type Screen = z.infer<typeof Screen>;
 
 const common = {
-	/** The GitHub Actions runner label the job runs on (checked against an allow-list). */
-	runner: z.string(),
+	/** The GitHub-hosted runner the job runs on. */
+	runner: z.enum(Object.keys(RUNNERS) as [Runner, ...Runner[]]),
 	/** The job's name after `Web / `, and the name of its report folder. */
 	id: z.string().regex(/^[a-z0-9.-]+$/),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */

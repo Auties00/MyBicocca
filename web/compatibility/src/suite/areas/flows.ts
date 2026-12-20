@@ -29,6 +29,7 @@ area((c) => {
 				// A theme chosen in the app outlives the scenario (forget() keeps it): it goes back after.
 				if (choosesTheme(flow.steps)) restoreThemeAfter();
 				c.site.noWindows = flow.noWindows ?? false;
+				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				await runSteps(d, flow.steps);
 			});

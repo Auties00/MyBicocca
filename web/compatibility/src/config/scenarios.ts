@@ -66,6 +66,14 @@ const toElearning = [
 	next('Continua'),
 	title('Collega E-Learning')
 ];
+/** The production sign-in up to the E-Learning step: Esse3 signed in to, the careers and courses gone through. */
+const toEsse3Signed: readonly Step[] = [
+	...toEsse3,
+	fill(DIALOG + ' input[name=username]', USERNAME),
+	fill(DIALOG + ' input[name=password]', PASSWORD),
+	press(DIALOG + ' form button[type=submit]'),
+	...toElearning
+];
 /** After E-Learning: its courses, then friends' calendars left for later, up to the canteen. */
 const toMensa = [
 	title('E-Learning ·'),
@@ -606,11 +614,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		noWindows: true,
 		route: 'login',
 		steps: [
-			...toEsse3,
-			fill(DIALOG + ' input[name=username]', USERNAME),
-			fill(DIALOG + ' input[name=password]', PASSWORD),
-			press(DIALOG + ' form button[type=submit]'),
-			...toElearning,
+			...toEsse3Signed,
 			next('Accedi con UniMiB'),
 			toSignIn,
 			at('^/login/moodle-remote$'),
@@ -621,6 +625,47 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
 			// E-Learning's courses: the step shows only once it is signed in.
 			title('E-Learning ·')
+		]
+	},
+	{
+		// Left on the way: Back from E-Learning's sign-in, opened in the same tab, comes back to its step
+		// in the onboarding with what was done before it kept, and the hand-off's state gone from the
+		// address; one Back more is the courses' last year.
+		name: 'sign-in-same-tab-abandoned',
+		prod: true,
+		noWindows: true,
+		route: 'login',
+		steps: [
+			...toEsse3Signed,
+			next('Accedi con UniMiB'),
+			at('^/login/moodle-remote$'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			title('Collega E-Learning'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Corsi del 3° anno')
+		]
+	},
+	{
+		// The sign-in failing (the relay's remote browser does not start): the page comes back to the
+		// E-Learning step by itself, saying so, with what was done before it kept.
+		name: 'sign-in-same-tab-failed',
+		prod: true,
+		noWindows: true,
+		remoteBrowserDown: true,
+		route: 'login',
+		steps: [
+			...toEsse3Signed,
+			next('Accedi con UniMiB'),
+			see(DIALOG, 'Accesso a E-Learning non riuscito'),
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			press(DIALOG + ' button', 'Chiudi'),
+			gone(DIALOG),
+			title('Collega E-Learning'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Corsi del 3° anno')
 		]
 	},
 	{

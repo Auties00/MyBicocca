@@ -59,13 +59,21 @@ export const ScreenEnv = Env.extend({
 
 /** What desktop provisioning installed (devices/desktop/provision.ts), as it travels in the environment. */
 export const Installed = z.object({
+	/** The browser to start; absent: the system's own. */
 	binary: z.string().optional(),
+	/** Its driver; absent: the runner's, or one WebdriverIO fetches. */
 	driver: z.string().optional(),
+	/** The driver version to fetch for a browser that has no driver binary here (Edge Beta). */
 	driverVersion: z.string().optional(),
+	/** A Selenium image that carries the browser and its driver (Edge 104–119). */
 	image: z.string().optional(),
+	/** The browser's own version, when known before it starts. */
 	version: z.string().optional(),
+	/** For Brave, Vivaldi and Opera: `Chromium 138`. */
 	basedOn: z.string().optional(),
+	/** The engine's major version, when known before the start. */
 	major: z.number().optional(),
+	/** The screen resolution provisioning set (Windows runners start at 1024×768); `launch` checks it. */
 	screen: z.object({ width: z.number(), height: z.number() }).optional()
 });
 

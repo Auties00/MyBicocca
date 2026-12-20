@@ -41,6 +41,84 @@ function sideways(): string | undefined {
 	);
 }
 
+/**
+ * The smallest visible part of a control that still counts as reachable: about a line of small text,
+ * which a finger aims at on purpose (a stacked card's title row). A sliver a few pixels wide is not
+ * pressed on purpose, so a control showing only that stays covered.
+ */
+export const MIN_PART = 16;
+
+/**
+ * What covers `target` where `hit` was found and scrolls with it: the hit's highest ancestor that does
+ * not hold the target. Nothing for a bar that stays put (fixed or sticky): scrolling moves the target
+ * from under it, and the strips below are pressed only once scrolled into view.
+ */
+function coverer(hit: Element, target: Element): Element | undefined {
+	let e = hit;
+	for (;;) {
+		if (/fixed|sticky/.test(styleOf(e).position)) return undefined;
+		if (!e.parentElement || e.parentElement.contains(target)) return e;
+		e = e.parentElement;
+	}
+}
+
+/**
+ * Whether a part of the control that nothing found over it covers, at least MIN_PART on each side, can
+ * be reached: the bands along its edges left free by those elements (the top of a card stepped under a
+ * later one, its left edge) are each scrolled to the middle of the view and pressed there.
+ */
+function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[]): boolean {
+	const found = blockers.filter((b): b is Element => !!b && !belongs(b, target)).map((b) => coverer(b, target));
+	const covers = [...new Set(found.filter((b): b is Element => !!b))]
+		.map((b) => b.getBoundingClientRect())
+		.filter((c) => c.right > r.left && c.left < r.right && c.bottom > r.top && c.top < r.bottom);
+	if (!covers.length) return false;
+	const top = Math.min(...covers.map((c) => c.top)),
+		bottom = Math.max(...covers.map((c) => c.bottom)),
+		left = Math.min(...covers.map((c) => c.left)),
+		right = Math.max(...covers.map((c) => c.right));
+	const bands = [
+		{ x: 0, y: 0, w: r.width, h: top - r.top },
+		{ x: 0, y: bottom - r.top, w: r.width, h: r.bottom - bottom },
+		{ x: 0, y: 0, w: left - r.left, h: r.height },
+		{ x: right - r.left, y: 0, w: r.right - right, h: r.height }
+	].filter((b) => b.w >= MIN_PART && b.h >= MIN_PART);
+	const holder = target as HTMLElement;
+	for (const band of bands) {
+		// A box over the band, inside the control, so the browser scrolls it into view as it would the
+		// control: through every scrolling ancestor, clear of nothing but the view's edges.
+		const positioned = styleOf(holder).position !== 'static';
+		const before = holder.style.position;
+		if (!positioned) holder.style.position = 'relative';
+		const probe = document.createElement('span');
+		probe.style.cssText =
+			`position:absolute;left:${band.x - holder.clientLeft}px;top:${band.y - holder.clientTop}px;` +
+			`width:${band.w}px;height:${band.h}px;pointer-events:none;visibility:hidden;margin:0;padding:0`;
+		holder.appendChild(probe);
+		try {
+			reveal(probe, 'center', 'center');
+			// A MIN_PART square at the band's middle, in the view, every corner of it on the control.
+			const p = probe.getBoundingClientRect();
+			const v = view();
+			const half = MIN_PART / 2 - 1;
+			const x = Math.min(Math.max((p.left + p.right) / 2, v.left + half), v.left + v.width - half - 1),
+				y = Math.min(Math.max((p.top + p.bottom) / 2, v.top + half), v.top + v.height - half - 1);
+			const square = [
+				[x, y],
+				[x - half, y - half],
+				[x + half, y - half],
+				[x - half, y + half],
+				[x + half, y + half]
+			];
+			if (square.every(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return true;
+		} finally {
+			probe.remove();
+			if (!positioned) holder.style.position = before;
+		}
+	}
+	return false;
+}
+
 /** Scrolls a control into view and says what keeps a finger from it, if anything. */
 function look(e: Control, target: Element, explain = false): string | undefined {
 	reveal(target, 'center', 'center');
@@ -64,6 +142,9 @@ function look(e: Control, target: Element, explain = false): string | undefined 
 		[x, top + (bottom - top) * f]
 	]);
 	if (spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return undefined;
+	// Overlapping cards may be stacked by design, each a step lower: an earlier one shows only a strip.
+	const blockers = [hit, ...spots.map(([a, b]) => document.elementFromPoint(a, b))];
+	if (reachableStrip(target, r, blockers)) return undefined;
 	// Where it was and how far the page could go, the first time: what cannot be scrolled clear.
 	const where = !explain
 		? ''

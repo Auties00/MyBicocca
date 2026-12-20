@@ -64,6 +64,12 @@ export interface Site {
 	 * back.
 	 */
 	noWindows: boolean;
+	/**
+	 * The relay's remote browser for Moodle's sign-in cannot start: its socket says so, as the relay does
+	 * (`browser_unavailable`), and the sign-in fails. False unless a scenario sets it; `reset` puts it
+	 * back.
+	 */
+	remoteBrowserDown: boolean;
 
 	/**
 	 * Same-origin requests that failed (4xx/5xx, aborted), uncaught exceptions and console.error the

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { androidTargets } from './android.ts';
 import { IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
 import { quarantine, quarantined } from './quarantine.ts';
-import { MAX_JOBS, RUNNERS, type Runner } from './runners.ts';
+import { MAX_JOBS, type Runner } from './runners.ts';
 import { CheckedTarget, type Target } from './schema.ts';
 import { lowest, old } from './support.ts';
 
@@ -105,7 +105,6 @@ function build(): Target[] {
 	for (const t of out) {
 		if (ids.has(t.id)) throw Error(`Two targets are named ${t.id}`);
 		ids.add(t.id);
-		if (!(t.runner in RUNNERS)) throw Error(`${t.id}: ${t.runner} is not an allowed runner`);
 	}
 	if (out.length >= MAX_JOBS)
 		throw Error(`${out.length} jobs: GitHub allows fewer than ${MAX_JOBS}`);
