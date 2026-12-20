@@ -1,190 +1,342 @@
 import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import { idbDelete, idbEntries, idbGet, idbPut, idbVolatile } from '#lib/data/idb.ts';
+import { withLock } from '#lib/data/locks.ts';
+import { vault } from '#lib/data/vault.ts';
 
 /*
- * The E-Learning sign-in opens in a tab of its own and hands the tokens back over a channel. An
- * in-app browser built on a bare WebView has no second tab: `window.open` gives nothing, or loads
- * the sign-in over the onboarding, which is then gone. So the onboarding saves what it needs under
- * a one-time state before it opens the sign-in, and the sign-in, when no onboarding holding that
- * state answers, leaves the tokens under it and goes back to the onboarding, which takes them.
+ * The E-Learning sign-in opens in a tab of its own. An in-app browser built on a bare WebView has
+ * no second tab: `window.open` gives nothing, or loads the sign-in over the onboarding, which is
+ * then gone. So every sign-in is opened under a one-time state, recorded before the tokens can
+ * come: the sign-in seals the tokens under it in IndexedDB (the vault's key, shared by the origin's
+ * tabs), and the tab holding the state takes them, once, under a lock. The channel only wakes that
+ * tab; with nobody awake, the sign-in goes back to the onboarding, which takes them on loading. The
+ * onboarding's progress waits under the state the same way, sealed: nothing secret is ever in Web
+ * Storage or in the address.
  */
 
-/** The sign-in page's query: the one-time state, and the onboarding address to go back to. */
+/** The sign-in page's query: the one-time state, the onboarding address, and whether it is this tab. */
 export const MOODLE_STATE_QUERY = 'state';
 export const MOODLE_RETURN_QUERY = 'return';
+export const MOODLE_SAME_TAB_QUERY = 'same';
 /** The onboarding address's query naming the state it comes back for; dropped once read. */
 export const MOODLE_RESUME_QUERY = 'moodle_state';
+/** The onboarding address's query carrying the sign-in's failure, as before. */
+export const MOODLE_ERROR_QUERY = 'elearning_error';
 
-/** How long the onboarding's progress is kept for the sign-in to come back to. */
-export const MOODLE_PROGRESS_TTL_MS = 10 * 60_000;
-/** How long the tokens wait for the onboarding: it loads right after they are left. */
+/** How long a state, and the progress under it, waits for its sign-in. */
+export const MOODLE_HANDOFF_TTL_MS = 10 * 60_000;
+/** How long the tokens wait for the onboarding: it loads or wakes right after they are left. */
 export const MOODLE_TOKENS_TTL_MS = 2 * 60_000;
-/** How long the sign-in waits for the onboarding holding its state to answer. */
+/** How long the sign-in waits for the tab holding its state to answer. */
 export const MOODLE_ACK_TIMEOUT_MS = 1_500;
 
-/*
- * The progress holds the Esse3 password: it is kept in the tab's session storage, gone with the
- * tab, which a window the sign-in opens starts with a copy of. Only the tokens, which a tab the
- * onboarding is still open in must find, go to local storage, and only until taken.
- */
-const PROGRESS_PREFIX = 'mybicocca:moodle-progress:';
-const TOKENS_PREFIX = 'mybicocca:moodle-tokens:';
+const PREFIX = 'handoff/';
 
-export type HandoffStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
-
-interface Stored<T> {
+/** What is known of a state in the clear: never anything secret. */
+interface HandoffMeta {
 	expiresAt: number;
-	value: T;
+	/** Until when the tokens left under it may be taken. */
+	tokensUntil?: number;
+	/** The tokens were taken: nobody takes them again. */
+	consumed?: boolean;
 }
 
-function put<T>(storage: HandoffStorage, key: string, value: T, ttl: number, now: number): boolean {
+const metaKey = (state: string) => PREFIX + state;
+const sealedKey = (state: string, part: 'progress' | 'tokens') => `${PREFIX}${state}/${part}`;
+
+const chains = new Map<string, Promise<unknown>>();
+
+/** Runs `run` alone for `state`: after this tab's other runs for it, and holding the lock across tabs. */
+function exclusive<T>(state: string, run: () => Promise<T>): Promise<T> {
+	const previous = chains.get(state) ?? Promise.resolve();
+	const next = previous.then(
+		() => withLock(`moodle-handoff:${state}`, run),
+		() => withLock(`moodle-handoff:${state}`, run)
+	);
+	const settled = next.catch(() => undefined);
+	chains.set(state, settled);
+	void settled.then(() => {
+		if (chains.get(state) === settled) chains.delete(state);
+	});
+	return next;
+}
+
+async function liveMeta(state: string, now: number): Promise<HandoffMeta | undefined> {
+	const meta = await idbGet<HandoffMeta>('meta', metaKey(state));
+	if (meta === undefined) return undefined;
+	if (meta.expiresAt <= now) {
+		await removeHandoff(state);
+		return undefined;
+	}
+	return meta;
+}
+
+async function removeHandoff(state: string): Promise<void> {
+	await Promise.all([
+		idbDelete('meta', metaKey(state)),
+		vault.delete(sealedKey(state, 'progress')),
+		vault.delete(sealedKey(state, 'tokens'))
+	]);
+}
+
+/**
+ * Records a new state, before its sign-in opens, with the onboarding's progress sealed under it.
+ * False where it can't be kept for another tab or a reload (IndexedDB refused: this tab's memory).
+ */
+export async function openHandoff(state: string, progress: unknown, now: number): Promise<boolean> {
 	try {
-		storage.setItem(key, JSON.stringify({ expiresAt: now + ttl, value } satisfies Stored<T>));
-		return true;
+		if (await idbVolatile()) return false;
+		return await exclusive(state, async () => {
+			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress);
+			await idbPut('meta', metaKey(state), {
+				expiresAt: now + MOODLE_HANDOFF_TTL_MS
+			} satisfies HandoffMeta);
+			return true;
+		});
 	} catch {
 		return false;
 	}
 }
 
-function read<T>(storage: HandoffStorage, key: string, now: number): T | undefined {
+/**
+ * Seals the tokens under `state`, for the tab holding it. Only under a state some tab of this
+ * origin opened and not yet used, and only once.
+ */
+export async function leaveTokens(
+	state: string,
+	tokens: MoodleTokens,
+	now: number
+): Promise<boolean> {
 	try {
-		const raw = storage.getItem(key);
-		if (raw === null) return undefined;
-		const stored = JSON.parse(raw) as Partial<Stored<T>> | null;
-		if (typeof stored?.expiresAt !== 'number' || stored.expiresAt <= now) {
-			storage.removeItem(key);
-			return undefined;
-		}
-		return stored.value;
+		return await exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed || meta.tokensUntil !== undefined) return false;
+			await vault.set(sealedKey(state, 'tokens'), tokens);
+			await idbPut('meta', metaKey(state), {
+				...meta,
+				tokensUntil: now + MOODLE_TOKENS_TTL_MS
+			} satisfies HandoffMeta);
+			return true;
+		});
+	} catch {
+		return false;
+	}
+}
+
+/** The tokens left under `state`, once across every tab: whoever takes them first has them. */
+export async function takeTokens(state: string, now: number): Promise<MoodleTokens | undefined> {
+	try {
+		return await exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed || meta.tokensUntil === undefined) return undefined;
+			if (meta.tokensUntil <= now) {
+				await vault.delete(sealedKey(state, 'tokens'));
+				return undefined;
+			}
+			const tokens = await vault.get<MoodleTokens>(sealedKey(state, 'tokens'));
+			await idbPut('meta', metaKey(state), { ...meta, consumed: true } satisfies HandoffMeta);
+			await vault.delete(sealedKey(state, 'tokens'));
+			return typeof tokens?.wsToken === 'string' && tokens.wsToken !== '' ? tokens : undefined;
+		});
 	} catch {
 		return undefined;
 	}
 }
 
-/** Reads a value once: it is gone after, read or expired. */
-function take<T>(storage: HandoffStorage, key: string, now: number): T | undefined {
-	const value = read<T>(storage, key, now);
+/** The progress kept under `state`, once: it is gone after. */
+export async function takeProgress<T>(state: string, now: number): Promise<T | undefined> {
 	try {
-		storage.removeItem(key);
+		return await exclusive(state, async () => {
+			if ((await liveMeta(state, now)) === undefined) return undefined;
+			const progress = await vault.get<T>(sealedKey(state, 'progress'));
+			await vault.delete(sealedKey(state, 'progress'));
+			return progress;
+		});
 	} catch {
-		// Storage that cannot be written held nothing.
+		return undefined;
 	}
-	return value;
 }
 
-function remove(storage: HandoffStorage, key: string): void {
+/** Forgets a state and all kept under it: the sign-in is done, failed or left. */
+export async function dropHandoff(state: string): Promise<void> {
 	try {
-		storage.removeItem(key);
+		await exclusive(state, () => removeHandoff(state));
 	} catch {
-		// Storage that cannot be written held nothing.
+		// Nothing kept can be forgotten.
 	}
 }
 
-export function saveProgress<T>(storage: HandoffStorage, state: string, progress: T, now: number) {
-	return put(storage, PROGRESS_PREFIX + state, progress, MOODLE_PROGRESS_TTL_MS, now);
-}
-
-export function peekProgress<T>(storage: HandoffStorage, state: string, now: number) {
-	return read<T>(storage, PROGRESS_PREFIX + state, now);
-}
-
-export function dropProgress(storage: HandoffStorage, state: string): void {
-	remove(storage, PROGRESS_PREFIX + state);
-}
-
-/** The states with progress saved under them, the expired ones cleared. */
-export function savedStates(storage: HandoffStorage, now: number): string[] {
-	return keysWith(storage, PROGRESS_PREFIX).filter(
-		(state) => read(storage, PROGRESS_PREFIX + state, now) !== undefined
-	);
-}
-
-export function leaveTokens(
-	storage: HandoffStorage,
-	state: string,
-	tokens: MoodleTokens,
-	now: number
-): boolean {
-	return put(storage, TOKENS_PREFIX + state, tokens, MOODLE_TOKENS_TTL_MS, now);
-}
-
-/** The tokens left under `state`, once: whoever takes them first has them. */
-export function takeTokens(
-	storage: HandoffStorage,
-	state: string,
-	now: number
-): MoodleTokens | undefined {
-	const tokens = take<MoodleTokens>(storage, TOKENS_PREFIX + state, now);
-	return typeof tokens?.wsToken === 'string' && tokens.wsToken !== '' ? tokens : undefined;
-}
-
-/** Clears what expired of the progress and the tokens: nothing is left behind for long. */
-export function sweep(storage: HandoffStorage, now: number): void {
-	for (const prefix of [PROGRESS_PREFIX, TOKENS_PREFIX]) {
-		for (const state of keysWith(storage, prefix)) read(storage, prefix + state, now);
-	}
-}
-
-function keysWith(storage: HandoffStorage, prefix: string): string[] {
-	const found: string[] = [];
+/** Clears the expired states and anything sealed under a state no longer known: at every start. */
+export async function sweepHandoffs(now: number): Promise<void> {
 	try {
-		for (let i = 0; i < storage.length; i++) {
-			const key = storage.key(i);
-			if (key?.startsWith(prefix)) found.push(key.slice(prefix.length));
+		const states = new Set<string>();
+		for (const [key, meta] of await idbEntries<HandoffMeta>('meta', PREFIX)) {
+			if (meta.expiresAt <= now) states.add(key.slice(PREFIX.length));
+		}
+		const known = new Set((await idbEntries<unknown>('meta', PREFIX)).map(([key]) => key));
+		for (const [key] of await idbEntries<unknown>('vault', PREFIX)) {
+			const state = key.slice(PREFIX.length).split('/')[0];
+			if (!known.has(metaKey(state))) states.add(state);
+		}
+		/* Each checked again under its lock: a sign-in opening right now writes its seal first. */
+		for (const state of states) {
+			await exclusive(state, async () => {
+				const meta = await idbGet<HandoffMeta>('meta', metaKey(state));
+				if (meta === undefined || meta.expiresAt <= now) await removeHandoff(state);
+			});
 		}
 	} catch {
-		// Storage that cannot be read holds nothing.
+		// What is left expires on the next start.
 	}
-	return found;
 }
 
 /**
- * The path to go back to, if it is one of this origin's own (`/login?step=…`); otherwise
- * `fallback`. Absolute addresses, other origins and scheme-relative `//host` paths are refused.
+ * The address to go back to, which is only ever the onboarding (`allowedPath`, with its query); any
+ * other, or one that normalises to another (`/.//host`, `/%2e//host`, `/a/..//host`), is replaced
+ * by the onboarding itself. Checked on the normalised result, which is what `location` gets.
  */
-export function safeReturnPath(raw: string | null | undefined, origin: string, fallback: string) {
-	if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) return fallback;
+export function safeReturnPath(
+	raw: string | null | undefined,
+	origin: string,
+	allowedPath: string
+): string {
+	if (!raw || !raw.startsWith('/')) return allowedPath;
+	let url: URL;
 	try {
-		const url = new URL(raw, origin);
-		return url.origin === origin ? url.pathname + url.search + url.hash : fallback;
+		url = new URL(raw, origin);
 	} catch {
-		return fallback;
+		return allowedPath;
 	}
+	if (url.origin !== origin || url.pathname !== allowedPath || url.username || url.password) {
+		return allowedPath;
+	}
+	const result = url.pathname + url.search;
+	if (result.startsWith('//') || new URL(result, origin).origin !== origin) return allowedPath;
+	return result;
 }
 
-/** The sign-in page's address for a state, and the onboarding address it goes back to. */
+/** The sign-in page's address: its state, and for the onboarding where to go back and whether in this tab. */
 export function remoteLoginUrl(
 	base: string,
 	path: string,
 	state: string,
-	returnPath: string
+	returnPath?: string,
+	sameTab = false
 ): string {
 	const url = new URL(path, base);
 	url.searchParams.set(MOODLE_STATE_QUERY, state);
-	url.searchParams.set(MOODLE_RETURN_QUERY, returnPath);
+	if (returnPath !== undefined) url.searchParams.set(MOODLE_RETURN_QUERY, returnPath);
+	if (sameTab) url.searchParams.set(MOODLE_SAME_TAB_QUERY, '1');
 	return url.toString();
 }
 
 /** The onboarding's own address with the state it comes back for, the step and the rest kept. */
-export function resumePath(location: { pathname: string; search: string }, state: string) {
+export function resumePath(location: { pathname: string; search: string }, state: string): string {
 	const query = new URLSearchParams(location.search);
 	query.set(MOODLE_RESUME_QUERY, state);
+	query.delete(MOODLE_ERROR_QUERY);
 	return `${location.pathname}?${query.toString()}`;
 }
 
-/**
- * What the sign-in does once it has the tokens: close when the onboarding holding its state
- * answered; else go back to it, the tokens left under the state, when there is a state; else say
- * that it can't (a sign-in opened without one, as before).
- */
-export function afterDelivery(
-	acknowledged: boolean,
-	state: string | null
-): 'close' | 'return' | 'no_opener' {
-	if (acknowledged) return 'close';
-	return state ? 'return' : 'no_opener';
+/** What the sign-in page was opened with. */
+export interface SignInHandoff {
+	state: string | null;
+	/** The onboarding to go back to, checked; null when there is none to go back to. */
+	returnPath: string | null;
+	/** The onboarding took this very tab here: nobody else can answer. */
+	sameTab: boolean;
 }
 
-/** Whether an answer on the channel is for this sign-in: any answer when it was opened without a state. */
+export function readSignInQuery(
+	search: string,
+	origin: string,
+	allowedPath: string
+): SignInHandoff {
+	const query = new URLSearchParams(search);
+	const raw = query.get(MOODLE_RETURN_QUERY);
+	return {
+		state: query.get(MOODLE_STATE_QUERY) || null,
+		returnPath: raw === null ? null : safeReturnPath(raw, origin, allowedPath),
+		sameTab: query.get(MOODLE_SAME_TAB_QUERY) === '1'
+	};
+}
+
+export type SignInOutcome =
+	{ kind: 'close' } | { kind: 'return'; to: string } | { kind: 'no_opener' };
+
+export interface SignInDelivery {
+	/** Seals the tokens under the state (`leaveTokens`). */
+	leave: (state: string, tokens: MoodleTokens) => Promise<boolean>;
+	/** Wakes the tab holding the state: whether it answers within `ms`. */
+	acknowledged: (state: string, ms: number) => Promise<boolean>;
+}
+
+/**
+ * What the sign-in page does with the tokens: seal them under its state, then go straight back to
+ * the onboarding when it came from this tab; else wake the tab holding the state, and close once
+ * it answers, or go back to the onboarding when nobody does. Without a state kept (or a sealed
+ * store), it can only say so.
+ */
+export async function finishSignIn(
+	tokens: MoodleTokens,
+	handoff: SignInHandoff,
+	delivery: SignInDelivery
+): Promise<SignInOutcome> {
+	const { state, returnPath, sameTab } = handoff;
+	if (state === null || !(await delivery.leave(state, tokens))) return { kind: 'no_opener' };
+	if (sameTab && returnPath !== null) return { kind: 'return', to: returnPath };
+	if (await delivery.acknowledged(state, MOODLE_ACK_TIMEOUT_MS)) return { kind: 'close' };
+	return returnPath === null ? { kind: 'no_opener' } : { kind: 'return', to: returnPath };
+}
+
+/** Whether an answer is for this sign-in: the one naming its state; any, opened without one. */
 export function acknowledges(state: string | null, answer: { state?: string }): boolean {
 	return state === null || answer.state === state;
+}
+
+/** Where the sign-in page shows its failure: the onboarding it came from, the progress restored. */
+export function failureAddress(
+	handoff: SignInHandoff,
+	allowedPath: string,
+	message: string
+): string {
+	const url = new URL(handoff.returnPath ?? allowedPath, 'http://onboarding.invalid');
+	url.searchParams.set(MOODLE_ERROR_QUERY, message);
+	return url.pathname + url.search;
+}
+
+/** What a tab waiting for a sign-in does with a message from one. */
+export type SignInMessageAction =
+	| { kind: 'take'; state: string }
+	| { kind: 'tokens'; tokens: MoodleTokens }
+	| { kind: 'error'; message: string; state?: string }
+	| { kind: 'ignore' };
+
+/**
+ * Sorts a sign-in's message: a sign-in under a state wakes only the tab holding it (`accepts`),
+ * which then takes the sealed tokens; one opened without a state is taken only from the window
+ * this tab opened (`fromOwnPopup`), never from the channel any tab hears.
+ */
+export function routeSignInMessage(
+	message: unknown,
+	accepts: (state: string) => boolean,
+	fromOwnPopup: boolean
+): SignInMessageAction {
+	if (typeof message !== 'object' || message === null) return { kind: 'ignore' };
+	const msg = message as { type?: unknown; state?: unknown; tokens?: unknown; message?: unknown };
+	const state = typeof msg.state === 'string' && msg.state !== '' ? msg.state : undefined;
+	if (msg.type === 'ready') {
+		return state !== undefined && accepts(state) ? { kind: 'take', state } : { kind: 'ignore' };
+	}
+	if (msg.type === 'tokens') {
+		const tokens = msg.tokens as MoodleTokens | undefined;
+		return fromOwnPopup && state === undefined && typeof tokens?.wsToken === 'string'
+			? { kind: 'tokens', tokens }
+			: { kind: 'ignore' };
+	}
+	if (msg.type === 'error' && typeof msg.message === 'string') {
+		const ours = state === undefined ? fromOwnPopup : accepts(state);
+		return ours ? { kind: 'error', message: msg.message, state } : { kind: 'ignore' };
+	}
+	return { kind: 'ignore' };
 }

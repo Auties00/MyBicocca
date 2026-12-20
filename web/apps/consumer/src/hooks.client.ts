@@ -5,6 +5,7 @@ import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
+import { sweepHandoffs } from '#lib/features/auth/moodleHandoff.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 
@@ -18,6 +19,8 @@ export const init: ClientInit = async () => {
 	installPreloadRecovery({ isStale: () => updated.check() });
 	installPressWhileTyping();
 	void session.load();
+	/* What an E-Learning sign-in left and nobody took (expired, or of a state no longer known). */
+	void sweepHandoffs(Date.now());
 	// Browsers without them load the polyfills (each check mirrors the polyfill's own), and the app
 	// renders once they are in place: popovers before Chrome 114, Firefox 125 and Safari 17; inert
 	// before Chrome 102, Firefox 112 and Safari 15.5, where only the polyfill keeps it out of focus.

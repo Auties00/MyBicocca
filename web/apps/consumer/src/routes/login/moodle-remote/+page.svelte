@@ -10,12 +10,12 @@
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
 	import {
 		MOODLE_ACK_TIMEOUT_MS,
-		MOODLE_RETURN_QUERY,
-		MOODLE_STATE_QUERY,
 		acknowledges,
-		afterDelivery,
+		failureAddress,
+		finishSignIn,
 		leaveTokens,
-		safeReturnPath
+		readSignInQuery,
+		type SignInOutcome
 	} from '#lib/features/auth/moodleHandoff.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -26,12 +26,14 @@
 	let phase = $state<TabPhase>('browsing');
 
 	/*
-	 * The one-time state the onboarding opened this sign-in with, and its address to go back to: when
-	 * no onboarding holding the state answers, the tokens are left under it and this tab goes back.
+	 * The one-time state this sign-in was opened with, the onboarding to go back to (checked) and
+	 * whether it is this very tab: the tokens are sealed under the state, and the tab holding it is
+	 * only woken (see `moodleHandoff.ts`). Nothing secret is in the address or kept here.
 	 */
-	const query = new URLSearchParams(window.location.search);
-	const handoff = query.get(MOODLE_STATE_QUERY) || null;
-	const returnTo = query.get(MOODLE_RETURN_QUERY);
+	const onboardingPath = resolve('login');
+	const handoff = readSignInQuery(window.location.search, window.location.origin, onboardingPath);
+	const answers = (msg: MoodleAuthChannelMessage) =>
+		msg.type === 'ack' && acknowledges(handoff.state, msg);
 
 	let channel: BroadcastChannel | null = null;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +73,7 @@
 		const onWindowMessage = (ev: MessageEvent<unknown>) => {
 			if (ev.origin !== window.location.origin) return;
 			const msg = ev.data as MoodleAuthChannelMessage | null;
-			if (msg?.type === 'ack' && acknowledges(handoff, msg)) finishAck();
+			if (msg && answers(msg)) finishAck();
 		};
 		window.addEventListener('message', onWindowMessage);
 		detachWindowListener = () => window.removeEventListener('message', onWindowMessage);
@@ -92,7 +94,7 @@
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
 				const msg = event.data as MoodleAuthChannelMessage | null;
-				if (msg?.type === 'ack' && acknowledges(handoff, msg)) finishAck();
+				if (msg && answers(msg)) finishAck();
 			};
 		}
 
@@ -108,55 +110,60 @@
 		}, timeoutMs);
 	}
 
-	/** Leaves the tokens for the onboarding under its state; false where storage is refused. */
-	function leave(key: string, tokens: MoodleTokens): boolean {
-		try {
-			return leaveTokens(window.localStorage, key, tokens, Date.now());
-		} catch {
-			return false;
+	function apply(outcome: SignInOutcome): void {
+		if (outcome.kind === 'close') {
+			window.close();
+			closeFallbackTimer = setTimeout(() => {
+				phase = 'delivered';
+			}, 200);
+		} else if (outcome.kind === 'return') {
+			/* In place of this page: Back never comes to a sign-in already used. */
+			window.location.replace(outcome.to);
+		} else {
+			phase = 'no_opener';
 		}
 	}
 
 	function handleAuthenticated(tokens: MoodleTokens): void {
 		phase = 'closing';
-		const finish = (acknowledged: boolean) => {
-			const next = afterDelivery(acknowledged, handoff);
-			if (next === 'close') {
-				window.close();
-				closeFallbackTimer = setTimeout(() => {
-					phase = 'delivered';
-				}, 200);
-			} else if (next === 'return' && handoff && leave(handoff, tokens)) {
-				/* In place of this page: Back never comes to a sign-in already used. */
-				window.location.replace(safeReturnPath(returnTo, window.location.origin, resolve('login')));
-			} else {
-				phase = 'no_opener';
-			}
-		};
-		sendToOpener(
-			{ type: 'tokens', tokens, ...(handoff ? { state: handoff } : {}) },
-			() => finish(true),
-			() => finish(false),
-			MOODLE_ACK_TIMEOUT_MS
-		);
-	}
-
-	function redirectToAppWithError(message: string): void {
-		const target = new URL(resolve('login'), window.location.origin);
-		target.searchParams.set('elearning_error', message);
-		window.location.replace(target.toString());
+		if (handoff.state === null) {
+			/* Opened without a state: only the window that opened it takes the tokens, as before. */
+			sendToOpener(
+				{ type: 'tokens', tokens },
+				() => apply({ kind: 'close' }),
+				() => apply({ kind: 'no_opener' }),
+				MOODLE_ACK_TIMEOUT_MS
+			);
+			return;
+		}
+		void finishSignIn(tokens, handoff, {
+			leave: (state, sealed) => leaveTokens(state, sealed, Date.now()),
+			acknowledged: (state, ms) =>
+				new Promise<boolean>((done) =>
+					sendToOpener(
+						{ type: 'ready', state },
+						() => done(true),
+						() => done(false),
+						ms
+					)
+				)
+		}).then(apply);
 	}
 
 	function handleError(message: string): void {
 		phase = 'closing';
+		/* Back to the onboarding it came from, which puts its progress back and shows the failure. */
+		const failed = failureAddress(handoff, onboardingPath, message);
+		if (handoff.sameTab && handoff.returnPath !== null) {
+			window.location.replace(failed);
+			return;
+		}
 		const closeOrRedirect = () => {
 			window.close();
-			closeFallbackTimer = setTimeout(() => {
-				redirectToAppWithError(message);
-			}, 150);
+			closeFallbackTimer = setTimeout(() => window.location.replace(failed), 150);
 		};
 		sendToOpener(
-			{ type: 'error', message, ...(handoff ? { state: handoff } : {}) },
+			{ type: 'error', message, ...(handoff.state ? { state: handoff.state } : {}) },
 			closeOrRedirect,
 			closeOrRedirect,
 			350

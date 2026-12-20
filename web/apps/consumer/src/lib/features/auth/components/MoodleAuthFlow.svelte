@@ -1,14 +1,23 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
+	import { v4 as randomUUID } from 'uuid';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconBrowser from '~icons/ph/browser';
 	import {
 		MOODLE_AUTH_CHANNEL,
+		MOODLE_REMOTE_PATH,
 		openRemoteMoodleLoginPopup,
 		prewarmRemoteMoodleBrowser,
 		type MoodleAuthChannelMessage,
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
+	import {
+		openHandoff,
+		remoteLoginUrl,
+		routeSignInMessage,
+		takeTokens,
+		type SignInMessageAction
+	} from '../moodleHandoff.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -21,21 +30,38 @@
 		onerror?: (message: string) => void;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
-		/** Opens the sign-in again; by default without a state. */
+		/** Opens the sign-in again; by default under a state of this flow's own. */
 		launch?: () => Window | null;
 		/**
-		 * Whether a sign-in's message is for this flow, by the state it was opened with: by default
-		 * only those opened without one. Only the flow it is for answers it.
+		 * Whether a sign-in's state is one this flow opened: by default those of its own launches.
+		 * Only the flow holding the state takes the tokens and answers.
 		 */
-		accepts?: (state: string | undefined) => boolean;
+		accepts?: (state: string) => boolean;
+	}
+
+	/** The states this flow opened sign-ins under, when it opens them itself. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
+	const issued = new Set<string>();
+
+	/** Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoff.ts`). */
+	function launchOwn(): Window | null {
+		const state = randomUUID();
+		issued.add(state);
+		const origin = window.location.origin;
+		const popup = openRemoteMoodleLoginPopup(
+			origin,
+			remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state)
+		);
+		void openHandoff(state, undefined, Date.now());
+		return popup;
 	}
 
 	let {
 		onauthenticated,
 		onerror,
 		initialPopup = null,
-		launch = () => openRemoteMoodleLoginPopup(),
-		accepts = (state) => state === undefined
+		launch = launchOwn,
+		accepts = (state) => issued.has(state)
 	}: Props = $props();
 
 	const launchedOnOpen = untrack(() => initialPopup);
@@ -126,49 +152,65 @@
 			prewarmRemoteMoodleBrowser();
 		}
 
+		const act = (action: SignInMessageAction, replyAck: (state?: string) => void) => {
+			if (action.kind === 'take') {
+				const { state } = action;
+				replyAck(state);
+				void takeTokens(state, Date.now()).then((tokens) => {
+					if (tokens) completeTokens(tokens, () => {});
+				});
+			} else if (action.kind === 'tokens') {
+				completeTokens(action.tokens, () => replyAck());
+			} else if (action.kind === 'error') {
+				handleRemoteError(action.message, () => replyAck(action.state));
+			}
+		};
+
 		let bc: BroadcastChannel | null = null;
 		if (typeof BroadcastChannel === 'function') {
 			bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
-				const msg = event.data as MoodleAuthChannelMessage | null;
-				if (msg?.type === 'ack' || !msg || !accepts(msg.state)) return;
-				const replyAck = () =>
-					bc?.postMessage({ type: 'ack', state: msg.state } satisfies MoodleAuthChannelMessage);
-				if (msg.type === 'tokens') {
-					completeTokens(msg.tokens, replyAck);
-				} else if (msg.type === 'error') {
-					handleRemoteError(msg.message, replyAck);
-				}
+				act(routeSignInMessage(event.data, accepts, false), (state) =>
+					bc?.postMessage({ type: 'ack', state } satisfies MoodleAuthChannelMessage)
+				);
 			};
 		}
 
 		const onWindowMessage = (event: MessageEvent<unknown>) => {
 			if (event.origin !== window.location.origin) return;
-			const msg = event.data as MoodleAuthChannelMessage | null;
-			if (msg?.type === 'ack' || !msg || !accepts(msg.state)) return;
-			const replyAck = () => {
+			const fromOwnPopup = event.source !== null && event.source === activePopup;
+			act(routeSignInMessage(event.data, accepts, fromOwnPopup), (state) => {
 				try {
 					(event.source as Window | null)?.postMessage(
-						{ type: 'ack', state: msg.state } satisfies MoodleAuthChannelMessage,
+						{ type: 'ack', state } satisfies MoodleAuthChannelMessage,
 						window.location.origin
 					);
 				} catch {
 					// Ignore closed source window.
 				}
-			};
-			if (msg.type === 'tokens') {
-				completeTokens(msg.tokens, replyAck);
-			} else if (msg.type === 'error') {
-				handleRemoteError(msg.message, replyAck);
-			}
+			});
 		};
 		window.addEventListener('message', onWindowMessage);
+
+		/* A sign-in that found this tab asleep left its tokens sealed: taken on coming back. */
+		const claim = () => {
+			if (handled || document.visibilityState === 'hidden') return;
+			for (const state of issued) {
+				void takeTokens(state, Date.now()).then((tokens) => {
+					if (tokens) completeTokens(tokens, () => {});
+				});
+			}
+		};
+		window.addEventListener('focus', claim);
+		document.addEventListener('visibilitychange', claim);
 
 		if (activePopup) watchPopup(activePopup);
 
 		return () => {
 			window.removeEventListener('message', onWindowMessage);
+			window.removeEventListener('focus', claim);
+			document.removeEventListener('visibilitychange', claim);
 		};
 	});
 
