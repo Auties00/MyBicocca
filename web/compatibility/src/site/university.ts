@@ -2,20 +2,26 @@
 // (`/relay/<host><path>`). Nothing leaves this machine.
 //
 // The data is the demo's own: the demo build's fixtures (the app's src/lib/demo/fixtures) for
-// Esse3 and the timetable (EasyStaff, Planning) are loaded from the web app's source and answer
-// here as they answer in the demo, so `normal` is the demo's data and the fixtures `empty`, `huge`
-// and `long-names` are made exactly as the demo build makes them (lib/demo/ciFixture.ts). What the
-// stand-in does itself is the sign-in: Esse3 accepts the student's password (Basic, `PASSWORD`) or a
-// token it issued (Bearer, ending in `.ci`), and answers `login` as the demo student.
+// Esse3, Moodle's web service and the timetable (EasyStaff, Planning) are loaded from the web app's
+// source and answer here as they answer in the demo, so `normal` is the demo's data and the fixtures
+// `empty`, `huge` and `long-names` are made exactly as the demo build makes them
+// (lib/demo/ciFixture.ts). What the stand-in does itself is the sign-in: Esse3 accepts the student's
+// password (Basic, `PASSWORD`) or a token it issued (Bearer, ending in `.ci`), and answers `login` as
+// the demo student; Moodle's sign-in (src/site/moodle.ts, through the relay's remote browser) accepts
+// the same password, and its web service only the token that sign-in hands over (`WS_TOKEN`),
+// refusing any other as Moodle does (`invalidtoken`). The app asks that web service straight from the
+// browser, not through the relay: the page's setup (src/page/setup.ts) sends those requests here.
 //
-// Not answered (503, the service is down: signing in must work without them): Moodle and the other
-// services, whose sign-in needs the university's SSO, which the demo skips. As the real relay does,
-// the upstream status is both the HTTP status and `x-relay-status`; Esse3 answers a list with
-// nothing in it with a 404 and its own `retErrMsg`.
+// Not answered (503, the service is down: signing in must work without them): the other services
+// (the library, the canteen, CoffeecApp, Moodle's web pages and autologin), whose sign-in the
+// onboarding lets the student skip. As the real relay does, the upstream status is both the HTTP
+// status and `x-relay-status`; Esse3 answers a list with nothing in it with a 404 and its own
+// `retErrMsg`.
 import { readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appPath } from '../config/app.ts';
 import type { Fixture } from './contract.ts';
+import { MOODLE_BROWSER, session, WS_TOKEN } from './moodle.ts';
 
 export const USERNAME = 'm.rossi99@campus.unimib.it';
 export const PASSWORD = 'prova-ci';
@@ -23,14 +29,16 @@ export const PASSWORD = 'prova-ci';
 export const RELAY = '/relay/';
 const ESSE3 = 's3w.si.unimib.it';
 const API = '/e3rest/api/';
+const MOODLE = 'elearning.unimib.it';
+const MOODLE_SERVICE = '/webservice/rest/server.php';
 const BASIC = 'Basic ' + Buffer.from(USERNAME + ':' + PASSWORD).toString('base64');
 
 /** The web app's demo, whose fixtures answer here. */
 const DEMO = pathToFileURL(appPath('src/lib/demo/'));
-/** The services whose fixtures are loaded: those the production build reaches without SSO. */
-const SERVICES = ['esse3', 'easystaff', 'planning'];
+/** The services whose fixtures are loaded: those the production build signs in to here. */
+const SERVICES = ['esse3', 'moodle', 'easystaff', 'planning'];
 /** Hosts answered from the fixtures; any other is down. */
-const HOSTS = new Set([ESSE3, 'gestioneorari.didattica.unimib.it']);
+const HOSTS = new Set([ESSE3, MOODLE, 'gestioneorari.didattica.unimib.it']);
 
 /** What the demo's router gives a route (lib/demo/router.ts), as far as this file uses it. */
 interface DemoRequest {
@@ -248,6 +256,21 @@ export class University {
 		});
 	}
 
+	/**
+	 * The relay's own answers for Moodle's sign-in browser (src/site/moodle.ts): no bot check, nothing
+	 * to warm, and a session with no queue, whose socket the site opens. Undefined for other paths.
+	 */
+	#moodleBrowser(request: Relayed): Response | undefined {
+		const method = request.method.toUpperCase();
+		if (request.path === MOODLE_BROWSER.config && method === 'GET')
+			return json(200, { turnstileSiteKey: null });
+		if (request.path === MOODLE_BROWSER.prewarm && method === 'POST')
+			return new Response(null, { status: 204 });
+		if (request.path === MOODLE_BROWSER.session && method === 'POST')
+			return json(200, session(crypto.randomUUID()));
+		return undefined;
+	}
+
 	/** Answers what the app sends to `/relay/…`, as the fixture's student; undefined for any other path. */
 	async answer(
 		request: Relayed,
@@ -255,10 +278,14 @@ export class University {
 		now = Date.now()
 	): Promise<Response | undefined> {
 		if (!request.path.startsWith(RELAY)) return undefined;
+		const signIn = this.#moodleBrowser(request);
+		if (signIn) return signIn;
 		const target = request.path.slice(RELAY.length);
 		const slash = target.indexOf('/');
 		const host = slash < 0 ? target : target.slice(0, slash);
-		if (!HOSTS.has(host)) return relayed(refused(503, 'Servizio non disponibile'));
+		// Of Moodle, only the web service (its web pages need the SSO's session).
+		if (!HOSTS.has(host) || (host === MOODLE && !target.startsWith(`${MOODLE}/webservice/`)))
+			return relayed(refused(503, 'Servizio non disponibile'));
 		let url: URL;
 		try {
 			url = new URL(`https://${target}${request.search}`);
@@ -275,6 +302,19 @@ export class University {
 			if (name === 'GET login')
 				return relayed(await this.#shaped(json(200, this.#login(fixture)), fixture));
 			if (name === 'GET logout') return relayed(new Response(null, { status: 200 }));
+		}
+		if (host === MOODLE && url.pathname === MOODLE_SERVICE) {
+			const token =
+				new URLSearchParams(request.body).get('wstoken') ?? url.searchParams.get('wstoken');
+			// Moodle refuses a token with a 200 and its own exception.
+			if (token !== WS_TOKEN)
+				return relayed(
+					json(200, {
+						exception: 'moodle_exception',
+						errorcode: 'invalidtoken',
+						message: 'Token non valido'
+					})
+				);
 		}
 		const answer = await this.#fixtures(request, url, fixture);
 		if (answer) return relayed(answer);

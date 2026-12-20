@@ -81,7 +81,10 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
     names).
   - It collects errors, requests and the service worker's messages, and can redeploy for the
     update check.
-  - It also serves the university stand-in and the recorded stream.
+  - It also serves the university stand-in and the recorded stream. The stand-in includes Moodle's
+    sign-in (`site/moodle.ts`): the relay's remote browser, mirroring a sign-in form into the tab the
+    onboarding opens, and Moodle's web service, which the production build asks straight from the
+    browser and the page's setup sends to the site.
   - The probe runs over birpc and `ws`.
 - `devices/`
   - `desktop/`: WebdriverIO 10, BiDi where offered, and CDP for old Chrome.
@@ -127,7 +130,8 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
   configuration in its own process. The areas:
   - `start` (the browser starts);
   - pages and layers at every configuration, with the bars folded natively before each audit;
-  - flows, with back, forward and reload;
+  - flows, with back, forward and reload, and the tab a page opens (`tab` steps; desktops follow it,
+    other devices skip such a flow);
   - dialogs at every usual size and zoom;
   - keyboard and focus, and the keyboard covering part of the page;
   - turning the device (and turning while typing), and swiping behind a dialog;

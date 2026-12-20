@@ -7,7 +7,8 @@ import { Flow, Layer, type Step } from './schema.ts';
 
 /**
  * The student the production build signs in as. The university stand-in (src/site) accepts this
- * password alone; the account is the demo's invented one, and nothing leaves the machine.
+ * password alone, for Esse3 and for Moodle; the account is the demo's invented one, and nothing leaves
+ * the machine.
  */
 export const USERNAME = 'm.rossi99@campus.unimib.it';
 export const PASSWORD = 'prova-ci';
@@ -17,6 +18,10 @@ const fill = (css: string, value: string): Step => ({ do: 'fill', css, value });
 const see = (css: string, text?: string): Step => ({ do: 'see', css, text });
 const gone = (css: string): Step => ({ do: 'gone', css });
 const at = (path: string): Step => ({ do: 'at', path });
+const tab = (to: 'opened' | 'page'): Step => ({ do: 'tab', to });
+/** The onboarding's dock: its main control, or its "later". */
+const next = (text: string) => press('main button', text);
+const title = (text: string) => see('main h1', text);
 
 /** An open modal dialog, whatever renders it. */
 export const DIALOG = 'dialog[open]';
@@ -27,6 +32,66 @@ const startQuiz = [
 	press('main button', 'Inizia il tentativo'),
 	confirm,
 	see('main input[type=radio]')
+];
+/**
+ * The onboarding as a student starts it, on the sign-in page (the demo's tour, `login?tour`, is the
+ * same first launch): the welcome, the language, the palette and light or dark as they come, then the
+ * Esse3 sign-in in its dialog.
+ */
+export const toEsse3: readonly Step[] = [
+	next('Inizia'),
+	title('Scegli la lingua'),
+	next('Continua'),
+	title('Scegli il tuo stile'),
+	next('Continua'),
+	title('Scegli la luminosità'),
+	next('Continua'),
+	title('Collega Esse3'),
+	next('Accedi a Esse3')
+];
+/** After Esse3: the careers (the demo student has two open), and the courses of the first, a year at a time. */
+const toElearning = [
+	gone(DIALOG),
+	title('Le tue carriere'),
+	next('Continua'),
+	title('Corsi del 2° anno'),
+	next('Continua'),
+	title('Corsi del 3° anno'),
+	next('Continua'),
+	title('Collega E-Learning')
+];
+/** After E-Learning: its courses, then friends' calendars left for later, up to the canteen. */
+const toMensa = [
+	title('E-Learning ·'),
+	next('Continua'),
+	title('Calendari dagli amici'),
+	next('Magari dopo'),
+	title('La mensa senza fila')
+];
+const toCoffeecapp = [
+	...toMensa,
+	next('Magari dopo'),
+	title('Biblioteche sempre sotto mano'),
+	next('Magari dopo'),
+	title('Ricarica ai distributori')
+];
+const toProtection = [...toCoffeecapp, next('Magari dopo'), title('Bloccare MyBicocca?')];
+/**
+ * The demo's tour past E-Learning: its Esse3 dialog comes with the demo student's credentials filled
+ * in, and it signs in to Moodle itself, with no tab.
+ */
+const tourAfterElearning = [
+	...toEsse3,
+	press(DIALOG + ' form button[type=submit]'),
+	...toElearning,
+	next('Accedi con UniMiB')
+];
+/** CoffeecApp, signed in to as the demo lets anyone. */
+const coffeecApp = [
+	fill('main input[type=tel]', '3330000000'),
+	fill('main input[type=password]', 'demo'),
+	press('main button', 'Accedi'),
+	see('main button', 'Modifica nome')
 ];
 const startAssignment = [
 	press('main button', 'Inizia il compito'),
@@ -151,12 +216,6 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		open: [fill('main input:not([type=file])', 'Orario'), press('main button', 'Annulla')]
 	},
 	{
-		name: 'plan-print',
-		uses: ['studyplan/components/StudyPlanPage'],
-		route: 'services/study-plan',
-		open: [press('button', 'Stampa')]
-	},
-	{
 		name: 'scanner',
 		needs: 'camera',
 		// The check-in page's component, renamed from CheckInPage in the web app.
@@ -178,13 +237,13 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'exam-book',
-		uses: ['exams/components/BookingPage'],
+		uses: ['exams/components/CallDetail'],
 		route: 'services/exams/book?call=10001-25103-1&course=E3101Q108',
 		open: [press('main button', 'Prenota questo appello')]
 	},
 	{
 		name: 'exam-cancel',
-		uses: ['exams/components/CallDetail'],
+		uses: ['exams/components/BookingPage'],
 		route: 'services/exams/10001-25104-1',
 		open: [press('main button', 'Annulla prenotazione')]
 	},
@@ -197,12 +256,6 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 			press('main label', 'Più della metà'),
 			press('.topbar a, main a', 'Basi di Dati')
 		]
-	},
-	{
-		name: 'appointment-add',
-		uses: ['appointments/components/AddBookingDialog'],
-		route: 'services/appointments',
-		open: [press('main button', 'Aggiungila con codice')]
 	},
 	{
 		name: 'appointment-cancel',
@@ -260,6 +313,97 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		open: [press('main button', 'PDF')]
 	},
 	{
+		name: 'onboarding-esse3',
+		uses: ['auth/components/OnboardingModals'],
+		route: 'login?tour',
+		open: toEsse3
+	},
+	{
+		name: 'onboarding-mensa',
+		uses: ['auth/components/OnboardingModals'],
+		route: 'login?tour',
+		open: [...tourAfterElearning, ...toMensa, next('Accedi con Fresh & Natural')]
+	},
+	{
+		name: 'onboarding-coffeecapp',
+		uses: ['auth/components/OnboardingModals'],
+		route: 'login?tour',
+		open: [...tourAfterElearning, ...toCoffeecapp, next('Accedi con CoffeecApp')]
+	},
+	{
+		name: 'onboarding-pin',
+		uses: ['auth/components/OnboardingModals', 'settings/components/security/PinField'],
+		route: 'login?tour',
+		open: [...tourAfterElearning, ...toProtection, next('Attiva blocco')]
+	},
+	{
+		name: 'calendars',
+		uses: ['calendar/components/CalendarsSheet', 'calendar/components/CalendarList'],
+		route: 'calendar?view=week',
+		open: [press('main button', 'Vedi calendari')]
+	},
+	{
+		name: 'calendar-import',
+		uses: ['calendar/components/CalendarsSheet', 'calendar/components/CalendarLinkForm'],
+		route: 'calendar?view=week',
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Importa]')]
+	},
+	{
+		name: 'calendar-export',
+		uses: ['calendar/components/ExportDialog'],
+		route: 'calendar?view=week',
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')]
+	},
+	{
+		name: 'calendar-share',
+		uses: ['calendar/components/ShareDialog'],
+		route: 'calendar?view=week',
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Condividi]')]
+	},
+	{
+		name: 'coffeecapp-name',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main button', 'Modifica nome')]
+	},
+	{
+		name: 'coffeecapp-password',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main button', 'Cambia password')]
+	},
+	{
+		name: 'coffeecapp-card',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main button[aria-label="Rimuovi carta"]')]
+	},
+	{
+		name: 'coffeecapp-unlink',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main button[aria-label="Scollega tag"]')]
+	},
+	{
+		// Linking a tag is offered once none is: the demo's is unlinked first.
+		name: 'coffeecapp-tag',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [
+			...coffeecApp,
+			press('main button[aria-label="Scollega tag"]'),
+			confirm,
+			gone(DIALOG),
+			press('main button', 'Collega tag')
+		]
+	},
+	{
+		name: 'coffeecapp-sign-out',
+		uses: ['coffeecapp/components/CoffeecAppPage'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main button[aria-label=Esci]')]
+	},
+	{
 		name: 'shortcuts',
 		uses: ['shell/ShortcutsDialog'],
 		route: 'services',
@@ -289,32 +433,99 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// The only ones on the production build: the demo signs itself in.
+		// The only ones on the production build: the demo signs itself in. A wrong password is refused
+		// in the dialog, which stays open on the sign-in page.
 		name: 'sign-in-refused',
 		prod: true,
 		route: 'login',
 		steps: [
-			fill('input[name=username]', USERNAME),
-			fill('input[name=password]', 'sbagliata'),
-			press('form button[type=submit]'),
-			see('input[name=password][aria-invalid=true]'),
+			...toEsse3,
+			fill(DIALOG + ' input[name=username]', USERNAME),
+			fill(DIALOG + ' input[name=password]', 'sbagliata'),
+			press(DIALOG + ' form button[type=submit]'),
+			see(DIALOG + ' input[name=password][aria-invalid=true]'),
+			see(DIALOG + ' input[name=username]'),
 			at('^/login')
 		]
 	},
 	{
+		// The whole first launch: Esse3, the courses, E-Learning signed in to in the tab it opens (the
+		// university's page, mirrored), every service left for later, into the calendar, and out again.
 		name: 'sign-in',
 		prod: true,
 		route: 'login',
 		steps: [
-			fill('input[name=username]', USERNAME),
-			fill('input[name=password]', PASSWORD),
-			press('form button[type=submit]'),
+			...toEsse3,
+			fill(DIALOG + ' input[name=username]', USERNAME),
+			fill(DIALOG + ' input[name=password]', PASSWORD),
+			press(DIALOG + ' form button[type=submit]'),
+			...toElearning,
+			next('Accedi con UniMiB'),
+			tab('opened'),
+			fill('input[name=j_username]', USERNAME),
+			fill('input[name=j_password]', PASSWORD),
+			press('button', 'Accedi'),
+			tab('page'),
+			...toProtection,
+			next('Non ora'),
+			title('Configurazione completata'),
+			next("Entra nell'app"),
 			at('^/calendar'),
-			see('main h1'),
+			// The calendar's own control (the production build keeps the real date: a Sunday has no lessons),
+			// then the account's services, read from the university.
+			see('main button', 'Vedi calendari'),
+			press('nav a', 'Servizi'),
+			at('^/services'),
+			see('main h1', 'Servizi'),
 			press('button.account, button.avatar, button.avatar-button'),
 			press('button', 'Esci'),
 			confirm,
 			at('^/login')
+		]
+	},
+	{
+		// The demo's own first launch: a palette and the dark theme chosen on the way, every service left
+		// for later, into the calendar with the demo student's lessons.
+		name: 'onboarding',
+		route: 'login?tour',
+		steps: [
+			next('Inizia'),
+			title('Scegli la lingua'),
+			next('Continua'),
+			title('Scegli il tuo stile'),
+			press('main [role=radio]', 'Oceano'),
+			see('html[data-palette=oceano]'),
+			next('Continua'),
+			title('Scegli la luminosità'),
+			press('main [role=radio]', 'Scuro'),
+			see('html[data-theme=dark]'),
+			next('Continua'),
+			title('Collega Esse3'),
+			next('Accedi a Esse3'),
+			press(DIALOG + ' form button[type=submit]'),
+			...toElearning,
+			next('Accedi con UniMiB'),
+			...toProtection,
+			next('Non ora'),
+			title('Configurazione completata'),
+			next("Entra nell'app"),
+			at('^/calendar'),
+			see('button.card', 'Basi di Dati')
+		]
+	},
+	{
+		name: 'coffeecapp-tag',
+		route: 'services/coffeecapp',
+		steps: [
+			...coffeecApp,
+			press('main button[aria-label="Scollega tag"]'),
+			confirm,
+			gone(DIALOG),
+			press('main button', 'Collega tag'),
+			fill(DIALOG + ' input', '04A1B2C3D4E5F6'),
+			primary,
+			gone(DIALOG),
+			see('main button[aria-label="Scollega tag"]')
 		]
 	},
 	{
@@ -365,7 +576,14 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		name: 'grades',
 		route: 'services/results',
-		steps: [press('main a', 'Fondamenti'), at('^/services/results/'), see('main h1')],
+		// A result still to decide (the archive is a tab of its own on a phone), its detail a page of its
+		// own or a panel beside the list.
+		steps: [
+			press('main a', 'Sicurezza Informatica'),
+			at('^/services/results/'),
+			see('main h1, main h2', 'Sicurezza Informatica'),
+			see('main button', 'Accetta')
+		],
 		draft: true
 	},
 	{

@@ -104,6 +104,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		install: d.install
 			? guard(async (url: string) => lease(await d.install!(url), scope))
 			: undefined,
+		opened: d.opened ? guard(async () => lease(await d.opened!(), scope)) : undefined,
 		film: wrap(d.film),
 		abandon() {
 			if (scope.abandoned) return;

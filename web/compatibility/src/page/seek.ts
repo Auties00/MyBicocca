@@ -1,6 +1,6 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Rect, type Sought, type Viewport } from './contract.ts';
-import { frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
+import { documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
 const MARKER = 'data-ci-marker';
@@ -9,8 +9,14 @@ const KEPT = 'data-ci-style';
 /** Elements that hold no marks of their own: the marks go in their parent, over their box. */
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IMG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
 
-/** The control `seek` marked, if it is still in the document. */
-export const marked = () => document.querySelector<HTMLElement>('[' + TARGET + ']');
+/** The control `seek` marked, if it is still in the document or one of its frames. */
+export function marked() {
+	for (const doc of documents()) {
+		const found = doc.querySelector<HTMLElement>('[' + TARGET + ']');
+		if (found) return found;
+	}
+	return null;
+}
 
 /** Whether a popover is shown where the browser knows `:popover-open`. */
 function openPopover(e: Element) {
@@ -52,17 +58,32 @@ function pressable(e: Control): HTMLElement | null {
 	return target;
 }
 
+/**
+ * Finds the control a person would press, and marks it. The page's own document is searched first; a
+ * control only a same-origin frame of it holds (a mirrored sign-in page) is found there.
+ */
 export function seek(what: { css: string; text?: string }): Sought {
-	for (const old of document.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	const all = documents();
+	for (const doc of all) for (const old of doc.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	let sought: Sought = 'missing';
+	for (const doc of all) {
+		sought = seekIn(doc, what);
+		if (sought !== 'missing') return sought;
+	}
+	return sought;
+}
+
+function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	const wanted = what.text?.toLocaleLowerCase();
 	const found: HTMLElement[] = [];
 	let disabled = false;
-	for (const e of document.querySelectorAll<Control>(what.css)) {
+	for (const e of doc.querySelectorAll<Control>(what.css)) {
 		const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
 		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
 		const target = pressable(e);
 		if (!target) continue;
-		if (e.disabled) {
+		// A control busy with what it started (its spinner showing) takes no press until it is done.
+		if (e.disabled || e.getAttribute('aria-busy') === 'true') {
 			disabled = true;
 			continue;
 		}
@@ -83,11 +104,27 @@ export function seek(what: { css: string; text?: string }): Sought {
 	return 'found';
 }
 
+/**
+ * Whether a view transition is running (a theme revealed as a growing circle): the page under it takes
+ * no presses until it ends, as a person sees. Its animations run on `::view-transition` pseudo-elements.
+ */
+function transitioning(): boolean {
+	try {
+		return document
+			.getAnimations()
+			.some((a) => ((a.effect as KeyframeEffect | null)?.pseudoElement ?? '').startsWith('::view-transition'));
+	} catch {
+		return false;
+	}
+}
+
+/** The marked control's box, or null while there is none or a view transition covers the page. */
 export function target(): { rect: Rect; viewport: Viewport } | null {
 	const e = marked();
-	if (!e) return null;
+	if (!e || transitioning()) return null;
 	const r = e.getBoundingClientRect();
-	return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, viewport: viewport() };
+	const at = frameOffset(e);
+	return { rect: { x: r.x + at.x, y: r.y + at.y, width: r.width, height: r.height }, viewport: viewport() };
 }
 
 /**
@@ -124,8 +161,10 @@ export async function paint(): Promise<void> {
 			const r = p.getBoundingClientRect();
 			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
 		}
+	// In a frame's coordinates where the control is in one.
 	const visual = viewport().visual;
-	seen = [Math.max(seen[0], visual.offsetTop), Math.min(seen[1], visual.offsetTop + visual.height)];
+	const top = visual.offsetTop - frameOffset(control).y;
+	seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
 	// A tall control (an event's card), or one partly hidden, is pressed around the middle of what of it
 	// shows; a mark on a cut edge is only half there.
 	const tall = !field && box.height > 88;
@@ -137,7 +176,7 @@ export async function paint(): Promise<void> {
 	const css = tall || partly ? nearMiddle.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
 	const tops = offsets.map((offset, i) => y(offset) ?? css[i]);
 	MARKERS.forEach((color, i) => {
-		const mark = document.createElement('span');
+		const mark = holder.ownerDocument.createElement('span');
 		mark.setAttribute(MARKER, '');
 		mark.setAttribute('aria-hidden', 'true');
 		mark.style.cssText =
@@ -158,8 +197,12 @@ export async function paint(): Promise<void> {
 
 /** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */
 export function erase(): void {
-	for (const mark of document.querySelectorAll('[' + MARKER + ']')) mark.remove();
-	for (const holder of document.querySelectorAll<HTMLElement>('[' + KEPT + ']')) {
+	for (const doc of documents()) eraseIn(doc);
+}
+
+function eraseIn(doc: Document): void {
+	for (const mark of doc.querySelectorAll('[' + MARKER + ']')) mark.remove();
+	for (const holder of doc.querySelectorAll<HTMLElement>('[' + KEPT + ']')) {
 		const style = holder.getAttribute(KEPT);
 		if (style) holder.setAttribute('style', style);
 		else holder.removeAttribute('style');

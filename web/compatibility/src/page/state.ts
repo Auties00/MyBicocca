@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { frames, popped, POPOVERS, reveal, topLayer, within, type Control } from './dom.ts';
+import { documents, frames, popped, POPOVERS, reveal, topLayer, within, type Control } from './dom.ts';
 
 /**
  * What is still on its way, or true once the page has shown its content. The error page may give way
@@ -60,7 +60,8 @@ export function closeSheet(): void {
 
 /** What a field holds, a text editor's words included; null when there is no such field. */
 export function written(css: string): string | null {
-	const field = document.querySelector<Control>(css);
+	let field: Control | null = null;
+	for (const doc of documents()) if (!field) field = doc.querySelector<Control>(css);
 	if (!field) return null;
 	if (field.value !== undefined) return field.value;
 	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : null;

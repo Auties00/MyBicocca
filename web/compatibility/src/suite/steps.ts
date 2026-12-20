@@ -56,7 +56,7 @@ function patience(d: Device) {
 export const describeStep = (step: Step) =>
 	[
 		step.do,
-		'css' in step ? step.css : 'path' in step ? step.path : 'key' in step ? step.key : '',
+		'css' in step ? step.css : 'path' in step ? step.path : 'key' in step ? step.key : 'to' in step ? step.to : '',
 		'text' in step && step.text ? `"${step.text}"` : '',
 		'value' in step ? step.value : ''
 	]
@@ -100,8 +100,12 @@ export async function path(d: Device): Promise<string> {
 	return url.pathname;
 }
 
-/** Carries out a student's steps. Each failure names its step. */
-export async function runSteps(d: Device, steps: readonly Step[]) {
+/**
+ * Carries out a student's steps. Each failure names its step. A `tab` step moves the ones after it to
+ * the tab the page opened, or back to the page's own.
+ */
+export async function runSteps(page: Device, steps: readonly Step[]) {
+	let d = page;
 	for (const step of steps) {
 		const what = describeStep(step);
 		try {
@@ -145,6 +149,13 @@ export async function runSteps(d: Device, steps: readonly Step[]) {
 					break;
 				case 'reload':
 					await d.reload();
+					break;
+				case 'tab':
+					if (step.to === 'page') d = page;
+					else {
+						if (!page.opened) skip(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
+						d = await page.opened();
+					}
 					break;
 			}
 		} catch (error) {

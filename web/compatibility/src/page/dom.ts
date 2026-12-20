@@ -40,6 +40,38 @@ export async function until<T>(test: () => T, what: string, timeout = 30000): Pr
 	}
 }
 
+/**
+ * The page's document, then those of the same-origin frames in it, as a person sees them: one page (a
+ * sign-in page mirrored into a frame of the sign-in tab).
+ */
+export function documents(): Document[] {
+	const all: Document[] = [document];
+	for (let i = 0; i < all.length; i++)
+		for (const frame of all[i].querySelectorAll('iframe')) {
+			let inner: Document | null = null;
+			try {
+				inner = frame.contentDocument;
+			} catch {
+				// Another origin's frame: nobody's to read.
+			}
+			if (inner) all.push(inner);
+		}
+	return all;
+}
+
+/** Where an element's frame puts its viewport in the page's: nothing for the page's own elements. */
+export function frameOffset(e: Element): { x: number; y: number } {
+	let x = 0,
+		y = 0;
+	for (let frame = e.ownerDocument.defaultView?.frameElement; frame; frame = frame.ownerDocument.defaultView?.frameElement) {
+		const box = frame.getBoundingClientRect();
+		const style = styleOf(frame);
+		x += box.left + frame.clientLeft + parseFloat(style.paddingLeft);
+		y += box.top + frame.clientTop + parseFloat(style.paddingTop);
+	}
+	return { x, y };
+}
+
 /** The computed style in the element's own window: an element of a frame has its frame's. */
 export const styleOf = (e: Element, pseudo?: string) =>
 	(e.ownerDocument.defaultView ?? window).getComputedStyle(e, pseudo);
