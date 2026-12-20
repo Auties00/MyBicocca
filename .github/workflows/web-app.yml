@@ -52,9 +52,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     outputs:
-      matrix: ${{ steps.coverage.outputs.matrix }}
+      matrix-linux: ${{ steps.coverage.outputs.matrix-linux }}
+      matrix-windows: ${{ steps.coverage.outputs.matrix-windows }}
+      matrix-macos: ${{ steps.coverage.outputs.matrix-macos }}
+      max-parallel-linux: ${{ steps.coverage.outputs.max-parallel-linux }}
+      max-parallel-windows: ${{ steps.coverage.outputs.max-parallel-windows }}
+      max-parallel-macos: ${{ steps.coverage.outputs.max-parallel-macos }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -66,14 +71,15 @@ jobs:
           cache: npm
           cache-dependency-path: web/web-app/package-lock.json
 
-      - name: Verify the compatibility matrix
+      - name: Check the compatibility suite and write its matrix
         id: coverage
         working-directory: web/compatibility
         run: |
           npm ci
           npm run typecheck
           npm test
-          node matrix.ts
+          npm run test:browsers
+          node src/config/matrix.ts
 
       - name: Install dependencies
         working-directory: web/web-app
@@ -99,6 +105,14 @@ jobs:
         working-directory: web/web-app
         run: npm run build
 
+      # The compatibility suite's own demo: its lessons play the recording the test site serves, so
+      # no job needs the Internet for them. The public preview below keeps the open stream.
+      - name: Build the demo for the compatibility suite
+        working-directory: web/web-app
+        run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:demo
+          mv build-demo build-demo-ci
+
       - name: Build demo bundle
         working-directory: web/web-app
         run: npm run build:demo
@@ -123,21 +137,67 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  compatibility:
-    name: Web / ${{ matrix.id }}
-    needs: check
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 330
-    env:
-      # The encoder of the films has no ARM build for Windows, which runs the x64 one as well.
-      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
+      - name: Upload the compatibility suite's demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-app-demo-ci-build
+          path: web/web-app/build-demo-ci
+          include-hidden-files: true
+          retention-days: 1
+
+  # Firefox for iOS has no simulator build to download: built from source once per release, on the
+  # image whose Xcode the release needs, and shared with the iOS jobs that run it.
+  firefox-ios:
+    name: Build Firefox for iOS
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
         working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/firefox
+          key: firefox-ios-firefox-v162.1.1-xcode-27.1
+      - name: Build it
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash src/devices/ios/firefox.sh firefox-v162.1.1 "$RUNNER_TEMP/firefox" /Applications/Xcode_27.1.app
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}/Fennec.tgz
+          retention-days: 1
+
+  # One job per target, in three groups (one per system) so each keeps to its own share of the plan's
+  # concurrent jobs. Each runs `node src/cli/run.ts <target>`, which provisions the machine and runs
+  # every screen configuration; the same command reproduces a target on a laptop.
+  compatibility-linux:
+    name: Web / ${{ matrix.id }}
+    needs: check
+    if: needs.check.outputs.matrix-linux != ''
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-linux) }}
+      matrix: ${{ fromJSON(needs.check.outputs.matrix-linux) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -153,73 +213,341 @@ jobs:
           path: web/web-app/build
       - uses: actions/download-artifact@v4
         with:
-          name: web-app-demo-build
-          path: web/web-app/build-demo
+          name: web-app-demo-ci-build
+          path: web/web-app/build-demo-ci
       - run: npm ci
-      - name: Set up Android SDK
-        if: matrix.kind == 'android'
-        uses: android-actions/setup-android@v4
+      # Pinned browsers, drivers and APKs, checked against their hashes on every use.
+      - uses: actions/cache@v4
         with:
-          packages: platform-tools
-      - name: Run compatibility scenarios
+          path: ${{ github.workspace }}/.cache/mybicocca
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json', 'web/compatibility/src/devices/android/pins.ts') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+      # Android: the emulator runner boots the image the target names; the run happens in its script.
+      - name: Allow the emulator to use KVM
+        if: matrix.kind == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The emulator the target needs
+        if: matrix.kind == 'android'
+        id: emulator
         env:
-          KIND: ${{ matrix.kind }}
-          BROWSER: ${{ matrix.browser }}
-          VERSION: ${{ matrix.version }}
-          DEVICES: ${{ toJSON(matrix.devices) }}
-          TURN: ${{ matrix.turn }}
-          API: ${{ matrix.api }}
-          FAMILY: ${{ matrix.family }}
-          TARGET: ${{ matrix.id }}
-          PICTURES: ${{ matrix.pictures && '1' || '' }}
-          OLD: ${{ matrix.old }}
-          SHARD: ${{ matrix.shard }}
-          COUNT: ${{ matrix.count }}
-        run: bash run.sh
-      # The comment's table and films. Kept apart from the diagnostic files, which only failures leave.
-      - name: Save the report and the film
+          TARGET: ${{ toJSON(matrix) }}
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - name: Cache the system image
+        if: matrix.kind == 'android'
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-${{ steps.emulator.outputs.api-level }}/${{ steps.emulator.outputs.target }}/x86_64
+          key: system-image-${{ steps.emulator.outputs.api-level }}-${{ steps.emulator.outputs.target }}-x86_64
+      - name: Cache Appium
+        if: matrix.kind == 'android'
+        id: appium
+        uses: actions/cache@v4
+        with:
+          path: ~/.appium
+          key: appium-4.1.0-uiautomator2-10.8.7
+      - name: Install Appium
+        if: matrix.kind == 'android'
+        run: |
+          npm install -g appium@4.1.0
+          if [ "${{ steps.appium.outputs.cache-hit }}" != true ]; then appium driver install uiautomator2@10.8.7; fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - uses: actions/setup-java@v4
+        if: matrix.kind == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run the target on its emulator
+        if: matrix.kind == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: node src/cli/run.ts ${{ matrix.id }}
+      - name: Run the target
+        if: matrix.kind != 'android'
+        run: node src/cli/run.ts ${{ matrix.id }}
+      - name: Summarise the target
+        if: always()
+        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+        with:
+          report-path: web/compatibility/results/**/ctrf.json
+          title: Web / ${{ matrix.id }}
+          summary-report: true
+          failed-report: true
+          skipped-report: true
+          annotate: false
+          pull-request: false
+          exit-on-no-files: false
+      - name: Save the results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: report-${{ matrix.id }}
-          path: |
-            web/compatibility/results/report.json
-            web/compatibility/results/video.mp4
-            web/compatibility/results/pages/
-            web/compatibility/device-*/report.json
-            web/compatibility/device-*/video.mp4
-          retention-days: 3
+          path: web/compatibility/results/
+          retention-days: 14
           if-no-files-found: ignore
           overwrite: true
-      - name: Save diagnostic files
-        if: failure()
+
+  compatibility-windows:
+    name: Web / ${{ matrix.id }}
+    needs: check
+    if: needs.check.outputs.matrix-windows != ''
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-windows) }}
+      matrix: ${{ fromJSON(needs.check.outputs.matrix-windows) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+      # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
+      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          path: web/web-app/build
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-ci-build
+          path: web/web-app/build-demo-ci
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/mybicocca
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+      - name: Run the target
+        run: node src/cli/run.ts ${{ matrix.id }}
+      - name: Summarise the target
+        if: always()
+        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+        with:
+          report-path: web/compatibility/results/**/ctrf.json
+          title: Web / ${{ matrix.id }}
+          summary-report: true
+          failed-report: true
+          skipped-report: true
+          annotate: false
+          pull-request: false
+          exit-on-no-files: false
+      - name: Save the results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compatibility-${{ matrix.id }}-${{ github.run_attempt }}
-          path: |
-            web/compatibility/results/
-            web/compatibility/device-*/
-            web/compatibility/*.log
-            !web/compatibility/**/video.mp4
-            !web/compatibility/results/wdio-cache/
-          retention-days: 3
-      - name: Record result
-        if: always()
-        run: echo "### ${{ matrix.id }} - ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          name: report-${{ matrix.id }}
+          path: web/compatibility/results/
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
 
+  compatibility-macos:
+    name: Web / ${{ matrix.id }}
+    needs: [check, firefox-ios]
+    # Firefox for iOS failing to build fails only the jobs that run it, which say why.
+    if: always() && needs.check.result == 'success' && needs.check.outputs.matrix-macos != ''
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-macos) }}
+      matrix: ${{ fromJSON(needs.check.outputs.matrix-macos) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          path: web/web-app/build
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-ci-build
+          path: web/web-app/build-demo-ci
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/mybicocca
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+      - name: Cache Appium
+        if: matrix.kind == 'ios'
+        uses: actions/cache@v4
+        with:
+          path: ~/.appium
+          key: appium-4.1.0-xcuitest-13.11.1-${{ matrix.runner }}
+      - name: Firefox for iOS
+        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}
+      - name: Unpack Firefox for iOS
+        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
+        run: |
+          if [ -f "$RUNNER_TEMP/Fennec.tgz" ]; then
+            tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
+            echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
+          fi
+      - name: Run the target
+        run: node src/cli/run.ts ${{ matrix.id }}
+      - name: Summarise the target
+        if: always()
+        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+        with:
+          report-path: web/compatibility/results/**/ctrf.json
+          title: Web / ${{ matrix.id }}
+          summary-report: true
+          failed-report: true
+          skipped-report: true
+          annotate: false
+          pull-request: false
+          exit-on-no-files: false
+      - name: Save the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.id }}
+          path: web/compatibility/results/
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+
+  # Reads every target's results (no browser runs here): the PR comment, the full report and films
+  # on R2, the comparison of pictures with main's, and visual.json for the gate.
+  report:
+    name: Publish the compatibility report
+    needs: [check, compatibility-linux, compatibility-windows, compatibility-macos]
+    # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: web/compatibility/reports
+      - name: The run's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > reports/jobs.json
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            node src/publish/cli.ts reports --reference
+          else
+            node src/publish/cli.ts reports --post
+          fi
+      - name: Keep visual.json for the gate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual
+          path: web/compatibility/reports/visual.json
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Keep the measured durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations
+          path: web/compatibility/reports/durations.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The required check. Nothing needs it, so approving pictures (ticking them in the bot's comment,
+  # then re-running this job) re-runs nothing else.
   verified:
     name: Web compatibility gate
     if: always()
-    needs: [changes, check, compatibility]
+    needs: [changes, check, compatibility-linux, compatibility-windows, compatibility-macos, report]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
     steps:
       # Without this, a failed first job would leave no step to run and the gate would pass.
       - name: Require the change check
+        working-directory: .
         run: test "${{ needs.changes.result }}" = success
       - name: Nothing of the web app changed
         if: needs.changes.outputs.web == 'false'
+        working-directory: .
         run: echo "This pull request does not touch the web app." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         if: needs.changes.outputs.web == 'true'
@@ -229,124 +557,34 @@ jobs:
         if: needs.changes.outputs.web == 'true'
         with:
           node-version: '24'
-      - name: Summarize target results
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - if: needs.changes.outputs.web == 'true'
+        run: npm ci --ignore-scripts
+      - name: The comparison of pictures
+        if: needs.changes.outputs.web == 'true' && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: visual
+          path: web/compatibility
+      - name: Require the build, every target and every changed page approved
         if: needs.changes.outputs.web == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo '| Target | Result |'
-            echo '| --- | --- |'
-            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("Web / ")) | "| [\(.name)](\(.html_url)) | \(.conclusion // .status) |"'
-          } >> "$GITHUB_STEP_SUMMARY"
-      # Every target must pass, except those quarantined for a known problem outside the app.
-      - name: Require the build and every target not quarantined
-        if: needs.changes.outputs.web == 'true'
-        working-directory: web/compatibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "Build **${{ needs.check.result }}** - Compatibility **${{ needs.compatibility.result }}**" >> "$GITHUB_STEP_SUMMARY"
           test "${{ needs.check.result }}" = success
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | {name, conclusion}' | jq -s . > jobs.json
-          node gate.ts jobs.json
-
-  # Secrets stay out of the jobs that run the pull request's browsers: this one only reads their files.
-  report:
-    name: Post the compatibility report
-    # Not from a run that was cancelled: its tables would be partial.
-    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    needs: [check, compatibility]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: report-*
-          path: web/compatibility/reports
-      - name: Upload the films to R2 and write the tables
-        working-directory: web/compatibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          R2_BUCKET: ${{ vars.ANDROID_PREVIEW_R2_BUCKET || 'mybicocca-android-previews' }}
-          R2_PUBLIC_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | {name, conclusion, html_url}' | jq -s . > jobs.json
-          npm ci --ignore-scripts
-          node publish.ts reports
-          cat comment.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Post or update the comment
-        working-directory: web/compatibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # A newer commit's run reports instead: an older one must not overwrite its tables.
-          CURRENT=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
-          if [ "$CURRENT" != "$HEAD_SHA" ]; then
-            echo "The pull request has moved on to $CURRENT: this run's report is not posted." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          MARKER='<!-- mybicocca-web-compatibility -->'
-          COMMENT_ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
-          jq -n --rawfile body comment.md '{body: $body}' > comment.json
-          if [ -n "$COMMENT_ID" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" --input comment.json >/dev/null
+            --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > jobs.json
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            node src/publish/gate.ts jobs.json --visual visual.json
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --input comment.json >/dev/null
+            node src/publish/gate.ts jobs.json
           fi
-
-  # What every page looks like on main, for pull requests to be compared with.
-  pictures:
-    name: Store the reference pictures
-    needs: verified
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: report-*
-          path: web/compatibility/reports
-      - name: Upload them to R2
-        working-directory: web/compatibility
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          R2_BUCKET: ${{ vars.ANDROID_PREVIEW_R2_BUCKET || 'mybicocca-android-previews' }}
-          R2_PUBLIC_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL }}
-        run: |
-          npm ci --ignore-scripts
-          node publish.ts reports reference
 
   preview:
     name: Upload & verify PR previews
-    needs: verified
+    needs: check
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15

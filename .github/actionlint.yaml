@@ -1,0 +1,4 @@
+# GitHub-hosted images newer than actionlint's own list (runner names "GitHub Actions <n>").
+self-hosted-runner:
+  labels:
+    - xcode-27
