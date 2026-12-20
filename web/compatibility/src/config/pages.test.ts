@@ -45,13 +45,14 @@ const unopened: Record<string, string> = {
 	'login/moodle-remote': "the sign-in flow's E-Learning tab, opened by the onboarding",
 	'login/moodle-callback':
 		"Moodle's web+mybicocca redirect, which only the browser's protocol handler opens: the onboarding signs in through the remote tab",
-	calendario: "a shared calendar's link: it hands the calendar to the calendar page at once",
-	cartella: "the older form of a shared calendar's link, handled as calendario",
 	'dev/ui': "the developers' component gallery, no page of the student's"
 };
 
 test('every page of the app is opened', () => {
-	const opened = pages.map((p) => p.split('?')[0]);
+	// The pages, and the links a flow opens that lead on at once (a shared calendar's).
+	const opened = [...pages, ...flows.filter((flow) => flow.redirect).map((flow) => flow.route)].map(
+		(p) => p.split(/[?#]/)[0]
+	);
 	assert.ok(routes.length > 50, `only ${routes.length} routes found under ${APP}`);
 	for (const route of Object.keys(unopened))
 		assert.ok(routes.includes(route), `${route} is listed as not opened, and is no route of the app`);
@@ -89,6 +90,8 @@ test('every layer and demo flow starts on a listed page, production flows on sig
 		assert.ok(pages.includes(layer.route), `${layer.name}: ${layer.route}`);
 	for (const flow of flows) {
 		if (flow.prod) assert.equal(flow.route, 'login', flow.name);
+		// A link that leads on is no page of its own: it must be a route of the app.
+		else if (flow.redirect) assert.ok(routes.includes(flow.route.split(/[?#]/)[0]), `${flow.name}: ${flow.route}`);
 		else assert.ok(pages.includes(flow.route), `${flow.name}: ${flow.route}`);
 	}
 });

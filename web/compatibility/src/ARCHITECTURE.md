@@ -83,9 +83,16 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
     update check.
   - It also serves the university stand-in and the recorded stream. The stand-in includes Moodle's
     sign-in (`site/moodle.ts`): the relay's remote browser, mirroring a sign-in form into the tab the
-    onboarding opens, and Moodle's web service, which the production build asks straight from the
-    browser and the page's setup sends to the site.
-  - The probe runs over birpc and `ws`.
+    onboarding opens (its socket opens only with a ticket the session issued, as the relay's), and
+    Moodle's web service, which the production build asks straight from the browser and the page's
+    setup sends to the site. That reroute has limits: only `fetch` is patched (an `XMLHttpRequest`,
+    `sendBeacon`, `<img>` or `<a>` to Moodle would still go to the real host, and the app uses none
+    for the web service today); the call it makes is same-origin, so the CORS of production's
+    cross-origin call to `elearning.unimib.it` (its `Access-Control-Allow-Origin: *`, a preflight for
+    the headers sent) is not exercised; and Moodle's own answers come from the demo's fixtures, not
+    the real service.
+  - The probe runs over birpc and `ws`: every live top document can be called by its id, so a tab
+    a sign-in opens and its opener are both drivable.
 - `devices/`
   - `desktop/`: WebdriverIO 10, BiDi where offered, and CDP for old Chrome.
     - Old releases come from `@puppeteer/browsers` with a lockfile. Selenium images pinned by digest
@@ -130,8 +137,11 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
   configuration in its own process. The areas:
   - `start` (the browser starts);
   - pages and layers at every configuration, with the bars folded natively before each audit;
-  - flows, with back, forward and reload, and the tab a page opens (`tab` steps; desktops follow it,
-    other devices skip such a flow);
+  - flows, with back, forward and reload, and the tab a page opens (`tab` steps, `Device.opened`:
+    while the steps work in it, it is `Context.active`, so evidence pictures it; a device without
+    `opened` skips at that step, one that finds no tab fails, saying whether the page itself went to
+    the address and so lost what the tab would hand back, as an in-app browser may); and a shared
+    calendar's link, made as the app makes it (`config/calendarLink.ts`), opened to its preview;
   - dialogs at every usual size and zoom;
   - keyboard and focus, and the keyboard covering part of the page;
   - turning the device (and turning while typing), and swiping behind a dialog;

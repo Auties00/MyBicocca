@@ -25,15 +25,26 @@ export interface Viewport {
 	scrollY: number;
 }
 
-/** What `seek` found: one control marked with `data-ci-target`, or why there is none. */
-export type Sought = 'found' | 'missing' | 'disabled';
+/**
+ * What `seek` found: one control marked with `data-ci-target`, or why there is none. `busy`: the
+ * control is busy with what it started (`aria-busy`), or a view transition covers the page; both end
+ * by themselves, unlike `disabled`.
+ */
+export type Sought = 'found' | 'missing' | 'disabled' | 'busy';
+
+/**
+ * Where `seek` looks: by default the page's own document, then its same-origin frames (a sign-in page
+ * mirrored into one) when the page has no match; `page`, the page's own document only; any other
+ * value, the documents of the same-origin iframes that CSS selects.
+ */
+export type Within = 'page' | (string & {});
 
 export interface PageCore {
 	/**
 	 * Finds the control a step is about as a person would (visible, enabled, in reach; scrolled
 	 * clear of bars that cover it), and marks it with `data-ci-target`, clearing any older mark.
 	 */
-	seek(what: { css: string; text?: string }): Sought;
+	seek(what: { css: string; text?: string; within?: Within }): Sought;
 	/** The marked control's box and the viewport, or null when nothing is marked. */
 	target(): { rect: Rect; viewport: Viewport } | null;
 	/** Draws the three marker pixels on the marked control, then waits two frames. */

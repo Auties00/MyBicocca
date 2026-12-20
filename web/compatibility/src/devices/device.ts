@@ -222,8 +222,26 @@ export interface Device {
 	/** The page as the browser prints it, as PDF. */
 	print?: () => Promise<Buffer>;
 	/**
-	 * The tab the page opened last (`window.open`), as a device of its own once its document is
-	 * interactive; its calls fail once it has closed. Other windows are closed between scenarios.
+	 * The tab (or window, or in-app browser context) the last action opened, as a device of its own:
+	 * a `window.open` from a press, a link with `target=_blank`. Absent where the device cannot follow
+	 * one; the suite then skips, with `Unsupported`, at the step that needs it and no earlier.
+	 *
+	 * - Found by what is new: the windows (handles, web view contexts) there are now against those
+	 *   there were before the action, never by the order a driver lists them in. Waits a few seconds
+	 *   for one to appear; none throws an `Error` saying so (`The page opened no tab`), which the
+	 *   suite reports as a failure, not a skip.
+	 * - Returned once its document is interactive (`document.readyState` past `loading`), with the
+	 *   page's settings applied to it as to the page (the emulated media, time zone, touch), and the
+	 *   site's setup and page bundles running in it, as in any document the site serves.
+	 * - Owned by this device: `popups.windows()` and `popups.answer()` never report or close it, and
+	 *   its own calls (`call`, `press`, `fill`, `screenshot`) go to it, under the lease this device
+	 *   is under (a lease's `opened` gives a lease; abandoning the scenario abandons both).
+	 * - Its calls fail once it has closed (the page may close it itself: a sign-in handing its
+	 *   session back). The page's own device is unaffected, and is where the steps carry on.
+	 * - Closed by `reset()`, with the other windows a scenario left, so the next starts with one tab.
+	 *
+	 * While a scenario works in it, the suite sets `Context.active` to it, so a failure's evidence
+	 * (screenshot, page source, trace) pictures the tab rather than the page behind it.
 	 */
 	opened?: () => Promise<Device>;
 	/** Opens an address as an installed app (desktop app window, Home Screen web app). */

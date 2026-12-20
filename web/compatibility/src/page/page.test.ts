@@ -176,6 +176,14 @@ async function serve() {
 			return site.strings
 				? res.writeHead(200, { 'Content-Type': 'application/json' }).end(strings)
 				: res.writeHead(404).end();
+		// The university stand-in, as the setup's reroute reaches it: what arrived, echoed.
+		if (path.startsWith('/relay/')) {
+			let body = '';
+			for await (const part of req) body += part;
+			return res
+				.writeHead(200, { 'Content-Type': 'application/json' })
+				.end(JSON.stringify({ method: req.method, url: req.url, body, test: req.headers['x-test'] ?? null }));
+		}
 		const name = /^\/fixtures\/([\w-]+\.html)$/.exec(path)?.[1];
 		if (!name) return res.writeHead(404).end();
 		const html = await readFile(join(FIXTURES, name), 'utf8');
@@ -316,6 +324,115 @@ for (const browserName of browsers)
 			const far = await call('target');
 			assert.ok(far);
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
+		});
+
+		test('seek, target, written, paint and erase reach a same-origin frame, its box in the page\u2019s viewport', async () => {
+			await open('frames');
+			const user = { css: 'input[name=j_username]' };
+			assert.equal(await call('seek', { ...user, within: 'page' }), 'missing', 'not in the page itself');
+			assert.equal(await call('seek', { ...user, within: '#nothing' }), 'missing', 'nor in a frame not named');
+			assert.equal(await call('seek', { ...user, within: '#mirror' }), 'found', 'in the frame named');
+			assert.equal(await call('seek', user), 'found', 'and by default, the page having none');
+			const found = await call('target');
+			assert.ok(found);
+			// The frame's box, border (5) and padding (7), then the field's own place in the frame.
+			const expected = await browser.execute(() => {
+				const frame = document.getElementById('mirror') as HTMLIFrameElement;
+				const outer = frame.getBoundingClientRect();
+				const inner = frame.contentDocument!.querySelector('input[name=j_username]')!.getBoundingClientRect();
+				return { x: outer.left + 12 + inner.left, y: outer.top + 12 + inner.top, width: inner.width };
+			});
+			assert.equal(Math.round(found.rect.x), Math.round(expected.x));
+			assert.equal(Math.round(found.rect.x), 40 + 5 + 7 + 20, 'left of the page by the frame and its form');
+			assert.equal(Math.round(found.rect.y), Math.round(expected.y));
+			assert.equal(Math.round(found.rect.width), Math.round(expected.width));
+
+			// A control in both: the page's own is the one a person sees first.
+			assert.equal(await call('seek', { css: '#both' }), 'found');
+			assert.equal(await call('exists', '#both[data-ci-target]'), true);
+			const inFrame = () =>
+				browser.execute(() => {
+					const doc = (document.getElementById('mirror') as HTMLIFrameElement).contentDocument!;
+					return { target: doc.querySelectorAll('[data-ci-target]').length, marks: doc.querySelectorAll('[data-ci-marker]').length };
+				});
+			assert.equal((await inFrame()).target, 0, 'the frame\u2019s twin left unmarked');
+
+			// What a field in the frame holds, and the marks drawn there and taken away.
+			await browser.execute(() => {
+				const doc = (document.getElementById('mirror') as HTMLIFrameElement).contentDocument!;
+				doc.querySelector<HTMLInputElement>('input[name=j_password]')!.value = 'segreta';
+			});
+			assert.equal(await call('written', 'input[name=j_password]'), 'segreta');
+			assert.equal(await call('seek', { css: '#inner' }), 'found');
+			await call('paint');
+			assert.ok((await inFrame()).marks > 0, 'marks drawn in the frame');
+			await call('erase');
+			assert.deepEqual(await inFrame(), { target: 1, marks: 0 });
+			assert.equal(await call('seek', { css: '.error', within: 'page' }), 'missing', 'a frame\u2019s text is not the page\u2019s');
+		});
+
+		test('seek: busy for a control busy with what it started, and while a view transition runs', async () => {
+			await open('frames');
+			assert.equal(await call('seek', { css: '#busy' }), 'busy');
+			assert.equal(await call('seek', { css: '#page-button' }), 'found');
+			const supported = await browser.execute(() => 'startViewTransition' in document);
+			if (!supported) return;
+			await browser.execute(() => {
+				(document as Document & { startViewTransition(f: () => void): unknown }).startViewTransition(() => {
+					document.body.dataset.changed = '1';
+				});
+			});
+			await browser.waitUntil(async () => (await call('seek', { css: '#page-button' })) === 'busy', {
+				timeout: 1000,
+				timeoutMsg: 'busy as the transition runs'
+			});
+			assert.equal(await call('target'), null, 'nothing marked under a transition');
+			await browser.waitUntil(async () => (await call('seek', { css: '#page-button' })) === 'found', {
+				timeout: 5000,
+				timeoutMsg: 'found once it is over'
+			});
+		});
+
+		test('setup sends the production build\u2019s calls to Moodle\u2019s web service to the stand-in, and only those', async () => {
+			await open('clean', { build: 'prod' });
+			const answers = await browser.execute(async () => {
+				const read = (r: Response) => r.json() as Promise<Record<string, unknown>>;
+				const service = 'https://elearning.unimib.it/webservice/';
+				return {
+					form: await read(
+						await fetch(service + 'rest/server.php?wsfunction=core_webservice_get_site_info', {
+							method: 'POST',
+							body: new URLSearchParams({ wstoken: 'abc' })
+						})
+					),
+					request: await read(
+						await fetch(
+							new Request(service + 'upload.php', { method: 'POST', body: 'file=1', headers: { 'x-test': 'yes' } })
+						)
+					),
+					get: await read(await fetch(new Request(service + 'pluginfile.php/1/a.pdf'))),
+					other: (await fetch('/fixtures/clean.html')).status
+				};
+			});
+			assert.deepEqual(answers.form, {
+				method: 'POST',
+				url: '/relay/elearning.unimib.it/webservice/rest/server.php?wsfunction=core_webservice_get_site_info',
+				body: 'wstoken=abc',
+				test: null
+			});
+			assert.deepEqual(answers.request, {
+				method: 'POST',
+				url: '/relay/elearning.unimib.it/webservice/upload.php',
+				body: 'file=1',
+				test: 'yes'
+			});
+			assert.deepEqual(answers.get, { method: 'GET', url: '/relay/elearning.unimib.it/webservice/pluginfile.php/1/a.pdf', body: '', test: null });
+			assert.equal(answers.other, 200, 'the page\u2019s own requests left alone');
+			assert.deepEqual(site.errors, []);
+
+			// The demo build has fixtures for Moodle: its fetch is the browser's own.
+			await open('clean', { build: 'demo' });
+			assert.match(await browser.execute(() => String(window.fetch)), /\[native code\]/);
 		});
 
 		test('target, paint and erase', async () => {

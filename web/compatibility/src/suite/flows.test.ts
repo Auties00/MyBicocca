@@ -16,7 +16,7 @@ area((c) => {
 				if (box) await resize(d, box);
 				// A theme chosen in the app outlives the scenario (forget() keeps it): it goes back after.
 				if (choosesTheme(flow.steps)) restoreThemeAfter();
-				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo' });
+				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				await runSteps(d, flow.steps);
 			});
 });

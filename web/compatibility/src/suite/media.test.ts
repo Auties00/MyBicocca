@@ -22,7 +22,8 @@ area((c) => {
 				await audit(d, `${layer.name} open`);
 				await closeLayer(d, layer);
 			} catch (error) {
-				if ((error as Error).name === 'Skip') continue;
+				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.
+				if (['Skip', 'Unsupported'].includes((error as Error).name)) continue;
 				if (fatal(error)) throw error;
 				problems.push(`${layer.name}: ${(error as Error).message}`);
 			}
@@ -37,11 +38,12 @@ area((c) => {
 		const problems: string[] = [];
 		for (const flow of flows) {
 			try {
-				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo' });
+				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				if (!(await d.call('appearance', [])).reducedMotion) throw Error('The page does not see reduced motion');
 				await runSteps(d, flow.steps);
 			} catch (error) {
-				if ((error as Error).name === 'Skip') continue;
+				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.
+				if (['Skip', 'Unsupported'].includes((error as Error).name)) continue;
 				if (fatal(error)) throw error;
 				problems.push(`${flow.name}: ${(error as Error).message}`);
 			}

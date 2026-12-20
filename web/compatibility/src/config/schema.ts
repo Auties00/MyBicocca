@@ -15,7 +15,11 @@ export const Step = z.discriminatedUnion('do', [
 	z.object({ do: z.literal('press'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('fill'), css: z.string(), value: z.string(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('see'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
-	z.object({ do: z.literal('gone'), css: z.string(), timeout: z.number().optional() }),
+	/**
+	 * Nothing matches in the page's own document; with `frame` (the CSS of a same-origin iframe), in
+	 * that frame's instead. A match in a frame never keeps a page's control from being gone.
+	 */
+	z.object({ do: z.literal('gone'), css: z.string(), frame: z.string().optional(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('at'), path: z.string(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('key'), key: z.string() }),
 	/** The browser's own navigation, as a student uses it in the middle of a task. */
@@ -55,6 +59,11 @@ export const Flow = z.object({
 	steps: z.array(Step),
 	/** Run on the production build rather than the demo. */
 	prod: z.boolean().optional(),
+	/**
+	 * The route sends the student on at once (a shared calendar's link hands the calendar to the
+	 * calendar page): opening it is not failed for the redirect, and the steps check where it led.
+	 */
+	redirect: z.boolean().optional(),
 	draft: z.boolean().optional()
 });
 export type Flow = z.infer<typeof Flow>;

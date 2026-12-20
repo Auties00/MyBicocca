@@ -3,6 +3,7 @@
 // they survive a restyle (see Step in schema.ts). Parsed when imported, so a malformed entry or a
 // repeated name fails loudly.
 import { z } from 'zod';
+import { calendarFragment, type LinkedCalendar } from './calendarLink.ts';
 import { Flow, Layer, type Step } from './schema.ts';
 
 /**
@@ -77,11 +78,19 @@ const toCoffeecapp = [
 ];
 const toProtection = [...toCoffeecapp, next('Magari dopo'), title('Bloccare MyBicocca?')];
 /**
+ * Where the onboarding's layers start: the demo's tour on its palette step, the latest an address can
+ * name (the app's stepUrl.svelte.ts resumes only the language and theme steps; the ones after Esse3
+ * hold what was signed in to, in memory). One full first launch stays as a flow of its own.
+ */
+const TOUR = 'login?tour&step=theme';
+/** From the palette to the Esse3 dialog: no title between controls whose words differ. */
+const tourToEsse3 = [next('Continua'), title('Scegli la luminosità'), next('Continua'), next('Accedi a Esse3')];
+/**
  * The demo's tour past E-Learning: its Esse3 dialog comes with the demo student's credentials filled
  * in, and it signs in to Moodle itself, with no tab.
  */
 const tourAfterElearning = [
-	...toEsse3,
+	...tourToEsse3,
 	press(DIALOG + ' form button[type=submit]'),
 	...toElearning,
 	next('Accedi con UniMiB')
@@ -315,25 +324,25 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'onboarding-esse3',
 		uses: ['auth/components/OnboardingModals'],
-		route: 'login?tour',
-		open: toEsse3
+		route: TOUR,
+		open: tourToEsse3
 	},
 	{
 		name: 'onboarding-mensa',
 		uses: ['auth/components/OnboardingModals'],
-		route: 'login?tour',
+		route: TOUR,
 		open: [...tourAfterElearning, ...toMensa, next('Accedi con Fresh & Natural')]
 	},
 	{
 		name: 'onboarding-coffeecapp',
 		uses: ['auth/components/OnboardingModals'],
-		route: 'login?tour',
+		route: TOUR,
 		open: [...tourAfterElearning, ...toCoffeecapp, next('Accedi con CoffeecApp')]
 	},
 	{
 		name: 'onboarding-pin',
 		uses: ['auth/components/OnboardingModals', 'settings/components/security/PinField'],
-		route: 'login?tour',
+		route: TOUR,
 		open: [...tourAfterElearning, ...toProtection, next('Attiva blocco')]
 	},
 	{
@@ -413,6 +422,60 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 ]);
 
 /** What must work from one end to the other. The demo keeps what they change until it reloads. */
+/** A friend's calendar, of the demo student's own programme and year, as a shared link carries it. */
+const FRIEND: LinkedCalendar = {
+	name: 'Calendario di Giulia',
+	academicYear: 2026,
+	programCode: 'E3101Q',
+	exams: true,
+	courses: [
+		{ adCod: 'E3101Q109', name: 'Basi di Dati', offerYear: 2026, courseYear: 2, stream: 'T1' },
+		{ adCod: 'E3101Q110', name: 'Sistemi Operativi', offerYear: 2026, courseYear: 2, stream: 'T1' },
+		{ adCod: 'E3101Q117', name: 'Sicurezza Informatica', offerYear: 2026, courseYear: 3 }
+	]
+};
+
+/**
+ * A shared calendar's link, opened in the browser: the page keeps the calendar from the fragment
+ * (decoded with DecompressionStream('deflate-raw'), or fflate where the browser has none), hands it to
+ * the calendar, and the calendar shows its preview. The current link adds it; the older `/cartella#…`
+ * form shows the same preview, and is let go.
+ */
+export const calendarFlows: readonly Flow[] = listOf(Flow, 'Calendar flows').parse([
+	{
+		name: 'calendar-link',
+		route: `calendario#${calendarFragment(FRIEND)}`,
+		redirect: true,
+		steps: [
+			at('^/calendar$'),
+			see(DIALOG + ' h2', 'Importa calendario'),
+			see(DIALOG + ' .name', 'Calendario di Giulia'),
+			see(DIALOG, 'Sicurezza Informatica'),
+			press(DIALOG + ' button', 'Aggiungi calendario'),
+			gone(DIALOG),
+			// Said in a toast, which on a phone lies over the calendars' button: it is let go first.
+			see('.toaster .message', 'Calendario di Giulia aggiunto'),
+			press('.toaster button[aria-label=Ignora]'),
+			gone('.toaster .message'),
+			press('main button', 'Vedi calendari'),
+			see(DIALOG, 'Calendario di Giulia')
+		]
+	},
+	{
+		name: 'calendar-link-legacy',
+		route: `cartella#${calendarFragment({ ...FRIEND, name: 'Cartella di Giulia', exams: false }, true)}`,
+		redirect: true,
+		steps: [
+			at('^/calendar$'),
+			see(DIALOG + ' .name', 'Cartella di Giulia'),
+			see(DIALOG, 'Basi di Dati'),
+			press(DIALOG + ' button', 'Annulla'),
+			gone(DIALOG),
+			see('main button', 'Vedi calendari')
+		]
+	}
+]);
+
 export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// The PIN is asked one field at a time, so that no browser takes the dialog for a new account's
@@ -653,5 +716,6 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		name: 'language',
 		route: 'settings/language',
 		steps: [press('main label', 'English'), see('main h1', 'Language')]
-	}
+	},
+	...calendarFlows
 ]);
