@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	emptyEntries,
+	pinProgress,
 	pinSteps,
 	returnTo,
 	stepBack,
@@ -88,5 +89,11 @@ describe('pinSteps', () => {
 		const entries: PinEntries = { current: '0000', next: '2468', confirm: '2468' };
 		expect(returnTo('change', pinSteps('change').indexOf('current'), entries)).toBe(0);
 		expect(entries).toEqual(emptyEntries());
+	});
+
+	it('says where each step stands, but not for a lone one', () => {
+		expect(pinProgress('create', 1)).toEqual({ step: 2, count: 2 });
+		expect(pinProgress('change', 0)).toEqual({ step: 1, count: 3 });
+		expect(pinProgress('disable', 0)).toBeUndefined();
 	});
 });

@@ -9,6 +9,7 @@
 	import PinField from './PinField.svelte';
 	import {
 		emptyEntries,
+		pinProgress,
 		pinSteps,
 		returnTo,
 		stepBack,
@@ -26,6 +27,7 @@
 	let { open = $bindable(), mode }: Props = $props();
 
 	const formId = $props.id();
+	const dialogId = `${formId}-dialog`;
 
 	const entries = $state(emptyEntries());
 	let index = $state(0);
@@ -33,16 +35,6 @@
 	let error = $state<string>();
 	let form = $state<HTMLFormElement>();
 
-	const titles = {
-		create: m.settings_pin_create_title,
-		change: m.settings_pin_change_title,
-		disable: m.settings_pin_disable_title
-	};
-	const descriptions = {
-		create: m.settings_pin_create_description,
-		change: m.settings_pin_change_description,
-		disable: m.settings_pin_disable_description
-	};
 	const actions = {
 		create: m.settings_pin_create_action,
 		change: m.settings_pin_change_action,
@@ -53,11 +45,34 @@
 	const step = $derived(steps[index]);
 	const last = $derived(index === steps.length - 1);
 
-	const labels: Record<PinStep, () => string> = {
-		current: () => (mode === 'change' ? m.settings_pin_current() : m.settings_pin_label()),
-		next: () => (mode === 'change' ? m.settings_pin_new() : m.settings_pin_label()),
-		confirm: () => m.settings_pin_confirm()
-	};
+	/*
+	 * The field is "PIN" on every step: Safari takes a lone password field labelled as a confirmation
+	 * for a password being changed, and offers a strong one again. What the step asks is the dialog's
+	 * title and instruction, which also describes the field, after where the step stands.
+	 */
+	function titleOf(step: PinStep): string {
+		if (step === 'current')
+			return mode === 'disable' ? m.settings_pin_disable_title() : m.settings_pin_current();
+		if (step === 'next')
+			return mode === 'change' ? m.settings_pin_new() : m.settings_pin_create_title();
+		return mode === 'change' ? m.settings_pin_confirm_new_title() : m.settings_pin_confirm();
+	}
+	function instructionOf(step: PinStep): string {
+		if (step === 'current')
+			return mode === 'disable'
+				? m.settings_pin_disable_description()
+				: m.settings_pin_change_description();
+		if (step === 'next')
+			return mode === 'change'
+				? m.settings_pin_new_description()
+				: m.settings_pin_create_description();
+		return m.settings_pin_confirm_description();
+	}
+	const description = $derived.by(() => {
+		const progress = pinProgress(mode, index);
+		const instruction = instructionOf(step);
+		return progress ? `${m.settings_pin_step(progress)} ${instruction}` : instruction;
+	});
 	const errors: Record<PinStepError, () => string> = {
 		required: () => m.settings_pin_required(),
 		invalid: () => m.settings_pin_invalid({ min: PIN_MIN, max: PIN_MAX }),
@@ -76,8 +91,15 @@
 	/** The step's field: the only one in the form. */
 	const field = () => form?.querySelector('input');
 
-	/** Shows the step at `to`, its field new in the page, and focuses it: its label is read out. */
+	/**
+	 * Shows the step at `to`, its field new in the page, and focuses it: its label and the step's
+	 * instruction are read out. A message is read out as it appears, even the same one again.
+	 */
 	async function show(to: number, message?: string) {
+		if (to === index && message !== undefined && message === error) {
+			error = undefined;
+			await tick();
+		}
 		index = to;
 		error = message;
 		await tick();
@@ -94,8 +116,7 @@
 		if (busy) return;
 		const wrong = stepError(step, entries);
 		if (wrong) {
-			error = errors[wrong]();
-			field()?.focus();
+			await show(index, errors[wrong]());
 			return;
 		}
 		if (!last) {
@@ -125,19 +146,14 @@
 
 <!--
 	Its fields start blank once: the opener creates one dialog per opening. One field at a time, the
-	one before it gone from the page: each is a single PIN, never a password to save or generate.
+	one before it gone from the page, and always labelled PIN: never a password to save or generate.
 -->
-<Dialog
-	bind:open
-	title={titles[mode]()}
-	description={descriptions[mode]()}
-	size="sm"
-	dismissible={!busy}
->
+<Dialog bind:open id={dialogId} title={titleOf(step)} {description} size="sm" dismissible={!busy}>
 	<form bind:this={form} id={formId} class="form" onsubmit={submit} novalidate>
 		{#key step}
 			<PinField
-				label={labels[step]()}
+				label={m.settings_pin_label()}
+				describedby="{dialogId}-description"
 				bind:value={entries[step]}
 				{error}
 				description={step === 'next'

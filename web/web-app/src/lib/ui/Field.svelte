@@ -57,12 +57,18 @@
 	</div>
 	{@render children({ id, describedby, invalid: !!error })}
 	{#if description}<p class="description" id="{id}-description">{description}</p>{/if}
-	{#if error}
-		<p class="error" id="{id}-error">
-			<IconWarningCircle aria-hidden="true" />
-			{error}
-		</p>
-	{/if}
+	<!--
+		Always in the page, so that a message set while the control has the focus (a PIN that does not
+		match, refused) is read out. Empty, it is out of the flow and leaves no gap.
+	-->
+	<div class={['alerts', { idle: !error }]} aria-live="polite">
+		{#if error}
+			<p class="error" id="{id}-error">
+				<IconWarningCircle aria-hidden="true" />
+				{error}
+			</p>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -100,6 +106,10 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
+	}
+
+	.alerts.idle {
+		position: absolute;
 	}
 
 	.error {

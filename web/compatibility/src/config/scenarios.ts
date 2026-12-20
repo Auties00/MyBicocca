@@ -280,7 +280,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('[name=app-lock]:not(:checked) + .art'),
 			fill(DIALOG + ' input[data-autofocus]', '2468'),
 			primary,
-			see(DIALOG + ' input[data-autofocus]'),
+			// The second step: the dialog's title says so, the field is still just "PIN".
+			see(DIALOG + ' [id$=-title]', 'Conferma il PIN'),
 			fill(DIALOG + ' input[data-autofocus]', '2468'),
 			primary,
 			gone(DIALOG),
@@ -434,17 +435,5 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		name: 'language',
 		route: 'settings/language',
 		steps: [press('main label', 'English'), see('main h1', 'Language')]
-	},
-	{
-		name: 'app-lock',
-		route: 'settings/security',
-		steps: [
-			press('[name=app-lock]:not(:checked) + .art'),
-			fill(DIALOG + ' [data-autofocus]', '4821'),
-			fill(DIALOG + ' input:not([data-autofocus])', '4821'),
-			primary,
-			gone(DIALOG),
-			see('[name=app-lock]:checked')
-		]
 	}
 ]);

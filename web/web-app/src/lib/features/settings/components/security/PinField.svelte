@@ -11,6 +11,8 @@
 		error?: string;
 		/** Takes the focus when its dialog opens. */
 		autofocus?: boolean;
+		/** Ids of more text that describes it, such as its dialog's instruction. */
+		describedby?: string;
 		input?: HTMLInputElement;
 	}
 
@@ -20,6 +22,7 @@
 		description,
 		error,
 		autofocus = false,
+		describedby,
 		input = $bindable()
 	}: Props = $props();
 </script>
@@ -35,6 +38,7 @@
 	bind:input
 	{description}
 	{error}
+	aria-describedby={describedby}
 	icon={IconLockKey}
 	type="password"
 	inputmode="numeric"
