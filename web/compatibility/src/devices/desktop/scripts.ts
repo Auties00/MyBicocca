@@ -1,0 +1,140 @@
+// The only scripts besides the page's bundle that the desktop device sends to a page: fixed strings,
+// never built from source code. Arguments travel as JSON.
+//   CALL         calls window.__ci[name] in one document (CDP and BiDi, which await promises)
+//   START, POLL  the same as a job and its polling (classic WebDriver: Safari, Firefox before 128),
+//                so that no HTTP request waits minutes and an abandoned call holds nothing
+//   ABORT        ends every call still running in the page (a lease abandoned)
+//   ORIGIN       which document this is
+//   RELOAD, DOCUMENT  a reload through the page, and the document that follows it
+//   METRICS      the window's sizes, pixel ratio and screen (scaling checks, Safari's windows)
+//   FIREFOX_FRAME  Firefox before 128 sizes its page's frame in its chrome context
+
+/** Which document this is: its time origin is its own, and comes back with it from the back-forward cache. */
+export const ORIGIN = 'return performance.timeOrigin';
+
+/** `[innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]`. */
+export const METRICS =
+	'return [innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]';
+
+/**
+ * The call itself, after `name`, `args` and `timeout` are declared: `work` settles with
+ * `{ value }`. It ends itself at its deadline, so that no driver waits on a promise that never
+ * settles, and every running call is kept where ABORT finds it.
+ */
+const RUNNER = `var ci = window.__ci;
+if (!ci) return { missing: true, state: document.readyState };
+if (typeof ci[name] !== 'function') throw new Error('window.__ci.' + name + ' is not a function');
+var pending = window.__ciPending || (window.__ciPending = []);
+if (!window.__ciAbort)
+	window.__ciAbort = function () {
+		var all = pending.splice(0);
+		for (var i = 0; i < all.length; i++) all[i](new Error('abandoned'));
+	};
+var work = new Promise(function (resolve, reject) {
+	var timer = setTimeout(function () {
+		fail(new Error('window.__ci.' + name + ' timed out'));
+	}, timeout);
+	function done() {
+		clearTimeout(timer);
+		var at = pending.indexOf(fail);
+		if (at >= 0) pending.splice(at, 1);
+	}
+	function fail(error) {
+		done();
+		reject(error);
+	}
+	pending.push(fail);
+	Promise.resolve()
+		.then(function () {
+			return ci[name].apply(ci, args);
+		})
+		.then(function (value) {
+			done();
+			resolve({ value: value === undefined ? null : value });
+		}, fail);
+});`;
+
+/**
+ * `(name, args, expected, timeout)`: `{ value }`, `{ missing }` when the document has no bundle, or
+ * `{ moved }` when it is not the document of time origin `expected` (null: any).
+ */
+export const CALL = `var name = arguments[0], args = arguments[1], expected = arguments[2], timeout = arguments[3];
+if (expected !== null && performance.timeOrigin !== expected) return { moved: true };
+${RUNNER}
+return work;`;
+
+/** `(name, args, timeout, id)`: starts the call as job `id`; `{ started, origin }` or `{ missing }`. */
+export const START = `var name = arguments[0], args = arguments[1], timeout = arguments[2], id = arguments[3];
+${RUNNER}
+var jobs = window.__ciJobs || (window.__ciJobs = {});
+var job = (jobs[id] = { done: false });
+work.then(
+	function (result) {
+		job.done = true;
+		job.value = result.value;
+	},
+	function (error) {
+		job.done = true;
+		job.error = String((error && error.message) || error);
+	}
+);
+return { started: true, origin: performance.timeOrigin };`;
+
+/** `(id, origin)`: `{ pending }`, `{ value }`, `{ error }`, or `{ moved }` once that document is gone. */
+export const POLL = `var id = arguments[0], origin = arguments[1];
+if (performance.timeOrigin !== origin) return { moved: true };
+var job = (window.__ciJobs || {})[id];
+if (!job) return { moved: true };
+if (!job.done) return { pending: true };
+delete window.__ciJobs[id];
+return job.error !== undefined ? { error: job.error } : { value: job.value };`;
+
+export const ABORT = 'if (window.__ciAbort) window.__ciAbort(); return null;';
+
+/**
+ * Reloads as a student does, through the page (the service worker answers, as for the reload
+ * button), once the script has returned; answers the time origin of the document it leaves.
+ */
+export const RELOAD =
+	'setTimeout(function () { location.reload(); }, 0); return performance.timeOrigin;';
+
+/** `[timeOrigin, readyState]` of the document now in the window. */
+export const DOCUMENT = 'return [performance.timeOrigin, document.readyState];';
+
+/** Firefox before 128: the page's frame takes any size, as in its Responsive Design Mode. */
+export const FIREFOX_FRAME = `const [width, height, scale] = arguments;
+if (scale === 1) Services.prefs.clearUserPref('layout.css.devPixelsPerPx');
+else Services.prefs.setStringPref('layout.css.devPixelsPerPx', String(scale));
+const frame = gBrowser.selectedBrowser;
+for (const [side, length] of [['width', width], ['height', height]])
+	for (const bound of ['', 'min-', 'max-']) {
+		if (length) frame.style.setProperty(bound + side, length + 'px', 'important');
+		else frame.style.removeProperty(bound + side);
+	}
+if (width) frame.style.setProperty('flex', 'none', 'important');
+else frame.style.removeProperty('flex');`;
+
+/** WebDriver's key codes for the keys scenarios press by name. */
+export const KEYS: Record<string, string> = {
+	Enter: '\uE007',
+	Escape: '\uE00C',
+	Tab: '\uE004',
+	Backspace: '\uE003',
+	Delete: '\uE017',
+	Space: ' ',
+	ArrowLeft: '\uE012',
+	ArrowUp: '\uE013',
+	ArrowRight: '\uE014',
+	ArrowDown: '\uE015',
+	Home: '\uE011',
+	End: '\uE010',
+	PageUp: '\uE00E',
+	PageDown: '\uE00F',
+	Shift: '\uE008'
+};
+
+export function keyCode(key: string): string {
+	const code = KEYS[key] ?? ([...key].length === 1 ? key : undefined);
+	if (code === undefined) throw Error(`No such key: ${key}`);
+	return code;
+}
