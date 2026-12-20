@@ -69,6 +69,10 @@ export interface Settings {
 	pointer: 'fine' | 'coarse';
 	/** Request the desktop site (iPad, Android). */
 	desktopSite: boolean;
+	/** Desktop: the browser's default font size in CSS pixels (16 by default). */
+	fontSize: number;
+	/** Desktop: the browser's minimum font size in CSS pixels (0 by default: none). */
+	minimumFontSize: number;
 }
 
 export interface CallOptions {

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import type { Screen } from '../../config/schema.ts';
 import type { SiteOptions } from '../../site/contract.ts';
 import { bundleOf } from './capabilities.ts';
+import { guarded, type Token } from './lease.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
 import {
 	APPS,
@@ -32,6 +33,7 @@ import {
 	SAFARI,
 	barsPlan,
 	cameraSchemaOk,
+	defaultsEqual,
 	defaultsArgs,
 	noWebGL,
 	runtimeId,
@@ -71,6 +73,18 @@ export function provisioned(env: NodeJS.ProcessEnv = process.env): Provisioned {
 }
 
 const temp = () => process.env.RUNNER_TEMP ?? tmpdir();
+
+/**
+ * simctl and host commands for a device's lease: with a token, each command checks it first, so an
+ * abandoned scenario stops before its next command (lease.ts). Provisioning itself has none.
+ */
+function sim(udid: string, token?: Token) {
+	return token ? guarded(() => simctl(udid), token) : simctl(udid);
+}
+function host<T>(token: Token | undefined, what: string, command: () => Promise<T>): Promise<T> {
+	token?.check(what);
+	return command();
+}
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const appiumHome = () => process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 
@@ -206,12 +220,11 @@ async function buildWda(): Promise<string> {
 async function browserApp(target: IosTarget): Promise<string | undefined> {
 	const out = join(temp(), 'ios-apps');
 	if (target.browser === 'firefox') {
+		// Built once by a job of its own (FIREFOX_BUILD), never here: an iOS job only installs it.
 		const given = process.env[ENV.firefox];
-		if (given) {
-			if (!existsSync(join(given, 'Info.plist'))) throw Error(`${ENV.firefox} is ${given}, which is no app`);
-			return given;
-		}
-		return buildFirefox(out);
+		if (!given) throw Error(`Firefox for iOS is installed from ${ENV.firefox}, which is not set: the Firefox build job makes it (${FIREFOX_BUILD})`);
+		if (!existsSync(join(given, 'Info.plist'))) throw Error(`${ENV.firefox} is ${given}, which is no app`);
+		return given;
 	}
 	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') {
 		const built = await run('bash', [here('apps/build.sh'), APPS[target.browser].name, out], { timeout: 20 * 60000, stream: true });
@@ -220,7 +233,10 @@ async function browserApp(target: IosTarget): Promise<string | undefined> {
 	return undefined;
 }
 
-/** Firefox for iOS from its pinned tag (firefox.sh); needs the Xcode the tag builds with. */
+/** What the Firefox build job runs, on the image with the tag's Xcode. */
+export const FIREFOX_BUILD = `bash src/devices/ios/firefox.sh ${PINS.firefox} "$RUNNER_TEMP/firefox" ${PINS.firefoxXcode}`;
+
+/** Firefox for iOS from its pinned tag (firefox.sh), for the build job; needs the Xcode the tag builds with. */
 export async function buildFirefox(out: string): Promise<string> {
 	const built = await run('bash', [here('firefox.sh'), PINS.firefox, out, PINS.firefoxXcode], { timeout: 150 * 60000, stream: true });
 	return lastLine(built);
@@ -246,54 +262,68 @@ async function createSimulator(target: IosTarget): Promise<string> {
 }
 
 /** Boots and waits until SpringBoard accepts app launches (before XCTest starts). */
-export async function boot(udid: string) {
-	const sim = simctl(udid);
-	await sim.bootDevice().catch((error: Error) => {
+export async function boot(udid: string, token?: Token) {
+	const s = sim(udid, token);
+	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
-	await sim.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
-	await sim.launchApp(SAFARI, 10);
-	await sim.terminateApp(SAFARI).catch(() => {});
+	await s.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
+	await s.launchApp(SAFARI, 10);
+	await s.terminateApp(SAFARI).catch(() => {});
 }
 
 /** Shuts the simulator down and boots it again, then configures it as provisioning did. */
-export async function reboot(udid: string, target: IosTarget) {
-	const sim = simctl(udid);
-	await sim.shutdownDevice().catch(() => {});
+export async function reboot(udid: string, target: IosTarget, token?: Token) {
+	const s = sim(udid, token);
+	await s.shutdownDevice().catch(() => {});
 	await until('the simulator to shut down', 120000, async () => {
-		const device = Object.values(await sim.getDevices()).flat().find((d) => d.udid === udid);
+		const device = Object.values(await s.getDevices()).flat().find((d) => d.udid === udid);
 		return !device || /shutdown/i.test(device.state);
 	});
-	await boot(udid);
-	await configure(udid, target);
+	await boot(udid, token);
+	await configure(udid, target, token);
 }
 
-/** Every setting provisioning makes on a booted simulator, with the browser stopped. */
-export async function configure(udid: string, target: IosTarget) {
-	const sim = simctl(udid);
+/**
+ * Every setting provisioning makes on a booted simulator, with the browser stopped. The bar is
+ * written only where the configuration names a position: without one (iPads on iPadOS 26.0 to 26.3,
+ * which offer none) Safari keeps its own layout.
+ */
+export async function configure(udid: string, target: IosTarget, token?: Token) {
+	const s = sim(udid, token);
 	const app = bundleOf(target);
-	for (const bundle of new Set([SAFARI, app])) await sim.terminateApp(bundle).catch(() => {});
-	for (const { domain, values } of PREVENT) for (const args of defaultsArgs(values)) await sim.spawnProcess(['defaults', 'write', domain, ...args]);
+	for (const bundle of new Set([SAFARI, app])) await s.terminateApp(bundle).catch(() => {});
+	for (const { domain, values } of PREVENT) for (const args of defaultsArgs(values)) await s.spawnProcess(['defaults', 'write', domain, ...args]);
 	// The system's answer, so no system prompt comes; the page then hears a refusal.
-	for (const bundle of new Set([SAFARI, app])) await sim.revokePermission(bundle, 'location');
+	for (const bundle of new Set([SAFARI, app])) await s.revokePermission(bundle, 'location');
 	// Safari's database exists once Safari has loaded a page; the device writes it then (`cameraDenied`).
-	if (target.browser === 'safari') await cameraDenied(udid, false);
-	if (target.browser === 'firefox') await writeDefaults(udid, await firefoxPlist(udid), FIREFOX_PREVENT);
-	for (const args of screenCommands(udid, target.screen)) await xcrun(args);
-	if (target.screen.bars) await writeBars(udid, target, target.screen.bars);
+	if (target.browser === 'safari') await cameraDenied(udid, false, token);
+	if (target.browser === 'firefox') {
+		const plist = await firefoxPlist(udid, token);
+		await writeDefaults(udid, plist, FIREFOX_PREVENT, token);
+		for (const [key, value] of Object.entries(FIREFOX_PREVENT)) {
+			const read = await readDefault(udid, plist, key, token);
+			if (!defaultsEqual(read, value)) throw Error(`Firefox's ${key} reads ${read ?? 'nothing'} after it was set to ${value}`);
+		}
+	}
+	for (const args of screenCommands(udid, target.screen)) await host(token, 'screen', () => xcrun(args));
+	if (target.screen.bars) await writeBars(udid, target, target.screen.bars, token);
 }
 
-async function writeDefaults(udid: string, plist: string, values: Record<string, number | boolean | string>) {
+async function writeDefaults(udid: string, plist: string, values: Record<string, number | boolean | string>, token?: Token) {
 	// Through the simulator's own defaults, so its preferences daemon holds no older copy.
-	for (const args of defaultsArgs(values)) await simctl(udid).spawnProcess(['defaults', 'write', plist, ...args]);
+	for (const args of defaultsArgs(values)) await sim(udid, token).spawnProcess(['defaults', 'write', plist, ...args]);
 }
 
 /** Reads one key of a plist through the simulator's defaults; undefined when it is not there. */
-export async function readDefault(udid: string, plist: string, key: string): Promise<string | undefined> {
-	const read = await simctl(udid)
+export async function readDefault(udid: string, plist: string, key: string, token?: Token): Promise<string | undefined> {
+	const read = await sim(udid, token)
 		.spawnProcess(['defaults', 'read', plist, key])
 		.then((r) => r.stdout.trim())
-		.catch(() => undefined);
+		.catch((error: Error) => {
+			if (error.name === 'Abandoned') throw error;
+			return undefined;
+		});
 	return read === undefined || read === '' ? undefined : read;
 }
 
@@ -304,8 +334,13 @@ function dataFolder(udid: string) {
 }
 
 /** Files of that name under the simulator's app containers. */
-async function containerFiles(udid: string, name: string) {
-	return (await run('find', [join(dataFolder(udid), 'Containers'), '-type', 'f', '-name', name]).catch(() => '')).split('\n').filter(Boolean);
+async function containerFiles(udid: string, name: string, token?: Token) {
+	return (await host(token, 'find', () => run('find', [join(dataFolder(udid), 'Containers'), '-type', 'f', '-name', name])).catch((error: Error) => {
+		if (error.name === 'Abandoned') throw error;
+		return '';
+	}))
+		.split('\n')
+		.filter(Boolean);
 }
 
 /**
@@ -315,44 +350,47 @@ async function containerFiles(udid: string, name: string) {
  * must be stopped (it keeps the database open). Returns whether a database was there; with
  * `required`, none is an error.
  */
-export async function cameraDenied(udid: string, required: boolean): Promise<boolean> {
-	const found = await containerFiles(udid, 'PerSitePreferences.db');
+export async function cameraDenied(udid: string, required: boolean, token?: Token): Promise<boolean> {
+	const found = await containerFiles(udid, 'PerSitePreferences.db', token);
 	if (!found.length) {
 		if (required) throw Error('Safari has no PerSitePreferences.db after loading a page: the camera cannot be denied before the run');
 		return false;
 	}
 	for (const db of found) {
-		const schema = await run('sqlite3', [db, CAMERA_SCHEMA_SQL]);
+		const schema = await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_SCHEMA_SQL]));
 		if (!cameraSchemaOk(schema)) throw Error(`${db} has no default_preferences (preference, default_value) table: ${schema.trim() || 'no such table'}`);
-		await run('sqlite3', [db, CAMERA_DENIED_SQL]);
-		const value = (await run('sqlite3', [db, CAMERA_READ_SQL])).trim();
+		await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_DENIED_SQL]));
+		const value = (await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_READ_SQL]))).trim();
 		if (value !== '1') throw Error(`${db} kept the camera's default at ${value || 'nothing'} after it was set to 1 (Deny)`);
 	}
 	return true;
 }
 
 /** Whether every PerSitePreferences.db already denies the camera (read only: Safari may run). */
-export async function cameraIsDenied(udid: string): Promise<boolean> {
-	const found = await containerFiles(udid, 'PerSitePreferences.db');
+export async function cameraIsDenied(udid: string, token?: Token): Promise<boolean> {
+	const found = await containerFiles(udid, 'PerSitePreferences.db', token);
 	if (!found.length) return false;
-	for (const db of found) if ((await run('sqlite3', ['-readonly', db, CAMERA_READ_SQL]).catch(() => '')).trim() !== '1') return false;
+	for (const db of found) if ((await host(token, 'sqlite3', () => run('sqlite3', ['-readonly', db, CAMERA_READ_SQL]).catch(() => ''))).trim() !== '1') return false;
 	return true;
 }
 
 /** Safari's container plist, read once at Safari's launch. */
-export async function safariPlist(udid: string) {
-	const container = await simctl(udid).getAppContainer(SAFARI, 'data');
+export async function safariPlist(udid: string, token?: Token) {
+	const container = await sim(udid, token).getAppContainer(SAFARI, 'data');
 	return join(container.trim(), 'Library/Preferences/com.apple.mobilesafari.plist');
 }
 
 /** Firefox's app group defaults; the group's container exists once Firefox has started. */
-export async function firefoxPlist(udid: string) {
-	const sim = simctl(udid);
-	let container = await sim.getAppContainer(FENNEC, FIREFOX_GROUP).catch(() => '');
+export async function firefoxPlist(udid: string, token?: Token) {
+	const s = sim(udid, token);
+	let container = await s.getAppContainer(FENNEC, FIREFOX_GROUP).catch((error: Error) => {
+		if (error.name === 'Abandoned') throw error;
+		return '';
+	});
 	if (!container.trim()) {
-		await sim.launchApp(FENNEC, 5);
-		await sim.terminateApp(FENNEC).catch(() => {});
-		container = await sim.getAppContainer(FENNEC, FIREFOX_GROUP);
+		await s.launchApp(FENNEC, 5);
+		await s.terminateApp(FENNEC).catch(() => {});
+		container = await s.getAppContainer(FENNEC, FIREFOX_GROUP);
 	}
 	return join(container.trim(), `Library/Preferences/${FIREFOX_GROUP}.plist`);
 }
@@ -361,26 +399,51 @@ export async function firefoxPlist(udid: string) {
  * Writes the browser's bar position where it reads it at launch, with the browser stopped. Returns
  * the plist and values written, or why the position does not exist (nothing is written then).
  */
-export async function writeBars(udid: string, target: IosTarget, where: NonNullable<Screen['bars']>) {
+export async function writeBars(udid: string, target: IosTarget, where: NonNullable<Screen['bars']>, token?: Token) {
 	const plan = barsPlan(target, target.version, where);
 	if ('unsupported' in plan) return plan;
-	await simctl(udid).terminateApp(bundleOf(target)).catch(() => {});
-	const plist = plan.plist === 'safari' ? await safariPlist(udid) : await firefoxPlist(udid);
-	await writeDefaults(udid, plist, plan.values);
+	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: Error) => {
+		if (error.name === 'Abandoned') throw error;
+	});
+	const plist = plan.plist === 'safari' ? await safariPlist(udid, token) : await firefoxPlist(udid, token);
+	await writeDefaults(udid, plist, plan.values, token);
 	return { plist, values: plan.values };
 }
 
+/**
+ * Takes back what `writeBars` wrote for a position, so the browser keeps its own layout again (a
+ * configuration that names none). Returns whether anything was written for it.
+ */
+export async function unwriteBars(udid: string, target: IosTarget, where: NonNullable<Screen['bars']>, token?: Token) {
+	const plan = barsPlan(target, target.version, where);
+	if ('unsupported' in plan) return false;
+	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: Error) => {
+		if (error.name === 'Abandoned') throw error;
+	});
+	const plist = plan.plist === 'safari' ? await safariPlist(udid, token) : await firefoxPlist(udid, token);
+	for (const key of Object.keys(plan.values)) {
+		await sim(udid, token).spawnProcess(['defaults', 'delete', plist, key]).catch((error: Error) => {
+			if (error.name === 'Abandoned') throw error;
+		});
+		if ((await readDefault(udid, plist, key, token)) !== undefined) throw Error(`${key} is still in ${plist} after it was deleted`);
+	}
+	return true;
+}
+
 /** Safari restores its tabs at launch: with the database of its tabs gone it starts with one. */
-export async function clearSafariTabs(udid: string) {
+export async function clearSafariTabs(udid: string, token?: Token) {
 	for (const name of ['BrowserState.db', 'BrowserState.db-wal', 'BrowserState.db-shm'])
-		for (const file of await containerFiles(udid, name)) await rm(file, { force: true });
+		for (const file of await containerFiles(udid, name, token)) await host(token, 'rm', () => rm(file, { force: true }));
 }
 
 /** Home Screen web apps added by earlier installs (their web clips), removed; true if any was. */
-export async function removeWebClips(udid: string): Promise<boolean> {
+export async function removeWebClips(udid: string, token?: Token): Promise<boolean> {
 	const clips = join(dataFolder(udid), 'Library/WebClips');
-	const old = (await readdir(clips).catch(() => [] as string[])).filter((name) => name.endsWith('.webclip'));
-	for (const name of old) await rm(join(clips, name), { recursive: true, force: true });
+	const old = (await host(token, 'readdir', () => readdir(clips)).catch((error: Error) => {
+		if (error.name === 'Abandoned') throw error;
+		return [] as string[];
+	})).filter((name) => name.endsWith('.webclip'));
+	for (const name of old) await host(token, 'rm', () => rm(join(clips, name), { recursive: true, force: true }));
 	return old.length > 0;
 }
 
@@ -388,7 +451,8 @@ export async function removeWebClips(udid: string): Promise<boolean> {
  * What Safari, WebKit and the host's GPU stand-in left when a page killed them; without it a crash
  * is only a blank screen (apple.sh's `crashes`).
  */
-export async function collectCrashes(udid: string, dir: string, since: Date) {
+export async function collectCrashes(udid: string, dir: string, since: Date, token?: Token) {
+	token?.check('collecting crash evidence');
 	const out = join(dir, 'crashes');
 	await mkdir(out, { recursive: true });
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');

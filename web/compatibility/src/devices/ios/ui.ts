@@ -175,17 +175,19 @@ export const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 /**
  * Safari's Page Zoom for the page's site, through its page menu: the percentage between the two
  * buttons that make it smaller and larger. The buttons are found by where they are (left and right
- * of the percentage), not by name.
+ * of the percentage), not by name. Returns the percentage the menu showed first.
  */
-export async function zoom(ui: Native, percent: number) {
+export async function zoom(ui: Native, percent: number): Promise<number> {
 	if (!ZOOM_STEPS.includes(percent)) throw Error(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
+	let first: number | undefined;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
 			const texts = await displayed(ui, 'type == "XCUIElementTypeStaticText" AND label MATCHES "^[0-9]+%$"');
 			if (!texts[0]) throw Error("Safari's page menu shows no Page Zoom");
 			const current = parseInt(await labelOf(ui, texts[0]), 10);
-			if (current === percent) return;
+			first ??= current;
+			if (current === percent) return first;
 			const middle = await rectOf(ui, texts[0]);
 			const row: { id: string; x: number }[] = [];
 			for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
@@ -250,19 +252,34 @@ export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | '
 	await press(ui, `type == "XCUIElementTypeIcon" AND label == "Settings"`, 'The Settings icon on the Home Screen', 15000);
 	await delay(1500);
 	if (mode === 'split-third') {
-		// The divider is on the browser's window's right edge; dragged to a third of the screen.
+		// The divider is the browser's window's inner edge, whichever side the browser is on; dragged so
+		// that the browser keeps a third of the screen.
 		const screen = await ui.window();
-		const half = await appWindow(ui);
-		await hold(ui, { x: half.x + half.width + 4, y: screen.height / 2 }, { x: screen.width * 0.32, y: screen.height / 2 }, 0.6);
+		await hold(ui, ...dividerDrag(await appWindow(ui), screen));
 		await delay(1500);
 	}
+}
+
+/** Where the Split View divider is, and where to drag it so the browser keeps a third of the screen. */
+export function dividerDrag(own: Rect, screen: { width: number; height: number }): [Point, Point, number] {
+	const y = screen.height / 2;
+	const left = Math.abs(own.x) <= 2;
+	return left
+		? [{ x: own.x + own.width + 4, y }, { x: screen.width * 0.32, y }, 0.6]
+		: [{ x: own.x - 4, y }, { x: screen.width * 0.68, y }, 0.6];
 }
 
 /**
  * iPadOS 16 to 18: Stage Manager from Control Center, opened from the top right corner. Its toggle's
  * value says whether it is on; the device checks the window it gives.
  */
-export async function stageManager(ui: Native, on: boolean) {
+/** The error when versions.ts lists Stage Manager for an iPad whose system shows no control for it. */
+export function noStageManager(model: string, version: string, place: string) {
+	return Error(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
+}
+
+/** `model` and `version` name the iPad when the control is missing: versions.ts's list is then wrong. */
+export async function stageManager(ui: Native, on: boolean, model: string, version: string) {
 	const screen = await ui.window();
 	await ui.native();
 	await flick(ui, { x: screen.width - 12, y: 2 }, { x: screen.width - 12, y: screen.height * 0.5 }, 300);
@@ -270,16 +287,16 @@ export async function stageManager(ui: Native, on: boolean) {
 	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
 	try {
 		const [toggle] = await displayed(ui, `label ==[c] "Stage Manager" AND type IN {"XCUIElementTypeButton", "XCUIElementTypeSwitch"}`);
-		if (!toggle) throw Error('Control Center has no Stage Manager toggle on this iPad');
+		if (!toggle) throw noStageManager(model, version, 'Control Center');
 		const value = String(await ui.browser.getElementAttribute(toggle, 'value'));
 		if ((value === '1' || /^on$/i.test(value)) !== on) await ui.browser.elementClick(toggle);
 		await delay(800);
 	} finally {
-		// Control Center goes as it came: a flick from the bottom up.
-		await flick(ui, { x: screen.width / 2, y: screen.height - 4 }, { x: screen.width / 2, y: screen.height * 0.3 }, 300).catch(() => {});
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
-		await delay(1500);
 	}
+	// Control Center goes as it came: a flick from the bottom up.
+	await flick(ui, { x: screen.width / 2, y: screen.height - 4 }, { x: screen.width / 2, y: screen.height * 0.3 }, 300);
+	await delay(1500);
 }
 
 /** iPadOS 26 windows: the browser's window corner dragged by this much (points). */
