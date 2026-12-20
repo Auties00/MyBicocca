@@ -2,9 +2,12 @@
 	"name": "mybicocca-compatibility",
 	"private": true,
 	"type": "module",
+	"engines": {
+		"node": ">=24.12"
+	},
 	"scripts": {
 		"typecheck": "tsc -p src && tsc -p src/page && eslint src/page",
-		"test": "node --test \"src/config/**/*.test.ts\" \"src/report/**/*.test.ts\" \"src/publish/**/*.test.ts\" \"src/devices/ios/**/*.test.ts\" \"src/devices/android/**/*.test.ts\" src/devices/native.test.ts \"src/suite/tests/**/*.test.ts\"",
+		"test": "node --test \"src/config/**/*.test.ts\" \"src/report/**/*.test.ts\" \"src/publish/**/*.test.ts\" \"src/devices/ios/**/*.test.ts\" \"src/devices/android/**/*.test.ts\" src/devices/native.test.ts \"src/suite/tests/**/*.test.ts\" \"src/cli/**/*.test.ts\"",
 		"test:browsers": "node --test \"src/page/**/*.test.ts\" \"src/site/**/*.test.ts\" \"src/devices/desktop/**/*.test.ts\""
 	},
 	"dependencies": {

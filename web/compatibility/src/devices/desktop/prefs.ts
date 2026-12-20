@@ -2,7 +2,7 @@
 // password, sign in, become the default, what is new) never come over the page. Policies go where
 // each build reads them, before any profile exists (policies.ts); prefs travel in the session's
 // capabilities and reach the builds that ignore a policy folder (an unpacked old release, a policy
-// unknown to its version). Moved from run.sh's `policies()` and browser.ts's prefs.
+// unknown to its version). The same set the old suite's CI scripts wrote.
 import type { Settings } from '../device.ts';
 
 /** Chromium's enterprise policies (Chrome, Edge, Brave, Vivaldi, Opera): each ignores those it does not know. */

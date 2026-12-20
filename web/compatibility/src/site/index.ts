@@ -43,7 +43,6 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import {
 	createAdaptorServer,
 	upgradeWebSocket,
@@ -56,6 +55,7 @@ import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { WebSocketServer } from 'ws';
 import { z } from 'zod';
+import { appPath } from '../config/app.ts';
 import { bundle as pageBundle } from '../page/build.ts';
 import {
 	AXE_PATH,
@@ -103,7 +103,7 @@ export function defaultBuilds(): Builds {
 		const named = process.env[variable];
 		return named
 			? resolve(named)
-			: fileURLToPath(new URL(`../../../web-app/${name}`, import.meta.url));
+			: appPath(name);
 	};
 	return {
 		prod: folder('MYBICOCCA_PROD_BUILD', 'build'),

@@ -13,7 +13,8 @@
 // the upstream status is both the HTTP status and `x-relay-status`; Esse3 answers a list with
 // nothing in it with a 404 and its own `retErrMsg`.
 import { readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { appPath } from '../config/app.ts';
 import type { Fixture } from './contract.ts';
 
 export const USERNAME = 'm.rossi99@campus.unimib.it';
@@ -25,7 +26,7 @@ const API = '/e3rest/api/';
 const BASIC = 'Basic ' + Buffer.from(USERNAME + ':' + PASSWORD).toString('base64');
 
 /** The web app's demo, whose fixtures answer here. */
-const DEMO = new URL('../../../web-app/src/lib/demo/', import.meta.url);
+const DEMO = pathToFileURL(appPath('src/lib/demo/'));
 /** The services whose fixtures are loaded: those the production build reaches without SSO. */
 const SERVICES = ['esse3', 'easystaff', 'planning'];
 /** Hosts answered from the fixtures; any other is down. */

@@ -9,10 +9,12 @@
 // follows the system, and old macOS has no hosted runner: it has no old releases here.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { appPath } from './app.ts';
 import type { OldReason } from './schema.ts';
 
 const read = (file: string): unknown =>
 	JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const readPath = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 /** The browsers with older releases in the matrix, by their WebDriver names. */
 export type OldBrowser = 'chrome' | 'firefox' | 'msedge';
@@ -26,7 +28,7 @@ const Support = z.object({
 
 /** The esbuild targets the app is built for: Vite's `build.target`, and the page bundles'. */
 export const buildTargets: readonly string[] = Support.parse(
-	read('../../../web-app/browser-support.json')
+	readPath(appPath('browser-support.json'))
 ).targets;
 
 function declared(engine: string): string {

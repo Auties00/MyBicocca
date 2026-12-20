@@ -112,15 +112,6 @@ for (const browser of ['chrome', 'firefox', 'msedge'] as const)
 		id: `ubuntu-24.04-${browser}-beta`,
 		pictures: false
 	});
-raw.push({
-	kind: 'desktop',
-	runner: 'macos-26',
-	browser: 'safari',
-	channel: 'technology-preview',
-	reportOnly: true,
-	id: 'macos-26-safari-technology-preview',
-	pictures: false
-});
 // Older releases, picked by rule (support.ts): the major is the target. Firefox before 120 plays no
 // video with the FFmpeg of Ubuntu 24.04 (6.1): it runs on the system of its own years.
 for (const { browser, version, why } of old)
@@ -347,7 +338,7 @@ const ARM = '30';
 /** The oldest level the current WebView and Custom Tabs' Chrome install on (Android 10). */
 const IN_APP_OLDEST = '29';
 /**
- * Firefox per level: on Android 12 to 16 the releases the old suite pinned there (android.sh), from
+ * Firefox per level: on Android 12 to 16 the releases the old suite pinned there, from
  * 115, the oldest the app supports, so several Gecko versions run; on the other levels the current
  * release. Majors: provisioning pins the build and its hash.
  */

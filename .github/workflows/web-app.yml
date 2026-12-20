@@ -13,14 +13,21 @@ on:
   # starts the workflow, so its gate can be a required check; the first job decides whether the web
   # app is touched at all.
   pull_request:
+  # Also started by the screenshot bot on a pull request's branch (its token starts no pull_request
+  # run): `pr` names the pull request, so the run reports and gates as that pull request's.
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request this run is for (empty for none)
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 # A run takes hours: one that started finishes, and the newest commit gets the next full run.
 concurrency:
-  group: web-app-${{ github.event.pull_request.number || github.ref }}
+  group: web-app-${{ github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -127,7 +134,8 @@ jobs:
           name: web-app-build
           path: web/web-app/build
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
 
       - name: Upload built demo app
         uses: actions/upload-artifact@v4
@@ -135,7 +143,8 @@ jobs:
           name: web-app-demo-build
           path: web/web-app/build-demo
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
 
       - name: Upload the compatibility suite's demo
         uses: actions/upload-artifact@v4
@@ -143,7 +152,8 @@ jobs:
           name: web-app-demo-ci-build
           path: web/web-app/build-demo-ci
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
 
   # Firefox for iOS has no simulator build to download: built from source once per release, on the
   # image whose Xcode the release needs, and shared with the iOS jobs that run it.
@@ -152,7 +162,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -174,7 +184,8 @@ jobs:
         with:
           name: firefox-ios
           path: ${{ runner.temp }}/Fennec.tgz
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
 
   # One job per target, in three groups (one per system) so each keeps to its own share of the plan's
   # concurrent jobs. Each runs `node src/cli/run.ts <target>`, which provisions the machine and runs
@@ -220,8 +231,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json', 'web/compatibility/src/devices/android/pins.ts') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || matrix.browserVersion || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json', 'web/compatibility/src/devices/android/pins.ts') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || matrix.browserVersion || 'current' }}-
       # Android: the emulator runner boots the image the target names; the run happens in its script.
       - name: Allow the emulator to use KVM
         if: matrix.kind == 'android'
@@ -235,12 +246,6 @@ jobs:
         env:
           TARGET: ${{ toJSON(matrix) }}
         run: node src/devices/android/emulator.ts "$TARGET"
-      - name: Cache the system image
-        if: matrix.kind == 'android'
-        uses: actions/cache@v4
-        with:
-          path: /usr/local/lib/android/sdk/system-images/android-${{ steps.emulator.outputs.api-level }}/${{ steps.emulator.outputs.target }}/x86_64
-          key: system-image-${{ steps.emulator.outputs.api-level }}-${{ steps.emulator.outputs.target }}-x86_64
       - name: Cache Appium
         if: matrix.kind == 'android'
         id: appium
@@ -344,8 +349,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-
       - name: Run the target
         run: node src/cli/run.ts ${{ matrix.id }}
       - name: Summarise the target
@@ -374,7 +379,7 @@ jobs:
     name: Web / ${{ matrix.id }}
     needs: [check, firefox-ios]
     # Firefox for iOS failing to build fails only the jobs that run it, which say why.
-    if: always() && needs.check.result == 'success' && needs.check.outputs.matrix-macos != ''
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.matrix-macos != '' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-macos) }}
@@ -411,8 +416,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-
+          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
+          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-
       - name: Cache Appium
         if: matrix.kind == 'ios'
         uses: actions/cache@v4
@@ -456,6 +461,86 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
           overwrite: true
+
+  # The plan moves Firefox and Samsung Internet on Android from the in-page probe to geckodriver and
+  # chromedriver once a prototype proves them (and proves the chromedriver attach for every Chromium
+  # browser and in-app view). These run it on every run until then; the gate does not judge them.
+  android-prototype:
+    name: Prototype / ${{ matrix.name }}
+    needs: check
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: firefox-115, args: firefox 115, api: '31', image: google_apis }
+          - { name: firefox-122, args: firefox 122, api: '32', image: google_apis }
+          - { name: samsung-31, args: samsung 31, api: '30', image: google_apis }
+          - { name: samsung-16, args: samsung 16, api: '30', image: google_apis }
+          - { name: chrome, args: chrome, api: '35', image: google_apis_playstore }
+          - { name: edge, args: edge, api: '30', image: google_apis }
+          - { name: opera, args: opera, api: '30', image: google_apis }
+          - { name: webview, args: webview 158, api: '32', image: google_apis }
+          - { name: customtabs, args: customtabs chrome, api: '35', image: google_apis_playstore }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../web-app/build-demo-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          path: web/web-app/build
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-ci-build
+          path: web/web-app/build-demo-ci
+      - run: npm ci
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Appium
+        run: |
+          npm install -g appium@4.1.0
+          appium driver install uiautomator2@10.8.7
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run the prototype on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.image }}
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8192M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: false
+          emulator-boot-timeout: 900
+          working-directory: web/compatibility
+          script: node src/devices/android/prototype.ts ${{ matrix.args }}
 
   # Reads every target's results (no browser runs here): the PR comment, the full report and films
   # on R2, the comparison of pictures with main's, and visual.json for the gate.
@@ -516,6 +601,7 @@ jobs:
           path: web/compatibility/reports/visual.json
           retention-days: 14
           if-no-files-found: ignore
+          overwrite: true
       - name: Keep the measured durations
         if: always()
         uses: actions/upload-artifact@v4
@@ -524,6 +610,7 @@ jobs:
           path: web/compatibility/reports/durations.json
           retention-days: 14
           if-no-files-found: ignore
+          overwrite: true
 
   # The required check. Nothing needs it, so approving pictures (ticking them in the bot's comment,
   # then re-running this job) re-runs nothing else.
@@ -535,6 +622,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: read
+      contents: read
       pull-requests: read
     defaults:
       run:
@@ -562,7 +650,7 @@ jobs:
       - if: needs.changes.outputs.web == 'true'
         run: npm ci --ignore-scripts
       - name: The comparison of pictures
-        if: needs.changes.outputs.web == 'true' && github.event_name == 'pull_request'
+        if: needs.changes.outputs.web == 'true' && (github.event_name == 'pull_request' || inputs.pr != '')
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -576,7 +664,7 @@ jobs:
           test "${{ needs.check.result }}" = success
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > jobs.json
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ -n "${{ inputs.pr }}" ]; then
             node src/publish/gate.ts jobs.json --visual visual.json
           else
             node src/publish/gate.ts jobs.json
@@ -717,7 +805,8 @@ jobs:
   release:
     name: Upload, verify & promote to web.mybicocca.it
     needs: verified
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # Only main's own commits: the screenshot bot dispatches runs on pull requests' branches too.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

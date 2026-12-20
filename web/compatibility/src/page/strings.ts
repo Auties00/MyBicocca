@@ -3,9 +3,10 @@
 // `appLocales()` into the setup bundle for language seeding.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { APP_DIR } from '../config/app.ts';
 
-/** The web app's folder, beside this suite's. */
-const APP = join(import.meta.dirname, '../../../web-app');
+/** The web app's folder. */
+const APP = APP_DIR;
 
 /** What `uiStrings` returns and the site serves as JSON. */
 export interface UiStrings {
