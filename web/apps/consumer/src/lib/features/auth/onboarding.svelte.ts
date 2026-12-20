@@ -3,6 +3,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { v4 as randomUUID } from 'uuid';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
+import type { CoffeecAppApi } from '@mybicocca/data-api/coffeecapp';
 import type { ElearningErrorCode, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
@@ -31,8 +32,11 @@ import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
 import type { SharedCalendar } from '#lib/features/calendars/link.ts';
 import { careerCalendarId, entryId } from '#lib/features/calendars/model.ts';
 import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
-import { requestCoffeecAppTokens, type CoffeecAppTokens } from '#lib/features/coffeecapp/api.ts';
-import { toE164 } from '#lib/features/coffeecapp/model.ts';
+import {
+	requestCoffeecAppTokens,
+	type CoffeecAppTokens
+} from '#lib/features/coffeecapp/session.ts';
+import { ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -236,7 +240,9 @@ export class OnboardingController {
 
 	// CoffeecApp staged state: the session is saved with the account
 	coffeecAppPhone = $state('');
+	coffeecAppRegion = $state<string>(ITALY.iso);
 	coffeecAppPassword = $state('');
+	coffeecAppPhoneInvalid = $state(false);
 	coffeecAppStatus = $state<ServiceStepStatus>('idle');
 	coffeecAppBadCredentials = $state(false);
 	coffeecAppError = $state<string | null>(null);
@@ -1101,26 +1107,25 @@ export class OnboardingController {
 		if (this.step === 'mensa') this.next();
 	}
 
+	/** The CoffeecApp client before the account exists, for the sign-in. */
+	async coffeecAppApi(): Promise<CoffeecAppApi> {
+		return deviceClients(await deviceTransport()).coffeecApp;
+	}
+
 	/** Signs in to CoffeecApp; the session waits to be saved with the account. */
 	async submitCoffeecApp(): Promise<boolean> {
-		const phone = this.coffeecAppPhone.trim();
+		const phone = normalizePhone(this.coffeecAppPhone, this.coffeecAppRegion);
 		const password = this.coffeecAppPassword;
+		this.coffeecAppPhoneInvalid = !phone;
 		if (!phone || !password || this.coffeecAppStatus === 'loading') return false;
 
 		this.coffeecAppStatus = 'loading';
 		this.coffeecAppBadCredentials = false;
 		this.coffeecAppError = null;
 		try {
-			const clients = deviceClients(await deviceTransport());
-			this.coffeecAppTokens = await requestCoffeecAppTokens(
-				clients.coffeecApp,
-				toE164(phone),
-				password
+			this.#acceptCoffeecApp(
+				await requestCoffeecAppTokens(await this.coffeecAppApi(), phone, password)
 			);
-			this.coffeecAppStatus = 'connected';
-			this.coffeecAppPassword = '';
-			this.coffeecAppModalOpen = false;
-			if (this.step === 'coffeecapp') this.next();
 			return true;
 		} catch (err) {
 			this.coffeecAppStatus = 'idle';
@@ -1132,6 +1137,15 @@ export class OnboardingController {
 			}
 			return false;
 		}
+	}
+
+	#acceptCoffeecApp(tokens: CoffeecAppTokens): void {
+		this.coffeecAppTokens = tokens;
+		this.coffeecAppStatus = 'connected';
+		this.coffeecAppPassword = '';
+		this.coffeecAppError = null;
+		this.coffeecAppModalOpen = false;
+		if (this.step === 'coffeecapp') this.next();
 	}
 
 	skipCoffeecApp(): void {

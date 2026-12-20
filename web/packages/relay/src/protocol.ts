@@ -96,15 +96,26 @@ export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 		{ methods: ['POST'], path: /^\/area-riservata\/registration/ },
 		{ methods: ['POST'], path: /^\/area_riservata\/convalida_immediata$/ }
 	],
-	// CoffeecApp (BitX) sends no CORS headers: its OAuth sign-in and the user's own API only.
+	// CoffeecApp (BitX) sends no CORS headers: its OAuth sign-in and the user's own API. On
+	// oauth.bitx.com each path takes only the methods the app uses; on api.bitx.com, anything under
+	// tags, payments and stickers. No path holds `%`, so an encoded slash can't walk out of its
+	// segment.
 	'oauth.bitx.com': [
-		{ methods: ['POST'], path: /^\/v1\/oauth\/(authorize\/signin|token(\/revoke\/[^/]+)?)$/ },
 		{
-			methods: ['GET', 'PATCH', 'DELETE'],
-			path: /^\/v1\/users\/[^/]+(\/(info|extinfo|password))?$/
+			methods: ['POST'],
+			path: /^\/v1\/oauth\/(authorize\/signin|token(\/revoke\/[^/%]+)?)$/
+		},
+		{ methods: ['GET'], path: /^\/v1\/users\/[^/%]+\/info$/ },
+		{ methods: ['PATCH'], path: /^\/v1\/users\/[^/%]+\/(extinfo|password)$/ },
+		{ methods: ['DELETE'], path: /^\/v1\/users\/[^/%]+$/ },
+		{
+			methods: ['POST'],
+			path: /^\/v1\/users\/[^/%]+\/(email\/verification|phone\/verification|phone\/code\/verify)$/
 		}
 	],
-	'api.bitx.com': [{ methods: ['GET', 'POST', 'DELETE'], path: /^\/v1\/(tags|payments)\// }]
+	'api.bitx.com': [
+		{ methods: ['GET', 'POST', 'DELETE'], path: /^\/v1\/(tags|payments|stickers)\/[^%]*$/ }
+	]
 };
 
 /** Request headers forwarded as they are. */

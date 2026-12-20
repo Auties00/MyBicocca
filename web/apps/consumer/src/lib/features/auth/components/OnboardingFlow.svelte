@@ -13,7 +13,6 @@
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconMoon from '~icons/ph/moon';
-	import IconPhone from '~icons/ph/phone';
 	import IconScan from '~icons/ph/scan';
 	import IconSignIn from '~icons/ph/sign-in';
 	import IconStudent from '~icons/ph/student';
@@ -28,6 +27,7 @@
 	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import { linkFragment } from '#lib/features/calendars/link.ts';
+	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
 	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
 	import { yearGroupTitle } from '#lib/features/courseSelection/labels.ts';
@@ -812,16 +812,17 @@
 								{#if flow.coffeecAppError}
 									<Banner tone="danger" message={flow.coffeecAppError} />
 								{/if}
-								<TextField
+								<PhoneField
 									label={m.coffeecapp_phone()}
 									description={m.coffeecapp_phone_hint()}
-									icon={IconPhone}
-									type="tel"
-									inputmode="tel"
 									placeholder={m.coffeecapp_phone_placeholder()}
-									autocomplete="tel"
 									bind:value={flow.coffeecAppPhone}
-									oninput={() => (flow.coffeecAppBadCredentials = false)}
+									bind:region={flow.coffeecAppRegion}
+									error={flow.coffeecAppPhoneInvalid ? m.coffeecapp_phone_invalid() : undefined}
+									oninput={() => {
+										flow.coffeecAppBadCredentials = false;
+										flow.coffeecAppPhoneInvalid = false;
+									}}
 								/>
 								<PasswordField
 									label={m.coffeecapp_password()}
@@ -839,6 +840,7 @@
 								>
 									{m.coffeecapp_sign_in()}
 								</Button>
+								<p class="coffeecapp-app-note">{m.coffeecapp_account_in_app()}</p>
 							</form>
 						{/if}
 					</section>
@@ -2048,5 +2050,11 @@
 			opacity: 1;
 			transform: none;
 		}
+	}
+
+	.coffeecapp-app-note {
+		margin: 0;
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 </style>

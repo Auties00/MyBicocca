@@ -6,6 +6,7 @@ import android.net.Uri
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -208,6 +209,9 @@ import kotlinx.coroutines.launch
 fun MainShell(
     modifier: Modifier = Modifier,
     onAddAccount: () -> Unit = {},
+    onAddAccountFromSwitcher: () -> Unit = onAddAccount,
+    openAccountSwitcher: Boolean = false,
+    onAccountSwitcherOpened: (View) -> Unit = {},
     accountViewModel: AccountViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
@@ -245,6 +249,9 @@ fun MainShell(
      * in-sheet pages — and the only way to change it. See [AppNavigator].
      */
     val navigator = rememberAppNavigator()
+    LaunchedEffect(openAccountSwitcher) {
+        if (openAccountSwitcher) navigator.navigate(SheetRoute.AccountSwitcher)
+    }
 
     val tab = ShellTab.entries[pagerState.currentPage]
     val photo by accountViewModel.userPhoto.collectAsStateWithLifecycle()
@@ -1153,9 +1160,10 @@ fun MainShell(
                                     onAddAccount = {
                                         scope.launch {
                                             delay(ACCOUNT_SHEET_EXIT_MS)
-                                            onAddAccount()
+                                            onAddAccountFromSwitcher()
                                         }
                                     },
+                                    onSwitcherOpened = onAccountSwitcherOpened,
                                 )
                             }
                         }
