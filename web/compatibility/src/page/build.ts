@@ -75,7 +75,9 @@ export function check(code: string, which: string) {
  * Builtins newer than Chrome 91 in the packages bundled, each rewritten where it stands, word for word
  * (a polyfill would hide the same gap in the app). A form not listed here fails the build, so a package
  * update is looked at rather than rewritten blindly.
- * - web-vitals 6 reads the last layout shift with `.at(-1)`;
+ * - web-vitals 6's own `onCLS` (the published API shift.ts uses) reads the last layout shift with
+ *   `.at(-1)` in its internal LayoutShiftManager; Chrome 91 reports layout shifts and lacks `.at`, so
+ *   left as it is, every shift there would throw in the page;
  * - birpc 4 calls `Object.hasOwn` in its proxies, unused with `proxify: false` but left in its code.
  */
 const REWRITES: Record<string, [from: string, to: string][]> = {
