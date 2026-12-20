@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIREFOX_ARGUMENTS, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+import { FIREFOX_ARGUMENTS, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned, Token, guarded } from './lease.ts';
@@ -30,7 +30,8 @@ test("Safari is driven through Appium's web context with a long connect timeout"
 	const caps = capabilities(target('safari'), inputs);
 	assert.equal(caps.browserName, 'Safari');
 	assert.equal(caps['appium:automationName'], 'XCUITest');
-	assert.equal(caps['appium:webviewConnectTimeout'], 300000);
+	assert.equal(WEBVIEW_TIMEOUT, 600000);
+	assert.equal(caps['appium:webviewConnectTimeout'], WEBVIEW_TIMEOUT);
 	assert.equal(caps['appium:safariInitialUrl'], inputs.blank);
 	assert.equal(caps['appium:usePrebuiltWDA'], true);
 	assert.equal(caps['appium:derivedDataPath'], '/tmp/wda');

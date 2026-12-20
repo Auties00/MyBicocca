@@ -3,6 +3,13 @@
 // (99–369 s), where the default 5 s failed. Appium's automation session hung: not used.
 import { APPS, FENNEC, SAFARI, parseVersion, type IosTarget } from './versions.ts';
 
+/**
+ * How long the page may take to appear in the web inspector: cold starts measured 30–50 s on iOS 15.5
+ * and 99–369 s on 27.2, so 600 s leaves room above the slowest seen. Appium's connect timeout and the
+ * device's own wait (device.ts `toWeb`, DeviceDied when exceeded) both use it.
+ */
+export const WEBVIEW_TIMEOUT = 600000;
+
 /** Appium ends a session after this long without a command; longer than any run. */
 const QUIET = 4 * 60 * 60;
 
@@ -51,7 +58,7 @@ export function capabilities(target: IosTarget, inputs: SessionInputs): Record<s
 		'appium:wdaStartupRetries': 1,
 		'appium:showXcodeLog': true,
 		'appium:newCommandTimeout': QUIET,
-		'appium:webviewConnectTimeout': 300000,
+		'appium:webviewConnectTimeout': WEBVIEW_TIMEOUT,
 		// The final budget of any script in the page; Device.call keeps its own, shorter, timeouts.
 		'appium:webviewAtomWaitTimeout': 900000,
 		'appium:fullContextList': true,
