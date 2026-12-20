@@ -507,7 +507,14 @@ for (const browserName of browsers)
 			assert.deepEqual(states.empties, ['No exams planned.']);
 			const hover = await call('hoverOnly');
 			assert.ok(hover.some((h) => h.includes('"Delete"')), hover.join(' | '));
-			assert.ok(!hover.some((h) => h.includes('Hidden on mice')), 'a rule for screens without hover is not in use');
+			// A rule for screens without hover counts only where the browser says it cannot hover, as a
+			// headless one on Linux does.
+			const noHover = await browser.execute(() => matchMedia('(hover: none)').matches);
+			assert.equal(
+				hover.some((h) => h.includes('Hidden on mice')),
+				noHover,
+				`(hover: none) ${noHover ? 'matches' : 'does not match'}: ${hover.join(' | ')}`
+			);
 			const english = await call('englishUi');
 			assert.equal(english.lang, 'en');
 			// An interface string left in Italian, from the app's catalogue.

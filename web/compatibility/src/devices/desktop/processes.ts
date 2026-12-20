@@ -85,12 +85,16 @@ export function childDrivers(): number[] {
 		).stdout;
 		return driversIn(out, names);
 	}
-	const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8' }).stdout;
+	// A driver ended a moment ago stays listed, as a zombie, until Node reaps it: it runs no more.
+	const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,comm='], { encoding: 'utf8' }).stdout;
 	return out
 		.split('\n')
 		.map((line) => line.trim().split(/\s+/))
 		.filter(
-			([, ppid, comm]) => Number(ppid) === process.pid && names.test((comm ?? '').split('/').pop() ?? '')
+			([, ppid, stat, comm]) =>
+				Number(ppid) === process.pid &&
+				!(stat ?? '').startsWith('Z') &&
+				names.test((comm ?? '').split('/').pop() ?? '')
 		)
 		.map(([pid]) => Number(pid));
 }
