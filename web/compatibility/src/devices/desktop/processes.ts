@@ -1,0 +1,338 @@
+// The processes a desktop run owns besides the browser: the virtual screen on Linux, Safari's own
+// driver per session, and Selenium's Edge image. Each is started and stopped here, and nothing else
+// on the machine is touched.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+
+/** A free TCP port on the loopback interface. */
+export function freePort(): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.once('error', reject);
+		server.listen(0, '127.0.0.1', () => {
+			const address = server.address();
+			server.close(() =>
+				typeof address === 'object' && address ? resolve(address.port) : reject(Error('No port'))
+			);
+		});
+	});
+}
+
+/** Waits for a WebDriver server's `/status` to say it is ready. */
+export async function waitReady(url: string, ms: number, process?: ChildProcess): Promise<void> {
+	const end = Date.now() + ms;
+	let last = '';
+	while (Date.now() < end) {
+		if (process && process.exitCode !== null)
+			throw Error(`${url}: the driver exited (${process.exitCode})`);
+		try {
+			const response = await fetch(url + '/status');
+			const body = (await response.json()) as { value?: { ready?: boolean; message?: string } };
+			if (response.ok && body.value?.ready !== false) return;
+			last = body.value?.message ?? String(response.status);
+		} catch (error) {
+			last = (error as Error).message;
+		}
+		await delay(250);
+	}
+	throw Error(`${url} was not ready in ${ms} ms: ${last}`);
+}
+
+/** Ends a process and everything it started. */
+export function killTree(pid: number | undefined) {
+	if (!pid) return;
+	if (process.platform === 'win32')
+		spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+	else
+		try {
+			process.kill(pid, 'SIGKILL');
+		} catch {
+			// Gone already.
+		}
+}
+
+/** What is still running when the process ends, ended with it, also on SIGINT and SIGTERM. */
+const cleanups = new Set<() => void>();
+let hooked = false;
+export function onExit(cleanup: () => void): () => void {
+	cleanups.add(cleanup);
+	if (!hooked) {
+		hooked = true;
+		const run = () => {
+			for (const f of cleanups) {
+				try {
+					f();
+				} catch {
+					// Each on its own: one failing leaves the others to run.
+				}
+			}
+			cleanups.clear();
+		};
+		process.once('exit', run);
+		for (const signal of ['SIGINT', 'SIGTERM'] as const)
+			process.once(signal, () => {
+				run();
+				process.exit(signal === 'SIGINT' ? 130 : 143);
+			});
+	}
+	return () => cleanups.delete(cleanup);
+}
+
+/** The drivers this process started (chromedriver, msedgedriver, geckodriver, safaridriver), by pid. */
+export function childDrivers(): number[] {
+	// WebdriverIO keeps versioned names (`geckodriver-0.37.1.exe`).
+	const names = /^(chrome|msedge|gecko|safari)driver\b/i;
+	if (process.platform === 'win32') {
+		const out = spawnSync(
+			'powershell',
+			[
+				'-NoProfile',
+				'-Command',
+				`Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`
+			],
+			{ encoding: 'utf8' }
+		).stdout;
+		return driversIn(out, names);
+	}
+	const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8' }).stdout;
+	return out
+		.split('\n')
+		.map((line) => line.trim().split(/\s+/))
+		.filter(
+			([, ppid, comm]) => Number(ppid) === process.pid && names.test((comm ?? '').split('/').pop()!)
+		)
+		.map(([pid]) => Number(pid));
+}
+
+/** The pids of lines `pid name` whose name is a driver's. */
+export function driversIn(lines: string, names: RegExp): number[] {
+	return lines
+		.split('\n')
+		.map((line) => line.trim().match(/^(\d+) (.+)$/))
+		.filter((m): m is RegExpMatchArray => !!m && names.test(m[2]!.trim()))
+		.map((m) => Number(m[1]));
+}
+
+let driversHooked = false;
+/** Ends every driver this process started when it ends, a signal included: no job outlives its run. */
+export function killDriversOnExit() {
+	if (driversHooked) return;
+	driversHooked = true;
+	onExit(() => {
+		for (const pid of childDrivers()) killTree(pid);
+	});
+}
+
+let screen: { child: ChildProcess; display: string; forget: () => void } | undefined;
+
+/**
+ * The first display number tried: not 99, which Selenium's images give their own Xvfb when they
+ * start one, so that a container never takes the host's screen.
+ */
+export const FIRST_DISPLAY = 50;
+
+/**
+ * Linux runners have no screen: the browsers, the stills and the films share a virtual one, started
+ * once per process. Access control is off so that a browser in a container can draw on it too.
+ */
+export async function ensureScreen(width = 1440, height = 1000): Promise<void> {
+	if (process.platform !== 'linux' || process.env.DISPLAY || screen) return;
+	let number = FIRST_DISPLAY;
+	while (existsSync(`/tmp/.X${number}-lock`)) number++;
+	const display = ':' + number;
+	const child = spawn(
+		'Xvfb',
+		[display, '-screen', '0', `${width}x${height}x24`, '-ac', '-nolisten', 'tcp'],
+		{
+			stdio: 'ignore',
+			detached: false
+		}
+	);
+	for (let i = 0; i < 100 && !existsSync(`/tmp/.X11-unix/X${number}`); i++) {
+		if (child.exitCode !== null) throw Error(`Xvfb ${display} exited (${child.exitCode})`);
+		await delay(100);
+	}
+	if (!existsSync(`/tmp/.X11-unix/X${number}`)) throw Error(`Xvfb ${display} did not start`);
+	screen = { child, display, forget: onExit(() => child.kill()) };
+	process.env.DISPLAY = display;
+}
+
+/** Whether this process started the virtual screen it uses. */
+export function ownsScreen(): boolean {
+	return !!screen;
+}
+
+export function stopScreen() {
+	if (!screen) return;
+	screen.forget();
+	screen.child.kill();
+	if (process.env.DISPLAY === screen.display) delete process.env.DISPLAY;
+	screen = undefined;
+}
+
+/** A driver this module started, at an address. */
+export interface Driver {
+	port: number;
+	stop(): Promise<void>;
+	/** Runs a command beside the browser (in a Selenium image's container). */
+	exec?: (command: string[]) => void;
+}
+
+/**
+ * What runs in a Selenium image before it stops: the image's user (seluser) made the profiles'
+ * files, which the runner's user must be able to delete afterwards.
+ */
+export function profilesCleanup(): string[] {
+	return ['chmod', '-R', 'a+rwX', CONTAINER_PROFILES];
+}
+
+export const SAFARIDRIVER = '/usr/bin/safaridriver';
+export const SAFARIDRIVER_PREVIEW =
+	'/Applications/Safari Technology Preview.app/Contents/MacOS/safaridriver';
+
+/**
+ * One safaridriver per session, on its own port: the `safaridriver` package keeps one for the whole
+ * process and refuses a second while it believes the first is alive.
+ */
+/**
+ * Ends a Safari left in automation (hung, or from a session before): a new session refuses while one
+ * is there, and a dead one's window would stay over the next.
+ */
+export async function killSafari(preview: boolean) {
+	if (process.platform !== 'darwin') return;
+	const name = preview ? 'Safari Technology Preview' : 'Safari';
+	spawnSync('pkill', ['-x', name], { stdio: 'ignore' });
+	for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', name]).status === 0; i++) {
+		if (i === 10) spawnSync('pkill', ['-9', '-x', name], { stdio: 'ignore' });
+		await delay(250);
+	}
+}
+
+export async function startSafaridriver(preview: boolean): Promise<Driver> {
+	const port = await freePort();
+	const child = spawn(preview ? SAFARIDRIVER_PREVIEW : SAFARIDRIVER, [`--port=${port}`], {
+		stdio: 'ignore'
+	});
+	const error = new Promise<never>((_, reject) => child.once('error', reject));
+	const forget = onExit(() => child.kill('SIGKILL'));
+	await Promise.race([waitReady(`http://127.0.0.1:${port}`, 30000, child), error]);
+	return {
+		port,
+		async stop() {
+			forget();
+			if (child.exitCode !== null) return;
+			child.kill();
+			await Promise.race([new Promise((done) => child.once('exit', done)), delay(5000)]);
+			if (child.exitCode === null) child.kill('SIGKILL');
+		}
+	};
+}
+
+/** Where a Selenium image's browser finds the host's profile folder. */
+export const CONTAINER_PROFILES = '/profiles';
+
+/**
+ * Selenium's Edge image for releases no published driver drives (104–119), on Linux runners with
+ * docker. It shares the host's network (the test site is on its loopback), the host's profile folder
+ * (kept across a relaunch or reopen, as everywhere else), the Edge policies provisioning wrote, and,
+ * with a window, the host's virtual screen (the film sees the browser). The pinned images start
+ * their own Xvfb and VNC unless `START_XVFB`/`SE_START_XVFB` (and the VNC pair) say otherwise; both
+ * spellings are given, and only the host screen's own socket is shared.
+ */
+export function seleniumArgs(
+	image: string,
+	port: number,
+	{ display, profiles }: { display?: string; profiles: string }
+): string[] {
+	const args = [
+		'run',
+		'-d',
+		'--rm',
+		'--network',
+		'host',
+		'--shm-size',
+		'2g',
+		'-e',
+		`SE_OPTS=--port ${port}`,
+		// The page and an app window started beside it.
+		'-e',
+		'SE_NODE_MAX_SESSIONS=2',
+		'-e',
+		'SE_NODE_OVERRIDE_MAX_SESSIONS=true',
+		'-e',
+		'START_VNC=false',
+		'-e',
+		'SE_START_VNC=false',
+		'-v',
+		'/etc/opt/edge/policies:/etc/opt/edge/policies:ro',
+		'-v',
+		`${profiles}:${CONTAINER_PROFILES}`
+	];
+	if (display) {
+		const number = display.replace(/^:/, '').split('.')[0];
+		args.push(
+			'-e',
+			`DISPLAY=${display}`,
+			'-e',
+			'START_XVFB=false',
+			'-e',
+			'SE_START_XVFB=false',
+			'-v',
+			`/tmp/.X11-unix/X${number}:/tmp/.X11-unix/X${number}`
+		);
+	}
+	args.push(image);
+	return args;
+}
+
+export async function startSelenium(
+	image: string,
+	headless: boolean,
+	profiles: string
+): Promise<Driver> {
+	const port = await freePort();
+	// The image's user (seluser) writes the profiles.
+	chmodSync(profiles, 0o777);
+	const display = headless ? undefined : process.env.DISPLAY;
+	const started = spawnSync('docker', seleniumArgs(image, port, { display, profiles }), {
+		encoding: 'utf8'
+	});
+	if (started.error) throw started.error;
+	if (started.status !== 0) throw Error(`docker run ${image}: ${started.stderr.trim()}`);
+	const container = started.stdout.trim();
+	const forget = onExit(() => spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' }));
+	try {
+		await waitReady(`http://127.0.0.1:${port}`, 120000);
+	} catch (error) {
+		const logs = spawnSync('docker', ['logs', '--tail', '40', container], { encoding: 'utf8' });
+		spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+		forget();
+		throw Error(`${(error as Error).message}\n${logs.stdout}${logs.stderr}`);
+	}
+	return {
+		port,
+		async stop() {
+			spawnSync('docker', ['exec', container, ...profilesCleanup()], { stdio: 'ignore' });
+			spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
+			forget();
+		},
+		exec(command) {
+			const done = spawnSync(
+				'docker',
+				[
+					'exec',
+					'-d',
+					'-u',
+					'seluser',
+					...(display ? ['-e', `DISPLAY=${display}`] : []),
+					container,
+					...command
+				],
+				{ encoding: 'utf8' }
+			);
+			if (done.status !== 0) throw Error(`docker exec: ${done.stderr.trim()}`);
+		}
+	};
+}
