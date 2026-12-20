@@ -5,7 +5,7 @@
 // top middle of the browser's own window). Every helper throws, naming what it did not find; the
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Point, WindowMode } from '../device.ts';
+import { Unsupported, type Point, type WindowMode } from '../device.ts';
 import { quote } from './popups.ts';
 
 /** What these helpers need of the session: XCUITest in the native context. */
@@ -178,7 +178,7 @@ export const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
  * of the percentage), not by name. Returns the percentage the menu showed first.
  */
 export async function zoom(ui: Native, percent: number): Promise<number> {
-	if (!ZOOM_STEPS.includes(percent)) throw Error(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
+	if (!ZOOM_STEPS.includes(percent)) throw new Unsupported(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
 	let first: number | undefined;
 	try {

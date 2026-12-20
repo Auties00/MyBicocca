@@ -26,9 +26,35 @@
 //   job's restarts), and the next scenario waits for that restart.
 // Runtime skips and notes use node:test's own `t.skip(reason)` and `t.diagnostic(note)`; the
 // reporter turns diagnostics into the report's notes.
+//
+// How this file does it, where the description above leaves room:
+// - A scenario's own time limit (10 minutes unless it asks for more) starts once the restart it waited
+//   for is over: waiting for an emulator to reboot is not the scenario's time. node:test is given that
+//   limit plus the longest wait as its own, as a backstop. Either limit running out, or node:test
+//   cancelling the test (`t.signal`), gives the scenario up as described: lease abandoned, evidence
+//   taken through the device itself, browser restarted.
+// - `skip(reason)` (a thrown Skip), and `Unsupported` from a device (a setting, mode or position it
+//   cannot take), end the scenario there as skipped with `t.skip(reason)`, never as passed.
+// - What a scenario changes that no reset restores (an app preference the suite stored, a bar it
+//   moved) is registered with `undo(...)` and put back when it ends, with the device itself; after the
+//   restart when the browser is restarted.
+// - A scenario given up may still be running: from then on its context drops its writes and its site
+//   refuses its calls, so it cannot change the network, fixture, clock or active device of the next.
+//   The evidence of a failure is taken before `active` is cleared.
+// - `MYBICOCCA_ONLY` (a regular expression) keeps only the scenarios whose names it matches; starting
+//   the browser always runs.
+// - The suite's files define their scenarios inside `area(...)`. Imported without a context (by
+//   `node --test` over the whole tree, say), they define nothing but one skipped placeholder that says
+//   how the suite is run.
+// - Scenarios get the context with `device` set to their lease; `device()` gives the same lease to
+//   code that runs inside a scenario.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Screen, Target } from '../config/schema.ts';
-import type { Device } from '../devices/device.ts';
+import { Unsupported, type Device } from '../devices/device.ts';
+import { callerLocation, remember } from '../report/evidence.ts';
 import type { Site } from '../site/contract.ts';
 
 export const MAX_RESTARTS = 3;
@@ -59,6 +85,9 @@ export interface Context {
 	unprevented: Set<string>;
 }
 
+/** The context as a scenario sees it: `device` is the scenario's own lease. */
+export type Running = Context & { device: Device };
+
 let current: Context | undefined;
 
 export function begin(context: Context) {
@@ -70,8 +99,18 @@ export function context(): Context {
 	return current;
 }
 
-/** The launched device; throws when the browser never started. */
+/** The scenario running now: its lease, and what puts back what it changed in the app. */
+type Restore = (d: Device, site: Site) => Promise<void>;
+interface Running_ {
+	lease: Device;
+	undo: Restore[];
+}
+const running = new AsyncLocalStorage<Running_>();
+
+/** The launched device (inside a scenario, its lease); throws when the browser never started. */
 export function device(): Device {
+	const lease = running.getStore()?.lease;
+	if (lease) return lease;
 	const c = context();
 	if (!c.device) throw Error('The browser did not start');
 	return c.device;
@@ -94,14 +133,278 @@ export const hooks = {
 	finished: async (_name: string, _c: Context) => {}
 };
 
+/** The file in a configuration's results that says how many restarts the job has left. */
+export const RESTARTS_FILE = 'restarts-left';
+/** A scenario's own limit unless it asks for more. */
+export const DEFAULT_TIMEOUT = 10 * 60_000;
+/** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again). */
+export const RESTART_TIMEOUT = 20 * 60_000;
+/** The longest the browser may take to start (a cold simulator and WDA: several minutes). */
+export const LAUNCH_TIMEOUT = 30 * 60_000;
+/** The longest a hook (evidence, popups) or a liveness check may hold a scenario. */
+const HOOK_TIMEOUT = 3 * 60_000;
+const ALIVE_TIMEOUT = 60_000;
+
+/** Thrown by `skip`: the scenario ends as skipped with this reason. */
+export class Skip extends Error {
+	override name = 'Skip';
+}
+
+/** Ends the scenario here as skipped: the device lacks what it needs. Never a pass. */
+export function skip(reason: string): never {
+	throw new Skip(reason);
+}
+
+/**
+ * Registers what puts back something the scenario changed that no reset restores (an app preference
+ * the suite stored, a bar it moved). It runs when the scenario ends, however it ends, with the device
+ * and site themselves (the lease of a scenario given up no longer answers), after the restart when the
+ * browser is restarted; a failure there is noted, not thrown.
+ */
+export function undo(restore: Restore) {
+	const scenario = running.getStore();
+	if (!scenario) throw Error('undo() is called from inside a scenario');
+	scenario.undo.push(restore);
+}
+
+/** A scenario given up: its own limit ran out, or node:test cancelled it. */
+export class GivenUp extends Error {
+	override name = 'GivenUp';
+}
+
+const firstLine = (error: unknown) =>
+	(error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
+
+/** Whether the error, or one of its causes, says the browser or its driver stopped answering. */
+export function isDeath(error: unknown): boolean {
+	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++)
+		if (e.name === 'DeviceDied') return true;
+	return false;
+}
+
+const isAbandoned = (error: unknown) => error instanceof Error && error.name === 'Abandoned';
+
+/** Rejects after `ms`; the work itself goes on (nothing here can stop it). */
+function within<T>(work: () => Promise<T>, ms: number, what: string): Promise<T> {
+	let timer: NodeJS.Timeout | undefined;
+	return Promise.race([
+		Promise.resolve().then(work),
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms);
+		})
+	]).finally(() => clearTimeout(timer));
+}
+
+/** Runs a hook so that nothing it does, or how long it takes, reaches the scenario. */
+async function quietly(hook: () => Promise<void>, what: string) {
+	try {
+		await within(hook, HOOK_TIMEOUT, what);
+	} catch (error) {
+		process.stderr.write(`The ${what} hook failed: ${firstLine(error)}\n`);
+	}
+}
+
+/** Writes what is left of the job's restarts where the parent reads it. */
+export function saveRestarts(c: Context) {
+	try {
+		mkdirSync(c.results, { recursive: true });
+		writeFileSync(join(c.results, RESTARTS_FILE), String(c.restartsLeft));
+	} catch (error) {
+		process.stderr.write(`${RESTARTS_FILE} could not be written: ${firstLine(error)}\n`);
+	}
+}
+
+/**
+ * Restarts the browser after a scenario it failed in, charged to the job's restarts; the next scenario
+ * waits for it. With none left, or a restart that fails, the remaining scenarios are skipped.
+ */
+export function restart(c: Context, why: string, then: Restore[] = []): Promise<void> {
+	const device = c.device;
+	if (!device) return Promise.resolve();
+	if (c.restartsLeft <= 0) {
+		c.stopped ??= `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})`;
+		return Promise.resolve();
+	}
+	c.restartsLeft--;
+	saveRestarts(c);
+	const restarting: Promise<void> = within(() => device.restart(), RESTART_TIMEOUT, 'The restart')
+		.then(async () => {
+			for (const restore of then) await quietly(() => restore(device, c.site), 'undo');
+		})
+		.catch((error: unknown) => {
+			c.stopped ??= `The browser could not be restarted after ${why}: ${firstLine(error)}`;
+		})
+		.finally(() => {
+			if (c.restarting === restarting) c.restarting = undefined;
+		});
+	c.restarting = restarting;
+	return restarting;
+}
+
+let placed = false;
+/** Imported without a context: one skipped test saying how the suite runs, once per process. */
+function placeholder() {
+	if (placed) return;
+	placed = true;
+	test('the compatibility suite', { skip: 'It runs from `node src/cli/run.ts <target-id>`, which provisions its device' }, () => {});
+}
+
+/** Defines an area's scenarios, with the configuration's context; without one, nothing runs. */
+export function area(define: (c: Context) => void) {
+	if (current) define(current);
+	else placeholder();
+}
+
+/** The scenarios `MYBICOCCA_ONLY` keeps (all when unset). */
+function wanted(name: string): boolean {
+	const only = process.env.MYBICOCCA_ONLY;
+	return !only || new RegExp(only).test(name);
+}
+
+/**
+ * The context as one scenario sees it: its lease as the device, everything else the configuration's.
+ * Once the scenario is given up (`live()` false), whatever of it still runs can change neither the
+ * site (network, fixture, clock...) nor the context: its writes are dropped and the site's methods throw.
+ */
+function view(c: Context, lease: Device, live: () => boolean): Running {
+	const site = new Proxy(c.site, {
+		get(target, key) {
+			const value = Reflect.get(target, key, target);
+			if (typeof value !== 'function') return value;
+			return (...args: unknown[]) => {
+				if (!live()) throw Error('This scenario was given up: it no longer reaches the site');
+				return (value as (...a: unknown[]) => unknown).apply(target, args);
+			};
+		},
+		set: (target, key, value) => (live() ? Reflect.set(target, key, value, target) : true)
+	});
+	return new Proxy(c, {
+		get: (target, key, receiver) => (key === 'device' ? lease : key === 'site' ? site : Reflect.get(target, key, receiver)),
+		set: (target, key, value, receiver) => (key === 'device' || key === 'site' ? false : live() ? Reflect.set(target, key, value, receiver) : true)
+	}) as Running;
+}
+
+/**
+ * The suite's first scenario: starts the browser. When it fails, every later scenario is skipped with
+ * the reason. Not filtered by MYBICOCCA_ONLY.
+ */
+export function start(name = 'the browser starts') {
+	const c = current;
+	if (!c) return placeholder();
+	remember(name, callerLocation());
+	test(name, { timeout: LAUNCH_TIMEOUT + HOOK_TIMEOUT * 3 }, async (t) => {
+		if (c.device) return t.skip('The browser is already started');
+		let late = false;
+		const launching = c.launch();
+		// A start that comes in after the limit is not left running.
+		launching.then((d) => (late ? d.close().catch(() => {}) : undefined)).catch(() => {});
+		try {
+			c.device = await within(() => launching, LAUNCH_TIMEOUT, 'Starting the browser');
+		} catch (error) {
+			late = true;
+			c.stopped = `The browser did not start: ${firstLine(error)}`;
+			await quietly(() => hooks.start(name, c), 'start');
+			await quietly(() => hooks.failed(name, error, c), 'failed');
+			await quietly(() => hooks.finished(name, c), 'finished');
+			throw error;
+		}
+		await quietly(() => hooks.start(name, c), 'start');
+		const info = c.device.info;
+		t.diagnostic(
+			`${info.browser} ${info.browserVersion}${info.basedOn ? ` (${info.basedOn})` : ''} on ${info.system}, ${info.device}: ${info.screen}`
+		);
+		await quietly(() => hooks.finished(name, c), 'finished');
+	});
+}
+
 export function scenario(
 	name: string,
-	run: (t: TestContext, c: Context) => Promise<void>,
+	run: (t: TestContext, c: Running) => Promise<void>,
 	options: ScenarioOptions = {}
 ) {
-	void run;
-	void name;
-	void options;
-	void test;
-	throw Error('Written by the suite module, as described above');
+	const c = current;
+	if (!c) return placeholder();
+	if (!wanted(name)) return;
+	remember(name, callerLocation());
+	const limit = options.timeout ?? DEFAULT_TIMEOUT;
+	const testOptions = {
+		// The backstop: the scenario's own limit starts after any restart it waits for.
+		timeout: RESTART_TIMEOUT + limit + HOOK_TIMEOUT * 4,
+		...(options.skip ? { skip: options.skip } : {})
+	};
+	test(name, testOptions, async (t) => {
+		await c.restarting;
+		if (c.stopped) return t.skip(c.stopped);
+		if (!c.device) return t.skip('The browser did not start');
+		const real = c.device;
+		const lease = real.lease();
+		let started = false;
+		const begun = async () => {
+			if (started) return;
+			started = true;
+			await quietly(() => hooks.start(name, c), 'start');
+		};
+
+		// What the scenario runs: reset, its own steps, the page's exceptions.
+		let live = true;
+		const record: Running_ = { lease, undo: [] };
+		const body = running.run(record, async () => {
+			c.site.reset();
+			await lease.reset();
+			await begun();
+			await run(t, view(c, lease, () => live));
+			if (c.site.errors.length) throw Error('Exceptions: ' + c.site.errors.join(' | '));
+		});
+		// Rejections of a body given up on land nowhere.
+		body.catch(() => {});
+
+		let timer: NodeJS.Timeout | undefined;
+		let onAbort: (() => void) | undefined;
+		const givenUp = new Promise<never>((_, reject) => {
+			timer = setTimeout(
+				() => reject(new GivenUp(`The scenario took longer than ${Math.round(limit / 60_000)} minutes: it was given up`)),
+				limit
+			);
+			onAbort = () => reject(new GivenUp(`node:test cancelled the scenario: ${firstLine(t.signal.reason)}`));
+			t.signal.addEventListener('abort', onAbort, { once: true });
+		});
+		givenUp.catch(() => {});
+		/** Why the browser is to be restarted once the scenario is over, if it is. */
+		let restartFor: string | undefined;
+		try {
+			await Promise.race([body, givenUp]);
+		} catch (error) {
+			if (error instanceof Skip || error instanceof Unsupported) {
+				t.skip(error.message);
+				return;
+			}
+			await begun();
+			if (error instanceof GivenUp) {
+				// Its code may still run: nothing it does reaches the browser or the site from now on.
+				live = false;
+				lease.abandon();
+				await quietly(() => hooks.failed(name, error, c), 'failed');
+				restartFor = `${name}: ${error.message}`;
+				throw error;
+			}
+			await quietly(() => hooks.failed(name, error, c), 'failed');
+			const died =
+				isDeath(error) ||
+				(!isAbandoned(error) &&
+					!(await within(() => real.alive(), ALIVE_TIMEOUT, 'Asking whether the browser lives').catch(() => false)));
+			if (died) restartFor = `${name}: ${firstLine(error)}`;
+			throw error;
+		} finally {
+			live = false;
+			clearTimeout(timer);
+			if (onAbort) t.signal.removeEventListener('abort', onAbort);
+			// What the scenario changed in the app goes back: now, or once the browser is restarted.
+			const restores = record.undo.reverse();
+			if (!restartFor) for (const restore of restores) await quietly(() => restore(real, c.site), 'undo');
+			// Before the restart: the hook looks at the browser as the scenario left it.
+			await quietly(() => hooks.finished(name, c), 'finished');
+			c.active = undefined;
+			if (restartFor) void restart(c, restartFor, restores);
+		}
+	});
 }

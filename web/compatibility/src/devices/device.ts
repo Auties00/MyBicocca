@@ -48,6 +48,15 @@ export class DeviceDied extends Error {
 	override name = 'DeviceDied';
 }
 
+/**
+ * Thrown when a device cannot do what was asked (a setting, a window mode, a bar position) on this
+ * browser, system or device. The suite turns it into a skip with the message as the reason; any other
+ * error is a failure.
+ */
+export class Unsupported extends Error {
+	override name = 'Unsupported';
+}
+
 /** A point on the screen in pixels of a `screen` screenshot. */
 export interface Point {
 	x: number;

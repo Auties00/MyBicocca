@@ -26,7 +26,7 @@ import type { Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import { hooks } from '../../suite/context.ts';
-import { DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point, type Settings, type WindowMode } from '../device.ts';
+import { DeviceDied, Unsupported, type CallOptions, type Device, type DeviceInfo, type Point, type Settings, type WindowMode } from '../device.ts';
 import { findMarkers, markersGone, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
@@ -799,7 +799,7 @@ class IosDevice implements Device {
 		const url = (await this.doc()).url;
 		const before = core.state.bars;
 		const plan = barsPlan(core.target, core.sim.version, where);
-		if ('unsupported' in plan) throw Error(plan.unsupported);
+		if ('unsupported' in plan) throw new Unsupported(plan.unsupported);
 		// On iPad the bar is at the top either way: the separate tab bar is a row taller than the
 		// compact one, measured on the blank page with each.
 		const compare = this.ipadSafari() && before !== undefined && before !== where;
@@ -810,7 +810,7 @@ class IosDevice implements Device {
 		}
 		core.state.bars = where;
 		const written = await writeBars(core.sim.udid, core.configured, where, this.token);
-		if ('unsupported' in written) throw Error(written.unsupported);
+		if ('unsupported' in written) throw new Unsupported(written.unsupported);
 		await this.reopenNow(core.blank);
 		const top = await this.proveBars(where, written);
 		if (compare) this.proveTabRow(where === 'top' ? top - measured : measured - top, where);
@@ -911,12 +911,12 @@ class IosDevice implements Device {
 		const { core } = this;
 		const safari = core.target.browser === 'safari';
 		let relaunch = false;
-		if (settings.forcedColors) throw Error('iOS has no forced colours');
+		if (settings.forcedColors) throw new Unsupported('iOS has no forced colours');
 		// Desktop browsers' font settings: phones have none (text size is textScale).
-		if (settings.fontSize !== undefined && settings.fontSize !== 16) throw Error(`iOS browsers have no default font size setting (asked for ${settings.fontSize})`);
+		if (settings.fontSize !== undefined && settings.fontSize !== 16) throw new Unsupported(`iOS browsers have no default font size setting (asked for ${settings.fontSize})`);
 		if (settings.minimumFontSize !== undefined && settings.minimumFontSize !== 0)
-			throw Error(`iOS browsers have no minimum font size setting (asked for ${settings.minimumFontSize})`);
-		if (settings.pointer === 'fine') throw Error('The simulator has no fine pointer to give the page');
+			throw new Unsupported(`iOS browsers have no minimum font size setting (asked for ${settings.minimumFontSize})`);
+		if (settings.pointer === 'fine') throw new Unsupported('The simulator has no fine pointer to give the page');
 		if (settings.colorScheme && settings.colorScheme !== core.state.colorScheme) {
 			core.state.colorScheme = settings.colorScheme;
 			await this.sim().setAppearance(settings.colorScheme);
@@ -943,7 +943,7 @@ class IosDevice implements Device {
 		if (relaunch) await this.reopenNow((await this.doc()).url);
 		await this.proveSettings(settings);
 		if (settings.zoom !== undefined && settings.zoom !== core.state.zoom.percent) {
-			if (!safari) throw Error(`${core.target.browser} on iOS has no page zoom this suite can set`);
+			if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no page zoom this suite can set`);
 			const width = (await this.viewport()).innerWidth;
 			core.state.zoom = { percent: settings.zoom, origin: new URL((await this.doc()).url).origin };
 			const from = await ui.zoom(this.native, settings.zoom);
@@ -952,7 +952,7 @@ class IosDevice implements Device {
 			await this.proveZoom(width, from, settings.zoom);
 		}
 		if (settings.desktopSite !== undefined && settings.desktopSite !== core.state.desktopSite.on) {
-			if (!safari) throw Error(`${core.target.browser} on iOS has no desktop site this suite can ask for`);
+			if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no desktop site this suite can ask for`);
 			core.state.desktopSite = { on: settings.desktopSite, origin: new URL((await this.doc()).url).origin };
 			await ui.desktopSite(this.native, settings.desktopSite);
 			core.mappings.clear();
@@ -1059,7 +1059,7 @@ class IosDevice implements Device {
 	private async setWindow(mode: WindowMode) {
 		const { core } = this;
 		const modes = windowModes(core.sim.version, core.target.device);
-		if (!modes.includes(mode)) throw Error(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
+		if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
 		const from = core.state.window;
 		if (mode === from) return;
 		core.state.window = mode;
