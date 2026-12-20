@@ -52,6 +52,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { Env } from '../cli/common.ts';
 import type { Screen, Target } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { callerLocation, remember } from '../report/evidence.ts';
@@ -255,10 +256,14 @@ export function area(define: (c: Context) => void) {
 	else placeholder();
 }
 
-/** The scenarios `MYBICOCCA_ONLY` keeps (all when unset). */
+/** The scenarios `MYBICOCCA_ONLY` keeps (all when unset), read once through the validated environment. */
+let only: RegExp | null | undefined;
 function wanted(name: string): boolean {
-	const only = process.env.MYBICOCCA_ONLY;
-	return !only || new RegExp(only).test(name);
+	if (only === undefined) {
+		const pattern = Env.parse(process.env).MYBICOCCA_ONLY;
+		only = pattern ? new RegExp(pattern) : null;
+	}
+	return !only || only.test(name);
 }
 
 /**

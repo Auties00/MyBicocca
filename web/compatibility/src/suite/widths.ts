@@ -16,13 +16,13 @@ export const PIN_DIALOG: Press = {
 	controls: ['dialog[open] footer button:first-child', 'dialog[open] footer button:last-child']
 };
 
-export interface Job {
+interface Job {
 	route: string;
 	press?: Press;
 }
 
 /** Every job of a browser's sweep: each page, and the security page again with its dialog open. */
-export const jobs = (): Job[] => [{ route: 'settings/security', press: PIN_DIALOG }, ...pages.map((route) => ({ route }))];
+const jobs = (): Job[] => [{ route: 'settings/security', press: PIN_DIALOG }, ...pages.map((route) => ({ route }))];
 
 /** What one of `count` shards sweeps. */
 export const share = (shard: number, count: number): Job[] => jobs().filter((_, i) => i % count === shard);

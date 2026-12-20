@@ -12,7 +12,7 @@ import type { Device, Settings } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
-import { isDeath, skip, undo, type Running } from './context.ts';
+import { isDeath, skip, undo } from './context.ts';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -49,7 +49,7 @@ export async function until<T>(
 }
 
 /** How long a layout may take to settle after a change: an emulator drawing in software takes long. */
-export function patience(d: Device) {
+function patience(d: Device) {
 	return d.info.platform === 'desktop' ? 4000 : 12_000;
 }
 
@@ -154,7 +154,7 @@ export async function runSteps(d: Device, steps: readonly Step[]) {
 	}
 }
 
-export interface VisitOptions {
+interface VisitOptions {
 	build?: 'prod' | 'demo';
 	/** The page may show an error or alert (a scenario that cuts the network expects one). */
 	alerts?: boolean;
@@ -189,7 +189,7 @@ export async function shown(d: Device, what: string, timeout = 45_000) {
 }
 
 /** Fails when the page shows an ErrorState or a `role=alert`. */
-export async function noAlerts(d: Device, where: string) {
+async function noAlerts(d: Device, where: string) {
 	const { errors } = await d.call('states', [], { again: true });
 	if (errors.length) throw Error(`${where} shows an error: ${errors.join(' | ')}`);
 }
@@ -253,13 +253,10 @@ export async function settled(d: Device) {
 export type Box = readonly [width: number, height: number];
 export const PHONE: Box = [390, 844];
 export const LANDSCAPE: Box = [844, 390];
-export const TABLET: Box = [820, 1180];
+const TABLET: Box = [820, 1180];
 /** A tablet as a real window can show it: a screen is rarely 1180 tall. */
 export const SHORT_TABLET: Box = [820, 900];
 export const DESKTOP: Box = [1280, 800];
-
-/** Whether the device's windows can be sized (desktops; tablets that show windows). */
-export const sized = (d: Device) => !!d.window;
 
 /** Whether a box fits what the device's windows can be. */
 export function fits(d: Device, box: Box) {
@@ -300,7 +297,7 @@ export async function apply(d: Device, settings: Partial<Settings>) {
 }
 
 /** Where the app keeps its theme; the one preference `forget()` keeps. */
-export const THEME_KEY = 'mybicocca:theme';
+const THEME_KEY = 'mybicocca:theme';
 /** The app's own default (lib/ui/theme.svelte.ts): the system's scheme, the university's palette. */
 const DEFAULT_THEME = JSON.stringify({ mode: 'system', palette: 'bicocca' });
 
@@ -425,8 +422,6 @@ export async function closeLayer(d: Device, layer: Layer) {
 /** The route's picture name: `grades-1280x800.png` (publish compares them by this name). */
 export const pictureName = (route: string, size: Box) => route.replace(/[^\w.-]+/g, '_') + '-' + size.join('x') + '.png';
 
-/** Whether the target is a phone or tablet (one screen configuration per process). */
-export const handheld = (c: Running) => c.target.kind === 'ios' || c.target.kind === 'android';
 
 /**
  * The PIN dialog as a student uses it on a phone: its buttons clear of the browser's bars (and, with
@@ -469,7 +464,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 }
 
 /** The most layout shift a page may have. */
-export const MOST_SHIFT = 0.1;
+const MOST_SHIFT = 0.1;
 
 /**
  * Fails when the page's layout shifted more than MOST_SHIFT since `since` (ms since the document

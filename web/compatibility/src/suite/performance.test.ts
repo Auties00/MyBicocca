@@ -30,7 +30,7 @@ const FLOOR = { accessibility: 0.9, 'best-practices': 0.9 } as const;
  * `--chrome-path`: "Requires Chromium version 66.0 or later"). Every Chromium of the matrix is newer;
  * the check keeps a future old release from being audited by a Lighthouse that cannot drive it.
  */
-export const LIGHTHOUSE_OLDEST_CHROMIUM = 66;
+const LIGHTHOUSE_OLDEST_CHROMIUM = 66;
 
 /** The system's own browser, for targets that run it (stable desktop channels). */
 function systemBinary(browser: string): string | undefined {
@@ -52,7 +52,7 @@ function systemBinary(browser: string): string | undefined {
 }
 
 /** The target's own browser binary on this machine, or why there is none to audit with. */
-export function lighthouseBinary(target: Target, env: NodeJS.ProcessEnv = process.env): { binary: string } | { skip: string } {
+function lighthouseBinary(target: Target, env: NodeJS.ProcessEnv = process.env): { binary: string } | { skip: string } {
 	const installed = ScreenEnv.parse(env).MYBICOCCA_INSTALLED;
 	if (installed?.image) return { skip: `${target.id} runs in a Selenium image (${installed.image}): its browser is not on this machine for Lighthouse` };
 	if (installed?.binary) return { binary: installed.binary };

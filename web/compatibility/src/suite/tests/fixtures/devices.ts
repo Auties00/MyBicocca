@@ -17,7 +17,8 @@ export class FakeDevice {
 	readonly info;
 	constructor(target: Target, results: string) {
 		this.where = basename(results);
-		this.info = { platform: 'android' as const, browser: target.browser, browserVersion: '1', system: 'Android test', device: 'test', screen: 'test', touch: true };
+		const platform = process.env.MYBICOCCA_FIXTURE_PLATFORM === 'desktop' ? ('desktop' as const) : ('android' as const);
+		this.info = { platform, browser: target.browser, browserVersion: '1', system: 'Android test', device: 'test', screen: 'test', touch: true };
 	}
 	note = (what: string) => log(`${this.where} ${what}`);
 	open = async (url: string) => {
@@ -46,6 +47,13 @@ export class FakeDevice {
 	};
 	reopen = async () => {};
 	close = async () => this.note('closed');
+	/** The browser's own pages: with the `policies` case, ones that show no policy and no flag. */
+	inspect = process.env.MYBICOCCA_FIXTURE_CASE === 'policies' ? async (url: string) => `${url}: nothing set` : undefined;
+	/** A desktop's policy check (devices/desktop's policyCheck calls it on the browser itself). */
+	checkPolicies = async () => {
+		this.note('policies checked');
+		throw Error('The browser does not show these policies active: TranslateEnabled');
+	};
 }
 
 export async function provision(target: Target): Promise<Record<string, string>> {
