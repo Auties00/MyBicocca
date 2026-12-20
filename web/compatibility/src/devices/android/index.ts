@@ -86,7 +86,6 @@ export async function launch(target: AndroidTarget, screen: Screen, site: Site, 
 		const engine = agent?.match(/Chrome\/(\d+)/)?.[1];
 		if (engine && app?.name !== 'chrome') info.basedOn = `Chromium ${engine}`;
 		if (target.browser === 'customtabs') info.basedOn = `${app!.label} ${info.browserVersion}`;
-		await checkFlags(device, target);
 		return device;
 	} catch (error) {
 		appium?.kill();
@@ -114,15 +113,14 @@ async function devtoolsAgent(emulator: Emulator, socket: string): Promise<string
 }
 
 /**
- * Whether the browser read its command-line file, which it does only as the debug app: a warning if
- * not, since every offer the flags turn off would then come back. The suite's own check of
- * `chrome://version` is the one that fails.
+ * The flags a Chromium browser did not read from its command-line file (which it reads only as the
+ * debug app), from `chrome://version`; empty when all were read, or for browsers with no flags file.
+ * For the suite's start area, which checks it once per configuration as a scenario of its own.
  */
-async function checkFlags(device: Device, target: AndroidTarget) {
+export async function unreadFlags(device: Device, target: AndroidTarget): Promise<string[]> {
 	const app = appOf(target);
-	if (!device.inspect || !app?.flagsFile) return;
-	const version = await device.inspect('chrome://version').catch((e: Error) => `unreadable: ${e.message}`);
-	const missing = chromiumFlags(app.name).filter((flag) => !version.includes(flag.split('=')[0]));
-	if (missing.length)
-		console.log(`::warning title=Popups::${app.label} did not read its flags (${missing.join(' ')}) on API ${target.api}`);
+	if (!app?.flagsFile) return [];
+	if (!device.inspect) throw Error(`${app.label} is not driven through chromedriver here: its chrome://version cannot be read`);
+	const version = await device.inspect('chrome://version');
+	return chromiumFlags(app.name).filter((flag) => !version.includes(flag.split('=')[0]));
 }
