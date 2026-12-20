@@ -1,7 +1,6 @@
 // First: the language strategy must be defined before any message resolves a locale.
 import '#lib/features/settings/languageStrategy.ts';
 import '#lib/polyfills.ts';
-import '@oddbird/popover-polyfill';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
@@ -14,11 +13,15 @@ import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
  * is not awaited: the layouts that need the session await it in their `load`, while the page's
  * code downloads alongside. Telemetry is wired first, so the app start it times includes this.
  */
-export const init: ClientInit = () => {
+export const init: ClientInit = async () => {
 	installTelemetry();
 	installPreloadRecovery({ isStale: () => updated.check() });
 	installPressWhileTyping();
 	void session.load();
+	// Only browsers without popovers (Chrome before 114, Firefox before 125, Safari before 17) load
+	// the polyfill (the check is its own), and the app renders once it is in place.
+	if (!('popover' in HTMLElement.prototype && 'showPopover' in HTMLElement.prototype))
+		await import('@oddbird/popover-polyfill');
 };
 
 /**

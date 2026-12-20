@@ -1,4 +1,4 @@
-import { deadline, anySignal } from '#lib/api/signals.ts';
+import { anySignal } from '#lib/api/signals.ts';
 import {
 	RelayHeader,
 	decodeSetCookies,
@@ -124,7 +124,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 					forbidden,
 					jar,
 					follow,
-					signal: anySignal([deadline(timeoutMs), ...callerSignals])
+					signal: anySignal(callerSignals, timeoutMs)
 				}
 			);
 
@@ -132,7 +132,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		if (method !== 'GET' || !RETRIED_STATUSES.has(response.status) || carriesPassword(headers))
 			return response;
 		await response.body?.cancel();
-		await pause(RETRY_DELAY_MS, anySignal(callerSignals));
+		await pause(RETRY_DELAY_MS, callerSignals);
 		return attempt();
 	};
 }
@@ -206,21 +206,27 @@ function bodySize(body: BodyInit | null | undefined): number {
 	return 0;
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+/** Waits `ms`, unless one of `signals` aborts first; its listeners leave them either way. */
+function pause(ms: number, signals: AbortSignal[]): Promise<void> {
 	return new Promise((resolve, reject) => {
-		if (signal.aborted) {
-			reject(signal.reason);
+		const aborted = signals.find((signal) => signal.aborted);
+		if (aborted) {
+			reject(aborted.reason);
 			return;
 		}
-		const timer = setTimeout(resolve, ms);
-		signal.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timer);
-				reject(signal.reason);
-			},
-			{ once: true }
-		);
+		const settle = () => {
+			clearTimeout(timer);
+			for (const signal of signals) signal.removeEventListener('abort', onAbort);
+		};
+		function onAbort(this: AbortSignal) {
+			settle();
+			reject(this.reason);
+		}
+		const timer = setTimeout(() => {
+			settle();
+			resolve();
+		}, ms);
+		for (const signal of signals) signal.addEventListener('abort', onAbort);
 	});
 }
 

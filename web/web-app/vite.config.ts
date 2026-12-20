@@ -209,10 +209,13 @@ function chunkGroups(): Rolldown.CodeSplittingOptions {
 
 export default defineConfig(({ mode }) => ({
 	css: { postcss: { plugins: [legacyStyles()] } },
-	// The oldest a student may have. Vite's own default is Safari 16.4: one newer piece of syntax and a
-	// browser refuses the whole file, as it did with the PDF viewer.
-	// The oldest browsers supported: one file, which the compatibility suite reads too.
-	build: { target: JSON.parse(readFileSync(new URL('browser-support.json', import.meta.url), 'utf8')).targets },
+	// The oldest browsers a student may have, from one file the compatibility suite reads too. Vite's
+	// own default is Safari 16.4: one newer piece of syntax and a browser refuses the whole file, as it
+	// did with the PDF viewer.
+	build: {
+		target: JSON.parse(readFileSync(new URL('browser-support.json', import.meta.url), 'utf8'))
+			.targets
+	},
 	worker: { format: 'es' },
 	define: { __DEMO__: JSON.stringify(mode === 'demo') },
 	plugins: [
