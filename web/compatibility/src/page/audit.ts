@@ -95,6 +95,7 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 			`position:absolute;left:${band.x - holder.clientLeft}px;top:${band.y - holder.clientTop}px;` +
 			`width:${band.w}px;height:${band.h}px;pointer-events:none;visibility:hidden;margin:0;padding:0`;
 		holder.appendChild(probe);
+		let square: number[][];
 		try {
 			reveal(probe, 'center', 'center');
 			// A MIN_PART square at the band's middle, in the view, every corner of it on the control.
@@ -103,18 +104,19 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 			const half = MIN_PART / 2 - 1;
 			const x = Math.min(Math.max((p.left + p.right) / 2, v.left + half), v.left + v.width - half - 1),
 				y = Math.min(Math.max((p.top + p.bottom) / 2, v.top + half), v.top + v.height - half - 1);
-			const square = [
+			square = [
 				[x, y],
 				[x - half, y - half],
 				[x + half, y - half],
 				[x - half, y + half],
 				[x + half, y + half]
 			];
-			if (square.every(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return true;
 		} finally {
 			probe.remove();
 			if (!positioned) holder.style.position = before;
 		}
+		// Hit only once the control is static again: positioned, it would paint over what covers it.
+		if (square.every(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return true;
 	}
 	return false;
 }

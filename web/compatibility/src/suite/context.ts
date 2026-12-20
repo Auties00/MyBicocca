@@ -6,7 +6,7 @@
 // (target, screen, site, a `launch` for the device), calls `begin`, and runs the suite's test files
 // in its own process with node:test (`isolation: 'none'`) and the report's reporter.
 //
-// Starting the browser is the suite's first scenario (suite/start.test.ts), so a browser that will
+// Starting the browser is the suite's first scenario (suite/areas/start.ts), so a browser that will
 // not start is a failed scenario in a written report, and the rest are skipped with that reason.
 //
 // A scenario is a node:test test wrapped by `scenario`, which does for every one:
@@ -68,7 +68,7 @@ export interface Context {
 	site: Site;
 	/** Where this configuration's results go: CTRF, report.json, screenshots, films. */
 	results: string;
-	/** Starts the browser; called by suite/start.test.ts. */
+	/** Starts the browser; called by suite/areas/start.ts. */
 	launch(): Promise<Device>;
 	/** The browser the scenarios drive; set once launched. */
 	device?: Device;

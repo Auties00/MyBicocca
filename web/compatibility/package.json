@@ -16,6 +16,7 @@
 		"@aws-sdk/lib-storage": "3.1194.0",
 		"@hono/node-server": "2.1.13",
 		"@puppeteer/browsers": "3.3.3",
+		"@wdio/image-comparison-core": "3.1.0",
 		"appium-adb": "18.0.1",
 		"axe-core": "4.14.1",
 		"birpc": "4.2.0",
