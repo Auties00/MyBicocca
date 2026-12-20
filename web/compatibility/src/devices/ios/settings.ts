@@ -13,7 +13,7 @@ import * as ui from './ui.ts';
 import { contentSize } from './versions.ts';
 
 /** What settings need of the device: its session's state, simctl, the page's scripts and documents. */
-type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints'>;
+type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
 
 /** Whether a user agent is Safari's desktop one (it says Macintosh, and neither iPhone nor iPad). */
 export function desktopAgent(agent: string) {

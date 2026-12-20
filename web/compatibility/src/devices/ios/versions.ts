@@ -74,17 +74,6 @@ export function runtimeSource(version: string): RuntimeSource {
 	return { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', `${major}.${minor}`] };
 }
 
-/**
- * The Xcode a version needs, when not the runner's default: WDA built with Xcode 16.4 repeatedly
- * fails to attach on iOS 16.4, so that version switches to Xcode 16.2, whose actool then needs the
- * iOS 18.2 platform to compile WDA's icons.
- */
-export function xcodeFor(version: string): { app: string; platform: string } | undefined {
-	const { major, minor } = parseVersion(version);
-	if (major === 16 && minor === 4) return { app: '/Applications/Xcode_16.2.app', platform: '18.2' };
-	return undefined;
-}
-
 /** UIContentSizeCategory names as `simctl ui content_size` takes them, with their body text size. */
 const CONTENT_SIZES = [
 	['extra-small', 14],
@@ -140,9 +129,21 @@ export function capsuleLayout(
 		: { PreferredCapsuleLayoutStyle: style };
 }
 
-/** Which edge of the screen a bar position puts the address bar on. */
+/** Which edge of the screen a bar position puts the address bar on (upright, on a phone). */
 export function barEdge(where: NonNullable<Screen['bars']>): 'top' | 'bottom' {
 	return where === 'top' ? 'top' : 'bottom';
+}
+
+/**
+ * Whether the address bar's position is proven upright. On a phone in landscape the browser puts the
+ * address bar at the top whatever the setting: Firefox moves it there while the vertical size class
+ * is compact (ToolbarHelper.shouldShowNavigationToolbar, BrowserViewController's
+ * updateAddressToolbarContainerPosition), and Safari did on iOS 15.5 with the bottom bar set (CI,
+ * iPhone SE turned). The setting is the student's either way; it shows in portrait, where it is proven.
+ * The iPad's bar is at the top in both orientations.
+ */
+export function barsProvenUpright(target: Pick<IosTarget, 'family' | 'device'>) {
+	return !isTablet(target);
 }
 
 /**
@@ -151,9 +152,11 @@ export function barEdge(where: NonNullable<Screen['bars']>): 'top' | 'bottom' {
  * (device.ts), since these keys come from decompiled or source code, not from a documented setting.
  * - Safari on iPhone: PreferredCapsuleLayoutStyle (capsuleLayout).
  * - Safari on iPad: Settings' "Separate Tab Bar" / "Compact Tab Bar" picker writes
- *   SFEnableStandaloneTabBarKey (iPadOS 15–18; the picker is gone under Solarium in 26.0, and the
- *   compact bar came back in 26.4). The key's string is not in the decompiled code: `EnableStandaloneTabBar`
- *   is assumed, and the measured change of the top bar proves it or fails the run.
+ *   SFEnableStandaloneTabBarKey (exported by MobileSafari.framework from iPadOS 15.2; the picker is
+ *   gone under Solarium in 26.0, and the compact bar came back in 26.4). Its string is
+ *   `EnableStandaloneTabBar`: the cstring went from MobileSafari.framework to SafariServices with the
+ *   constant in 27.3 (blacktop/ipsw-diffs, 27.2 vs 27.3). Safari shows no separate tab bar for a
+ *   single tab, so the layouts are measured with two tabs open (bars.ts).
  * - Firefox for iOS: `profile.SearchBarPositionUsersPrefsKey` (`top`/`bottom`) in its app group's
  *   defaults (ProfilePrefsReader.swift); the iPad has its address bar at the top only.
  */
