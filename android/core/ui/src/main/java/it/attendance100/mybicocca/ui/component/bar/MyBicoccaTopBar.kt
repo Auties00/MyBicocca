@@ -3,9 +3,17 @@ package it.attendance100.mybicocca.ui.component.bar
 import androidx.compose.runtime.Immutable
 import androidx.annotation.StringRes
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -222,7 +230,7 @@ fun MyBicoccaTopBar(
     }
 
     LaunchedEffect(searchState.active) {
-        if (searchState.active) focusRequester.requestFocus()
+        if (searchState.active && searchState.focusOnOpen) focusRequester.requestFocus()
     }
 
     val p = maxOf(navProgress.floatValue, searchProgress.value)
@@ -304,17 +312,21 @@ fun MyBicoccaTopBar(
                         Modifier.padding(top = 7.dp)
                     )
 
+                    val wordmarkInset by animateDpAsState(
+                        targetValue = if (action != null && searchState.recentQuery == null) PageActionSlot else 0.dp,
+                        label = "wordmark-inset",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                             // Makes up for the page action's slot, so the wordmark stays centred in the pill.
-                            .padding(start = if (action != null) lerp(PageActionSlot, 0.dp, p) else 0.dp),
+                            .padding(start = lerp(wordmarkInset, 0.dp, p)),
                         contentAlignment = BiasAlignment(horizontalBias = -p, verticalBias = -1f),
                     ) {
-                        WordmarkContent(
+                        RecentQueryOrWordmark(
+                            recentQuery = searchState.recentQuery,
                             alpha = fadeThroughCollapsed(p),
-                            Modifier.padding(top = 20.dp)
                         )
                         when (mode) {
                             BarMode.PAGE -> Unit
@@ -410,6 +422,39 @@ private fun LeadingSlot(
     }
 }
 
+
+/**
+ * While a just-left search can still be reopened, the pill shows its query as a hint, where the
+ * search field would have it; when the window closes the wordmark pops back in.
+ */
+@Composable
+private fun RecentQueryOrWordmark(recentQuery: String?, alpha: Float) {
+    AnimatedContent(
+        targetState = recentQuery,
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(320, delayMillis = 90), initialScale = 0.7f))
+                .togetherWith(fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.7f))
+        },
+        contentAlignment = Alignment.Center,
+        label = "recent-query-or-wordmark",
+    ) { query ->
+        if (query == null) {
+            WordmarkContent(alpha = alpha, Modifier.padding(top = 20.dp))
+        } else {
+            Text(
+                text = query,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 17.dp)
+                    .graphicsLayer { fadeThroughLayer(alpha) },
+            )
+        }
+    }
+}
 
 /**
  * Horizontal position comes from the parent's shared alignment anchor; the passed modifier owns

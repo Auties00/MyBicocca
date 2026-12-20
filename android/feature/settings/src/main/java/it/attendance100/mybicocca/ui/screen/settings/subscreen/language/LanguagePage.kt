@@ -39,6 +39,10 @@ import it.attendance100.mybicocca.core.os.selectAppLanguage
 import it.attendance100.mybicocca.core.os.systemPrimaryLocale
 import it.attendance100.mybicocca.ui.component.button.MorphKnob
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.DeformingFlagBox
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.FlagFrame
@@ -101,12 +105,14 @@ fun LanguagePage() {
     val context = LocalContext.current
     val haptic = rememberHapticManager()
     var selectedLocale by remember { mutableStateOf(currentAppLanguage(context)) }
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(scrollState)
             .padding(bottom = 24.dp),
     ) {
         val osLocale = systemPrimaryLocale(context)
@@ -134,34 +140,42 @@ fun LanguagePage() {
 
                 val isEnabled =
                     if (option.code == LOCALE_SYSTEM) isOsLanguageSupported else true
+                val isFirst = index == 0
+                val isLast = index == LANGUAGE_OPTIONS.lastIndex
 
-                SegmentedTile(
-                    isFirst = index == 0,
-                    isLast = index == LANGUAGE_OPTIONS.lastIndex,
-                    title = titleStr,
-                    titleAnnotated = titleAnnotated,
-                    enabled = isEnabled,
-                    onClick = {
-                        if (selectedLocale != option.code) {
-                            selectedLocale = option.code
-                            haptic.tap()
-                            setAppLanguage(context, option.code)
-                        }
-                    },
-                    leading = {
-                        LanguageFlag(
-                            option = option,
-                            selected = selected,
-                            modifier = Modifier
-                                .width(46.dp)
-                                .alpha(if (isEnabled) 1f else 0.38f),
-                        )
-                    },
-                    trailing = {
-                        Spacer(Modifier.width(10.dp))
-                        MorphKnob(checked = selected, uncheckedIcon = null)
-                    },
-                )
+                SearchScrollFocusBox(
+                    targetKey = SearchFocusTargets.languageOption(option.code),
+                    scrollState = scrollState,
+                    shape = segmentedShape(isFirst, isLast),
+                ) {
+                    SegmentedTile(
+                        isFirst = isFirst,
+                        isLast = isLast,
+                        title = titleStr,
+                        titleAnnotated = titleAnnotated,
+                        enabled = isEnabled,
+                        onClick = {
+                            if (selectedLocale != option.code) {
+                                selectedLocale = option.code
+                                haptic.tap()
+                                setAppLanguage(context, option.code)
+                            }
+                        },
+                        leading = {
+                            LanguageFlag(
+                                option = option,
+                                selected = selected,
+                                modifier = Modifier
+                                    .width(46.dp)
+                                    .alpha(if (isEnabled) 1f else 0.38f),
+                            )
+                        },
+                        trailing = {
+                            Spacer(Modifier.width(10.dp))
+                            MorphKnob(checked = selected, uncheckedIcon = null)
+                        },
+                    )
+                }
             }
         }
 

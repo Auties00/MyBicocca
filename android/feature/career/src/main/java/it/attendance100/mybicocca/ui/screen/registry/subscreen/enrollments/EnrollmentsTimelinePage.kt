@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +25,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
@@ -48,6 +50,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRenewalButton
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRow
 
@@ -170,7 +173,7 @@ private fun TimelinePage(
     Column(
         modifier = Modifier
             .testTag(EnrollmentsTestTags.ROOT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         if (view == null) {
             CareerTimeline(
@@ -183,7 +186,7 @@ private fun TimelinePage(
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 CareerTimeline(
                     history = histories[page.id]?.valueOrNull(),
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
@@ -225,11 +228,11 @@ private fun CareerTimeline(
     val settled = history != null && !showLoading
     val showRenewalFooter = onRenew != null && settled && history != null && history.renewal !is RenewalState.NotApplicable
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         when {
             failure != null && history == null -> Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_ERROR),
                 contentAlignment = Alignment.Center,
@@ -244,7 +247,7 @@ private fun CareerTimeline(
 
             !settled -> Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_LOADING),
                 contentAlignment = Alignment.Center,
@@ -257,14 +260,14 @@ private fun CareerTimeline(
                 icon = Icons.Outlined.School,
                 body = stringResource(R.string.enrollments_closed),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_EMPTY),
             )
 
             history.years.isEmpty() -> Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_EMPTY),
                 contentAlignment = Alignment.Center,
@@ -281,9 +284,10 @@ private fun CareerTimeline(
                 LazyColumn(
                     modifier = Modifier
                         .testTag(EnrollmentsTestTags.STATE_CONTENT)
-                        .weight(1f)
+                        .sheetBodyWeight(this)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .sheetScrollClip(aboveFooter = hasFooter),
                     contentPadding = PaddingValues(top = 4.dp, bottom = if (hasFooter) 8.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

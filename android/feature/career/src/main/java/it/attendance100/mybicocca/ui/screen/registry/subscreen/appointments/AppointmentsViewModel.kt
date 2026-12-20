@@ -116,6 +116,9 @@ class AppointmentsViewModel @Inject constructor(
     private val _events = Channel<AppointmentsEvent>(Channel.BUFFERED)
     val events: Flow<AppointmentsEvent> = _events.receiveAsFlow()
 
+    private val _pendingReservationCode = MutableStateFlow<String?>(null)
+    val pendingReservationCode: StateFlow<String?> = _pendingReservationCode.asStateFlow()
+
     private val refreshMutex = Mutex()
 
     private val _bookingService = MutableStateFlow<AppointmentService?>(null)
@@ -216,11 +219,21 @@ class AppointmentsViewModel @Inject constructor(
      */
     fun resetNavigation() {
         _backStack.value = listOf(AppointmentsPage.Reservations)
+        _pendingReservationCode.value = null
         clearBookingSession()
     }
 
     fun openReservation(reservation: AppointmentReservation) {
         push(AppointmentsPage.ReservationDetail(reservation.code))
+    }
+
+    fun openReservationFromSearch(code: String) {
+        resetNavigation()
+        _pendingReservationCode.value = code
+    }
+
+    fun clearPendingReservation() {
+        _pendingReservationCode.value = null
     }
 
     fun openSections() = push(AppointmentsPage.Sections)

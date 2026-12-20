@@ -82,6 +82,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.attendance100.mybicocca.core.nfc.NdefShare
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 
 object CalendarShareTestTags {
     const val ROOT = "calendar_share_root"
@@ -179,8 +180,10 @@ private fun ChooseStep(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             SectionLabel(stringResource(R.string.calendar_share_what))

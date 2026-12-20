@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -73,6 +72,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -88,6 +90,7 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditViewModel.Companion.PATH_SEGMENT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.state.StudyPlanEditEvent
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
@@ -154,20 +157,20 @@ fun StudyPlanEditPage(
         pathData !is Loadable.Loaded ->
             SheetLoadingIndicator(
                 label = stringResource(R.string.studyplanedit_loading_paths),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
         !hasPathStep && selectedSchemaId == null -> when (val status = syncStatus) {
             is SyncStatus.Failed -> SheetError(
                 cause = status.cause,
                 onRetry = viewModel::refresh,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
             else -> SheetMessage(
                 icon = Icons.Outlined.Lock,
                 title = stringResource(R.string.studyplanedit_unavailable_title),
                 body = stringResource(R.string.studyplanedit_unavailable_body),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
         }
 
@@ -175,11 +178,11 @@ fun StudyPlanEditPage(
             is SyncStatus.Failed -> SheetError(
                 cause = status.cause,
                 onRetry = viewModel::refresh,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
             else -> SheetLoadingIndicator(
                 label = stringResource(R.string.studyplanedit_loading_rules),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
         }
 
@@ -187,7 +190,7 @@ fun StudyPlanEditPage(
             icon = Icons.Outlined.Lock,
             title = stringResource(R.string.studyplanedit_no_rules_title),
             body = stringResource(R.string.studyplanedit_no_rules_body),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillSheetState(),
         )
 
         else -> PlanCompilerPager(
@@ -458,11 +461,11 @@ private fun PlanCompilerPager(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
             key = { segments[it] },
             userScrollEnabled = false,
@@ -551,8 +554,11 @@ private fun PathChoicePage(
 ) {
     val scheme = MaterialTheme.colorScheme
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        modifier = Modifier
+            .fillSheetPage()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = true),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(options, key = { _, option -> option.schemaId }) { index, option ->
@@ -728,8 +734,11 @@ private fun RulePage(
     val hasPostNote = !rule.postNote.isNullOrBlank()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        modifier = Modifier
+            .fillSheetPage()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = true),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (hasPreNote) {

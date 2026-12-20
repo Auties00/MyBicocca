@@ -75,6 +75,9 @@ class QuestionnairesViewModel @Inject constructor(
     private val _detailStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val detailStatus: StateFlow<SyncStatus> = _detailStatus.asStateFlow()
 
+    private val _pendingActivityChoiceId = MutableStateFlow<Long?>(null)
+    val pendingActivityChoiceId: StateFlow<Long?> = _pendingActivityChoiceId.asStateFlow()
+
     private var detailJob: Job? = null
 
     init {
@@ -93,6 +96,14 @@ class QuestionnairesViewModel @Inject constructor(
     fun openActivity(activity: QuestionnaireActivity) {
         _selectedActivity.value = activity
         fetchDetail(activity)
+    }
+
+    fun openActivityFromSearch(activityChoiceId: Long) {
+        _pendingActivityChoiceId.value = activityChoiceId
+    }
+
+    fun clearPendingActivity() {
+        _pendingActivityChoiceId.value = null
     }
 
     fun retryDetail() {

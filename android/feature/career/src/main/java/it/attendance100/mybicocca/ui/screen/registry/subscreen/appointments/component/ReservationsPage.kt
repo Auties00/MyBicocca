@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,11 +26,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
@@ -53,13 +55,13 @@ internal fun ReservationsPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(AppointmentsTestTags.RESERVATIONS_PAGE),
     ) {
         if (list.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
                     .padding(bottom = if (onPrenota != null) 4.dp else 16.dp)
                     .testTag(AppointmentsTestTags.RESERVATIONS_EMPTY),
@@ -73,10 +75,12 @@ internal fun ReservationsPage(
         } else {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .sheetScrollClip(aboveFooter = onPrenota != null)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, bottom = if (onPrenota != null) 8.dp else 24.dp)
+                    .padding(bottom = if (onPrenota != null) 8.dp else 24.dp)
                     .testTag(AppointmentsTestTags.RESERVATIONS_LIST),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

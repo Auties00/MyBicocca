@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -57,6 +59,7 @@ import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emblemShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyBodyRes
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyTitleRes
@@ -110,11 +113,11 @@ private fun TitlesListBody(
     val showLoading = rememberMinDurationLoading(loading = titles == null)
     val settled = titles != null && !showLoading
 
-    Box(modifier = Modifier.fillMaxSize().testTag(TitlesTestTags.ROOT)) {
+    Box(modifier = Modifier.fillSheetPage().testTag(TitlesTestTags.ROOT)) {
         when {
             failure != null && titles == null -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(TitlesTestTags.STATE_ERROR),
                 contentAlignment = Alignment.Center,
             ) {
@@ -129,7 +132,7 @@ private fun TitlesListBody(
 
             !settled -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(TitlesTestTags.STATE_LOADING),
                 contentAlignment = Alignment.Center,
             ) {
@@ -138,7 +141,7 @@ private fun TitlesListBody(
 
             titles.isEmpty() -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(TitlesTestTags.STATE_EMPTY),
                 contentAlignment = Alignment.Center,
             ) {
@@ -181,21 +184,21 @@ private fun TitlesCategoryPager(
     Column(
         modifier = Modifier
             .testTag(TitlesTestTags.STATE_CONTENT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
             overscrollEffect = null,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) { page ->
             val category = categories[page]
             val items = grouped[category].orEmpty()
             if (items.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillSheetPage()) {
                     EmptyState(
                         icon = category.icon,
                         title = stringResource(category.emptyTitleRes),
@@ -205,8 +208,9 @@ private fun TitlesCategoryPager(
             } else {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
+                        .fillSheetPage()
+                        .padding(horizontal = 16.dp)
+                        .sheetScrollClip(aboveFooter = true),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

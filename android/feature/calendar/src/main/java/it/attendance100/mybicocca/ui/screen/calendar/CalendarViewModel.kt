@@ -285,6 +285,22 @@ class CalendarViewModel @Inject constructor(
         savedState[KEY_VIEW_MODE] = mode.name
     }
 
+    /** Switches the calendar layout from a guided search action (`"Day"`, `"Week"`, `"Month"`). */
+    fun setViewModeFromSearch(modeName: String) {
+        val mode = when (modeName.trim().lowercase()) {
+            "day" -> CalendarViewMode.DAY
+            "week" -> CalendarViewMode.WEEK
+            "month" -> CalendarViewMode.MONTH
+            else -> runCatching { CalendarViewMode.valueOf(modeName.trim().uppercase()) }.getOrNull() ?: return
+        }
+        selectViewMode(mode)
+    }
+
+    /** Selects today's date so the visible day, week, or month pager jumps to today. */
+    fun jumpToTodayFromSearch() {
+        selectDay(LocalDate.now(AppClock.clock))
+    }
+
     fun selectMonth(yearMonth: YearMonth) {
         savedState[KEY_MONTH] = yearMonth.toString()
     }

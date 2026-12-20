@@ -70,9 +70,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import kotlin.math.roundToInt
 
 /**
  * Every dish on the menus of the university canteens right now, with the meal combinations the
@@ -98,6 +106,8 @@ internal fun MensaFoodCatalogPage(
     onCloseCarousel: () -> Unit = {},
     onRequestDetail: (Int) -> Unit = {},
     onRetryDetail: (Int) -> Unit = {},
+    pendingFocusDishId: Int? = null,
+    onClearPendingFocusDishId: () -> Unit = {},
 ) {
     // Search and course filter live here, above the grid, so they survive a trip to the carousel.
     var query by rememberSaveable { mutableStateOf("") }
@@ -105,6 +115,27 @@ internal fun MensaFoodCatalogPage(
     val shownRequest = rememberLastNonNull(pager.takeIf { carouselOpen })
     val transition = rememberCarouselTransition(carouselOpen, onCloseCarousel)
     val outerShared = LocalMensaShared.current
+
+    // The grid follows the carousel, so the plate flies back to a card that is in view. Another
+    // filter or search lays the cards out anew, so their places start over.
+    val cardBounds = remember(query, courseFilter) { mutableStateMapOf<Int, CardBounds>() }
+    var viewportHeight by remember { mutableIntStateOf(0) }
+    var returnToDish by remember { mutableStateOf<Int?>(null) }
+    val returnBounds = returnToDish?.let { cardBounds[it] }
+    LaunchedEffect(returnToDish, returnBounds, viewportHeight) {
+        if (returnBounds == null || viewportHeight == 0) return@LaunchedEffect
+        val inView = returnBounds.top >= scrollState.value &&
+            returnBounds.top + returnBounds.height <= scrollState.value + viewportHeight
+        if (!inView) scrollState.scrollTo(returnBounds.centredScroll(viewportHeight, scrollState.maxValue))
+        returnToDish = null
+    }
+
+    LaunchedEffect(pendingFocusDishId) {
+        if (pendingFocusDishId != null) {
+            query = ""
+            courseFilter = null
+        }
+    }
 
     transition.AnimatedContent(
         modifier = modifier.fillMaxSize(),
@@ -127,6 +158,11 @@ internal fun MensaFoodCatalogPage(
                     canOrder = false,
                     favouriteIds = favouriteIds,
                     onToggleFavourite = onToggleFavourite,
+                    onFocusDish = { dish ->
+                        // The carousel runs through every course, so the filter goes with it.
+                        if (courseFilter != null) courseFilter = dish.courseId
+                        returnToDish = dish.id
+                    },
                 )
             } else {
                 CatalogGrid(
@@ -139,14 +175,25 @@ internal fun MensaFoodCatalogPage(
                     courseFilter = courseFilter,
                     onCourseFilterChange = { courseFilter = it },
                     scrollState = scrollState,
+                    viewportHeight = viewportHeight,
+                    onViewportHeight = { viewportHeight = it },
+                    cardBounds = cardBounds,
                     favouriteIds = favouriteIds,
                     onToggleFavourite = onToggleFavourite,
                     onOpenDishes = onOpenDishes,
                     onRetry = onRetry,
+                    pendingFocusDishId = pendingFocusDishId,
+                    onClearPendingFocusDishId = onClearPendingFocusDishId,
                 )
             }
         }
     }
+}
+
+/** Where a dish's card sits in the scrolling content, in pixels. */
+private data class CardBounds(val top: Float, val height: Int) {
+    fun centredScroll(viewportHeight: Int, maxScroll: Int): Int =
+        (top - (viewportHeight - height) / 2f).roundToInt().coerceIn(0, maxScroll)
 }
 
 /** The searchable grid of every dish, filtered by course; tapping a dish opens the carousel. */
@@ -161,12 +208,23 @@ private fun CatalogGrid(
     courseFilter: Int?,
     onCourseFilterChange: (Int?) -> Unit,
     scrollState: ScrollState,
+    viewportHeight: Int,
+    onViewportHeight: (Int) -> Unit,
+    cardBounds: MutableMap<Int, CardBounds>,
     favouriteIds: Set<Int>,
     onToggleFavourite: ((MensaDish) -> Unit)?,
     onOpenDishes: (dishes: List<MensaDish>, startIndex: Int) -> Unit,
     onRetry: () -> Unit,
+    pendingFocusDishId: Int?,
+    onClearPendingFocusDishId: () -> Unit,
 ) {
     val dishes = catalog.valueOrNull().orEmpty()
+
+    LaunchedEffect(pendingFocusDishId, catalog) {
+        if (pendingFocusDishId != null && catalog is Loadable.Loaded && catalog.value.isEmpty()) {
+            onClearPendingFocusDishId()
+        }
+    }
 
     if (eligibility == null) {
         when {
@@ -208,10 +266,15 @@ private fun CatalogGrid(
         }
     }
 
+    var contentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pendingBounds = pendingFocusDishId?.let { cardBounds[it] }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { onViewportHeight(it.height) }
             .verticalScroll(scrollState)
+            .onPlaced { contentCoords = it }
             .padding(bottom = 24.dp)
             .testTag(MensaTestTags.FOOD_CATALOG_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -280,6 +343,27 @@ private fun CatalogGrid(
                     searched.filter { courseFilter == null || it.courseId == courseFilter }
                 }
 
+                LaunchedEffect(pendingFocusDishId, dishes, query, courseFilter, pendingBounds, viewportHeight) {
+                    val targetId = pendingFocusDishId ?: return@LaunchedEffect
+                    if (query.isNotEmpty() || courseFilter != null) return@LaunchedEffect
+                    val indexInSearched = searched.indexOfFirst { it.id == targetId }
+                    if (indexInSearched >= 0) {
+                        val bounds = pendingBounds ?: return@LaunchedEffect
+                        if (viewportHeight > 0) {
+                            scrollState.animateScrollTo(bounds.centredScroll(viewportHeight, scrollState.maxValue))
+                        }
+                        onClearPendingFocusDishId()
+                        onOpenDishes(searched, indexInSearched)
+                    } else {
+                        val allSorted = dishes.sortedWith(compareBy({ courseRank(it.courseId) }, { it.name }))
+                        val indexInAll = allSorted.indexOfFirst { it.id == targetId }
+                        onClearPendingFocusDishId()
+                        if (indexInAll >= 0) {
+                            onOpenDishes(allSorted, indexInAll)
+                        }
+                    }
+                }
+
                 Text(
                     text = stringResource(R.string.mensa_catalog_count, visible.size),
                     style = MaterialTheme.typography.labelLarge,
@@ -305,7 +389,11 @@ private fun CatalogGrid(
                             onClick = { onOpenDishes(searched, searched.indexOfFirst { it.id == dish.id }) },
                             onAdd = {},
                             onDecrement = {},
-                            modifier = cardModifier,
+                            modifier = cardModifier.onPlaced { card ->
+                                val content = contentCoords?.takeIf { it.isAttached } ?: return@onPlaced
+                                cardBounds[dish.id] =
+                                    CardBounds(content.localPositionOf(card, Offset.Zero).y, card.size.height)
+                            },
                             isFavourite = dish.id in favouriteIds,
                             onToggleFavourite = onToggleFavourite?.let { toggle -> { toggle(dish) } },
                         )

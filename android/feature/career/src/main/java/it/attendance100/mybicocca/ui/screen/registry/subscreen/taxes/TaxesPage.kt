@@ -72,12 +72,14 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.TaxInvoiceCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.CareerInvoices
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.InvoiceSplit
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.groupByFilter
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.taxFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.subscreen.taxDetail.TaxDetailOverlay
 import kotlinx.coroutines.launch
 
@@ -100,10 +102,12 @@ fun TaxesPage(
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by viewModel.todo.collectAsStateWithLifecycle()
+    val pendingInvoice by viewModel.pendingInvoice.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         if (viewModel.invoices.value is Loadable.Loaded) viewModel.refresh()
     }
+    DisposableEffectOnPop { viewModel.clearPendingInvoice() }
 
     val invoices = invoicesState.valueOrNull()
     val own = remember(invoices) { invoices?.own?.groupByFilter() }
@@ -113,6 +117,24 @@ fun TaxesPage(
     var section by remember { mutableStateOf(TaxFilter.ToPay) }
     var requestedSection by remember { mutableStateOf<TaxFilter?>(null) }
     var expanded by remember { mutableStateOf<Pair<TaxInvoice, Rect>?>(null) }
+
+    LaunchedEffect(pendingInvoice, split, view) {
+        val pending = pendingInvoice ?: return@LaunchedEffect
+        val loadedSplit = (split as? Loadable.Loaded)?.value ?: return@LaunchedEffect
+        val target = loadedSplit.all.firstOrNull { it.id.value == pending.invoiceId }
+        if (target != null) {
+            val ownerCareerId = loadedSplit.owners[target.id]
+            if (ownerCareerId != null && view?.id != ownerCareerId) {
+                viewModel.showCareer(ownerCareerId)
+                return@LaunchedEffect
+            }
+            requestedSection = target.taxFilter()
+            expanded = target to Rect.Zero
+        } else {
+            requestedSection = if (pending.isPaid) TaxFilter.Paid else TaxFilter.ToPay
+        }
+        viewModel.clearPendingInvoice()
+    }
 
     val count = { filter: TaxFilter -> own?.get(filter).orEmpty().size + accountWide?.get(filter).orEmpty().size }
     SheetPage(
@@ -306,6 +328,8 @@ private fun CareerTaxes(
                     accountWide = accountWide,
                     onOpenDetail = onOpenDetail,
                     onSectionChange = onSectionChange,
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = onSectionRequestHandled,
                     closedView = view?.takeIf { it.isClosed },
                     inView = inView,
                 )
@@ -377,6 +401,8 @@ private fun TaxesSingleCareerPager(
     accountWide: Map<TaxFilter, List<TaxInvoice>>,
     onOpenDetail: (TaxInvoice, Rect) -> Unit,
     onSectionChange: (TaxFilter) -> Unit,
+    requestedSection: TaxFilter?,
+    onSectionRequestHandled: () -> Unit,
     closedView: CareerInView?,
     inView: Boolean,
 ) {
@@ -394,6 +420,11 @@ private fun TaxesSingleCareerPager(
 
     LaunchedEffect(pagerState.targetPage, inView) {
         if (inView) onSectionChange(filters[pagerState.targetPage])
+    }
+    LaunchedEffect(requestedSection, inView) {
+        val target = requestedSection?.takeIf { inView } ?: return@LaunchedEffect
+        pagerState.scrollToPage(filters.indexOf(target))
+        onSectionRequestHandled()
     }
 
     Column(

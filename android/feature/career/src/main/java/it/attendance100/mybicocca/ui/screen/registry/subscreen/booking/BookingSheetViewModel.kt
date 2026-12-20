@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.exam.BookExamRequest
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.exam.BookExamUseCase
@@ -58,10 +59,14 @@ class BookingSheetViewModel @Inject constructor(
     fun open(call: ExamCall) {
         val view = careers.value ?: return
         if (view.isClosed) return
+        openInCareer(call, view.id)
+    }
+
+    fun openInCareer(call: ExamCall, careerId: CareerId) {
         _target.value = BookingTarget(
             call = call,
             activityChoiceId = call.activityChoiceId?.takeIf { it > 0 },
-            careerId = view.id,
+            careerId = careerId,
         )
         _step.value = BookingSheetStep.Info
         _bookingAction.value = BookingActionState.Idle

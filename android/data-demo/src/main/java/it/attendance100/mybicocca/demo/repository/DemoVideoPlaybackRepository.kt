@@ -34,6 +34,9 @@ class DemoVideoPlaybackRepository @Inject constructor() : VideoPlaybackRepositor
     override fun observeCourseProgress(accountId: AccountId, courseId: CourseId): Flow<Map<Int, VideoProgress>> =
         progress.map { all -> all.filterValues { it.courseId == courseId.value } }
 
+    override fun observeAllProgress(accountId: AccountId): Flow<List<VideoProgress>> =
+        progress.map { all -> all.values.sortedByDescending { it.lastUpdatedAt } }
+
     override suspend fun saveProgress(
         accountId: AccountId,
         courseId: CourseId,

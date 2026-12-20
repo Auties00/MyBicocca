@@ -33,7 +33,10 @@ import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -64,6 +67,15 @@ class ExamRepositoryImpl @Inject constructor(
 ) : ExamRepository {
 
     private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
+
+    override fun observeCachedExamCalls(careerId: CareerId): Flow<List<ExamCall>> =
+        examCacheDao.observeCalls(careerId.value).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    override fun observeCachedBookings(careerId: CareerId): Flow<List<BookedExam>> =
+        examCacheDao.observeBookings(careerId.value).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    override fun observeCachedExamResults(careerId: CareerId): Flow<List<ExamResult>> =
+        examCacheDao.observeResults(careerId.value).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
     /**
      * Loads bookable and future calls in one list request, asking the booking-sheet

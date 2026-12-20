@@ -18,6 +18,9 @@ interface ExamCacheDao {
     @Query("SELECT * FROM cached_booked_exam WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getBookings(careerId: Long): List<BookedExamEntity>
 
+    @Query("SELECT * FROM cached_booked_exam WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeBookings(careerId: Long): Flow<List<BookedExamEntity>>
+
     @Query("DELETE FROM cached_booked_exam WHERE career_id = :careerId")
     suspend fun clearBookings(careerId: Long)
 
@@ -80,6 +83,9 @@ interface ExamCacheDao {
 
     @Query("SELECT * FROM cached_exam_result WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getResults(careerId: Long): List<ExamResultEntity>
+
+    @Query("SELECT * FROM cached_exam_result WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeResults(careerId: Long): Flow<List<ExamResultEntity>>
 
     @Query("DELETE FROM cached_exam_result WHERE career_id = :careerId")
     suspend fun clearResults(careerId: Long)

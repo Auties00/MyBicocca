@@ -62,6 +62,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.graphics.Color
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.AddCourseSearchField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -189,8 +190,11 @@ private fun ProgrammeStep(state: FollowProgrammeState, actions: FollowProgrammeA
                     ProgrammeListState.Found -> {
                         val matching = state.matching
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp)
+                                .sheetScrollClip(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             itemsIndexed(matching, key = { _, it -> it.code }) { index, programme ->

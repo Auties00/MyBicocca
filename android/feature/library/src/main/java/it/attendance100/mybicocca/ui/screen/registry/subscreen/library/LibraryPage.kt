@@ -57,6 +57,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibrariesPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryDonePage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryLoading
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryReservationDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibrarySharedTransition
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LocalLibrarySharedTransition
@@ -159,7 +160,7 @@ fun LibraryPage(
         val consentAccepted by viewModel.consentAccepted.collectAsStateWithLifecycle()
         val submitting by viewModel.submitting.collectAsStateWithLifecycle()
 
-        var showScanner by remember { mutableStateOf(false) }
+        val showScanner by viewModel.showScanner.collectAsStateWithLifecycle()
 
         val current = backStack.last()
         val depth = backStack.lastIndex
@@ -247,10 +248,13 @@ fun LibraryPage(
             }
         }
 
+        val reservationsLoaded = reservations is Loadable.Loaded && pastReservations is Loadable.Loaded
         val detailReservation: LibraryReservation? = (current as? LibraryPage.ReservationDetail)
             ?.let { page -> allReservations.firstOrNull { it.reservationId == page.reservationId } }
-        LaunchedEffect(current, allReservations) {
-            if (current is LibraryPage.ReservationDetail && detailReservation == null) viewModel.back()
+        LaunchedEffect(current, allReservations, reservationsLoaded) {
+            if (current is LibraryPage.ReservationDetail && reservationsLoaded && detailReservation == null) {
+                viewModel.back()
+            }
         }
 
         val onDonePage = current is LibraryPage.Done || current is LibraryPage.BookingEmailConfirm
@@ -534,7 +538,7 @@ fun LibraryPage(
                                     selectedTab = bookingsTab,
                                     onSelectTab = viewModel::selectBookingsTab,
                                     onOpenReservation = viewModel::openReservation,
-                                    onVerifyPresence = { showScanner = true },
+                                    onVerifyPresence = viewModel::openQrScanner,
                                     onBook = viewModel::openLibraries,
                                 )
 
@@ -554,9 +558,11 @@ fun LibraryPage(
                                             reservation = reservation,
                                             isCancelling = cancellingId == reservation.reservationId,
                                             onShowOnMap = openBuildingOnMap,
-                                            onVerifyPresence = { showScanner = true },
+                                            onVerifyPresence = viewModel::openQrScanner,
                                             onCancel = { pendingCancel = it },
                                         )
+                                    } else if (!reservationsLoaded) {
+                                        LibraryLoading(label = stringResource(R.string.common_loading))
                                     }
                                 }
 
@@ -687,10 +693,10 @@ fun LibraryPage(
             QrScannerScreen(
                 hint = stringResource(R.string.library_qr_hint),
                 onResult = { code ->
-                    showScanner = false
+                    viewModel.dismissQrScanner()
                     viewModel.verifyPresence(code)
                 },
-                onClose = { showScanner = false },
+                onClose = viewModel::dismissQrScanner,
                 manualEntry = QrScannerManualEntry(
                     title = stringResource(R.string.library_qr_manual_title),
                     description = stringResource(R.string.library_qr_manual_description),

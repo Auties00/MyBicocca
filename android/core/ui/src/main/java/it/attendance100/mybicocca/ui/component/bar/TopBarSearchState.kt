@@ -15,4 +15,8 @@ data class TopBarSearchState(
     val onMicClick: () -> Unit,
     /** IME search action: commits to history (+ AI interpretation) while keeping the search view open. */
     val onSubmit: () -> Unit,
+    /** A just-left search that can still be reopened: the bar shows it in place of the wordmark. */
+    val recentQuery: String? = null,
+    /** False when reopening a kept search: its results show without the keyboard over them. */
+    val focusOnOpen: Boolean = true,
 )

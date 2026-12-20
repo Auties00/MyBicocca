@@ -87,4 +87,9 @@ class AppLockManager @Inject constructor(
     fun unlock() {
         armed.value = false
     }
+
+    /** Immediately arms the lock gate so [locked] flips to true when App Lock is enabled. */
+    fun lockNow() {
+        armed.value = true
+    }
 }

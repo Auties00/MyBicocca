@@ -161,6 +161,22 @@ class ProfileViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
+    /** Out-of-plan (supernumerary) transcript rows for the active career. */
+    val supernumeraryRows: StateFlow<List<TranscriptRow>> = activeCareerId
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf(emptyList())
+            } else {
+                observeRows(id).map { loadable ->
+                    when (loadable) {
+                        Loadable.NotYetLoaded -> emptyList()
+                        is Loadable.Loaded -> loadable.value.filter { !it.inStudyPlan }
+                    }
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyList())
+
     private val transcripts = ConcurrentHashMap<CareerId, StateFlow<CareerTranscript>>()
 
     /**
