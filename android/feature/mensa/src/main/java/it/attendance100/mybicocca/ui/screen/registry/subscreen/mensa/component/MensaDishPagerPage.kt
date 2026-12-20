@@ -9,20 +9,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +35,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -60,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,22 +81,24 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.Men
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.unit.Dp
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.material3.DividerDefaults
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.rounded.Favorite
+import kotlin.math.roundToInt
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.outlined.Delete
 
-private val PlateSize = 196.dp
-private val MaxPlateSize = 264.dp
+private val MinPlateSize = 120.dp
+private val MaxPlateSize = 232.dp
+
+/** Scale of the plates beside the current one, and how much of each always shows at the edge. */
+private const val SidePlateScale = 0.62f
+private const val SidePlateVisible = 0.45f
 
 /**
  * The dish carousel on its own page (opened from the canteen catalogue): the course strip above the
@@ -125,6 +121,7 @@ internal fun MensaDishPagerPage(
     favouriteIds: Set<Int> = emptySet(),
     onToggleFavourite: ((MensaDish) -> Unit)? = null,
     singlePick: Boolean = false,
+    onFocusDish: (MensaDish) -> Unit = {},
 ) {
     val dishes = request.dishes
     val scope = rememberCoroutineScope()
@@ -132,6 +129,14 @@ internal fun MensaDishPagerPage(
     val jumper = rememberMensaCarouselJumper()
     val current = dishes[jumper.dishIndex(pagerState.currentPage).coerceIn(dishes.indices)]
     val tiles = remember(dishes) { courseTiles(dishes) }
+
+    // Not for the dish it opens on: the grid underneath is already showing that one.
+    val currentOnFocusDish by rememberUpdatedState(onFocusDish)
+    LaunchedEffect(pagerState, dishes) {
+        snapshotFlow { jumper.dishIndex(pagerState.currentPage) }
+            .drop(1)
+            .collect { index -> dishes.getOrNull(index)?.let { currentOnFocusDish(it) } }
+    }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -230,6 +235,8 @@ internal fun MensaDishCarousel(
         }
     }
 
+    val fling = rememberMensaCarouselFling(pagerState)
+
     // The info pager mirrors the plates' position frame by frame; only the plates' pager reads touches.
     val infoState = rememberPagerState(initialPage = pagerState.currentPage) { dishes.size }
     LaunchedEffect(pagerState, infoState) {
@@ -237,19 +244,10 @@ internal fun MensaDishCarousel(
             .collect { (page, fraction) -> infoState.scrollToPage(page, fraction.coerceIn(-0.5f, 0.5f)) }
     }
 
-    // The plates resize when the dish changes, so a scroll that started at the old size can stop
-    // short of the page; once it stops, finish the way to the page.
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling && abs(pagerState.currentPageOffsetFraction) > 0.001f) {
-                pagerState.animateScrollToPage(pagerState.currentPage, animationSpec = mensaScrollSpec())
-            }
-        }
-    }
-
-    // The details take the height the current dish needs and the plates grow into the rest, so a
-    // short page leaves no gap under it; a long one scrolls under its title.
-    val naturalHeights = remember { mutableStateMapOf<Int, Int>() }
+    // Every dish has the same plate size and the same title height: only the text under the title
+    // scrolls, so nothing moves but the swipe itself.
+    var detailsOpen by remember { mutableStateOf(false) }
+    val currentDetail = (details[current.id] as? MensaDishDetailState.Loaded)?.detail
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -257,21 +255,13 @@ internal fun MensaDishCarousel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            val maxInfo = (maxHeight - PlateSize - 28.dp).coerceAtLeast(0.dp)
-            val natural = naturalHeights[jumper.dishIndex(pagerState.currentPage)]?.let { with(density) { it.toDp() } + DividerDefaults.Thickness }
-            val target = natural?.coerceAtMost(maxInfo) ?: maxInfo
-            val infoAnim = remember { Animatable(target, Dp.VectorConverter) }
-            var measured by remember { mutableStateOf(false) }
-            LaunchedEffect(target) {
-                // The first measure lands at once, so the plate the hero flies into already has its size.
-                if (!measured && natural != null) {
-                    measured = true
-                    infoAnim.snapTo(target)
-                } else {
-                    infoAnim.animateTo(target, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
-                }
-            }
-            val infoHeight = infoAnim.value
+            val plateSize = minOf(maxWidth * 0.5f, maxHeight * 0.42f).coerceIn(MinPlateSize, MaxPlateSize)
+            // Puts the neighbours' centres where [SidePlateVisible] of each stays on screen; on a wide
+            // screen they just sit next to the current plate.
+            val sidePlate = plateSize * SidePlateScale
+            val pageWidth = minOf(maxWidth / 2 + sidePlate * (0.5f - SidePlateVisible), plateSize * 1.1f)
+            val sidePadding = ((maxWidth - pageWidth) / 2).coerceAtLeast(0.dp)
+            val slideDistance = with(density) { 140.dp.toPx() }
             val layoutDirection = LocalLayoutDirection.current
             // The whole area swipes between dishes, gaps included: the plates' pager takes its own
             // touches, and anything else (the strip between plate and title, the space around the
@@ -279,58 +269,51 @@ internal fun MensaDishCarousel(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .trackSwipeStart(fling)
                     .scrollable(
                         state = pagerState,
                         orientation = Orientation.Horizontal,
-                        flingBehavior = PagerDefaults.flingBehavior(pagerState),
+                        flingBehavior = fling,
                         reverseDirection = ScrollableDefaults.reverseDirection(layoutDirection, Orientation.Horizontal, reverseScrolling = false),
                     ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val plateSize = minOf(maxHeight - 20.dp, maxWidth * 0.62f).coerceIn(PlateSize, MaxPlateSize)
-                    val pageWidth = plateSize + 36.dp
-                    val sidePadding = ((maxWidth - pageWidth) / 2).coerceAtLeast(0.dp)
-                    val slideDistance = with(density) { 140.dp.toPx() }
-                    HorizontalPager(
-                        state = pagerState,
-                        pageSize = PageSize.Fixed(pageWidth),
-                        contentPadding = PaddingValues(horizontal = sidePadding),
+                HorizontalPager(
+                    state = pagerState,
+                    pageSize = PageSize.Fixed(pageWidth),
+                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    flingBehavior = fling,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(plateSize + 20.dp),
+                ) { page ->
+                    val dish = dishes[jumper.dishIndex(page)]
+                    val distance = abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    val isStart = page == request.startIndex
+                    val direction = if (page < request.startIndex) -1f else 1f
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(plateSize + 20.dp),
-                    ) { page ->
-                        val dish = dishes[jumper.dishIndex(page)]
-                        val distance = abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                        val isStart = page == request.startIndex
-                        val direction = if (page < request.startIndex) -1f else 1f
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val scale = lerp(1f, 0.62f, distance)
-                                    scaleX = scale
-                                    scaleY = scale
-                                    alpha = lerp(1f, 0.55f, distance) * if (isStart) 1f else reveal.value
-                                    translationX = if (isStart) 0f else (1f - reveal.value) * direction * slideDistance
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            MensaPlateWithBadge(
-                                dish = dish,
-                                art = MensaDishArtwork.forDish(dish),
-                                allergenMatch = dish.allergenMatch(allergenPreferences),
-                                size = plateSize,
-                                badgeFraction = 0.25f,
-                                sharedElement = page == pagerState.currentPage,
-                                portionLabel = (details[dish.id] as? MensaDishDetailState.Loaded)
-                                    ?.detail?.netQuantityGrams?.takeIf { it > 0 }
-                                    ?.let { "${formatStat(it)}g" },
-                            )
-                        }
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scale = lerp(1f, SidePlateScale, distance)
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = lerp(1f, 0.55f, distance) * if (isStart) 1f else reveal.value
+                                translationX = if (isStart) 0f else (1f - reveal.value) * direction * slideDistance
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MensaPlateWithBadge(
+                            dish = dish,
+                            art = MensaDishArtwork.forDish(dish),
+                            allergenMatch = dish.allergenMatch(allergenPreferences),
+                            size = plateSize,
+                            badgeFraction = 0.25f,
+                            sharedElement = page == pagerState.currentPage,
+                            portionLabel = (details[dish.id] as? MensaDishDetailState.Loaded)
+                                ?.detail?.netQuantityGrams?.takeIf { it > 0 }
+                                ?.let { "${formatStat(it)}g" },
+                        )
                     }
                 }
 
@@ -342,9 +325,12 @@ internal fun MensaDishCarousel(
                     state = infoState,
                     userScrollEnabled = false,
                     beyondViewportPageCount = 1,
-                    modifier = Modifier.height(infoHeight),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 ) { page ->
                     val dish = dishes[jumper.dishIndex(page)]
+                    val away = {
+                        abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    }
                     DishInfoPage(
                         dish = dish,
                         state = details[dish.id],
@@ -352,36 +338,46 @@ internal fun MensaDishCarousel(
                         onRetry = { onRetryDetail(dish.id) },
                         isFavourite = dish.id in favouriteIds,
                         onToggleFavourite = onToggleFavourite?.let { toggle -> { toggle(dish) } },
-                        onNaturalHeight = { naturalHeights[jumper.dishIndex(page)] = it },
+                        away = away,
                         modifier = Modifier.graphicsLayer {
-                            val away = abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                            val scale = lerp(1f, 0.9f, away)
+                            val progress = away()
+                            val scale = lerp(1f, 0.9f, progress)
                             scaleX = scale
                             scaleY = scale
-                            translationY = away * sink
-                            alpha = lerp(1f, 0.55f, away)
+                            translationY = progress * sink
+                            alpha = lerp(1f, 0.55f, progress)
                         },
                     )
                 }
             }
         }
 
-        if (canOrder) {
-            AddToOrderBar(
-                unavailable = LocalMensaDishAvailability.current(current).reason(),
-                dish = current,
-                quantity = cartDishes[current.id]?.quantity ?: 0,
-                onAdd = { onAdd(current) },
-                onDecrement = { onDecrement(current.id) },
-                singlePick = singlePick,
-            )
-        }
+        DishActionBar(
+            detailsReady = currentDetail != null,
+            onShowDetails = { detailsOpen = true },
+            canOrder = canOrder,
+            unavailable = LocalMensaDishAvailability.current(current).reason(),
+            quantity = cartDishes[current.id]?.quantity ?: 0,
+            onAdd = { onAdd(current) },
+            onDecrement = { onDecrement(current.id) },
+            singlePick = singlePick,
+        )
+    }
+
+    if (detailsOpen && currentDetail != null) {
+        MensaDishDetailsSheet(
+            dishName = current.name.toDishDisplayName(),
+            info = currentDetail,
+            allergenPreferences = allergenPreferences,
+            onDismiss = { detailsOpen = false },
+        )
     }
 }
 
 /**
- * One dish's page: the title pinned at the top, and under it what scrolls — the user's own
- * allergens first, then the numbers, the description and a way into everything else.
+ * One dish's page: the title pinned at the top, and under it what scrolls — the dietary badges and
+ * the user's own allergens first, then the numbers and the description. [away] is how far the page
+ * has been swiped from the centre, from 0 to 1.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -390,46 +386,53 @@ private fun DishInfoPage(
     state: MensaDishDetailState?,
     allergenPreferences: MensaAllergenPreferences,
     onRetry: () -> Unit,
+    away: () -> Float,
     modifier: Modifier = Modifier,
     isFavourite: Boolean = false,
     onToggleFavourite: (() -> Unit)? = null,
-    onNaturalHeight: (Int) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
-    var headerHeight by remember { mutableIntStateOf(0) }
-    var bodyHeight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(headerHeight, bodyHeight) {
-        if (headerHeight > 0 && bodyHeight > 0) onNaturalHeight(headerHeight + bodyHeight)
+    // A page scrolled down returns to its top in step with the swipe that takes it away, and back
+    // to where it was if the swipe is undone; once gone, it starts from the top.
+    val currentAway by rememberUpdatedState(away)
+    LaunchedEffect(scroll) {
+        var leftAt: Int? = null
+        snapshotFlow { currentAway() }.collect { progress ->
+            when {
+                progress <= 0f -> {
+                    leftAt?.let { scroll.scrollTo(it) }
+                    leftAt = null
+                }
+
+                progress >= 1f -> {
+                    leftAt = 0
+                    scroll.scrollTo(0)
+                }
+
+                else -> {
+                    val from = leftAt ?: scroll.value.also { leftAt = it }
+                    scroll.scrollTo((from * (1f - progress)).roundToInt())
+                }
+            }
+        }
     }
-    val haptic = rememberHapticManager()
     val divider by animateFloatAsState(if (scroll.value > 0) 1f else 0f, label = "title divider")
-    var showDetails by remember { mutableStateOf(false) }
     val loaded = (state as? MensaDishDetailState.Loaded)?.detail
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Column(
-            modifier = Modifier
-                .onSizeChanged { headerHeight = it.height }
-                .padding(top = 4.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    text = dish.name.toDishDisplayName(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onToggleFavourite != null) {
-                    MensaFavouriteButton(isFavourite = isFavourite, onToggle = onToggleFavourite)
-                }
-            }
-            // The calories are in the row below, so only the dietary badges are chips.
-            if (dish.dietaryBadges.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dish.dietaryBadges.forEach { AssistChip(onClick = {}, label = { Text(it.label) }) }
-                }
+            Text(
+                text = dish.name.toDishDisplayName(),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (onToggleFavourite != null) {
+                MensaFavouriteButton(isFavourite = isFavourite, onToggle = onToggleFavourite)
             }
         }
         HorizontalDivider(modifier = Modifier.graphicsLayer { alpha = divider })
@@ -437,29 +440,20 @@ private fun DishInfoPage(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(scroll)
-                // The scroll passes the viewport down as a minimum; dropping it measures the content's own height.
-                .wrapContentHeight(Alignment.Top)
-                .onSizeChanged { bodyHeight = it.height }
                 .padding(top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // The calories are in the row below, so only the dietary badges are chips.
+            if (dish.dietaryBadges.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dish.dietaryBadges.forEach { AssistChip(onClick = {}, label = { Text(it.label) }) }
+                }
+            }
             MensaDishFlags(dish = dish, info = loaded, allergenPreferences = allergenPreferences)
             when {
                 loaded != null -> {
                     NutritionStats(loaded)
                     MensaDishDescription(loaded)
-                    FilledTonalButton(
-                        onClick = { haptic.tap(); showDetails = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = stringResource(R.string.mensa_dish_details_button),
-                            modifier = Modifier.padding(start = 8.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
 
                 state is MensaDishDetailState.Failed -> Column(
@@ -485,15 +479,6 @@ private fun DishInfoPage(
                 }
             }
         }
-    }
-
-    if (showDetails && loaded != null) {
-        MensaDishDetailsSheet(
-            dishName = dish.name.toDishDisplayName(),
-            info = loaded,
-            allergenPreferences = allergenPreferences,
-            onDismiss = { showDetails = false },
-        )
     }
 }
 
@@ -538,103 +523,139 @@ private fun MensaDishDetail.nutrient(vararg names: String): MensaNutritionRow? =
 private fun formatStat(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(value)
 
+/**
+ * Connected pair under the carousel: the smaller half opens allergens, ingredients and nutrition,
+ * the wider one puts the dish in the order, or changes it once it is there. Without ordering, the
+ * first half stands alone.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddToOrderBar(
+private fun DishActionBar(
+    detailsReady: Boolean,
+    onShowDetails: () -> Unit,
+    canOrder: Boolean,
     unavailable: String?,
-    dish: MensaDish,
     quantity: Int,
     onAdd: () -> Unit,
     onDecrement: () -> Unit,
-    singlePick: Boolean = false,
+    singlePick: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
     val bg = if (dark) scheme.primaryContainer else scheme.primary
     val fg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+    val detailsLabel = stringResource(R.string.mensa_dish_details_button)
 
-    if (unavailable != null && quantity == 0) {
-        Button(
-            onClick = {},
-            enabled = false,
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp)
-                .height(ButtonDefaults.MediumContainerHeight),
-        ) {
-            Text(text = unavailable, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-    } else if (quantity == 0) {
-        Button(
-            onClick = { haptic.tap(); onAdd() },
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp)
-                .height(ButtonDefaults.MediumContainerHeight),
-            colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
-        ) {
-            Icon(Icons.Outlined.AddShoppingCart, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(
-                text = "  " + stringResource(R.string.mensa_dish_add_takeaway),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    } else if (singlePick) {
-        // One of each: the dish is either in the order or not, so the bar only offers to take it out.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         FilledTonalButton(
-            onClick = { haptic.tap(); onDecrement() },
-            shapes = ButtonDefaults.shapes(),
+            onClick = { haptic.tap(); onShowDetails() },
+            enabled = detailsReady,
+            shape = if (canOrder) ButtonGroupDefaults.connectedLeadingButtonShape else CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = scheme.surfaceContainerHighest,
+                contentColor = scheme.onSurface,
+                disabledContainerColor = scheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                disabledContentColor = scheme.onSurface.copy(alpha = 0.55f),
+            ),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp)
-                .height(ButtonDefaults.MediumContainerHeight),
+                .weight(1f)
+                .height(ButtonDefaults.MediumContainerHeight)
+                .semantics { contentDescription = detailsLabel },
         ) {
-            Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(
-                text = "  " + stringResource(R.string.mensa_dish_remove_takeaway),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            BarLabel(Icons.Outlined.Info, stringResource(R.string.mensa_dish_info_short))
         }
-    } else {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = bg,
-            contentColor = fg,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp)
-                .height(ButtonDefaults.MediumContainerHeight),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        if (!canOrder) return@Row
+
+        val orderHalf = Modifier
+            .weight(1.6f)
+            .height(ButtonDefaults.MediumContainerHeight)
+        val shape = ButtonGroupDefaults.connectedTrailingButtonShape
+        when {
+            quantity == 0 -> Button(
+                onClick = { haptic.tap(); onAdd() },
+                enabled = unavailable == null,
+                shape = shape,
+                colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = orderHalf,
             ) {
-                StepButton(Icons.Outlined.Remove, fg) { haptic.tap(); onDecrement() }
-                Text(
-                    text = "$quantity",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                StepButton(Icons.Outlined.Add, fg) { haptic.tap(); onAdd() }
+                if (unavailable == null) {
+                    BarLabel(Icons.Outlined.AddShoppingCart, stringResource(R.string.mensa_dish_add_short))
+                } else {
+                    Text(
+                        text = unavailable,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // One of each: the dish is either in the order or not, so the bar only offers to take it out.
+            singlePick -> FilledTonalButton(
+                onClick = { haptic.tap(); onDecrement() },
+                shape = shape,
+                modifier = orderHalf,
+            ) {
+                BarLabel(Icons.Outlined.Delete, stringResource(R.string.mensa_dish_remove_short))
+            }
+
+            else -> Surface(shape = shape, color = bg, contentColor = fg, modifier = orderHalf) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    StepButton(
+                        icon = Icons.Outlined.Remove,
+                        label = stringResource(R.string.mensa_dish_remove_takeaway),
+                        tint = fg,
+                    ) { haptic.tap(); onDecrement() }
+                    Text(
+                        text = "$quantity",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    StepButton(
+                        icon = Icons.Outlined.Add,
+                        label = stringResource(R.string.mensa_dish_add_takeaway),
+                        tint = fg,
+                    ) { haptic.tap(); onAdd() }
+                }
             }
         }
     }
 }
 
 @Composable
+private fun BarLabel(icon: ImageVector, text: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier.padding(start = 8.dp),
+    )
+}
+
+@Composable
 private fun StepButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
+    label: String,
     tint: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
     androidx.compose.material3.IconButton(onClick = onClick) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 

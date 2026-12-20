@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpa
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.courseselection.spaceRoleLabel
 
 /**
@@ -72,7 +73,8 @@ fun CourseSpacePickerPage(
     LazyColumn(
         modifier = Modifier
             .then(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(max = maxListHeight))
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

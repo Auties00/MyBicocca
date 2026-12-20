@@ -80,6 +80,7 @@ import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptReviewContent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptWizard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.formatGradeValue
@@ -474,6 +475,7 @@ private fun QuizHistoryPage(
         modifier = Modifier
             .fillSheetPage()
             .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .testTag(QuizDetailTestTags.HISTORY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

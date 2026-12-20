@@ -36,6 +36,7 @@ import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsTestTags
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.toDirectorySections
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.state.AppointmentDirectorySection
 
@@ -69,8 +70,9 @@ internal fun SectionsPage(
             Column(
                 modifier = modifier
                     .fillSheetPage()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp)
+                    .sheetScrollClip()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp)
                     .testTag(AppointmentsTestTags.SECTIONS_LIST),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

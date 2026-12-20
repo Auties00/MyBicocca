@@ -85,6 +85,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.calendar.ext.colorsFor
 import it.attendance100.mybicocca.ui.screen.calendar.ext.timeLabel
 import it.attendance100.mybicocca.ui.screen.calendar.ext.locationLine
@@ -479,6 +480,7 @@ private fun AgendaSheetSurface(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .sheetScrollClip()
                         .verticalScroll(listScrollState),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

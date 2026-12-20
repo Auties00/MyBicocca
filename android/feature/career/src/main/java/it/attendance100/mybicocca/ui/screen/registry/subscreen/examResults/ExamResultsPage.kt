@@ -107,6 +107,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultActionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultEvent
@@ -762,7 +763,8 @@ private fun EsitiFilterList(
         LazyColumn(
             modifier = Modifier
                 .fillSheetPage()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true),
             contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -987,8 +989,9 @@ private fun EsitoDetailPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .sheetScrollClip(aboveFooter = decisionPending)
+                .verticalScroll(rememberScrollState()),
         ) {
             Spacer(Modifier.height(8.dp))
             Box(

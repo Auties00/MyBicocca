@@ -31,6 +31,7 @@ import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import it.attendance100.mybicocca.core.version.AppBuildInfo
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.settings.component.SettingsEntrySection
@@ -177,8 +178,10 @@ fun SettingsScreen() {
         modifier = Modifier
             .testTag(SettingsTestTags.ROOT)
             .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+            .padding(top = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         sections.forEach { (group, container, onContainer) ->

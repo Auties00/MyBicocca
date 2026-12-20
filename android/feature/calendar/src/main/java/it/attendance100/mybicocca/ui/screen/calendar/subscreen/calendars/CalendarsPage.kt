@@ -126,6 +126,7 @@ import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Upload
@@ -252,8 +253,11 @@ private fun CalendarsPagerBody(
             val tab = tabs.getOrNull(index) ?: return@HorizontalPager
             Box(Modifier.fillMaxWidth().nestedScroll(KeepHorizontalScroll)) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .sheetScrollClip(aboveFooter = true),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (tab) {

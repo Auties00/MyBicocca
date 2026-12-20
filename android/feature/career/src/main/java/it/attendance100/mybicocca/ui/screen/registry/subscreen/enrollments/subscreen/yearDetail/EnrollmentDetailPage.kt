@@ -76,6 +76,7 @@ import it.attendance100.mybicocca.domain.model.enrollment.AnnualEnrollment
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentStatus
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentType
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentBadgeChip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.ext.academicYearLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.ext.badges
@@ -217,7 +218,8 @@ fun EnrollmentDetailPage(
     LazyColumn(
         modifier = modifier
             .fillSheetPage()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

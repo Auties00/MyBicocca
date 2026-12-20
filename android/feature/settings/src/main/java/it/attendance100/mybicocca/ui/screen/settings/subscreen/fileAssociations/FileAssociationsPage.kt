@@ -28,6 +28,7 @@ import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.file.FileKind
 import it.attendance100.mybicocca.ui.component.file.openChooserIcon
 import it.attendance100.mybicocca.ui.component.file.openChooserLabel
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
 import it.attendance100.mybicocca.ui.navigation.FileOpenPreferences
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
@@ -75,8 +76,9 @@ fun FileAssociationsPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(scrollState)
             .padding(bottom = 24.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
