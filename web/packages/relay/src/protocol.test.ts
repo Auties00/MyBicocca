@@ -62,14 +62,50 @@ describe('refusal', () => {
 	});
 
 	it('lets CoffeecApp sign-in and the user API through, and nothing else', () => {
-		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/authorize/signin')).toBeUndefined();
-		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/token')).toBeUndefined();
-		expect(allowed('GET', 'https://oauth.bitx.com/v1/users/abc/info')).toBeUndefined();
-		expect(allowed('GET', 'https://api.bitx.com/v1/tags/users/abc')).toBeUndefined();
+		const ok = [
+			['POST', 'https://oauth.bitx.com/v1/oauth/authorize/signin'],
+			['POST', 'https://oauth.bitx.com/v1/oauth/token'],
+			['POST', 'https://oauth.bitx.com/v1/oauth/token/revoke/abc'],
+			['GET', 'https://oauth.bitx.com/v1/users/abc/info'],
+			['PATCH', 'https://oauth.bitx.com/v1/users/abc/extinfo'],
+			['PATCH', 'https://oauth.bitx.com/v1/users/abc/password'],
+			['POST', 'https://oauth.bitx.com/v1/users/abc/email/verification'],
+			['POST', 'https://oauth.bitx.com/v1/users/abc/phone/verification'],
+			['POST', 'https://oauth.bitx.com/v1/users/abc/phone/code/verify'],
+			['DELETE', 'https://oauth.bitx.com/v1/users/abc'],
+			['GET', 'https://api.bitx.com/v1/tags/users/abc'],
+			['POST', 'https://api.bitx.com/v1/stickers/users/abc/info'],
+			['POST', 'https://api.bitx.com/v1/payments/transactions/users/abc/open'],
+			['POST', 'https://api.bitx.com/v1/payments/transactions/users/abc/offline']
+		] as const;
+		for (const [method, url] of ok)
+			expect(allowed(method, url), `${method} ${url}`).toBeUndefined();
+		expect(allowed('GET', 'https://api.bitx.com/v1/dispensers/x')).toBe('path_not_allowed');
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/authorize/other')).toBe(
+			'path_not_allowed'
+		);
+		// Sign-up, password reset and changing email or phone are dropped on the web: the captcha
+		// BitX demands for them can't be solved in the student's own browser.
 		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/authorize/signup')).toBe(
 			'path_not_allowed'
 		);
-		expect(allowed('GET', 'https://api.bitx.com/v1/dispensers/x')).toBe('path_not_allowed');
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/resetPassword')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('PATCH', 'https://oauth.bitx.com/v1/users/abc/email')).toBe('path_not_allowed');
+		expect(allowed('PATCH', 'https://oauth.bitx.com/v1/users/abc/phone')).toBe('path_not_allowed');
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/users/abc/info')).toBe('method_not_allowed');
+		expect(allowed('GET', 'https://oauth.bitx.com/v1/users/abc')).toBe('method_not_allowed');
+		expect(allowed('DELETE', 'https://oauth.bitx.com/v1/users/..%2F..%2Fadmin')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('GET', 'https://api.bitx.com/v1/tags/..%2F..%2Fadmin')).toBe('path_not_allowed');
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/token/revoke/a%2Fb')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/users/abc/phone/code')).toBe(
+			'path_not_allowed'
+		);
 	});
 
 	it('keeps Moodle web services, files and legacy scraping login routes off the relay', () => {

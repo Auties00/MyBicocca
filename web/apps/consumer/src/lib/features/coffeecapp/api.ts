@@ -1,114 +1,121 @@
 import {
-	CoffeecAppBearerAuth,
 	CoffeecAppError,
-	type CoffeecAppApi,
-	type CoffeecAppCreditCard,
-	type CoffeecAppPaymentSystem,
-	type CoffeecAppTag,
-	type CoffeecAppUserInfo
+	decodeCoffeecAppCloseTransactionRequest,
+	decodeCoffeecAppOpenTransactionRequest,
+	decodeCoffeecAppStickerInfoRequest,
+	type CoffeecAppBearerAuth,
+	type CoffeecAppPaymentSystem
 } from '@mybicocca/data-api/coffeecapp';
-import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
-import { accountKey } from '#lib/data/keys.ts';
-import { invalidate } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import {
+	parseTransactionStatus,
+	type OfflineDispenserQr,
+	type TransactionStatus
+} from './dispenser.ts';
+import { coffeecAppTagUrl, isOfferedPaymentSystem, type CoffeecAppSex } from './model.ts';
+import { forgetSession, isUnauthorized, withCoffeecAppAuth } from './session.ts';
+import { withSpecDefaults } from './specDefaults.ts';
 
-/** The CoffeecApp OAuth tokens and user id an account keeps. */
-export type CoffeecAppTokens = NonNullable<Secrets['coffeecApp']>;
-type Tokens = CoffeecAppTokens;
+// --- Profile and contacts ---
 
-/** What the page shows of a signed-in CoffeecApp account. */
-export interface CoffeecAppAccount {
-	info: CoffeecAppUserInfo;
-	tags: CoffeecAppTag[];
+export interface ProfileUpdate {
+	name: string;
+	/** ISO date, YYYY-MM-DD; null clears it. */
+	birthDate: string | null;
+	sex: CoffeecAppSex | null;
 }
 
-const VERIFIER_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-
-/** The 15-character PKCE verifier the BitX sign-in expects; with the plain method it is also the challenge. */
-function pkceVerifier(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(15));
-	return Array.from(bytes, (byte) => VERIFIER_ALPHABET[byte % VERIFIER_ALPHABET.length]).join('');
+/** Sends the whole profile: the server clears whatever is sent as null. */
+export function updateProfile(scope: SessionScope, update: ProfileUpdate): Promise<void> {
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.updateProfile(
+			uid,
+			{ name: update.name.trim(), birthDate: update.birthDate, sex: update.sex, jobId: null },
+			auth
+		)
+	);
 }
 
-/**
- * Signs in with a phone number in E.164 form and returns the session's tokens without storing
- * them: onboarding keeps them until the account they belong to is saved.
- */
-export async function requestCoffeecAppTokens(
-	api: CoffeecAppApi,
-	phone: string,
-	password: string
-): Promise<CoffeecAppTokens> {
-	const verifier = pkceVerifier();
-	const { code } = await api.oauth.signIn(phone, password, verifier);
-	if (!code) throw new Error('CoffeecApp did not accept these credentials.');
-	const token = await api.oauth.exchangeCode(verifier, code);
-	if (!token.accessToken || !token.uid) throw new Error('CoffeecApp did not return a session.');
-	return { uid: token.uid, accessToken: token.accessToken, refreshToken: token.refreshToken };
-}
-
-export async function signInCoffeecApp(
+export function changePassword(
 	scope: SessionScope,
-	phone: string,
+	oldPassword: string,
 	password: string
 ): Promise<void> {
-	await storeTokens(scope, await requestCoffeecAppTokens(scope.api.coffeecApp, phone, password));
-	invalidate(accountKey(scope.account, 'coffeecapp'));
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.changePassword(uid, { oldPassword, password }, auth)
+	);
 }
 
-export async function signOutCoffeecApp(scope: SessionScope): Promise<void> {
-	const tokens = await currentTokens(scope);
-	if (tokens) {
-		// Revoking is a courtesy to the server; the local sign-out happens either way.
-		await scope.api.coffeecApp.oauth
-			.revokeToken(tokens.uid, new CoffeecAppBearerAuth(tokens.accessToken))
-			.catch(() => undefined);
-	}
-	await storeTokens(scope, undefined);
-	invalidate(accountKey(scope.account, 'coffeecapp'));
+export function resendEmailVerification(scope: SessionScope): Promise<void> {
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.resendEmailVerification(uid, auth)
+	);
 }
 
-export async function coffeecAppAccount(scope: SessionScope): Promise<CoffeecAppAccount | null> {
-	if (!(await currentTokens(scope))) return null;
-	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		const [info, tags] = await Promise.all([
-			scope.api.coffeecApp.users.getUserInfo(uid, auth),
-			scope.api.coffeecApp.tags.getTags(uid, auth)
-		]);
-		return { info, tags };
-	});
+export function resendPhoneVerification(scope: SessionScope): Promise<void> {
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.resendPhoneVerification(uid, auth)
+	);
 }
 
-export function paymentSystems(
+export function verifyPhoneCode(scope: SessionScope, code: string): Promise<void> {
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.verifyPhoneCode(uid, { oobCode: code.trim() }, auth)
+	);
+}
+
+/** Closes the CoffeecApp account for good, then forgets its session here. */
+export async function deleteAccount(scope: SessionScope): Promise<void> {
+	await withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.users.deleteAccount(uid, auth)
+	);
+	await forgetSession(scope);
+}
+
+// --- Payments ---
+
+/** The external top-up methods this browser can use, for an amount in milli-euros. */
+export async function paymentSystems(
 	scope: SessionScope,
 	locale: string,
 	amountMilliEuros: number
 ): Promise<CoffeecAppPaymentSystem[]> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
+	const systems = await withCoffeecAppAuth(scope, (uid, auth) =>
 		scope.api.coffeecApp.payments.getPaymentSystems(uid, locale, 'web', auth, {
 			amount: amountMilliEuros
 		})
 	);
+	return systems.filter(isOfferedPaymentSystem);
 }
 
-/**
- * Charges a saved card. Returns the 3-D Secure page to open when the bank asks for one, or null
- * when the top-up went through at once.
- */
+/** A card top-up either went through, or waits for the bank's check (3-D Secure) at `url`. */
+export type RechargeResult =
+	{ kind: 'completed' } | { kind: 'verify'; transactionId: string; url: string };
+
 export function rechargeWithCard(
 	scope: SessionScope,
-	card: CoffeecAppCreditCard,
+	cardId: string,
 	walletId: string,
 	amountMilliEuros: number
-): Promise<string | null> {
+): Promise<RechargeResult> {
 	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		const result = await scope.api.coffeecApp.payments.rechargeWithCard(
-			uid,
-			{ amount: amountMilliEuros, cardId: card.id ?? '', walletId },
-			auth
-		);
-		return result.url;
+		const { status, nextOperation, transactionId, url } =
+			await scope.api.coffeecApp.payments.rechargeWithCard(
+				uid,
+				{ amount: amountMilliEuros, cardId, walletId },
+				auth
+			);
+		return status === 'not_verified' && nextOperation === 'retry' && transactionId && url
+			? { kind: 'verify', transactionId, url }
+			: { kind: 'completed' };
 	});
+}
+
+/** Completes a card top-up once the bank's check is done; until then nothing is credited. */
+export function confirmCardRecharge(scope: SessionScope, transactionId: string): Promise<void> {
+	return withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.payments.confirmCardRecharge(uid, { transactionId }, auth)
+	);
 }
 
 /** The card provider's form for adding a card, to open in a new tab. */
@@ -125,91 +132,114 @@ export function removeCard(scope: SessionScope, cardId: string): Promise<void> {
 	);
 }
 
-export function linkTag(scope: SessionScope, tagUid: string): Promise<CoffeecAppTag> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
-		scope.api.coffeecApp.tags.addTag(uid, { uid: tagUid }, auth)
-	);
+// --- Tag ---
+
+/**
+ * Links `tagUid` (hex), replacing `currentUid` if one is linked. The old tag goes first, as BitX
+ * keeps one per account; if the new one is refused, the old one is put back.
+ */
+export function linkTag(
+	scope: SessionScope,
+	tagUid: string,
+	currentUid: string | null
+): Promise<void> {
+	if (tagUid === currentUid) return Promise.resolve();
+	return withCoffeecAppAuth(scope, async (uid, auth) => {
+		const tags = scope.api.coffeecApp.tags;
+		if (currentUid) await removeTagIfPresent(scope, uid, auth, currentUid);
+		try {
+			await tags.addTag(uid, { uid: coffeecAppTagUrl(tagUid) }, auth);
+		} catch (error) {
+			if (currentUid && !isUnauthorized(error)) {
+				await tags.addTag(uid, { uid: coffeecAppTagUrl(currentUid) }, auth).catch(() => {});
+			}
+			throw error;
+		}
+	});
 }
 
 export function unlinkTag(scope: SessionScope, tagUid: string): Promise<void> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
-		scope.api.coffeecApp.tags.removeTag(tagUid, uid, auth)
-	);
+	return withCoffeecAppAuth(scope, (uid, auth) => removeTagIfPresent(scope, uid, auth, tagUid));
 }
 
-export function updateName(scope: SessionScope, name: string): Promise<void> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
-		scope.api.coffeecApp.users.updateProfile(
+async function removeTagIfPresent(
+	scope: SessionScope,
+	uid: string,
+	auth: CoffeecAppBearerAuth,
+	tagUid: string
+): Promise<void> {
+	try {
+		await scope.api.coffeecApp.tags.removeTag(tagUid, uid, auth);
+	} catch (error) {
+		if (!(error instanceof CoffeecAppError && error.status === 404)) throw error;
+	}
+}
+
+// --- Dispensers ---
+
+/** Why a dispenser could not be opened, as the page words it. */
+export class DispenserRejectedError extends Error {
+	override readonly name = 'DispenserRejectedError';
+	constructor(readonly reason: 'unknown_machine' | 'disabled') {
+		super(reason);
+	}
+}
+
+/** Opens a pay session on an online machine from its sticker code; returns the transaction id. */
+export function openDispenser(scope: SessionScope, sticker: string): Promise<string> {
+	const code = sticker.trim();
+	return withCoffeecAppAuth(scope, async (uid, auth) => {
+		const dispensers = scope.api.coffeecApp.dispensers;
+		const info = await dispensers.getStickerInfo(
 			uid,
-			{ name: name.trim(), birthDate: null, sex: null, jobId: null },
+			withSpecDefaults(decodeCoffeecAppStickerInfoRequest, { sticker: code }),
 			auth
+		);
+		if (!info.exists) throw new DispenserRejectedError('unknown_machine');
+		if (info.disabled) throw new DispenserRejectedError('disabled');
+		const opened = await dispensers.openTransaction(
+			uid,
+			withSpecDefaults(decodeCoffeecAppOpenTransactionRequest, { sticker: code }),
+			auth
+		);
+		if (!opened.transactionId) throw new DispenserRejectedError('unknown_machine');
+		return opened.transactionId;
+	});
+}
+
+export function dispenserStatus(
+	scope: SessionScope,
+	transactionId: string
+): Promise<TransactionStatus> {
+	return withCoffeecAppAuth(scope, async (uid, auth) =>
+		parseTransactionStatus(
+			(await scope.api.coffeecApp.dispensers.getTransactionStatus(transactionId, uid, auth)).status
 		)
 	);
 }
 
-export function changePassword(
-	scope: SessionScope,
-	oldPassword: string,
-	password: string
-): Promise<void> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
-		scope.api.coffeecApp.users.changePassword(uid, { oldPassword, password }, auth)
-	);
+/** Ends a pay session; best effort, as the machine closes it on its own too. */
+export async function closeDispenser(scope: SessionScope, transactionId: string): Promise<void> {
+	await withCoffeecAppAuth(scope, (uid, auth) =>
+		scope.api.coffeecApp.dispensers.closeTransaction(
+			transactionId,
+			uid,
+			withSpecDefaults(decodeCoffeecAppCloseTransactionRequest, {}),
+			auth
+		)
+	).catch(() => {});
 }
 
-/**
- * Runs `call` with the stored access token, refreshing it once when the server says it expired,
- * and signs out when the refresh is refused too.
- */
-export async function withCoffeecAppAuth<T>(
-	scope: SessionScope,
-	call: (uid: string, auth: CoffeecAppBearerAuth) => Promise<T>
-): Promise<T> {
-	const tokens = await currentTokens(scope);
-	if (!tokens) throw new Error('Sign in to CoffeecApp to continue.');
-	try {
-		return await call(tokens.uid, new CoffeecAppBearerAuth(tokens.accessToken));
-	} catch (error) {
-		if (!isExpired(error)) throw error;
-		const refreshed = tokens.refreshToken ? await refresh(scope, tokens) : null;
-		if (!refreshed) {
-			await storeTokens(scope, undefined);
-			invalidate(accountKey(scope.account, 'coffeecapp'));
-			throw error;
-		}
-		return call(refreshed.uid, new CoffeecAppBearerAuth(refreshed.accessToken));
-	}
-}
-
-async function refresh(scope: SessionScope, tokens: Tokens): Promise<Tokens | null> {
-	try {
-		const token = await scope.api.coffeecApp.oauth.refreshToken(tokens.refreshToken ?? '');
-		if (!token.accessToken) return null;
-		const next = {
-			uid: token.uid ?? tokens.uid,
-			accessToken: token.accessToken,
-			refreshToken: token.refreshToken ?? tokens.refreshToken
-		};
-		await storeTokens(scope, next);
-		return next;
-	} catch {
-		return null;
-	}
-}
-
-function isExpired(error: unknown): boolean {
-	return error instanceof CoffeecAppError && error.status === 401;
-}
-
-async function currentTokens(scope: SessionScope): Promise<Tokens | undefined> {
-	return (await accountStore.secrets(scope.account.id)).coffeecApp;
-}
-
-async function storeTokens(scope: SessionScope, tokens: Tokens | undefined): Promise<void> {
-	await accountStore.updateSecrets(scope.account.id, (secrets) => {
-		const next = { ...secrets };
-		if (tokens) next.coffeecApp = tokens;
-		else delete next.coffeecApp;
-		return next;
+/** Records an offline machine's vend server-side; the machine is then told OK over Bluetooth. */
+export function recordOfflineVend(scope: SessionScope, qr: OfflineDispenserQr): Promise<void> {
+	return withCoffeecAppAuth(scope, async (uid, auth) => {
+		await scope.api.coffeecApp.dispensers.recordOfflineTransaction(
+			uid,
+			{
+				sticker: qr.machineId,
+				vends: [{ amount: qr.amountMilliEuros, currency: qr.currency, selection: '' }]
+			},
+			auth
+		);
 	});
 }

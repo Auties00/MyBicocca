@@ -1,0 +1,313 @@
+<!--
+	Topping up the wallet: an amount, then a saved card or an external method. A card top-up the
+	bank wants to check (3-D Secure) waits for it: the student opens the bank's page, completes the
+	check there, then confirms here; until then nothing is credited.
+-->
+<script lang="ts">
+	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+	import IconCreditCard from '~icons/ph/credit-card';
+	import IconShieldCheck from '~icons/ph/shield-check';
+	import type { CoffeecAppPaymentSystem, CoffeecAppUserInfo } from '@mybicocca/data-api/coffeecapp';
+	import type { SessionScope } from '#lib/data/session.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import Banner from '#lib/ui/Banner.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
+	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { confirmCardRecharge, paymentSystems, rechargeWithCard } from '../api.ts';
+	import { invalidateAccount } from '../session.ts';
+	import { describeError } from '../errors.ts';
+	import { onReturn } from '../externalTab.ts';
+	import {
+		MILLI_EUROS_PER_EURO,
+		TOP_UP_AMOUNTS,
+		TOP_UP_MAX_EUROS,
+		TOP_UP_MIN_EUROS,
+		cardShortLabel,
+		checkoutHref,
+		formatMilliEuros,
+		formatWholeEuros,
+		parseTopUpEuros,
+		topUpWalletId
+	} from '../model.ts';
+	import Panel from './Panel.svelte';
+
+	interface Props {
+		scope: SessionScope;
+		info: CoffeecAppUserInfo;
+		locale: string;
+	}
+
+	let { scope, info, locale }: Props = $props();
+
+	/** A preset amount, in whole euros, or one typed in. */
+	type Choice = `${(typeof TOP_UP_AMOUNTS)[number]}` | 'other';
+	const OTHER = 'other' satisfies Choice;
+	const CHOICES = TOP_UP_AMOUNTS.map((euros) => `${euros}` as const);
+
+	const confirmId = $props.id();
+	let choice = $state<Choice>(CHOICES[1]);
+	let custom = $state('');
+	let payingCardId = $state<string | null>(null);
+	let failure = $state('');
+	/** The external methods, with the amount they were asked for: their checkouts charge it. */
+	let methods = $state.raw<{ amount: number; list: CoffeecAppPaymentSystem[] } | null>(null);
+	/** Lists already fetched, by amount: going back to an amount shows its methods at once. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache: `methods` is what renders
+	const methodsByAmount = new Map<number, CoffeecAppPaymentSystem[]>();
+	/** A card top-up waiting on the bank's check, at `url`. */
+	let pending = $state.raw<{ transactionId: string; amount: number; url: string } | null>(null);
+	let confirming = $state(false);
+	let cancelReturn: (() => void) | null = null;
+
+	const amountMilli = $derived(
+		choice === OTHER ? parseTopUpEuros(custom) : Number(choice) * MILLI_EUROS_PER_EURO
+	);
+	const walletId = $derived(topUpWalletId(info.wallet));
+	/** Only methods asked for this very amount are offered: an older list would charge another. */
+	const currentMethods = $derived(
+		methods !== null && methods.amount === amountMilli ? methods.list : null
+	);
+	const bankHref = $derived(pending ? checkoutHref(pending.url) : undefined);
+	const euros = (milli: number) => formatMilliEuros(milli, locale);
+
+	// The external methods depend on the amount, so they are asked again once a typed one settles.
+	$effect(() => {
+		const milli = amountMilli;
+		if (milli === null) return;
+		const known = methodsByAmount.get(milli);
+		if (known) {
+			methods = { amount: milli, list: known };
+			return;
+		}
+		let cancelled = false;
+		const timer = setTimeout(
+			() => {
+				paymentSystems(scope, locale, milli).then(
+					(list) => {
+						methodsByAmount.set(milli, list);
+						if (!cancelled) methods = { amount: milli, list };
+					},
+					// None offered this time; the amount is asked again when chosen again.
+					() => {
+						if (!cancelled) methods = { amount: milli, list: [] };
+					}
+				);
+			},
+			choice === OTHER ? 400 : 0
+		);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	});
+
+	$effect(() => () => cancelReturn?.());
+
+	async function payWithCard(cardId: string) {
+		if (!walletId || amountMilli === null || payingCardId) return;
+		const amount = amountMilli;
+		payingCardId = cardId;
+		failure = '';
+		try {
+			const result = await rechargeWithCard(scope, cardId, walletId, amount);
+			if (result.kind === 'completed') {
+				toast.success(m.coffeecapp_top_up_done({ amount: euros(amount) }));
+				invalidateAccount(scope);
+				return;
+			}
+			pending = { transactionId: result.transactionId, amount, url: result.url };
+		} catch (error) {
+			failure = describeError(error, m.coffeecapp_top_up_failed());
+		} finally {
+			payingCardId = null;
+		}
+	}
+
+	/**
+	 * Coming back from the bank only focuses the confirm button: a glance back mid-check must not
+	 * confirm a payment the bank hasn't approved yet.
+	 */
+	function openedBank() {
+		cancelReturn?.();
+		cancelReturn = onReturn(() => document.getElementById(confirmId)?.focus());
+	}
+
+	async function confirmPending() {
+		if (!pending || confirming) return;
+		const { transactionId, amount } = pending;
+		confirming = true;
+		failure = '';
+		try {
+			await confirmCardRecharge(scope, transactionId);
+			toast.success(m.coffeecapp_top_up_done({ amount: euros(amount) }));
+			pending = null;
+			cancelReturn?.();
+			invalidateAccount(scope);
+		} catch (error) {
+			failure = describeError(error, m.coffeecapp_top_up_3ds_failed());
+		} finally {
+			confirming = false;
+		}
+	}
+
+	function abandonPending() {
+		pending = null;
+		failure = '';
+		cancelReturn?.();
+		cancelReturn = null;
+	}
+
+	function openedMethod() {
+		cancelReturn?.();
+		cancelReturn = onReturn(() => invalidateAccount(scope));
+	}
+</script>
+
+<Panel id="top-up" title={m.coffeecapp_top_up()} description={m.coffeecapp_top_up_body()}>
+	{#if pending}
+		<Banner
+			tone="info"
+			icon={IconShieldCheck}
+			title={m.coffeecapp_top_up_3ds_title()}
+			role="status"
+		>
+			{m.coffeecapp_top_up_3ds_body({ amount: euros(pending.amount) })}
+			{#snippet actions()}
+				<Button variant="ghost" size="sm" disabled={confirming} onclick={abandonPending}
+					>{m.coffeecapp_cancel()}</Button
+				>
+				<Button
+					variant="tonal"
+					size="sm"
+					href={bankHref}
+					trailingIcon={IconArrowSquareOut}
+					onclick={openedBank}>{m.coffeecapp_top_up_3ds_open()}</Button
+				>
+				<Button
+					id={confirmId}
+					variant="solid"
+					size="sm"
+					loading={confirming}
+					onclick={confirmPending}>{m.coffeecapp_top_up_3ds_done()}</Button
+				>
+			{/snippet}
+		</Banner>
+	{/if}
+	{#if failure}
+		<Banner tone="danger" role="alert" message={failure} ondismiss={() => (failure = '')} />
+	{/if}
+
+	<SegmentedControl
+		label={m.coffeecapp_amount()}
+		full
+		options={[
+			...CHOICES.map((value) => ({
+				value,
+				label: formatWholeEuros(Number(value), locale)
+			})),
+			{ value: OTHER, label: m.coffeecapp_amount_other() }
+		]}
+		bind:value={choice}
+	/>
+	{#if choice === OTHER}
+		<TextField
+			label={m.coffeecapp_amount_custom()}
+			inputmode="decimal"
+			placeholder="15"
+			bind:value={custom}
+			error={custom && amountMilli === null
+				? m.coffeecapp_amount_range({
+						min: formatWholeEuros(TOP_UP_MIN_EUROS, locale),
+						max: formatWholeEuros(TOP_UP_MAX_EUROS, locale)
+					})
+				: undefined}
+		>
+			{#snippet trailing()}€{/snippet}
+		</TextField>
+	{/if}
+
+	{#if info.ccards.length > 0}
+		<div class="pay-cards">
+			{#each info.ccards as card, index (card.id ?? index)}
+				{#if card.id}
+					{@const id = card.id}
+					<Button
+						variant={index === 0 ? 'solid' : 'tonal'}
+						icon={IconCreditCard}
+						full
+						loading={payingCardId === id}
+						disabled={payingCardId !== null || !!pending || !walletId || amountMilli === null}
+						onclick={() => payWithCard(id)}
+						>{amountMilli === null
+							? m.coffeecapp_pay_with_card({ card: cardShortLabel(card) })
+							: m.coffeecapp_pay_amount_with_card({
+									amount: euros(amountMilli),
+									card: cardShortLabel(card)
+								})}</Button
+					>
+				{/if}
+			{/each}
+		</div>
+	{/if}
+
+	<div class="methods">
+		<h3>{m.coffeecapp_other_methods()}</h3>
+		<p>{m.coffeecapp_other_methods_body()}</p>
+		{#if amountMilli === null}
+			<p>{m.coffeecapp_amount_pick()}</p>
+		{:else if currentMethods === null}
+			<div class="method-grid" aria-busy="true">
+				<Skeleton height="2.75rem" />
+				<Skeleton height="2.75rem" />
+			</div>
+		{:else if currentMethods.length > 0}
+			<div class="method-grid">
+				{#each currentMethods as method, index (method.id ?? index)}
+					<Button
+						variant="outline"
+						href={checkoutHref(method.uri)}
+						trailingIcon={IconArrowSquareOut}
+						onclick={openedMethod}>{method.displayName ?? method.id}</Button
+					>
+				{/each}
+			</div>
+		{:else}
+			<p>{m.coffeecapp_no_methods()}</p>
+		{/if}
+	</div>
+</Panel>
+
+<style>
+	h3,
+	p {
+		margin: 0;
+	}
+
+	h3 {
+		font: var(--type-ui-strong);
+	}
+
+	p {
+		color: var(--text-muted);
+	}
+
+	.pay-cards,
+	.method-grid {
+		display: grid;
+		gap: var(--sp-2);
+	}
+
+	.method-grid {
+		grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	}
+
+	.methods {
+		display: grid;
+		gap: var(--sp-2);
+		padding-block-start: var(--sp-3);
+		border-block-start: 1px solid var(--hairline);
+	}
+</style>

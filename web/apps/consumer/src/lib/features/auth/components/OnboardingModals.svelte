@@ -10,8 +10,8 @@
 	import IconKey from '~icons/ph/key';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
-	import IconPhone from '~icons/ph/phone';
 	import IconShieldWarning from '~icons/ph/shield-warning';
+	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
 	import SignUpDialog from '#lib/features/mensa/components/SignUpDialog.svelte';
 	import {
 		CompassPasswordResetUnavailableError,
@@ -744,7 +744,7 @@
 	}}
 />
 
-<!-- 5. CoffeecApp Sign-In Modal (signing up and resetting the password need the app) -->
+<!-- 5. CoffeecApp Sign-In Modal, with the sign-up and the password reset -->
 <Overlay
 	bind:open={flow.coffeecAppModalOpen}
 	title={m.coffeecapp_sign_in_title()}
@@ -768,18 +768,17 @@
 			<Banner tone="danger" role="alert" message={flow.coffeecAppError} />
 		{/if}
 
-		<TextField
+		<PhoneField
 			label={m.coffeecapp_phone()}
 			description={m.coffeecapp_phone_hint()}
-			icon={IconPhone}
-			type="tel"
-			inputmode="tel"
 			placeholder={m.coffeecapp_phone_placeholder()}
-			autocomplete="tel"
 			readonly={flow.coffeecAppStatus === 'loading'}
 			bind:value={flow.coffeecAppPhone}
+			bind:region={flow.coffeecAppRegion}
+			error={flow.coffeecAppPhoneInvalid ? m.coffeecapp_phone_invalid() : undefined}
 			oninput={() => {
 				flow.coffeecAppBadCredentials = false;
+				flow.coffeecAppPhoneInvalid = false;
 			}}
 		/>
 
@@ -805,6 +804,8 @@
 		>
 			{m.coffeecapp_sign_in()}
 		</Button>
+
+		<p class="muted-copy">{m.coffeecapp_account_in_app()}</p>
 
 		{#if __DEMO__}
 			<p class="muted-copy">{m.coffeecapp_demo_sign_in_hint()}</p>
