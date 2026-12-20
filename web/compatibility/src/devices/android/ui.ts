@@ -1,0 +1,216 @@
+// Reading the screen's native side: the accessibility tree UiAutomator2 dumps, the windows it lists,
+// and the tasks `dumpsys activity` shows. Pure functions, so they are tested without an emulator.
+
+export interface Bounds {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+export interface UiNode {
+	cls: string;
+	text: string;
+	desc: string;
+	id: string;
+	pkg: string;
+	bounds: Bounds;
+	clickable: boolean;
+	checkable: boolean;
+	checked: boolean;
+	/** Inside the page's own view: the app's controls, never the browser's to answer. */
+	inPage: boolean;
+}
+
+const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
+const unescape = (s: string) =>
+	s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** Whether a node is the view the page draws in: a WebView, or GeckoView's engine view. */
+export function isPageView(cls: string, id: string): boolean {
+	return /WebView$/.test(cls) || /GeckoView/.test(cls) || /:id\/engineView$/.test(id);
+}
+
+/**
+ * Every node of a UiAutomator dump: `adb uiautomator dump` writes `<node>` elements, Appium's page
+ * source names each element after its class. Both carry `bounds="[l,t][r,b]"`.
+ */
+export function parseHierarchy(xml: string): UiNode[] {
+	const nodes: UiNode[] = [];
+	// Open elements, each marked with whether it is (or is inside) the page's view.
+	const stack: boolean[] = [];
+	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)([^>]*?)(\/?)>/g)) {
+		const [, closing, name, rest, selfClosing] = tag;
+		if (name === 'hierarchy' || name === '?xml') continue;
+		if (closing) {
+			stack.pop();
+			continue;
+		}
+		const attrs: Record<string, string> = {};
+		for (const [, key, value] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(value);
+		const parentInPage = stack.length > 0 && stack[stack.length - 1];
+		const cls = attrs.class ?? name;
+		const id = attrs['resource-id'] ?? '';
+		const page = isPageView(cls, id);
+		const b = attrs.bounds?.match(/\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/);
+		if (b)
+			nodes.push({
+				cls,
+				text: attrs.text ?? '',
+				desc: attrs['content-desc'] ?? '',
+				id,
+				pkg: attrs.package ?? '',
+				bounds: { left: +b[1], top: +b[2], right: +b[3], bottom: +b[4] },
+				clickable: attrs.clickable === 'true',
+				checkable: attrs.checkable === 'true' || /CheckBox|Switch|RadioButton/.test(cls),
+				checked: attrs.checked === 'true',
+				inPage: parentInPage
+			});
+		if (!selfClosing) stack.push(parentInPage || page);
+	}
+	return nodes;
+}
+
+export const area = (b: Bounds) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+export const middle = (b: Bounds) => ({ x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) });
+
+/** The page's view on screen: the largest page-view node, or null when none is shown. */
+export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
+	const views = nodes.filter((n) => isPageView(n.cls, n.id) && !n.inPage && (!pkg || !n.pkg || n.pkg === pkg));
+	views.sort((a, b) => area(b.bounds) - area(a.bounds));
+	return views.length && area(views[0].bounds) > 0 ? views[0].bounds : null;
+}
+
+/** The browser's controls (outside the page) whose text or description matches. */
+export function controls(nodes: UiNode[], label: RegExp): UiNode[] {
+	return nodes.filter((n) => !n.inPage && area(n.bounds) > 0 && (label.test(n.text.trim()) || label.test(n.desc.trim())));
+}
+
+/**
+ * Whether the menu item labelled so is checked: its own `checked`, or that of the checkbox or switch
+ * in its row. Null when nothing in the row says.
+ */
+export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
+	if (label.checkable) return label.checked;
+	const row = nodes.filter(
+		(n) =>
+			n.checkable &&
+			!n.inPage &&
+			n.bounds.top < label.bounds.bottom &&
+			n.bounds.bottom > label.bounds.top
+	);
+	return row.length ? row[0].checked : null;
+}
+
+/** The browser's address bar or toolbar, by its id; the largest when several match. */
+const BAR = /:id\/(url_bar|location_bar\w*|search_box_text|address_bar\w*|mozac_browser_toolbar|toolbar|url\w*|omnibox\w*)$/;
+
+export function addressBar(nodes: UiNode[], pkg: string): UiNode | undefined {
+	return nodes
+		.filter((n) => !n.inPage && (!n.pkg || n.pkg === pkg) && BAR.test(n.id) && area(n.bounds) > 0)
+		.sort((a, b) => area(b.bounds) - area(a.bounds))[0];
+}
+
+/** Where a bar sits on a screen of this height. */
+export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
+	return (bar.top + bar.bottom) / 2 > height / 2 ? 'bottom' : 'top';
+}
+
+/**
+ * What declines or goes past a browser's or the system's own question, never anything that accepts
+ * an offer: saving a password, translating, notifications, a welcome that needs going past. Samsung
+ * Internet's welcome is only gone past by agreeing.
+ */
+export const DECLINE =
+	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start)$/i;
+
+/** The first control that answers a question over the page, with the question's words. */
+export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; label: string; context: string } | null {
+	const candidates = controls(nodes, DECLINE).filter((n) => !n.pkg || pkgs.includes(n.pkg));
+	if (!candidates.length) return null;
+	// Prefer declining over going past: "Not now" before "OK".
+	const order = (n: UiNode) => {
+		const label = (n.text || n.desc).trim().toLowerCase();
+		return /^(continue|agree|accept|start|ok|got it)$/.test(label) ? 1 : 0;
+	};
+	candidates.sort((a, b) => order(a) - order(b));
+	const node = candidates[0];
+	const label = (node.text || node.desc).trim();
+	// The question itself: the nearest plain text outside the page (not a field such as the address bar).
+	const at = middle(node.bounds);
+	const distance = (n: UiNode) => {
+		const m = middle(n.bounds);
+		return Math.hypot(m.x - at.x, m.y - at.y);
+	};
+	const context = nodes
+		.filter((n) => !n.inPage && n.text && n !== node && !n.clickable && !/EditText|Button/.test(n.cls) && (!node.pkg || n.pkg === node.pkg))
+		.filter((n) => !DECLINE.test(n.text.trim()))
+		.sort((a, b) => distance(a) - distance(b))[0]?.text;
+	return { node, label, context: context ? context.slice(0, 80) : '' };
+}
+
+export interface WindowInfo {
+	packageName: string | null;
+	rect: Bounds;
+}
+
+/** Packages whose windows belong to any screen: bars, the keyboard, the wallpaper, the launcher. */
+const ALWAYS = [
+	'com.android.systemui',
+	'com.google.android.inputmethod.latin',
+	'com.android.inputmethod.latin',
+	'com.google.android.apps.nexuslauncher',
+	'com.android.launcher3'
+];
+
+/**
+ * Windows other than the page's: everything but the browser's largest window and the system's own
+ * bars and keyboard. Named by package and place, for the check that fails when one is found.
+ */
+export function otherWindows(windows: WindowInfo[], pkg: string): string[] {
+	const own = windows.filter((w) => w.packageName === pkg).sort((a, b) => area(b.rect) - area(a.rect));
+	const main = own[0];
+	return windows
+		.filter((w) => w !== main && area(w.rect) > 0 && !ALWAYS.includes(w.packageName ?? ''))
+		.map((w) => `${w.packageName ?? 'unknown'} [${w.rect.left},${w.rect.top}][${w.rect.right},${w.rect.bottom}]`);
+}
+
+/**
+ * Sheets and bars the browser draws inside its own window over the page (Chrome's message banners
+ * and bottom sheets, Firefox's prompts), which the windows list cannot see.
+ */
+const SHEET = /:id\/(message_banner|bottom_sheet|bottomsheet|infobar\w*|snackbar\w*|translate\w*|password\w*|signin\w*|sign_in\w*|promo\w*|cfr\w*|onboarding\w*)$/i;
+
+export function sheets(nodes: UiNode[], pkg: string): string[] {
+	return nodes
+		.filter((n) => !n.inPage && n.pkg === pkg && SHEET.test(n.id) && area(n.bounds) > 0)
+		.map((n) => n.id.replace(/^.*:id\//, `${pkg} `));
+}
+
+/** The task of a package in `dumpsys activity activities`, with its id and windowing mode. */
+export function taskOf(dump: string, pkg: string): { id: number; mode: string } | null {
+	for (const line of dump.split('\n')) {
+		const task = line.match(/\bTask\{[0-9a-f]+ #(\d+)\b.*?\bA=(?:\d+:)?([\w.]+)/);
+		if (!task || task[2] !== pkg) continue;
+		const mode = line.match(/\bmode=([\w-]+)/)?.[1] ?? 'fullscreen';
+		return { id: Number(task[1]), mode };
+	}
+	// Older releases list `* Task{… #12 … A=pkg …}` without a mode, then `mWindowingMode` lines below.
+	const match = dump.match(new RegExp(`#(\\d+)[^\\n]*A=(?:\\d+:)?${pkg.replace(/\./g, '\\.')}\\b`));
+	return match ? { id: Number(match[1]), mode: 'fullscreen' } : null;
+}
+
+/** The commands the Window Manager Shell offers, from its help text. */
+export function shellCommands(help: string): Set<string> {
+	return new Set([...help.matchAll(/^ {2}(\w+) *$/gm)].map((m) => m[1]));
+}
+
+/**
+ * The hinge angle from the emulator console's `sensor get hinge-angle0`, which echoes
+ * `hinge-angle0 = 180.000000` (then `OK`): the value after the sensor's own name, whose `0` is no angle.
+ */
+export function hingeAngle(answer: string): number {
+	const value = answer.match(/hinge-angle0\s*=\s*(-?\d+(?:\.\d+)?)/)?.[1];
+	if (value === undefined) throw Error(`No hinge angle in the console's answer: ${answer.trim()}`);
+	return Number(value);
+}

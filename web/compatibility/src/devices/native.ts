@@ -1,7 +1,15 @@
-// Placeholder until the Android device module writes it; the iOS one uses it as declared here.
 // Native taps on phones: the page paints three marker pixels (MARKERS in src/page/contract.ts) on
 // the control; these find them in a screenshot, so a tap goes where the control is drawn, not where
 // the layout says it should be.
+//
+// The three markers sit in one column, top to bottom, the middle one halfway between the others
+// (src/page's `paint`). Each is drawn at the page's device pixel ratio, so in the screenshot it is a
+// small blob of pixels rather than one: blobs are found per colour, and a set is a magenta blob above
+// a green one above a blue one, in one column, evenly spaced, of about the same size. The tap goes to
+// the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
+// something (a bar, the keyboard, another layer) and does not count.
+import { PNG } from 'pngjs';
+import { MARKERS } from '../page/contract.ts';
 import type { Point } from './device.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
@@ -14,17 +22,180 @@ export type Markers =
 	| { ambiguous: true; count: number };
 
 /**
- * Searches a PNG screenshot for the markers. `near` narrows the search to a box around the predicted
- * point first, then the whole screen.
+ * How far each channel may be from a marker's colour. Screens draw the markers exactly, but the
+ * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.
  */
-export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
-	void png;
-	void near;
-	throw Error('Not written yet');
+const TOLERANCE = 20;
+/** The top and bottom blobs must each have at least this share of the largest blob's pixels. */
+const WHOLE = 0.6;
+
+const COLOURS = MARKERS.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+
+interface Blob {
+	colour: number;
+	x: number;
+	y: number;
+	count: number;
+	width: number;
+	height: number;
 }
 
-/** Whether no marker pixel is left anywhere in the screenshot. */
-export function markersGone(png: Buffer): boolean {
-	void png;
-	throw Error('Not written yet');
+interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+/**
+ * Searches a PNG screenshot for the markers. `near` narrows the search to a box around the predicted
+ * point first, then the whole screen. Only the box searched is classified, so the first look costs
+ * little beyond decoding the PNG.
+ */
+export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
+	const image = PNG.sync.read(png);
+	if (near) {
+		const box = around(near, image);
+		if (box) {
+			const local = judge(blobs(image, box), image);
+			// The prediction tells two copies apart: one whole set where the control should be wins.
+			if ('found' in local) return local;
+		}
+	}
+	return judge(blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }), image);
+}
+
+/**
+ * Whether no marker pixel is left in the screenshot: anywhere, or with `near`, in the box around the
+ * place the set was found (the rest of the screen may hold a copy of the control, or the app's own
+ * colours, which say nothing about this control's markers).
+ */
+export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
+	const image = PNG.sync.read(png);
+	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
+	if (!box) return true;
+	const { data, width } = image;
+	for (let y = box.top; y < box.bottom; y++)
+		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
+	return true;
+}
+
+/** The box `radius` pixels around a point, cut to the image; null when nothing of it is on screen. */
+function around(near: { at: Point; radius: number }, image: { width: number; height: number }): Box | null {
+	const r = Math.max(1, Math.round(near.radius));
+	const box = {
+		left: clamp(Math.round(near.at.x) - r, 0, image.width),
+		top: clamp(Math.round(near.at.y) - r, 0, image.height),
+		right: clamp(Math.round(near.at.x) + r + 1, 0, image.width),
+		bottom: clamp(Math.round(near.at.y) + r + 1, 0, image.height)
+	};
+	return box.right > box.left && box.bottom > box.top ? box : null;
+}
+
+function clamp(value: number, low: number, high: number) {
+	return Math.min(high, Math.max(low, value));
+}
+
+/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none. */
+function colourAt(data: Buffer, i: number): number {
+	if (data[i + 3] < 128) return -1;
+	for (let c = 0; c < COLOURS.length; c++) {
+		const [r, g, b] = COLOURS[c];
+		if (
+			Math.abs(data[i] - r) <= TOLERANCE &&
+			Math.abs(data[i + 1] - g) <= TOLERANCE &&
+			Math.abs(data[i + 2] - b) <= TOLERANCE
+		)
+			return c;
+	}
+	return -1;
+}
+
+/** Connected blobs (8 neighbours) of each marker colour inside the box; only the box is classified. */
+function blobs(image: PNG, box: Box): Blob[] {
+	const w = box.right - box.left,
+		h = box.bottom - box.top;
+	// One byte per pixel of the box: 0 for none, 1 + the marker colour otherwise.
+	const mask = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) mask[y * w + x] = colourAt(image.data, 4 * ((y + box.top) * image.width + x + box.left)) + 1;
+	const found: Blob[] = [];
+	const stack: number[] = [];
+	for (let start = 0; start < mask.length; start++) {
+		const colour = mask[start];
+		if (!colour) continue;
+		mask[start] = 0;
+		stack.push(start);
+		let count = 0,
+			sx = 0,
+			sy = 0,
+			left = w,
+			right = -1,
+			top = h,
+			bottom = -1;
+		while (stack.length) {
+			const p = stack.pop()!;
+			const px = p % w,
+				py = (p - px) / w;
+			count++;
+			sx += px;
+			sy += py;
+			if (px < left) left = px;
+			if (px > right) right = px;
+			if (py < top) top = py;
+			if (py > bottom) bottom = py;
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					const nx = px + dx,
+						ny = py + dy;
+					if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+					const q = ny * w + nx;
+					if (mask[q] === colour) {
+						mask[q] = 0;
+						stack.push(q);
+					}
+				}
+		}
+		found.push({
+			colour: colour - 1,
+			x: box.left + sx / count,
+			y: box.top + sy / count,
+			count,
+			width: right - left + 1,
+			height: bottom - top + 1
+		});
+	}
+	return found;
+}
+
+/** Whole sets among the blobs, and what that means for the tap. */
+function judge(found: Blob[], image: PNG): Markers {
+	if (!found.length) return { missing: true, screen: { width: image.width, height: image.height } };
+	const [tops, middles, bottoms] = [0, 1, 2].map((c) => found.filter((b) => b.colour === c));
+	const sets: Blob[] = [];
+	for (const middle of middles) {
+		let best: { top: Blob; bottom: Blob; error: number } | undefined;
+		for (const top of tops) {
+			if (top.y >= middle.y || !column(top, middle)) continue;
+			for (const bottom of bottoms) {
+				if (bottom.y <= middle.y || !column(bottom, middle)) continue;
+				const span = bottom.y - top.y;
+				const error = Math.abs((top.y + bottom.y) / 2 - middle.y);
+				// Evenly spaced: the middle within a sixth of the span (and a few pixels) of halfway.
+				if (error > Math.max(3, span / 6)) continue;
+				if (!best || error < best.error) best = { top, bottom, error };
+			}
+		}
+		if (!best) continue;
+		const largest = Math.max(best.top.count, middle.count, best.bottom.count);
+		if ([best.top, middle, best.bottom].every((b) => b.count >= WHOLE * largest)) sets.push(middle);
+	}
+	if (sets.length === 1) return { found: { x: Math.round(sets[0].x), y: Math.round(sets[0].y) } };
+	if (sets.length > 1) return { ambiguous: true, count: sets.length };
+	return { covered: true, seen: new Set(found.map((b) => b.colour)).size };
+}
+
+/** Whether two blobs are in one column: their middles closer than either is wide, and a few pixels. */
+function column(a: Blob, b: Blob) {
+	return Math.abs(a.x - b.x) <= Math.max(3, Math.max(a.width, b.width) * 0.6);
 }
