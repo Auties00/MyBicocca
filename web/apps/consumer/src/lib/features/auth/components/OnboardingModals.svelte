@@ -208,6 +208,10 @@
 				return m.auth_error_timeout();
 			case 'no_connection':
 				return m.common_error_offline();
+			case 'signin_failed':
+				return m.onboarding_error_elearning_unknown();
+			case 'no_window':
+				return m.onboarding_error_elearning_no_window();
 			default:
 				return flow.elearningError;
 		}
@@ -328,7 +332,7 @@
 	{/if}
 </Overlay>
 
-<!-- 2. Moodle SSO Modal (Dedicated separate-tab login: local web+mybicocca or remote DOM mirror) -->
+<!-- 2. Moodle SSO Modal (a separate tab with the remote DOM-mirrored sign-in) -->
 <Overlay
 	bind:open={flow.moodleModalOpen}
 	title={m.onboarding_elearning_modal_title()}

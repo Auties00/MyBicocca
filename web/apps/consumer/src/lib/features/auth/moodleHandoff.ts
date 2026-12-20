@@ -20,8 +20,24 @@ export const MOODLE_RETURN_QUERY = 'return';
 export const MOODLE_SAME_TAB_QUERY = 'same';
 /** The onboarding address's query naming the state it comes back for; dropped once read. */
 export const MOODLE_RESUME_QUERY = 'moodle_state';
-/** The onboarding address's query carrying the sign-in's failure, as before. */
+/** The onboarding address's query carrying the sign-in's failure, as a code (never text to show). */
 export const MOODLE_ERROR_QUERY = 'elearning_error';
+
+/**
+ * Why a sign-in came back without tokens, as the onboarding's address or the kept state says it:
+ * the sign-in failed, or this browser opened no page for it. Each shows a message of its own.
+ */
+export type ElearningErrorCode = 'signin_failed' | 'no_window';
+const ERROR_CODES: readonly string[] = [
+	'signin_failed',
+	'no_window'
+] satisfies ElearningErrorCode[];
+
+/** The code an address carries, if any: anything not one of them is an unknown failure. */
+export function elearningErrorCode(raw: string | null): ElearningErrorCode | 'unknown' | null {
+	if (raw === null) return null;
+	return ERROR_CODES.includes(raw) ? (raw as ElearningErrorCode) : 'unknown';
+}
 
 /** How long a state, and the progress under it, waits for its sign-in. */
 export const MOODLE_HANDOFF_TTL_MS = 10 * 60_000;
@@ -39,12 +55,30 @@ interface HandoffMeta {
 	tokensUntil?: number;
 	/** The tokens were taken: nobody takes them again. */
 	consumed?: boolean;
+	/** The sign-in failed, for the onboarding coming back to say so. */
+	failure?: ElearningErrorCode;
 }
 
 const metaKey = (state: string) => PREFIX + state;
 const sealedKey = (state: string, part: 'progress' | 'tokens') => `${PREFIX}${state}/${part}`;
 
 const chains = new Map<string, Promise<unknown>>();
+
+let keepable: boolean | undefined;
+
+/**
+ * Whether states can be kept for another tab or a reload (IndexedDB opened, not this tab's memory):
+ * undefined until known, which asking starts finding out; the app opens IndexedDB as it starts.
+ */
+export function canKeepHandoffs(): boolean | undefined {
+	if (keepable === undefined) {
+		void idbVolatile().then(
+			(volatile) => (keepable = !volatile),
+			() => (keepable = false)
+		);
+	}
+	return keepable;
+}
 
 /** Runs `run` alone for `state`: after this tab's other runs for it, and holding the lock across tabs. */
 function exclusive<T>(state: string, run: () => Promise<T>): Promise<T> {
@@ -80,21 +114,60 @@ async function removeHandoff(state: string): Promise<void> {
 }
 
 /**
- * Records a new state, before its sign-in opens, with the onboarding's progress sealed under it.
- * False where it can't be kept for another tab or a reload (IndexedDB refused: this tab's memory).
+ * Records a state as its sign-in opens, with the onboarding's progress sealed under it (again, as
+ * it is now, when the same state opens another sign-in). False where it can't be kept for another
+ * tab or a reload (IndexedDB refused: this tab's memory), or once its tokens were taken.
  */
 export async function openHandoff(state: string, progress: unknown, now: number): Promise<boolean> {
 	try {
-		if (await idbVolatile()) return false;
+		if (await idbVolatile()) {
+			keepable = false;
+			return false;
+		}
+		keepable = true;
 		return await exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta?.consumed) return false;
 			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress);
 			await idbPut('meta', metaKey(state), {
+				...meta,
+				failure: undefined,
 				expiresAt: now + MOODLE_HANDOFF_TTL_MS
 			} satisfies HandoffMeta);
 			return true;
 		});
 	} catch {
 		return false;
+	}
+}
+
+/** Notes that the sign-in under `state` failed, for the onboarding coming back to it. */
+export async function leaveFailure(
+	state: string,
+	failure: ElearningErrorCode,
+	now: number
+): Promise<boolean> {
+	try {
+		return await exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed) return false;
+			await idbPut('meta', metaKey(state), { ...meta, failure } satisfies HandoffMeta);
+			return true;
+		});
+	} catch {
+		return false;
+	}
+}
+
+/** The failure noted under `state`, if any. */
+export async function failureOf(
+	state: string,
+	now: number
+): Promise<ElearningErrorCode | undefined> {
+	try {
+		return (await liveMeta(state, now))?.failure;
+	} catch {
+		return undefined;
 	}
 }
 
@@ -261,21 +334,34 @@ export function readSignInQuery(
 	};
 }
 
+/**
+ * What the sign-in page does once done: close; go back to the onboarding (`replace` with the
+ * address, or `back` in this tab's history to the entry it came from, the address if that fails);
+ * or say the tokens were not delivered.
+ */
 export type SignInOutcome =
-	{ kind: 'close' } | { kind: 'return'; to: string } | { kind: 'no_opener' };
+	| { kind: 'close' }
+	| { kind: 'return'; to: string }
+	| { kind: 'back'; to: string }
+	| { kind: 'no_opener' };
 
 export interface SignInDelivery {
 	/** Seals the tokens under the state (`leaveTokens`). */
 	leave: (state: string, tokens: MoodleTokens) => Promise<boolean>;
 	/** Wakes the tab holding the state: whether it answers within `ms`. */
 	acknowledged: (state: string, ms: number) => Promise<boolean>;
+	/**
+	 * Hands the tokens to the window that opened this one, and to it alone (where no state could be
+	 * kept): whether it answers within `ms`.
+	 */
+	toOpener: (tokens: MoodleTokens, ms: number) => Promise<boolean>;
 }
 
 /**
  * What the sign-in page does with the tokens: seal them under its state, then go straight back to
  * the onboarding when it came from this tab; else wake the tab holding the state, and close once
  * it answers, or go back to the onboarding when nobody does. Without a state kept (or a sealed
- * store), it can only say so.
+ * store), it hands them to the window that opened it, which alone takes them, or says it could not.
  */
 export async function finishSignIn(
 	tokens: MoodleTokens,
@@ -283,8 +369,11 @@ export async function finishSignIn(
 	delivery: SignInDelivery
 ): Promise<SignInOutcome> {
 	const { state, returnPath, sameTab } = handoff;
-	if (state === null || !(await delivery.leave(state, tokens))) return { kind: 'no_opener' };
-	if (sameTab && returnPath !== null) return { kind: 'return', to: returnPath };
+	if (state === null || !(await delivery.leave(state, tokens))) {
+		const answered = await delivery.toOpener(tokens, MOODLE_ACK_TIMEOUT_MS);
+		return answered ? { kind: 'close' } : { kind: 'no_opener' };
+	}
+	if (sameTab && returnPath !== null) return { kind: 'back', to: returnPath };
 	if (await delivery.acknowledged(state, MOODLE_ACK_TIMEOUT_MS)) return { kind: 'close' };
 	return returnPath === null ? { kind: 'no_opener' } : { kind: 'return', to: returnPath };
 }
@@ -298,10 +387,10 @@ export function acknowledges(state: string | null, answer: { state?: string }): 
 export function failureAddress(
 	handoff: SignInHandoff,
 	allowedPath: string,
-	message: string
+	failure: ElearningErrorCode
 ): string {
 	const url = new URL(handoff.returnPath ?? allowedPath, 'http://onboarding.invalid');
-	url.searchParams.set(MOODLE_ERROR_QUERY, message);
+	url.searchParams.set(MOODLE_ERROR_QUERY, failure);
 	return url.pathname + url.search;
 }
 

@@ -54,6 +54,7 @@ export function syncStepUrl(
 	hold: () => void;
 	release: (resumed?: OnboardingStep) => void;
 	rewind: () => Promise<void>;
+	mark: (href: string) => void;
 } {
 	const visited = new SvelteSet<OnboardingStep>();
 	let started = false;
@@ -129,7 +130,7 @@ export function syncStepUrl(
 		},
 		/**
 		 * Goes back to the entry this page's onboarding started on, before this tab leaves for the
-		 * sign-in: the entries after it are dropped once the onboarding comes back and rebuilds them.
+		 * sign-in: going there adds its entry after this one, and drops those after it.
 		 */
 		rewind() {
 			const count = depth();
@@ -144,6 +145,11 @@ export function syncStepUrl(
 				window.addEventListener('popstate', done);
 				history.go(-count);
 			});
+		},
+		/** Puts `href` (this page's own) on the entry on screen, as the first of this onboarding. */
+		mark(href: string) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page's own address
+			replaceState(href, { onboardingDepth: 0 } as App.PageState);
 		},
 		back() {
 			if (flow.hasInFlightWork) return;

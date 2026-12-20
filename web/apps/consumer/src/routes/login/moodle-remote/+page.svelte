@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import IconCheck from '~icons/ph/check-bold';
+	import IconWarning from '~icons/ph/warning-circle';
 	import { resolve } from '$app/paths';
 	import {
 		MOODLE_AUTH_CHANNEL,
@@ -9,10 +10,10 @@
 	} from '#lib/api/auth/moodleAuth.ts';
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
 	import {
-		MOODLE_ACK_TIMEOUT_MS,
 		acknowledges,
 		failureAddress,
 		finishSignIn,
+		leaveFailure,
 		leaveTokens,
 		readSignInQuery,
 		type SignInOutcome
@@ -54,11 +55,13 @@
 		channel = null;
 	}
 
+	/** Says `payload` to the opener, and on the channel unless it is for the opener alone. */
 	function sendToOpener(
 		payload: MoodleAuthChannelMessage,
 		onAck: () => void,
 		onTimeout: () => void,
-		timeoutMs: number
+		timeoutMs: number,
+		openerOnly = false
 	): void {
 		cleanupDelivery();
 		let done = false;
@@ -89,7 +92,7 @@
 			}
 		};
 
-		if (typeof BroadcastChannel === 'function') {
+		if (!openerOnly && typeof BroadcastChannel === 'function') {
 			const bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
@@ -119,6 +122,10 @@
 		} else if (outcome.kind === 'return') {
 			/* In place of this page: Back never comes to a sign-in already used. */
 			window.location.replace(outcome.to);
+		} else if (outcome.kind === 'back') {
+			/* To the entry it came from, the onboarding's own; the address should that fail. */
+			closeFallbackTimer = setTimeout(() => window.location.replace(outcome.to), 1_500);
+			history.back();
 		} else {
 			phase = 'no_opener';
 		}
@@ -126,16 +133,6 @@
 
 	function handleAuthenticated(tokens: MoodleTokens): void {
 		phase = 'closing';
-		if (handoff.state === null) {
-			/* Opened without a state: only the window that opened it takes the tokens, as before. */
-			sendToOpener(
-				{ type: 'tokens', tokens },
-				() => apply({ kind: 'close' }),
-				() => apply({ kind: 'no_opener' }),
-				MOODLE_ACK_TIMEOUT_MS
-			);
-			return;
-		}
 		void finishSignIn(tokens, handoff, {
 			leave: (state, sealed) => leaveTokens(state, sealed, Date.now()),
 			acknowledged: (state, ms) =>
@@ -146,16 +143,33 @@
 						() => done(false),
 						ms
 					)
+				),
+			/* No state kept: the tokens go to the window that opened this one, never the channel. */
+			toOpener: (sealed, ms) =>
+				new Promise<boolean>((done) =>
+					sendToOpener(
+						{ type: 'tokens', tokens: sealed },
+						() => done(true),
+						() => done(false),
+						ms,
+						true
+					)
 				)
 		}).then(apply);
 	}
 
 	function handleError(message: string): void {
 		phase = 'closing';
-		/* Back to the onboarding it came from, which puts its progress back and shows the failure. */
-		const failed = failureAddress(handoff, onboardingPath, message);
-		if (handoff.sameTab && handoff.returnPath !== null) {
-			window.location.replace(failed);
+		/*
+		 * Back to the onboarding it came from, which puts its progress back and shows the failure: by
+		 * a code, never this text, which an address could carry from anyone.
+		 */
+		const failed = failureAddress(handoff, onboardingPath, 'signin_failed');
+		const { state } = handoff;
+		if (handoff.sameTab && handoff.returnPath !== null && state !== null) {
+			void leaveFailure(state, 'signin_failed', Date.now()).then((noted) =>
+				noted ? apply({ kind: 'back', to: failed }) : window.location.replace(failed)
+			);
 			return;
 		}
 		const closeOrRedirect = () => {
@@ -198,9 +212,9 @@
 					{m.onboarding_elearning_callback_close()}
 				</Button>
 			{:else}
-				<span class="badge ok"><IconCheck aria-hidden="true" /></span>
-				<h1>{m.onboarding_elearning_callback_title()}</h1>
-				<p>{m.onboarding_elearning_callback_no_opener()}</p>
+				<span class="badge warn"><IconWarning aria-hidden="true" /></span>
+				<h1>{m.onboarding_elearning_undelivered_title()}</h1>
+				<p>{m.onboarding_elearning_undelivered_body()}</p>
 				<Button variant="solid" href={resolve('login')}>
 					{m.auth_back_to_app()}
 				</Button>
@@ -255,6 +269,11 @@
 	.badge.ok {
 		background: var(--success-container);
 		color: var(--on-success-container);
+	}
+
+	.badge.warn {
+		background: var(--warning-container);
+		color: var(--on-warning-container);
 	}
 
 	.badge :global(svg) {

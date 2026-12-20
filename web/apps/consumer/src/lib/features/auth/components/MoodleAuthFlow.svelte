@@ -12,6 +12,7 @@
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
 	import {
+		canKeepHandoffs,
 		openHandoff,
 		remoteLoginUrl,
 		routeSignInMessage,
@@ -43,16 +44,26 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
 	const issued = new Set<string>();
 
-	/** Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoff.ts`). */
+	/**
+	 * Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoff.ts`);
+	 * where nothing can be kept, without one, the tokens then handed to this window alone. With no
+	 * window at all, it says the browser can't.
+	 */
 	function launchOwn(): Window | null {
-		const state = randomUUID();
-		issued.add(state);
 		const origin = window.location.origin;
-		const popup = openRemoteMoodleLoginPopup(
-			origin,
-			remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state)
-		);
-		void openHandoff(state, undefined, Date.now());
+		let popup: Window | null;
+		if (canKeepHandoffs() === false) {
+			popup = openRemoteMoodleLoginPopup(origin);
+		} else {
+			const state = randomUUID();
+			issued.add(state);
+			popup = openRemoteMoodleLoginPopup(origin, remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state));
+			void openHandoff(state, undefined, Date.now());
+		}
+		if (popup === null) {
+			authError = m.onboarding_error_elearning_no_window();
+			stage = 'ready';
+		}
 		return popup;
 	}
 
@@ -148,6 +159,7 @@
 	}
 
 	onMount(() => {
+		canKeepHandoffs();
 		if (!activePopup) {
 			prewarmRemoteMoodleBrowser();
 		}
