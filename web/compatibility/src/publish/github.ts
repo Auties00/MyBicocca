@@ -8,13 +8,18 @@
 //   tick boxes in it (`pull-requests: read`);
 // - whether one commit comes after another, so main's baselines pointer only moves forward
 //   (`contents: read`);
+// - the run's jobs, for jobs that left no report, durations and the gate (`actions: read`);
 // - for approve.ts: a collaborator's permission, a workflow's runs and jobs, and re-running a job
 //   (`actions: write`);
-// - for post.ts: creating or updating the bot's comment (`pull-requests: write`).
+// - for posting: creating or updating the bot's comment (`pull-requests: write`).
+import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { messageOf } from '../errors.ts';
 
 /** In the body of the PR comment publish writes, and how the gate finds it. */
 export const MARKER = '<!-- mybicocca-web-compatibility -->';
+/** GitHub's limit on a comment, in characters. */
+export const GITHUB_LIMIT = 65_536;
 
 const User = z.object({ login: z.string(), type: z.string() });
 
@@ -60,17 +65,18 @@ export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch, ba
 	};
 }
 
+const PullRequest = z.object({
+	number: z.number(),
+	head: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }).nullable().optional() }),
+	base: z.object({ sha: z.string() })
+});
+export type PullRequest = z.infer<typeof PullRequest>;
+
 /** The pull request a run is for: from a `pull_request` event, or an `issue_comment` on one. */
 export const PullRequestEvent = z.object({
 	repository: z.object({ full_name: z.string(), default_branch: z.string().optional() }).optional(),
 	ref: z.string().optional(),
-	pull_request: z
-		.object({
-			number: z.number(),
-			head: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }).nullable().optional() }),
-			base: z.object({ sha: z.string() })
-		})
-		.optional(),
+	pull_request: PullRequest.optional(),
 	issue: z.object({ number: z.number(), pull_request: z.unknown().optional() }).optional(),
 	action: z.string().optional(),
 	comment: z.object({ id: z.number().optional(), body: z.string().nullable().optional(), user: User.nullable().optional() }).optional(),
@@ -80,6 +86,20 @@ export const PullRequestEvent = z.object({
 	inputs: z.object({ pr: z.union([z.string(), z.number()]).nullable().optional() }).loose().nullable().optional()
 });
 export type PullRequestEvent = z.infer<typeof PullRequestEvent>;
+
+/**
+ * The run's event (GITHUB_EVENT_PATH), or undefined when there is none. One that cannot be read
+ * throws; with `lenient` it reads as none.
+ */
+export function readEvent(path: string | undefined, options: { lenient?: boolean } = {}): PullRequestEvent | undefined {
+	if (!path || !existsSync(path)) return undefined;
+	try {
+		return PullRequestEvent.parse(JSON.parse(readFileSync(path, 'utf8')));
+	} catch (error) {
+		if (options.lenient) return undefined;
+		throw error;
+	}
+}
 
 /** The pull request an event is about: its own, or a dispatched run's `pr` input. */
 export function prNumber(event: PullRequestEvent, eventName?: string) {
@@ -92,13 +112,6 @@ export function prNumber(event: PullRequestEvent, eventName?: string) {
 /** Whether a run is for a pull request: its own event, or a dispatched run naming one. */
 export const forPullRequest = (event: PullRequestEvent | undefined, eventName?: string) =>
 	/^pull_request/.test(eventName ?? '') || (eventName === 'workflow_dispatch' && !!event?.inputs?.pr);
-
-const PullRequest = z.object({
-	number: z.number(),
-	head: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }).nullable().optional() }),
-	base: z.object({ sha: z.string() })
-});
-export type PullRequest = z.infer<typeof PullRequest>;
 
 /**
  * The pull request of a dispatched run, read from the API, checked to be at the commit the run
@@ -116,6 +129,30 @@ export async function headOf(gh: GitHub, pr: number) {
 	return answer.head.sha;
 }
 
+/** A job of the run, as `/actions/runs/<id>/jobs` lists it (only the fields used). */
+export const Job = z.object({
+	id: z.number().optional(),
+	name: z.string(),
+	status: z.string().optional(),
+	conclusion: z.string().nullable().optional(),
+	html_url: z.string().optional(),
+	started_at: z.string().nullable().optional(),
+	completed_at: z.string().nullable().optional()
+});
+export type Job = z.infer<typeof Job>;
+
+/** The run's jobs (its latest attempt's). */
+export async function runJobs(gh: GitHub, runId: string) {
+	const Page = z.object({ jobs: z.array(Job) });
+	const jobs: Job[] = [];
+	for (let page = 1; page < 100; page++) {
+		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}/jobs?per_page=100&page=${page}`, Page);
+		jobs.push(...answer.jobs);
+		if (answer.jobs.length < 100) break;
+	}
+	return jobs;
+}
+
 /** Whether the run was cancelled (or is being cancelled). */
 export async function cancelled(gh: GitHub, runId: string) {
 	const run = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}`, z.object({ status: z.string(), conclusion: z.string().nullable() }));
@@ -125,19 +162,35 @@ export async function cancelled(gh: GitHub, runId: string) {
 export const isBot = (user: z.infer<typeof User> | null | undefined) => user?.login === BOT && user.type === 'Bot';
 
 /** The newest comment of the bot on the pull request whose body has the marker; others are ignored. */
-export async function findSticky(gh: GitHub, pr: number, marker: string) {
+export async function findSticky(gh: GitHub, pr: number) {
 	const Page = z.array(z.object({ id: z.number(), body: z.string().nullable().optional(), user: User.nullable().optional() }));
 	let found: { id: number; body: string } | undefined;
 	for (let page = 1; page < 100; page++) {
 		const comments = await gh.get(`/repos/${gh.repository}/issues/${pr}/comments?per_page=100&page=${page}`, Page);
-		for (const c of comments) if (isBot(c.user) && c.body?.includes(marker)) found = { id: c.id, body: c.body };
+		for (const c of comments) if (isBot(c.user) && c.body?.includes(MARKER)) found = { id: c.id, body: c.body };
 		if (comments.length < 100) break;
 	}
 	return found;
 }
 
 /** The body of the bot's sticky comment. */
-export const stickyComment = async (gh: GitHub, pr: number, marker: string) => (await findSticky(gh, pr, marker))?.body;
+export const stickyComment = async (gh: GitHub, pr: number) => (await findSticky(gh, pr))?.body;
+
+/**
+ * Posts the PR comment: updates the bot's own newest comment with the marker, or creates one. Only a
+ * comment written by `github-actions[bot]` is ever edited, so the poster and the gate always agree on
+ * which comment holds the ticks.
+ */
+export async function postComment(gh: GitHub, pr: number, body: string) {
+	if (!body.includes(MARKER)) throw Error('The comment has no marker: the gate could not find it');
+	if (body.length > GITHUB_LIMIT) throw Error(`The comment is ${body.length} characters: GitHub takes ${GITHUB_LIMIT}`);
+	const existing = await findSticky(gh, pr);
+	const answer = existing
+		? await gh.post(`/repos/${gh.repository}/issues/comments/${existing.id}`, { body }, 'PATCH')
+		: await gh.post(`/repos/${gh.repository}/issues/${pr}/comments`, { body });
+	if (answer.status !== 200 && answer.status !== 201) throw Error(`GitHub refused the comment (${answer.status}): ${answer.text.slice(0, 300)}`);
+	return { updated: !!existing, id: existing?.id };
+}
 
 /**
  * The open pull request whose head is this commit (the newest, when several are), or undefined when
@@ -168,7 +221,7 @@ export async function resolvePullRequest(
 		const found = await pullRequestAt(gh, sha);
 		return found ? { pr: found } : {};
 	} catch (error) {
-		return { named, error: (error as Error).message };
+		return { named, error: messageOf(error) };
 	}
 }
 

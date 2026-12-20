@@ -10,15 +10,14 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { appPath } from './app.ts';
+import { STATCOUNTER_FILE } from './files.ts';
 import type { OldReason } from './schema.ts';
 
-const read = (file: string): unknown =>
-	JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const readPath = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 /** The browsers with older releases in the matrix, by their WebDriver names. */
-export type OldBrowser = 'chrome' | 'firefox' | 'msedge';
-export const OLD_BROWSERS: readonly OldBrowser[] = ['chrome', 'firefox', 'msedge'];
+export const OLD_BROWSERS = ['chrome', 'firefox', 'msedge'] as const;
+export type OldBrowser = (typeof OLD_BROWSERS)[number];
 
 const Support = z.object({
 	$comment: z.string().optional(),
@@ -91,7 +90,7 @@ export const Snapshot = z.object({
 });
 export type Snapshot = z.infer<typeof Snapshot>;
 
-export const snapshot: Snapshot = Snapshot.parse(read('./statcounter.json'));
+export const snapshot: Snapshot = Snapshot.parse(readPath(STATCOUNTER_FILE));
 
 const LABEL: Record<OldBrowser, string> = { chrome: 'Chrome', firefox: 'Firefox', msedge: 'Edge' };
 

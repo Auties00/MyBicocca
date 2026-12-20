@@ -5,12 +5,11 @@
 // suite's own pages (`/__ci/blank`, `/__ci/reset`, `/__ci/wide`) carry them too. axe-core is served
 // at `/__ci/axe.js` and loaded by the page's audit only when asked for.
 import type { PageApi } from '../page/index.ts';
+import type { Fixture } from '../page/options.ts';
 
 /** How the network behaves for the browser, switched per scenario. */
 export type Network = 'ok' | 'slow' | 'flaky' | 'offline';
 
-/** What the university stand-in answers with: the demo's data, or the edge cases of real accounts. */
-export type Fixture = 'normal' | 'empty' | 'huge' | 'long-names';
 
 export interface SiteOptions {
 	/** Fixes the demo build's clock at this time (ms since the epoch); production keeps the real one. */

@@ -7,25 +7,15 @@ import { join, relative } from 'node:path';
 import { type CTRFReport, type Test, parse } from 'ctrf';
 import { z } from 'zod';
 import { Target } from '../config/schema.ts';
+import { firstLine, messageOf } from '../errors.ts';
 import { DeviceExtra, ScenarioExtra } from '../report/contract.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
+import { Job } from './github.ts';
 
-export { REPORT_FILE, posix };
 /** Each target's job is named `Web / <id>`. */
 export const JOB_PREFIX = 'Web / ';
 
-/** A job of the run, as `gh api .../actions/runs/<id>/jobs` lists it (only the fields used). */
-export const Job = z.object({
-	id: z.number().optional(),
-	name: z.string(),
-	status: z.string().optional(),
-	conclusion: z.string().nullable().optional(),
-	html_url: z.string().optional(),
-	started_at: z.string().nullable().optional(),
-	completed_at: z.string().nullable().optional()
-});
-export type Job = z.infer<typeof Job>;
-/** A list of jobs, or one page of the API's answer. */
+/** A jobs file: a list of jobs, or one page of the API's answer. */
 export const Jobs = z.union([z.array(Job), z.object({ jobs: z.array(Job) }).transform((o) => o.jobs)]);
 /** The matrix as the check job writes it to GITHUB_OUTPUT (`{ include: [...] }`), or its list. */
 export const Matrix = z.union([
@@ -101,7 +91,7 @@ export function readConfiguration(root: string, file: string): Configuration {
 				: { problem: `The device's details do not follow the contract: ${device.error.issues[0]?.message}` })
 		};
 	} catch (error) {
-		return { dir, artifact, scenarios: [], problem: `The report cannot be read: ${(error as Error).message.split('\n')[0]}` };
+		return { dir, artifact, scenarios: [], problem: `The report cannot be read: ${firstLine(error)}` };
 	}
 }
 
@@ -153,7 +143,7 @@ export function readJson<T>(file: string, schema: z.ZodType<T>, what: string): T
 	try {
 		return schema.parse(JSON.parse(readFileSync(file, 'utf8')));
 	} catch (error) {
-		throw Error(`${what} (${file}) cannot be read: ${(error as Error).message.slice(0, 500)}`);
+		throw Error(`${what} (${file}) cannot be read: ${messageOf(error).slice(0, 500)}`);
 	}
 }
 

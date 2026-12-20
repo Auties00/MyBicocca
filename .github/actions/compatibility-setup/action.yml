@@ -1,0 +1,49 @@
+name: Compatibility job setup
+description: >-
+  What every compatibility job does after checkout: Node, the built app and the suite's demo, the
+  suite's dependencies, and the cache of pinned browsers, drivers and APKs.
+inputs:
+  pinned-files:
+    description: >-
+      The files whose hash keys the pinned-download cache, one per line (relative to the
+      workspace). Empty: no cache.
+    required: false
+    default: ''
+  kind:
+    description: The target's kind (matrix.kind), part of the cache key.
+    required: false
+    default: ''
+  browser:
+    description: The target's browser (matrix.browser), part of the cache key.
+    required: false
+    default: ''
+  version:
+    description: The browser version the target pins, part of the cache key.
+    required: false
+    default: current
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: web/compatibility/package-lock.json
+    - uses: actions/download-artifact@v4
+      with:
+        name: web-app-build
+        path: web/apps/consumer/build
+    - uses: actions/download-artifact@v4
+      with:
+        name: web-app-demo-ci-build
+        path: web/apps/consumer/build-demo-ci
+    - shell: bash
+      working-directory: web/compatibility
+      run: npm ci
+    # Pinned browsers, drivers and APKs, checked against their hashes on every use.
+    - if: inputs.pinned-files != ''
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.workspace }}/.cache/mybicocca
+        key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ inputs.kind }}-${{ inputs.browser }}-${{ inputs.version }}-${{ hashFiles(inputs.pinned-files) }}
+        restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ inputs.kind }}-${{ inputs.browser }}-${{ inputs.version }}-

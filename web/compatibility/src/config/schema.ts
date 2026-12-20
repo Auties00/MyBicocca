@@ -306,7 +306,7 @@ export type Target = z.infer<typeof Target>;
 
 /**
  * Where the target's browser lets its address or tab bar sit on a screen, by the rules CheckedTarget
- * holds the matrix to (src/suite/tests/positions.test.ts checks that they agree): none where the bar
+ * holds the matrix to (config/positions.test.ts checks that they agree): none where the bar
  * does not move there. On Android only phone-sized screens (a phone, a foldable closed) move it.
  */
 export function barPositions(t: Target, screen: Screen): readonly NonNullable<Screen['bars']>[] {

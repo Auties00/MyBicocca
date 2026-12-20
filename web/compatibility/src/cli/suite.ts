@@ -12,7 +12,8 @@
 import { after } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { context } from '../suite/context.ts';
-import { Env, suiteFiles } from './common.ts';
+import { Env } from '../config/env.ts';
+import { suiteFiles } from './common.ts';
 
 // The process tests run files of their own (MYBICOCCA_TEST_SUITE); a configuration, its target's areas.
 const only = Env.parse(process.env).MYBICOCCA_TEST_SUITE;

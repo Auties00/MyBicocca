@@ -6,17 +6,8 @@
 // - one warning naming every popup still answered over the page although setup should have prevented
 //   it.
 //
-// The job summary itself comes from ctrf-io/github-test-reporter (pinned by SHA), in a step after
-// the run, with `if: always()` so a failed or interrupted run still gets one:
-//   report-path:     web/compatibility/results/**/ctrf.json   (every configuration of the job)
-//   title:           Web / ${{ matrix.id }}
-//   summary-report:  true      the counts
-//   failed-report:   true      each failure with its message
-//   skipped-report:  true      what was skipped, and why
-//   annotate:        false     annotated here, with the configuration in the title
-//   pull-request:    false     the PR comment is src/publish's
-//   exit-on-no-files: false    a job lost before its first report says so in the gate, not here
-// (`summary: true` is its default: it writes to the job summary.)
+// The job summary comes from ctrf-io/github-test-reporter (.github/actions/compatibility-results),
+// with `annotate: false` because annotations are written here, with the configuration in the title.
 import * as core from '@actions/core';
 import type { CTRFReport } from 'ctrf';
 import { DeviceExtra } from './contract.ts';

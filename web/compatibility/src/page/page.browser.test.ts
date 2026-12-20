@@ -1,0 +1,826 @@
+// The page's bundles in real browsers, against small fixtures served the way the site serves the app:
+// `__ciSetup`, the setup bundle and the page bundle injected at the top of every document, errors
+// collected at ERROR_PATH, axe-core at AXE_PATH. Every call goes through `window.__ci.<name>`, as
+// Device.call does.
+//
+// PAGE_BROWSERS picks the browsers (comma-separated WebDriver names); the default is the installed
+// Edge, whose driver WebdriverIO fetches to match. `msedge,firefox,chrome` runs all three.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PNG } from 'pngjs';
+import { remote } from 'webdriverio';
+import { createBirpc } from 'birpc';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { bundle } from '../site/bundle.ts';
+import { uiStrings } from '../site/strings.ts';
+import { MARKERS, type Rect } from './contract.ts';
+import type { PageApi } from './index.ts';
+import {
+	AXE_PATH,
+	ERROR_PATH,
+	PROBE_DOC_PARAM,
+	PROBE_PATH,
+	UI_STRINGS_PATH,
+	type ErrorReport,
+	type SetupOptions
+} from './options.ts';
+
+const FIXTURES = join(import.meta.dirname, 'fixtures');
+/** Tuesday, 27 October 2026 at 10:15 in Rome. */
+const FIXED = Date.parse('2026-10-27T10:15:00+01:00');
+
+
+/** The test site: fixtures with the bundles injected, errors collected, axe served. */
+async function serve() {
+	const [page, setup] = await Promise.all([bundle('page'), bundle('setup')]);
+	const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+	const strings = JSON.stringify(await uiStrings());
+	const site = {
+		options: {} as Partial<SetupOptions>,
+		errors: [] as ErrorReport[],
+		port: 0,
+		server: undefined as unknown as Server,
+		/** Probe connections, newest last, with the origin each came from. */
+		probes: [] as { socket: WebSocket; origin: string | undefined; doc: string | null }[],
+		/** How the probe server treats a connection right after accepting it. */
+		probeMode: 'keep' as 'keep' | 'refuse' | 'drop',
+		/** Whether UI_STRINGS_PATH is served. */
+		strings: true
+	};
+	const script = (code: string) => '<script>' + code.replace(/<\/script/gi, '<\\/script') + '</script>';
+	site.server = createServer(async (req, res) => {
+		const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+		if (path === ERROR_PATH && req.method === 'POST') {
+			let body = '';
+			for await (const part of req) body += part;
+			site.errors.push(JSON.parse(body) as ErrorReport);
+			return res.writeHead(204).end();
+		}
+		if (path === AXE_PATH) return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(axe);
+		if (path === UI_STRINGS_PATH)
+			return site.strings
+				? res.writeHead(200, { 'Content-Type': 'application/json' }).end(strings)
+				: res.writeHead(404).end();
+		// The university stand-in, as the setup's reroute reaches it: what arrived, echoed.
+		if (path.startsWith('/relay/')) {
+			let body = '';
+			for await (const part of req) body += part;
+			return res
+				.writeHead(200, { 'Content-Type': 'application/json' })
+				.end(JSON.stringify({ method: req.method, url: req.url, body, test: req.headers['x-test'] ?? null }));
+		}
+		const name = /^\/fixtures\/([\w-]+\.html)$/.exec(path)?.[1];
+		if (!name) return res.writeHead(404).end();
+		const html = await readFile(join(FIXTURES, name), 'utf8');
+		// `?twice`: the page bundle injected twice, as a server's double injection would.
+		const twice = (req.url ?? '').includes('twice');
+		// `?nosetup`: no options, as in a document the server did not serve.
+		const options = (req.url ?? '').includes('nosetup') ? '' : script('window.__ciSetup = ' + JSON.stringify(site.options));
+		const injected =
+			options +
+			script(setup) +
+			script(page) +
+			(twice ? script(page) : '');
+		res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+		return res.end(html.replace('<head>', () => '<head>' + injected));
+	});
+	site.server.listen(0, '127.0.0.1');
+	await once(site.server, 'listening');
+	site.port = (site.server.address() as AddressInfo).port;
+	// The probe's server half as the site runs it: loopback origins only.
+	const probes = new WebSocketServer({
+		server: site.server,
+		path: PROBE_PATH,
+		verifyClient: ({ origin }: { origin?: string }) => origin === `http://127.0.0.1:${site.port}`
+	});
+	probes.on('connection', (socket, req) => {
+		site.probes.push({
+			socket,
+			origin: req.headers.origin,
+			doc: new URL(req.url ?? '', 'http://127.0.0.1').searchParams.get(PROBE_DOC_PARAM)
+		});
+		// As the site refuses a document id it no longer takes, or a connection lost at once.
+		if (site.probeMode === 'refuse') socket.close(4001, 'refused');
+		if (site.probeMode === 'drop') socket.close(1011, 'dropped');
+	});
+	return site;
+}
+
+/** Where each marker colour is drawn in a PNG, in its pixels: the middle of each colour's pixels. */
+function markersIn(png: Buffer) {
+	const { width, height, data } = PNG.sync.read(png);
+	const colours = MARKERS.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+	const found = colours.map(() => ({ x: 0, y: 0, count: 0 }));
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) {
+			const i = 4 * (y * width + x);
+			colours.forEach(([r, g, b], k) => {
+				if (Math.abs(data[i] - r) < 6 && Math.abs(data[i + 1] - g) < 6 && Math.abs(data[i + 2] - b) < 6) {
+					found[k].x += x;
+					found[k].y += y;
+					found[k].count++;
+				}
+			});
+		}
+	return found.map((f) => (f.count ? { x: f.x / f.count, y: f.y / f.count, count: f.count } : null));
+}
+
+const browsers = (process.env.PAGE_BROWSERS ?? 'msedge').split(',').map((b) => b.trim()).filter(Boolean);
+
+for (const browserName of browsers)
+	describe('in ' + browserName, () => {
+		let site: Awaited<ReturnType<typeof serve>>;
+		let browser: WebdriverIO.Browser;
+
+		before(async () => {
+			site = await serve();
+			browser = await remote({
+				logLevel: 'error',
+				capabilities: {
+					browserName,
+					// Drawn in software: a machine whose display sleeps gives the GPU path no frames.
+					'goog:chromeOptions': { args: ['--headless=new', '--force-device-scale-factor=1', '--disable-gpu'] },
+					'ms:edgeOptions': { args: ['--headless=new', '--force-device-scale-factor=1', '--disable-gpu'] },
+					'moz:firefoxOptions': { args: ['-headless'], prefs: { 'layout.css.devPixelsPerPx': '1.0' } }
+				}
+			});
+			await browser.setWindowSize(1024, 900);
+			// The width sweep takes minutes on a slow browser, as Device.call allows it.
+			await browser.setTimeout({ script: 300000 });
+		});
+		after(async () => {
+			await browser?.deleteSession().catch(() => {});
+			site?.server.close();
+		});
+
+		/** A function of `window.__ci`, by name, as Device.call reaches it. */
+		const call = <K extends keyof PageApi>(name: K, ...args: Parameters<PageApi[K]>) =>
+			browser.execute(
+				'return window.__ci[arguments[0]].apply(null, arguments[1])',
+				name,
+				args
+			) as Promise<Awaited<ReturnType<PageApi[K]>>>;
+
+		async function open(fixture: string, options: Partial<SetupOptions> = {}, query = '') {
+			site.options = options;
+			site.errors.length = 0;
+			await browser.url(`http://127.0.0.1:${site.port}/fixtures/${fixture}.html${query}`);
+		}
+
+		/** What a fixture wrote into its `#out` once it was done. */
+		async function out(): Promise<Record<string, unknown>> {
+			const element = browser.$('#out');
+			await browser.waitUntil(async () => (await element.getText()) !== '', { timeout: 15000 });
+			return JSON.parse(await element.getText()) as Record<string, unknown>;
+		}
+
+		async function screenshot() {
+			return Buffer.from(await browser.takeScreenshot(), 'base64');
+		}
+
+		/** Asserts the three marks are drawn in order, top to bottom, inside `rect` and around `x`. */
+		function assertMarks(png: Buffer, rect: Rect, x: number, scale: number) {
+			const marks = markersIn(png);
+			marks.forEach((mark, i) => {
+				assert.ok(mark, `marker ${MARKERS[i]} drawn`);
+				assert.ok(Math.abs(mark.x / scale - x) <= 2, `marker ${i} at x ${mark.x / scale}, not ${x}`);
+				assert.ok(
+					mark.y / scale >= rect.y && mark.y / scale <= rect.y + rect.height,
+					`marker ${i} at y ${mark.y / scale}, outside ${rect.y}-${rect.y + rect.height}`
+				);
+			});
+			assert.ok(marks[0]!.y < marks[1]!.y && marks[1]!.y < marks[2]!.y, 'top to bottom');
+		}
+
+		test('seek finds the control a person would press', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: 'button', text: 'save' }), 'found');
+			// Of the two "Save" buttons, the visible one: its twin sits in a bar faded out.
+			assert.equal(await call('exists', '#save[data-ci-target]'), true);
+			assert.equal(await call('exists', '#twin[data-ci-target]'), false);
+			assert.equal(await call('seek', { css: '#off' }), 'disabled');
+			assert.equal(await call('exists', '[data-ci-target]'), false, 'an older mark is cleared');
+			assert.equal(await call('seek', { css: '#nothing' }), 'missing');
+			// A field the design draws itself is pressed through its label.
+			assert.equal(await call('seek', { css: '#pick' }), 'found');
+			assert.equal(await call('exists', '#pick-label[data-ci-target]'), true);
+			// One out of reach is scrolled to.
+			assert.equal(await call('seek', { css: '#far' }), 'found');
+			const far = await call('target');
+			assert.ok(far);
+			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
+		});
+
+		test('seek, target, written, paint and erase reach a same-origin frame, its box in the page\u2019s viewport', async () => {
+			await open('frames');
+			const user = { css: 'input[name=j_username]' };
+			assert.equal(await call('seek', { ...user, within: 'page' }), 'missing', 'not in the page itself');
+			assert.equal(await call('seek', { ...user, within: '#nothing' }), 'missing', 'nor in a frame not named');
+			assert.equal(await call('seek', { ...user, within: '#mirror' }), 'found', 'in the frame named');
+			assert.equal(await call('seek', user), 'found', 'and by default, the page having none');
+			const found = await call('target');
+			assert.ok(found);
+			// The frame's box, border (5) and padding (7), then the field's own place in the frame.
+			const expected = await browser.execute(() => {
+				const frame = document.getElementById('mirror') as HTMLIFrameElement;
+				const outer = frame.getBoundingClientRect();
+				const inner = frame.contentDocument!.querySelector('input[name=j_username]')!.getBoundingClientRect();
+				return { x: outer.left + 12 + inner.left, y: outer.top + 12 + inner.top, width: inner.width };
+			});
+			assert.equal(Math.round(found.rect.x), Math.round(expected.x));
+			assert.equal(Math.round(found.rect.x), 40 + 5 + 7 + 20, 'left of the page by the frame and its form');
+			assert.equal(Math.round(found.rect.y), Math.round(expected.y));
+			assert.equal(Math.round(found.rect.width), Math.round(expected.width));
+
+			// A control in both: the page's own is the one a person sees first.
+			assert.equal(await call('seek', { css: '#both' }), 'found');
+			assert.equal(await call('exists', '#both[data-ci-target]'), true);
+			const inFrame = () =>
+				browser.execute(() => {
+					const doc = (document.getElementById('mirror') as HTMLIFrameElement).contentDocument!;
+					return { target: doc.querySelectorAll('[data-ci-target]').length, marks: doc.querySelectorAll('[data-ci-marker]').length };
+				});
+			assert.equal((await inFrame()).target, 0, 'the frame\u2019s twin left unmarked');
+
+			// What a field in the frame holds, and the marks drawn there and taken away.
+			await browser.execute(() => {
+				const doc = (document.getElementById('mirror') as HTMLIFrameElement).contentDocument!;
+				doc.querySelector<HTMLInputElement>('input[name=j_password]')!.value = 'segreta';
+			});
+			assert.equal(await call('written', 'input[name=j_password]'), 'segreta');
+			assert.equal(await call('seek', { css: '#inner' }), 'found');
+			await call('paint');
+			assert.ok((await inFrame()).marks > 0, 'marks drawn in the frame');
+			await call('erase');
+			assert.deepEqual(await inFrame(), { target: 1, marks: 0 });
+			assert.equal(await call('seek', { css: '.error', within: 'page' }), 'missing', 'a frame\u2019s text is not the page\u2019s');
+		});
+
+		test('seek: busy for a control busy with what it started, and while a view transition runs', async () => {
+			await open('frames');
+			assert.equal(await call('seek', { css: '#busy' }), 'busy');
+			assert.equal(await call('seek', { css: '#page-button' }), 'found');
+			const supported = await browser.execute(() => 'startViewTransition' in document);
+			if (!supported) return;
+			await browser.execute(() => {
+				(document as Document & { startViewTransition(f: () => void): unknown }).startViewTransition(() => {
+					document.body.dataset.changed = '1';
+				});
+			});
+			await browser.waitUntil(async () => (await call('seek', { css: '#page-button' })) === 'busy', {
+				timeout: 1000,
+				timeoutMsg: 'busy as the transition runs'
+			});
+			assert.equal(await call('target'), null, 'nothing marked under a transition');
+			await browser.waitUntil(async () => (await call('seek', { css: '#page-button' })) === 'found', {
+				timeout: 5000,
+				timeoutMsg: 'found once it is over'
+			});
+		});
+
+		test('setup sends the production build\u2019s calls to Moodle\u2019s web service to the stand-in, and only those', async () => {
+			await open('clean', { build: 'prod' });
+			const answers = await browser.execute(async () => {
+				const read = (r: Response) => r.json() as Promise<Record<string, unknown>>;
+				const service = 'https://elearning.unimib.it/webservice/';
+				return {
+					form: await read(
+						await fetch(service + 'rest/server.php?wsfunction=core_webservice_get_site_info', {
+							method: 'POST',
+							body: new URLSearchParams({ wstoken: 'abc' })
+						})
+					),
+					request: await read(
+						await fetch(
+							new Request(service + 'upload.php', { method: 'POST', body: 'file=1', headers: { 'x-test': 'yes' } })
+						)
+					),
+					get: await read(await fetch(new Request(service + 'pluginfile.php/1/a.pdf'))),
+					other: (await fetch('/fixtures/clean.html')).status
+				};
+			});
+			assert.deepEqual(answers.form, {
+				method: 'POST',
+				url: '/relay/elearning.unimib.it/webservice/rest/server.php?wsfunction=core_webservice_get_site_info',
+				body: 'wstoken=abc',
+				test: null
+			});
+			assert.deepEqual(answers.request, {
+				method: 'POST',
+				url: '/relay/elearning.unimib.it/webservice/upload.php',
+				body: 'file=1',
+				test: 'yes'
+			});
+			assert.deepEqual(answers.get, { method: 'GET', url: '/relay/elearning.unimib.it/webservice/pluginfile.php/1/a.pdf', body: '', test: null });
+			assert.equal(answers.other, 200, 'the page\u2019s own requests left alone');
+			assert.deepEqual(site.errors, []);
+
+			// The demo build has fixtures for Moodle: its fetch is the browser's own.
+			await open('clean', { build: 'demo' });
+			assert.match(await browser.execute(() => String(window.fetch)), /\[native code\]/);
+		});
+
+		test('setup keeps window.open from opening anything, only when asked', async () => {
+			const windows = (await browser.getWindowHandles()).length;
+			await open('clean', { noWindows: true });
+			assert.equal(await browser.execute(() => window.open('/fixtures/clean.html', '_blank') === null), true);
+			await delay(500);
+			assert.equal((await browser.getWindowHandles()).length, windows, 'no window opened');
+			assert.deepEqual(site.errors, []);
+			await open('clean');
+			assert.match(await browser.execute(() => String(window.open)), /\[native code\]/);
+		});
+
+		test('target, paint and erase', async () => {
+			await open('controls');
+			assert.equal(await call('target'), null, 'nothing marked yet');
+			await call('seek', { css: '#save' });
+			const found = await call('target');
+			assert.ok(found);
+			assert.equal(Math.round(found.rect.width), 160);
+			assert.equal(Math.round(found.rect.height), 48);
+			const scale = found.viewport.devicePixelRatio;
+			await call('paint');
+			assertMarks(await screenshot(), found.rect, found.rect.x + found.rect.width / 2, scale);
+			await call('erase');
+			await call('erase');
+			assert.equal(await call('exists', '[data-ci-marker]'), false);
+			assert.equal(await browser.$('#save').getAttribute('style'), 'color: rgb(1, 2, 3)', 'its own style back');
+			assert.ok(markersIn(await screenshot()).every((m) => m === null), 'no mark left on screen');
+		});
+
+		test('paint puts a field’s marks in its parent, over the field', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#name' }), 'found');
+			const field = await call('target');
+			assert.ok(field);
+			await call('paint');
+			assert.equal(await call('exists', '#field > [data-ci-marker]'), true);
+			assertMarks(await screenshot(), field.rect, field.rect.x + field.rect.width / 2, field.viewport.devicePixelRatio);
+			await call('erase');
+			assert.equal(await browser.$('#field').getAttribute('style'), null, 'no style attribute left behind');
+		});
+
+		test('paint marks a tall card around the middle of what shows', async () => {
+			await open('controls');
+			await call('seek', { css: '#card' });
+			const card = await call('target');
+			assert.ok(card);
+			await call('paint');
+			const marks = markersIn(await screenshot());
+			const middle = card.rect.y + card.rect.height / 2;
+			for (const mark of marks) assert.ok(mark && Math.abs(mark.y - middle) <= 30, 'near the middle');
+			await call('erase');
+		});
+
+		test('the audit finds a covered control and an overflow', async () => {
+			await open('audit');
+			const problems = await call('audit');
+			assert.ok(problems.some((p) => p.startsWith('Horizontal page overflow 3000 > ')), problems.join(' | '));
+			assert.ok(
+				problems.some((p) => /^Covered: button "Hidden behind" by div\.overlay/.test(p)),
+				problems.join(' | ')
+			);
+			await open('clean');
+			assert.deepEqual(await call('audit'), []);
+		});
+
+		test('setup fixes the clock and the language, and takes WebGL away', async () => {
+			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
+			const seen = await out();
+			assert.match(String(seen.dateSource), /^function Date\(\) \{\s*\[native code\]\s*\}$/);
+			assert.equal(seen.formatStable, true, 'format is the same function each time it is read');
+			assert.equal(seen.seeded, 'en,en', 'the app\u2019s stored preference seeded, as the app\u2019s locale');
+			assert.equal(seen.dateCall, 'string', 'Date() without new gives text');
+			assert.match(String(seen.dateText), /2026/);
+			assert.ok(Math.abs(Number(seen.now) - FIXED) < 60000, 'Date.now from the fixed time');
+			assert.ok(Math.abs(Number(seen.newDate) - FIXED) < 60000, 'new Date() from the fixed time');
+			assert.equal(seen.epoch, 0, 'a date given stays that date');
+			assert.equal(seen.parts, 1);
+			assert.equal(seen.instance, true);
+			assert.equal(seen.year, '2026', 'Intl formats the fixed now');
+			assert.equal(seen.language, 'en-GB');
+			assert.equal(seen.languages, 'en-GB,en');
+			assert.equal(seen.webgl, false);
+			assert.equal(seen.canvas2d, true);
+			assert.equal(seen.localStorage, 'v', 'storage works when not blocked');
+			assert.deepEqual(site.errors, []);
+		});
+
+		test('setup seeds the preference only when asked, and never over the student\u2019s own', async () => {
+			const seeded = async (options: Partial<SetupOptions>) => {
+				await open('setup', options);
+				return (await out()).seeded;
+			};
+			// What an earlier test seeded is forgotten first, as before each scenario.
+			await open('clean');
+			await call('forget');
+			assert.equal(await seeded({ language: 'en' }), ',', 'not asked');
+			assert.equal(await seeded({ language: 'it-IT', seedLanguage: true }), 'it,it', 'a region tag as the app\u2019s locale');
+			assert.equal(await seeded({ language: 'en-GB', seedLanguage: true }), 'en,en', 'its own earlier seed replaced');
+			assert.equal(await seeded({ language: 'it' }), 'en,en', 'left as it is when not asked');
+			// The student picks English in Settings: the app writes its key.
+			assert.equal(await call('store', 'mybicocca:language', 'en'), true);
+			await call('store', 'PARAGLIDE_LOCALE', 'en');
+			assert.equal(await seeded({ language: 'it', seedLanguage: true }), 'en,en', 'the student\u2019s choice is kept');
+			await call('forget');
+			assert.equal(await seeded({ language: 'fr', seedLanguage: true }), ',', 'none of the app\u2019s locales');
+			assert.ok((await call('trace')).trace.some((t) => t.includes('fr is none of the app')));
+			await call('forget');
+		});
+
+		test('setup changes nothing in a document the server gave no options', async () => {
+			await open('errors', {}, '?nosetup');
+			await delay(1500);
+			assert.deepEqual(site.errors, [], 'nothing reported');
+			assert.deepEqual(await call('trace'), { trace: [], inputs: [] }, 'no trace or input log');
+			assert.equal(await call('exists', 'h1'), true, 'the page bundle still answers');
+		});
+
+		test('setup blocks storage', async () => {
+			await open('setup', { blockStorage: true });
+			const seen = await out();
+			assert.equal(seen.localStorage, 'threw SecurityError');
+			assert.equal(seen.sessionStorage, 'threw SecurityError');
+			assert.equal(seen.indexedDB, 'threw SecurityError');
+			assert.equal(seen.cookie, '');
+			// The page's own reset finds nothing to forget rather than failing.
+			await call('forget');
+			assert.equal(await call('store', 'k', 'v'), false);
+			assert.deepEqual(site.errors, []);
+		});
+
+		test('setup loses storage just before the Nth transaction', async () => {
+			for (const n of [1, 3]) {
+				await open('lose', { loseStorage: n });
+				const seen = await out();
+				assert.deepEqual(
+					seen.transactions,
+					[1, 2, 3, 4, 5].map((i) => (i < n ? 'ok' : 'InvalidStateError')),
+					'the connection closed before transaction ' + n
+				);
+				assert.ok((await call('trace')).trace.some((t) => t.includes('lost on purpose before transaction ' + n)));
+			}
+			await open('lose');
+			assert.deepEqual((await out()).transactions, ['ok', 'ok', 'ok', 'ok', 'ok']);
+			assert.deepEqual(site.errors, []);
+		});
+
+		test('setup reports exceptions, rejections and console.error', async () => {
+			await open('errors', { generation: 7 });
+			await browser.waitUntil(async () => site.errors.length >= 3, { timeout: 10000 });
+			await delay(300);
+			const kinds = site.errors.map((e) => e.kind).sort();
+			assert.deepEqual(kinds, ['console', 'exception', 'rejection']);
+			for (const e of site.errors) {
+				assert.equal(e.page, '/fixtures/errors.html');
+				assert.equal(e.generation, 7, 'the scenario the report belongs to');
+			}
+			assert.match(site.errors.find((e) => e.kind === 'console')!.message, /logged TypeError: a logged error/);
+			assert.match(site.errors.find((e) => e.kind === 'rejection')!.message, /RangeError: nobody caught this/);
+			assert.match(site.errors.find((e) => e.kind === 'exception')!.message, /thrown at load/);
+		});
+
+		test('error and empty states, hover-only controls and Italian words', async () => {
+			await open('checks');
+			const states = await call('states');
+			assert.equal(states.errors.length, 1);
+			assert.match(states.errors[0], /Could not load the exams/);
+			assert.deepEqual(states.empties, ['No exams planned.']);
+			const hover = await call('hoverOnly');
+			assert.ok(hover.some((h) => h.includes('"Delete"')), hover.join(' | '));
+			assert.ok(!hover.some((h) => h.includes('Hidden on mice')), 'a rule for screens without hover is not in use');
+			const english = await call('englishUi');
+			assert.equal(english.lang, 'en');
+			// An interface string left in Italian, from the app's catalogue.
+			assert.ok(english.italian.some((w) => w.startsWith('"Prenota" in button')), english.italian.join(' | '));
+			// University data in Italian, and a string marked translate=no, are not the interface's.
+			assert.ok(!english.italian.some((w) => /Analisi|ottobre|lunedì|Annulla/.test(w)), english.italian.join(' | '));
+			// Without the strings to compare against it fails rather than passing.
+			site.strings = false;
+			try {
+				await open('checks');
+				await assert.rejects(call('englishUi'), /interface strings could not be read/);
+			} finally {
+				site.strings = true;
+			}
+			await open('checks');
+			const paint = await call('paintFailures', 2000);
+			assert.ok(paint.images.some((i) => i.includes('/missing.png')), paint.images.join(' | '));
+			assert.deepEqual(paint.fonts, []);
+		});
+
+		test('axe loads on demand and runs WCAG 2.2', async () => {
+			await open('checks');
+			const result = await call('axe');
+			const rules = result.violations.map((v) => v.rule);
+			assert.ok(rules.includes('button-name'), rules.join(', '));
+			assert.equal(result.dark, (await call('appearance')).dark, 'the theme the system gives');
+			assert.equal(typeof result.inert, 'boolean');
+		});
+
+		test('the focus moves into a layer, stays inside, and returns to its opener', async () => {
+			await open('checks');
+			assert.equal(await call('seek', { css: '#opener' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			await browser.$('[data-ci-target]').click();
+			await browser.waitUntil(async () => (await call('layer')) === 'dialog');
+			let focus = await call('focusState');
+			assert.equal(focus.layer, 'dialog');
+			assert.equal(focus.inside, true, 'focus moved in');
+			assert.equal(focus.stops, 2);
+			for (let i = 0; i < focus.stops; i++) {
+				await browser.keys('Tab');
+				focus = await call('focusState');
+				assert.equal(focus.inside, true, 'Tab stays inside');
+			}
+			assert.equal(focus.ring.visible, true, focus.ring.how);
+			await browser.keys('Escape');
+			await browser.waitUntil(async () => (await call('layer')) === null);
+			focus = await call('focusState');
+			assert.equal(focus.opener, true, 'back on the opener: ' + focus.active);
+		});
+
+		test('a ring drawn by the field\u2019s box counts, a hairline it always has does not', async () => {
+			await open('checks');
+			await browser.$('#boxed').click();
+			const boxed = await call('focusState');
+			assert.equal(boxed.ring.visible, true, boxed.ring.how);
+			assert.match(boxed.ring.how, /outline 2px solid .* on div\.box/);
+			await browser.$('#bare').click();
+			const bare = await call('focusState');
+			assert.equal(bare.ring.visible, false, 'no ring: ' + bare.ring.how);
+		});
+
+		test('the focus back on the field of a label counts as back on the opener', async () => {
+			await open('checks');
+			assert.equal(await call('seek', { css: '#lock-art' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			assert.equal(await call('exists', '#lock-art[data-ci-opener]'), true, 'the picture is the opener');
+			await browser.$('[data-ci-target]').click();
+			await browser.waitUntil(async () => (await call('layer')) === 'dialog');
+			await browser.keys('Escape');
+			await browser.waitUntil(async () => (await call('layer')) === null);
+			const focus = await call('focusState');
+			assert.match(focus.active ?? '', /^input/, 'the checkbox has the focus');
+			assert.equal(focus.opener, true);
+			// Elsewhere it is not.
+			await browser.$('#boxed').click();
+			assert.equal((await call('focusState')).opener, false);
+		});
+
+		test('the translation stand-in rewrites the text and what comes later', async () => {
+			await open('clean');
+			const count = await call('translate', {});
+			assert.ok(count > 3);
+			assert.ok((await browser.$('h1').getText()).length > 'A page with nothing wrong'.length * 1.3);
+			assert.equal(await call('exists', 'html.translated-ltr h1 font font'), true);
+		});
+
+		test('the width sweep sees a broken page and passes a sound one', async () => {
+			await open('clean');
+			const broken = await call('sweep', { route: '/fixtures/wide.html', from: 480, to: 520 });
+			assert.ok('bad' in broken, JSON.stringify(broken));
+			assert.equal(broken.widths, 41);
+			assert.equal(broken.bad[0][0], 480);
+			assert.ok([498, 499].includes(broken.bad[broken.bad.length - 1][0]), JSON.stringify(broken.bad));
+			const sound = await call('sweep', { route: '/fixtures/clean.html', from: 320, to: 400 });
+			assert.deepEqual(sound, { bad: [], widths: 81 });
+		});
+
+		test('source gives the page as HTML', async () => {
+			await open('controls');
+			const html = await call('source');
+			assert.match(html, /^<html lang="en">/);
+			assert.match(html, /<button id="save"/);
+			assert.match(html, /<\/html>$/);
+		});
+
+		test('the probe serves api over birpc from the top document only', async () => {
+			site.probes.length = 0;
+			await open('probe', { probe: true });
+			await browser.waitUntil(async () => site.probes.length > 0, { timeout: 10000 });
+			// The frame has loaded with the same option: still one connection.
+			await browser.waitUntil(async () => (await call('exists', '#inner')) && (await browser.$('#inner').isDisplayed()));
+			await delay(1500);
+			assert.equal(site.probes.length, 1, 'no connection from the frame');
+			const { socket, origin } = site.probes[0];
+			assert.equal(origin, `http://127.0.0.1:${site.port}`);
+			const rpc = createBirpc<PageApi, Record<string, never>>({}, {
+				post: (data: string) => socket.send(data),
+				on: (fn) => socket.on('message', (data) => fn(String(data))),
+				serialize: JSON.stringify,
+				deserialize: JSON.parse,
+				timeout: 30000
+			});
+			assert.match(await rpc.url(), /\/fixtures\/probe\.html$/);
+			assert.equal(await rpc.seek({ css: '#save' }), 'found');
+			const found = await rpc.target();
+			assert.ok(found && found.rect.width > 0);
+			await rpc.paint();
+			assert.equal(await rpc.exists('[data-ci-marker]'), true);
+			await rpc.erase();
+			// A thrown error crosses with its name, message and stack.
+			await rpc.seek({ css: '#nothing' });
+			const error = (await rpc.paint().then(
+				() => assert.fail('paint without a mark resolved'),
+				(e: unknown) => e
+			)) as { name?: string; message?: string; stack?: string };
+			assert.equal(error.name, 'Error');
+			assert.match(error.message ?? '', /Nothing is marked/);
+			assert.match(error.stack ?? '', /paint/);
+			// Nothing but api's own functions answers.
+			for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty'])
+				await assert.rejects(
+					rpc.$call(name as keyof PageApi),
+					(e: { message?: string }) => /function ".+" not found/.test(e.message ?? ''),
+					name
+				);
+			// A message that is not JSON is dropped, and nothing is reported as the app's error.
+			for (const bad of ['not json {', 'null', '42', '"text"', '[]', '{"t":"q"}', '{"t":"s","i":7}']) socket.send(bad);
+			assert.equal(await rpc.exists('#save'), true, 'still answering');
+			assert.ok((await rpc.trace()).trace.some((t) => t.includes('no known shape')));
+			await delay(300);
+			assert.deepEqual(site.errors, []);
+			// A socket that drops while the document stays is opened again.
+			socket.close();
+			await browser.waitUntil(async () => site.probes.length === 2, { timeout: 10000 });
+			assert.match(site.probes[0].doc ?? '', /^[0-9a-f]{32}$/);
+			assert.equal(site.probes[1].doc, site.probes[0].doc, 'a reconnect carries the same document id');
+			// Another document, another id.
+			await open('probe', { probe: true });
+			await browser.waitUntil(async () => site.probes.length === 3, { timeout: 10000 });
+			assert.match(site.probes[2].doc ?? '', /^[0-9a-f]{32}$/);
+			assert.notEqual(site.probes[2].doc, site.probes[0].doc, 'a new document has a new id');
+		});
+
+		test('the probe stops when the site refuses it, and after three reconnects', async () => {
+			try {
+				site.probes.length = 0;
+				site.probeMode = 'refuse';
+				await open('probe', { probe: true });
+				await browser.waitUntil(async () => site.probes.length > 0, { timeout: 10000 });
+				await delay(2500);
+				assert.equal(site.probes.length, 1, 'no reconnect after 4001');
+				site.probes.length = 0;
+				site.probeMode = 'drop';
+				await open('probe', { probe: true });
+				await browser.waitUntil(async () => site.probes.length > 0, { timeout: 10000 });
+				// 0.5 + 1.5 + 4 s of pauses, then no more: longer than the longest pause, nothing comes.
+				await browser.waitUntil(async () => site.probes.length === 4, { timeout: 12000 });
+				await delay(4500);
+				assert.equal(site.probes.length, 4, 'one connection and three reconnects, accepted or not');
+				assert.ok(site.probes.every((p) => p.doc === site.probes[0].doc));
+			} finally {
+				site.probeMode = 'keep';
+			}
+		});
+
+		test('the probe connects once when the page bundle is injected twice', async () => {
+			site.probes.length = 0;
+			await open('probe', { probe: true }, '?twice');
+			await browser.waitUntil(async () => site.probes.length > 0, { timeout: 10000 });
+			await delay(1500);
+			assert.equal(site.probes.length, 1);
+		});
+
+		test('axe leaves the page\u2019s builtins as they were, and lists only exact entries', async () => {
+			const builtins = () => browser.execute('return window.builtins()') as Promise<Record<string, boolean>>;
+			await open('axe-realm');
+			const before = await builtins();
+			assert.equal(before.hasOwn, false, 'the fixture took Object.hasOwn away');
+			const dark = await call('axe');
+			assert.deepEqual(await builtins(), before, 'axe\u2019s polyfills taken back out');
+			assert.equal(dark.dark, true);
+			const listed = dark.listed.find((i) => i.rule === 'color-contrast');
+			assert.ok(listed?.nodes.some((n) => n.html.includes('Pasta')), JSON.stringify(dark.listed));
+			const failed = dark.violations.find((i) => i.rule === 'color-contrast');
+			assert.ok(failed?.nodes.some((n) => n.html.includes('not on the list')), JSON.stringify(dark.violations));
+			assert.ok(!failed?.nodes.some((n) => n.html.includes('Pasta')));
+			assert.ok(failed?.nodes.some((n) => n.html.includes('Prezzo')), 'only the exact elements meant are listed');
+			// The entry is for the dark theme: shown light, the same element fails.
+			await open('axe-realm', {}, '?light');
+			const light = await call('axe');
+			assert.equal(light.dark, false);
+			assert.deepEqual(light.listed, []);
+			assert.ok(light.violations.find((i) => i.rule === 'color-contrast')?.nodes.some((n) => n.html.includes('Pasta')));
+			assert.deepEqual(await builtins(), before);
+		});
+
+		test('layout shift: not measured, none, and only what came after a reset', async () => {
+			await open('shift');
+			if (browserName === 'firefox') {
+				const none = await call('layoutShift');
+				assert.equal(none.supported, false);
+				assert.equal(none.measured, false, 'nothing measured where shifts are not reported');
+				return;
+			}
+			await browser.waitUntil(async () => (await call('layoutShift')).measured, { timeout: 10000 });
+			await delay(2500);
+			const still = await call('layoutShift');
+			assert.equal(still.measured, true);
+			assert.equal(still.value, 0, 'a page that does not move');
+			await open('shift', {}, '?shift');
+			await call('layoutShiftReset');
+			await delay(3000);
+			const moved = await call('layoutShift');
+			assert.equal(moved.measured, true);
+			assert.ok(moved.value > 0.1, 'a banner coming in moves the page: ' + JSON.stringify(moved));
+			assert.ok(moved.largest, 'names what moved');
+			await call('layoutShiftReset');
+			assert.equal((await call('layoutShift')).value, 0, 'shifts before the reset are left out');
+			assert.ok((await call('layoutShift', { since: 0 })).value > 0.1, 'the whole document still has them');
+		});
+
+		test('paint marks a control cut by the window\u2019s edge within what shows', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#cut' }), 'found');
+			const cut = await call('target');
+			assert.ok(cut);
+			const edge = cut.viewport.visual.offsetTop + cut.viewport.visual.height;
+			assert.ok(cut.rect.y + cut.rect.height > edge, 'its middle reachable, so not scrolled');
+			await call('paint');
+			const scale = cut.viewport.devicePixelRatio;
+			const marks = markersIn(await screenshot());
+			marks.forEach((mark, i) => assert.ok(mark && mark.y / scale < edge, `marker ${i} drawn above the edge`));
+			assert.ok(marks[0]!.y < marks[1]!.y && marks[1]!.y < marks[2]!.y);
+			await call('erase');
+		});
+
+		test('layers: depth, lowest, closer and where the dialog\u2019s parts are', async () => {
+			await open('checks');
+			assert.equal(await call('depth'), 0);
+			assert.equal(await call('lowest'), null);
+			assert.equal(await call('closer'), null);
+			await call('seek', { css: '#opener' });
+			await browser.$('[data-ci-target]').click();
+			await browser.waitUntil(async () => (await call('depth')) === 1);
+			assert.equal(await call('lowest'), '[data-ci-lowest]');
+			assert.equal(await call('exists', '#close[data-ci-lowest]'), true, 'the button nearest the bottom');
+			assert.equal(await call('closer'), '[data-ci-closer]');
+			assert.equal(await call('exists', '#close[data-ci-closer]'), true);
+			const places = await call('dialogPlaces');
+			assert.equal(await call('dialogPlaces'), places, 'a still dialog is in the same place');
+			assert.ok((JSON.parse(places) as unknown[][])[0].length >= 3, 'the dialog, its heading and buttons');
+		});
+
+		test('the window: reachable, center, a keyboard over the page, go', async () => {
+			await open('controls');
+			assert.equal(await call('reachable', '#save'), true);
+			assert.equal(await call('reachable', '#far'), false, 'far below the window');
+			assert.equal(await call('center', '#nothing'), false);
+			assert.equal(await call('center', '#far'), true);
+			assert.equal(await call('reachable', '#far'), true);
+			assert.equal(await call('fakeKeyboard', { height: 200, offsetTop: 0 }), true);
+			assert.equal((await call('viewport')).visual.height, 200);
+			assert.equal(await call('reachable', '#far'), false, 'under the keyboard');
+			await call('fakeKeyboard', null);
+			assert.notEqual((await call('viewport')).visual.height, 200);
+			assert.equal(await call('reachable', '#far'), true);
+			await call('go', '/fixtures/clean.html');
+			await browser.waitUntil(async () => /\/fixtures\/clean\.html$/.test(await browser.getUrl()));
+		});
+
+		test('the service worker and the map say what became of them', async () => {
+			await open('clean');
+			const worker = await call('workerState');
+			assert.ok(!('controlled' in worker) || worker.controlled === false);
+			assert.notEqual(worker.error, '', 'why no worker runs: ' + JSON.stringify(worker));
+			await open('map', { noWebGL: true });
+			const fallback = await call('map');
+			assert.equal(fallback.webgl2, false);
+			assert.equal(fallback.draws, 0);
+			assert.equal(fallback.drawn, false);
+			assert.equal(fallback.fallback, 'The map cannot be drawn on this device.');
+			await open('map');
+			const drawn = await call('map');
+			// Where this browser draws WebGL the fixture draws; elsewhere it shows the fallback.
+			if (drawn.draws > 0) {
+				assert.equal(drawn.drawn, true);
+				assert.equal(drawn.fallback, null);
+			} else assert.equal(drawn.fallback, 'The map cannot be drawn on this device.');
+		});
+
+		test('inspect, layout shift and the rest answer JSON', async () => {
+			await open('controls');
+			const state = await call('inspect', '#save');
+			assert.equal(state.violation, undefined, JSON.stringify(state));
+			assert.equal(state.selector, '#save');
+			assert.equal((await call('inspect', '#nothing')).violation, 'Missing #nothing');
+			const shift = await call('layoutShift');
+			assert.equal(typeof shift.value, 'number');
+			assert.equal(shift.supported, browserName !== 'firefox');
+			assert.equal(await call('pending'), true);
+			assert.equal(await call('frame'), true);
+			assert.match(await call('url'), /\/fixtures\/controls\.html$/);
+			assert.equal(typeof (await call('map')).webgl2, 'boolean');
+			assert.deepEqual(site.errors.filter((e) => e.kind === 'setup'), []);
+		});
+	});

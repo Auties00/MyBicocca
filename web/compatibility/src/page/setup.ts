@@ -1,4 +1,4 @@
-// The setup bundle (build.ts): runs in every document before the app's own scripts, with the options
+// The setup bundle (site/bundle.ts): runs in every document before the app's own scripts, with the options
 // the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the
 // language (and seeds the app's stored preference where asked), loses or blocks storage, takes WebGL
 // away, keeps window.open from opening anything, counts WebGL draws, keeps the page's trace and input

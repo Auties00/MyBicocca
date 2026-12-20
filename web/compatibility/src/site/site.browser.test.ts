@@ -1,0 +1,389 @@
+// The site with the page's real bundles in real browsers (headless Edge and Firefox through
+// WebdriverIO): the injections run, errors the page throws reach `errors`, the probe calls the page's
+// real `api`, a page the service worker keeps gets the settings of now, and a redeploy updates the
+// worker. Each browser's tests skip, with the reason, where it cannot be started (and those that need
+// the real bundles with SITE_BUNDLE_STAND_IN=1).
+import assert from 'node:assert/strict';
+import { after, before, describe, it, type TestContext } from 'node:test';
+import { remote } from 'webdriverio';
+import { ProbeError, type Site } from './contract.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serveWith } from './server.ts';
+import { Recording } from './stream.ts';
+import { bundles, makeBuilds, STAND_IN, VERSION } from './testing.ts';
+
+const builds = makeBuilds();
+// A recording long enough that ffmpeg is still making it while a page asks for it: a request the site
+// holds open for seconds, for the navigation that cuts it short.
+const folder = mkdtempSync(join(tmpdir(), 'site-browser-'));
+const recording = new Recording(join(folder, 'recording'), 3000);
+let site: Site;
+
+before(async () => {
+	site = await serveWith({ probe: true }, { builds, bundle: await bundles(), recording });
+});
+after(async () => {
+	await site.close();
+	builds.remove();
+	rmSync(folder, { recursive: true, force: true });
+});
+
+/**
+ * The browsers, headless. Without the back/forward cache, a page left keeps nothing loading: its
+ * requests are cut, as on browsers that do not keep such pages.
+ */
+const BROWSERS = [
+	{
+		name: 'Edge',
+		capabilities: {
+			browserName: 'MicrosoftEdge',
+			'ms:edgeOptions': {
+				args: ['--headless=new', '--no-first-run', '--disable-features=BackForwardCache']
+			}
+		}
+	},
+	{
+		name: 'Firefox',
+		capabilities: {
+			browserName: 'firefox',
+			'moz:firefoxOptions': {
+				args: ['-headless'],
+				prefs: { 'browser.sessionhistory.max_total_viewers': 0 }
+			}
+		}
+	}
+] as const;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(test: () => boolean | Promise<boolean>, what: () => string, timeout = 15_000) {
+	const end = Date.now() + timeout;
+	while (!(await test())) {
+		if (Date.now() > end) throw Error('Timed out waiting for ' + what());
+		await pause(100);
+	}
+}
+
+/** Waits until the page is controlled by its service worker, registered by the app on `?worker`. */
+async function controlled(b: WebdriverIO.Browser) {
+	await until(
+		() => b.execute(() => !!navigator.serviceWorker.controller),
+		() => 'the service worker to control the page'
+	);
+}
+
+for (const { name, capabilities } of BROWSERS)
+	describe(`in ${name}`, { timeout: 180_000 }, () => {
+		let browser: WebdriverIO.Browser | undefined;
+		let unavailable = '';
+
+		before(async () => {
+			try {
+				browser = await remote({
+					logLevel: 'error',
+					capabilities: capabilities as unknown as WebdriverIO.Capabilities
+				});
+			} catch (error) {
+				unavailable = `${name} could not be started here: ` + String(error).split('\n')[0];
+			}
+		});
+		after(async () => {
+			await browser?.deleteSession().catch(() => {});
+		});
+
+		/** The browser, or undefined after skipping: none, or stand-in bundles where the real ones matter. */
+		function edge(t: TestContext, real = false) {
+			if (!browser) t.skip(unavailable);
+			else if (real && STAND_IN)
+				t.skip('stand-in bundles (SITE_BUNDLE_STAND_IN=1): the real ones are needed');
+			else return browser;
+			return undefined;
+		}
+
+		it('runs the setup and the page bundle in every document', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			for (const url of [site.url('demo', '/'), site.url('prod', '__ci/blank')]) {
+				await b.url(url);
+				const seen: unknown[] = await b.execute((): unknown[] => [
+					typeof window.__ci,
+					window.__ciSetup?.build,
+					window.__ciSetup?.now,
+					Array.isArray(window.__ciTrace),
+					window.__ci?.url()
+				]);
+				const build = url.includes(String(site.demo)) ? 'demo' : 'prod';
+				assert.deepEqual(seen, ['object', build, build === 'demo' ? site.now : false, true, url]);
+			}
+		});
+
+		it('collects what the page throws and logs', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			// From a script of the page's own: what WebDriver runs throws as a muted "Script error.".
+			await b.execute(() => {
+				const script = document.createElement('script');
+				script.textContent =
+					"setTimeout(function () { throw new Error('thrown in the page'); });" +
+					"console.error(new Error('logged in the page'));";
+				document.head.append(script);
+			});
+			await until(
+				() => site.errors.length >= 2,
+				() => 'two reports, with ' + site.errors.join('; ')
+			);
+			const all = site.errors.join('\n');
+			assert.ok(
+				site.errors.some((e) =>
+					/^#\d+ exception: .*thrown in the page \(\/__ci\/blank, \d+ ms\)/.test(e)
+				),
+				all
+			);
+			assert.ok(
+				site.errors.some((e) => /^#\d+ console: /.test(e) && e.includes('logged in the page')),
+				all
+			);
+			site.reset();
+		});
+
+		it('calls the page’s api over the probe, following navigations', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			const probe = site.probe!;
+			let generation = probe.generation;
+			const first = site.url('demo', '__ci/reset');
+			await b.url(first);
+			await probe.next(generation, 15_000);
+			assert.equal(await probe.call('url', []), first);
+			assert.equal(await probe.call('seek', [{ css: '#nothing-here' }]), 'missing');
+
+			generation = probe.generation;
+			const second = site.url('prod', '__ci/blank');
+			await b.url(second);
+			await probe.next(generation, 15_000);
+			assert.equal(await probe.call('url', []), second);
+		});
+
+		it('connects the probe from the top document only, not from its frames', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			const probe = site.probe!;
+			const before = probe.generation;
+			const top = site.url('demo', '__ci/blank');
+			await b.url(top);
+			await probe.next(before, 15_000);
+			const generation = probe.generation;
+			await b.execute(
+				() =>
+					new Promise<boolean>((done) => {
+						const frame = document.createElement('iframe');
+						frame.onload = () => done(true);
+						frame.src = '/__ci/reset';
+						document.body.append(frame);
+					})
+			);
+			await pause(500);
+			assert.equal(probe.generation, generation, 'the frame did not connect');
+			assert.equal(await probe.call('url', []), top);
+		});
+
+		it('drives a second tab beside its opener, and the opener after the tab closes', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			const probe = site.probe!;
+			const opener = site.url('demo', '__ci/blank');
+			let generation = probe.generation;
+			await b.url(opener);
+			await probe.next(generation, 15_000);
+			const openerId = probe.newest!;
+			const handle = await b.getWindowHandle();
+			generation = probe.generation;
+			const second = site.url('prod', '__ci/reset');
+			await b.newWindow(second);
+			const tabHandle = (await b.getWindowHandles()).find((h) => h !== handle)!;
+			await b.switchToWindow(tabHandle);
+			await probe.next(generation, 15_000);
+			const tabId = probe.newest!;
+			assert.notEqual(tabId, openerId);
+			await until(
+				() => {
+					const urls = new Map(probe.documents().map((d) => [d.id, d.url]));
+					return urls.get(openerId) === opener && urls.get(tabId) === second;
+				},
+				() => 'both documents: ' + JSON.stringify(probe.documents())
+			);
+			assert.equal(await probe.call('url', [], 10_000, openerId), opener);
+			assert.equal(await probe.call('url', [], 10_000, tabId), second);
+			assert.equal(await probe.call('url', []), second, 'the newest by default');
+			await b.closeWindow();
+			await b.switchToWindow(handle);
+			await until(
+				() => !probe.documents().some((d) => d.id === tabId),
+				() => 'the tab to leave: ' + JSON.stringify(probe.documents())
+			);
+			await assert.rejects(probe.call('url', [], 5000, tabId), (error: unknown) => {
+				assert.ok(error instanceof ProbeError && error.kind === 'unloaded', String(error));
+				return true;
+			});
+			assert.equal(probe.newest, openerId);
+			assert.equal(await probe.call('url', []), opener);
+		});
+
+		it('does not count what a navigation cut short as errors', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			await b.execute(() => {
+				fetch('/__ci/stream/x36xhzz.m3u8').catch(() => {});
+			});
+			await pause(300);
+			await b.url(site.url('demo', '__ci/reset'));
+			// Labelled by navigation where the new document was asked for first; Firefox may cut the old
+			// page's requests before it asks. Neither is an error.
+			await until(
+				() =>
+					site.requests.some((r) =>
+						/ demo aborted( by navigation)? GET \/__ci\/stream\/x36xhzz\.m3u8$/.test(r)
+					),
+				() => 'the cut request: ' + site.requests.slice(-5).join('; ')
+			);
+			assert.deepEqual(site.errors, []);
+			site.reset();
+		});
+
+		it('takes a script a navigation cut short mid-load as no error', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			site.network = 'slow';
+			await b.execute(() => {
+				const script = document.createElement('script');
+				script.src = '/_app/immutable/entry/app.js?mid';
+				document.head.append(script);
+				setTimeout(() => (location.href = '/__ci/reset'), 100);
+			});
+			await until(
+				() =>
+					site.requests.some((r) =>
+						/ demo aborted by navigation GET \/_app\/immutable\/entry\/app\.js\?mid$/.test(r)
+					),
+				() => 'the script cut by the navigation: ' + site.requests.slice(-5).join('; ')
+			);
+			assert.deepEqual(site.errors, []);
+			site.reset();
+		});
+
+		it('takes a script the page gave up on without leaving as no error', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			site.network = 'slow';
+			// No document follows, as when SvelteKit drops its preloads on a client-side navigation.
+			await b.execute(() => {
+				const script = document.createElement('script');
+				script.src = '/_app/immutable/entry/app.js?dropped';
+				document.head.append(script);
+				setTimeout(() => window.stop(), 100);
+			});
+			await until(
+				() =>
+					site.requests.some((r) =>
+						/ demo aborted GET \/_app\/immutable\/entry\/app\.js\?dropped$/.test(r)
+					),
+				() => 'the dropped script: ' + site.requests.slice(-5).join('; ')
+			);
+			await pause(2200);
+			assert.deepEqual(site.errors, []);
+			site.reset();
+		});
+
+		it('notes what the service worker does, and installs the update a redeploy serves', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			const settled = (from: number) =>
+				site.worker.slice(from).some((note) => / demo install-settled( ×\d+.*)?$/.test(note));
+			const from = site.worker.length;
+			await b.url(site.url('demo', '?worker'));
+			await controlled(b);
+			await until(
+				() => settled(from),
+				() => 'the install to settle: ' + site.worker.join('; ')
+			);
+			const updated = site.worker.length;
+			await site.redeploy();
+			await b.execute(() =>
+				navigator.serviceWorker.getRegistration().then((registration) => registration?.update())
+			);
+			await until(
+				() => settled(updated),
+				() => 'the update to install: ' + site.worker.join('; ')
+			);
+			const deployed = (await (await fetch(site.url('demo', '_app/version.json'))).json()) as {
+				version: string;
+			};
+			assert.notEqual(deployed.version, VERSION);
+			await until(
+				() =>
+					b
+						.execute(() => caches.keys().then((names) => names.join(',')))
+						.then((names) => names.includes(`shell-${deployed.version}`)),
+				() => 'the new deploy’s cache'
+			);
+		});
+
+		it('answers routes the service worker fetches for its page with the shell', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '?worker'));
+			await controlled(b);
+			// In Firefox the worker's fetch of a navigation says `Sec-Fetch-Dest: empty`.
+			await b.url(site.url('demo', 'rooms/U-BERGAMO-0.AU.10'));
+			assert.equal(await b.execute(() => document.querySelector('header')?.textContent), 'demo');
+			assert.ok(
+				site.requests.some((r) => / demo 200 GET \/rooms\/U-BERGAMO-0\.AU\.10$/.test(r)),
+				site.requests.slice(-5).join('\n')
+			);
+			assert.deepEqual(site.errors, []);
+		});
+
+		it('gives a page the service worker kept the settings of now, offline', async (t) => {
+			const b = edge(t);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '?worker'));
+			await controlled(b);
+			site.language = 'en';
+			site.now = 1_000_000;
+			site.blockStorage = true;
+			site.network = 'offline';
+			// Reloaded as a person does: geckodriver's refresh command bypasses the service worker.
+			await b.execute(() => {
+				setTimeout(() => location.reload());
+			});
+			await until(
+				() => b.execute(() => window.__ciSetup?.language === 'en').catch(() => false),
+				() => 'the reloaded page'
+			);
+			const seen: unknown[] = await b.execute((): unknown[] => [
+				window.__ciSetup?.language,
+				window.__ciSetup?.now,
+				window.__ciSetup?.blockStorage,
+				document.querySelector('header')?.textContent
+			]);
+			assert.deepEqual(seen, ['en', 1_000_000, true, 'demo']);
+			assert.ok(
+				site.requests.some((r) => / demo cut GET \/\?worker$/.test(r)),
+				'the page came from the worker’s cache'
+			);
+			site.reset();
+		});
+	});

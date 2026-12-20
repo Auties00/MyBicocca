@@ -5,36 +5,36 @@
 //   here, where the matrix only warns. A target with no job in the run fails, and a whole system
 //   group with no job is named: the gate never passes on what it did not see.
 // - On a pull request, every page that looks different from main's must be approved: ticked in the
-//   bot's sticky comment written by the same run (src/publish/visual.ts). The changed pages come from
-//   `visual.json`, which the report job writes and the gate job downloads; without it, or when it
+//   bot's sticky comment written by the same run (src/publish/approvals.ts). The changed pages come
+//   from `visual.json`, which the report job writes and the gate job downloads; without it, or when it
 //   says the comparison failed, the gate fails.
 //
 // Approving a page is ticking its box in the bot's comment, then re-running this job: a re-run keeps
-// the pull request's context, reads the ticks again and updates the required check. Once the
-// `issue_comment: edited` workflow is on the default branch, src/publish/approve.ts re-runs it on
-// each edit of the bot's comment by someone with write access.
+// the pull request's context, reads the ticks again and updates the required check.
+// src/publish/approve.ts re-runs it on each edit of the bot's comment by someone with write access;
+// re-running the job by hand works too.
 //
-// Usage: node src/publish/gate.ts <jobs.json> [--visual <visual.json>]
-//   jobs.json  the run's jobs (`gh api --paginate .../jobs --jq '.jobs[]' | jq -s .`)
-// The gate decides by itself whether the run is a pull request's: a `pull_request` event; a
-// `workflow_dispatch` run naming one (`inputs.pr`, as for the screenshot bot's commits), checked to be
-// at the run's commit (GITHUB_SHA); or any other run whose commit is the head of an open pull request
-// (the newest, when several). Only then is visual.json required; for every other run it is ignored,
-// there or not. A push to the default branch is never looked up. When GitHub cannot tell (after its
-// reads are retried on 5xx and 429), the gate fails.
+// Run by src/cli/gate.ts. The gate decides by itself whether the run is a pull request's: a
+// `pull_request` event; a `workflow_dispatch` run naming one (`inputs.pr`, as for the screenshot bot's
+// commits), checked to be at the run's commit (GITHUB_SHA); or any other run whose commit is the head
+// of an open pull request (the newest, when several). Only then is visual.json required; for every
+// other run it is ignored, there or not. A push to the default branch is never looked up. When GitHub
+// cannot tell (after its reads are retried on 5xx and 429), the gate fails.
 //
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
-// event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY and GH_TOKEN (to read the bot's comment;
-// `pull-requests: read`).
-import { existsSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+// event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
+// jobs, `actions: read`, unless a jobs file is given; the bot's comment, `pull-requests: read`).
+import { existsSync } from 'node:fs';
 import * as core from '@actions/core';
-import { GROUPS, expired, groupOf, targets as matrixTargets } from '../config/matrix.ts';
+import { targets as matrixTargets } from '../config/matrix.ts';
+import { groupOf } from '../config/plan.ts';
+import { expired } from '../config/quarantine.ts';
+import { GROUPS } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
-import { MARKER, PullRequestEvent, forPullRequest, gitHub, resolvePullRequest, stickyComment } from './github.ts';
-import { JOB_PREFIX, type Job, Jobs, readJson } from './load.ts';
-import { Appearance, approval } from './visual.ts';
+import { Appearance } from './appearance.ts';
+import { approval } from './approvals.ts';
+import { type Job, forPullRequest, gitHub, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
+import { JOB_PREFIX, Jobs, readJson } from './load.ts';
 
 export type Outcome = 'passed' | 'failed' | 'quarantined' | 'report-only' | 'expired';
 
@@ -79,18 +79,23 @@ export function judge(targets: readonly Target[], jobs: Job[], today = day(new D
 }
 
 export interface GateOptions {
+	/** The run's jobs as GitHub's API lists them; without it, they are asked of GitHub. */
+	jobs?: string;
+	/** visual.json. */
+	visual?: string;
 	targets?: readonly Target[];
 	env?: NodeJS.ProcessEnv;
 	fetcher?: typeof fetch;
 	today?: string;
 }
 
-export async function main(args: string[], options: GateOptions = {}) {
+export async function gate(options: GateOptions = {}) {
 	const env = options.env ?? process.env;
-	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { visual: { type: 'string' } } });
-	const [jobsFile] = positionals;
-	if (!jobsFile || positionals.length > 1) throw Error('Usage: node src/publish/gate.ts <jobs.json> [--visual <visual.json>]');
-	const jobs = readJson(jobsFile, Jobs, 'The run’s jobs');
+	const gh = gitHub(env, options.fetcher);
+	let jobs: Job[];
+	if (options.jobs) jobs = readJson(options.jobs, Jobs, 'The run’s jobs');
+	else if (gh && env.GITHUB_RUN_ID) jobs = await runJobs(gh, env.GITHUB_RUN_ID);
+	else throw Error('The run’s jobs were not given, and cannot be asked of GitHub without GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID');
 	const targets = options.targets ?? matrixTargets;
 	const { passed, verdicts, failing, missingGroups } = judge(targets, jobs, options.today);
 	const problems: string[] = [];
@@ -104,16 +109,10 @@ export async function main(args: string[], options: GateOptions = {}) {
 	if (!passed && failing.length) problems.push(`${failing.length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}`);
 
 	// Visual approval, on pull requests.
-	let event: PullRequestEvent | undefined;
-	try {
-		if (env.GITHUB_EVENT_PATH && existsSync(env.GITHUB_EVENT_PATH)) event = PullRequestEvent.parse(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')));
-	} catch {
-		event = undefined;
-	}
+	const event = readEvent(env.GITHUB_EVENT_PATH, { lenient: true });
 	// Whether this run is a pull request's: its event, a dispatched run's `pr` input (checked to be at
 	// the run's commit), or an open pull request whose head is the run's commit. Only then is
 	// visual.json required; for any other run it is ignored, there or not.
-	const gh = gitHub(env, options.fetcher);
 	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '') || forPullRequest(event, env.GITHUB_EVENT_NAME);
 	// A pull_request run whose event cannot be read fails below; any other run is looked up by its commit.
 	// A push to the default branch is main's run: no lookup, so an API hiccup cannot turn main red.
@@ -128,11 +127,11 @@ export async function main(args: string[], options: GateOptions = {}) {
 		visual = 'the pull request event could not be read';
 		problems.push('The pull request event could not be read: the changed pages cannot be checked');
 	} else if (pr !== undefined) {
-		const seen = values.visual && existsSync(values.visual) ? readJson(values.visual, Appearance, 'visual.json') : undefined;
+		const seen = options.visual && existsSync(options.visual) ? readJson(options.visual, Appearance, 'visual.json') : undefined;
 		const needsComment = !!seen && !seen.error && !seen.skipped && seen.pages.length > 0;
 		if (needsComment && !gh) problems.push('No GitHub token: the approvals in the bot’s comment cannot be read');
 		else {
-			const comment = needsComment && gh ? await stickyComment(gh, pr, MARKER) : undefined;
+			const comment = needsComment && gh ? await stickyComment(gh, pr) : undefined;
 			const result = approval(seen, comment);
 			visual = result.message;
 			if (!result.ok) problems.push(result.message);
@@ -154,8 +153,4 @@ export async function main(args: string[], options: GateOptions = {}) {
 	if (!ok) core.setFailed(problems.join('\n'));
 	else core.info('Every target passed (or is quarantined or report only), and every changed page is approved.');
 	return { ok, problems };
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	main(process.argv.slice(2)).catch((error: unknown) => core.setFailed((error as Error).message));
 }

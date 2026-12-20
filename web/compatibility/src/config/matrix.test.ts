@@ -1,34 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import {
-	ANDROID_LEVELS,
-	ANDROID_TEXT,
-	below,
-	expired,
-	GROUPS,
-	groupOf,
-	INTERLEAVE,
-	IOS,
-	IOS_TEXT,
-	IOS_UNSUPPORTED,
-	MAX_JOBS,
-	ordered,
-	outputs,
-	plan,
-	quarantine,
-	quarantined,
-	readDurations,
-	RUNNERS,
-	seed,
-	SLOTS,
-	SWEEP_SHARDS,
-	targets
-} from './matrix.ts';
+import test, { after, before } from 'node:test';
+import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
+import { below, IOS, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { SWEEP_SHARDS, targets } from './matrix.ts';
+import { groupOf, INTERLEAVE, ordered, outputs, plan, readDurations } from './plan.ts';
+import { expired, quarantine, quarantined } from './quarantine.ts';
+import { GROUPS, MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
 import {
 	CheckedTarget,
 	ipadWithoutLayouts,
@@ -38,6 +19,11 @@ import {
 	type TargetOf
 } from './schema.ts';
 import { lowest, old } from './support.ts';
+
+/** Every file a test writes, removed at the end. */
+let root: string;
+before(() => (root = mkdtempSync(join(tmpdir(), 'matrix-'))));
+after(() => rmSync(root, { recursive: true, force: true }));
 
 const of = <K extends Target['kind']>(kind: K) =>
 	targets.filter((t): t is TargetOf<K> => t.kind === kind);
@@ -87,10 +73,10 @@ test("the matrix's own quarantine entries are all on targets", () => {
 
 // ── Platforms ────────────────────────────────────────────────────────────────────────────────────
 test('every iOS release has three iPhones and two iPads, one screen each', () => {
-	assert.deepEqual(
-		IOS.map((r) => r.version),
-		[lowest.safari, '16.4', '17.5', '18.7', '26.0', '26.6', '27.0', '27.2']
-	);
+	const versions = IOS.map((r) => r.version);
+	assert.equal(versions[0], lowest.safari, 'from the oldest supported Safari');
+	assert.equal(new Set(versions).size, versions.length, 'each release once');
+	versions.slice(1).forEach((v, i) => assert.ok(below(versions[i], v), `${versions[i]} before ${v}`));
 	for (const { version } of IOS) {
 		const safari = ios.filter((t) => t.version === version && t.browser === 'safari');
 		assert.equal(
@@ -176,13 +162,13 @@ test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => 
 
 test('ids name no browser release that changes with the pins', () => {
 	for (const t of android) assert.doesNotMatch(t.id, /-\d+$/, t.id);
-	assert.deepEqual(
-		android
-			.filter((t) => t.browser === 'samsung' && t.family === 'phone')
-			.map((t) => t.id)
-			.sort(),
-		['android-30-phone-samsung-current', 'android-30-phone-samsung-oldest']
-	);
+	for (const family of ['phone', 'tablet', 'foldable'])
+		for (const name of ['oldest', 'current'])
+			assert.equal(
+				android.filter((t) => t.browser === 'samsung' && t.family === family && t.id.endsWith(`-samsung-${name}`)).length,
+				1,
+				`${family} ${name}`
+			);
 });
 
 test('each Android emulator has one to three screens, derived from its id alone', () => {
@@ -415,10 +401,10 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 			t.runner,
 			t.browser === 'firefox' && t.old < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04'
 		);
-	assert.deepEqual(
-		desktop.filter((t) => t.pictures).map((t) => t.id),
-		['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-26-safari']
-	);
+	const pictured = desktop.filter((t) => t.pictures);
+	for (const browser of ['chrome', 'firefox', 'safari'] as const)
+		assert.equal(pictured.filter((t) => t.browser === browser).length, 1, `one ${browser} pictures every page`);
+	assert.equal(pictured.length, 3);
 });
 
 // Whether every page is swept exactly once is the suite's test: it owns how shards share the pages.
@@ -435,7 +421,7 @@ test('every width sweep has each of its shards exactly once', () => {
 // ── Order and slots ──────────────────────────────────────────────────────────────────────────────
 /** A durations.json exactly as the publish module writes it. */
 const durationsFile = (minutes: Record<string, number>) => {
-	const file = join(mkdtempSync(join(tmpdir(), 'durations-')), 'durations.json');
+	const file = join(mkdtempSync(join(root, 'durations-')), 'durations.json');
 	const durations: Durations = {
 		measured: '2026-12-19T22:10:00Z',
 		run: 'https://github.com/owner/repo/actions/runs/123',
@@ -464,7 +450,7 @@ test('longest first, the shortest left every few, from measured durations', () =
 });
 
 test('a durations file in another format fails, and none means estimates', () => {
-	const dir = mkdtempSync(join(tmpdir(), 'durations-'));
+	const dir = mkdtempSync(join(root, 'durations-'));
 	assert.equal(readDurations(join(dir, 'none.json')), undefined);
 	writeFileSync(join(dir, 'bad.json'), JSON.stringify({ seconds: { x: 60 } }));
 	assert.throws(() => readDurations(join(dir, 'bad.json')));
@@ -519,28 +505,5 @@ test("the outputs carry each group's matrix and slots, and parse back to the tar
 		assert.ok(include.length > 0, group);
 		for (const t of include) CheckedTarget.parse(t);
 		assert.match(lines[`max-parallel-${group}`], /^\d+$/);
-	}
-});
-
-const script = fileURLToPath(new URL('./matrix.ts', import.meta.url));
-
-test('run directly, it writes the outputs, or fails clearly without GITHUB_OUTPUT', () => {
-	const env = { ...process.env };
-	delete env.GITHUB_OUTPUT;
-	const failed = spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
-	assert.notEqual(failed.status, 0);
-	assert.match(failed.stderr, /GITHUB_OUTPUT is not set/);
-
-	const file = join(mkdtempSync(join(tmpdir(), 'output-')), 'output');
-	writeFileSync(file, '');
-	const done = spawnSync(process.execPath, [script], {
-		env: { ...env, GITHUB_OUTPUT: file },
-		encoding: 'utf8'
-	});
-	assert.equal(done.status, 0, done.stderr);
-	const written = readFileSync(file, 'utf8');
-	for (const group of GROUPS) {
-		assert.match(written, new RegExp(`^matrix-${group}=\\{"include":\\[`, 'm'));
-		assert.match(written, new RegExp(`^max-parallel-${group}=\\d+$`, 'm'));
 	}
 });

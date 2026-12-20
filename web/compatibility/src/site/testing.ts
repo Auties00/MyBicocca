@@ -4,9 +4,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { bundle } from '../page/build.ts';
+import { bundle } from './bundle.ts';
 import type { CiSetup } from './inject.ts';
-import type { Builds } from './index.ts';
+import type { Builds } from './builds.ts';
 
 export const VERSION = '1000';
 
@@ -72,7 +72,7 @@ export function makeBuilds(): Builds & { remove(): void } {
  */
 export const STAND_IN = process.env.SITE_BUNDLE_STAND_IN === '1';
 
-/** The page's real bundles (src/page/build.ts): a bundle that cannot be built fails the tests. */
+/** The page's real bundles (src/site/bundle.ts): a bundle that cannot be built fails the tests. */
 export async function bundles(): Promise<(which: 'page' | 'setup') => Promise<string>> {
 	if (STAND_IN)
 		return async (which) =>

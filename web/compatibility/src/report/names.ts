@@ -68,10 +68,14 @@ export function targetPlatform(target: Target): 'desktop' | 'ios' | 'android' {
 	return target.kind === 'ios' || target.kind === 'android' ? target.kind : 'desktop';
 }
 
-/** A screen configuration in words, as the comment shows it when the device did not say. */
-export function describeScreen(screen: Screen | undefined) {
+/**
+ * A screen configuration in words, the same wherever it comes from: the platforms describe a device's
+ * screen by putting only what they alone know (`extras`: the physical size, the content size's name)
+ * before these words.
+ */
+export function describeScreen(screen: Screen | undefined, extras: readonly string[] = []) {
 	if (!screen) return '';
-	const parts: string[] = [];
+	const parts: string[] = [...extras];
 	if (screen.size) parts.push(screen.size);
 	if (screen.density) parts.push(`${screen.density} dpi`);
 	if (screen.displaySize) parts.push(`display ${screen.displaySize}`);

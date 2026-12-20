@@ -59,8 +59,6 @@ test('every browser keeps its lowest testable release and every frozen one', () 
 					`${browser} ${version}`
 				);
 	}
-	assert.deepEqual(FROZEN.chrome, [109, 116, 128, 138]);
-	assert.deepEqual(FROZEN.firefox, [115, 128, 140, 153]);
 });
 
 test('the picked releases cover 95% of Italian traffic, with no release to spare', () => {

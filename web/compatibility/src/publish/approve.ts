@@ -1,11 +1,8 @@
 // Re-runs the compatibility gate when someone with write access ticks (or unticks) a page in the
 // bot's comment, so the required check follows the approvals without a manual re-run.
 //
-//   node src/publish/approve.ts
-//
-// For a workflow on `issue_comment: [edited]`. GitHub runs such workflows only from the default
-// branch, so this takes effect once that workflow is on main; until then, approving is ticking and
-// re-running the gate job by hand.
+// Run by src/cli/approve.ts, from a workflow on `issue_comment: [edited]`. GitHub runs
+// `issue_comment` workflows only from the default branch.
 //
 // It acts only when all of these hold, and otherwise says why and does nothing:
 // - the comment is on a pull request, is the bot's own (`github-actions[bot]`, a Bot) and has the
@@ -28,11 +25,9 @@
 // Permissions of the workflow's token: `actions: write` (list runs and jobs, re-run a job),
 // `pull-requests: write` (the pull request's head, and the hidden note in the bot's comment),
 // `contents: read` (the collaborator's permission; `metadata: read` is implied).
-import { existsSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import * as core from '@actions/core';
 import { z } from 'zod';
-import { type GitHub, MARKER, PullRequestEvent, gitHub, headOf, isBot } from './github.ts';
+import { messageOf } from '../errors.ts';
+import { type GitHub, MARKER, gitHub, headOf, isBot, readEvent } from './github.ts';
 
 export const WRITE = ['admin', 'maintain', 'write'];
 
@@ -49,8 +44,8 @@ export interface ApproveOptions {
 export async function approve(options: ApproveOptions = {}): Promise<{ rerun: boolean; why: string; pending?: number }> {
 	const env = options.env ?? process.env;
 	const skip = (why: string) => ({ rerun: false, why });
-	if (!env.GITHUB_EVENT_PATH || !existsSync(env.GITHUB_EVENT_PATH)) return skip('no event');
-	const event = PullRequestEvent.parse(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')));
+	const event = readEvent(env.GITHUB_EVENT_PATH);
+	if (!event) return skip('no event');
 	if (event.action !== 'edited') return skip(`the comment was ${event.action ?? 'not edited'}`);
 	if (!event.issue?.pull_request) return skip('the comment is not on a pull request');
 	if (!isBot(event.comment?.user) || !event.comment?.body?.includes(MARKER)) return skip('the comment is not the bot’s compatibility comment');
@@ -64,7 +59,7 @@ export async function approve(options: ApproveOptions = {}): Promise<{ rerun: bo
 	const result = await rerunGate(gh, event.issue.number, env.WORKFLOW_FILE || 'web-app.yml', env.GATE_JOB || 'Web compatibility gate');
 	if (result.pending !== undefined && event.comment?.id !== undefined && event.comment.body)
 		await noteRecheck(gh, event.comment.id, event.comment.body, result.pending).catch((error: unknown) => {
-			result.why += ` (the note in the comment was not written: ${(error as Error).message})`;
+			result.why += ` (the note in the comment was not written: ${messageOf(error)})`;
 		});
 	return result;
 }
@@ -100,11 +95,4 @@ export async function rerunGate(gh: GitHub, pr: number, workflow: string, gate: 
 	if (answer.status === 403 && /in progress|running|not completed/i.test(answer.text))
 		return { rerun: false, pending: latest.id, why: `run ${latest.id} is still in progress: its gate reads the ticks when it runs` };
 	throw Error(`GitHub refused to re-run the gate (${answer.status}): ${answer.text.slice(0, 300)}`);
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	approve().then(
-		({ why }) => core.info(why),
-		(error: unknown) => core.setFailed((error as Error).message)
-	);
 }

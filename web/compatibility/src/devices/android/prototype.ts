@@ -13,7 +13,7 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
-import { serveWith } from '../../site/index.ts';
+import { serveWith } from '../../site/server.ts';
 import { makeBuilds } from '../../site/testing.ts';
 import type { Device } from '../device.ts';
 import { Emulator } from './adb.ts';

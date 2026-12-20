@@ -8,7 +8,8 @@ import { WebSocket } from 'ws';
 import type { PageCore } from '../page/contract.ts';
 import { ProbeError, type Site } from './contract.ts';
 import type { WSContext } from 'hono/ws';
-import { PROBE_DOC_PARAM, PROBE_PATH, serveWith } from './index.ts';
+import { PROBE_DOC_PARAM, PROBE_PATH } from '../page/options.ts';
+import { serveWith } from './server.ts';
 import { ProbeServer } from './probe.ts';
 import { bundles, makeBuilds, setupOf } from './testing.ts';
 

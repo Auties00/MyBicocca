@@ -1,0 +1,233 @@
+// How runSteps (src/suite/steps.ts) moves between the page and the tab it opens, with fake devices:
+// the steps after `tab opened` go to the tab and the run's evidence pictures it, `tab page` comes back;
+// a device with no `opened` is skipped (Unsupported) at that step and no earlier; one that finds no
+// tab fails, saying so, and says the page is lost when the page went to the address itself (an in-app
+// browser) unless the step names that address (`here`): then the steps go on in the page, which must
+// come back. Also: a press waits out a control that turns busy before it, and `gone` looks in the page.
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+import type { Step } from '../config/schema.ts';
+import { Unsupported, type Device } from '../devices/device.ts';
+import { begin, type Context } from './context.ts';
+import { runSteps } from './steps.ts';
+
+interface Fake {
+	device: Device;
+	/** Every press and fill, as `<name> <css>`. */
+	log: string[];
+	/** What seek answers, by CSS; `found` when absent. */
+	seek: Record<string, string>;
+	url: string;
+}
+
+/** A device whose page holds every control asked for, at a fixed place, at `url`. */
+function fake(name: string, url: string, extra: Partial<Device> = {}): Fake {
+	const state: Fake = { log: [], seek: {}, url, device: undefined as unknown as Device };
+	const call = async (fn: string, args: unknown[]) => {
+		switch (fn) {
+			case 'seek':
+				return state.seek[(args[0] as { css: string }).css] ?? 'found';
+			case 'target':
+				return { rect: { x: 10, y: 10, width: 100, height: 40 }, viewport: {} };
+			case 'url':
+				return state.url;
+			case 'written':
+				return null;
+			default:
+				throw Error(`${name}: no ${fn}`);
+		}
+	};
+	state.device = {
+		info: { browser: name, system: 'Test' },
+		call,
+		press: async (what: { css: string }) => void state.log.push(`${name} press ${what.css}`),
+		fill: async (what: { css: string }) => void state.log.push(`${name} fill ${what.css}`),
+		...extra
+	} as unknown as Device;
+	return state;
+}
+
+const press = (css: string): Step => ({ do: 'press', css });
+const fill = (css: string): Step => ({ do: 'fill', css, value: 'x' });
+const tab = (to: 'opened' | 'page'): Step => ({ do: 'tab', to });
+
+let c: Context;
+beforeEach(() => {
+	c = { unprevented: new Set() } as unknown as Context;
+	begin(c);
+});
+
+describe('tab steps', () => {
+	it('carry on in the tab the page opened, picture it, and come back to the page', async () => {
+		const opened = fake('tab', 'http://127.0.0.1/login/moodle-remote');
+		const actives: (Device | undefined)[] = [];
+		opened.device.press = async (what) => {
+			actives.push(c.active);
+			opened.log.push(`tab press ${what.css}`);
+		};
+		const page = fake('page', 'http://127.0.0.1/login', { opened: async () => opened.device });
+		await runSteps(page.device, [press('#open'), tab('opened'), fill('#user'), press('#go'), tab('page'), press('#next')]);
+		assert.deepEqual(page.log, ['page press #open', 'page press #next']);
+		assert.deepEqual(opened.log, ['tab fill #user', 'tab press #go']);
+		assert.deepEqual(actives, [opened.device], 'the evidence is taken from the tab while the steps are in it');
+		assert.equal(c.active, undefined, 'and from the page again after');
+	});
+
+	it('skip a device that cannot follow a tab, at that step and no earlier', async () => {
+		const page = fake('page', 'http://127.0.0.1/login');
+		await assert.rejects(runSteps(page.device, [press('#open'), tab('opened'), press('#go')]), Unsupported);
+		assert.deepEqual(page.log, ['page press #open']);
+	});
+
+	it('fail when no tab opened, and say the page is lost when it went to the address itself', async () => {
+		const page = fake('page', 'http://127.0.0.1/login');
+		page.device.opened = async () => {
+			throw Error('The page opened no tab');
+		};
+		await assert.rejects(runSteps(page.device, [press('#open'), tab('opened')]), (error: Error) => {
+			assert.doesNotMatch(error.message, /gone/);
+			return /Step "tab opened": The page opened no tab/.test(error.message);
+		});
+
+		// An in-app browser that loads the sign-in in place of the page.
+		page.device.press = async () => void (page.url = 'http://127.0.0.1/login/moodle-remote');
+		await assert.rejects(
+			runSteps(page.device, [press('#open'), tab('opened')]),
+			/the page itself went to \/login\/moodle-remote \(it was at \/login\), so the page that opened it is gone/
+		);
+	});
+});
+
+describe('a tab step with a fallback in place', () => {
+	const signIn: Step = { do: 'tab', to: 'opened', here: '^/login/moodle-remote$' };
+	const back = (timeout = 1500): Step => ({ do: 'tab', to: 'page', timeout });
+	const steps = [press('#open'), signIn, fill('#user'), press('#go'), back(), press('#next')];
+
+	it('follows the tab where one opens', async () => {
+		const opened = fake('tab', 'http://127.0.0.1/login/moodle-remote');
+		const page = fake('page', 'http://127.0.0.1/login', { opened: async () => opened.device });
+		await runSteps(page.device, steps);
+		assert.deepEqual(page.log, ['page press #open', 'page press #next']);
+		assert.deepEqual(opened.log, ['tab fill #user', 'tab press #go']);
+	});
+
+	/** A page that loads the sign-in in place of a tab, and comes back to the onboarding once signed in. */
+	function inPlace(extra: Partial<Device> = {}, comesBack = true) {
+		const page = fake('page', 'http://127.0.0.1/login?step=elearning', extra);
+		page.device.press = async (what) => {
+			page.log.push(`page press ${what.css}`);
+			if (what.css === '#open') page.url = 'http://127.0.0.1/login/moodle-remote?state=s&return=%2Flogin';
+			if (what.css === '#go' && comesBack) setTimeout(() => (page.url = 'http://127.0.0.1/login?step=elearning'), 200);
+		};
+		return page;
+	}
+
+	it('carries on in the page where it went to the sign-in itself, until it comes back', async () => {
+		let asked = 0;
+		const page = inPlace({
+			opened: async () => {
+				asked++;
+				throw Error('The page opened no tab');
+			}
+		});
+		await runSteps(page.device, steps);
+		assert.deepEqual(page.log, ['page press #open', 'page fill #user', 'page press #go', 'page press #next']);
+		assert.equal(asked, 0, 'no window looked for once the page is already there');
+		assert.equal(c.active, undefined, 'the evidence stays the page');
+	});
+
+	it('takes the page in place on a device that cannot follow tabs at all', async () => {
+		const page = inPlace();
+		await runSteps(page.device, steps);
+		assert.deepEqual(page.log.at(-1), 'page press #next');
+	});
+
+	it('fails when the page does not come back from the sign-in', async () => {
+		const page = inPlace({}, false);
+		await assert.rejects(
+			runSteps(page.device, steps),
+			/Step "tab page": Timed out after 2 s waiting for the page to come back to \/login from \^\/login\/moodle-remote\$/
+		);
+		assert.equal(page.log.includes('page press #next'), false);
+	});
+
+	it('fails when neither a tab opened nor the page went to the sign-in', async () => {
+		const page = fake('page', 'http://127.0.0.1/login', {
+			opened: async () => {
+				throw Error('The page opened no tab');
+			}
+		});
+		await assert.rejects(
+			runSteps(page.device, steps),
+			/Step "tab opened": The page opened no tab, and the page did not go to \^\/login\/moodle-remote\$ either/
+		);
+		assert.deepEqual(page.log, ['page press #open']);
+	});
+
+	it('fails when the page went somewhere else', async () => {
+		const page = fake('page', 'http://127.0.0.1/login', {
+			opened: async () => {
+				throw Error('The page opened no tab');
+			}
+		});
+		page.device.press = async () => void (page.url = 'http://127.0.0.1/calendar');
+		await assert.rejects(runSteps(page.device, steps), /the page itself went to \/calendar \(it was at \/login\), so the page that opened it is gone/);
+	});
+});
+
+describe('at, with what the address must lack', () => {
+	it('waits until the path matches and the query no longer holds it, and fails if it stays', async () => {
+		const page = fake('page', 'http://127.0.0.1/login?step=elearning&moodle_state=abc');
+		setTimeout(() => (page.url = 'http://127.0.0.1/login?step=elearning'), 300);
+		await runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state' }]);
+
+		page.url = 'http://127.0.0.1/login?step=elearning#moodle_state=abc';
+		await assert.rejects(
+			runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state', timeout: 800 }]),
+			/waiting for the address \^\/login\$ without moodle_state \(last: \/login\?step=elearning#moodle_state=abc\)/
+		);
+	});
+});
+
+describe('presses', () => {
+	it('wait out a control that turns busy between holding still and the press', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		let tries = 0;
+		page.device.press = async (what) => {
+			if (tries++ === 0) throw Error(`${what.css}: busy`);
+			page.log.push(`press ${what.css}`);
+		};
+		await runSteps(page.device, [press('#go')]);
+		assert.deepEqual(page.log, ['press #go']);
+		assert.equal(tries, 2);
+	});
+
+	it('say a control is busy, not missing, when it stays busy', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		page.seek['#go'] = 'busy';
+		await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), /to hold still \(last: busy\)/);
+	});
+});
+
+describe('gone', () => {
+	it("looks in the page's own document, or in the frame the step names", async () => {
+		const asked: unknown[] = [];
+		const page = fake('page', 'http://127.0.0.1/');
+		const call = page.device.call;
+		page.device.call = (async (fn: string, args: unknown[], options?: unknown) => {
+			if (fn === 'seek') {
+				asked.push(args[0]);
+				return 'missing';
+			}
+			return (call as (...a: unknown[]) => Promise<unknown>)(fn, args, options);
+		}) as Device['call'];
+		await runSteps(page.device, [
+			{ do: 'gone', css: 'dialog[open]' },
+			{ do: 'gone', css: '.error', frame: 'iframe' }
+		]);
+		assert.deepEqual(asked, [
+			{ css: 'dialog[open]', within: 'page' },
+			{ css: '.error', within: 'iframe' }
+		]);
+	});
+});

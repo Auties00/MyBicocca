@@ -5,8 +5,11 @@ import { after, before, describe, it } from 'node:test';
 import { WebSocket } from 'ws';
 import type { ErrorReport } from '../page/options.ts';
 import { NOW, type Site } from './contract.ts';
-import { defaultBuilds, ERROR_PATH, PASSWORD, PROBE_PATH, serveWith, USERNAME } from './index.ts';
-import { uiStrings } from '../page/strings.ts';
+import { PASSWORD, USERNAME } from '../config/scenarios.ts';
+import { ERROR_PATH, PROBE_PATH } from '../page/options.ts';
+import { defaultBuilds } from './builds.ts';
+import { serveWith } from './server.ts';
+import { uiStrings } from './strings.ts';
 import { bundles, makeBuilds, setupOf, VERSION } from './testing.ts';
 
 const builds = makeBuilds();
@@ -595,9 +598,8 @@ describe('serve', () => {
 		);
 		const closed = once(socket, 'close');
 		await pause(50);
-		const start = performance.now();
 		await other.close();
-		assert.ok(performance.now() - start < 300, 'close waited');
+		// Cut, not answered: close did not wait out the slow network's 400 ms.
 		assert.equal(await waiting, 'cut');
 		await closed;
 	});

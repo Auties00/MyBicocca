@@ -2,6 +2,13 @@
 // reads, the addresses it reports to, and the globals the setup leaves for the page bundle. Types and
 // constants only, so Node code (the site) can import them too.
 
+
+/** What the university stand-in answers with: the demo's data, or the edge cases of real accounts. */
+export type Fixture = 'normal' | 'empty' | 'huge' | 'long-names';
+
+/** Where the app stores the student's theme; the suite keeps it across a forget, and sets it. */
+export const THEME_KEY = 'mybicocca:theme';
+
 /**
  * `window.__ciSetup`, set by the server in every HTML document just before the setup bundle, exactly
  * as the site sends it. The bundles also run without it (a document the server did not serve):
@@ -35,7 +42,7 @@ export interface SetupOptions {
 	 */
 	probe: boolean;
 	/** The university's data the demo build answers with (src/site's `Site.fixture`). */
-	fixture?: 'normal' | 'empty' | 'huge' | 'long-names';
+	fixture?: Fixture;
 	/**
 	 * The site's scenario counter, raised at each scenario reset; echoed in every ErrorReport so the site
 	 * can drop late reports from a previous scenario's page.
@@ -81,7 +88,7 @@ export interface ErrorReport {
 
 /**
  * Where the site serves the app's Italian interface strings for `englishUi`, fetched only when it is
- * called: JSON, `uiStrings()` of src/page/strings.ts (`{ exact: string[], parts: string[] }`).
+ * called: JSON, `uiStrings()` of src/site/strings.ts (`{ exact: string[], parts: string[] }`).
  */
 export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 

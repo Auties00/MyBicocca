@@ -5,9 +5,10 @@
 // allows: on R2, those that were uploaded. No script: it is read, not run.
 import type { DeviceExtra } from '../report/contract.ts';
 import { browserLabel, minutes } from '../report/names.ts';
-import { blocks, jobLabel, platform, problems } from './comment.ts';
+import type { Appearance } from './appearance.ts';
+import { pageAnchor } from './approvals.ts';
+import { blocks, jobLabel, platform, problems } from './jobs.ts';
 import { type Configuration, type JobResult, type Scenario, checks, failedScenarios, filmOf } from './load.ts';
-import { type Appearance, pageAnchor } from './visual.ts';
 
 export interface HtmlInput {
 	jobs: JobResult[];

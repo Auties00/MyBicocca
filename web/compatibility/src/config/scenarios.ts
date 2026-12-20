@@ -232,7 +232,6 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'scanner',
 		needs: 'camera',
-		// The check-in page's component, renamed from CheckInPage in the web app.
 		uses: ['attendance/components/CheckIn'],
 		route: 'services/attendance/check-in',
 		open: [press('main button', 'Scansiona')]

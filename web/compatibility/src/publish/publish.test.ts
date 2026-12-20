@@ -6,13 +6,14 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { Durations } from '../config/schema.ts';
-import { publish, referenced, runContext } from './cli.ts';
-import { COMMENT_LIMIT, type Links, MARKER, noLinks, renderComment } from './comment.ts';
+import type { Appearance } from './appearance.ts';
+import { pageMarker, readApprovals, runMarker } from './approvals.ts';
+import { COMMENT_LIMIT, type Links, noLinks, renderComment } from './comment.ts';
+import { MARKER } from './github.ts';
 import { renderHtml } from './html.ts';
 import { type JobResult, Jobs, Matrix, collect, readJson } from './load.ts';
-import { r2Env } from './store.ts';
-import { type Appearance, pageMarker, readApprovals, runMarker } from './visual.ts';
-import { keys as r2keys } from './store.ts';
+import { publish, referenced, runContext } from './run.ts';
+import { r2Env, keys as r2keys } from './store.ts';
 import { mockedGitHub, mockedS3 } from './fixtures/mocks.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/run', import.meta.url));
@@ -465,6 +466,15 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.equal(none.posted, false);
 		const unknown = await publish({ root, env: manual, store: withBaselines().store, fetcher: mockedGitHub({}).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		assert.match(unknown.appearance!.error!, /^pictures were not compared: the pull request could not be told/);
+	});
+
+	test('asks GitHub for the run’s jobs when no jobs file is there', async () => {
+		const listed = JSON.parse(readFileSync(join(root, 'jobs.json'), 'utf8'));
+		rmSync(join(root, 'jobs.json'));
+		const api = mockedGitHub({ '/repos/o/r/actions/runs/9/jobs': { total_count: listed.length, jobs: listed } });
+		const result = await publish({ root, env: env(root), store: withBaselines().store, fetcher: api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(byId(result.jobs, 'ubuntu-24.04-chrome').job?.id, 101);
+		assert.ok(!result.notes.some((n) => /jobs/.test(n)), result.notes.join('\n'));
 	});
 
 	test('without R2, uploads nothing, says so, and fails the visual check of a pull request', async () => {

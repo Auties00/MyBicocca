@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import type { Fixture } from './contract.ts';
+import type { Fixture } from '../page/options.ts';
 import { MOODLE_BROWSER, WS_TOKEN } from './moodle.ts';
-import { PASSWORD, University, USERNAME } from './university.ts';
+import { PASSWORD, USERNAME } from '../config/scenarios.ts';
+import { University } from './university.ts';
 
 const API = '/relay/s3w.si.unimib.it/e3rest/api/';
 const BASIC = 'Basic ' + Buffer.from(`${USERNAME}:${PASSWORD}`).toString('base64');
