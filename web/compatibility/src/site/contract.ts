@@ -40,7 +40,10 @@ export interface Site {
 	/** The demo build's fixed clock (midnight and DST scenarios set their own), or false. */
 	now: number | false;
 	language: string;
-	/** Loses the page's storage this many milliseconds into the next load. */
+	/**
+	 * Loses the page's storage just before its Nth IndexedDB transaction (the scenarios use 1, 2, 3,
+	 * 5, 8), so the loss lands exactly between two reads, on every device alike.
+	 */
 	loseStorage?: number;
 	/** Makes storage throw, as a browser that blocks it does. */
 	blockStorage: boolean;

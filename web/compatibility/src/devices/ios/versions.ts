@@ -46,18 +46,19 @@ export function runtimeId(version: string) {
 
 /**
  * Apple's older runtimes are packages on its CDN, not Xcode platform disk images (apple.sh installed
- * 15.5 so). Pinned from Apple's index of downloadable simulators
- * (devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex), with their size;
- * the package's signature is checked with pkgutil before it is installed.
+ * 15.5 so). The URLs are pinned from Apple's index of downloadable simulators
+ * (devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex). The sizes are the
+ * disk images' own (Content-Length), not the index's fileSize (the installed size): a download of
+ * another size is refused early. The authority is the package's signature, checked with pkgutil.
  */
 export const PACKAGES: Record<string, { url: string; size: number }> = {
 	'15.4': {
 		url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_4-15.4.1.1650505652.dmg',
-		size: 5425406116
+		size: 5410170892
 	},
 	'15.5': {
 		url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_5-15.5.1.1653527639.dmg',
-		size: 5430783739
+		size: 5415504705
 	}
 };
 /** The index's hostRequirements for those packages: maxXcodeVersion 26.99.0. */
@@ -254,11 +255,31 @@ export function noWebGL(device: string, darwinMajor: number) {
  * menu before 26 (and Stage Manager from Control Center from 16), the Multitasking & Gestures
  * setting from 26, which replaced the menu with windows.
  */
-export function windowModes(version: string): WindowMode[] {
+export function windowModes(version: string, device: string): WindowMode[] {
 	const { major } = parseVersion(version);
-	if (major >= 26) return ['full', 'ipados-windows', 'stage-manager'];
-	if (major >= 16) return ['full', 'split-half', 'split-third', 'slide-over', 'stage-manager'];
-	return ['full', 'split-half', 'split-third', 'slide-over'];
+	const stage = stageManager(device, version) ? (['stage-manager'] as const) : [];
+	if (major >= 26) return ['full', 'ipados-windows', ...stage];
+	return ['full', 'split-half', 'split-third', 'slide-over', ...stage];
+}
+
+/**
+ * Whether the iPad has Stage Manager (Apple's lists for iPadOS 16 to 18): every iPad Pro 11-inch,
+ * the 12.9-inch from its 3rd generation (iPadOS 16.1 for the A12 ones), the M-chip iPad Pros, and the
+ * iPad Air from its 5th generation (M1) and the M-chip Airs. Other iPads (iPad 9th and 10th
+ * generation, iPad (A16), the minis) are not offered it here.
+ */
+export function stageManager(device: string, version: string): boolean {
+	const { major, minor } = parseVersion(version);
+	if (major < 16) return false;
+	if (/^iPad Pro/.test(device)) {
+		const generation = Number(/\((\d+)(?:st|nd|rd|th) generation\)/.exec(device)?.[1] ?? 0);
+		if (/\(M\d/.test(device) || / \d+-inch \(M/.test(device)) return true;
+		const early = /12\.9-inch/.test(device) ? generation >= 3 && generation <= 4 : generation <= 2;
+		if (early) return major > 16 || minor >= 1;
+		return /12\.9-inch/.test(device) ? generation >= 5 : /11-inch/.test(device) && generation >= 3;
+	}
+	if (/^iPad Air/.test(device)) return /\(M\d/.test(device) || Number(/\((\d+)th generation\)/.exec(device)?.[1] ?? 0) >= 5;
+	return false;
 }
 
 /** Whether what `defaults read` prints is the value written (booleans print as 1 and 0). */
@@ -275,20 +296,24 @@ export function defaultsEqual(read: string | undefined, value: number | boolean 
  */
 export function windowFits(
 	mode: WindowMode,
-	window: { width: number; height: number },
+	window: { x: number; y: number; width: number; height: number },
 	screen: { width: number; height: number }
 ): boolean {
+	const near = (a: number, b: number) => Math.abs(a - b) <= 2;
 	const share = window.width / screen.width;
-	const whole = Math.abs(window.width - screen.width) <= 2 && Math.abs(window.height - screen.height) <= 2;
+	const whole = near(window.width, screen.width) && near(window.height, screen.height);
+	// Split View: side by side, against the left or the right edge, as tall as the screen. Slide Over
+	// floats over the app under it: away from both edges, or shorter than the screen.
+	const sideBySide = (near(window.x, 0) || near(window.x + window.width, screen.width)) && near(window.height, screen.height);
 	switch (mode) {
 		case 'full':
 			return whole;
 		case 'split-half':
-			return share > 0.4 && share < 0.6;
+			return sideBySide && share > 0.4 && share < 0.6;
 		case 'split-third':
-			return share > 0.2 && share < 0.42;
+			return sideBySide && share > 0.2 && share < 0.42;
 		case 'slide-over':
-			return share > 0.15 && share < 0.5;
+			return !sideBySide && share > 0.15 && share < 0.5;
 		default:
 			return !whole && window.width > 0 && window.height > 0;
 	}

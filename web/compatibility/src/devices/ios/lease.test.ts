@@ -1,0 +1,125 @@
+// Leases end at the device's edge: an abandoned scenario's close, film, liveness check, installed app
+// and host commands on the simulator's files all stop before doing anything. Built around a stand-in
+// driver and a film process that only records what reaches it; no simulator.
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { test } from 'node:test';
+import type { DeviceInfo } from '../device.ts';
+import { desktopAgent, internals, zoomed } from './device.ts';
+import { Abandoned, Token } from './lease.ts';
+import { cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
+import type { IosTarget } from './versions.ts';
+
+const target: IosTarget = {
+	kind: 'ios',
+	id: 'ios-18.7-phone-2',
+	runner: 'macos-15',
+	reportOnly: false,
+	browser: 'safari',
+	version: '18.7',
+	family: 'phone',
+	device: 'iPhone 16',
+	screen: { text: 1, dark: false, turned: false, bars: 'bottom' }
+};
+const info: DeviceInfo = { platform: 'ios', browser: 'safari', browserVersion: '18.7', system: 'iOS 18.7', device: 'iPhone 16', screen: '', touch: true };
+
+function setup() {
+	const sent: string[] = [];
+	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
+	core.browser = {
+		sessionId: 'S',
+		async deleteSession() {
+			sent.push('deleteSession');
+		},
+		async execute(script: string) {
+			sent.push(script);
+			return 1;
+		}
+	} as unknown as WebdriverIO.Browser;
+	core.appium.stop = async () => void sent.push('appium.stop');
+	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	return { core, device, sent };
+}
+
+/** A recorder that is still recording, and says what was done to it. */
+function recording(sent: string[]) {
+	const child = Object.assign(new EventEmitter(), {
+		exitCode: null,
+		signalCode: null,
+		kill: (signal: string) => void sent.push(`kill ${signal}`)
+	});
+	return { child: child as never, raw: '/tmp/raw.mp4', out: '/tmp/film.mp4', landscape: false };
+}
+
+test("an abandoned lease cannot end the session the next scenario uses", async () => {
+	const { device, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.close(), Abandoned);
+	assert.deepEqual(sent, []);
+	// The device itself still closes.
+	await device.close();
+	assert.deepEqual(sent, ['deleteSession', 'appium.stop']);
+});
+
+test("an abandoned lease cannot end the next scenario's film", async () => {
+	const { core, device, sent } = setup();
+	const film = recording(sent);
+	core.film = film;
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.film.stop(), Abandoned);
+	assert.deepEqual(sent, []);
+	assert.equal(core.film, film);
+});
+
+test('an abandoned lease does not check liveness, nor reach the page', async () => {
+	const { device, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.alive(), Abandoned);
+	await assert.rejects(copy.reset(), Abandoned);
+	await assert.rejects(copy.press({ css: 'button' }), Abandoned);
+	await assert.rejects(copy.call('url', []), Abandoned);
+	assert.deepEqual(sent, []);
+});
+
+test("an installed app of an abandoned lease does not press Home on the next scenario's browser", async () => {
+	const { core, sent } = setup();
+	const token = new Token('lease');
+	const app = new internals.IosDevice(core, info, () => true, token, undefined, async () => void sent.push('home'));
+	token.abandon();
+	await assert.rejects(app.close(), Abandoned);
+	assert.deepEqual(sent, []);
+});
+
+test("host commands on the simulator's files stop before running for an abandoned lease", async () => {
+	const token = new Token('lease');
+	token.abandon();
+	await assert.rejects(clearSafariTabs('UDID', token), Abandoned);
+	await assert.rejects(removeWebClips('UDID', token), Abandoned);
+	await assert.rejects(cameraDenied('UDID', true, token), Abandoned);
+	await assert.rejects(cameraIsDenied('UDID', token), Abandoned);
+	await assert.rejects(writeBars('UDID', target, 'bottom', token), Abandoned);
+	await assert.rejects(unwriteBars('UDID', target, 'bottom', token), Abandoned);
+	await assert.rejects(readDefault('UDID', '/plist', 'Key', token), Abandoned);
+	await assert.rejects(reboot('UDID', target, token), Abandoned);
+});
+
+test('page-side proofs: the desktop site is a Mac, Page Zoom narrows the viewport', () => {
+	assert.equal(desktopAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Safari/605.1.15'), true);
+	assert.equal(desktopAgent('Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1'), false);
+	assert.equal(desktopAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15'), false);
+	// 390 CSS pixels at 100% are 260 at 150%.
+	assert.equal(zoomed(260, (390 * 100) / 150), true);
+	assert.equal(zoomed(390, (390 * 100) / 150), false);
+	assert.equal(zoomed(1170, (390 * 100) / 50 + 300), false);
+});
+
+test("desktop font settings are refused unless at their defaults", async () => {
+	const { device, sent } = setup();
+	await assert.rejects(device.apply({ fontSize: 20 }), /no default font size/);
+	await assert.rejects(device.apply({ minimumFontSize: 9 }), /no minimum font size/);
+	await device.apply({ fontSize: 16, minimumFontSize: 0 });
+	assert.deepEqual(sent, []);
+});
