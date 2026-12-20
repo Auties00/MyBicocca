@@ -89,11 +89,19 @@ function answerTo(action: SignInMessageAction): MoodleAuthChannelMessage {
 export function listenForSignIn({ accepts, ownPopup, onAction }: SignInListener): () => void {
 	const origin = window.location.origin;
 	let channel: BroadcastChannel | undefined;
+	let stopped = false;
 	if (typeof BroadcastChannel === 'function') {
 		const opened = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
 		opened.onmessage = (event: MessageEvent<unknown>) => {
 			const action = routeSignInMessage(event.data, accepts, false);
-			onAction(action, () => opened.postMessage(answerTo(action)));
+			onAction(action, () => {
+				// An answer can come after the tokens are read, when this tab may have stopped listening;
+				// the sign-in still waits for it, so it goes out on a channel of its own.
+				if (!stopped) return opened.postMessage(answerTo(action));
+				const late = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
+				late.postMessage(answerTo(action));
+				late.close();
+			});
 		};
 		channel = opened;
 	}
@@ -112,6 +120,7 @@ export function listenForSignIn({ accepts, ownPopup, onAction }: SignInListener)
 	};
 	window.addEventListener('message', onWindowMessage);
 	return () => {
+		stopped = true;
 		window.removeEventListener('message', onWindowMessage);
 		channel?.close();
 	};

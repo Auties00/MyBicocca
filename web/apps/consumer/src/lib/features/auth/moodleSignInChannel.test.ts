@@ -15,6 +15,8 @@ class FakeChannel {
 		FakeChannel.open.push(this);
 	}
 	postMessage(data: unknown) {
+		// As a browser does: a closed channel refuses.
+		if (this.closed) throw new DOMException('Channel is closed', 'InvalidStateError');
 		this.said.push(data);
 	}
 	close() {
@@ -156,6 +158,25 @@ describe('listenForSignIn', () => {
 		expect(channel.closed).toBe(true);
 		window.message({ type: 'ready', state: 'abc' }, popup);
 		expect(onAction).toHaveBeenCalledTimes(heard);
+	});
+
+	it('still answers a sign-in once it stopped listening, as the tokens are read after', () => {
+		page(null);
+		let answer = () => {};
+		const stop = listenForSignIn({
+			accepts: (state) => state === 'abc',
+			ownPopup: () => null,
+			onAction: (_action, reply) => (answer = reply)
+		});
+		const [channel] = FakeChannel.open;
+		channel.hear({ type: 'ready', state: 'abc' });
+		stop();
+
+		answer();
+		const late = FakeChannel.open.at(-1)!;
+		expect(late).not.toBe(channel);
+		expect(late.said).toEqual([{ type: 'ack', state: 'abc' }]);
+		expect(late.closed).toBe(true);
 	});
 });
 
