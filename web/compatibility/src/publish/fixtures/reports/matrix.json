@@ -1,0 +1,93 @@
+{
+	"include": [
+		{
+			"kind": "desktop",
+			"id": "ubuntu-24.04-chrome",
+			"runner": "ubuntu-24.04",
+			"browser": "chrome",
+			"pictures": true
+		},
+		{
+			"kind": "desktop",
+			"id": "ubuntu-24.04-chrome-beta",
+			"runner": "ubuntu-24.04",
+			"browser": "chrome",
+			"channel": "beta",
+			"pictures": false,
+			"reportOnly": true
+		},
+		{
+			"kind": "desktop",
+			"id": "windows-2025-msedge",
+			"runner": "windows-2025",
+			"browser": "msedge",
+			"pictures": false,
+			"quarantine": {
+				"reason": "Edge crashes on the hosted image",
+				"issue": "https://github.com/o/r/issues/1",
+				"expires": "2027-01-31"
+			}
+		},
+		{
+			"kind": "desktop",
+			"id": "macos-26-safari",
+			"runner": "macos-26",
+			"browser": "safari",
+			"pictures": false
+		},
+		{
+			"kind": "ios",
+			"id": "ios-18.5-iphone-16",
+			"runner": "macos-15",
+			"version": "18.5",
+			"family": "phone",
+			"device": "iPhone 16",
+			"screen": {
+				"text": 1,
+				"dark": false,
+				"turned": false
+			}
+		},
+		{
+			"kind": "android",
+			"id": "android-35-chrome-phone",
+			"runner": "ubuntu-24.04",
+			"browser": "chrome",
+			"api": "35",
+			"family": "phone",
+			"image": "playstore",
+			"device": "pixel_5",
+			"screens": [
+				{
+					"text": 1,
+					"dark": false,
+					"turned": false,
+					"navigation": "gestural"
+				},
+				{
+					"text": 1.3,
+					"dark": true,
+					"turned": true,
+					"navigation": "threebutton"
+				}
+			]
+		},
+		{
+			"kind": "android",
+			"id": "android-30-samsung-tablet",
+			"runner": "ubuntu-24.04",
+			"browser": "samsung",
+			"api": "30",
+			"family": "tablet",
+			"image": "google_apis",
+			"device": "pixel_tablet",
+			"screens": [
+				{
+					"text": 1,
+					"dark": false,
+					"turned": false
+				}
+			]
+		}
+	]
+}

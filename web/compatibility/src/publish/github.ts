@@ -1,0 +1,105 @@
+// The little of GitHub's REST API that publish, the gate and approve.ts need, with the workflow's
+// token (GH_TOKEN or GITHUB_TOKEN):
+// - the pull request's current head, so an older run never posts over a newer one's comment
+//   (`pull-requests: read`);
+// - the run's state, so a cancelled run posts nothing (`actions: read`);
+// - the sticky comment, for the visual approvals ticked in it: only the bot's own comment
+//   (`github-actions[bot]`, a Bot) with the marker counts, since only people with write access can
+//   tick boxes in it (`pull-requests: read`);
+// - whether one commit comes after another, so main's baselines pointer only moves forward
+//   (`contents: read`);
+// - for approve.ts: a collaborator's permission, a workflow's runs and jobs, and re-running a job
+//   (`actions: write`);
+// - for post.ts: creating or updating the bot's comment (`pull-requests: write`).
+import { z } from 'zod';
+
+/** In the body of the PR comment publish writes, and how the gate finds it. */
+export const MARKER = '<!-- mybicocca-web-compatibility -->';
+
+const User = z.object({ login: z.string(), type: z.string() });
+
+/** Who writes the sticky comment: the workflow's own token. */
+export const BOT = 'github-actions[bot]';
+
+export interface GitHub {
+	repository: string;
+	get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
+	/** Sends a POST (or PATCH); returns the status and the answer's text. */
+	post(path: string, body?: unknown, method?: 'POST' | 'PATCH'): Promise<{ status: number; text: string }>;
+}
+
+/** The API client, or undefined without a token and a repository. */
+export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): GitHub | undefined {
+	const token = env.GH_TOKEN || env.GITHUB_TOKEN;
+	const repository = env.GITHUB_REPOSITORY;
+	if (!token || !repository) return undefined;
+	const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+	const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+	return {
+		repository,
+		async get(path, schema) {
+			const answer = await fetcher(`${api}${path}`, { headers });
+			if (!answer.ok) throw Error(`GitHub answered ${answer.status} to ${path}`);
+			return schema.parse(await answer.json());
+		},
+		async post(path, body, method = 'POST') {
+			const answer = await fetcher(`${api}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+			return { status: answer.status, text: await answer.text() };
+		}
+	};
+}
+
+/** The pull request a run is for: from a `pull_request` event, or an `issue_comment` on one. */
+export const PullRequestEvent = z.object({
+	repository: z.object({ full_name: z.string() }).optional(),
+	pull_request: z
+		.object({
+			number: z.number(),
+			head: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }).nullable().optional() }),
+			base: z.object({ sha: z.string() })
+		})
+		.optional(),
+	issue: z.object({ number: z.number(), pull_request: z.unknown().optional() }).optional(),
+	action: z.string().optional(),
+	comment: z.object({ id: z.number().optional(), body: z.string().nullable().optional(), user: User.nullable().optional() }).optional(),
+	sender: z.object({ login: z.string() }).optional(),
+	head_commit: z.object({ timestamp: z.string() }).nullable().optional()
+});
+export type PullRequestEvent = z.infer<typeof PullRequestEvent>;
+
+export const prNumber = (event: PullRequestEvent) =>
+	event.pull_request?.number ?? (event.issue?.pull_request ? event.issue.number : undefined);
+
+export async function headOf(gh: GitHub, pr: number) {
+	const answer = await gh.get(`/repos/${gh.repository}/pulls/${pr}`, z.object({ head: z.object({ sha: z.string() }) }));
+	return answer.head.sha;
+}
+
+/** Whether the run was cancelled (or is being cancelled). */
+export async function cancelled(gh: GitHub, runId: string) {
+	const run = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}`, z.object({ status: z.string(), conclusion: z.string().nullable() }));
+	return run.status === 'cancelled' || run.conclusion === 'cancelled';
+}
+
+export const isBot = (user: z.infer<typeof User> | null | undefined) => user?.login === BOT && user.type === 'Bot';
+
+/** The newest comment of the bot on the pull request whose body has the marker; others are ignored. */
+export async function findSticky(gh: GitHub, pr: number, marker: string) {
+	const Page = z.array(z.object({ id: z.number(), body: z.string().nullable().optional(), user: User.nullable().optional() }));
+	let found: { id: number; body: string } | undefined;
+	for (let page = 1; page < 100; page++) {
+		const comments = await gh.get(`/repos/${gh.repository}/issues/${pr}/comments?per_page=100&page=${page}`, Page);
+		for (const c of comments) if (isBot(c.user) && c.body?.includes(marker)) found = { id: c.id, body: c.body };
+		if (comments.length < 100) break;
+	}
+	return found;
+}
+
+/** The body of the bot's sticky comment. */
+export const stickyComment = async (gh: GitHub, pr: number, marker: string) => (await findSticky(gh, pr, marker))?.body;
+
+/** Whether `later` comes after `earlier` in history (or is the same commit). */
+export async function after(gh: GitHub, earlier: string, later: string) {
+	const compare = await gh.get(`/repos/${gh.repository}/compare/${earlier}...${later}`, z.object({ status: z.string() }));
+	return compare.status === 'ahead' || compare.status === 'identical';
+}
