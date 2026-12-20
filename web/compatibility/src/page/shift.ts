@@ -1,20 +1,26 @@
-// Layout shift, measured as Chrome's own metric (CLS: the largest burst of unexpected shifts) with
-// web-vitals: its `onCLS` says when the page can be measured (after the first paint, while shifts are
-// observed), and its session rule (web-vitals' LayoutShiftManager: shifts less than 1 s apart, a burst
-// at most 5 s long, none just after input) adds the shifts up. Only Chromium reports layout shifts:
-// elsewhere the result says it was not measured.
+// Layout shift, measured as Chrome's own metric (CLS: the largest burst of unexpected shifts). Only
+// public APIs: web-vitals' `onCLS` says when the page can be measured (after the first paint, while
+// shifts are observed), and the browser's own `layout-shift` entries are added up by the published
+// session-window rule (`sessions` below). web-vitals' metric is not enough for a scoped value: its
+// `entries` hold only the largest burst so far, so shifts after a reset that make a smaller burst
+// would never be seen. Only Chromium reports layout shifts: elsewhere nothing is measured.
 //
 // Nothing starts on import. The first call starts measuring; shifts from before it are not lost, the
 // browser keeps them (buffered entries), so asking late still counts the document from its start.
 import { onCLS } from 'web-vitals/onCLS.js';
-// Not among the package's exports; the class `onCLS` itself uses, so the sum is the same.
-import { LayoutShiftManager } from '../../node_modules/web-vitals/dist/modules/lib/LayoutShiftManager.js';
 import { describe } from './dom.ts';
+
+/** A `layout-shift` performance entry, as the Layout Instability API gives it. */
+interface Shift extends PerformanceEntry {
+	value: number;
+	hadRecentInput: boolean;
+	sources: { node: Node | null }[];
+}
 
 let started = false;
 /** Whether web-vitals has reported: the page painted and its shifts are observed. */
 let reported = false;
-const entries: LayoutShift[] = [];
+const entries: Shift[] = [];
 /** Shifts before this time (ms since the document started) are not counted. */
 let since = 0;
 
@@ -27,8 +33,33 @@ function start() {
 	started = true;
 	onCLS(() => (reported = true), { reportAllChanges: true });
 	new PerformanceObserver((list) => {
-		for (const entry of list.getEntries()) entries.push(entry as LayoutShift);
+		for (const entry of list.getEntries()) entries.push(entry as Shift);
 	}).observe({ type: 'layout-shift', buffered: true });
+}
+
+/**
+ * The largest session window of shifts, by the rule CLS is defined with (web.dev/articles/cls): shifts
+ * just after input do not count; a shift less than 1 s after the previous one and less than 5 s after
+ * the window's first joins that window, otherwise it starts a new one; the value is the largest window.
+ */
+export function sessions(shifts: readonly Shift[]): { value: number; burst: Shift[] } {
+	let best = { value: 0, burst: [] as Shift[] };
+	let value = 0;
+	let burst: Shift[] = [];
+	for (const shift of shifts) {
+		if (shift.hadRecentInput) continue;
+		const first = burst[0];
+		const last = burst[burst.length - 1];
+		if (first && last && shift.startTime - last.startTime < 1000 && shift.startTime - first.startTime < 5000) {
+			value += shift.value;
+			burst.push(shift);
+		} else {
+			value = shift.value;
+			burst = [shift];
+		}
+		if (value > best.value) best = { value, burst: [...burst] };
+	}
+	return best;
 }
 
 /**
@@ -50,18 +81,8 @@ export function layoutShiftReset(): number {
 export function layoutShift(options: { since?: number } = {}) {
 	start();
 	const from = options.since ?? since;
-	const manager = new LayoutShiftManager();
-	let value = 0;
-	let burst: LayoutShift[] = [];
-	for (const entry of entries) {
-		if (entry.startTime < from) continue;
-		manager._processEntry(entry);
-		if (manager._sessionValue > value) {
-			value = manager._sessionValue;
-			burst = manager._sessionEntries;
-		}
-	}
-	const largest = burst.reduce<LayoutShift | undefined>((a, b) => (a && a.value >= b.value ? a : b), undefined);
+	const { value, burst } = sessions(entries.filter((entry) => entry.startTime >= from));
+	const largest = burst.reduce<Shift | undefined>((a, b) => (a && a.value >= b.value ? a : b), undefined);
 	const node = largest?.sources.find((s) => s.node instanceof Element)?.node;
 	return {
 		supported: supported(),
