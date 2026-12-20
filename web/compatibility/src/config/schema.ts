@@ -16,7 +16,11 @@ export const Step = z.discriminatedUnion('do', [
 	z.object({ do: z.literal('see'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('gone'), css: z.string(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('at'), path: z.string(), timeout: z.number().optional() }),
-	z.object({ do: z.literal('key'), key: z.string() })
+	z.object({ do: z.literal('key'), key: z.string() }),
+	/** The browser's own navigation, as a student uses it in the middle of a task. */
+	z.object({ do: z.literal('back') }),
+	z.object({ do: z.literal('forward') }),
+	z.object({ do: z.literal('reload') })
 ]);
 export type Step = z.infer<typeof Step>;
 
@@ -61,20 +65,19 @@ export const Quarantine = z.object({
 export type Quarantine = z.infer<typeof Quarantine>;
 
 /**
- * Which suite runs a target while the rewrite moves targets over. `both` runs the target twice on the
- * same commit (the new one as `<id>-ts`), for publish/parity.ts to compare their verdicts: a batch
- * moves to `ts` only when they match.
+ * Which suite runs a target while the rewrite moves targets over. To move a batch, the workflow is
+ * started by hand on the same commit with that batch on `ts` (input `ts`); publish/parity.ts compares
+ * that run's verdicts with the normal run's. A batch moves only when they match.
  */
-export const Engine = z.enum(['legacy', 'ts', 'both']);
+export const Engine = z.enum(['legacy', 'ts']);
 export type Engine = z.infer<typeof Engine>;
 
 /**
- * One screen configuration of a phone or tablet, run in a process of its own (src/cli/run.ts).
- * The matrix spreads the settings over devices so that each value gets the full suite somewhere.
+ * One screen configuration of a phone or tablet, run in a process of its own (src/cli/run.ts). The
+ * device itself (simulator type, AVD profile) is the target's: one simulator or emulator per job.
+ * The matrix spreads the settings over jobs so that each value gets the full suite somewhere.
  */
 export const Screen = z.object({
-	/** iOS: the simulator's device type. Android: the AVD's base profile. */
-	device: z.string(),
 	/** Android: `wm size` and `wm density`. */
 	size: z.string().regex(/^\d+x\d+$/).optional(),
 	density: z.number().int().optional(),
@@ -82,8 +85,12 @@ export const Screen = z.object({
 	navigation: z.enum(['gestural', 'threebutton']).optional(),
 	/** Android display cutout overlay. */
 	cutout: z.enum(['none', 'tall', 'corner', 'hole']).optional(),
-	/** Android: font scale; iOS: content size category. */
-	text: z.union([z.number(), z.string()]),
+	/**
+	 * Text size as a factor of the default, the configuration's starting value: Android font scale;
+	 * on iOS the nearest content size category. A scenario changes it through Device.apply, and the
+	 * device's reset puts this value back.
+	 */
+	text: z.number().positive(),
 	/** Android display size below the default (smallest width under 320 dp). */
 	displaySize: z.number().optional(),
 	dark: z.boolean(),
@@ -151,14 +158,19 @@ export const Target = z.discriminatedUnion('kind', [
 		shard: z.number().int().nonnegative(),
 		count: z.number().int().positive()
 	}),
-	/** One iOS simulator: its screen configurations run in turn. */
+	/**
+	 * One iOS simulator with one screen configuration: a job running several in a row outlived the
+	 * hosted Mac (lost after about 3 hours).
+	 */
 	z.object({
 		...common,
 		kind: z.literal('ios'),
 		browser: IosBrowser.default('safari'),
 		version: z.string(),
 		family: z.enum(['phone', 'tablet']),
-		screens: z.array(Screen).min(1)
+		/** The simulator's device type: `iPhone 16 Pro`. */
+		device: z.string(),
+		screen: Screen
 	}),
 	/** One Android emulator: its screen configurations run in turn. */
 	z.object({
@@ -169,9 +181,16 @@ export const Target = z.discriminatedUnion('kind', [
 		family: z.enum(['phone', 'tablet', 'foldable']),
 		/** The system image: the Play Store one, or Google APIs (ARM translation on API 30). */
 		image: z.enum(['playstore', 'google_apis']),
+		/** The AVD's base profile: `pixel_5`, `pixel_tablet`, `pixel_fold`. */
+		device: z.string(),
 		/** Chrome: the image's own, or the current stable pinned APK. */
 		chrome: z.enum(['image', 'pinned']).optional(),
-		screens: z.array(Screen).min(1)
+		/** A browser APK pinned by version (and hash, in provisioning): oldest and current Samsung, WebView. */
+		browserVersion: z.string().optional(),
+		/** For Custom Tabs: the browser that provides them. */
+		host: z.enum(['chrome', 'firefox', 'samsung', 'edge']).optional(),
+		/** Its screen configurations, in turn, on the one emulator. */
+		screens: z.array(Screen).min(1).max(3)
 	})
 ]);
 export type Target = z.infer<typeof Target>;

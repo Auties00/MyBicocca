@@ -15,7 +15,10 @@ export const DeviceExtra = z.object({
 	device: z.string(),
 	browser: z.string(),
 	browserVersion: z.string(),
-	engine: z.string().optional(),
+	/** The engine a browser is built on, when not its own (`Chromium 138`). */
+	basedOn: z.string().optional(),
+	/** Which suite produced the report, while both run. */
+	suite: z.enum(['legacy', 'ts']),
 	/** The system: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`. */
 	system: z.string(),
 	screen: z.string(),
