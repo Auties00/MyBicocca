@@ -1,7 +1,7 @@
 // How browsers, systems and screen configurations are named for people: in the job summary, the PR
 // comment and the HTML report. Shared by the reporter and publish.
 import type { z } from 'zod';
-import type { Platform, Screen, Target } from '../config/schema.ts';
+import type { Platform, Target } from '../config/schema.ts';
 
 const BROWSERS: Record<string, string> = {
 	chrome: 'Chrome',
@@ -67,27 +67,6 @@ export function targetSystem(target: Target) {
 
 export function targetPlatform(target: Target): z.infer<typeof Platform> {
 	return target.kind === 'ios' || target.kind === 'android' ? target.kind : 'desktop';
-}
-
-/**
- * A screen configuration in words, the same wherever it comes from: the platforms describe a device's
- * screen by putting only what they alone know (`extras`: the physical size, the content size's name)
- * before these words.
- */
-export function describeScreen(screen: Screen | undefined, extras: readonly string[] = []) {
-	if (!screen) return '';
-	const parts: string[] = [...extras];
-	if (screen.size) parts.push(screen.size);
-	if (screen.density) parts.push(`${screen.density} dpi`);
-	if (screen.displaySize) parts.push(`display ${screen.displaySize}`);
-	if (screen.navigation) parts.push(screen.navigation === 'gestural' ? 'gestures' : '3 buttons');
-	if (screen.cutout && screen.cutout !== 'none') parts.push(`${screen.cutout} cutout`);
-	parts.push(`text ${Math.round(screen.text * 100)}%`);
-	parts.push(screen.dark ? 'dark' : 'light');
-	if (screen.turned) parts.push('landscape');
-	if (screen.bars) parts.push(`bars ${screen.bars}`);
-	if (screen.posture) parts.push(screen.posture);
-	return parts.join(', ');
 }
 
 /** A file name made from a scenario's name. */

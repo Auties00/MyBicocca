@@ -96,7 +96,7 @@ test('the configuration in words', () => {
 		describeScreen({ size: '1080x2340', density: 440, navigation: 'gestural', cutout: 'hole', text: 1.15, dark: true, turned: true, bars: 'bottom', posture: 'half' }),
 		'1080x2340, 440 dpi, gestures, hole cutout, text 115%, dark, landscape, bars bottom, half'
 	);
-	assert.equal(describeScreen({ ...base, displaySize: 300 }, pixel5), '1080x2340, 576 dpi, display 300, text 100%, light');
+	assert.equal(describeScreen({ ...base, displaySize: 300 }, pixel5), '1080x2340, display 300 (576 dpi), text 100%, light');
 });
 
 test('device names and physical sizes', () => {

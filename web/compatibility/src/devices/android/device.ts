@@ -35,6 +35,7 @@ import {
 	type WindowMode
 } from '../device.ts';
 import { geckodriverFor } from '../geckodriver.ts';
+import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
@@ -209,7 +210,7 @@ export class AndroidDevice implements Device {
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
-		this.opened = () => this.#opened();
+		this.opened = (expect) => this.#opened(expect);
 	}
 
 	#defaults(): Settings {
@@ -465,21 +466,31 @@ export class AndroidDevice implements Device {
 	 *   and after it closes.
 	 * - The WebView test app: it cannot open a second window (ONE_WINDOW).
 	 */
-	async #opened(): Promise<Device> {
+	/** WebDriver's tabs with their addresses. */
+	async #addresses(handles: string[]): Promise<NewTab[]> {
+		const found: NewTab[] = [];
+		for (const id of handles)
+			found.push({ id, url: await tabs.run({ handle: id }, () => this.#web((b) => b.getUrl())).catch(() => undefined) });
+		return found;
+	}
+
+	async #opened(expect?: RegExp): Promise<Device> {
 		if (this.#setup.target.browser === 'webview') throw Error(ONE_WINDOW);
 		const page = this.#channel();
 		const end = Date.now() + 30_000;
 		if (page instanceof WebDriverChannel) {
-			let fresh: string[];
+			let chosen: NewTab | undefined;
 			for (;;) {
 				const all = await this.#web((b) => b.getWindowHandles());
-				fresh = all.filter((h) => !this.#known.has(h));
-				if (fresh.length) break;
-				if (Date.now() > end) throw Error(`No new tab opened in ${this.info.browser} (${all.length} tabs, none new)`);
+				const fresh = all.filter((h) => !this.#known.has(h));
+				// Several new tabs are told apart by their addresses, against the path the step expects.
+				chosen = fresh.length > 1 ? pickOpened(await this.#addresses(fresh), expect) : fresh.length ? { id: fresh[0] } : undefined;
+				if (chosen) break;
+				if (Date.now() > end)
+					throw Error(fresh.length ? `${fresh.length} new tabs opened in ${this.info.browser}, none with an address` : `No new tab opened in ${this.info.browser} (${all.length} tabs, none new)`);
 				await this.#sleep(300);
 			}
-			if (fresh.length > 1) throw Error(`${fresh.length} new tabs opened in ${this.info.browser}, not one`);
-			const handle = fresh[0];
+			const handle = chosen.id;
 			this.#known.add(handle);
 			await tabs.run({ handle }, () => page.ready());
 			return sameLease(this as Device, (work) => tabs.run({ handle }, work));

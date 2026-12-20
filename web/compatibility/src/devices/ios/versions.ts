@@ -1,7 +1,7 @@
 // What depends only on the iOS version, the device and the screen configuration: no simulator here,
 // so all of it is unit-tested (versions.test.ts).
 import type { Screen, TargetOf } from '../../config/schema.ts';
-import { describeScreen as inWords } from '../../report/names.ts';
+import { describeScreen as inWords } from '../../config/screenWords.ts';
 import type { WindowMode } from '../device.ts';
 
 export type IosTarget = TargetOf<'ios'>;
@@ -236,7 +236,7 @@ export function screenCommands(udid: string, screen: Screen): string[][] {
  */
 export function describeScreen(target: IosTarget, screen: Screen) {
 	const bars = screen.bars && !('unsupported' in barsPlan(target, target.version, screen.bars)) ? screen.bars : undefined;
-	return inWords({ ...screen, bars }, [`content size ${contentSize(screen.text)}`]);
+	return inWords({ ...screen, bars }, { lead: [`content size ${contentSize(screen.text)}`] });
 }
 
 /**

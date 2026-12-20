@@ -10,7 +10,8 @@ import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { internal, type Location } from '../suite/locations.ts';
 import type { Entry, Recorder } from './evidence.ts';
 import { classify } from './kind.ts';
-import { REPORT_FILE, browserLabel, describeScreen, posix, runnerSystem, targetPlatform, targetSystem } from './names.ts';
+import { REPORT_FILE, browserLabel, posix, runnerSystem, targetPlatform, targetSystem } from './names.ts';
+import { describeScreen } from '../config/screenWords.ts';
 import { messageOf } from '../errors.ts';
 
 /** A test as the events told it, before the hooks' records are joined in. */

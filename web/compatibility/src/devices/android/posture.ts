@@ -45,11 +45,7 @@ export async function turn(h: Hinged, landscape: boolean): Promise<void> {
 			// The rotation says the system turned; the screenshot, that the screen shows it.
 			const want = landscape ? 'landscape' : 'portrait';
 			const shown = await display(h.e);
-			if ((await orientation(h)) === want && (shown.width > shown.height ? 'landscape' : 'portrait') === want) {
-				// The page answers the turn over several frames.
-				await h.sleep(1200);
-				return;
-			}
+			if ((await orientation(h)) === want && (shown.width > shown.height ? 'landscape' : 'portrait') === want) return;
 			await h.sleep(500);
 		}
 		if (attempt === 2) throw Error(`The screen did not turn to ${landscape ? 'landscape' : 'portrait'}`);
@@ -75,7 +71,6 @@ export async function fold(h: Hinged, to: 'closed' | 'half' | 'open'): Promise<v
 		if (Date.now() > end) throw Error(`The hinge did not reach ${to}: ${seen}`);
 		await h.sleep(500);
 	}
-	await h.sleep(1200);
 }
 
 async function deviceState(e: Emulator, to: 'closed' | 'half' | 'open'): Promise<true | string> {

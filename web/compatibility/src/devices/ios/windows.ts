@@ -4,7 +4,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, Unsupported, type Device, type WindowMode } from '../device.ts';
 import type { IosDevice } from './device.ts';
-import { pickOpened, type WebContext } from './popups.ts';
+import { pickOpened } from '../opened.ts';
+import type { WebContext } from './popups.ts';
 import { removeWebClips } from './provision.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';

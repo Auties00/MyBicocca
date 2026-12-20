@@ -21,8 +21,6 @@ const DEAD = [
 	/session was closed|browser has closed the connection/i,
 	// WebdriverIO's BiDi socket closed under a pending command: its error is named `session ended`.
 	/session ended: .*closed the connection/i,
-	// WebdriverIO's BiDi socket closed under a pending command (`session ended`).
-	/session ended: .*closed the connection/i,
 	/page crash|tab crashed/i,
 	/CDP connection closed/i
 ];
