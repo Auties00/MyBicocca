@@ -137,7 +137,9 @@ export const hooks = {
 /** The file in a configuration's results that says how many restarts the job has left. */
 export const RESTARTS_FILE = 'restarts-left';
 /** A scenario's own limit unless it asks for more. */
-export const DEFAULT_TIMEOUT = 10 * 60_000;
+// Above the longest single wait a device may make (a cold Safari start: 600 s), so that wait ends in
+// its own error rather than the scenario's limit.
+export const DEFAULT_TIMEOUT = 15 * 60_000;
 /** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again). */
 export const RESTART_TIMEOUT = 20 * 60_000;
 /** The longest the browser may take to start (a cold simulator and WDA: several minutes). */

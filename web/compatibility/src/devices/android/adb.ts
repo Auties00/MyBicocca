@@ -1,5 +1,5 @@
-// The emulator through appium-adb 18: readiness, ports, rotation, typing and keys, installs and
-// shell commands use its methods, each with its own time limit and, around it, a hard limit here (a
+// The emulator through appium-adb 18: readiness, ports, rotation, typing and keys, and shell
+// commands use its methods, each with its own time limit and, around it, a hard limit here (a
 // frozen emulator never answers, and one command without a limit would hold the job until GitHub
 // ends it). Hand-written, where appium-adb has no equivalent that fits:
 // - the screenshot: appium-adb's `takeScreenshot` has no time limit, so `exec-out screencap` runs
@@ -8,6 +8,7 @@
 // - readiness beyond boot (SystemUI stable across checks, a provisioned device), after appium-adb's
 //   `waitForEmulatorReady`;
 // - taps and swipes, which are `input` shell commands through appium-adb's `shell`;
+// - installs: appium-adb's install methods cannot pass `--no-streaming` (see `installArgs`);
 // - processes.log, which filters `logcat -b all` (through appium-adb's `adbExec`).
 // No command blocks the event loop: this process also serves the page to the emulator through
 // `adb reverse`, over the same adb connection.
@@ -47,6 +48,18 @@ export function inputText(text: string): string {
 
 /** The processes logcat names when Android kills one, for processes.log. */
 export const PROCESS_EVENTS = /am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing \d+|Fatal signal|updatedPkg/;
+
+/**
+ * The arguments of `adb install` (one APK) or `install-multiple` (split APKs). appium-adb's install
+ * methods take neither flag, so this is a plain adb command (through appium-adb's `adbExec`, with our
+ * time limit):
+ * - `--no-streaming`: recent images lack the space to stage a streamed APK of this size;
+ * - `-r -d`: replace, also with an older build than the image's own copy (pins may be older).
+ */
+export function installArgs(paths: string[]): string[] {
+	if (!paths.length) throw Error('Nothing to install');
+	return [paths.length === 1 ? 'install' : 'install-multiple', '--no-streaming', '-r', '-d', ...paths];
+}
 
 export class Emulator {
 	readonly serial: string;
@@ -229,10 +242,8 @@ export class Emulator {
 		await this.retry(
 			`Installing ${paths.join(', ')}`,
 			async () => {
-				// A pinned build may be older than the image's own copy: downgrades are allowed.
-				if (paths.length === 1)
-					await bounded('install', 400_000, this.adb.install(paths[0], { timeout: 400_000, replace: true, allowDowngrade: true }));
-				else await bounded('install-multiple', 400_000, this.adb.installMultipleApks(paths, { timeout: 400_000 }));
+				const answer = await this.exec(installArgs(paths), 400_000);
+				if (!/\bSuccess\b/.test(answer) || /INSTALL_[A-Z_]*FAILED|Failure \[/.test(answer)) throw Error(answer.trim());
 			},
 			3
 		);

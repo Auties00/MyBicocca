@@ -28,7 +28,7 @@ export interface LaunchPlan {
 	browser: DesktopName;
 	/** The engine's major version when known before the start (old releases, other browsers). */
 	major?: number;
-	channel: 'stable' | 'beta' | 'technology-preview';
+	channel: 'stable' | 'beta';
 	/** An unpacked or installed browser; absent: the system's own. */
 	binary?: string;
 	/** Its driver; absent: the runner's (provisioning finds it) or one WebdriverIO fetches. */
@@ -137,7 +137,7 @@ export function capabilities(plan: LaunchPlan): Capabilities {
 	if (engine === 'safari')
 		return {
 			...common,
-			browserName: plan.channel === 'technology-preview' ? 'Safari Technology Preview' : 'safari',
+			browserName: 'safari',
 			'wdio:enforceWebDriverClassic': true
 		};
 	if (engine === 'firefox')

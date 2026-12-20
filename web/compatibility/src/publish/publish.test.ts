@@ -442,6 +442,31 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.equal(forked.posted, false);
 	});
 
+	test('treats a run whose commit heads an open pull request as that pull request’s run', async () => {
+		const file = join(root, 'manual.json');
+		writeFileSync(file, JSON.stringify({ repository: { full_name: 'o/r' }, inputs: {} }));
+		const pr = (number: number, state = 'open', sha = 'head1234567') => ({ number, state, head: { sha, repo: { full_name: 'o/r' } }, base: { sha: 'base1234' } });
+		const manual = { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'head1234567', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: file, GH_TOKEN: 't' };
+		const api = (pulls: unknown) =>
+			mockedGitHub({
+				'/repos/o/r/commits/head1234567/pulls': pulls,
+				'/repos/o/r/pulls/9': { head: { sha: 'head1234567' } },
+				'/repos/o/r/actions/runs/9': { status: 'in_progress', conclusion: null },
+				'/repos/o/r/issues/9/comments': []
+			});
+		const found = api([pr(7), pr(9), pr(11, 'closed'), pr(12, 'open', 'other000')]);
+		const result = await publish({ root, env: manual, store: withBaselines().store, fetcher: found.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, true);
+		assert.ok(found.asked.includes('/repos/o/r/pulls/9'), 'the newest open pull request at the commit');
+		assert.deepEqual(result.appearance?.pages.map((p) => p.page), ['home']);
+		rmSync(join(root, 'comment.md'));
+		const none = await publish({ root, env: manual, store: withBaselines().store, fetcher: api([pr(11, 'closed')]).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(none.appearance?.skipped, 'not a pull request', 'a commit that heads no open pull request');
+		assert.equal(none.posted, false);
+		const unknown = await publish({ root, env: manual, store: withBaselines().store, fetcher: mockedGitHub({}).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.match(unknown.appearance!.error!, /^pictures were not compared: the pull request could not be told/);
+	});
+
 	test('without R2, uploads nothing, says so, and fails the visual check of a pull request', async () => {
 		const result = await publish({ root, targets, env: { R2_BUCKET: 'only-this', GITHUB_EVENT_PATH: event(root), GITHUB_REPOSITORY: 'o/r' } });
 		assert.equal(result.uploaded.size, 0);

@@ -650,7 +650,7 @@ jobs:
       - if: needs.changes.outputs.web == 'true'
         run: npm ci --ignore-scripts
       - name: The comparison of pictures
-        if: needs.changes.outputs.web == 'true' && (github.event_name == 'pull_request' || inputs.pr != '')
+        if: needs.changes.outputs.web == 'true'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
@@ -664,11 +664,9 @@ jobs:
           test "${{ needs.check.result }}" = success
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > jobs.json
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ -n "${{ inputs.pr }}" ]; then
-            node src/publish/gate.ts jobs.json --visual visual.json
-          else
-            node src/publish/gate.ts jobs.json
-          fi
+          # The gate decides whether this run is a pull request's (its event, the dispatch's pr input,
+          # or an open pull request whose head is this commit) and then requires visual.json.
+          node src/publish/gate.ts jobs.json --visual visual.json
 
   preview:
     name: Upload & verify PR previews

@@ -189,20 +189,14 @@ export function profilesCleanup(): string[] {
 }
 
 export const SAFARIDRIVER = '/usr/bin/safaridriver';
-export const SAFARIDRIVER_PREVIEW =
-	'/Applications/Safari Technology Preview.app/Contents/MacOS/safaridriver';
 
-/**
- * One safaridriver per session, on its own port: the `safaridriver` package keeps one for the whole
- * process and refuses a second while it believes the first is alive.
- */
 /**
  * Ends a Safari left in automation (hung, or from a session before): a new session refuses while one
  * is there, and a dead one's window would stay over the next.
  */
-export async function killSafari(preview: boolean) {
+export async function killSafari() {
 	if (process.platform !== 'darwin') return;
-	const name = preview ? 'Safari Technology Preview' : 'Safari';
+	const name = 'Safari';
 	spawnSync('pkill', ['-x', name], { stdio: 'ignore' });
 	for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', name]).status === 0; i++) {
 		if (i === 10) spawnSync('pkill', ['-9', '-x', name], { stdio: 'ignore' });
@@ -210,9 +204,13 @@ export async function killSafari(preview: boolean) {
 	}
 }
 
-export async function startSafaridriver(preview: boolean): Promise<Driver> {
+/**
+ * One safaridriver per session, on its own port: the `safaridriver` package keeps one for the whole
+ * process and refuses a second while it believes the first is alive.
+ */
+export async function startSafaridriver(): Promise<Driver> {
 	const port = await freePort();
-	const child = spawn(preview ? SAFARIDRIVER_PREVIEW : SAFARIDRIVER, [`--port=${port}`], {
+	const child = spawn(SAFARIDRIVER, [`--port=${port}`], {
 		stdio: 'ignore'
 	});
 	const error = new Promise<never>((_, reject) => child.once('error', reject));

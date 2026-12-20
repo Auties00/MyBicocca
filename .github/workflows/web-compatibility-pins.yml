@@ -115,7 +115,8 @@ jobs:
         if: steps.pins-pr.outputs.pull-request-operation == 'created' || steps.pins-pr.outputs.pull-request-operation == 'updated'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/compatibility-pins
+          PR: ${{ steps.pins-pr.outputs.pull-request-number }}
+        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/compatibility-pins -f pr="$PR"
 
       - name: Fail on a broken pin or a failed refresh
         if: always()

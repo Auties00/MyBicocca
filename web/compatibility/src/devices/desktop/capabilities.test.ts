@@ -174,7 +174,7 @@ describe('capabilities', () => {
 		assert.deepEqual(current['wdio:geckodriverOptions'], { allowSystemAccess: true });
 	});
 
-	it('starts Safari and its Technology Preview classic', () => {
+	it('starts Safari classic', () => {
 		const safari = capabilities({
 			...base,
 			browser: 'safari',
@@ -183,14 +183,6 @@ describe('capabilities', () => {
 		}) as Record<string, any>;
 		assert.equal(safari.browserName, 'safari');
 		assert.equal(safari['wdio:enforceWebDriverClassic'], true);
-		const preview = capabilities({
-			...base,
-			browser: 'safari',
-			channel: 'technology-preview',
-			system: 'darwin',
-			remote: true
-		}) as Record<string, any>;
-		assert.equal(preview.browserName, 'Safari Technology Preview');
 	});
 
 	it('asks geckodriver for the chrome context only where it knows the switch (0.36 on)', () => {

@@ -391,13 +391,6 @@ export async function provision(
 	} else if (target.kind === 'other') installed = await other(target.browser, cacheDir);
 	else if (target.kind === 'desktop' && target.channel === 'beta' && target.browser === 'msedge')
 		installed = edgeBeta(system);
-	else if (target.kind === 'desktop' && target.channel === 'technology-preview') {
-		if (target.browser !== 'safari') throw new Unsupported('Only Safari has a Technology Preview');
-		if (!existsSync('/Applications/Safari Technology Preview.app')) {
-			if (!system) throw Error('Safari Technology Preview is not installed');
-			sh('brew', ['install', '--cask', 'safari-technology-preview']);
-		}
-	}
 	if (system && process.platform === 'win32') installed.screen = windowsScreen();
 	if (system) {
 		writePolicies(
@@ -406,15 +399,7 @@ export async function provision(
 				target.browser === 'firefox' && installed.binary ? [installed.binary] : []
 			)
 		);
-		if (target.browser === 'safari') {
-			sh('safaridriver', ['--enable'], { root: true });
-			if (target.kind === 'desktop' && target.channel === 'technology-preview')
-				sh(
-					'/Applications/Safari Technology Preview.app/Contents/MacOS/safaridriver',
-					['--enable'],
-					{ root: true }
-				);
-		}
+		if (target.browser === 'safari') sh('safaridriver', ['--enable'], { root: true });
 	}
 	return installed;
 }

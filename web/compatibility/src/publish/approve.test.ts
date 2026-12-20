@@ -39,7 +39,7 @@ function github(options: { permission?: string; gate?: string; rerun?: [number, 
 				workflow_runs: options.runs ?? [
 					{ id: 1, created_at: '2026-12-20T09:00:00Z', head_sha: 'head1', event: 'pull_request' },
 					{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request' },
-					{ id: 3, created_at: '2026-12-20T11:00:00Z', head_sha: 'head1', event: 'push' }
+					{ id: 3, created_at: '2026-12-20T11:00:00Z', head_sha: 'other1', event: 'push' }
 				]
 			});
 		if (path.startsWith('/repos/o/r/actions/runs/2/jobs?filter=latest') || path.startsWith('/repos/o/r/actions/runs/4/jobs?filter=latest'))
@@ -57,7 +57,7 @@ describe('re-running the gate when a page is ticked', () => {
 		assert.deepEqual(gh.reruns, ['/repos/o/r/actions/jobs/51/rerun']);
 	});
 
-	test('finds the gate of a run dispatched for the pull request (the screenshot bot’s commits)', async () => {
+	test('finds the gate of any run at the pull request’s head: dispatched, or a push', async () => {
 		const gh = github({
 			runs: [
 				{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request' },
@@ -66,6 +66,8 @@ describe('re-running the gate when a page is ticked', () => {
 		});
 		const result = await approve({ env: event(), fetcher: gh.fetcher });
 		assert.match(result.why, /re-ran the gate of run 4/);
+		const pushed = github({ runs: [{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request' }, { id: 4, created_at: '2026-12-20T13:00:00Z', head_sha: 'head1', event: 'push' }] });
+		assert.match((await approve({ env: event(), fetcher: pushed.fetcher })).why, /re-ran the gate of run 4/, 'any run at the head commit is the pull request’s');
 	});
 
 	test('does nothing for another comment, another action, or someone without write access', async () => {

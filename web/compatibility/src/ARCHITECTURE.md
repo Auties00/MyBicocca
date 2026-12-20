@@ -94,14 +94,15 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
       minimum font sizes.
     - Films use ffmpeg with chapters.
   - `android/`: emulators start through one script that `reactivecircus/android-emulator-runner`
-    calls, with cached system images and identical cold boots. `appium-adb` 18 handles readiness,
-    rotation, ports and typing.
+    calls, with identical cold boots. The system images are downloaded each run: the twenty the
+    matrix needs do not fit GitHub's 10 GB cache. `appium-adb` 18 handles readiness, rotation,
+    ports and typing.
     - Foldables use real hinge profiles with `adb emu fold`.
-    - Chrome, Samsung Internet (with browsertime's settings: `terrace`), Edge and Opera run through
-      chromedriver.
-    - Firefox runs through geckodriver with `androidPackage`, but only after a prototype proves it
-      on 115 and 122. Use geckodriver 0.35 below Firefox 128 and 0.37 from it on.
-    - Until then Samsung and Firefox keep the probe. Once they are proven, the probe goes.
+    - Chrome, Edge and Opera run through chromedriver.
+    - Samsung Internet (chromedriver with browsertime's settings: `terrace`) and Firefox
+      (geckodriver with `androidPackage`; 0.35 below Firefox 128, 0.37 from it on) move off the
+      probe only once the `Prototype / …` jobs prove them on Firefox 115 and 122 and both Samsung
+      releases; until then they keep the probe, and then it goes.
     - The in-app test apps: Custom Tabs, and a pinned WebView.
     - TestDPC policies, adb settings and `am set-debug-app`.
     - Films come from Appium's recorder, per scenario.
@@ -176,7 +177,7 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
     are scripts it calls.
 - CI around it:
   - the comment and films come only from runs that were not cancelled (done in Phase 0);
-  - caches for Appium, WDA, AVD system images and browsers;
+  - caches for Appium and the pinned browsers, drivers and APKs (per browser and release);
   - artifacts kept 14 days;
   - the report only for the PR's head;
   - a weekly job that opens a PR with new pins and hashes, plus a check of every pinned URL and

@@ -41,7 +41,7 @@ import { Durations, type Target } from '../config/schema.ts';
 import { posix } from '../report/names.ts';
 import { type Links, renderComment } from './comment.ts';
 import { day } from './gate.ts';
-import { MARKER, PullRequestEvent, after, cancelled, dispatchedPullRequest, forPullRequest, gitHub, headOf, prNumber, stickyComment } from './github.ts';
+import { MARKER, PullRequestEvent, after, cancelled, forPullRequest, gitHub, headOf, prNumber, resolvePullRequest, stickyComment } from './github.ts';
 import { postComment } from './post.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
 import { renderHtml } from './html.ts';
@@ -61,8 +61,9 @@ const Env = z.object({
 });
 
 /**
- * Who the run is for, from GitHub's environment and event. A `workflow_dispatch` run naming a pull
- * request (`inputs.pr`) is that pull request's run once `forDispatch` has read it from the API.
+ * Who the run is for, from GitHub's environment and event. A run that is not a `pull_request` run is
+ * a pull request's run all the same when it names one (`inputs.pr` of a dispatched run) or when its
+ * commit is the head of an open pull request; `withPullRequest` asks GitHub.
  */
 export function runContext(env: NodeJS.ProcessEnv) {
 	const e = Env.parse(env);
@@ -79,10 +80,10 @@ export function runContext(env: NodeJS.ProcessEnv) {
 		sha: pr?.head.sha ?? e.GITHUB_SHA ?? '',
 		baseSha: pr?.base.sha,
 		pr: event.pull_request ? prNumber(event) : undefined,
-		/** The pull request a dispatched run names, still to be read (`forDispatch`). */
-		dispatched: event.pull_request ? undefined : prNumber(event, e.GITHUB_EVENT_NAME),
 		/** Whether the run is for a pull request, even one whose event cannot be read. */
 		pullRequest: forPullRequest(event, e.GITHUB_EVENT_NAME),
+		event,
+		eventName: e.GITHUB_EVENT_NAME,
 		/** Why a dispatched run's pull request cannot be used. */
 		prError: undefined as string | undefined,
 		repository,
@@ -98,17 +99,17 @@ export function runContext(env: NodeJS.ProcessEnv) {
 export type RunContext = ReturnType<typeof runContext>;
 
 /**
- * A dispatched run's pull request, from the API: checked to be at the commit the run tested, it makes
- * the run that pull request's in every way (comment, visual check, fork rules).
+ * The pull request of a run that is not a `pull_request` run: the one a dispatched run names (checked
+ * to be at the run's commit), or the open pull request whose head is the run's commit. Found, the run
+ * is that pull request's in every way (comment, visual check, fork rules); when GitHub cannot tell,
+ * the run counts as a pull request's whose visual check fails. A local run is never one.
  */
-export async function forDispatch(run: RunContext, gh: ReturnType<typeof gitHub>): Promise<RunContext> {
-	if (run.dispatched === undefined) return run;
-	try {
-		const pr = await dispatchedPullRequest(gh, run.dispatched, run.sha);
-		return { ...run, pr: pr.number, sha: pr.head.sha, baseSha: pr.base.sha, fork: pr.head.repo?.full_name !== run.repository };
-	} catch (error) {
-		return { ...run, pr: run.dispatched, prError: (error as Error).message };
-	}
+export async function withPullRequest(run: RunContext, gh: ReturnType<typeof gitHub>): Promise<RunContext> {
+	if (run.pr !== undefined || run.local) return run;
+	const found = await resolvePullRequest(gh, run.event, run.eventName, run.sha || undefined);
+	if (found.pr) return { ...run, pr: found.pr.number, sha: found.pr.head.sha, baseSha: found.pr.base.sha, fork: found.pr.head.repo?.full_name !== run.repository, pullRequest: true };
+	if (found.error) return { ...run, pr: found.named, pullRequest: true, prError: found.error };
+	return run;
 }
 
 const FILM = /\.(mp4|webm|mov)$/i;
@@ -165,7 +166,8 @@ export async function publish(options: PublishOptions) {
 	const root = options.root;
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
-	const run = await forDispatch(runContext(env), gh);
+	// On main (`--reference`) the run is main's, whatever pull request its commit heads.
+	const run = options.reference ? runContext(env) : await withPullRequest(runContext(env), gh);
 	const today = options.today ?? day(new Date());
 	const notes: string[] = [];
 	/** What must fail the step once everything else is written. */
@@ -318,8 +320,8 @@ export async function compareRun(
 	const none = (reason: string) => stamp({ compared: 0, unmatched: 0, pages: [], skipped: reason });
 	const notCompared = (reason: string) => stamp({ compared: 0, unmatched: 0, pages: [], error: `pictures were not compared: ${reason}; a maintainer must run the comparison` });
 	if (!run.pullRequest && run.pr === undefined) return none('not a pull request');
+	if (run.prError) return notCompared(run.pr === undefined ? `the pull request could not be told (${run.prError})` : `pull request #${run.pr} could not be used (${run.prError})`);
 	if (run.pr === undefined) return notCompared('the pull request event could not be read');
-	if (run.prError) return notCompared(`pull request #${run.pr} could not be used (${run.prError})`);
 	if (!takers.length && !found.length) return none('no target takes pictures');
 	if (run.fork) return notCompared('a fork’s pull request has no access to R2');
 	if (!store) return notCompared('R2 is not configured (R2_* variables missing, as for Dependabot without its secrets)');
@@ -336,7 +338,7 @@ export async function compareRun(
 
 /** Whether the comment may be posted: true, or why not. */
 async function mayPost(gh: ReturnType<typeof gitHub>, run: RunContext): Promise<true | string> {
-	if (run.prError) return `pull request #${run.pr} could not be used (${run.prError})`;
+	if (run.prError) return `the pull request could not be told (${run.prError})`;
 	if (!gh) return 'no GitHub token to check the pull request’s head';
 	try {
 		if (!run.local && (await cancelled(gh, run.runId))) return 'the run was cancelled';

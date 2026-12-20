@@ -134,5 +134,29 @@ describe('the gate’s visual approval', () => {
 		assert.equal(missing.ok, false, 'visual.json is required, as for a pull_request run');
 	});
 
+	test('decides by itself whether visual.json is needed: only for a pull request’s run', async () => {
+		const pull = { number: 7, state: 'open', head: { sha: 'head1', repo: { full_name: 'o/r' } }, base: { sha: 'b' } };
+		const push = { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_SHA: 'head1' };
+		const api = (pulls: unknown[]) =>
+			mockedGitHub({ '/repos/o/r/commits/head1/pulls': pulls, '/repos/o/r/issues/7/comments': [{ id: 1, body: body({ home: true, grades: true }), user: bot }] }).fetcher;
+		const withPush = (args: string[]) => {
+			writeFileSync(join(dir, 'event.json'), JSON.stringify({ ref: 'refs/heads/feature' }));
+			return args;
+		};
+		// A push at the head of an open pull request: that pull request's run, which needs visual.json.
+		const missing = await main(withPush(files()), { targets: [desktop('a')], env: push, fetcher: api([pull]), today: '2026-12-20' });
+		assert.equal(missing.ok, false);
+		assert.match(missing.problems[0], /visual.json is missing/);
+		assert.equal((await main(withPush(files(visual)), { targets: [desktop('a')], env: push, fetcher: api([pull]), today: '2026-12-20' })).ok, true);
+		// A push no open pull request is at: visual.json is ignored, missing or not.
+		assert.equal((await main(withPush(files()), { targets: [desktop('a')], env: push, fetcher: api([{ ...pull, state: 'closed' }]), today: '2026-12-20' })).ok, true);
+		const ignored = { run: '1/1', compared: 1, unmatched: 0, pages: [page('home')] };
+		assert.equal((await main(withPush(files(ignored)), { targets: [desktop('a')], env: push, fetcher: api([]), today: '2026-12-20' })).ok, true);
+		// When GitHub cannot tell, the gate fails.
+		const unknown = await main(withPush(files()), { targets: [desktop('a')], env: push, fetcher: mockedGitHub({}).fetcher, today: '2026-12-20' });
+		assert.equal(unknown.ok, false);
+		assert.match(unknown.problems[0], /The pull request could not be told/);
+	});
+
 	test('cleans up', () => rmSync(dir, { recursive: true, force: true }));
 });
