@@ -135,7 +135,7 @@ area(() => {
 			[0.68, 0.3],
 			[0.3, 0.68]
 		]) {
-			// Up, then down, through the middle of the screen as the old suite swiped: over the dialog
+			// Up, then down, through the middle of the screen as a thumb swipes: over the dialog
 			// itself, which hands a drag it does not scroll to the page and the browser's bars behind it.
 			await d.swipe({ x, y: Math.round(height * from) }, { x, y: Math.round(height * to) }, 380);
 			await settled(d);

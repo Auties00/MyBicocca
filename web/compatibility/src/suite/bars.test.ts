@@ -11,7 +11,7 @@ import type { Device } from '../devices/device.ts';
 import { area, scenario, skip, undo } from './context.ts';
 import { inspect, path, settled, until, useTheDialog, visit } from './steps.ts';
 
-/** Swipes the middle of the screen up or down, as a thumb does (the old suite's 30%–68% of the height). */
+/** Swipes the middle of the screen up or down, as a thumb does: from 68% of the height to 30%, or back. */
 async function swipe(d: Device, direction: 'up' | 'down') {
 	const png = await d.screenshot('screen');
 	const x = Math.round(png.readUInt32BE(16) / 2);
