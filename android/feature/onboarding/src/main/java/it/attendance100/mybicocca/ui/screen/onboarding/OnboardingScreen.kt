@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -119,6 +120,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntSize
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
@@ -731,7 +734,8 @@ fun OnboardingContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .graphicsLayer { alpha = if (use3DHandoffStep) 1f else chromeAlphaProvider() },
+                .graphicsLayer { alpha = if (use3DHandoffStep) 1f else chromeAlphaProvider() }
+                .ignoreTouchesAfterMove(state.position),
         ) {
             OnboardingTopBar(
                 visible = step != OnboardingStep.Welcome,
@@ -1056,6 +1060,42 @@ fun OnboardingContent(
     }
 }
 
+/** Where in the flow the user is, down to the question inside a step. */
+private val OnboardingUiState.position: List<Any?>
+    get() = listOf(
+        currentStep,
+        themeStage,
+        coursesYearIndex,
+        elearningCoursesYearIndex,
+        protectionStage,
+    )
+
+/**
+ * Ignores touches from when [position] changes until the new page has slid in, so the second tap of
+ * a double tap can't press the next page's button, or the same button now asking something else.
+ */
+@Composable
+private fun Modifier.ignoreTouchesAfterMove(position: List<Any?>): Modifier {
+    val current by rememberUpdatedState(position)
+    var settled by remember { mutableStateOf(position) }
+    LaunchedEffect(position) {
+        if (settled != position) {
+            // Counted in frames, so it starts once the new page is drawn, however slow the phone.
+            val start = withFrameMillis { it }
+            while (withFrameMillis { it } - start < MOVE_SETTLE_MS) Unit
+            settled = position
+        }
+    }
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (settled != current) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
 /** [value] while [hold] is false; the last such value while it is true. */
 @Composable
 private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
@@ -1086,6 +1126,8 @@ private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
     )
 }
 
+// Outlasts the slide between pages (380 ms).
+private const val MOVE_SETTLE_MS = 450
 private const val ZOOM_MS = 680
 private const val ADD_ACCOUNT_ZOOM_MS = 3_400
 
