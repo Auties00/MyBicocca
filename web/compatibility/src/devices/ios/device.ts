@@ -47,7 +47,7 @@ import {
 	type Mapping
 } from './geometry.ts';
 import { Abandoned, Token, guarded } from './lease.ts';
-import { PAGE_BUTTONS, POPUPS, PageError, WINDOWS, buttons, died, lostContext, pickContext, type WebContext } from './popups.ts';
+import { PAGE_BUTTONS, POPUPS, PageError, WINDOWS, buttons, died, lostContext, pickContext, pickOpened, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
@@ -178,6 +178,12 @@ class Core {
 	scale?: number;
 	statusBar = 0;
 	readonly mappings = new Map<string, Mapping>();
+	/** The browser's own pages, whatever tab. */
+	page!: Chooser;
+	/** The web views there before the last press or navigation: what `opened` compares with. */
+	before?: Set<string>;
+	/** Tabs the page opened and `opened` followed: not the browser's main page. */
+	readonly extra = new Set<string>();
 	state: State;
 	film?: Film;
 	installed?: IosDevice;
@@ -252,7 +258,9 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 	await mkdir(options.results, { recursive: true });
 	const core = new Core(target, screen, sim, options.site.url('demo', '__ci/blank'), options.results);
 	const info = await describe(core);
-	const device = new IosDevice(core, info, browserPage(target), new Token(), core.bundle);
+	core.page = browserPage(target);
+	// The main page is the browser's page that is not a tab the page opened.
+	const device = new IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), new Token(), core.bundle);
 	try {
 		await core.session();
 		await show(core);
@@ -315,6 +323,7 @@ class IosDevice implements Device {
 	readonly windowing?: Device['windowing'];
 	readonly window?: Device['window'];
 	readonly install?: Device['install'];
+	readonly opened: NonNullable<Device['opened']>;
 	private calls = 0;
 	private readonly core: Core;
 	private readonly chooser: Chooser;
@@ -378,6 +387,7 @@ class IosDevice implements Device {
 					emulated: false
 				};
 		}
+		this.opened = () => this.guard('opened', () => this.openedTab());
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => this.installWebApp(url));
 	}
 
@@ -497,6 +507,7 @@ class IosDevice implements Device {
 
 	/** Navigates, then waits for the next document: a new one, or the same one at a new address. */
 	private async navigate(what: string, act: () => Promise<void>, to?: string) {
+		await this.snapshot();
 		const before = await this.doc();
 		if (to) this.core.expected = to;
 		await this.inWeb(act, false);
@@ -681,6 +692,7 @@ class IosDevice implements Device {
 	press(what: { css: string; text?: string }) {
 		return this.guard('press', async () => {
 			const { at, scale } = await this.mark(what);
+			await this.snapshot();
 			const p = toPoints(at, scale);
 			await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 			await delay(300);
@@ -1106,6 +1118,68 @@ class IosDevice implements Device {
 			throw Error(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
 	}
 
+	// ---- Tabs the page opens ----------------------------------------------------------------------
+
+	/** The web views there now: what a tab opened by the next action is told apart from. */
+	private async snapshot() {
+		this.core.before = new Set((await this.contexts()).map((c) => c.id));
+	}
+
+	/**
+	 * The tab the last press or navigation opened: the browser's page that was not there before it
+	 * (by its address when several are new), once its document is interactive. Same lease; closed by
+	 * `reset`; it is in front, so native input reaches it.
+	 */
+	private async openedTab(): Promise<Device> {
+		const { core } = this;
+		if (core.target.browser === 'wkwebview')
+			throw Error(
+				'The WKWebView test app loads window.open into its one web view (apps/WKWebView/main.swift): no second window opens, and the page that opened it is gone'
+			);
+		const before = core.before;
+		if (!before) throw Error('No press or navigation came before: nothing can have opened a tab');
+		let chosen: WebContext | undefined;
+		let handedOver = false;
+		try {
+			await until('the page the last action opened', 30000, async () => {
+				const fresh = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && !before.has(c.id));
+				// SFSafariViewController has no tabs: a window it hands to Safari is Safari's page.
+				handedOver = core.target.browser === 'sfsafariviewcontroller' && fresh.some((c) => c.bundleId === SAFARI);
+				chosen = pickOpened(fresh.filter(core.page));
+				return !!chosen;
+			});
+		} catch (error) {
+			if (error instanceof Abandoned || error instanceof DeviceDied || !/Timed out/.test(String(error))) throw error;
+			if (handedOver) throw Error('SFSafariViewController handed the new window to Safari: the app has no second window, and the page lost its opener');
+			throw Error(
+				`No new page in the web inspector 30 s after the last action (${core.target.browser}): the window did not open, opened in the same view, or is not inspectable`
+			);
+		}
+		const id = chosen!.id;
+		core.extra.add(id);
+		const tab: IosDevice = new IosDevice(core, { ...this.info }, (c) => c.id === id, this.token, this.app, async () => {
+			// A window the page opened may close itself; its opener's page is found again.
+			await tab.script('window.close(); return true', false).catch((error: Error) => {
+				if (error instanceof Abandoned) throw error;
+			});
+			core.extra.delete(id);
+			core.context = undefined;
+		});
+		core.context = undefined;
+		core.expected = chosen!.url;
+		await tab.toWeb(60000);
+		await tab.ready();
+		return tab;
+	}
+
+	/** Between scenarios: tabs the page opened are closed, by starting the browser again on one page. */
+	private async closeTabs() {
+		const { core } = this;
+		const pages = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && core.page(c) && (!c.url || /^https?:/.test(c.url)));
+		if (pages.length > 1 || core.extra.size) await this.reopenNow(core.blank);
+		core.extra.clear();
+	}
+
 	// ---- Installed web app (iOS 26 and later) ----------------------------------------------------
 
 	private async installWebApp(url: string): Promise<Device> {
@@ -1155,6 +1229,7 @@ class IosDevice implements Device {
 			const turned = core.screen.turned ? 'landscape' : 'portrait';
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.hideKeyboard();
+			await this.closeTabs();
 			await this.open(core.blank);
 			// Without it presses start from an estimate; the markers still decide.
 			await this.calibrate().catch((error: Error) => {

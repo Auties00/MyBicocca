@@ -403,6 +403,43 @@ for (const browser of ['msedge', 'firefox'] as const)
 				}
 			});
 
+			it('gives the tab the page opened last, found by what came after the press, as its own window', async () => {
+				await device.reset();
+				await device.open(site.url('/page'));
+				await device.press({ css: '#open' });
+				const first = await device.opened!();
+				assert.equal(await first.call('url', []), site.url('/blank'));
+				assert.match(first.info.screen, /opened tab/);
+				assert.doesNotMatch(first.info.screen, /installed app/);
+				// A second tab: the newest is the one the last press opened, whatever its handle.
+				await device.press({ css: '#open2' });
+				const second = await device.opened!();
+				assert.equal(await second.call('url', []), site.url('/next'));
+				assert.deepEqual(await device.popups!.windows(), [], 'its own windows are no popups');
+				assert.deepEqual(await device.popups!.answer(), [], 'and are not closed as popups');
+				assert.equal(await first.alive(), true);
+				await device.reset();
+				assert.deepEqual(
+					[await first.alive(), await second.alive()],
+					[false, false],
+					'reset closes them'
+				);
+				await assert.rejects(first.call('url', []));
+			});
+
+			it('types into a control in a frame with Element Send Keys (as for Safari)', async () => {
+				await device.open(site.url('/framed'));
+				await call(device, 'markFramed');
+				assert.equal(
+					await (
+						device as unknown as { typeIntoMarked(t: string): Promise<boolean> }
+					).typeIntoMarked('ciao'),
+					true
+				);
+				assert.equal(await call(device, 'framedValue'), 'ciao');
+				assert.equal(await device.call('url', []), site.url('/framed'), 'back in the page');
+			});
+
 			it('reopens with the same profile', async () => {
 				await device.open(site.url('/page'));
 				await call(device, 'store', ['kept']);

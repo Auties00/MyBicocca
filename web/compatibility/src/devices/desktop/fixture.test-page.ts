@@ -52,6 +52,15 @@ window.__ci = {
 			stored: localStorage.getItem('ci')
 		};
 	},
+	markFramed: function () {
+		var field = document.querySelector('iframe').contentDocument.querySelector('input');
+		field.setAttribute('data-ci-target', '');
+		field.focus();
+		return true;
+	},
+	framedValue: function () {
+		return document.querySelector('iframe').contentDocument.querySelector('input').value;
+	},
 	controlled: function () {
 		return !!(navigator.serviceWorker && navigator.serviceWorker.controller);
 	},
@@ -77,12 +86,15 @@ const PAGES: Record<string, string> = {
 <button id="go" onclick="window.clicks = (window.clicks || 0) + 1">Vai</button>
 <form onsubmit="event.preventDefault(); window.keys = (window.keys || []).concat('submit')"><input name="q" autocomplete="off"></form>
 <button id="open" onclick="window.open('/blank', '_blank')">Apri</button>
+<button id="open2" onclick="window.open('/next', '_blank')">Apri ancora</button>
 <button id="alert" onclick="setTimeout(function () { alert('Ciao'); }, 300)">Avvisa</button>
 <script>
 addEventListener('click', function (e) { if (e.isTrusted) window.trusted = (window.trusted || 0) + 1; }, true);
 addEventListener('keydown', function (e) { window.keys = (window.keys || []).concat(e.key); }, true);
 </script>`,
 	'/next': `<!doctype html><title>Next</title>${CI}`,
+	// A field in a same-origin frame, as a mirrored sign-in page has it.
+	'/framed': `<!doctype html><title>Framed</title>${CI}<iframe srcdoc="<!doctype html><input name=user autocomplete=off>"></iframe>`,
 	// Leaves for /next on its own two seconds after loading: the browser's refresh, not a script's timer.
 	'/leaving': `<!doctype html><title>Leaving</title><meta http-equiv="refresh" content="2;url=/next">${CI}`
 };
