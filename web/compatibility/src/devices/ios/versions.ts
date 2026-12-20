@@ -5,7 +5,7 @@ import type { WindowMode } from '../device.ts';
 
 export type IosTarget = TargetOf<'ios'>;
 
-/** Pins, kept together here. Appium and its driver as the old run.sh installed them. */
+/** Pins, kept together here. Appium and its XCUITest driver. */
 export const PINS = {
 	appium: '4.1.0',
 	xcuitest: '13.11.1',
@@ -45,8 +45,7 @@ export function runtimeId(version: string) {
 }
 
 /**
- * Apple's older runtimes are packages on its CDN, not Xcode platform disk images (apple.sh installed
- * 15.5 so). The URLs are pinned from Apple's index of downloadable simulators
+ * Apple's older runtimes are packages on its CDN, not Xcode platform disk images. The URLs are pinned from Apple's index of downloadable simulators
  * (devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex). The sizes are the
  * disk images' own (Content-Length), not the index's fileSize (the installed size): a download of
  * another size is refused early. The authority is the package's signature, checked with pkgutil.
@@ -77,7 +76,7 @@ export function runtimeSource(version: string): RuntimeSource {
 /**
  * The Xcode a version needs, when not the runner's default: WDA built with Xcode 16.4 repeatedly
  * fails to attach on iOS 16.4, so that version switches to Xcode 16.2, whose actool then needs the
- * iOS 18.2 platform to compile WDA's icons (apple.sh).
+ * iOS 18.2 platform to compile WDA's icons.
  */
 export function xcodeFor(version: string): { app: string; platform: string } | undefined {
 	const { major, minor } = parseVersion(version);
@@ -244,7 +243,7 @@ export function describeScreen(target: IosTarget, screen: Screen) {
 /**
  * Whether the map draws no WebGL here. The iPad Pro's large canvas brings down the hosted Mac's
  * stand-in for the GPU (SimMetalHost on a paravirtual GPU), Safari with it; on macOS 15 hosts
- * (Darwin 24) every simulator loses it on the map's WebGL 2 uniform blocks (mobile.ts did the same).
+ * (Darwin 24) every simulator loses it on the map's WebGL 2 uniform blocks.
  */
 export function noWebGL(device: string, darwinMajor: number) {
 	return device.startsWith('iPad Pro') || darwinMajor < 25;

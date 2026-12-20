@@ -1,4 +1,4 @@
-// Readies the hosted Mac for one iOS target, in TypeScript what apple.sh and run.sh did in shell:
+// Readies the hosted Mac for one iOS target, once per job:
 // Appium and its driver, the Xcode and runtime the version needs, WDA built once, the browser or test
 // app, and one fresh simulator, booted and configured. `configure` is run again after every reboot
 // (Device.restart), so the simulator is always in the state provisioning left it in.
@@ -160,7 +160,7 @@ async function ensureRuntime(version: string) {
 	await until(`the iOS ${version} runtime`, 120000, () => available(version), 2000);
 }
 
-/** Apple's older runtimes are packages whose payload is the runtime bundle itself (apple.sh). */
+/** Apple's older runtimes are packages whose payload is the runtime bundle itself. */
 async function installPackage(version: string, url: string, size: number) {
 	const xcode = Number(/Xcode (\d+)/.exec(await run('xcodebuild', ['-version']))?.[1]);
 	if (!(xcode <= PACKAGE_MAX_XCODE))
@@ -176,7 +176,7 @@ async function installPackage(version: string, url: string, size: number) {
 	try {
 		const pkg = (await readdir(mount)).find((name) => name.endsWith('.pkg'));
 		if (!pkg) throw Error(`No package in ${url}`);
-		// Signed by Apple, or not installed (apple.sh).
+		// Signed by Apple, or not installed.
 		const signature = await run('pkgutil', ['--check-signature', join(mount, pkg)]);
 		if (!/Status: signed/.test(signature) || !/Apple Root CA/.test(signature))
 			throw Error(`${pkg} is not signed by Apple: ${signature}`);
@@ -449,7 +449,7 @@ export async function removeWebClips(udid: string, token?: Token): Promise<boole
 
 /**
  * What Safari, WebKit and the host's GPU stand-in left when a page killed them; without it a crash
- * is only a blank screen (apple.sh's `crashes`).
+ * is only a blank screen.
  */
 export async function collectCrashes(udid: string, dir: string, since: Date, token?: Token) {
 	token?.check('collecting crash evidence');

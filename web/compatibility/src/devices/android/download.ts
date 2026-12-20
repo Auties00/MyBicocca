@@ -67,7 +67,7 @@ async function download(url: string, to: string, headers: Record<string, string>
 /**
  * APKMirror publishes no stable download address: each visit signs a link of its own, and only the
  * hash it shows for the file stays. The variant page links to a key page, which links to the file.
- * Through curl, as android.sh did: the site's bot protection answers Node's fetch with 403.
+ * Through curl: the site's bot protection answers Node's fetch with 403.
  */
 export async function apkMirror(page: string, to: string) {
 	const site = 'https://www.apkmirror.com';

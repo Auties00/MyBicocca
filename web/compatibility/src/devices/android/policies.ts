@@ -9,7 +9,7 @@ import { TESTDPC } from './pins.ts';
 
 const RECEIVER = 'com.afwsamples.testdpc/.DeviceAdminReceiver';
 
-/** The policies, as android.sh set them. TestDPC hands every value over as a string. */
+/** The policies Chrome and Edge get through the device owner. TestDPC hands every value over as a string. */
 export const CHROMIUM_POLICIES: Readonly<Record<string, string>> = {
 	TranslateEnabled: 'false',
 	PasswordManagerEnabled: 'false',

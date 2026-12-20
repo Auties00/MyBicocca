@@ -265,7 +265,7 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 	}
 	if (!crashHook) {
 		crashHook = true;
-		// What Safari, WebKit and the GPU stand-in left, after every failed scenario (apple.sh did so).
+		// What Safari, WebKit and the GPU stand-in left, after every failed scenario.
 		const before = hooks.failed;
 		hooks.failed = async (name, error, c) => {
 			await before(name, error, c);
