@@ -100,6 +100,19 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on a layer over the card. */
+	@supports not selector(:has(*)) {
+		.input:focus-visible + .box::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: var(--r-lg);
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+			pointer-events: none;
+		}
+	}
+
 	.option:has(.input:disabled) {
 		cursor: default;
 	}

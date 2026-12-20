@@ -24,6 +24,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import KeyHints, { type KeyHint } from './KeyHints.svelte';
+	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import { isTypingTarget } from './platform.ts';
 	import { expanded } from './media.ts';
 	import { registerShortcuts } from './shortcuts.svelte.ts';
@@ -127,6 +128,12 @@
 			if (frameId !== undefined) cancelAnimationFrame(frameId);
 			observer.disconnect();
 		};
+	});
+
+	/* The shell hides its top bar beside a section's navigation pane (see AppShell). */
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+	$effect(() => {
+		if (navigation && twoPanes) return chrome?.holdPaneNavigation();
 	});
 
 	/* An overview may load data of its own: mount it only where it can show. */

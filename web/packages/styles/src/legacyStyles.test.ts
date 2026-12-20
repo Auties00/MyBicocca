@@ -34,6 +34,14 @@ describe('legacyStyles', () => {
 		);
 	});
 
+	it('takes the smaller side of a container from the window', () => {
+		expect(build('.a { --size: min(264px, 72cqmin) }')).toBe(
+			tidy(
+				'.a { --size: min(264px, 72cqmin); @supports not (width: 1cqi) { --size: min(264px, min(72vmin, 302.4px)) } }'
+			)
+		);
+	});
+
 	it('falls back from dynamic heights', () => {
 		expect(build('.a { max-height: calc(100dvh - 32px) }')).toContain(
 			tidy(

@@ -600,6 +600,94 @@
 		box-shadow: none;
 	}
 
+	/*
+	 * Chrome before 111 and Safari before 16.2 mix no colours: the busyness is the accent laid over
+	 * the neutral fill, in a layer under the day's contents; the rings drop their fade.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.l1,
+		.l2,
+		.l3 {
+			isolation: isolate;
+			background: var(--track);
+		}
+
+		.l1::before,
+		.l2::before,
+		.l3::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--heat);
+			pointer-events: none;
+		}
+
+		.l1::before {
+			opacity: 0.25;
+		}
+
+		.l2::before {
+			opacity: 0.5;
+		}
+
+		.l3::before {
+			opacity: 0.75;
+		}
+
+		.today:not(.selected)::after {
+			box-shadow: inset 0 0 0 1.5px var(--accent-text);
+		}
+
+		.wide .cell {
+			box-shadow: inset 0 0 0 1px var(--hairline);
+		}
+
+		.wide .l1,
+		.wide .l2,
+		.wide .l3,
+		.wide .l4 {
+			isolation: isolate;
+			background: var(--surface);
+		}
+
+		.wide .l4::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--heat);
+			pointer-events: none;
+		}
+
+		.wide .l1::before {
+			opacity: 0.08;
+		}
+
+		.wide .l2::before {
+			opacity: 0.15;
+		}
+
+		.wide .l3::before {
+			opacity: 0.23;
+		}
+
+		.wide .l4::before {
+			opacity: 0.32;
+		}
+
+		.wide .outside {
+			background: transparent;
+			box-shadow: none;
+		}
+
+		.wide .outside::before {
+			content: none;
+		}
+	}
+
 	/* Days of the next and previous month recede: fainter ink and fainter events, still links. */
 	.wide .outside .day {
 		color: var(--text-subtle);

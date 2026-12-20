@@ -12,7 +12,7 @@ import type { Container, Declaration, Plugin, Rule } from 'postcss';
  * - `:popover-open`: the polyfill marks an open popover with a class instead, and Chrome 112 and 113
  *   call the state `:open`;
  * - `overflow: clip`: what a box cuts off would widen the page;
- * - `cqi`, `cqw`: taken from the window, as if the container were no wider than a phone;
+ * - `cqi`, `cqw` and `cqmin`: taken from the window, as if the container were no wider than a phone;
  * - `dvh` and its kin: hundredths of the window as the app's `polyfills.ts` measures it. A plain
  *   `vh` counts the space under the address bar, where the end of a page that fits the window was
  *   out of reach;
@@ -53,8 +53,9 @@ export function legacyStyles(): Plugin {
 				if (prop === 'overflow' && value === 'clip') {
 					declaration.after(unless('overflow: clip', declaration.clone({ value: 'hidden' })));
 				}
-				let plain = value.replaceAll(/([\d.]+)cq[iw]\b/g, (_, size: string) => {
-					return `min(${size}vw, ${Number((Number(size) * 4.2).toFixed(2))}px)`;
+				let plain = value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
+					const viewport = unit === 'min' ? 'vmin' : 'vw';
+					return `min(${size}${viewport}, ${Number((Number(size) * 4.2).toFixed(2))}px)`;
 				});
 				if (plain !== value) {
 					plain = measured(plain);

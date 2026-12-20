@@ -120,6 +120,22 @@ export class PageChrome {
 		untrack(() => this.#tabBarHidden++);
 		return once(() => untrack(() => this.#tabBarHidden--));
 	}
+
+	#paneNavigation = $state(0);
+
+	/**
+	 * A section's own navigation pane sits beside its page (ListDetail). The shell's styles find
+	 * that out with :has(), which Chrome before 105 and Firefox before 121 lack: they read this.
+	 */
+	get paneNavigation(): boolean {
+		return this.#paneNavigation > 0;
+	}
+
+	/** Says so until the returned release is called. Untracked, as above. */
+	holdPaneNavigation(): () => void {
+		untrack(() => this.#paneNavigation++);
+		return once(() => untrack(() => this.#paneNavigation--));
+	}
 }
 
 function once(release: () => void): () => void {
