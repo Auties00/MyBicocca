@@ -68,6 +68,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.AddCourseSearchField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
 import kotlinx.coroutines.CancellationException
@@ -290,8 +291,10 @@ private fun SearchResults(result: CourseSearchResult, adding: String?, onAdd: (O
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .testTag(CourseSelectionTestTags.ADD_RESULTS),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(items = result.courses, key = { _, course -> course.activityCode }) { index, course ->

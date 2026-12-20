@@ -77,6 +77,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.DiscussionRow
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.ForumComposer
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.ThreadPostItem
@@ -423,6 +424,8 @@ private fun DiscussionsListBody(
                 modifier = Modifier
                     .sheetBodyWeight(this)
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .sheetScrollClip(aboveFooter = forum?.canCreateDiscussions == true)
                     .testTag(ForumSheetTestTags.DISCUSSIONS_LIST),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -430,7 +433,7 @@ private fun DiscussionsListBody(
                 items(pinned, key = { "p${it.id.value}" }) { d ->
                     Box(
                         Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(vertical = 4.dp)
                             .testTag(ForumSheetTestTags.discussion(d.id.value)),
                     ) {
                         val haptic = rememberHapticManager()
@@ -442,7 +445,7 @@ private fun DiscussionsListBody(
                 items(others, key = { it.id.value }) { d ->
                     Box(
                         Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(vertical = 4.dp)
                             .testTag(ForumSheetTestTags.discussion(d.id.value)),
                     ) {
                         val haptic = rememberHapticManager()

@@ -59,6 +59,7 @@ import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emblemShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyBodyRes
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyTitleRes
@@ -208,7 +209,8 @@ private fun TitlesCategoryPager(
                 LazyColumn(
                     modifier = Modifier
                         .fillSheetPage()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .sheetScrollClip(aboveFooter = true),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.editWizardHeader
@@ -581,6 +582,7 @@ private fun CareerPlan(
                 coursesByYear = coursesByYear,
                 onYearClick = onYearClick,
                 bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
+                aboveFooter = showFooter || view?.several == true,
                 modifier = Modifier
                     .sheetBodyWeight(this)
                     .fillMaxWidth()
@@ -677,13 +679,15 @@ private fun YearList(
     coursesByYear: Map<StudyYear, List<StudyPlanCourse>>,
     onYearClick: (StudyYear) -> Unit,
     bottomPadding: Dp,
+    aboveFooter: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val years = coursesByYear.entries.toList()
 
     LazyColumn(
         modifier = modifier
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(aboveFooter = aboveFooter),
         contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -789,7 +793,8 @@ private fun YearCoursesPage(
 ) {
     LazyColumn(
         modifier = modifier
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

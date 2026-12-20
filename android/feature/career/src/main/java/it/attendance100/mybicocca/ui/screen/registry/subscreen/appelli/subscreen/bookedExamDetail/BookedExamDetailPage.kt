@@ -44,6 +44,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.utils.toOrdinal
 import it.attendance100.mybicocca.domain.model.exam.BookedExam
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.countdownLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.displayLabel
@@ -97,6 +98,7 @@ fun BookedExamDetailPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
