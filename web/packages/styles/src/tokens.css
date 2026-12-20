@@ -492,6 +492,13 @@
 		--brand: #9c0c35;
 		--brand-text: LinkText;
 	}
+
+	[data-course] {
+		--course-container: ButtonFace;
+		--course-container-hover: ButtonFace;
+		--course-bar: var(--accent);
+		--course-ink: CanvasText;
+	}
 }
 
 /* Safari before 16.2 knows oklch() but can't mix colours: the lines and veils made of a mix. */
@@ -503,5 +510,24 @@
 		--hairline-strong: rgb(128 120 120 / 0.34);
 		--veil: var(--bg);
 		--veil-raised: var(--surface-raised);
+	}
+}
+
+/*
+ * Before colour mixing (Chrome 111, Safari 16.2) no shadow drew, nor the hairline ring each starts
+ * with: there the shadows are a plain dark.
+ */
+@supports not (color: color-mix(in oklch, red, red)) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--elev-1: 0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.06);
+		--elev-2:
+			0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px -4px rgb(0 0 0 / 0.12);
+		--elev-3:
+			0 0 0 1px var(--hairline), 0 2px 4px rgb(0 0 0 / 0.06), 0 12px 28px -12px rgb(0 0 0 / 0.18),
+			0 28px 56px -28px rgb(0 0 0 / 0.22);
+		--elev-overlay:
+			0 0 0 1px var(--hairline), 0 4px 8px rgb(0 0 0 / 0.06), 0 24px 48px -12px rgb(0 0 0 / 0.24);
 	}
 }

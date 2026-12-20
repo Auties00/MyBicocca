@@ -284,6 +284,13 @@
 		}
 	}
 
+	/* Chrome before 105 and Safari before 16 query no container: the side column never shows there. */
+	@supports not (container-type: inline-size) {
+		.zoom {
+			display: flex;
+		}
+	}
+
 	.zoom.idle {
 		visibility: hidden;
 	}

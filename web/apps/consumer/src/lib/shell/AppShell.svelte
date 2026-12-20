@@ -189,7 +189,12 @@
 	class={[
 		'shell',
 		mode,
-		{ immersive: chrome.immersive, tabbar: tabBar, offline: band !== 'online' }
+		{
+			immersive: chrome.immersive,
+			tabbar: tabBar,
+			offline: band !== 'online',
+			'pane-navigation': chrome.paneNavigation
+		}
 	]}
 	style:--band-h="{bandHeight}px"
 >
@@ -285,6 +290,17 @@
 
 	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) :global(.topbar) {
 		display: none;
+	}
+
+	/* Chrome before 105 and Firefox before 121 have no :has(): the page chrome says so instead. */
+	@supports not selector(:has(*)) {
+		.pane-navigation:not(.tabs) {
+			--shell-inset-top: var(--safe-top);
+		}
+
+		.pane-navigation:not(.tabs) :global(.topbar) {
+			display: none;
+		}
 	}
 
 	.immersive {

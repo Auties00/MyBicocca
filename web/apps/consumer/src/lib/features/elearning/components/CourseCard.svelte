@@ -237,6 +237,15 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the card. */
+	@supports not selector(:has(*)) {
+		.link:focus-visible::after {
+			border-radius: var(--r-lg);
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+	}
+
 	/* The mark of a course just enrolled in: a ring that glows twice and fades. */
 	.card::before {
 		content: '';

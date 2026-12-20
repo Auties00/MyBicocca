@@ -265,9 +265,24 @@
 		shown = true;
 		clearTimeout(hideTimer);
 		hideTimer = setTimeout(() => {
-			if (!paused && !menuOpen && !stage?.matches(':focus-within:has(:focus-visible)'))
-				shown = false;
+			if (!paused && !menuOpen && !(stage && keyboardFocusIn(stage))) shown = false;
 		}, HIDE_AFTER_MS);
+	}
+
+	/* Whether a control of `element` has the keyboard's focus, which keeps the controls up. */
+	function keyboardFocusIn(element: HTMLElement): boolean {
+		try {
+			return element.matches(':focus-within:has(:focus-visible)');
+		} catch {
+			// Chrome before 105 and Firefox before 121 know no :has(): only the focused element can match.
+			const active = document.activeElement;
+			return (
+				active !== element &&
+				!!active &&
+				element.contains(active) &&
+				active.matches(':focus-visible')
+			);
+		}
 	}
 
 	$effect(() => {

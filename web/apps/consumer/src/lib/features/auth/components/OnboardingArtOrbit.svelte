@@ -60,7 +60,7 @@
 				]}
 				style:--x="{badge.x}%"
 				style:--y="{badge.y}%"
-				style:--size="{badge.size}cqw"
+				style:--size="{badge.size}%"
 				style:--delay="{badge.delay}s"
 				style:--duration="{badge.duration}s"
 				style:--enter="{index * 70}ms"
@@ -90,6 +90,10 @@
 		container-type: inline-size;
 	}
 
+	/*
+	 * --size is a share of the orbit's width: a percentage, which an anchor's inline size takes from
+	 * the orbit as cqw would, and which Chrome before 105 and Safari before 16 know too.
+	 */
 	.anchor {
 		position: absolute;
 		inset-block-start: var(--y);

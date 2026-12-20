@@ -79,7 +79,16 @@
 		const release = () => (pinned = undefined);
 		const key = (event: KeyboardEvent) => SCROLL_KEYS.has(event.key) && release();
 		const ended = () => (settled = true);
-		const scroll = () => settled && release();
+		// Safari and Chrome before 114 send no scrollend: there a scroll ends once it has rested a moment.
+		const untold = !('onscrollend' in window);
+		let resting: ReturnType<typeof setTimeout> | undefined;
+		const scroll = () => {
+			if (settled) release();
+			else if (untold) {
+				clearTimeout(resting);
+				resting = setTimeout(ended, 150);
+			}
+		};
 		window.addEventListener('wheel', release, { passive: true });
 		window.addEventListener('touchmove', release, { passive: true });
 		window.addEventListener('keydown', key);
@@ -91,6 +100,7 @@
 			window.removeEventListener('keydown', key);
 			window.removeEventListener('scrollend', ended);
 			window.removeEventListener('scroll', scroll);
+			clearTimeout(resting);
 		};
 	});
 </script>

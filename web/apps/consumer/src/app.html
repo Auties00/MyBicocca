@@ -42,6 +42,20 @@
 			html[data-theme='dark'] {
 				color-scheme: dark;
 			}
+			/* The build lowers no light-dark() here: before Chrome 123, Firefox 120 and Safari 17.5, by hand. */
+			@supports not (color: light-dark(red, red)) {
+				html {
+					background: #faf7f7;
+				}
+				html[data-theme='dark'] {
+					background: #121010;
+				}
+				@media (prefers-color-scheme: dark) {
+					html:not([data-theme='light']) {
+						background: #121010;
+					}
+				}
+			}
 		</style>
 		<script>
 			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page

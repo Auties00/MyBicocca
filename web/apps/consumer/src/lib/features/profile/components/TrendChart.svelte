@@ -380,6 +380,14 @@
 		stroke-dasharray: 4 4;
 	}
 
+	/* Chrome before 111 and Safari before 16.2 mix no colours. */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.average {
+			stroke: var(--text-muted);
+			stroke-opacity: 0.72;
+		}
+	}
+
 	.fill-top {
 		stop-color: var(--accent);
 		stop-opacity: 0.2;

@@ -1,3 +1,5 @@
+import { lightDark } from '#lib/ui/lightDark.ts';
+
 export type MapRole =
 	| 'ground'
 	| 'urban'
@@ -15,28 +17,52 @@ export type MapRole =
 
 export type MapColors = Record<MapRole, string>;
 
+/** Mixes in OKLab, so a tint fades toward grey instead of turning through the hues in between. */
+const mix = (color: string, percent: number, other: string) =>
+	`color-mix(in oklab, ${color} ${percent}%, ${other})`;
+
 /**
  * Each role as Carta tokens: a paper basemap tinted with the palette's hue, so it follows light,
- * dark and every palette. Resolved in the page by {@link resolveColors}. Mixes are in OKLab, so a
- * tint fades toward grey instead of turning through the hues in between. Dark keeps the ground
+ * dark and every palette. Resolved in the page by {@link resolveColors}. Dark keeps the ground
  * near-neutral, a step apart per role, so the pins stay the only saturated marks.
  */
 const ROLE_TOKENS: Record<MapRole, string> = {
 	ground: 'var(--bg)',
-	urban: 'color-mix(in oklab, var(--g3) 55%, var(--bg))',
-	park: 'light-dark(color-mix(in oklab, var(--gold-container) 40%, var(--g3)), color-mix(in oklab, var(--gold-container) 15%, var(--g2)))',
-	water: 'light-dark(var(--c4), color-mix(in oklab, var(--c3) 40%, var(--g2)))',
-	building:
-		'light-dark(color-mix(in oklab, var(--c3) 55%, var(--bg)), color-mix(in oklab, var(--c3) 20%, var(--g3)))',
-	buildingOutline:
-		'light-dark(color-mix(in oklab, var(--c5) 55%, var(--bg)), color-mix(in oklab, var(--c4) 20%, var(--g5)))',
-	road: 'light-dark(var(--surface), color-mix(in oklab, var(--g3) 70%, var(--bg)))',
-	roadCasing:
-		'light-dark(color-mix(in oklab, var(--c4) 70%, var(--bg)), color-mix(in oklab, var(--c3) 30%, var(--g3)))',
-	highway: 'light-dark(var(--c4), color-mix(in oklab, var(--c5) 60%, var(--g3)))',
-	highwayCasing: 'light-dark(var(--c5), var(--c4))',
-	label: 'color-mix(in oklab, var(--c12) 30%, var(--text-muted))',
-	roadLabel: 'color-mix(in oklab, var(--c11) 20%, var(--text-subtle))',
+	urban: mix('var(--g3)', 55, 'var(--bg)'),
+	park: lightDark(
+		mix('var(--gold-container)', 40, 'var(--g3)'),
+		mix('var(--gold-container)', 15, 'var(--g2)')
+	),
+	water: lightDark('var(--c4)', mix('var(--c3)', 40, 'var(--g2)')),
+	building: lightDark(mix('var(--c3)', 55, 'var(--bg)'), mix('var(--c3)', 20, 'var(--g3)')),
+	buildingOutline: lightDark(mix('var(--c5)', 55, 'var(--bg)'), mix('var(--c4)', 20, 'var(--g5)')),
+	road: lightDark('var(--surface)', mix('var(--g3)', 70, 'var(--bg)')),
+	roadCasing: lightDark(mix('var(--c4)', 70, 'var(--bg)'), mix('var(--c3)', 30, 'var(--g3)')),
+	highway: lightDark('var(--c4)', mix('var(--c5)', 60, 'var(--g3)')),
+	highwayCasing: lightDark('var(--c5)', 'var(--c4)'),
+	label: mix('var(--c12)', 30, 'var(--text-muted)'),
+	roadLabel: mix('var(--c11)', 20, 'var(--text-subtle)'),
+	halo: 'var(--bg)'
+};
+
+/*
+ * Chrome before 111 and Safari before 16.2 mix no colours (left to them, every mixed role took the
+ * text's colour): there each role takes a plain token near its mix, one of those tokens.css also
+ * gives Chrome before 111.
+ */
+const UNMIXED_TOKENS: Record<MapRole, string> = {
+	ground: 'var(--bg)',
+	urban: 'var(--surface-sunken)',
+	park: 'var(--surface-sunken)',
+	water: 'var(--container-hover)',
+	building: 'var(--container)',
+	buildingOutline: 'var(--container-press)',
+	road: 'var(--surface)',
+	roadCasing: 'var(--border)',
+	highway: 'var(--container-hover)',
+	highwayCasing: 'var(--container-press)',
+	label: 'var(--text-muted)',
+	roadLabel: 'var(--text-subtle)',
 	halo: 'var(--bg)'
 };
 
@@ -183,7 +209,10 @@ export function resolveColors(host: HTMLElement): MapColors {
 	host.append(probe);
 	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 	const colors = {} as MapColors;
-	for (const [role, expression] of Object.entries(ROLE_TOKENS) as Array<[MapRole, string]>) {
+	const tokens = CSS.supports('color', 'color-mix(in oklab, red, red)')
+		? ROLE_TOKENS
+		: UNMIXED_TOKENS;
+	for (const [role, expression] of Object.entries(tokens) as Array<[MapRole, string]>) {
 		probe.style.color = expression;
 		const computed = getComputedStyle(probe).color;
 		colors[role] = context ? toRgba(context, computed) : computed;
