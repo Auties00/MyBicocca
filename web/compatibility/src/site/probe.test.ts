@@ -7,7 +7,9 @@ import { createBirpc } from 'birpc';
 import { WebSocket } from 'ws';
 import type { PageCore } from '../page/contract.ts';
 import { ProbeError, type Site } from './contract.ts';
+import type { WSContext } from 'hono/ws';
 import { PROBE_DOC_PARAM, PROBE_PATH, serveWith } from './index.ts';
+import { ProbeServer } from './probe.ts';
 import { bundles, makeBuilds, setupOf } from './testing.ts';
 
 const builds = makeBuilds();
@@ -127,20 +129,41 @@ describe('the probe', () => {
 		await settle();
 	});
 
-	it('asks only the newest document; calls left with an older one fail as unloaded', async () => {
+	it('calls the newest document by default and any live one by id; a new one fails nothing', async () => {
 		const probe = site.probe!;
-		const old = await page({ paint: never, url: () => 'old' });
+		const opener = await page({ paint: never, url: () => 'http://opener/' }, 'demo', 'tab-1');
 		const generation = probe.generation;
-		const call = rejectsWith(probe.call('paint', [], 5000), 'unloaded');
-		const waiting = probe.next(generation, 5000);
-		const fresh = await page({ url: () => 'new' }, 'prod');
-		await call;
-		await waiting;
+		const waiting = probe.call('paint', [], 400, 'tab-1');
+		const tab = await page({ url: () => 'http://tab/' }, 'prod', 'tab-2');
 		assert.equal(probe.generation, generation + 1);
-		assert.equal(await probe.call('url', []), 'new');
-		await drop(old);
-		assert.equal(await probe.call('url', []), 'new', 'the older one going changes nothing');
-		await drop(fresh);
+		await probe.next(generation, 100);
+		assert.equal(probe.newest, 'tab-2');
+		assert.deepEqual(
+			probe.documents().map(({ id, url }) => ({ id, url })),
+			[
+				{ id: 'tab-1', url: 'http://opener/' },
+				{ id: 'tab-2', url: 'http://tab/' }
+			]
+		);
+		assert.ok(probe.documents().every((d) => d.connectedAt <= Date.now() && d.connectedAt > 0));
+		// The opener is still asked what it is asked: its call runs out its own time, not `unloaded`.
+		await rejectsWith(waiting, 'timeout');
+		assert.equal(await probe.call('url', []), 'http://tab/');
+		assert.equal(await probe.call('url', [], 1000, 'tab-1'), 'http://opener/');
+		// The tab closes as a page does: it is gone, and the opener is the newest again.
+		tab.close(1001, 'Going away');
+		await settle();
+		assert.equal(probe.newest, 'tab-1');
+		assert.deepEqual(
+			probe.documents().map((d) => d.id),
+			['tab-1']
+		);
+		const start = performance.now();
+		await rejectsWith(probe.call('url', [], 5000, 'tab-2'), 'unloaded');
+		assert.ok(performance.now() - start < 100, 'at once');
+		assert.equal(await probe.call('url', []), 'http://opener/');
+		await rejectsWith(probe.call('url', [], 200, 'never-seen'), 'silent');
+		await drop(opener);
 	});
 
 	it('takes a dropped socket coming back from the same document as that document', async () => {
@@ -161,29 +184,41 @@ describe('the probe', () => {
 		await drop(again);
 	});
 
-	it('takes a socket from another document as a new document, failing what the old one had', async () => {
+	it('keeps a dropped document while another connects, and takes it back', async () => {
 		const probe = site.probe!;
 		const old = await page({ paint: never }, 'demo', 'doc-b');
 		const generation = probe.generation;
-		const waiting = rejectsWith(probe.call('paint', [], 5000), 'unloaded');
+		const waiting = rejectsWith(probe.call('paint', [], 1500, 'doc-b'), 'timeout');
 		await settle();
 		old.terminate();
 		await settle();
 		const fresh = await page({ url: () => 'new' }, 'demo', 'doc-c');
-		await waiting;
 		assert.equal(probe.generation, generation + 1);
-		await probe.next(generation, 100);
 		assert.equal(await probe.call('url', []), 'new');
-		// The replaced document coming back late is refused, and changes nothing.
+		// Still live: its reconnect is taken, as the same document.
+		const back = await page({ url: () => 'back' }, 'demo', 'doc-b');
+		assert.equal(probe.generation, generation + 1);
+		assert.equal(await probe.call('url', [], 1000, 'doc-b'), 'back');
+		assert.equal(probe.newest, 'doc-c');
+		await waiting;
+		await drop(fresh);
+		await drop(back);
+	});
+
+	it('refuses a document that left coming back, and changes nothing', async () => {
+		const probe = site.probe!;
+		const leaving = await page({ url: () => 'gone' }, 'demo', 'doc-e');
+		leaving.close(1001, 'Going away');
+		await settle();
+		const generation = probe.generation;
 		const late = new WebSocket(
-			`ws://127.0.0.1:${site.demo}${PROBE_PATH}?${PROBE_DOC_PARAM}=doc-b`,
+			`ws://127.0.0.1:${site.demo}${PROBE_PATH}?${PROBE_DOC_PARAM}=doc-e`,
 			{ origin: `http://127.0.0.1:${site.demo}` }
 		);
 		const [code] = (await once(late, 'close')) as [number];
 		assert.equal(code, 4001);
-		assert.equal(probe.generation, generation + 1);
-		assert.equal(await probe.call('url', []), 'new');
-		await drop(fresh);
+		assert.equal(probe.generation, generation);
+		assert.ok(!probe.documents().some((d) => d.id === 'doc-e'));
 	});
 
 	it('fails calls as unloaded when a named document closes its socket as it leaves', async () => {
@@ -239,5 +274,49 @@ describe('the probe', () => {
 		await rejectsWith(other.probe!.call('url', [], 5000), 'silent');
 		await rejectsWith(other.probe!.next(0, 5000), 'silent');
 		assert.ok(performance.now() - start < 100);
+	});
+});
+
+describe('a document whose socket dropped', () => {
+	/** A page on a socket of its own making, talking to the probe directly. */
+	function fake(probe: ProbeServer, doc: string, api: Partial<PageCore>) {
+		const events = probe.events(doc);
+		let deliver: (data: string) => void = () => {};
+		const socket = {
+			readyState: 1,
+			send: (data: string) => queueMicrotask(() => deliver(data)),
+			close: () => {},
+			raw: undefined
+		} as unknown as WSContext;
+		createBirpc<Record<string, never>, Partial<PageCore>, false>(api, {
+			post: (data: string) => queueMicrotask(() => events.onMessage?.({ data } as never, socket)),
+			on: (listener) => {
+				deliver = listener;
+			},
+			serialize: (value) => JSON.stringify(value),
+			deserialize: (data: string) => JSON.parse(data),
+			bind: 'functions',
+			proxify: false,
+			timeout: -1
+		});
+		events.onOpen?.(new Event('open'), socket);
+		return { drop: () => events.onClose?.({ code: 1006 } as never, socket) };
+	}
+
+	it('is gone once its time to come back runs out: calls fail as unloaded, and it is refused', async () => {
+		const probe = new ProbeServer({ grace: 100 });
+		const tab = fake(probe, 'tab-x', { paint: never });
+		const waiting = rejectsWith(probe.call('paint', [], 5000, 'tab-x'), 'unloaded');
+		await settle();
+		tab.drop();
+		assert.deepEqual(
+			probe.documents().map((d) => d.id),
+			['tab-x'],
+			'kept while it may come back'
+		);
+		await waiting;
+		assert.deepEqual(probe.documents(), []);
+		await rejectsWith(probe.call('url', [], 5000, 'tab-x'), 'unloaded');
+		probe.close();
 	});
 });

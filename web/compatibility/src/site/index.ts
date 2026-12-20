@@ -452,6 +452,7 @@ class TestSite implements Site {
 		this.errors.length = 0;
 		this.#droppedErrors = 0;
 		this.#asked.clear();
+		this.#university?.forgetTickets();
 		this.#generation++;
 		this.#lastNote = undefined;
 	}
@@ -700,6 +701,13 @@ class TestSite implements Site {
 		// the stand-in's own (src/site/university.ts).
 		app.get(
 			MOODLE_BROWSER.ws,
+			async (c, next) => {
+				// As the relay does: no socket without a ticket its session handed out.
+				const refused = this.#university?.refusesSocket(c.req.query('ticket'));
+				if (refused) return refused;
+				await next();
+				return undefined;
+			},
 			upgradeWebSocket(() => signIn({ username: USERNAME, password: PASSWORD }))
 		);
 

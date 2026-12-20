@@ -3,22 +3,21 @@
 // only it) connects when `__ciSetup.probe` is true, and serves `api` (`window.__ci`) by name with
 // birpc, JSON-serialized. Nothing is ever sent as source text.
 //
-// The newest document is the current one. A call goes to it and fails, telling why: `unloaded` when
-// its document goes away first, `silent` when no document connects in time, `timeout` when one is
-// connected but does not answer in time.
-//
-// Documents and sockets. The page names its document (`?doc=<id>`, PROBE_DOC_PARAM) and opens its
-// socket again when it drops while the document stays. So:
-// - a socket closed as a page closes it when it leaves (1000, 1001), or one without a document id,
-//   means the document went away: its waiting calls fail as `unloaded`;
-// - a socket that drops otherwise (1006…) leaves the document current while it may come back; calls
-//   wait for it, within their own time;
-// - a new socket from the current document's id is that document again: same `generation`, and the
-//   calls it had waiting are not failed as `unloaded`. They are not sent again either (the page may
-//   have run one already, and a check never runs twice): their answer went with the old socket, so they
-//   end as `timeout`;
-// - a socket from another id is a new document: `generation` moves on, and calls still waiting on the
-//   one before fail as `unloaded`. An id that was replaced so is not taken back.
+// Documents. Each top document names itself (`?doc=<id>`, PROBE_DOC_PARAM; one id per document, the
+// same on its reconnects), and every live one can be called: a sign-in tab and the opener that waits
+// for it are both drivable. A call goes to the document it names, or to the newest live one, and
+// fails, telling why: `unloaded` when its document goes away first (or had already), `silent` when no
+// such document connects in time, `timeout` when it is connected but does not answer in time.
+// - A socket closed as a page closes it when it leaves (1000, 1001), or one without a document id,
+//   means the document went away: its waiting calls fail as `unloaded`, and its id is refused if it
+//   comes back.
+// - A socket that drops otherwise (1006…) keeps its document for `grace` (15 s; the page tries three
+//   times in about 6 s); calls to it wait for it, within their own time. Past that it is gone.
+// - A new socket from a live document's id is that document again: same `generation`. Calls it had
+//   waiting are not failed as `unloaded`, and not sent again either (the page may have run one already,
+//   and a check never runs twice): their answer went with the old socket, so they end as `timeout`.
+// - A socket from a new id is a new document: `generation` moves on; the others stay live. A
+//   navigation in a tab is its document leaving (1001) and a new one connecting.
 import { createBirpc, type BirpcReturn } from 'birpc';
 import type { WSContext, WSEvents } from 'hono/ws';
 import type { PageApi } from '../page/index.ts';
@@ -27,8 +26,10 @@ import { ProbeError, type Probe } from './contract.ts';
 const TIMEOUT = 30_000;
 /** Close codes of a socket the page closed because it is leaving. */
 const LEAVING = new Set([1000, 1001]);
-/** How many replaced document ids are remembered, to refuse their late reconnects. */
+/** How many ids of documents that left are remembered, to refuse their late reconnects. */
 const REMEMBERED = 100;
+/** How long a document whose socket dropped may take to come back. */
+const GRACE = 15_000;
 
 type Answer<K extends keyof PageApi> = Awaited<ReturnType<PageApi[K]>>;
 
@@ -136,17 +137,66 @@ function pageError(name: string, raw: unknown) {
 	return error;
 }
 
+/** One document: its sockets (the current one last), from its first connection until it leaves. */
+class Document {
+	readonly id: string;
+	readonly generation: number;
+	readonly connectedAt = Date.now();
+	/** Whether the page named it, and so may reconnect under its id. */
+	readonly named: boolean;
+	/** The address it gave when it connected. */
+	url = '';
+	connection!: Connection;
+	readonly sockets = new Set<Connection>();
+	gone = false;
+	grace?: ReturnType<typeof setTimeout>;
+
+	constructor(id: string, generation: number, named: boolean) {
+		this.id = id;
+		this.generation = generation;
+		this.named = named;
+	}
+
+	/** It can be asked something now. */
+	get live() {
+		return !this.gone && !this.connection.over;
+	}
+}
+
 export class ProbeServer implements Probe {
-	#current?: Connection;
-	#generation = 0;
-	readonly #connections = new Set<Connection>();
+	readonly #documents = new Map<string, Document>();
+	/** Ids of documents that left. */
+	readonly #left = new Set<string>();
 	readonly #waiters = new Set<() => void>();
-	/** Ids of documents a newer one replaced. */
-	readonly #replaced = new Set<string>();
+	readonly #grace: number;
+	#generation = 0;
+	#unnamed = 0;
 	#closed = false;
+
+	constructor({ grace = GRACE }: { grace?: number } = {}) {
+		this.#grace = grace;
+	}
 
 	get generation() {
 		return this.#generation;
+	}
+
+	get newest() {
+		return this.#newest()?.id;
+	}
+
+	documents() {
+		return [...this.#documents.values()]
+			.sort((a, b) => a.generation - b.generation)
+			.map(({ id, url, connectedAt }) => ({ id, url, connectedAt }));
+	}
+
+	/** The newest document that has not left (its socket may be down for a moment). */
+	#newest() {
+		let newest: Document | undefined;
+		for (const document of this.#documents.values())
+			if (!newest || document.generation > newest.generation) newest = document;
+		return newest;
 	}
 
 	/**
@@ -167,71 +217,86 @@ export class ProbeServer implements Probe {
 		};
 	}
 
-	#connect(socket: WSContext, doc: string | undefined) {
-		// A document a newer one replaced, coming back late: not the page any more.
-		if (doc && this.#replaced.has(doc)) {
-			socket.close(4001, 'A newer document replaced this one');
+	#wake() {
+		for (const wake of [...this.#waiters]) wake();
+	}
+
+	#connect(socket: WSContext, named: string | undefined) {
+		const id = named ?? `unnamed-${++this.#unnamed}`;
+		// A document that left, coming back late: it is not there any more.
+		if (this.#left.has(id)) {
+			socket.close(4001, 'This document has left');
 			return undefined;
 		}
-		const previous = this.#current;
-		const again = doc !== undefined && previous?.doc === doc && !previous.left;
-		const connection = new Connection(
-			again ? previous.generation : ++this.#generation,
-			socket,
-			doc
-		);
-		if (again) previous.drop();
-		else {
-			// A new document is the page: every socket of the ones before (open, or dropped and waiting
-			// to come back) is no longer asked anything.
-			for (const older of this.#connections) older.leave();
-			this.#connections.clear();
-			if (previous?.doc) {
-				this.#replaced.add(previous.doc);
-				if (this.#replaced.size > REMEMBERED)
-					this.#replaced.delete(this.#replaced.values().next().value as string);
-			}
+		let document = this.#documents.get(id);
+		if (document) {
+			clearTimeout(document.grace);
+			document.connection.drop();
+		} else {
+			document = new Document(id, ++this.#generation, named !== undefined);
+			this.#documents.set(id, document);
 		}
-		this.#connections.add(connection);
-		this.#current = connection;
-		for (const wake of [...this.#waiters]) wake();
+		const connection = new Connection(document.generation, socket, id);
+		document.connection = connection;
+		document.sockets.add(connection);
+		// The address it is at, for `documents()`; a page without `url` just leaves it empty.
+		const known = document;
+		connection.rpc
+			.$call('url')
+			.then((url) => {
+				if (typeof url === 'string') known.url = url;
+			})
+			.catch(() => {});
+		this.#wake();
 		return connection;
 	}
 
 	#disconnect(connection: Connection | undefined, code: number) {
-		if (!connection || connection.left) return;
-		// An older socket of the current document, closing after its reconnect: the document stays.
-		if (connection !== this.#current) {
-			if (connection.generation === this.#current?.generation) connection.drop();
-			else {
-				connection.leave();
-				this.#connections.delete(connection);
-			}
+		const document =
+			connection?.doc === undefined ? undefined : this.#documents.get(connection.doc);
+		if (!connection || !document || document.gone) return;
+		// An older socket of a document that came back: the document stays.
+		if (document.connection !== connection) return connection.drop();
+		if (document.named && !LEAVING.has(code)) {
+			connection.drop();
+			document.grace = setTimeout(() => this.#leave(document), this.#grace);
+			document.grace.unref?.();
+			this.#wake();
 			return;
 		}
-		// A document that may come back stays the current one, and calls wait for it.
-		if (connection.doc && !LEAVING.has(code)) return connection.drop();
-		connection.leave();
-		this.#connections.delete(connection);
-		this.#current = undefined;
+		this.#leave(document);
 	}
 
-	/** The current document, or the first to connect that `accept`s, by `deadline`; else undefined. */
-	#wait(accept: (c: Connection) => boolean, deadline: number) {
-		// After close nothing can connect: no point waiting.
+	/** The document went away: its waiting calls fail as `unloaded`, and its id is not taken back. */
+	#leave(document: Document) {
+		if (document.gone) return;
+		document.gone = true;
+		clearTimeout(document.grace);
+		for (const connection of document.sockets) connection.leave();
+		this.#documents.delete(document.id);
+		this.#left.add(document.id);
+		if (this.#left.size > REMEMBERED) this.#left.delete(this.#left.values().next().value as string);
+		this.#wake();
+	}
+
+	/**
+	 * What `choose` picks now, or once it picks something, by `deadline`: a connection, `gone` (the
+	 * document asked for left), or undefined (nothing in time).
+	 */
+	#wait(choose: () => Connection | 'gone' | undefined, deadline: number) {
 		if (this.#closed) return Promise.resolve(undefined);
-		const now = this.#current;
-		if (now && !now.over && accept(now)) return Promise.resolve(now);
-		return new Promise<Connection | undefined>((resolve) => {
-			const done = (connection: Connection | undefined) => {
+		const now = choose();
+		if (now) return Promise.resolve(now);
+		return new Promise<Connection | 'gone' | undefined>((resolve) => {
+			const done = (found: Connection | 'gone' | undefined) => {
 				clearTimeout(timer);
 				this.#waiters.delete(wake);
-				resolve(connection);
+				resolve(found);
 			};
 			const wake = () => {
-				const c = this.#current;
-				if (this.#closed) done(undefined);
-				else if (c && !c.over && accept(c)) done(c);
+				if (this.#closed) return done(undefined);
+				const found = choose();
+				if (found) done(found);
 			};
 			const timer = setTimeout(() => done(undefined), Math.max(0, deadline - Date.now()));
 			this.#waiters.add(wake);
@@ -241,15 +306,30 @@ export class ProbeServer implements Probe {
 	async call<K extends keyof PageApi>(
 		name: K,
 		args: Parameters<PageApi[K]>,
-		timeout = TIMEOUT
+		timeout = TIMEOUT,
+		doc?: string
 	): Promise<Answer<K>> {
 		const deadline = Date.now() + timeout;
-		const connection = await this.#wait(() => true, deadline);
-		if (!connection)
+		const found = await this.#wait(() => {
+			if (doc !== undefined) {
+				if (this.#left.has(doc)) return 'gone';
+				const document = this.#documents.get(doc);
+				return document?.live ? document.connection : undefined;
+			}
+			const newest = this.#newest();
+			return newest?.live ? newest.connection : undefined;
+		}, deadline);
+		if (found === 'gone')
 			throw new ProbeError(
-				`No page connected to answer ${String(name)} in ${timeout} ms`,
+				`The document ${doc} has left: it cannot answer ${String(name)}`,
+				'unloaded'
+			);
+		if (!found)
+			throw new ProbeError(
+				`No page${doc ? ` ${doc}` : ''} connected to answer ${String(name)} in ${timeout} ms`,
 				'silent'
 			);
+		const connection = found;
 		const asked = (connection.rpc.$call as (method: K, ...rest: unknown[]) => Promise<Answer<K>>)(
 			name,
 			...args
@@ -280,20 +360,26 @@ export class ProbeServer implements Probe {
 	}
 
 	async next(after: number, timeout = TIMEOUT): Promise<void> {
-		const connection = await this.#wait((c) => c.generation !== after, Date.now() + timeout);
-		if (!connection)
+		const found = await this.#wait(() => {
+			const newest = this.#newest();
+			return newest?.live && newest.generation !== after ? newest.connection : undefined;
+		}, Date.now() + timeout);
+		if (!found)
 			throw new ProbeError(
 				`No document after generation ${after} connected in ${timeout} ms`,
 				'silent'
 			);
 	}
 
-	/** Ends every connection; waiting calls fail as `unloaded`, waiting `next`s as `silent`. */
+	/** Ends every document; waiting calls fail as `unloaded`, waiting `next`s as `silent`. */
 	close() {
 		this.#closed = true;
-		for (const connection of this.#connections) connection.terminate();
-		this.#connections.clear();
-		this.#current = undefined;
-		for (const wake of [...this.#waiters]) wake();
+		for (const document of this.#documents.values()) {
+			document.gone = true;
+			clearTimeout(document.grace);
+			for (const connection of document.sockets) connection.terminate();
+		}
+		this.#documents.clear();
+		this.#wake();
 	}
 }

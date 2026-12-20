@@ -98,20 +98,34 @@ export class ProbeError extends Error {
 }
 
 /**
- * Calls into the page over the probe's WebSocket (birpc), for browsers without WebDriver page access:
+ * Calls into pages over the probe's WebSocket (birpc), for browsers without WebDriver page access:
  * Samsung Internet and Firefox on Android, until chromedriver and geckodriver are proven there; then
- * it goes. Only the top document connects.
+ * it goes. Only top documents connect, each under an id of its own (the same across its reconnects),
+ * and every live one can be called: a tab a sign-in opens and the opener that waits for it are both
+ * drivable. A document is live from its first connection until it leaves (its page closes the socket
+ * as it goes, or a dropped socket does not come back within a few seconds).
  */
 export interface Probe {
-	/** Calls a function of `window.__ci` in the current top document. */
+	/**
+	 * Calls a function of `window.__ci` in document `doc` (an id from `documents()`), or without it in
+	 * the newest live document. A call to a document that has left fails as `unloaded`.
+	 */
 	call<K extends keyof PageApi>(
 		name: K,
 		args: Parameters<PageApi[K]>,
-		timeout?: number
+		timeout?: number,
+		doc?: string
 	): Promise<Awaited<ReturnType<PageApi[K]>>>;
-	/** A number that changes each time a new document connects. */
+	/**
+	 * The live documents, oldest first: the id, the address it had when it connected (its current one is
+	 * `call('url', [], timeout, id)`), and when it connected (ms since the epoch).
+	 */
+	documents(): { id: string; url: string; connectedAt: number }[];
+	/** The id of the newest live document, if any. */
+	readonly newest: string | undefined;
+	/** A number that changes each time a new document connects (anywhere; not on a reconnect). */
 	readonly generation: number;
-	/** Resolves once a document other than generation `after` is connected. */
+	/** Resolves once the newest live document is one other than generation `after`. */
 	next(after: number, timeout?: number): Promise<void>;
 }
 

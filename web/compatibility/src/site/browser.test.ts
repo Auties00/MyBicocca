@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it, type TestContext } from 'node:test';
 import { remote } from 'webdriverio';
-import type { Site } from './contract.ts';
+import { ProbeError, type Site } from './contract.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -191,6 +191,48 @@ for (const { name, capabilities } of BROWSERS)
 			assert.equal(await probe.call('url', []), top);
 		});
 
+		it('drives a second tab beside its opener, and the opener after the tab closes', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			const probe = site.probe!;
+			const opener = site.url('demo', '__ci/blank');
+			let generation = probe.generation;
+			await b.url(opener);
+			await probe.next(generation, 15_000);
+			const openerId = probe.newest!;
+			const handle = await b.getWindowHandle();
+			generation = probe.generation;
+			const second = site.url('prod', '__ci/reset');
+			await b.newWindow(second);
+			const tabHandle = (await b.getWindowHandles()).find((h) => h !== handle)!;
+			await b.switchToWindow(tabHandle);
+			await probe.next(generation, 15_000);
+			const tabId = probe.newest!;
+			assert.notEqual(tabId, openerId);
+			await until(
+				() => {
+					const urls = new Map(probe.documents().map((d) => [d.id, d.url]));
+					return urls.get(openerId) === opener && urls.get(tabId) === second;
+				},
+				() => 'both documents: ' + JSON.stringify(probe.documents())
+			);
+			assert.equal(await probe.call('url', [], 10_000, openerId), opener);
+			assert.equal(await probe.call('url', [], 10_000, tabId), second);
+			assert.equal(await probe.call('url', []), second, 'the newest by default');
+			await b.closeWindow();
+			await b.switchToWindow(handle);
+			await until(
+				() => !probe.documents().some((d) => d.id === tabId),
+				() => 'the tab to leave: ' + JSON.stringify(probe.documents())
+			);
+			await assert.rejects(probe.call('url', [], 5000, tabId), (error: unknown) => {
+				assert.ok(error instanceof ProbeError && error.kind === 'unloaded', String(error));
+				return true;
+			});
+			assert.equal(probe.newest, openerId);
+			assert.equal(await probe.call('url', []), opener);
+		});
+
 		it('does not count what a navigation cut short as errors', async (t) => {
 			const b = edge(t);
 			if (!b) return;
@@ -201,10 +243,12 @@ for (const { name, capabilities } of BROWSERS)
 			});
 			await pause(300);
 			await b.url(site.url('demo', '__ci/reset'));
+			// Labelled by navigation where the new document was asked for first; Firefox may cut the old
+			// page's requests before it asks. Neither is an error.
 			await until(
 				() =>
 					site.requests.some((r) =>
-						/ demo aborted by navigation GET \/__ci\/stream\/x36xhzz\.m3u8$/.test(r)
+						/ demo aborted( by navigation)? GET \/__ci\/stream\/x36xhzz\.m3u8$/.test(r)
 					),
 				() => 'the cut request: ' + site.requests.slice(-5).join('; ')
 			);

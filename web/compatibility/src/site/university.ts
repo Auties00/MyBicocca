@@ -260,15 +260,36 @@ export class University {
 	 * The relay's own answers for Moodle's sign-in browser (src/site/moodle.ts): no bot check, nothing
 	 * to warm, and a session with no queue, whose socket the site opens. Undefined for other paths.
 	 */
+	/** The tickets `session` issued, which the socket checks as the relay does. */
+	readonly #tickets = new Set<string>();
+
 	#moodleBrowser(request: Relayed): Response | undefined {
 		const method = request.method.toUpperCase();
 		if (request.path === MOODLE_BROWSER.config && method === 'GET')
 			return json(200, { turnstileSiteKey: null });
 		if (request.path === MOODLE_BROWSER.prewarm && method === 'POST')
 			return new Response(null, { status: 204 });
-		if (request.path === MOODLE_BROWSER.session && method === 'POST')
-			return json(200, session(crypto.randomUUID()));
+		if (request.path === MOODLE_BROWSER.session && method === 'POST') {
+			const ticket = crypto.randomUUID();
+			this.#tickets.add(ticket);
+			return json(200, session(ticket));
+		}
 		return undefined;
+	}
+
+	/**
+	 * What the relay answers a socket to Moodle's sign-in browser before it opens: 400 without a ticket,
+	 * 404 for one it never issued (or issued before the last reset), nothing for one of its own.
+	 */
+	refusesSocket(ticket: string | undefined): Response | undefined {
+		if (!ticket) return new Response('Missing ticket', { status: 400 });
+		if (!this.#tickets.has(ticket)) return new Response('Invalid or expired ticket', { status: 404 });
+		return undefined;
+	}
+
+	/** Forgets the tickets issued: a scenario's socket cannot open on another's. */
+	forgetTickets(): void {
+		this.#tickets.clear();
 	}
 
 	/** Answers what the app sends to `/relay/…`, as the fixture's student; undefined for any other path. */
