@@ -508,6 +508,34 @@ for (const browserName of browsers)
 			assert.equal(focus.opener, true, 'back on the opener: ' + focus.active);
 		});
 
+		test('a ring drawn by the field\u2019s box counts, a hairline it always has does not', async () => {
+			await open('checks');
+			await browser.$('#boxed').click();
+			const boxed = await call('focusState');
+			assert.equal(boxed.ring.visible, true, boxed.ring.how);
+			assert.match(boxed.ring.how, /outline 2px solid .* on div\.box/);
+			await browser.$('#bare').click();
+			const bare = await call('focusState');
+			assert.equal(bare.ring.visible, false, 'no ring: ' + bare.ring.how);
+		});
+
+		test('the focus back on the field of a label counts as back on the opener', async () => {
+			await open('checks');
+			assert.equal(await call('seek', { css: '#lock-art' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			assert.equal(await call('exists', '#lock-art[data-ci-opener]'), true, 'the picture is the opener');
+			await browser.$('[data-ci-target]').click();
+			await browser.waitUntil(async () => (await call('layer')) === 'dialog');
+			await browser.keys('Escape');
+			await browser.waitUntil(async () => (await call('layer')) === null);
+			const focus = await call('focusState');
+			assert.match(focus.active ?? '', /^input/, 'the checkbox has the focus');
+			assert.equal(focus.opener, true);
+			// Elsewhere it is not.
+			await browser.$('#boxed').click();
+			assert.equal((await call('focusState')).opener, false);
+		});
+
 		test('the translation stand-in rewrites the text and what comes later', async () => {
 			await open('clean');
 			const count = await call('translate', {});

@@ -164,6 +164,34 @@ describe('files', () => {
 		assert.equal((await text('prod', 'secret.txt')).body, 'inside');
 	});
 
+	it('answers every route with the shell, as the host’s single-page mode does', async () => {
+		// Firefox: a page the service worker controls has its navigations fetched as `empty`.
+		const fetched = await text('demo', 'rooms/U-BERGAMO-0.AU.10', {
+			headers: { 'sec-fetch-dest': 'empty', accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }
+		});
+		assert.equal(fetched.status, 200);
+		assert.match(fetched.body, /data-build="demo"/);
+		// An address without a file extension, whatever it accepts.
+		for (const route of ['calendar', 'services/exams/book', 'settings/'])
+			assert.equal(
+				(await get('demo', route, { headers: { 'sec-fetch-dest': 'empty' } })).status,
+				200,
+				route
+			);
+		// Missing files, and the build's and the site's own folders, stay 404.
+		for (const route of [
+			'missing.js',
+			'fonts/missing.woff2',
+			'_app/immutable/missing',
+			'__ci/missing'
+		])
+			assert.equal(
+				(await get('demo', route, { headers: { 'sec-fetch-dest': 'empty' } })).status,
+				404,
+				route
+			);
+	});
+
 	it('names files as the host does, whatever the file system', async () => {
 		for (const route of [
 			'SECRET.TXT',

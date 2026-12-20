@@ -234,3 +234,52 @@ export const ownText = (e: Element) =>
 /** A message from anything thrown. */
 export const message = (error: unknown) =>
 	error instanceof Error ? error.name + ': ' + error.message : String(error);
+
+/** The selectors of a list, split at commas outside parentheses. */
+export function selectors(list: string) {
+	const out: string[] = [];
+	let depth = 0,
+		start = 0;
+	for (let i = 0; i < list.length; i++) {
+		const c = list[i];
+		if (c === '(') depth++;
+		else if (c === ')') depth--;
+		else if (c === ',' && depth === 0) {
+			out.push(list.slice(start, i).trim());
+			start = i + 1;
+		}
+	}
+	out.push(list.slice(start).trim());
+	return out;
+}
+
+/**
+ * Every style rule the page uses now: in its sheets and imports, inside media and supports conditions
+ * that hold, layers and containers as written. Another origin's sheet cannot be read and is skipped.
+ */
+export function styleRules(): CSSStyleRule[] {
+	const found: CSSStyleRule[] = [];
+	const walk = (rules: CSSRuleList) => {
+		for (const rule of rules) {
+			if (rule instanceof CSSStyleRule) found.push(rule);
+			else if (rule instanceof CSSMediaRule) {
+				if (matchMedia(rule.media.mediaText).matches) walk(rule.cssRules);
+			} else if (rule instanceof CSSSupportsRule) {
+				if (CSS.supports(rule.conditionText)) walk(rule.cssRules);
+			} else if (rule instanceof CSSImportRule) {
+				const media = rule.media.mediaText;
+				if (rule.styleSheet && (!media || matchMedia(media).matches)) read(rule.styleSheet);
+			} else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+		}
+	};
+	const read = (sheet: CSSStyleSheet) => {
+		try {
+			walk(sheet.cssRules);
+		} catch {
+			// Another origin's sheet.
+		}
+	};
+	for (const sheet of document.styleSheets)
+		if (!sheet.disabled && (!sheet.media.mediaText || matchMedia(sheet.media.mediaText).matches)) read(sheet);
+	return found;
+}

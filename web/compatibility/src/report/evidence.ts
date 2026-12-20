@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import * as core from '@actions/core';
 import { type Context, hooks } from '../suite/context.ts';
-import type { CallOptions, Device } from '../devices/device.ts';
+import type { Device } from '../devices/device.ts';
 import { saveInitial } from './build.ts';
 import { slug } from './names.ts';
 
@@ -294,10 +294,12 @@ export class Recorder {
 			entry.notes.push(`No trace: ${reason(e)}`);
 		}
 		try {
-			// The page API's `source()` (the document's HTML, capped by the page). Called by name until
-			// PageApi lists it, so this compiles before and after.
-			const source = device.call as unknown as (name: 'source', args: [], options?: CallOptions) => Promise<string>;
-			const html = await within(() => source('source', [], { timeout: 10_000 }), EVIDENCE_TIMEOUT, 'The page source');
+			// The page API's `source()`: the document's HTML, capped by the page.
+			const html = await within(
+				() => device.call('source', [], { timeout: 10_000 }),
+				EVIDENCE_TIMEOUT,
+				'The page source'
+			);
 			await writeFile(join(c.results, base + '.html'), String(html));
 			entry.source = base + '.html';
 		} catch (e) {

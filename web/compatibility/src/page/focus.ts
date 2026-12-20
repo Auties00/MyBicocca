@@ -1,7 +1,7 @@
 // The focus around layers: it moves into a layer as it opens, Tab keeps it inside, it returns to the
 // control that opened the layer when it closes, and wherever it is, its ring shows.
 import { TARGET } from './contract.ts';
-import { describe, drawnElsewhere, shown, styleOf, topLayer } from './dom.ts';
+import { describe, drawnElsewhere, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
 
 const OPENER = 'data-ci-opener';
 
@@ -47,30 +47,90 @@ function ringShadow(shadow: string) {
 	return false;
 }
 
+/** Declarations that can draw a focus ring. */
+const RING = /^(outline|box-shadow|border)/;
+
 /**
- * Where the ring of the focused element is drawn: on it, on its pseudo-elements, or, for a field the
- * design draws itself, on its label or on what is drawn beside it.
+ * The elements and pseudo-elements a rule that depends on the focus (`:focus`, `:focus-visible`,
+ * `:focus-within`) styles now with a ring-drawing declaration, as `element` or `element::after`.
  */
-function ring(active: Element): { visible: boolean; how: string } {
+function focusStyled(candidates: Element[]) {
+	const styled = new Map<Element, Set<string | undefined>>();
+	for (const rule of styleRules()) {
+		if (!rule.selectorText.includes(':focus')) continue;
+		const style = rule.style;
+		let draws = false;
+		for (let i = 0; i < style.length && !draws; i++) draws = RING.test(style[i]);
+		if (!draws) continue;
+		for (const one of selectors(rule.selectorText)) {
+			if (!one.includes(':focus')) continue;
+			const pseudo = /::?(before|after)\s*$/.exec(one);
+			const subject = pseudo ? one.slice(0, pseudo.index) : one;
+			for (const e of candidates) {
+				let hit = false;
+				try {
+					hit = e.matches(subject);
+				} catch {
+					// A selector this browser does not know styles nothing here.
+				}
+				if (!hit) continue;
+				const on = styled.get(e) ?? new Set<string | undefined>();
+				on.add(pseudo ? '::' + pseudo[1] : undefined);
+				styled.set(e, on);
+			}
+		}
+	}
+	return styled;
+}
+
+/**
+ * Where the ring of the focused element is drawn, and whether it shows:
+ * - on the element itself: its outline (the browser's own ring among them), or a ring-shaped shadow
+ *   a focus rule gives it;
+ * - on what a focus rule styles: its pseudo-elements, the ancestors that draw the field's box (a text
+ *   field's wrapper through `:focus-within`, up to three levels and not past the layer), and for a field
+ *   the design draws itself, its label and what is drawn beside it.
+ * A ring an element always has (a hairline shadow round a field) is not a focus ring: only what a
+ * focus-dependent rule draws counts, besides the element's own outline.
+ */
+function ring(active: Element, layer: Element | undefined): { visible: boolean; how: string } {
 	let focusVisible = true;
 	try {
 		focusVisible = active.matches(':focus-visible');
 	} catch {
 		// Older than :focus-visible: the ring is judged by the style alone.
 	}
-	const places: Element[] = [active];
+	const found = (how: string) => ({ visible: focusVisible, how: (focusVisible ? '' : 'not :focus-visible, ') + how });
+	const own = styleOf(active);
+	const width = parseFloat(own.outlineWidth) || 0;
+	if (own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
+		return found(`outline ${own.outlineWidth} ${own.outlineStyle} ${own.outlineColor} on ${describe(active)}`);
+	const candidates: Element[] = [active];
+	for (let p = active.parentElement, i = 0; p && i < 3 && p !== document.body; p = p.parentElement, i++) {
+		candidates.push(p);
+		if (p === layer) break;
+	}
 	if (drawnElsewhere(active)) {
 		const field = active as HTMLInputElement;
-		places.push(...(field.labels ? [...field.labels] : []));
-		if (active.nextElementSibling) places.push(active.nextElementSibling);
-		if (active.parentElement) places.push(active.parentElement);
+		candidates.push(...(field.labels ? [...field.labels] : []));
+		if (active.nextElementSibling) candidates.push(active.nextElementSibling);
 	}
-	for (const e of places)
-		for (const pseudo of [undefined, '::before', '::after']) {
+	const styled = focusStyled(candidates);
+	for (const e of candidates)
+		for (const pseudo of styled.get(e) ?? []) {
 			const how = ringOn(e, pseudo);
-			if (how) return { visible: focusVisible, how: (focusVisible ? '' : 'not :focus-visible, ') + how };
+			if (how) return found(how);
 		}
-	return { visible: false, how: 'no outline or shadow on ' + describe(active) };
+	return { visible: false, how: 'no focus ring on ' + describe(active) + ' or what draws it' };
+}
+
+/** Whether the focus is on the opener: the control itself, inside it, or the field of its label. */
+function onOpener(opener: Element, active: Element) {
+	if (opener === active || opener.contains(active)) return true;
+	// A label pressed for its field, or a part of a label (the picture of a switch): the label's field,
+	// or anything else in that label, has the focus.
+	const label = opener.closest('label');
+	return !!label && (label.control === active || label.contains(active));
 }
 
 /**
@@ -100,14 +160,8 @@ export function focusState() {
 		layer: top?.kind ?? null,
 		active: none ? null : describe(active),
 		inside: !none && !!top && top.element.contains(active),
-		opener:
-			!none &&
-			!!opener &&
-			(opener === active ||
-				opener.contains(active) ||
-				// The label of a field the design draws itself was pressed: the field has the focus.
-				(opener as HTMLLabelElement).control === active),
-		ring: none ? { visible: false, how: 'nothing has the focus' } : ring(active),
+		opener: !none && !!opener && onOpener(opener, active),
+		ring: none ? { visible: false, how: 'nothing has the focus' } : ring(active, top?.element),
 		stops
 	};
 }
