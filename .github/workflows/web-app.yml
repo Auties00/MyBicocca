@@ -126,8 +126,14 @@ jobs:
         working-directory: web/compatibility
         run: npm test
 
+      # Ubuntu forbids the sandbox of browsers it did not install, Edge among them: the target jobs
+      # lift it as they provision (devices/desktop/provision.ts), and so must the tests here.
+      - name: Let the runner's browsers start their sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Compatibility suite browser tests
         working-directory: web/compatibility
+        timeout-minutes: 25
         run: npm run test:browsers
 
       - name: Write the compatibility matrix
