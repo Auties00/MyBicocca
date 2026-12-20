@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, controls, middle, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, javaPattern, middle, named, scrollables, shownNames, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -28,16 +28,13 @@ export interface BrowserUi {
 }
 
 /**
- * Taps the browser's control whose text (or description) matches a Java regular expression,
- * scrolling a list to it when it is further down (settings screens): UiAutomator's own search.
+ * Taps the browser's control whose text (or description) matches a Java regular expression: on the
+ * screen through UiAutomator's own search, else further down one of the browser's lists (scrollTo)
+ * unless `scroll` is off (the toolbar's buttons: no list of the browser's is to be moved for them).
  */
-async function tapText(ui: BrowserUi, pattern: string): Promise<boolean> {
+async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<boolean> {
 	const java = pattern.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-	const selectors = [
-		`new UiSelector().textMatches("${java}")`,
-		`new UiSelector().descriptionMatches("${java}")`,
-		`new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().textMatches("${java}"))`
-	];
+	const selectors = [`new UiSelector().textMatches("${java}")`, `new UiSelector().descriptionMatches("${java}")`];
 	for (const selector of selectors) {
 		const clicked = await ui
 			.native(async (s) => {
@@ -55,18 +52,66 @@ async function tapText(ui: BrowserUi, pattern: string): Promise<boolean> {
 			return true;
 		}
 	}
-	return false;
+	const item = scroll ? await scrollTo(ui, javaPattern(pattern)) : named(await ui.tree(), javaPattern(pattern))[0];
+	if (!item) return false;
+	const at = middle(item.bounds);
+	await ui.e.tap(at.x, at.y);
+	await ui.sleep(700);
+	return true;
+}
+
+/** Scrolls of one list before giving up on it, should it never say it ended. */
+const SCROLLS = 12;
+
+/**
+ * An item of the browser's own UI, on the screen or not yet: each of its scrolling lists,
+ * largest first, scrolled down until the item shows or the list ends. Firefox's menu (Firefox 162: a
+ * Compose LazyColumn in a bottom sheet) composes only the rows it shows, so Settings, below the
+ * library and account rows, is in no dump until scrolled to. UiAutomator's own
+ * `new UiScrollable(new UiSelector().scrollable(true))` scrolls only the first scrollable node, which
+ * need not be that list (the sheet's drag handle is a scroll container of its own), and found nothing
+ * in Firefox 162's menu in CI. Only down: an upward swipe at the top of a bottom sheet drags it closed.
+ */
+async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefined> {
+	let nodes = await ui.tree();
+	const there = named(nodes, label)[0];
+	if (there) return there;
+	for (const list of scrollables(nodes).slice(0, 3)) {
+		const { left, top, right, bottom } = list.bounds;
+		for (let i = 0; i < SCROLLS; i++) {
+			const more = await ui
+				.mobile<boolean>('scrollGesture', { left, top, width: right - left, height: bottom - top, direction: 'down', percent: 0.7 })
+				.catch((error) => {
+					if (isDead(error)) throw error;
+					return false;
+				});
+			await ui.sleep(500);
+			const after = await ui.tree();
+			const found = named(after, label)[0];
+			if (found) return found;
+			const moved = shownNames(after, 200).join('\n') !== shownNames(nodes, 200).join('\n');
+			nodes = after;
+			if (!more || !moved) break;
+		}
+	}
+	return undefined;
+}
+
+/** What the browser shows instead, for the error of an item not found. */
+async function shown(ui: BrowserUi): Promise<string> {
+	const names = await ui.tree().then(shownNames, () => []);
+	return names.length ? `; it shows: ${names.join(' | ')}` : '';
 }
 
 /** Taps a step of a settings path, or fails naming it: a setting never silently stays as it was. */
 async function step(ui: BrowserUi, pattern: string, where: string) {
-	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}`);
+	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
 }
 
 /** Opens the browser's menu: its button found by its label, or else by its resource id. */
 async function openMenu(ui: BrowserUi): Promise<void> {
 	const opened =
-		(await tapText(ui, '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni)$')) ||
+		(await tapText(ui, '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni)$', false)) ||
 		(await tapId(ui, /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/));
 	if (!opened) throw Error(`${ui.browser} shows no menu button`);
 }
@@ -75,8 +120,9 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 export async function menu(ui: BrowserUi, item: string): Promise<void> {
 	await openMenu(ui);
 	if (!(await tapText(ui, item))) {
+		const instead = await shown(ui);
 		await ui.e.keyevent(BACK);
-		throw Error(`${ui.browser}'s menu has no item ${item}`);
+		throw Error(`${ui.browser}'s menu has no item ${item}${instead}`);
 	}
 }
 
@@ -93,11 +139,13 @@ async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
 export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean): Promise<void> {
 	const label = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop)$/i;
 	await openMenu(ui);
+	const found = await scrollTo(ui, label);
 	const nodes = await ui.tree();
-	const item = controls(nodes, label)[0];
+	const item = found && named(nodes, label)[0];
 	if (!item) {
+		const instead = await shown(ui);
 		await ui.e.keyevent(BACK);
-		throw Error(`${ui.browser}'s menu has no desktop site item`);
+		throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
 	}
 	const state = checkedState(nodes, item);
 	if (state === null) {
@@ -142,7 +190,8 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 		if (bar) {
 			await ui.mobile('longClickGesture', { ...middle(bar.bounds), duration: 1000 });
 			await ui.sleep(700);
-			if (!(await tapText(ui, `(?i)^move (the )?(address|search) bar to (the )?${where}$`))) await back(1);
+			// A two-item popup: nothing to scroll to, and a list scrolled behind it would move the page's.
+			if (!(await tapText(ui, `(?i)^move (the )?(address|search) bar to (the )?${where}$`, false))) await back(1);
 		}
 		if ((await barAt(ui, app.package)) !== where) {
 			await menu(ui, settings);
@@ -178,7 +227,8 @@ export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
 	await menu(ui, '(?i)^(settings|impostazioni)$');
 	await step(ui, '(?i)^(accessibility|accessibilità)$', 'in its settings');
 	const nodes = await ui.tree();
-	const item = controls(nodes, /^(automatic font sizing|ridimensionamento automatico dei caratteri)$/i)[0];
+	// Fenix's preference_accessibility_auto_size_2: "Ridimensiona automaticamente i caratteri" in Italian.
+	const item = named(nodes, /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri)$/i)[0];
 	const on = item && checkedState(nodes, item);
 	if (!item || on === null) throw Error("Firefox's accessibility settings do not say whether automatic font sizing is on");
 	if (!on) await ui.e.tap(middle(item.bounds).x, middle(item.bounds).y);

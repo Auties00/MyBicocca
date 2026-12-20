@@ -18,6 +18,8 @@ export interface UiNode {
 	clickable: boolean;
 	checkable: boolean;
 	checked: boolean;
+	/** A list or sheet that scrolls (UiAutomator's `scrollable`). */
+	scrollable: boolean;
 	/** Inside the page's own view: the app's controls, never the browser's to answer. */
 	inPage: boolean;
 }
@@ -64,6 +66,7 @@ export function parseHierarchy(xml: string): UiNode[] {
 				clickable: attrs.clickable === 'true',
 				checkable: attrs.checkable === 'true' || /CheckBox|Switch|RadioButton/.test(cls),
 				checked: attrs.checked === 'true',
+				scrollable: attrs.scrollable === 'true',
 				inPage: parentInPage
 			});
 		if (!selfClosing) stack.push(parentInPage || page);
@@ -81,9 +84,59 @@ export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
 	return views.length && area(views[0].bounds) > 0 ? views[0].bounds : null;
 }
 
+/**
+ * What a control may be named by: its text, its description, and the first part of a text Compose
+ * merged from a row's title and summary ("Settings, …" or a title over a second line).
+ */
+function names(n: UiNode): string[] {
+	const text = n.text.trim();
+	const first = text.split(/\n|, /)[0].trim();
+	return [text, n.desc.trim(), ...(first !== text ? [first] : [])];
+}
+
 /** The browser's controls (outside the page) whose text or description matches. */
 export function controls(nodes: UiNode[], label: RegExp): UiNode[] {
 	return nodes.filter((n) => !n.inPage && area(n.bounds) > 0 && (label.test(n.text.trim()) || label.test(n.desc.trim())));
+}
+
+/**
+ * The browser's menu items and settings (outside the page) named so, a merged Compose row's title
+ * included; the ones that take taps first.
+ */
+export function named(nodes: UiNode[], label: RegExp): UiNode[] {
+	return nodes
+		.filter((n) => !n.inPage && area(n.bounds) > 0 && names(n).some((name) => label.test(name)))
+		.sort((a, b) => Number(b.clickable) - Number(a.clickable));
+}
+
+/**
+ * A Java regular expression as UiAutomator takes it (`(?i)^(settings|impostazioni)$`), for JavaScript:
+ * the leading `(?i)` becomes the `i` flag.
+ */
+export function javaPattern(pattern: string): RegExp {
+	const insensitive = pattern.startsWith('(?i)');
+	return new RegExp(insensitive ? pattern.slice(4) : pattern, insensitive ? 'i' : '');
+}
+
+/**
+ * The lists and sheets of the browser's own UI that scroll, largest first: where an item further down
+ * is (Firefox's menu, a settings screen). Never the page's view, nor anything inside it.
+ */
+export function scrollables(nodes: UiNode[]): UiNode[] {
+	return nodes
+		.filter((n) => n.scrollable && !n.inPage && !isPageView(n.cls, n.id) && area(n.bounds) > 0)
+		.sort((a, b) => area(b.bounds) - area(a.bounds));
+}
+
+/** The names the browser's own controls show, for an error that says what was there instead. */
+export function shownNames(nodes: UiNode[], limit = 40): string[] {
+	const seen = new Set<string>();
+	for (const n of nodes) {
+		if (n.inPage || area(n.bounds) === 0) continue;
+		const name = (n.text.trim() || n.desc.trim()).replace(/\s+/g, ' ').slice(0, 60);
+		if (name) seen.add(name);
+	}
+	return [...seen].slice(0, limit);
 }
 
 /**
