@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -125,6 +127,8 @@ fun AttendancePage(
             when (event) {
                 AttendanceEvent.OpenRilevaSheet -> {
                     detailCourse = null
+                    enteringCode = false
+                    showScanner = false
                     rilevaOpen = true
                 }
             }
@@ -256,7 +260,7 @@ fun AttendancePage(
 
                 is AttendancePage.Course -> Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetPage()
                         .testTag(AttendanceTestTags.COURSE_PAGE),
                 ) {
                     CourseOverviewPage(course = target.course)
@@ -271,7 +275,7 @@ fun AttendancePage(
 
                 AttendancePage.RilevaProgress -> PresenceMarkingProgress(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetState()
                         .padding(horizontal = 24.dp),
                 )
 
@@ -280,7 +284,7 @@ fun AttendancePage(
                         outcome = outcome,
                         onDone = { closeRileva() },
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillSheetPage()
                             .padding(horizontal = 24.dp),
                     )
                 }
@@ -361,7 +365,7 @@ private fun SheetBody(
     onShowCareer: (CareerId) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         if (view == null) {
             CareerCourses(
@@ -375,7 +379,7 @@ private fun SheetBody(
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 val loadable = courses[page.id] ?: Loadable.NotYetLoaded
                 CareerCourses(
                     loaded = loadable is Loadable.Loaded,
@@ -418,13 +422,13 @@ private fun CareerCourses(
     val settled = loaded && !showLoading
     val showFooter = onStartRileva != null && settled && failure == null
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         when {
             failure != null && courses.isEmpty() -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_ERROR),
             )
@@ -432,7 +436,7 @@ private fun CareerCourses(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.attendance_loading_presence),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_LOADING),
             )
@@ -442,7 +446,7 @@ private fun CareerCourses(
                 icon = Icons.Outlined.CoPresent,
                 body = stringResource(R.string.attendance_closed),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
@@ -452,7 +456,7 @@ private fun CareerCourses(
                 title = stringResource(R.string.attendance_no_courses),
                 body = stringResource(R.string.attendance_no_courses_body),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
@@ -462,7 +466,7 @@ private fun CareerCourses(
                 onOpenCourse = onOpenCourse,
                 bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth(),
             )
         }

@@ -15,6 +15,9 @@ interface AppLockRepository {
     /** Disarms the gate after a successful challenge (also called right after enabling the lock, so it does not immediately re-challenge). */
     fun unlock()
 
+    /** Immediately engages the lock gate (used by the "Lock app now" quick action). */
+    fun lockNow() {}
+
     /** Verifies the password fallback against the active account's stored sign-in credential. */
     suspend fun verifyPassword(password: String): UnlockResult
 }

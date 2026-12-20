@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -52,6 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -101,21 +103,21 @@ fun ExamCalendarPage(
     Column(
         modifier = Modifier
             .testTag(BookingTestTags.CALENDAR_ROOT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         when {
             failure != null && groups == null -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(BookingTestTags.CALENDAR_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.booking_loading_calls),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(BookingTestTags.CALENDAR_LOADING),
             )
 
@@ -124,7 +126,7 @@ fun ExamCalendarPage(
                 title = stringResource(R.string.booking_no_calls_available),
                 body = stringResource(R.string.booking_no_calls_available_body),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(BookingTestTags.CALENDAR_EMPTY),
             )
 
@@ -165,7 +167,7 @@ private fun ExamCalendarList(
         state = listState,
         modifier = Modifier
             .testTag(BookingTestTags.CALENDAR_CONTENT)
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -323,11 +325,11 @@ fun CallPage(
     val call = target.call
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
@@ -513,11 +515,11 @@ fun ConfirmPage(
     var note by rememberSaveable { mutableStateOf("") }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),

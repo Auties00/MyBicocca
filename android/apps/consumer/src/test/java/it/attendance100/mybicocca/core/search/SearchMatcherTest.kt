@@ -176,4 +176,45 @@ class SearchMatcherTest {
 
         assertThat(firstLetterWrong).isLessThan(tailLetterWrong)
     }
+
+    @Test
+    fun `abbreviation letters picked from mid-word do not match`() {
+        assertThat(SearchMatcher.score("carta", MatchInput("Calendario vista settimana"))).isNull()
+        assertThat(SearchMatcher.score("carta", MatchInput("Conferma presenza biblioteca"))).isNull()
+        assertThat(SearchMatcher.score("carta", MatchInput("Cavolfiore gratinato"))).isNull()
+    }
+
+    @Test
+    fun `abbreviations built from word starts still match`() {
+        assertThat(SearchMatcher.score("anmat", MatchInput("Analisi Matematica"))).isNotNull()
+        assertThat(SearchMatcher.score("fisgen", MatchInput("Fisica Generale"))).isNotNull()
+    }
+
+    @Test
+    fun `singular and plural of a word match each other`() {
+        assertThat(SearchMatcher.score("carta", MatchInput("Carte salvate"))).isEqualTo(0.85)
+        assertThat(SearchMatcher.score("esami", MatchInput("Esame di Analisi"))).isEqualTo(0.85)
+        assertThat(SearchMatcher.score("exam", MatchInput("Booked exams"))).isEqualTo(0.85)
+        assertThat(isNumberVariant("caso", "casa")).isFalse()
+    }
+
+    @Test
+    fun `body excerpt shows the word that matched, plural included`() {
+        val body = "Paradigmi di programmazione, programmazione funzionale, sistemi di tipi, " +
+            "programmazione logica, gestione della memoria, interpreti."
+
+        assertThat(matchBodyText("interprete", body)!!.snippet).contains("interpreti")
+        assertThat(matchBodyText("chimica", body)).isNull()
+    }
+
+    @Test
+    fun `matched words are located in the original text, phrases joined`() {
+        val text = "Qualità dei modelli relazionali, algebra relazionale."
+
+        assertThat(bodyMatchRanges("relazionale", text).map { text.substring(it) })
+            .containsExactly("relazionali", "relazionale").inOrder()
+        assertThat(bodyMatchRanges("algebra relazionale", text).map { text.substring(it) })
+            .containsExactly("relazionali", "algebra relazionale").inOrder()
+        assertThat(bodyMatchRanges("qualita", text).map { text.substring(it) }).containsExactly("Qualità")
+    }
 }

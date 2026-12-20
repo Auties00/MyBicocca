@@ -40,6 +40,16 @@ interface ForumDao {
     )
     fun observePosts(accountId: String, discussionId: Int): Flow<List<PostEntity>>
 
+    @Query("SELECT * FROM elearning_forums WHERE account_id = :accountId")
+    fun observeAllForumsForAccount(accountId: String): Flow<List<ForumEntity>>
+
+    @Query(
+        "SELECT * FROM elearning_forum_discussions " +
+            "WHERE account_id = :accountId " +
+            "ORDER BY is_pinned DESC, time_modified_ms DESC"
+    )
+    fun observeAllDiscussionsForAccount(accountId: String): Flow<List<DiscussionEntity>>
+
     @Upsert
     suspend fun upsertForums(rows: List<ForumEntity>)
 

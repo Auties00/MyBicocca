@@ -147,6 +147,7 @@ fun QuestionnairesPage(
     val detailStatus by viewModel.detailStatus.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by viewModel.todo.collectAsStateWithLifecycle()
+    val pendingActivityChoiceId by viewModel.pendingActivityChoiceId.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.refresh() }
 
@@ -170,7 +171,40 @@ fun QuestionnairesPage(
     val compileHeader = compileViewModel?.let { compilationWizardHeader(it) }
 
     val control = LocalSheetDismissControl.current
-    DisposableEffectOnPop { viewModel.dismissActivity() }
+    DisposableEffectOnPop {
+        viewModel.clearPendingActivity()
+        viewModel.dismissActivity()
+    }
+
+    LaunchedEffect(pendingActivityChoiceId, data, activitiesByCareer, statusByCareer, view) {
+        val targetId = pendingActivityChoiceId ?: return@LaunchedEffect
+        val inCurrent = activities?.firstOrNull { it.activityChoiceId == targetId }
+        if (inCurrent != null) {
+            pendingConfirm = null
+            compileRequest = null
+            outcome = null
+            viewModel.openActivity(inCurrent)
+            viewModel.clearPendingActivity()
+            return@LaunchedEffect
+        }
+        val otherEntry = activitiesByCareer.entries.firstOrNull { (_, loadable) ->
+            loadable.valueOrNull()?.any { it.activityChoiceId == targetId } == true
+        }
+        if (otherEntry != null) {
+            if (view?.id != otherEntry.key) {
+                viewModel.showCareer(otherEntry.key)
+            }
+            return@LaunchedEffect
+        }
+        val currentDone = data is Loadable.Loaded ||
+            (view?.id?.let { statusByCareer[it] is SyncStatus.Failed } == true)
+        val openDone = view?.openCareers.orEmpty().all { career ->
+            activitiesByCareer[career.id] is Loadable.Loaded || statusByCareer[career.id] is SyncStatus.Failed
+        }
+        if (currentDone && openDone) {
+            viewModel.clearPendingActivity()
+        }
+    }
     val resetAndDismiss = { control?.dismiss() }
 
     // Each layer sits over the one below it, which is where a back step from it lands.

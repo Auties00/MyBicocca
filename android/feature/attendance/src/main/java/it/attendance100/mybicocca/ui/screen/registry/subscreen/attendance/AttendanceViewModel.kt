@@ -119,4 +119,10 @@ class AttendanceViewModel @Inject constructor(
     fun resetMarkState() {
         _markState.value = MarkUiState.Idle
     }
+
+    /** Deep-link from global search: opens the "Rileva presenza" QR/code flow directly. */
+    fun openRilevaFromSearch() {
+        resetMarkState()
+        _events.trySend(AttendanceEvent.OpenRilevaSheet)
+    }
 }

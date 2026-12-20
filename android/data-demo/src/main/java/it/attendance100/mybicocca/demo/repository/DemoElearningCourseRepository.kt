@@ -8,6 +8,9 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseDetails
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
+import it.attendance100.mybicocca.domain.model.search.CachedCourseModuleEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseStaffEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseSyllabusEntry
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,43 @@ class DemoElearningCourseRepository @Inject constructor() : ElearningCourseRepos
     }
 
     override fun observeFilter(): Flow<CourseFilter> = filter
+
+    override fun observeAllCachedModules(accountId: AccountId): Flow<List<CachedCourseModuleEntry>> =
+        courses.map { enrolledList ->
+            enrolledList.flatMap { enrolled ->
+                val demo = DemoElearning.course(enrolled.id) ?: return@flatMap emptyList()
+                val details = DemoElearning.details(demo)
+                details.sections.flatMap { section ->
+                    section.modules.filter { it.visible && it.onCoursePage }.map { mod ->
+                        CachedCourseModuleEntry(
+                            courseId = enrolled.id,
+                            sectionId = section.id,
+                            sectionName = section.name,
+                            module = mod,
+                        )
+                    }
+                }
+            }
+        }
+
+    override fun observeAllCachedStaff(accountId: AccountId): Flow<List<CachedCourseStaffEntry>> =
+        courses.map { enrolledList ->
+            enrolledList.flatMap { enrolled ->
+                val demo = DemoElearning.course(enrolled.id) ?: return@flatMap emptyList()
+                DemoElearning.details(demo).staff.map { member ->
+                    CachedCourseStaffEntry(courseId = enrolled.id, staff = member)
+                }
+            }
+        }
+
+    override fun observeAllCachedSyllabi(accountId: AccountId): Flow<List<CachedCourseSyllabusEntry>> =
+        courses.map { enrolledList ->
+            enrolledList.mapNotNull { enrolled ->
+                val demo = DemoElearning.course(enrolled.id) ?: return@mapNotNull null
+                val syllabus = DemoElearning.details(demo).syllabus ?: return@mapNotNull null
+                CachedCourseSyllabusEntry(courseId = enrolled.id, info = syllabus.info)
+            }
+        }
 
     override suspend fun refreshEnrolledCourses(accountId: AccountId, force: Boolean) = Unit
 

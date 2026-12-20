@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -73,6 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -250,7 +252,7 @@ private fun RefundsListBody(
     Column(
         modifier = Modifier
             .testTag(RefundsTestTags.ROOT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         if (view == null) {
             CareerRefundsList(
@@ -266,7 +268,7 @@ private fun RefundsListBody(
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 CareerRefundsList(
                     refunds = remember(state, page.id) { state.of(page.id) },
                     failure = state.failure,
@@ -310,11 +312,11 @@ private fun CareerRefundsList(
     val settled = refunds != null && !showLoading
     val grouped = remember(refunds) { refunds?.all?.groupByFilter() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         when {
             failure != null && refunds == null -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(RefundsTestTags.STATE_ERROR),
                 contentAlignment = Alignment.Center,
             ) {
@@ -329,7 +331,7 @@ private fun CareerRefundsList(
 
             refunds == null || grouped == null || !settled -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(RefundsTestTags.STATE_LOADING),
                 contentAlignment = Alignment.Center,
             ) {
@@ -341,14 +343,14 @@ private fun CareerRefundsList(
                 icon = Icons.Outlined.CurrencyExchange,
                 body = stringResource(R.string.refunds_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetPage()
                     .testTag(RefundsTestTags.STATE_EMPTY),
             )
 
             refunds.all.isEmpty() -> Box(
                 modifier = Modifier
                     .testTag(RefundsTestTags.STATE_EMPTY)
-                    .fillMaxSize()
+                    .fillSheetPage()
                     .padding(bottom = 16.dp),
             ) {
                 EmptyState(
@@ -414,7 +416,7 @@ private fun RefundsMenuFeed(
         label = "refunds_filter",
         modifier = Modifier
             .testTag(RefundsTestTags.STATE_CONTENT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) { filter ->
         RefundsFilterList(
             filter = filter,
@@ -452,14 +454,14 @@ private fun RefundsSingleCareerPager(
     Column(
         modifier = Modifier
             .testTag(RefundsTestTags.STATE_CONTENT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
             overscrollEffect = null,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) { page ->
@@ -499,7 +501,7 @@ private fun RefundsFilterList(
     closedView: CareerInView?,
 ) {
     if (items.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillSheetPage()) {
             if (closedView != null) {
                 EmptyState(
                     icon = filter.emptyIcon(),
@@ -517,7 +519,7 @@ private fun RefundsFilterList(
     } else {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -666,7 +668,7 @@ fun RefundDetailPage(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),

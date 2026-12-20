@@ -21,17 +21,38 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Coffee
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryEdu
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.MeetingRoom
-import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +75,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,58 +83,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.core.os.currentLocale
+import it.attendance100.mybicocca.core.os.selectAppLanguage
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.search.RelativeDay
+import it.attendance100.mybicocca.domain.model.search.SearchAction
+import it.attendance100.mybicocca.domain.model.search.SearchDestination
 import it.attendance100.mybicocca.domain.model.search.SearchResult
 import it.attendance100.mybicocca.domain.model.search.SearchResultCategory
+import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.ui.component.bar.fadeThroughExpanded
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.screen.search.component.DictationDialog
 import it.attendance100.mybicocca.ui.screen.search.component.SearchHistoryRow
 import it.attendance100.mybicocca.ui.screen.search.component.SearchResultRow
 import it.attendance100.mybicocca.ui.screen.search.component.TopHitCard
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/**
- * Full-screen global-search body following the M3 search-view anatomy: the app bar above
- * acts as the header (surfaceContainer), a pinned full-width outlineVariant divider marks
- * the seam (outline stays reserved for important boundaries like text fields), and this
- * content area sits one tonal step below on plain surface — separation comes from the tonal
- * ladder, not shadows. The opaque background plus a no-op clickable swallow taps meant for
- * the hidden tab underneath.
- *
- * Not a nav route: it rides the bar's own search [progress], so the predictive-back gesture
- * that scrubs the bar collapse scrubs this overlay in lockstep. The body fade-throughs over
- * the upper half of the morph (the same ramp as the bar's expanded content) while growing
- * down from under the bar, so it reads as unfolding out of the pill rather than popping in.
- * [subPageProgress] is how far a sub-page covers the shell: search stays alive under a
- * pushed sub-page — the overlay fades out for the push (and back in as the pop scrubs) but
- * stays composed, so query, results and scroll position survive the round trip. At alpha 0
- * the layer is also shifted off-screen, because transparency alone would leave it
- * hit-testable above the settled sub-page; the shift drops it from hit testing while
- * keeping it composed.
- *
- * A blank query shows the recent searches as one segmented group (or an empty state): a row
- * tap re-runs the search, the trailing arrow inserts the text into the field uncommitted
- * with the keyboard up — an invitation to refine — and a horizontal swipe removes a single
- * row, survivors sliding into their new slots and group shapes. A vertical pull wipes the
- * whole history through the pull-to-refresh machinery with a delete badge instead of a
- * spinner; the wipe never arms while the keyboard is up, where a downward pull belongs to
- * the IME's own dismiss gesture. A non-blank query shows ranked results grouped into
- * category sections rendered as connected segmented groups (the registry directory's
- * expressive list-group idiom); sections keep the category order and rows inside arrive
- * already ranked. A clearly-winning first result — at least acronym-tier score with an
- * unambiguous lead over the runner-up — gets the hero top-hit card above the sections, so
- * it means "press and go" rather than another section; no matches render a dedicated empty
- * state. The results list takes a top frame symmetric with the bottom inset (the first
- * section header drops its own top spacing, and section spacing only sits between groups);
- * the other states keep a tighter top since their items carry their own insets.
- *
- * The keyboard retracts as soon as the user starts browsing results (per M3), and when a
- * dictation session ends it comes straight back up: the dictated text lands cursor-at-end
- * in the field, ready to be refined by typing. The dictation dialog rides the ViewModel's
- * dictating flag rather than a route, because the session can also end on its own (final
- * transcript, recognizer timeout) and the dialog must follow it out.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchOverlay(
@@ -122,9 +111,12 @@ fun SearchOverlay(
     topInset: Dp,
     onOpenResult: (SearchResult) -> Unit,
     modifier: Modifier = Modifier,
+    onPromptInteractiveToggle: (SearchResult) -> Unit = onOpenResult,
+    studentBadgeSlot: (@Composable (CareerId, BadgeCardTheme, it.attendance100.mybicocca.domain.model.search.BadgeField?) -> Unit)? = null,
+    themePreviewSlot: (@Composable (it.attendance100.mybicocca.domain.model.settings.AppTheme, Boolean) -> Unit)? = null,
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val results by viewModel.results.collectAsStateWithLifecycle()
+    val results by viewModel.displayResults.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val dictating by viewModel.dictating.collectAsStateWithLifecycle()
     val soundLevel by viewModel.soundLevel.collectAsStateWithLifecycle()
@@ -137,10 +129,28 @@ fun SearchOverlay(
     )
 
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val openOrApply: (SearchResult) -> Unit = { result ->
+        when {
+            result is SearchResult.LanguageChoice -> selectAppLanguage(context, result.languageTag)
+            !viewModel.handleInPlaceResult(result) -> onOpenResult(result)
+        }
+    }
     val listState = rememberLazyListState()
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .collect { scrolling -> if (scrolling) keyboard?.hide() }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> viewModel.reportScroll(index, offset) }
+    }
+    val restoreScroll by viewModel.restoreScroll.collectAsStateWithLifecycle()
+    LaunchedEffect(restoreScroll, results.isNotEmpty()) {
+        val (index, offset) = restoreScroll ?: return@LaunchedEffect
+        if (results.isEmpty()) return@LaunchedEffect
+        listState.scrollToItem(index, offset)
+        viewModel.consumeRestoreScroll()
     }
     var wasDictating by remember { mutableStateOf(false) }
     LaunchedEffect(dictating) {
@@ -227,9 +237,11 @@ fun SearchOverlay(
                         }
                     } else {
                         item(key = "history-empty") {
-                            Box(Modifier
-                                .testTag(SearchOverlayTestTags.HISTORY_EMPTY)
-                                .fillParentMaxSize()) {
+                            Box(
+                                Modifier
+                                    .testTag(SearchOverlayTestTags.HISTORY_EMPTY)
+                                    .fillParentMaxSize(),
+                            ) {
                                 EmptyState(
                                     icon = Icons.Outlined.History,
                                     title = stringResource(R.string.search_no_recent_title),
@@ -241,9 +253,11 @@ fun SearchOverlay(
                 } else {
                     if (results.isEmpty()) {
                         item(key = "no-results") {
-                            Box(Modifier
-                                .testTag(SearchOverlayTestTags.NO_RESULTS)
-                                .fillParentMaxSize()) {
+                            Box(
+                                Modifier
+                                    .testTag(SearchOverlayTestTags.NO_RESULTS)
+                                    .fillParentMaxSize(),
+                            ) {
                                 EmptyState(
                                     icon = Icons.Outlined.SearchOff,
                                     title = stringResource(R.string.common_no_results),
@@ -265,14 +279,25 @@ fun SearchOverlay(
                                     title = topHit.displayTitle(),
                                     subtitle = topHit.displaySubtitle(),
                                     query = query,
-                                    onClick = { onOpenResult(topHit) },
+                                    onClick = { openOrApply(topHit) },
+                                    preview = topHit.preview,
+                                    wholeRowToggle = topHit.isWholeRowToggle(),
+                                    onTogglePreference = viewModel::togglePreference,
+                                    onPromptInteractiveToggle = { onPromptInteractiveToggle(topHit) },
+                                    studentBadgeSlot = studentBadgeSlot,
+                                    themePreviewSlot = themePreviewSlot,
                                     modifier = Modifier.testTag(SearchOverlayTestTags.TOP_HIT),
                                 )
                             }
                         }
 
+                        // Smart Density Gating for Tier-3 cards: expand full-width below-text cards
+                        // for top-ranked results when the query is reasonably focused.
+                        val topThreeKeys = results.take(3).mapTo(HashSet()) { it.key }
+                        val focusedQuery = results.size <= 6 || query.trim().length >= 4
+
                         val grouped = results
-                            .filterNot { it === topHit }
+                            .filterNot { topHit != null && it.key == topHit.key }
                             .groupBy { it.category }
                             .entries
                             .sortedBy { it.key.priority }
@@ -289,17 +314,31 @@ fun SearchOverlay(
                             }
                             items(
                                 count = rows.size,
-                                key = { "result-${category.name}-$it" },
+                                key = { "result-${category.name}-${rows[it].key}" },
                             ) { index ->
                                 val result = rows[index]
+                                // Previews that are the row's content, not a decoration, always show.
+                                val expandTier3 = (focusedQuery && result.key in topThreeKeys) ||
+                                    result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.StaffContactCard ||
+                                    result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.SupportCodeCard ||
+                                    result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.BadgeFieldCard ||
+                                    result.preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.MensaOrderCard
                                 SearchResultRow(
                                     icon = result.icon(),
                                     title = result.displayTitle(),
                                     subtitle = result.displaySubtitle(),
                                     query = query,
                                     shape = groupItemShape(index, rows.size),
-                                    onClick = { onOpenResult(result) },
-                                    accent = result is SearchResult.Action,
+                                    onClick = { openOrApply(result) },
+                                    accent = result.isDirectActionRow(),
+                                    isDirectAction = result.isDirectActionRow(),
+                                    preview = result.preview,
+                                    expandTier3 = expandTier3,
+                                    wholeRowToggle = result.isWholeRowToggle(),
+                                    onTogglePreference = viewModel::togglePreference,
+                                    onPromptInteractiveToggle = { onPromptInteractiveToggle(result) },
+                                    studentBadgeSlot = studentBadgeSlot,
+                                    themePreviewSlot = themePreviewSlot,
                                     modifier = Modifier
                                         .testTag(SearchOverlayTestTags.resultItem(result.key))
                                         .padding(top = if (index == 0) 0.dp else GroupGap),
@@ -330,12 +369,6 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * Pull-to-clear indicator: a delete badge descends from behind the seam and blooms with the
- * drag — fading and scaling in, with overshoot past the threshold following the finger at
- * half speed — then arms (errorContainer -> error) the moment a release would wipe the
- * history.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryClearIndicator(
@@ -381,10 +414,6 @@ private val GroupOuterCorner = 20.dp
 private val GroupInnerCorner = 5.dp
 private val GroupGap = 2.dp
 
-/**
- * Connected segmented-group geometry: expressive outer corners on the group's first/last
- * edges, tight inner corners between siblings, hairline gaps instead of dividers.
- */
 private fun groupItemShape(index: Int, count: Int): Shape {
     val top = if (index == 0) GroupOuterCorner else GroupInnerCorner
     val bottom = if (index == count - 1) GroupOuterCorner else GroupInnerCorner
@@ -406,11 +435,49 @@ private fun SearchResultCategory.label(): String = stringResource(
 )
 
 private fun SearchResult.icon(): ImageVector = when (this) {
-    is SearchResult.Action -> Icons.Outlined.Bolt
-    is SearchResult.Destination -> Icons.Outlined.Explore
+    is SearchResult.Action -> when (action) {
+        SearchAction.CopyMatricola,
+        SearchAction.CopyInstitutionalEmail,
+        SearchAction.CopyFiscalCode -> Icons.Outlined.ContentCopy
+
+        SearchAction.ChangeTheme,
+        SearchAction.ToggleDarkMode -> Icons.Outlined.Palette
+        SearchAction.CheckAppUpdates -> Icons.Outlined.SystemUpdate
+        SearchAction.OrderCanteen,
+        SearchAction.MensaAllergens,
+        SearchAction.MensaFavourites,
+        SearchAction.MensaActiveOrders -> Icons.Outlined.Restaurant
+        SearchAction.ReserveLibrarySeat,
+        SearchAction.VerifyLibraryPresence -> Icons.Outlined.Book
+        SearchAction.PayTaxes -> Icons.Outlined.Payments
+        SearchAction.EmulateNfcKeyFob,
+        SearchAction.ScanDispenserQr,
+        SearchAction.TopUpCoffeecApp,
+        SearchAction.LinkCoffeecAppTag,
+        SearchAction.CoffeecAppCards -> Icons.Outlined.Coffee
+        SearchAction.CalendarViewDay,
+        SearchAction.CalendarViewWeek,
+        SearchAction.CalendarViewMonth,
+        SearchAction.CalendarJumpToday,
+        SearchAction.ScanCalendarQr,
+        SearchAction.ShareCalendar -> Icons.Outlined.CalendarMonth
+        SearchAction.LockAppNow -> Icons.Outlined.Lock
+        SearchAction.PdfDarkMode,
+        SearchAction.PdfScrollDirection -> Icons.Outlined.PictureAsPdf
+        else -> Icons.Outlined.Bolt
+    }
+
+    is SearchResult.Destination -> destination.icon()
     is SearchResult.Course -> Icons.Outlined.School
-    is SearchResult.Assignment -> Icons.AutoMirrored.Outlined.Assignment
-    is SearchResult.Quiz -> Icons.Outlined.Quiz
+    // Course material leads with the e-learning hat; its preview carries the kind on the right.
+    is SearchResult.CourseResource,
+    is SearchResult.SyllabusPassage,
+    is SearchResult.ForumThread,
+    is SearchResult.Assignment,
+    is SearchResult.Quiz,
+    is SearchResult.VideoLecture -> Icons.Outlined.School
+
+    is SearchResult.CourseStaff -> Icons.Outlined.Person
     is SearchResult.CalendarEntry ->
         if (isExam) Icons.Outlined.HistoryEdu else Icons.Outlined.CalendarMonth
 
@@ -418,13 +485,102 @@ private fun SearchResult.icon(): ImageVector = when (this) {
     is SearchResult.Building -> Icons.Outlined.Apartment
     is SearchResult.Room -> Icons.Outlined.MeetingRoom
     is SearchResult.TranscriptEntry -> Icons.Outlined.WorkspacePremium
+    is SearchResult.CanteenDish,
+    is SearchResult.MensaVenue -> Icons.Outlined.Restaurant
+    is SearchResult.LibraryItem,
+    is SearchResult.LibraryBooking -> Icons.Outlined.Book
+    is SearchResult.TaxItem -> Icons.Outlined.Payments
+    is SearchResult.ExamOutcome,
+    is SearchResult.CourseGrade,
+    is SearchResult.CourseBadge -> Icons.Outlined.WorkspacePremium
+    is SearchResult.BookedExamItem,
+    is SearchResult.BookableExamItem -> Icons.Outlined.HistoryEdu
+    is SearchResult.AppointmentItem,
+    is SearchResult.ExternalCalendarItem -> Icons.Outlined.CalendarMonth
+    is SearchResult.QuestionnaireItem -> Icons.AutoMirrored.Outlined.Assignment
+    is SearchResult.ThemePaletteChoice -> Icons.Outlined.Palette
+    is SearchResult.LanguageChoice -> Icons.Outlined.Translate
+    is SearchResult.ReleaseNotes -> Icons.Outlined.SystemUpdate
+    is SearchResult.AccountSwitch,
+    is SearchResult.CareerSwitch -> Icons.Outlined.Person
+    is SearchResult.NotificationHistoryItem,
+    is SearchResult.ExamCourseMuteItem -> Icons.Outlined.Notifications
+    is SearchResult.BuildingDirections -> Icons.Outlined.Apartment
 }
 
-/**
- * Resolves the row title, localizing the relative-day hits ("Oggi"/"Domani"/…) that the use
- * case leaves as a [RelativeDay] so localization stays in the UI. Every other hit already
- * carries its title.
- */
+private fun SearchDestination.icon(): ImageVector = when (this) {
+    SearchDestination.TabCalendar,
+    SearchDestination.Calendars,
+    SearchDestination.ManageCourses -> Icons.Outlined.CalendarMonth
+
+    SearchDestination.TabElearning -> Icons.Outlined.School
+    SearchDestination.TabMap -> Icons.Outlined.Apartment
+    SearchDestination.Profile -> Icons.Outlined.Person
+    SearchDestination.AccountSwitcher -> Icons.Outlined.Group
+    SearchDestination.StudentBadge -> Icons.Outlined.Badge
+    SearchDestination.PassedExams,
+    SearchDestination.CareerPassedExamsCount -> Icons.Outlined.WorkspacePremium
+
+    SearchDestination.CareerWeightedAverage,
+    SearchDestination.CareerArithmeticAverage,
+    SearchDestination.CareerGraduationBase,
+    SearchDestination.CareerCredits,
+    SearchDestination.CareerGradeTrend -> Icons.Outlined.Timeline
+
+    SearchDestination.Taxes,
+    SearchDestination.Refunds,
+    SearchDestination.Isee -> Icons.Outlined.Payments
+
+    SearchDestination.Library -> Icons.Outlined.Book
+    SearchDestination.Mensa -> Icons.Outlined.Restaurant
+    SearchDestination.MensaMenu -> Icons.Outlined.Restaurant
+    SearchDestination.CoffeecApp -> Icons.Outlined.Coffee
+    SearchDestination.Deadlines -> Icons.Outlined.EventBusy
+
+    SearchDestination.Settings -> Icons.Outlined.Settings
+    SearchDestination.SettingsAppearance,
+    SearchDestination.SettingThemePalette -> Icons.Outlined.Palette
+
+    SearchDestination.SettingsSecurity,
+    SearchDestination.SettingCrashReporting,
+    SearchDestination.SettingUsageData,
+    SearchDestination.SettingSupportCode -> Icons.Outlined.Shield
+
+    SearchDestination.SettingAppLock,
+    SearchDestination.SettingPrivateScreen -> Icons.Outlined.Lock
+
+    SearchDestination.SettingLockTimeout -> Icons.Outlined.Timer
+    SearchDestination.SettingsLanguage -> Icons.Outlined.Translate
+    SearchDestination.SettingsHaptic -> Icons.Outlined.Vibration
+
+    SearchDestination.SettingsNotifications,
+    SearchDestination.SettingsNotificationHistory,
+    SearchDestination.SettingNotifExamRegistration,
+    SearchDestination.SettingNotifExamResults,
+    SearchDestination.SettingNotifExamCalendar,
+    SearchDestination.SettingNotifPaymentDeadlines,
+    SearchDestination.SettingNotifAppUpdates,
+    SearchDestination.SettingNotifLectureReminders,
+    SearchDestination.SettingNotifRefreshInterval,
+    SearchDestination.SettingNotifIgnoredCourses -> Icons.Outlined.Notifications
+
+    SearchDestination.SettingsFileAssociations,
+    SearchDestination.SettingFilePdf,
+    SearchDestination.SettingFileImage,
+    SearchDestination.SettingFileVideo,
+    SearchDestination.SettingFileAudio,
+    SearchDestination.SettingFileHtml,
+    SearchDestination.SettingFileText,
+    SearchDestination.SettingFileZip -> Icons.Outlined.FileOpen
+
+    SearchDestination.SettingsAppInfo,
+    SearchDestination.SettingsWhatsNew,
+    SearchDestination.SettingsUpdateChannel,
+    SearchDestination.SettingsLicenses -> Icons.Outlined.Info
+
+    else -> Icons.Outlined.Explore
+}
+
 @Composable
 private fun SearchResult.displayTitle(): String = when (this) {
     is SearchResult.Action -> if (titleRes != 0) stringResource(titleRes) else title
@@ -439,27 +595,66 @@ private fun SearchResult.displayTitle(): String = when (this) {
     else -> title
 }
 
-/**
- * Resolves the row subtitle for the hits whose secondary text is localized in the UI: the
- * fixed "open in calendar" caption for a date hit, and the "activity code · grade" line for a
- * transcript hit. Every other hit already carries its subtitle.
- */
 @Composable
 private fun SearchResult.displaySubtitle(): String? = when (this) {
     is SearchResult.Action -> subtitleRes?.let { stringResource(it) } ?: subtitle
     is SearchResult.Destination -> subtitleRes?.let { stringResource(it) } ?: subtitle
     is SearchResult.CalendarDay -> stringResource(R.string.search_open_in_calendar)
     is SearchResult.TranscriptEntry -> {
-        val gradePrefix = stringResource(R.string.search_grade)
-        val gradeLabel = grade?.let { "$gradePrefix $it${if (cumLaude) "L" else ""}" }
-        listOfNotNull(careerName, activityCode, gradeLabel).joinToString(" · ").ifBlank { null }
+        val locale = currentLocale()
+        val cfuLabel = if (credits > 0f) {
+            val asInt = credits.toInt()
+            val num = if (credits == asInt.toFloat()) asInt.toString() else String.format(locale, "%.1f", credits)
+            "$num CFU"
+        } else null
+        val stateLabel = when {
+            !inStudyPlan -> stringResource(R.string.search_preview_supernumerary)
+            passed -> examDate?.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+                ?: stringResource(R.string.search_preview_passed)
+            else -> stringResource(R.string.search_preview_pending)
+        }
+        listOfNotNull(careerName, activityCode, cfuLabel, stateLabel)
+            .joinToString(" · ")
+            .ifBlank { null }
     }
 
     else -> subtitle
 }
 
-/** Top-hit gate, score floor: the best result must reach at least acronym-tier strength. */
-private const val TopHitMinScore = 0.8
+private fun SearchResult.isDirectActionRow(): Boolean = when (this) {
+    is SearchResult.ThemePaletteChoice,
+    is SearchResult.LanguageChoice,
+    is SearchResult.AccountSwitch,
+    is SearchResult.CareerSwitch,
+    is SearchResult.BuildingDirections,
+    is SearchResult.ExamCourseMuteItem -> true
 
-/** Top-hit gate, required lead of the best result over the runner-up. */
+    is SearchResult.CourseResource -> isDirectOpen
+
+    is SearchResult.Action -> when (action) {
+        SearchAction.CopyMatricola,
+        SearchAction.CopyInstitutionalEmail,
+        SearchAction.CopyFiscalCode,
+        SearchAction.LockAppNow,
+        SearchAction.ToggleDarkMode,
+        SearchAction.PdfDarkMode,
+        SearchAction.PdfScrollDirection,
+        SearchAction.CalendarViewDay,
+        SearchAction.CalendarViewWeek,
+        SearchAction.CalendarViewMonth,
+        SearchAction.CalendarJumpToday,
+        SearchAction.EmulateNfcKeyFob -> true
+
+        else -> false
+    }
+
+    else -> preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.ToggleSwitch
+}
+
+/** Action rows whose switch is the whole point: tapping anywhere on them toggles it. */
+private fun SearchResult.isWholeRowToggle(): Boolean =
+    this is SearchResult.Action &&
+        preview is it.attendance100.mybicocca.domain.model.search.SearchPreview.ToggleSwitch
+
+private const val TopHitMinScore = 0.8
 private const val TopHitMargin = 0.05

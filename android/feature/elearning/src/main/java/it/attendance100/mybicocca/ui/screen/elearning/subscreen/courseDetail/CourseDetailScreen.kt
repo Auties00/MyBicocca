@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,6 +102,8 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoProgress
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
+import it.attendance100.mybicocca.ui.component.search.animateScrollAndCenterItem
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.AnnouncementsCard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.AssignmentRow
@@ -112,8 +115,11 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.com
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.ForumRow
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.QuizRow
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.SyllabusContent
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.findSectionIndexContainingModule
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.sectionCards
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.stackShape
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.staffFocusKey
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.syllabusStaffItemIndex
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.visiblePageSlice
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.ext.containsRenderableHtml
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.state.CollapsingHeaderState
@@ -126,6 +132,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.sub
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.subscreen.linkSheet.LinkSheet
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.screen.elearning.theme.heroShapesFor
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.syllabusPartItemIndex
+import it.attendance100.mybicocca.domain.model.search.SyllabusPart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -353,6 +361,116 @@ fun CourseDetailScreen(
             onDispose { onProvideTitle(null) }
         }
 
+        val details = detailsLoadable.valueOrNull()
+        val currentDetails by rememberUpdatedState(details)
+        val fullDetails = details?.takeIf { it.sections.isNotEmpty() }
+        val coordinator = LocalSearchFocusCoordinator.current
+        val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+        val currentExpanded by rememberUpdatedState(expanded)
+        var highlightedCmId by remember { mutableStateOf<Int?>(null) }
+        var highlightedStaffKey by remember { mutableStateOf<String?>(null) }
+        var highlightedPart by remember { mutableStateOf<SyllabusPart?>(null) }
+        var highlightToken by remember { mutableIntStateOf(0) }
+        var highlightQuery by remember { mutableStateOf<String?>(null) }
+        val modulePrefix = "course:$courseId:module:"
+        val staffPrefix = "course:$courseId:staff:"
+        val syllabusPrefix = "course:$courseId:syllabus:"
+
+        LaunchedEffect(focusRequest?.id) {
+            val active = focusRequest ?: return@LaunchedEffect
+            if (active.targetKey == "course:$courseId:open") {
+                // Consumed last: clearing the request cancels this effect, collapse included.
+                header.collapse()
+                coordinator.consume(active.id)
+            }
+        }
+
+        LaunchedEffect(focusRequest?.id, fullDetails) {
+            val active = focusRequest ?: return@LaunchedEffect
+            val loadedDetails = fullDetails ?: return@LaunchedEffect
+
+            when {
+                active.targetKey.startsWith(modulePrefix) -> {
+                    val cmId = active.targetKey.removePrefix(modulePrefix).toIntOrNull()
+                        ?: return@LaunchedEffect
+                    val (sectionLazyIndex, sectionId) =
+                        findSectionIndexContainingModule(loadedDetails.sections, cmId)
+                            ?: return@LaunchedEffect
+
+                    coordinator.consume(active.id)
+                    scope.launch {
+                        viewModel.selectTab(CourseTab.Content)
+                        val collapseJob = launch { header.collapse() }
+                        if (pagerState.currentPage != CourseTab.Content.ordinal) {
+                            pagerState.animateScrollToPage(CourseTab.Content.ordinal)
+                        }
+                        collapseJob.join()
+                        if (sectionId !in currentExpanded) {
+                            viewModel.toggleSection(sectionId)
+                        }
+                        delay(80)
+                        pageListStates[CourseTab.Content.ordinal]
+                            .animateScrollAndCenterItem(sectionLazyIndex)
+                        highlightedStaffKey = null
+                        highlightedPart = null
+                        highlightedCmId = cmId
+                        highlightQuery = active.matchQuery
+                        highlightToken++
+                    }
+                }
+
+                active.targetKey.startsWith(syllabusPrefix) -> {
+                    val part = SyllabusPart.entries
+                        .firstOrNull { it.name == active.targetKey.removePrefix(syllabusPrefix) }
+                        ?: return@LaunchedEffect
+                    val itemIndex = syllabusPartItemIndex(loadedDetails, part) ?: return@LaunchedEffect
+
+                    coordinator.consume(active.id)
+                    scope.launch {
+                        viewModel.selectTab(CourseTab.Syllabus)
+                        val collapseJob = launch { header.collapse() }
+                        if (pagerState.currentPage != CourseTab.Syllabus.ordinal) {
+                            pagerState.animateScrollToPage(CourseTab.Syllabus.ordinal)
+                        }
+                        collapseJob.join()
+                        delay(80)
+                        pageListStates[CourseTab.Syllabus.ordinal].animateScrollAndCenterItem(itemIndex)
+                        highlightedCmId = null
+                        highlightedStaffKey = null
+                        highlightedPart = part
+                        highlightQuery = active.matchQuery
+                        highlightToken++
+                    }
+                }
+
+                active.targetKey.startsWith(staffPrefix) -> {
+                    val staffKey = active.targetKey.removePrefix(staffPrefix)
+                    val staffItemIndex = syllabusStaffItemIndex(loadedDetails) ?: return@LaunchedEffect
+                    if (loadedDetails.staff.none { it.staffFocusKey() == staffKey }) {
+                        return@LaunchedEffect
+                    }
+
+                    coordinator.consume(active.id)
+                    scope.launch {
+                        viewModel.selectTab(CourseTab.Syllabus)
+                        val collapseJob = launch { header.collapse() }
+                        if (pagerState.currentPage != CourseTab.Syllabus.ordinal) {
+                            pagerState.animateScrollToPage(CourseTab.Syllabus.ordinal)
+                        }
+                        collapseJob.join()
+                        delay(80)
+                        pageListStates[CourseTab.Syllabus.ordinal]
+                            .animateScrollAndCenterItem(staffItemIndex)
+                        highlightedCmId = null
+                        highlightedPart = null
+                        highlightedStaffKey = staffKey
+                        highlightQuery = active.matchQuery
+                        highlightToken++
+                    }
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -380,9 +498,6 @@ fun CourseDetailScreen(
                     )
                 },
             ) {
-                val details = detailsLoadable.valueOrNull()
-                val currentDetails by rememberUpdatedState(details)
-                val fullDetails = details?.takeIf { it.sections.isNotEmpty() }
                 val continueWatching = remember(details, completion, videoProgress, continueWatchingThumbnailUrl) {
                     details?.let { pickContinueWatching(it, completion, videoProgress, continueWatchingThumbnailUrl) }
                 }
@@ -468,12 +583,19 @@ fun CourseDetailScreen(
                                     listState = pageListStates[page],
                                     modifier = pageModifier,
                                     emptyModifier = emptyModifier,
+                                    highlightedStaffKey = highlightedStaffKey,
+                                    highlightedPart = highlightedPart,
+                                    highlightToken = highlightToken,
+                                    highlightQuery = highlightQuery,
                                 )
                                 CourseTab.Content -> ContentPage(
                                     details = fullDetails,
                                     expanded = expanded,
                                     completion = completion,
                                     videoProgress = videoProgress,
+                                    highlightedCmId = highlightedCmId,
+                                    highlightToken = highlightToken,
+                                    highlightQuery = highlightQuery,
                                     onToggleSection = viewModel::toggleSection,
                                     onModuleClick = { openModule(it, viewModel) },
                                     onModuleLongClick = { openModule(it, viewModel, forceChooser = true) },
@@ -659,6 +781,9 @@ private fun ContentPage(
     expanded: Set<Int>,
     completion: Map<Int, CompletionState>,
     videoProgress: Map<Int, VideoProgress>,
+    highlightedCmId: Int?,
+    highlightToken: Int,
+    highlightQuery: String?,
     onToggleSection: (Int) -> Unit,
     onModuleClick: (CourseModule) -> Unit,
     onModuleLongClick: (CourseModule) -> Unit,
@@ -697,6 +822,9 @@ private fun ContentPage(
                 completion = completion,
                 videoProgress = videoProgress,
                 lastSeenCmId = lastSeenCmId,
+                highlightedCmId = highlightedCmId,
+                highlightToken = highlightToken,
+                highlightQuery = highlightQuery,
                 onToggleSection = onToggleSection,
                 onModuleClick = onModuleClick,
                 onModuleLongClick = onModuleLongClick,

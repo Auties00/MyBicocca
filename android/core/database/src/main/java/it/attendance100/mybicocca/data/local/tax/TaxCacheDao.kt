@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Read/replace access to the offline tax mirrors. Each cached read is replaced wholesale on a
@@ -20,8 +21,14 @@ interface TaxCacheDao {
     @Query("SELECT * FROM cached_tax_invoice WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getInvoices(careerId: Long): List<TaxInvoiceEntity>
 
+    @Query("SELECT * FROM cached_tax_invoice WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeInvoices(careerId: Long): Flow<List<TaxInvoiceEntity>>
+
     @Query("SELECT * FROM cached_tax_charge_item WHERE career_id = :careerId ORDER BY item_order")
     suspend fun getChargeItems(careerId: Long): List<TaxChargeItemEntity>
+
+    @Query("SELECT * FROM cached_tax_charge_item WHERE career_id = :careerId ORDER BY item_order")
+    fun observeChargeItems(careerId: Long): Flow<List<TaxChargeItemEntity>>
 
     @Query("DELETE FROM cached_tax_invoice WHERE career_id = :careerId")
     suspend fun clearInvoices(careerId: Long)
@@ -50,6 +57,9 @@ interface TaxCacheDao {
     @Query("SELECT * FROM cached_tax_summary WHERE career_id = :careerId")
     suspend fun getSummary(careerId: Long): TaxSummaryEntity?
 
+    @Query("SELECT * FROM cached_tax_summary WHERE career_id = :careerId")
+    fun observeSummary(careerId: Long): Flow<TaxSummaryEntity?>
+
     @Query("DELETE FROM cached_tax_summary WHERE career_id = :careerId")
     suspend fun clearSummary(careerId: Long)
 
@@ -65,6 +75,9 @@ interface TaxCacheDao {
     @Query("SELECT * FROM cached_tax_isee WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getIseeDeclarations(careerId: Long): List<IseeDeclarationEntity>
 
+    @Query("SELECT * FROM cached_tax_isee WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeIseeDeclarations(careerId: Long): Flow<List<IseeDeclarationEntity>>
+
     @Query("DELETE FROM cached_tax_isee WHERE career_id = :careerId")
     suspend fun clearIseeDeclarations(careerId: Long)
 
@@ -79,6 +92,9 @@ interface TaxCacheDao {
 
     @Query("SELECT * FROM cached_tax_refund WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getRefunds(careerId: Long): List<RefundEntity>
+
+    @Query("SELECT * FROM cached_tax_refund WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeRefunds(careerId: Long): Flow<List<RefundEntity>>
 
     @Query("DELETE FROM cached_tax_refund WHERE career_id = :careerId")
     suspend fun clearRefunds(careerId: Long)

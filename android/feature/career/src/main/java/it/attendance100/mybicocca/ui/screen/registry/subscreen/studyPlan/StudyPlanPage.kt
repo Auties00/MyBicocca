@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -410,10 +412,10 @@ private fun DiscardChangesPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
@@ -476,7 +478,7 @@ private fun SheetBody(
     onShowCareer: (CareerId) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         if (view == null) {
             CareerPlan(
@@ -490,7 +492,7 @@ private fun SheetBody(
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 val loadable = plans[page.id] ?: Loadable.NotYetLoaded
                 CareerPlan(
                     loaded = loadable is Loadable.Loaded && page.id in paths,
@@ -536,13 +538,13 @@ private fun CareerPlan(
     val coursesByYear = remember(plan) { plan.coursesByYear() }
     val showFooter = onEdit != null && settled && failure == null
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         when {
             failure != null && plan == null -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_ERROR),
             )
@@ -550,7 +552,7 @@ private fun CareerPlan(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.studyplan_loading),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_LOADING),
             )
@@ -560,7 +562,7 @@ private fun CareerPlan(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 body = stringResource(R.string.studyplan_closed),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
@@ -570,7 +572,7 @@ private fun CareerPlan(
                 title = stringResource(R.string.studyplan_empty_title),
                 body = stringResource(R.string.studyplan_empty_body),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
@@ -580,7 +582,7 @@ private fun CareerPlan(
                 onYearClick = onYearClick,
                 bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
                     .testTag(StudyPlanTestTags.YEAR_LIST),
             )
