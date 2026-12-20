@@ -32,6 +32,10 @@ class CsvWriterTest {
         assertEquals("rx_ns,kind,detail", StreamSpec.EVENTS.headerLine)
         assertEquals("t_ns,rx_ns,kind,label,source", StreamSpec.MARKS.headerLine)
         assertEquals("t_ns,rx_ns,lat,lon,acc_m,alt,provider", StreamSpec.GNSS.headerLine)
+        assertEquals(
+            "t_ns,rx_ns,x,y,floor,heading,radius68,confidence,bias_db,steps,shown",
+            StreamSpec.LIVE.headerLine,
+        )
     }
 
     @Test

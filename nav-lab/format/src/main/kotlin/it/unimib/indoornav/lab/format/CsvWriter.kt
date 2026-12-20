@@ -130,6 +130,16 @@ enum class StreamSpec(
         fileName = "gnss.csv",
         columns = listOf("t_ns", "rx_ns", "lat", "lon", "acc_m", "alt", "provider"),
         timeBaseExempt = true,
+    ),
+
+    /** The navigation engine's position as it was computed on the phone; floor is the engine's number (T = 0). */
+    LIVE(
+        streamKey = "live",
+        fileName = "live.csv",
+        columns = listOf(
+            "t_ns", "rx_ns", "x", "y", "floor", "heading", "radius68", "confidence", "bias_db", "steps", "shown",
+        ),
+        timeBaseExempt = true,
     );
 
     val headerLine: String

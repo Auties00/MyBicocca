@@ -43,6 +43,17 @@ class FloorPlan(
                 .distinct()
                 .sorted()
 
+        /** [wanted] if it has plans; else one that does, as when the last recording was set up at home. */
+        fun mappedBuilding(context: Context, wanted: String): String {
+            val name = wanted.trim().ifBlank { "U14" }
+            val withPlans = buildingsWithPlans(context)
+            return when {
+                name in withPlans || withPlans.isEmpty() -> name
+                "U14" in withPlans -> "U14"
+                else -> withPlans.first()
+            }
+        }
+
         /** Floors with a plan for [building], in the order they stack: basement, ground, then up. */
         fun floorsOf(context: Context, building: String): List<String> {
             val order = listOf("1i", "T", "1", "2", "3", "4", "5")

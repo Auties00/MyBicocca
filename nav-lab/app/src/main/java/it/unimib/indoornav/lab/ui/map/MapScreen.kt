@@ -3,10 +3,17 @@ package it.unimib.indoornav.lab.ui.map
 import it.unimib.indoornav.lab.nav.LiveFix
 import it.unimib.indoornav.lab.nav.LiveLocator
 import it.unimib.indoornav.lab.nav.LocatorState
+import it.unimib.indoornav.lab.nav.LocatorUser
 import it.unimib.indoornav.lab.format.RouteCheckpoints
 import it.unimib.indoornav.lab.format.ExperimentTemplate
 import kotlin.math.exp
 import kotlin.math.abs
+import android.os.SystemClock
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.graphics.drawscope.translate
@@ -43,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +94,8 @@ import it.unimib.indoornav.lab.ui.beacons.BeaconDetailOverlay
 import it.unimib.indoornav.lab.ui.beacons.BeaconHero
 import it.unimib.indoornav.lab.ui.beacons.SaveBeaconBottomSheet
 import it.unimib.indoornav.lab.ui.components.OrganicShapes
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
@@ -217,12 +228,7 @@ fun MapScreen(
         BeaconGrouping.resolveInventoryTiles(savedEntries, liveGrouped, nowMs)
     }
 
-    // A recording set up elsewhere (e.g. Home) has no plan: show a building that has one instead.
-    val building = remember(config.building) {
-        val wanted = config.building.trim().ifBlank { "U14" }
-        val withPlans = FloorPlan.buildingsWithPlans(context)
-        if (wanted in withPlans || withPlans.isEmpty()) wanted else if ("U14" in withPlans) "U14" else withPlans.first()
-    }
+    val building = remember(config.building) { FloorPlan.mappedBuilding(context, config.building) }
     val floors = remember(building) { FloorPlan.floorsOf(context, building) }
     var floor by rememberSaveable { mutableStateOf(cameraStore.floor ?: config.floor.toString()) }
     if (floors.isNotEmpty() && floor !in floors) floor = floors.first()
@@ -315,7 +321,11 @@ fun MapScreen(
                 onPlaceDone = { focus.placeBeaconId = null },
                 locator = locatorState,
                 onToggleLocate = {
-                    if (locatorState.running) locator.stop() else locator.start(building, savedEntries)
+                    if (locatorState.shown) {
+                        locator.stop(LocatorUser.MAP)
+                    } else {
+                        locator.start(LocatorUser.MAP, building, savedEntries)
+                    }
                 },
                 onFollowFloor = { f -> if (f in floors) floor = f },
             )
@@ -396,8 +406,8 @@ private fun MapContent(
     val density = LocalDensity.current
     // While locating, the map follows the engine's floor.
     val fixFloor = locator.fix?.floor
-    LaunchedEffect(fixFloor, locator.running) {
-        if (locator.running && fixFloor != null && fixFloor != floor) onFollowFloor(fixFloor)
+    LaunchedEffect(fixFloor, locator.shown) {
+        if (locator.shown && fixFloor != null && fixFloor != floor) onFollowFloor(fixFloor)
     }
     val markerPx = with(density) { MARKER_SIZE.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -423,6 +433,25 @@ private fun MapContent(
     val latestPositionOf by rememberUpdatedState(::positionOf)
     val latestCheckpoints by rememberUpdatedState(checkpoints)
 
+    var lastTouchMs by remember { mutableLongStateOf(0L) }
+    val scrollScope = rememberCoroutineScope()
+    var scrolling by remember { mutableStateOf<Job?>(null) }
+    val fix = locator.fix
+    LaunchedEffect(fix, viewport) {
+        val p = plan ?: return@LaunchedEffect
+        val v = latestView ?: return@LaunchedEffect
+        if (fix == null || !locator.shown || fix.floor != floor || editMode || viewport == IntSize.Zero) return@LaunchedEffect
+        if (SystemClock.uptimeMillis() - lastTouchMs < FOLLOW_AFTER_TOUCH_MS) return@LaunchedEffect
+        val at = v.toScreen(p, fix.x.toFloat(), fix.y.toFloat())
+        val (w, h) = viewport.width.toFloat() to viewport.height.toFloat()
+        val inside = at.x in w * FOLLOW_MARGIN..w * (1 - FOLLOW_MARGIN) && at.y in h * FOLLOW_MARGIN..h * (1 - FOLLOW_MARGIN)
+        if (inside || scrolling?.isActive == true) return@LaunchedEffect
+        val from = v.origin
+        val move = Offset(w / 2, h / 2) - at
+        scrolling = scrollScope.launch {
+            animate(0f, 1f, animationSpec = tween(FOLLOW_MS)) { k, _ -> onViewChange(v.copy(origin = from + move * k)) }
+        }
+    }
     LaunchedEffect(focusTarget, plan, viewport) {
         val target = focusTarget ?: return@LaunchedEffect
         val p = plan ?: return@LaunchedEffect
@@ -488,16 +517,16 @@ private fun MapContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FilterChip(
-                selected = locator.running,
+                selected = locator.shown,
                 onClick = onToggleLocate,
-                label = { Text(if (locator.running) "Locating" else "Locate me") },
+                label = { Text(if (locator.shown) "Locating" else "Locate me") },
                 leadingIcon = { Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp)) },
             )
             floors.forEach { f ->
                 FilterChip(selected = f == floor, onClick = { onFloorChange(f) }, label = { Text("Floor $f") })
             }
         }
-        if (locator.running || locator.error != null) {
+        if (locator.shown || locator.error != null) {
             LocatorStatus(locator)
         }
         if (editMode) {
@@ -514,6 +543,15 @@ private fun MapContent(
                     val portrait = it.height > it.width
                     val stale = view?.let { v -> v.rotated != portrait } ?: true
                     if (stale && plan != null && it != IntSize.Zero) onViewChange(PlanView.fitting(plan, it))
+                }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            lastTouchMs = SystemClock.uptimeMillis()
+                            scrolling?.cancel()
+                        }
+                    }
                 }
                 .pointerInput(plan) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
@@ -653,10 +691,8 @@ private fun MapContent(
                 checkpoints.forEach { (cp, _) ->
                     drawCheckpoint(cp, cpScreen.getValue(cp.id), cpColor, markerPx * 0.22f)
                 }
-                locator.fix?.takeIf { locator.running && it.floor == floor }?.let { fix ->
-                    drawLiveFix(fix, v.toScreen(plan, fix.x.toFloat(), fix.y.toFloat()), v, plan)
-                }
             }
+            locator.fix?.takeIf { locator.shown && it.floor == floor }?.let { LiveFixLayer(it, v, plan) }
             placed.forEach { tile ->
                 val (px, py) = positionOf(tile) ?: return@forEach
                 val center = if (tile.tileKey == draggingKey) dragCenter else v.toScreen(plan, px.toFloat(), py.toFloat())
@@ -822,6 +858,32 @@ private fun DrawScope.drawRooms(plan: FloorPlan, v: PlanView, color: Color) {
 }
 
 private val FIX_BLUE = Color(0xFF3B82F6)
+
+/**
+ * The live position, easing between updates; a long jump is not eased. It animates in a canvas of its own,
+ * so its frames don't redraw the plan.
+ */
+@Composable
+private fun LiveFixLayer(fix: LiveFix, view: PlanView, plan: FloorPlan) {
+    val at = remember(fix.floor) { Animatable(Offset(fix.x.toFloat(), fix.y.toFloat()), Offset.VectorConverter) }
+    val radius = animateFloatAsState(fix.radius68.toFloat(), tween(GLIDE_MS), label = "radius")
+    LaunchedEffect(fix.x, fix.y, fix.floor) {
+        val to = Offset(fix.x.toFloat(), fix.y.toFloat())
+        if ((to - at.value).getDistance() > GLIDE_MAX_M) at.snapTo(to) else at.animateTo(to, tween(GLIDE_MS))
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val eased = fix.copy(radius68 = radius.value.toDouble())
+        drawLiveFix(eased, view.toScreen(plan, at.value.x, at.value.y), view, plan)
+    }
+}
+
+private const val GLIDE_MS = 400
+private const val GLIDE_MAX_M = 8f
+
+// The map scrolls back to the live position this long after the last touch, once it nears the edge.
+private const val FOLLOW_AFTER_TOUCH_MS = 4_000L
+private const val FOLLOW_MARGIN = 0.2f
+private const val FOLLOW_MS = 500
 
 /** Blue dot with its 68% circle; grey while the engine has no fix yet (radius over 10 m). */
 private fun DrawScope.drawLiveFix(fix: LiveFix, center: Offset, v: PlanView, plan: FloorPlan) {

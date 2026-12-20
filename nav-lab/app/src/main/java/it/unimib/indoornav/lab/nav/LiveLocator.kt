@@ -19,6 +19,7 @@ import it.unimib.indoornav.lab.inventory.SavedBeaconEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -27,6 +28,8 @@ import java.io.File
 
 /** The engine's latest answer, in the plan frame. */
 data class LiveFix(
+    /** Time of the last sensor event in it, on the elapsed-realtime clock. */
+    val tNs: Long,
     val x: Double,
     val y: Double,
     /** Plan floor id, as the map names floors ("T", "1", ...). */
@@ -39,8 +42,13 @@ data class LiveFix(
     val ageMs: Long,
 )
 
+/** Who needs the engine: it runs while at least one of them does. */
+enum class LocatorUser { MAP, RECORDING }
+
 data class LocatorState(
     val running: Boolean = false,
+    /** The map asked for it, so the position is shown. */
+    val shown: Boolean = false,
     val beacons: Int = 0,
     val walkable: Boolean = false,
     val packets: Int = 0,
@@ -49,8 +57,8 @@ data class LocatorState(
 )
 
 /**
- * Runs the navigation engine live: its own sensor listeners and BLE scan, independent of any
- * recording, on one background thread so the engine sees events in order.
+ * Runs the navigation engine live on its own sensor listeners and BLE scan, all on one background
+ * thread so the engine sees events in order.
  */
 class LiveLocator(private val context: Context) {
     private val _state = MutableStateFlow(LocatorState())
@@ -62,12 +70,36 @@ class LiveLocator(private val context: Context) {
     private var packets = 0
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val out = DoubleArray(9)
+    private var replay: SessionReplay? = null
+    private val users = mutableSetOf<LocatorUser>()
 
-    /** Optional walkable areas; the floor is open everywhere without them. */
+    /** Called on the engine's thread with every new position, and whether the map shows it. */
+    @Volatile
+    var onFix: ((LiveFix, Boolean) -> Unit)? = null
+
+    /** Replaces the floor plans shipped in assets/nav while it exists, to try a draft. */
     val walkableFile: File get() = File(context.getExternalFilesDir("nav"), "walkable.json")
 
-    fun start(building: String, entries: List<SavedBeaconEntry>) {
-        if (_state.value.running) return
+    private fun walkableJson(building: String): String =
+        walkableFile.takeIf { it.isFile }?.readText()
+            ?: runCatching { context.assets.open("nav/$building.json").bufferedReader().use { it.readText() } }
+                .getOrDefault("")
+
+    /**
+     * Starts the engine, or joins it if it already runs. False when it could not start. With [replayDir],
+     * a recorded session plays in real time instead of the phone's own sensors.
+     */
+    fun start(
+        user: LocatorUser,
+        building: String,
+        entries: List<SavedBeaconEntry>,
+        replayDir: File? = null,
+    ): Boolean {
+        if (_state.value.running) {
+            users += user
+            _state.update { it.copy(shown = LocatorUser.MAP in users) }
+            return true
+        }
         val placed = entries.filter { it.building == building && it.x != null && it.y != null }
         val beaconsJson = buildJsonArray {
             placed.forEach { e ->
@@ -82,35 +114,64 @@ class LiveLocator(private val context: Context) {
                 )
             }
         }.toString()
-        val walkable = walkableFile.takeIf { it.isFile }?.readText().orEmpty()
         if (placed.isEmpty()) {
-            _state.value = LocatorState(error = "No beacons placed on the map for $building")
-            return
+            if (user == LocatorUser.MAP) {
+                _state.value = LocatorState(error = "No beacons placed on the map for $building")
+            }
+            return false
         }
+        val walkable = walkableJson(building)
         handle = runCatching { NativeEngine.create(beaconsJson, walkable, System.nanoTime()) }
             .getOrElse {
                 _state.value = LocatorState(error = "Engine: ${it.message}")
-                return
+                return false
             }
         packets = 0
         val t = HandlerThread("live-locator").also { it.start() }
         val h = Handler(t.looper)
         thread = t
         handler = h
+        val scanError = if (replayDir != null) {
+            replay = SessionReplay(replayDir, handle).also { it.start() }
+            null
+        } else {
+            listenToPhone(h)
+        }
+        users += user
+        _state.value = LocatorState(
+            running = true,
+            shown = LocatorUser.MAP in users,
+            beacons = placed.size,
+            walkable = walkable.isNotBlank(),
+            error = scanError,
+        )
+        h.post(poll)
+        return true
+    }
+
+    /** Subscribes to the sensors and the beacon scan; returns what went wrong with the scan, if anything. */
+    private fun listenToPhone(h: Handler): String? {
         listOf(
             Sensor.TYPE_ACCELEROMETER to 10_000,
             Sensor.TYPE_GYROSCOPE to 10_000,
             Sensor.TYPE_GAME_ROTATION_VECTOR to 20_000,
+            Sensor.TYPE_PRESSURE to 40_000,
         ).forEach { (type, us) ->
             sensorManager.getDefaultSensor(type)?.let { sensorManager.registerListener(sensorListener, it, us, h) }
         }
-        val scanError = startScan()
-        _state.value = LocatorState(running = true, beacons = placed.size, walkable = walkable.isNotBlank(), error = scanError)
-        h.post(poll)
+        return startScan()
     }
 
-    fun stop() {
+    /** The engine stops when its last user does. */
+    fun stop(user: LocatorUser) {
+        users -= user
         if (!_state.value.running) return
+        if (users.isNotEmpty()) {
+            _state.update { it.copy(shown = LocatorUser.MAP in users) }
+            return
+        }
+        replay?.stop()
+        replay = null
         sensorManager.unregisterListener(sensorListener)
         stopScan()
         val h = handler
@@ -133,6 +194,7 @@ class LiveLocator(private val context: Context) {
             if (handle != 0L && NativeEngine.latest(handle, out)) {
                 val ageMs = (android.os.SystemClock.elapsedRealtimeNanos() - out[0].toLong()) / 1_000_000
                 val fix = LiveFix(
+                    tNs = out[0].toLong(),
                     x = out[1],
                     y = out[2],
                     floor = floorId(out[3].toInt()),
@@ -143,9 +205,10 @@ class LiveLocator(private val context: Context) {
                     steps = out[8].toInt(),
                     ageMs = ageMs,
                 )
-                _state.value = _state.value.copy(fix = fix, packets = packets)
+                _state.update { if (it.running) it.copy(fix = fix, packets = packets) else it }
+                onFix?.invoke(fix, _state.value.shown)
             } else {
-                _state.value = _state.value.copy(packets = packets)
+                _state.update { it.copy(packets = packets) }
             }
             h.postDelayed(this, 250L)
         }
@@ -160,6 +223,7 @@ class LiveLocator(private val context: Context) {
                     NativeEngine.pushAccel(handle, e.timestamp, v[0].toDouble(), v[1].toDouble(), v[2].toDouble())
                 Sensor.TYPE_GYROSCOPE ->
                     NativeEngine.pushGyro(handle, e.timestamp, v[0].toDouble(), v[1].toDouble(), v[2].toDouble())
+                Sensor.TYPE_PRESSURE -> NativeEngine.pushPressure(handle, e.timestamp, v[0].toDouble())
                 Sensor.TYPE_GAME_ROTATION_VECTOR -> {
                     val w = if (v.size >= 4) v[3].toDouble() else
                         kotlin.math.sqrt((1.0 - v[0] * v[0] - v[1] * v[1] - v[2] * v[2]).coerceAtLeast(0.0))
@@ -181,7 +245,7 @@ class LiveLocator(private val context: Context) {
         }
 
         override fun onScanFailed(errorCode: Int) {
-            _state.value = _state.value.copy(error = "BLE scan failed: $errorCode")
+            _state.update { it.copy(error = "BLE scan failed: $errorCode") }
         }
     }
 
@@ -216,12 +280,20 @@ class LiveLocator(private val context: Context) {
     }
 
     companion object {
-        /** Plan floor id ("T", "1", "Floor 1") as the engine's floor number; T is 0. */
+        /** Plan floor id ("1i", "T", "1", "Floor 1") as the engine's floor number: T is 0, the basement -1. */
         fun floorNumber(floor: String): Int {
             val f = floor.trim().removePrefix("Floor").trim()
-            return if (f.equals("T", ignoreCase = true)) 0 else f.toIntOrNull() ?: 0
+            return when {
+                f.equals("T", ignoreCase = true) -> 0
+                f.equals("1i", ignoreCase = true) -> -1
+                else -> f.toIntOrNull() ?: 0
+            }
         }
 
-        fun floorId(n: Int): String = if (n == 0) "T" else n.toString()
+        fun floorId(n: Int): String = when (n) {
+            0 -> "T"
+            -1 -> "1i"
+            else -> n.toString()
+        }
     }
 }

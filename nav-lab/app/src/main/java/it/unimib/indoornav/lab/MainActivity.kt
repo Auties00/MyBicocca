@@ -3,6 +3,7 @@ package it.unimib.indoornav.lab
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
+import it.unimib.indoornav.lab.nav.LocatorUser
 import it.unimib.indoornav.lab.ui.map.MapScreen
 import androidx.compose.material.icons.filled.Map
 import android.os.Bundle
@@ -54,6 +55,7 @@ import it.unimib.indoornav.lab.ui.PermissionsHelper
 import it.unimib.indoornav.lab.ui.SessionsScreen
 import it.unimib.indoornav.lab.ui.SetupScreen
 import it.unimib.indoornav.lab.ui.SurveyScreen
+import java.io.File
 import it.unimib.indoornav.lab.ui.theme.LabTheme
 
 class MainActivity : ComponentActivity() {
@@ -73,12 +75,26 @@ class MainActivity : ComponentActivity() {
         readinessTrigger++
     }
 
+    /**
+     * Plays a recorded session through the live engine, to test it away from the building:
+     * adb shell am start -S -n it.unimib.indoornav.lab/.MainActivity --es replay_session <folder name>
+     */
+    private fun startReplay(folder: String?) {
+        if (folder.isNullOrBlank()) return
+        val dir = File(app.sessionRepository.sessionsRootDir(), File(folder).name)
+        if (dir.isDirectory) {
+            app.liveLocator.start(LocatorUser.MAP, "U14", app.beaconInventoryRepository.entries.value, dir)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(0xFF0B0808.toInt()),
             navigationBarStyle = SystemBarStyle.dark(0xFF140A0C.toInt()),
         )
+
+        if (savedInstanceState == null) startReplay(intent.getStringExtra(EXTRA_REPLAY_SESSION))
 
         setContent {
             LabTheme {
@@ -397,3 +413,4 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val LEAVE_EDIT_STAY = "map-edit:stay"
+private const val EXTRA_REPLAY_SESSION = "replay_session"

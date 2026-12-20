@@ -11,6 +11,7 @@ internal object NativeEngine {
     external fun pushAccel(handle: Long, tNs: Long, x: Double, y: Double, z: Double)
     external fun pushGyro(handle: Long, tNs: Long, x: Double, y: Double, z: Double)
     external fun pushGameRotation(handle: Long, tNs: Long, x: Double, y: Double, z: Double, w: Double)
+    external fun pushPressure(handle: Long, tNs: Long, hpa: Double)
     external fun pushBeacon(handle: Long, tNs: Long, id: String, rssi: Double)
 
     /** Fills [out] (9 values) with the latest estimate; false before the first one. */

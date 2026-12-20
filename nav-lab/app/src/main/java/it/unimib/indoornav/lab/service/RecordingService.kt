@@ -29,6 +29,7 @@ import it.unimib.indoornav.lab.capture.GameRotationCapture
 import it.unimib.indoornav.lab.capture.GnssCapture
 import it.unimib.indoornav.lab.capture.GyroscopeCapture
 import it.unimib.indoornav.lab.capture.GyroscopeRawCapture
+import it.unimib.indoornav.lab.capture.LiveCapture
 import it.unimib.indoornav.lab.capture.MagnetometerCapture
 import it.unimib.indoornav.lab.capture.MagnetometerRawCapture
 import it.unimib.indoornav.lab.capture.MarksCapture
@@ -50,6 +51,7 @@ import it.unimib.indoornav.lab.format.SessionNaming
 import it.unimib.indoornav.lab.format.SetupManifestInfo
 import it.unimib.indoornav.lab.format.StreamStats
 import it.unimib.indoornav.lab.format.TestIdCodec
+import it.unimib.indoornav.lab.ui.map.FloorPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -265,6 +267,13 @@ class RecordingService : Service() {
                     wifiCapture,
                     rttCapture,
                     GnssCapture(this, thread.looper, sessionWriter),
+                    LiveCapture(
+                        locator = app.liveLocator,
+                        building = FloorPlan.mappedBuilding(this, config.building),
+                        entries = app.beaconInventoryRepository.entries.value,
+                        writer = sessionWriter,
+                        eventsCapture = events,
+                    ),
                 ),
             )
         }
