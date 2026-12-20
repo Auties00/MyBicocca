@@ -7,7 +7,11 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseDetails
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
+import it.attendance100.mybicocca.domain.model.search.CachedCourseModuleEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseStaffEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseSyllabusEntry
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Access to the student's Moodle courses: the enrolled list with its deadlines, each
@@ -30,6 +34,18 @@ interface ElearningCourseRepository {
 
     /** Streams a course's activity completion states keyed by course-module id. */
     fun observeCompletionStates(accountId: AccountId, courseId: CourseId): Flow<Map<Int, CompletionState>>
+
+    /** Streams all locally cached course modules across the account's courses for offline search. */
+    fun observeAllCachedModules(accountId: AccountId): Flow<List<CachedCourseModuleEntry>> =
+        flowOf(emptyList())
+
+    /** Streams all locally cached course staff across the account's courses for offline search. */
+    fun observeAllCachedStaff(accountId: AccountId): Flow<List<CachedCourseStaffEntry>> =
+        flowOf(emptyList())
+
+    /** Streams the cached course sheets across the account's courses for offline search. */
+    fun observeAllCachedSyllabi(accountId: AccountId): Flow<List<CachedCourseSyllabusEntry>> =
+        flowOf(emptyList())
 
     /** Streams the persisted course-list filter; emits the default until one is set. */
     fun observeFilter(): Flow<CourseFilter>

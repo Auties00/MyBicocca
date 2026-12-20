@@ -1,5 +1,10 @@
 package it.attendance100.mybicocca.ui.component.text
 
+import it.attendance100.mybicocca.ui.component.search.drawMatchedWordsSquiggle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,13 +51,15 @@ fun HtmlBody(
             ),
         ).trimWhitespace()
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = annotated,
+        onTextLayout = { layout = it },
         style = style,
         color = color.takeIf { it != Color.Unspecified } ?: scheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+        modifier = modifier.drawMatchedWordsSquiggle(annotated.text, layout),
     )
 }
 

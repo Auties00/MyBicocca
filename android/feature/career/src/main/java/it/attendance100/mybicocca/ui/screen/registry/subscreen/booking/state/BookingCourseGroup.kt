@@ -12,16 +12,21 @@ data class BookingCourseGroup(
 )
 
 /**
+ * Grouping key for [ExamCall] sections in the booking calendar — activity code when present,
+ * falling back to description, then activity id.
+ */
+fun ExamCall.courseGroupKey(): String =
+    activityCode?.takeIf { it.isNotBlank() }
+        ?: activityDescription?.takeIf { it.isNotBlank() }
+        ?: key.activityId.toString()
+
+/**
  * Groups calls per exam, keyed by activity code (falling back to the description, then the
  * activity id, when missing); calls sort by date within a group, groups by title. The key
  * doubles as the deep-link focus key the libretto course sheet targets.
  */
 fun List<ExamCall>.groupByCourse(): List<BookingCourseGroup> =
-    groupBy { call ->
-        call.activityCode?.takeIf { it.isNotBlank() }
-            ?: call.activityDescription?.takeIf { it.isNotBlank() }
-            ?: call.key.activityId.toString()
-    }.map { (key, calls) ->
+    groupBy { it.courseGroupKey() }.map { (key, calls) ->
         val first = calls.first()
         BookingCourseGroup(
             courseKey = key,

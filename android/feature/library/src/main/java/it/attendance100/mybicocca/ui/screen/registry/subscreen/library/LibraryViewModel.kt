@@ -346,6 +346,9 @@ class LibraryViewModel @Inject constructor(
     private val _submitting = MutableStateFlow(false)
     val submitting: StateFlow<Boolean> = _submitting.asStateFlow()
 
+    private val _showScanner = MutableStateFlow(false)
+    val showScanner: StateFlow<Boolean> = _showScanner.asStateFlow()
+
     val availableStartTimes: StateFlow<List<LocalTime>> = _seats
         .map { loadable ->
             loadable.valueOrNull().orEmpty()
@@ -462,6 +465,7 @@ class LibraryViewModel @Inject constructor(
         _backStack.value = listOf(LibraryPage.Home)
         _bookingsTab.value = LibraryBookingsTab.Upcoming
         _addressChooser.value = null
+        _showScanner.value = false
         _detailLibraryId.value = null
         _postBookingLinkEmail.value = null
         clearBookingSession()
@@ -502,6 +506,50 @@ class LibraryViewModel @Inject constructor(
         push(LibraryPage.LibraryDetail(library.id))
         rememberLastUsed(library.id)
         loadDetail(library.id, forceRefresh = false)
+    }
+
+    fun openQrScanner() {
+        _showScanner.value = true
+    }
+
+    fun dismissQrScanner() {
+        _showScanner.value = false
+    }
+
+    /** Opens [LibraryPage.LibraryDetail] directly from a global search result. */
+    fun openLibraryFromSearch(libraryId: String) {
+        _addressChooser.value = null
+        _showScanner.value = false
+        _detailLibraryId.value = libraryId
+        _backStack.value = listOf(LibraryPage.Home, LibraryPage.LibraryDetail(libraryId))
+        rememberLastUsed(libraryId)
+        loadDetail(libraryId, forceRefresh = false)
+    }
+
+    /** Opens [LibraryPage.ReservationDetail] directly from a global search result. */
+    fun openReservationFromSearch(reservationId: String) {
+        val id = reservationId.toIntOrNull() ?: return
+        _addressChooser.value = null
+        _showScanner.value = false
+        val pastList = pastReservations.value.valueOrNull().orEmpty()
+        _bookingsTab.value = if (pastList.any { it.reservationId == id }) {
+            LibraryBookingsTab.History
+        } else {
+            LibraryBookingsTab.Upcoming
+        }
+        _backStack.value = listOf(
+            LibraryPage.Home,
+            LibraryPage.Bookings,
+            LibraryPage.ReservationDetail(id),
+        )
+        syncReservationsOnOpen()
+    }
+
+    /** Opens the QR check-in presence scanner directly from a global search action. */
+    fun openQrCheckInFromSearch() {
+        _addressChooser.value = null
+        _backStack.value = listOf(LibraryPage.Home)
+        _showScanner.value = true
     }
 
     fun openAddressChooser(library: Library) {

@@ -40,6 +40,7 @@ import it.attendance100.mybicocca.data.repository.LibraryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.MapRepositoryImpl
 import it.attendance100.mybicocca.data.repository.MensaAllergenPreferencesRepositoryImpl
 import it.attendance100.mybicocca.data.repository.MensaRepositoryImpl
+import it.attendance100.mybicocca.data.repository.NotificationSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PdfViewerSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.QuestionnaireRepositoryImpl
@@ -91,6 +92,7 @@ import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaSignUpRepository
 import it.attendance100.mybicocca.data.repository.MensaSignUpRepositoryImpl
+import it.attendance100.mybicocca.domain.repository.NotificationSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PdfViewerSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
@@ -292,6 +294,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindHapticSettingsRepository(impl: HapticSettingsRepositoryImpl): HapticSettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationSettingsRepository(impl: NotificationSettingsRepositoryImpl): NotificationSettingsRepository
 
     @Binds
     @Singleton

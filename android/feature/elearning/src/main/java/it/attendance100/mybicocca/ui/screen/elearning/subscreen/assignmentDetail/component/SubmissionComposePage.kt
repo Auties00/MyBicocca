@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +40,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.assignment.SubmissionForm
@@ -79,7 +80,7 @@ internal fun SubmissionComposePage(
     if (!form.canEdit) {
         Column(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
@@ -101,11 +102,11 @@ internal fun SubmissionComposePage(
         (form.fileEnabled && totalFiles > 0)
     val canAddMore = totalFiles < form.maxFiles
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {

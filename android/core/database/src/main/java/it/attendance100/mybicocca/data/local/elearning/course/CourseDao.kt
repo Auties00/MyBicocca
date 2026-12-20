@@ -47,6 +47,30 @@ interface CourseDao {
     )
     fun observeStaff(accountId: String, courseId: Int): Flow<List<CourseStaffEntity>>
 
+    @Query(
+        "SELECT * FROM elearning_course_sections " +
+            "WHERE account_id = :accountId " +
+            "ORDER BY course_id, section_number"
+    )
+    fun observeAllSectionsForAccount(accountId: String): Flow<List<CourseSectionEntity>>
+
+    @Query(
+        "SELECT * FROM elearning_course_modules " +
+            "WHERE account_id = :accountId " +
+            "ORDER BY course_id, section_id, sort_order"
+    )
+    fun observeAllModulesForAccount(accountId: String): Flow<List<CourseModuleEntity>>
+
+    @Query(
+        "SELECT * FROM elearning_course_staff " +
+            "WHERE account_id = :accountId " +
+            "ORDER BY course_id, row_index"
+    )
+    fun observeAllStaffForAccount(accountId: String): Flow<List<CourseStaffEntity>>
+
+    @Query("SELECT * FROM elearning_course_syllabus WHERE account_id = :accountId")
+    fun observeAllSyllabusForAccount(accountId: String): Flow<List<CourseSyllabusEntity>>
+
     @Query("SELECT * FROM elearning_course_syllabus WHERE account_id = :accountId AND course_id = :courseId")
     fun observeSyllabus(accountId: String, courseId: Int): Flow<CourseSyllabusEntity?>
 

@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -24,6 +23,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -56,7 +58,7 @@ internal fun SlotsPage(
     if (offering == null) {
         Box(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetState()
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -73,7 +75,7 @@ internal fun SlotsPage(
     if (noAvailability) {
         Box(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .padding(bottom = 4.dp),
         ) {
             EmptyState(
@@ -94,11 +96,11 @@ internal fun SlotsPage(
     val selectedSlot by viewModel.selectedSlot.collectAsStateWithLifecycle()
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillSheetPage(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)

@@ -18,6 +18,7 @@ import it.attendance100.mybicocca.domain.model.elearning.forum.ForumId
 import it.attendance100.mybicocca.domain.model.elearning.forum.ForumType
 import it.attendance100.mybicocca.domain.model.elearning.forum.Post
 import it.attendance100.mybicocca.domain.model.elearning.forum.PostId
+import it.attendance100.mybicocca.domain.model.search.CachedForumDiscussionEntry
 import it.attendance100.mybicocca.domain.repository.ElearningForumRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,23 @@ class DemoElearningForumRepository @Inject constructor() : ElearningForumReposit
 
     override fun observePosts(accountId: AccountId, discussionId: DiscussionId): Flow<Loadable<List<Post>>> =
         posts.map { all -> Loadable.Loaded(all.filter { it.discussionId == discussionId }) }
+
+    override fun observeAllCachedDiscussions(accountId: AccountId): Flow<List<CachedForumDiscussionEntry>> =
+        combine(posts, favourites, read) { all, starred, seen ->
+            DemoCourses.all.flatMap { demoCourse ->
+                val f = forum(demoCourse, all)
+                all.filter { forumOf(it.discussionId) == f.id }
+                    .groupBy { it.discussionId }
+                    .map { (id, thread) ->
+                        CachedForumDiscussionEntry(
+                            courseId = f.courseId,
+                            forumId = f.id,
+                            forumName = f.name,
+                            discussion = discussion(id, f.id, thread, id in starred, id in seen),
+                        )
+                    }
+            }
+        }
 
     override suspend fun refreshForumsForCourse(accountId: AccountId, courseId: CourseId, force: Boolean) = Unit
 

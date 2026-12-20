@@ -27,11 +27,12 @@ fun CourseSection.contentBlocks(
 ): List<ContentBlock> {
     val blocks = mutableListOf<ContentBlock>()
     var title: String? = null
+    var titleCmId: Int? = null
     val run = mutableListOf<CourseModule>()
 
     fun flush() {
         if (run.isNotEmpty()) {
-            blocks += ContentBlock.Group(title, run.toList())
+            blocks += ContentBlock.Group(title, run.toList(), headerCmId = titleCmId)
             run.clear()
         }
     }
@@ -44,6 +45,7 @@ fun CourseSection.contentBlocks(
             val child = resolveSubsection(module)
             flush()
             title = null
+            titleCmId = null
             val childTitle = module.name.htmlToPlainText().stripCopySuffix()
                 .ifBlank { child?.name?.htmlToPlainText()?.stripCopySuffix().orEmpty() }
             if (child != null) {
@@ -51,9 +53,15 @@ fun CourseSection.contentBlocks(
                     title = childTitle,
                     summaryHtml = child.summary?.takeIf { it.containsRenderableHtml() },
                     blocks = child.contentBlocks(resolveSubsection),
+                    cmId = module.cmId,
                 )
             } else if (childTitle.isNotBlank()) {
-                blocks += ContentBlock.Subsection(title = childTitle, summaryHtml = null, blocks = emptyList())
+                blocks += ContentBlock.Subsection(
+                    title = childTitle,
+                    summaryHtml = null,
+                    blocks = emptyList(),
+                    cmId = module.cmId,
+                )
             }
             continue
         }
@@ -65,16 +73,19 @@ fun CourseSection.contentBlocks(
                 descHtml != null -> {
                     flush()
                     title = null
-                    blocks += ContentBlock.Note(descHtml)
+                    titleCmId = null
+                    blocks += ContentBlock.Note(descHtml, cmId = module.cmId)
                 }
                 namePlain.length in 1..HEADER_MAX_CHARS -> {
                     flush()
                     title = namePlain
+                    titleCmId = module.cmId
                 }
                 module.name.containsRenderableHtml() || namePlain.isNotBlank() -> {
                     flush()
                     title = null
-                    blocks += ContentBlock.Note(module.name)
+                    titleCmId = null
+                    blocks += ContentBlock.Note(module.name, cmId = module.cmId)
                 }
             }
             continue

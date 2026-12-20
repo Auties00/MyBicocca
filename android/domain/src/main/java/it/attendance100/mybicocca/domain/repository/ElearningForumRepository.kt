@@ -11,7 +11,9 @@ import it.attendance100.mybicocca.domain.model.elearning.forum.ForumGroup
 import it.attendance100.mybicocca.domain.model.elearning.forum.ForumId
 import it.attendance100.mybicocca.domain.model.elearning.forum.Post
 import it.attendance100.mybicocca.domain.model.elearning.forum.PostId
+import it.attendance100.mybicocca.domain.model.search.CachedForumDiscussionEntry
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Contract for the forum slice of the e-learning cache, backing the course detail's forum
@@ -31,6 +33,10 @@ interface ElearningForumRepository {
 
     /** Streams a discussion's cached posts in chronological order. */
     fun observePosts(accountId: AccountId, discussionId: DiscussionId): Flow<Loadable<List<Post>>>
+
+    /** Streams all locally cached forum discussions across the account's courses for offline search. */
+    fun observeAllCachedDiscussions(accountId: AccountId): Flow<List<CachedForumDiscussionEntry>> =
+        flowOf(emptyList())
 
     /** Replaces a course's cached forums from the server; skipped while still fresh unless [force]. */
     suspend fun refreshForumsForCourse(accountId: AccountId, courseId: CourseId, force: Boolean = false)

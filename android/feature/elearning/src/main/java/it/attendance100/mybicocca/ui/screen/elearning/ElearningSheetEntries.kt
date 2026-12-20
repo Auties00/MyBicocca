@@ -56,10 +56,10 @@ fun EntryProviderScope<NavKey>.elearningSheetEntries(
     openFile: (file: AppRoute.FileViewer, forceChooser: Boolean) -> Unit,
     openExternally: (AppRoute.FileViewer) -> Unit,
 ) {
-    entry<SheetRoute.QuizDetail>(metadata = sheetHeaderInPage()) { route ->
+    entry<SheetRoute.QuizDetail>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) { route ->
         QuizDetailPage(quizId = route.quizId, courseId = route.courseId)
     }
-    entry<SheetRoute.Forum>(metadata = sheetHeaderInPage()) { route ->
+    entry<SheetRoute.Forum>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) { route ->
         ForumSheetPage(
             forumId = route.forumId,
             courseId = route.courseId,
@@ -69,7 +69,7 @@ fun EntryProviderScope<NavKey>.elearningSheetEntries(
             },
         )
     }
-    entry<SheetRoute.AssignmentDetail>(metadata = sheetHeaderInPage()) { route ->
+    entry<SheetRoute.AssignmentDetail>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) { route ->
         AssignmentDetailPage(
             assignId = route.assignId,
             courseId = route.courseId,
@@ -107,7 +107,7 @@ fun EntryProviderScope<NavKey>.elearningSheetEntries(
         OfficeOpenPage(app = route.app, route = route.file)
     }
 
-    entry<SheetRoute.AddCourse>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.AddCourse>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.FullScreen)) {
         val strEnrolledSuccess = stringResource(R.string.elearning_enrolled_success)
         val strEnrolFailedWithReason = stringResource(R.string.elearning_enrol_failed_with_reason)
         val strEnrolFailed = stringResource(R.string.elearning_enrol_failed)

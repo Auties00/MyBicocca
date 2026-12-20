@@ -87,6 +87,8 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     coffeecAppViewModel: CoffeecAppViewModel,
     onShowMensaPickup: (building: String) -> Unit,
 ) {
+    // Service sheets size to each page: short pages stay compact, while long lists and forms can
+    // use the whole screen instead of scrolling inside the default one-handed height.
     entry<SheetRoute.Enrollments>(
         metadata = sheetHeader<SheetRoute.Enrollments> {
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
@@ -97,7 +99,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
                 several = view?.several == true,
                 onRenew = enrollmentsViewModel::renew,
             )
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(
@@ -114,7 +116,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.EnrollmentDetail> { route ->
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
             enrollmentDetailHeader(history.valueOrNull()?.years?.firstOrNull { it.id.value == route.enrollmentId })
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
         val enrollment = history.valueOrNull()?.years?.firstOrNull { it.id.value == route.enrollmentId }
@@ -126,7 +128,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.Titles> {
             val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
             titlesHeader(titles.valueOrNull())
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Titles.screenName, titlesViewModel.titles, titlesViewModel.syncStatus)
@@ -139,7 +141,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.TitleDetail> { route ->
             val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
             titleDetailHeader(titles.valueOrNull()?.firstOrNull { it.id == route.titleId })
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
         val title = titles.valueOrNull()?.firstOrNull { it.id == route.titleId }
@@ -148,7 +150,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     }
 
     entry<SheetRoute.Refunds>(
-        metadata = sheetHeaderInPage(),
+        metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Refunds.screenName, refundsViewModel.refunds, refundsViewModel.syncStatus)
@@ -162,7 +164,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.RefundDetail> { route ->
             val refunds by refundsViewModel.refunds.collectAsStateWithLifecycle()
             refundDetailHeader(refunds.valueOrNull()?.firstOrNull { it.refundKey() == route.refundKey })
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val refunds by refundsViewModel.refunds.collectAsStateWithLifecycle()
         val refund = refunds.valueOrNull()?.firstOrNull { it.refundKey() == route.refundKey }
@@ -176,7 +178,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
             iseeHeader(
                 declarations.valueOrNull()?.filter { it.isee != null && it.academicYearEnrollmentId != null },
             )
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Isee.screenName, taxesViewModel.isee, taxesViewModel.syncStatus)
@@ -189,7 +191,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.IseeDetail> { route ->
             val declarations by taxesViewModel.isee.collectAsStateWithLifecycle()
             iseeDetailHeader(declarations.valueOrNull()?.firstOrNull { it.academicYearEnrollmentId == route.year })
-        },
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val declarations by taxesViewModel.isee.collectAsStateWithLifecycle()
         val declaration = declarations.valueOrNull()?.firstOrNull { it.academicYearEnrollmentId == route.year }
@@ -197,12 +199,13 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         if (declaration != null) IseeDetailPage(declaration = declaration)
     }
 
-    entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage()) {
+    // An invoice expands over the list inside the sheet, so it needs the height up front.
+    entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.Full)) {
         TrackScreenContent(SheetRoute.Taxes.screenName, taxesViewModel.invoices, taxesViewModel.syncStatus)
         TaxesPage(viewModel = taxesViewModel)
     }
 
-    entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(
             SheetRoute.ExamResults.screenName,
             examResultsViewModel.results,
@@ -210,7 +213,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         )
         ExamResultsPage(viewModel = examResultsViewModel)
     }
-    entry<SheetRoute.Attendance>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Attendance>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(
             SheetRoute.Attendance.screenName,
             attendanceViewModel.courses,
@@ -218,7 +221,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         )
         AttendancePage(viewModel = attendanceViewModel)
     }
-    entry<SheetRoute.Appelli>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Appelli>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         // One page, two sources: the bookings and the calls open for booking load apart.
         TrackScreenContent(
             SheetRoute.Appelli.screenName,
@@ -232,12 +235,10 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         )
         AppelliPage(bookableViewModel = bookableExamsViewModel, viewModel = bookedExamsViewModel)
     }
-    entry<SheetRoute.StudyPlan>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.StudyPlan>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(SheetRoute.StudyPlan.screenName, studyPlanViewModel.plan, studyPlanViewModel.syncStatus)
         StudyPlanPage(viewModel = studyPlanViewModel)
     }
-    // The questionnaire, library and canteen sheets size to each page: short pages stay compact, while
-    // the long lists and forms (dish grid, catalog, questionnaire form) still fill the sheet.
     entry<SheetRoute.Questionnaires>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(
             SheetRoute.Questionnaires.screenName,
@@ -246,7 +247,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         )
         QuestionnairesPage(viewModel = questionnairesViewModel)
     }
-    entry<SheetRoute.Appointments>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Appointments>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         val navigator = requireAppNavigator()
         TrackScreenContent(
             SheetRoute.Appointments.screenName,
@@ -280,7 +281,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     // The scadenzario reads the same deadline spine as the landing's Scadenze banner. Its header
     // is drawn in the page so the spine is derived once for header and list.
-    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         val navigator = requireAppNavigator()
         val state = rememberRegistryDeadlines(
             bookedExamsViewModel = bookedExamsViewModel,

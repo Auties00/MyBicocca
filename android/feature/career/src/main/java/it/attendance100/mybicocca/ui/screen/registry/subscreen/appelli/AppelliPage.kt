@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -72,6 +74,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.component.BookedExamCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.displayTitle
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.state.BookedEvent
@@ -90,6 +93,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.rootSubti
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingActionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingSheetEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingSheetStep
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.courseGroupKey
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.groupByCourse
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.title
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.openPdfDocument
@@ -151,7 +155,11 @@ fun AppelliPage(
 
     val callsData by bookableViewModel.examCalls.collectAsStateWithLifecycle()
     val callsSync by bookableViewModel.syncStatus.collectAsStateWithLifecycle()
+    val callsByCareer by bookableViewModel.examCallsByCareer.collectAsStateWithLifecycle()
+    val callsStatusByCareer by bookableViewModel.statusByCareer.collectAsStateWithLifecycle()
     val pendingFocus by bookableViewModel.pendingFocusCourseKey.collectAsStateWithLifecycle()
+    val pendingBookingKey by viewModel.pendingBookingKey.collectAsStateWithLifecycle()
+    val pendingCallKey by bookableViewModel.pendingCallKey.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by bookableViewModel.todo.collectAsStateWithLifecycle()
     val closed = view?.isClosed == true
@@ -163,6 +171,10 @@ fun AppelliPage(
 
     LaunchedEffect(viewModel) {
         if (viewModel.bookings.value is Loadable.Loaded) viewModel.refresh()
+    }
+    DisposableEffectOnPop {
+        viewModel.clearPendingBooking()
+        bookableViewModel.clearPendingCall()
     }
 
     val loaded = bookingsData is Loadable.Loaded
@@ -186,6 +198,81 @@ fun AppelliPage(
 
     LaunchedEffect(pendingFocus, closed) { if (pendingFocus != null && !closed) booking = true }
     LaunchedEffect(booking) { if (booking) bookableViewModel.refresh() }
+
+    LaunchedEffect(pendingBookingKey, bookingsData, bookingsByCareer, statusByCareer, view) {
+        val targetKey = pendingBookingKey ?: return@LaunchedEffect
+        val inCurrent = bookings.firstOrNull { it.key == targetKey }
+        if (inCurrent != null) {
+            booking = false
+            confirmingCancel = false
+            outcome = null
+            sheetViewModel.close()
+            detailKey = inCurrent.identityKey()
+            viewModel.clearPendingBooking()
+            return@LaunchedEffect
+        }
+        val otherEntry = bookingsByCareer.entries.firstOrNull { (_, loadable) ->
+            loadable.valueOrNull()?.any { it.key == targetKey } == true
+        }
+        if (otherEntry != null) {
+            if (view?.id != otherEntry.key) {
+                viewModel.showCareer(otherEntry.key)
+            }
+            return@LaunchedEffect
+        }
+        val currentDone = bookingsData is Loadable.Loaded ||
+            (view?.id?.let { statusByCareer[it] is SyncStatus.Failed } == true)
+        val openDone = view?.openCareers.orEmpty().all { career ->
+            bookingsByCareer[career.id] is Loadable.Loaded || statusByCareer[career.id] is SyncStatus.Failed
+        }
+        if (currentDone && openDone) {
+            viewModel.clearPendingBooking()
+        }
+    }
+
+    LaunchedEffect(pendingCallKey, callsData, callsByCareer, callsStatusByCareer, view, closed) {
+        val targetKey = pendingCallKey ?: return@LaunchedEffect
+        val activeView = view
+        val inCurrent = callsData.valueOrNull()?.firstOrNull { it.key == targetKey }
+        if (inCurrent != null && activeView != null && !closed) {
+            detailKey = null
+            confirmingCancel = false
+            outcome = null
+            booking = true
+            bookableViewModel.requestFocus(inCurrent.courseGroupKey())
+            sheetViewModel.openInCareer(inCurrent, activeView.id)
+            bookableViewModel.clearPendingCall()
+            return@LaunchedEffect
+        }
+        val otherEntry = callsByCareer.entries.firstOrNull { (_, loadable) ->
+            loadable.valueOrNull()?.any { it.key == targetKey } == true
+        }
+        if (otherEntry != null) {
+            if (activeView?.id != otherEntry.key) {
+                viewModel.showCareer(otherEntry.key)
+            } else if (closed) {
+                bookableViewModel.clearPendingCall()
+            }
+            return@LaunchedEffect
+        }
+        val currentDone = callsData is Loadable.Loaded ||
+            (activeView?.id?.let { callsStatusByCareer[it] is SyncStatus.Failed } == true)
+        val openDone = activeView?.openCareers.orEmpty().all { career ->
+            callsByCareer[career.id] is Loadable.Loaded || callsStatusByCareer[career.id] is SyncStatus.Failed
+        }
+        if (currentDone && openDone) {
+            if (!closed) {
+                detailKey = null
+                confirmingCancel = false
+                outcome = null
+                booking = true
+                callsData.valueOrNull()
+                    ?.firstOrNull { it.key.activityId == targetKey.activityId }
+                    ?.let { bookableViewModel.requestFocus(it.courseGroupKey()) }
+            }
+            bookableViewModel.clearPendingCall()
+        }
+    }
 
     // Opening a booking's detail lazily fetches its live numIscritti (see loadTotalBookings).
     val callTotals by viewModel.callTotals.collectAsStateWithLifecycle()
@@ -461,7 +548,7 @@ private fun ActiveBody(
     Column(
         modifier = Modifier
             .testTag(AppelliTestTags.ROOT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         if (view == null) {
             ActiveList(
@@ -475,7 +562,7 @@ private fun ActiveBody(
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 val loadable = bookings[page.id] ?: Loadable.NotYetLoaded
                 val active = remember(loadable, today) {
                     loadable.valueOrNull().orEmpty().groupByFilter(today)[BookedFilter.Active].orEmpty()
@@ -524,7 +611,7 @@ private fun ActiveList(
     val haptic = rememberHapticManager()
     val showFooter = onPrenota != null && settled && failure == null
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -532,7 +619,7 @@ private fun ActiveList(
                 body = stringResource(failure.cause.friendlyMessage()),
                 action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_ERROR),
             )
@@ -540,7 +627,7 @@ private fun ActiveList(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.appelli_loading_bookings),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_LOADING),
             )
@@ -550,7 +637,7 @@ private fun ActiveList(
                 icon = Icons.Outlined.EventAvailable,
                 body = stringResource(R.string.appelli_closed),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_EMPTY),
             )
@@ -560,7 +647,7 @@ private fun ActiveList(
                 title = stringResource(R.string.appelli_no_exams),
                 body = stringResource(R.string.appelli_no_exams_body),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_EMPTY),
             )
@@ -568,7 +655,7 @@ private fun ActiveList(
             else -> LazyColumn(
                 modifier = Modifier
                     .testTag(AppelliTestTags.STATE_CONTENT)
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = if (showFooter || view?.several == true) 8.dp else 24.dp),
@@ -649,10 +736,10 @@ private fun CancelConfirmPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {

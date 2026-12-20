@@ -52,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -77,6 +79,8 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseSection
 import it.attendance100.mybicocca.domain.model.elearning.course.ModuleType
 import it.attendance100.mybicocca.domain.model.elearning.course.kalvidresCmIdOrNull
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoProgress
+import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
 import it.attendance100.mybicocca.ui.component.shape.OrganicShapes
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.ext.containsRenderableHtml
@@ -107,6 +111,9 @@ fun LazyListScope.sectionCards(
     onToggleSection: (Int) -> Unit,
     onModuleClick: (CourseModule) -> Unit,
     onModuleLongClick: (CourseModule) -> Unit,
+    highlightedCmId: Int? = null,
+    highlightToken: Int = 0,
+    highlightQuery: String? = null,
 ) {
     val children = sections.filter { it.isSubsectionChild }
     val childById = children.associateBy { it.id }
@@ -114,9 +121,7 @@ fun LazyListScope.sectionCards(
     val resolveSubsection: (CourseModule) -> CourseSection? = { module ->
         module.linkedSectionId?.let(childById::get) ?: module.instanceId?.let(childByItemId::get)
     }
-    val visibleSections = sections.filter {
-        it.visible && !it.isSubsectionChild && it.isRenderable()
-    }
+    val visibleSections = visibleRenderableSections(sections)
     itemsIndexed(visibleSections, key = { _, section -> section.id }) { index, section ->
         SectionCard(
             section = section,
@@ -125,12 +130,43 @@ fun LazyListScope.sectionCards(
             completion = completion,
             videoProgress = videoProgress,
             lastSeenCmId = lastSeenCmId,
+            highlightedCmId = highlightedCmId,
+            highlightToken = highlightToken,
+            highlightQuery = highlightQuery,
             resolveSubsection = resolveSubsection,
             onToggle = { onToggleSection(section.id) },
             onModuleClick = onModuleClick,
             onModuleLongClick = onModuleLongClick,
         )
     }
+}
+
+internal fun visibleRenderableSections(sections: List<CourseSection>): List<CourseSection> =
+    sections.filter { it.visible && !it.isSubsectionChild && it.isRenderable() }
+
+internal fun findSectionIndexContainingModule(
+    sections: List<CourseSection>,
+    cmId: Int,
+): Pair<Int, Int>? {
+    val children = sections.filter { it.isSubsectionChild }
+    val childById = children.associateBy { it.id }
+    val childByItemId = children.mapNotNull { c -> c.itemId?.let { it to c } }.toMap()
+    val resolveSubsection: (CourseModule) -> CourseSection? = { module ->
+        module.linkedSectionId?.let(childById::get) ?: module.instanceId?.let(childByItemId::get)
+    }
+    fun CourseSection.containsModule(targetCmId: Int, visited: MutableSet<Int> = mutableSetOf()): Boolean {
+        if (!visited.add(id)) return false
+        if (modules.any { it.visible && it.onCoursePage && it.cmId == targetCmId }) return true
+        return modules.any { module ->
+            module.visible &&
+                module.onCoursePage &&
+                module.type == ModuleType.Subsection &&
+                resolveSubsection(module)?.containsModule(targetCmId, visited) == true
+        }
+    }
+    val visible = visibleRenderableSections(sections)
+    val idx = visible.indexOfFirst { it.containsModule(cmId) }
+    return if (idx >= 0) idx to visible[idx].id else null
 }
 
 /**
@@ -150,6 +186,9 @@ private fun SectionCard(
     completion: Map<Int, CompletionState>,
     videoProgress: Map<Int, VideoProgress>,
     lastSeenCmId: Int?,
+    highlightedCmId: Int?,
+    highlightToken: Int,
+    highlightQuery: String?,
     resolveSubsection: (CourseModule) -> CourseSection?,
     onToggle: () -> Unit,
     onModuleClick: (CourseModule) -> Unit,
@@ -181,6 +220,9 @@ private fun SectionCard(
             completion = completion,
             videoProgress = videoProgress,
             lastSeenCmId = lastSeenCmId,
+            highlightedCmId = highlightedCmId,
+            highlightToken = highlightToken,
+            highlightQuery = highlightQuery,
             onModuleClick = onModuleClick,
             onModuleLongClick = onModuleLongClick,
         )
@@ -197,18 +239,32 @@ private fun SectionBlocks(
     completion: Map<Int, CompletionState>,
     videoProgress: Map<Int, VideoProgress>,
     lastSeenCmId: Int?,
+    highlightedCmId: Int?,
+    highlightToken: Int,
+    highlightQuery: String?,
     onModuleClick: (CourseModule) -> Unit,
     onModuleLongClick: (CourseModule) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         blocks.forEach { block ->
             when (block) {
-                is ContentBlock.Note -> HtmlCallout(html = block.html)
+                is ContentBlock.Note -> HtmlCallout(
+                    html = block.html,
+                    highlightQuery = highlightQuery,
+                    highlightPlayToken = if (block.cmId != null && block.cmId == highlightedCmId) {
+                        highlightToken
+                    } else {
+                        0
+                    },
+                )
                 is ContentBlock.Group -> GroupBlock(
                     group = block,
                     completion = completion,
                     videoProgress = videoProgress,
                     lastSeenCmId = lastSeenCmId,
+                    highlightedCmId = highlightedCmId,
+                    highlightToken = highlightToken,
+                    highlightQuery = highlightQuery,
                     onModuleClick = onModuleClick,
                     onModuleLongClick = onModuleLongClick,
                 )
@@ -217,12 +273,21 @@ private fun SectionBlocks(
                     completion = completion,
                     videoProgress = videoProgress,
                     lastSeenCmId = lastSeenCmId,
+                    highlightedCmId = highlightedCmId,
+                    highlightToken = highlightToken,
+                    highlightQuery = highlightQuery,
                     onModuleClick = onModuleClick,
                     onModuleLongClick = onModuleLongClick,
                 )
             }
         }
     }
+}
+
+private fun ContentBlock.containsModule(cmId: Int): Boolean = when (this) {
+    is ContentBlock.Note -> this.cmId == cmId
+    is ContentBlock.Group -> headerCmId == cmId || modules.any { it.cmId == cmId }
+    is ContentBlock.Subsection -> this.cmId == cmId || blocks.any { it.containsModule(cmId) }
 }
 
 /**
@@ -232,27 +297,38 @@ private fun SectionBlocks(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HtmlCallout(html: String) {
+private fun HtmlCallout(
+    html: String,
+    highlightPlayToken: Int = 0,
+    highlightQuery: String? = null,
+) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    SearchLazyFocusBox(
+        playToken = highlightPlayToken,
+        matchQuery = highlightQuery,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Icon(
-            imageVector = Icons.Outlined.Info,
-            contentDescription = null,
-            tint = scheme.secondary,
+        Row(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(16.dp),
-        )
-        HtmlBody(
-            html = html,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = scheme.secondary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(16.dp),
+            )
+            HtmlBody(
+                html = html,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -264,73 +340,96 @@ private fun SubsectionBlock(
     completion: Map<Int, CompletionState>,
     videoProgress: Map<Int, VideoProgress>,
     lastSeenCmId: Int?,
+    highlightedCmId: Int?,
+    highlightToken: Int,
+    highlightQuery: String?,
     onModuleClick: (CourseModule) -> Unit,
     onModuleLongClick: (CourseModule) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    var open by remember(block) { mutableStateOf(false) }
+    val containsHighlighted = highlightedCmId != null && block.blocks.any { it.containsModule(highlightedCmId) }
+    var open by remember(block) { mutableStateOf(containsHighlighted && highlightToken > 0) }
+    LaunchedEffect(highlightedCmId, highlightToken) {
+        if (highlightToken > 0 && containsHighlighted) {
+            open = true
+        }
+    }
     val chevron by animateFloatAsState(if (open) 180f else 0f, label = "subsection-chevron")
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = scheme.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+    val shape = RoundedCornerShape(16.dp)
+    SearchLazyFocusBox(
+        playToken = if (block.cmId != null && block.cmId == highlightedCmId) highlightToken else 0,
+        shape = shape,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { open = !open }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
+        Surface(
+            shape = shape,
+            color = scheme.surfaceContainerLowest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = sizeSpec),
+        ) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                Row(
                     modifier = Modifier
-                        .size(10.dp)
-                        .background(scheme.tertiary, OrganicShapes.Leaf),
-                )
-                Text(
-                    text = block.title.ifBlank { "Sezione" },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (open) "Comprimi" else "Espandi",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevron),
-                )
-            }
-            if (open) {
-                Column(
-                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .fillMaxWidth()
+                        .clickable { open = !open }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    block.summaryHtml?.let { HtmlCallout(html = it) }
-                    if (block.blocks.isEmpty() && block.summaryHtml == null) {
-                        Text(
-                            text = stringResource(R.string.sections_list_no_resource),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(scheme.tertiary, OrganicShapes.Leaf),
+                    )
+                    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
+                        text = block.title.ifBlank { "Sezione" },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { titleLayout = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .drawTitleSearchSquiggle(titleLayout),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (open) "Comprimi" else "Espandi",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(chevron),
+                    )
+                }
+                if (open) {
+                    Column(
+                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        block.summaryHtml?.let { HtmlCallout(html = it) }
+                        if (block.blocks.isEmpty() && block.summaryHtml == null) {
+                            Text(
+                                text = stringResource(R.string.sections_list_no_resource),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                        SectionBlocks(
+                            blocks = block.blocks,
+                            completion = completion,
+                            videoProgress = videoProgress,
+                            lastSeenCmId = lastSeenCmId,
+                            highlightedCmId = highlightedCmId,
+                            highlightToken = highlightToken,
+                            highlightQuery = highlightQuery,
+                            onModuleClick = onModuleClick,
+                            onModuleLongClick = onModuleLongClick,
                         )
                     }
-                    SectionBlocks(
-                        blocks = block.blocks,
-                        completion = completion,
-                        videoProgress = videoProgress,
-                        lastSeenCmId = lastSeenCmId,
-                        onModuleClick = onModuleClick,
-                        onModuleLongClick = onModuleLongClick,
-                    )
                 }
             }
         }
@@ -343,36 +442,49 @@ private fun GroupBlock(
     completion: Map<Int, CompletionState>,
     videoProgress: Map<Int, VideoProgress>,
     lastSeenCmId: Int?,
+    highlightedCmId: Int?,
+    highlightToken: Int,
+    highlightQuery: String?,
     onModuleClick: (CourseModule) -> Unit,
     onModuleLongClick: (CourseModule) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         group.title?.let { title ->
-            Row(
-                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            SearchLazyFocusBox(
+                playToken = if (group.headerCmId != null && group.headerCmId == highlightedCmId) highlightToken else 0,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(scheme.tertiary, OrganicShapes.Leaf),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = group.modules.size.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp, top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(scheme.tertiary, OrganicShapes.Leaf),
+                    )
+                    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { titleLayout = it },
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .drawTitleSearchSquiggle(titleLayout),
+                    )
+                    Text(
+                        text = group.modules.size.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         group.modules.forEachIndexed { index, module ->
@@ -382,6 +494,8 @@ private fun GroupBlock(
                 progress = module.kalvidresCmIdOrNull()?.let { videoProgress[it] },
                 done = completion[module.cmId]?.isCompleted == true,
                 isLastSeen = module.kalvidresCmIdOrNull() == lastSeenCmId,
+                highlightPlayToken = if (highlightedCmId == module.cmId) highlightToken else 0,
+                highlightQuery = highlightQuery,
                 onClick = { onModuleClick(module) },
                 onLongClick = { onModuleLongClick(module) },
             )
@@ -409,6 +523,8 @@ private fun ModuleRow(
     progress: VideoProgress?,
     done: Boolean,
     isLastSeen: Boolean = false,
+    highlightPlayToken: Int = 0,
+    highlightQuery: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -425,34 +541,43 @@ private fun ModuleRow(
         module.availabilityInfo?.htmlToPlainText()?.takeIf { it.isNotBlank() }
     }
     val indentPadding = (module.indent.coerceIn(0, 4) * 14).dp
-    Surface(
+    SearchLazyFocusBox(
+        playToken = highlightPlayToken,
+        matchQuery = highlightQuery,
         shape = shape,
-        color = scheme.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(
-                start = 12.dp + indentPadding,
-                end = 12.dp,
-                top = 10.dp,
-                bottom = 10.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Surface(
+            shape = shape,
+            color = scheme.surfaceContainerLowest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
-            ModuleBadge(module = module, done = done || watched, locked = locked)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = module.name.stripCopySuffix(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                modifier = Modifier.padding(
+                    start = 12.dp + indentPadding,
+                    end = 12.dp,
+                    top = 10.dp,
+                    bottom = 10.dp,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ModuleBadge(module = module, done = done || watched, locked = locked)
+                Column(modifier = Modifier.weight(1f)) {
+                    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
+                        text = module.name.stripCopySuffix(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { titleLayout = it },
+                        modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+                    )
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = restriction?.let { "🔒 $it" } ?: moduleMeta(
@@ -474,7 +599,8 @@ private fun ModuleRow(
                         html = descriptionHtml,
                         color = scheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 3,
+                        // A searched word can sit past the preview, so the landed row shows it all.
+                        maxLines = if (highlightQuery != null && highlightPlayToken > 0) Int.MAX_VALUE else 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -503,6 +629,7 @@ private fun ModuleRow(
                     }
                 }
             }
+        }
         }
     }
 }

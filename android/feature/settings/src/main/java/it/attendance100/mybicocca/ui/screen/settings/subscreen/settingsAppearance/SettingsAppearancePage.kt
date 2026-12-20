@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,7 +25,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +41,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -48,11 +52,15 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
+import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
+import it.attendance100.mybicocca.ui.component.search.animateScrollAndCenterItem
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.component.AppThemePreviewItem
-import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import it.attendance100.mybicocca.ui.theme.isDynamicColorAvailable
@@ -113,6 +121,34 @@ fun SettingsAppearancePage(
             .chunked(2)
     }
 
+    val listState = rememberLazyListState()
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+    var activePaletteTarget by remember { mutableStateOf<String?>(null) }
+    var palettePlayToken by remember { mutableIntStateOf(0) }
+    var themeModePlayToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(focusRequest?.id, focusRequest?.targetKey) {
+        val active = focusRequest ?: return@LaunchedEffect
+        when {
+            active.targetKey == SearchFocusTargets.APPEARANCE_THEME_MODE -> {
+                coordinator.consume(active.id)
+                themeModePlayToken++
+            }
+            active.targetKey.startsWith("appearance:palette:") -> {
+                val rowIndex = paletteRows.indexOfFirst { row ->
+                    row.any { SearchFocusTargets.appearancePalette(it.name) == active.targetKey }
+                }
+                if (rowIndex >= 0) {
+                    listState.animateScrollAndCenterItem(rowIndex)
+                    coordinator.consume(active.id)
+                    activePaletteTarget = active.targetKey
+                    palettePlayToken++
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -121,6 +157,7 @@ fun SettingsAppearancePage(
                 .weight(1f, fill = false)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
@@ -132,20 +169,28 @@ fun SettingsAppearancePage(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         pair.forEach { palette ->
-                            PaletteCell(
-                                appTheme = palette,
-                                selected = palette == appTheme,
-                                dark = dark,
-                                onClick = { origin ->
-                                    if (palette == appTheme) return@PaletteCell
-                                    if (reveal?.acceptChange() == false) return@PaletteCell
-                                    if (reveal != null) reveal.reveal(sheetView, origin) { viewModel.setAppTheme(palette) }
-                                    else viewModel.setAppTheme(palette)
-                                },
-                                feedbackEnabled = reveal?.throttled != true,
-                                throttledNow = { reveal?.isThrottledNow() == true },
-                                modifier = Modifier.weight(1f).prepareThemeReveal(reveal, sheetView),
-                            )
+                            val targetKey = SearchFocusTargets.appearancePalette(palette.name)
+                            SearchLazyFocusBox(
+                                underline = false,
+                                playToken = if (activePaletteTarget == targetKey) palettePlayToken else 0,
+                                shape = RoundedCornerShape(17.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                PaletteCell(
+                                    appTheme = palette,
+                                    selected = palette == appTheme,
+                                    dark = dark,
+                                    onClick = { origin ->
+                                        if (palette == appTheme) return@PaletteCell
+                                        if (reveal?.acceptChange() == false) return@PaletteCell
+                                        if (reveal != null) reveal.reveal(sheetView, origin) { viewModel.setAppTheme(palette) }
+                                        else viewModel.setAppTheme(palette)
+                                    },
+                                    feedbackEnabled = reveal?.throttled != true,
+                                    throttledNow = { reveal?.isThrottledNow() == true },
+                                    modifier = Modifier.fillMaxWidth().prepareThemeReveal(reveal, sheetView),
+                                )
+                            }
                         }
 
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -176,37 +221,45 @@ fun SettingsAppearancePage(
 //                    )
 //                }
 //
-        Box(
+        SearchLazyFocusBox(
+            underline = false,
+            playToken = themeModePlayToken,
+            shape = RoundedCornerShape(100),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .onGloballyPositioned { switchCenter = it.boundsInWindow().center }
-                .prepareThemeReveal(reveal, sheetView)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLow,
-                    RoundedCornerShape(100)
-                )
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
-            SegmentedSwitch(
-                options = THEME_MODES,
-                selected = themeMode,
-                onSelected = { mode ->
-                    val newDark = when (mode) {
-                        ThemeMode.System -> systemDark
-                        ThemeMode.Light -> false
-                        ThemeMode.Dark -> true
-                    }
-                    if (reveal != null && newDark != dark) {
-                        if (!reveal.acceptChange()) return@SegmentedSwitch
-                        reveal.reveal(sheetView, switchCenter) { viewModel.setThemeMode(mode) }
-                    } else if (mode != themeMode) {
-                        viewModel.setThemeMode(mode)
-                    }
-                },
-                label = themeModeLabel,
-                enabled = reveal?.throttled != true,
-                canInteract = { reveal?.isThrottledNow() != true },
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { switchCenter = it.boundsInWindow().center }
+                    .prepareThemeReveal(reveal, sheetView)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                        RoundedCornerShape(100)
+                    )
+            ) {
+                SegmentedSwitch(
+                    options = THEME_MODES,
+                    selected = themeMode,
+                    onSelected = { mode ->
+                        val newDark = when (mode) {
+                            ThemeMode.System -> systemDark
+                            ThemeMode.Light -> false
+                            ThemeMode.Dark -> true
+                        }
+                        if (reveal != null && newDark != dark) {
+                            if (!reveal.acceptChange()) return@SegmentedSwitch
+                            reveal.reveal(sheetView, switchCenter) { viewModel.setThemeMode(mode) }
+                        } else if (mode != themeMode) {
+                            viewModel.setThemeMode(mode)
+                        }
+                    },
+                    label = themeModeLabel,
+                    enabled = reveal?.throttled != true,
+                    canInteract = { reveal?.isThrottledNow() != true },
+                )
+            }
         }
 //            }
     }
@@ -270,10 +323,14 @@ fun PaletteCell(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = selected, onClick = null)
+                var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     text = appTheme.displayName,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 4.dp)
+                    onTextLayout = { titleLayout = it },
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .drawTitleSearchSquiggle(titleLayout),
                 )
             }
         }

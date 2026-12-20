@@ -84,10 +84,28 @@ class CalendarImportViewModel @Inject constructor(
     private val _state = MutableStateFlow<CalendarImportState?>(null)
     val state: StateFlow<CalendarImportState?> = _state.asStateFlow()
 
+    private val _pendingQrScanRequest = MutableStateFlow(false)
+
+    /**
+     * One-shot signal armed by guided search ([requestOpenQrScannerFromSearch]) and consumed once
+     * [SheetRoute.CalendarImportLink] opens so the QR scanner launches immediately.
+     */
+    val pendingQrScanRequest: StateFlow<Boolean> = _pendingQrScanRequest.asStateFlow()
+
     /** A link opened from outside the app, waiting for the calendar to show it. */
     val pendingLink: Flow<String?> = deepLinks.observePendingCalendarLink()
 
     fun consumePending() = deepLinks.consumeCalendarLink()
+
+    /** Requests that the import-link sheet launch its QR scanner automatically when displayed. */
+    fun requestOpenQrScannerFromSearch() {
+        _pendingQrScanRequest.value = true
+    }
+
+    /** Clears the pending QR scanner launch request once handled by the sheet. */
+    fun consumeQrScannerRequest() {
+        _pendingQrScanRequest.value = false
+    }
 
     /**
      * Opens the preview [session] of [link]. [week] is what the student's calendar shows this week,

@@ -90,11 +90,22 @@ class BookedExamsViewModel @Inject constructor(
     private val _callTotals = MutableStateFlow<Map<ExamCallKey, Int>>(emptyMap())
     val callTotals: StateFlow<Map<ExamCallKey, Int>> = _callTotals.asStateFlow()
 
+    private val _pendingBookingKey = MutableStateFlow<ExamCallKey?>(null)
+    val pendingBookingKey: StateFlow<ExamCallKey?> = _pendingBookingKey.asStateFlow()
+
     private val totalsInFlight = mutableSetOf<ExamCallKey>()
 
     fun showCareer(careerId: CareerId) {
         val view = careers.value ?: return
         careerInView.show(view.accountId, careerId)
+    }
+
+    fun openBookedExamFromSearch(courseOfStudyId: Long, activityId: Long, callId: Int) {
+        _pendingBookingKey.value = ExamCallKey(courseOfStudyId, activityId, callId)
+    }
+
+    fun clearPendingBooking() {
+        _pendingBookingKey.value = null
     }
 
     /**

@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.search.SearchHistoryEntry
+import it.attendance100.mybicocca.domain.model.search.SearchPick
+import it.attendance100.mybicocca.domain.model.search.withPick
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -31,8 +33,8 @@ class SearchHistoryStore @Inject constructor(
 
     /**
      * Inserts the trimmed query at the head, dropping any previous entry with the same
-     * text (case-insensitive) and trimming the list to [MAX_ENTRIES]. A null [pickedKey]
-     * preserves the pick already learned for this query — a bare submit must not erase it.
+     * text (case-insensitive) and trimming the list to [MAX_ENTRIES]. The openings already
+     * recorded for this query are kept; a non-null [pickedKey] adds one.
      * Blank queries are ignored.
      */
     suspend fun add(accountId: AccountId, query: String, pickedKey: String? = null) {
@@ -41,11 +43,13 @@ class SearchHistoryStore @Inject constructor(
         dataStore.edit { prefs ->
             val key = keyFor(accountId)
             val current = prefs[key]?.let(::deserialize).orEmpty()
-            val previousPick = current
+            val now = Instant.now(AppClock.clock)
+            val picks = current
                 .firstOrNull { it.query.equals(trimmed, ignoreCase = true) }
-                ?.pickedKey
+                ?.picks
+                .orEmpty()
             val updated = buildList {
-                add(SearchHistoryEntry(trimmed, Instant.now(AppClock.clock), pickedKey ?: previousPick))
+                add(SearchHistoryEntry(trimmed, now, pickedKey?.let { picks.withPick(it, now) } ?: picks))
                 addAll(current.filterNot { it.query.equals(trimmed, ignoreCase = true) })
             }.take(MAX_ENTRIES)
             prefs[key] = serialize(updated)
@@ -65,26 +69,49 @@ class SearchHistoryStore @Inject constructor(
     }
 
     private fun serialize(entries: List<SearchHistoryEntry>): String =
-        Json.encodeToString(entries.map { StoredEntry(it.query, it.timestamp.toEpochMilli(), it.pickedKey) })
+        json.encodeToString(
+            entries.map { entry ->
+                StoredEntry(
+                    query = entry.query,
+                    timestamp = entry.timestamp.toEpochMilli(),
+                    picks = entry.picks.map { StoredPick(it.key, it.pickedAt.toEpochMilli()) },
+                )
+            },
+        )
 
     /** Tolerates corrupt payloads by treating them as an empty history. */
     private fun deserialize(raw: String): List<SearchHistoryEntry> =
         runCatching {
-            Json.decodeFromString<List<StoredEntry>>(raw)
-                .map { SearchHistoryEntry(it.query, Instant.ofEpochMilli(it.timestamp), it.pickedKey) }
+            json.decodeFromString<List<StoredEntry>>(raw).map { entry ->
+                SearchHistoryEntry(
+                    query = entry.query,
+                    timestamp = Instant.ofEpochMilli(entry.timestamp),
+                    picks = entry.picks.map { SearchPick(it.key, Instant.ofEpochMilli(it.at)) },
+                )
+            }
         }.getOrDefault(emptyList())
 
     private fun keyFor(accountId: AccountId) =
         stringPreferencesKey("search_history_${accountId.value}")
 
     /**
-     * JSON wire shape of one entry; pickedKey defaults to null so payloads written without
-     * the field still deserialize.
+     * JSON wire shape of one entry. Payloads from before openings were counted still read:
+     * their single `pickedKey` is ignored, since one opening is no habit.
      */
     @Serializable
-    private data class StoredEntry(val query: String, val timestamp: Long, val pickedKey: String? = null)
+    private data class StoredEntry(
+        val query: String,
+        val timestamp: Long,
+        val picks: List<StoredPick> = emptyList(),
+    )
+
+    @Serializable
+    private data class StoredPick(val key: String, val at: Long)
 
     private companion object {
-        const val MAX_ENTRIES = 20
+        /** More than the overlay lists, so habits outlive a busy week of one-off searches. */
+        const val MAX_ENTRIES = 60
+
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

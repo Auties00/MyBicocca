@@ -93,6 +93,9 @@ interface MensaRepository {
     /** Loads every dish scheduled on any active menu, deduplicated by dish id. */
     suspend fun getAllUniversityDishes(): List<MensaDish>
 
+    /** Zero-network reactive snapshot of the last loaded university dish catalog. */
+    fun observeCachedAllDishes(): Flow<List<MensaDish>> = flowOf(emptyList())
+
     /** Lists the allergens the canteen operator declares on its dishes. */
     suspend fun getAllergens(): List<MensaAllergen>
 

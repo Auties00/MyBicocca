@@ -39,6 +39,8 @@ PACKAGE = "it.attendance100.mybicocca"
 RECEIVER = f"{PACKAGE}/.demo.capture.DemoCaptureReceiver"
 STATUS_BAR_TIME = "1030"
 GRANTED_PERMISSIONS = ("POST_NOTIFICATIONS", "CAMERA")
+# Swipes each way that bring any label of a sideways-scrolling row into view.
+ROW_SWIPES = 2
 # Titles of the windows Android shows for an unresponsive or crashed app.
 ERROR_DIALOG = "Application Not Responding|Application Error"
 NODE = re.compile(r'text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
@@ -82,16 +84,33 @@ class Device:
     def send(self, key, value):
         self.shell(f"am broadcast -n {RECEIVER} --es {key} {value}")
 
+    def window_xml(self, attempts=5):
+        """What is on screen now, or "" if it can't be read.
+
+        uiautomator gives up while the screen keeps animating, and leaves the file of the dump before
+        it in place, so that one goes first: otherwise a tap would look for its label on an old screen.
+        """
+        for _ in range(attempts):
+            self.shell("rm -f /sdcard/window.xml")
+            self.shell("uiautomator dump /sdcard/window.xml", check=False)
+            xml = self.shell("cat /sdcard/window.xml 2>/dev/null", check=False)
+            if "<node" in xml:
+                return xml
+            time.sleep(1)
+        return ""
+
     def tap_label(self, label, attempts=3, gap=1.5, scroll_rows=False):
         """Taps the node showing [label]; retries because a slow emulator can show it late.
 
-        With [scroll_rows], a miss also swipes the rows that scroll sideways before the next try.
+        With [scroll_rows], a miss also swipes the rows that scroll sideways before the next try: on
+        towards their end first, then back, since the shot before may have left them scrolled.
         """
+        if scroll_rows:
+            attempts = 2 * ROW_SWIPES + 1
         for attempt in range(attempts):
             if attempt:
                 time.sleep(gap)
-            self.shell("uiautomator dump /sdcard/window.xml")
-            xml = self.shell("cat /sdcard/window.xml")
+            xml = self.window_xml()
             # The app may restyle a label (the calendar switcher upper-cases its own), so compare without
             # case, and without the spaces a label with an inline icon starts with ("  Choose pickup").
             matches = [bounds for text, *bounds in NODE.findall(xml) + DESCRIBED_NODE.findall(xml) if same_label(text, label)]
@@ -100,16 +119,19 @@ class Device:
                 self.shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
                 return True
             if scroll_rows:
-                self.scroll_rows(xml)
+                self.scroll_rows(xml, back=attempt >= ROW_SWIPES)
         return False
 
-    def scroll_rows(self, xml):
-        """Swipes every horizontally scrolling row one step on, to bring a label past the screen's
-        edge into view."""
+    def scroll_rows(self, xml, back=False):
+        """Swipes every horizontally scrolling row one step on, or [back], to bring a label past the
+        screen's edge into view."""
         for left, top, right, bottom in map(lambda b: map(int, b), horizontal_scroll_bounds(xml)):
             y = (top + bottom) // 2
             width = right - left
-            self.shell(f"input swipe {left + width * 4 // 5} {y} {left + width // 5} {y} 400")
+            start, end = left + width * 4 // 5, left + width // 5
+            if back:
+                start, end = end, start
+            self.shell(f"input swipe {start} {y} {end} {y} 400")
 
     def blocked(self):
         """Whether a system 'isn't responding' or 'has stopped' dialog is covering the app."""
@@ -137,6 +159,12 @@ class Device:
         answer = self.shell(f"am broadcast -n {RECEIVER} --ez stack true", check=False)
         match = re.search(r'data="([^"]*)"', answer)
         return [route for route in match.group(1).split(",") if route] if match else []
+
+    def has_language(self, language):
+        """Whether the app is pinned to [language]; assumed so where the system can't tell (before Android 13)."""
+        answer = self.shell(f"cmd locale get-app-locales {PACKAGE} --user current", check=False)
+        match = re.search(r"are \[(.*?)\]", answer)
+        return match is None or match.group(1).split(",")[0] == language
 
     def frame(self):
         return self.adb("exec-out", "screencap", "-p", binary=True)
@@ -258,7 +286,7 @@ def tap_label_text(key, strings, plurals):
     "plural:<name>:<count>" is a plural resource as shown for that count.
     "string:<name>:<arg>" is a string resource with its one placeholder filled in.
     "join:<key>|<key>..." is a label shown on several lines, such as an e-learning year segment;
-    each part is a tap key of its own. Such a tap may scroll its row sideways to find the label.
+    each part is a tap key of its own.
     """
     if key.startswith("text:"):
         return key[len("text:"):]
@@ -417,7 +445,7 @@ def capture(device, shot, folder, where, strings, plurals, args, problems):
         label = tap_label_text(key, strings, plurals)
         if label is None:
             problems.append(f"{where}: no string resource named {key}")
-        elif not device.tap_label(label, scroll_rows=key.startswith("join:")):
+        elif not device.tap_label(label, scroll_rows=shot["tab"] == "Elearning" and not shot.get("routes")):
             problems.append(f'{where}: no "{label}" on screen to tap')
         time.sleep(args.settle)
     if device.crashed():
@@ -494,6 +522,8 @@ def main():
     pin_status_bar(device)
     problems = []
     try:
+        # Android drops broadcasts to an app that was never opened, so the first language would be lost.
+        launch(device, args.launch_wait)
         for language in args.languages:
             strings = strings_for(language)
             plurals = plurals_for(language)
@@ -505,6 +535,8 @@ def main():
                     device.send("language", language)
                     device.send("palette", palette)
                     time.sleep(1)
+                    if not device.has_language(language):
+                        sys.exit(f"The app did not switch to {language}.")
                     launch(device, args.launch_wait)
                     for shot in shots:
                         where = f"{language}/{folder.name}/{shot['name']}"

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -60,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.time.AppClock
@@ -122,7 +123,7 @@ internal fun AttemptWizard(
     val start = attempt?.timeStart
     val showTimer = limit != null && start != null
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         if (showTimer || !showDots) {
             Column(
                 modifier = Modifier.padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 8.dp),
@@ -151,7 +152,7 @@ internal fun AttemptWizard(
         AnimatedContent(
             targetState = state,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
             contentKey = { it.page.pageIndex },
             transitionSpec = {
@@ -164,7 +165,7 @@ internal fun AttemptWizard(
         ) { current ->
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetPage()
                     .graphicsLayer {
                         val p = backProgress.value
                         val scale = 1f - 0.08f * p

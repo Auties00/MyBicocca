@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -155,23 +157,23 @@ fun DeadlinesPage(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         when {
             failure != null && loading -> SheetError(
                 cause = failure,
                 onRetry = onRetry,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.deadlines_loading),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             deadlines.isEmpty() -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .padding(bottom = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -199,7 +201,7 @@ fun DeadlinesPage(
 
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .sheetBodyWeight(this)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 24.dp),

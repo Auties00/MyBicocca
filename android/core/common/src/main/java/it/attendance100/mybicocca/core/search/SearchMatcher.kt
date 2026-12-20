@@ -71,11 +71,14 @@ object SearchMatcher {
 
     /**
      * Stem-tolerant prefix test: a query token hits a text token when it is a prefix of it,
-     * or — for queries of six or more characters — when their light Italian stems agree
-     * ("matematiche" -> "matematica").
+     * when the two are the singular and plural of one word ("carta" -> "carte", "exam" ->
+     * "exams"), or — for queries of six or more characters — when their light Italian stems
+     * agree ("matematiche" -> "matematica").
      */
     fun tokenPrefixOrStem(query: String, token: String): Boolean =
-        token.startsWith(query) || (query.length >= 6 && stemItalian(query) == stemItalian(token))
+        token.startsWith(query) ||
+            isNumberVariant(query, token) ||
+            (query.length >= 6 && stemItalian(query) == stemItalian(token))
 
     /**
      * Abbreviation tier: in-order subsequence over the whole text ("anmat" -> "ANalisi

@@ -53,8 +53,9 @@ class SettingsSecurityViewModel @Inject constructor(
     private val unlockApp: UnlockAppUseCase,
 ) : ViewModel() {
 
-    val enabled: StateFlow<Boolean> = observeAppLockEnabled()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** The stored lock state, null until it has been read. */
+    val enabledState: StateFlow<Boolean?> = observeAppLockEnabled()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val timeoutMinutes: StateFlow<Int> = observeLockTimeout()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)

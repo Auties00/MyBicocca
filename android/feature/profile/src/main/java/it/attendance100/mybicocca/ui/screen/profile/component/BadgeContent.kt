@@ -252,6 +252,7 @@ fun BadgeBack(
     whiteBadge: Boolean,
     hazeState: HazeState,
     badgeParallax: Boolean = true,
+    showEmailLabel: Boolean = true,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         val fontFamily = FontFamily(
@@ -489,13 +490,15 @@ fun BadgeBack(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp),
                 ) {
-                    Text(
-                        modifier = Modifier.offset(y = 5.dp),
-                        text = stringResource(R.string.badge_email),
-                        color = textColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    if (showEmailLabel) {
+                        Text(
+                            modifier = Modifier.offset(y = 5.dp),
+                            text = stringResource(R.string.badge_email),
+                            color = textColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                     Text(
                         text = account?.username?.let { if (it.contains('@')) it else "$it@campus.unimib.it" }
                             ?: "",

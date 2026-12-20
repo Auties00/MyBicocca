@@ -1940,16 +1940,10 @@
     <string name="search_action_change_theme_alias_3">dark mode</string>
     <string name="search_action_change_theme_alias_4">modalità scura</string>
     <string name="search_action_change_theme_alias_5">colori app</string>
-    <string name="search_action_change_language_title">Cambia lingua</string>
-    <string name="search_action_change_language_subtitle">Impostazioni · Lingua</string>
-    <string name="search_action_change_language_alias_1">lingua app</string>
-    <string name="search_action_change_language_alias_2">change language</string>
-    <string name="search_action_change_language_alias_3">english</string>
     <string name="search_action_add_account_title">Aggiungi un account</string>
     <string name="search_action_add_account_subtitle">Account</string>
     <string name="search_action_add_account_alias_1">secondo account</string>
     <string name="search_action_add_account_alias_2">altro account</string>
-    <string name="search_action_add_account_alias_3">cambia account</string>
     <string name="search_action_add_account_alias_4">nuovo accesso</string>
 
     <!-- Search: destinations -->
@@ -1979,10 +1973,14 @@
     <string name="search_dest_profile_alias_3">statistiche</string>
     <string name="search_dest_profile_alias_4">matricola</string>
     <string name="search_dest_profile_alias_5">carriera</string>
-    <string name="search_dest_profile_alias_6">libretto</string>
-    <string name="search_dest_profile_alias_7">esami sostenuti</string>
     <string name="search_dest_profile_alias_8">crediti</string>
     <string name="search_dest_profile_alias_9">cfu</string>
+    <string name="search_dest_account_switcher_title">Account</string>
+    <string name="search_dest_account_switcher_subtitle">Cambia, aggiungi o rimuovi account</string>
+    <string name="search_dest_account_switcher_alias_1">cambia account</string>
+    <string name="search_dest_account_switcher_alias_2">cambio account</string>
+    <string name="search_dest_account_switcher_alias_3">i tuoi account</string>
+    <string name="search_dest_account_switcher_alias_4">rimuovi account</string>
     <string name="search_dest_taxes_title">Tasse</string>
     <string name="search_dest_taxes_subtitle">Servizi</string>
     <string name="search_dest_taxes_alias_1">pagamenti</string>
@@ -2098,6 +2096,241 @@
     <string name="search_dest_settings_app_info_alias_2">informazioni</string>
     <string name="search_dest_settings_app_info_alias_3">about</string>
     <string name="search_dest_settings_app_info_alias_4">github</string>
+
+    <!-- Search: expanded actions -->
+    <string name="search_action_copy_support_code_title">Copia codice di supporto</string>
+    <string name="search_action_copy_support_code_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_action_copy_support_code_alias_1">support code</string>
+    <string name="search_action_copy_support_code_alias_2">codice diagnostico</string>
+    <string name="search_action_copy_support_code_alias_3">copia codice</string>
+    <string name="search_action_copy_support_code_alias_4">id supporto</string>
+
+    <string name="search_action_copy_matricola_title">Copia matricola</string>
+    <string name="search_action_copy_matricola_subtitle">Profilo · Carriera</string>
+    <string name="search_action_copy_matricola_alias_1">numero matricola</string>
+    <string name="search_action_copy_matricola_alias_2">student number</string>
+    <string name="search_action_copy_matricola_alias_3">id studente</string>
+
+    <string name="search_action_copy_email_title">Copia email d\'ateneo</string>
+    <string name="search_action_copy_email_subtitle">Profilo · Account</string>
+    <string name="search_action_copy_email_alias_1">mail campus</string>
+    <string name="search_action_copy_email_alias_2">indirizzo email</string>
+    <string name="search_action_copy_email_alias_3">posta elettronica</string>
+
+    <string name="search_action_copy_fiscal_code_title">Copia codice fiscale</string>
+    <string name="search_action_copy_fiscal_code_subtitle">Profilo · Dati anagrafici</string>
+    <string name="search_action_copy_fiscal_code_alias_1">cf</string>
+    <string name="search_action_copy_fiscal_code_alias_2">fiscal code</string>
+
+    <string name="search_action_check_updates_title">Controlla aggiornamenti</string>
+    <string name="search_action_check_updates_subtitle">Impostazioni · Info app</string>
+    <string name="search_action_check_updates_alias_1">aggiorna app</string>
+    <string name="search_action_check_updates_alias_2">nuova versione</string>
+    <string name="search_action_check_updates_alias_3">check updates</string>
+
+    <string name="search_action_export_calendar_title">Esporta calendario (.ics)</string>
+    <string name="search_action_export_calendar_subtitle">Calendario · Esporta</string>
+    <string name="search_action_export_calendar_alias_1">ics</string>
+    <string name="search_action_export_calendar_alias_2">google calendar</string>
+    <string name="search_action_export_calendar_alias_3">sincronizza calendario</string>
+
+    <string name="search_action_import_calendar_title">Importa calendario condiviso</string>
+    <string name="search_action_import_calendar_subtitle">Calendario · Importa</string>
+    <string name="search_action_import_calendar_alias_1">aggiungi calendario</string>
+    <string name="search_action_import_calendar_alias_2">link calendario</string>
+
+    <string name="search_action_follow_programme_title">Segui un corso di studi</string>
+    <string name="search_action_follow_programme_subtitle">Calendario · Corsi esterni</string>
+    <string name="search_action_follow_programme_alias_1">altro corso</string>
+    <string name="search_action_follow_programme_alias_2">orario corso</string>
+
+    <string name="search_action_order_canteen_title">Ordina pasto in mensa</string>
+    <string name="search_action_order_canteen_subtitle">Servizi · Mensa</string>
+    <string name="search_action_order_canteen_alias_1">prenota mensa</string>
+    <string name="search_action_order_canteen_alias_2">takeaway</string>
+    <string name="search_action_order_canteen_alias_3">asporto mensa</string>
+
+    <!-- Search: previously missing destinations -->
+    <string name="search_dest_mensa_menu_subtitle">Servizi · Mensa</string>
+    <string name="search_dest_mensa_menu_alias_1">menu del giorno</string>
+    <string name="search_dest_mensa_menu_alias_2">menu mensa</string>
+    <string name="search_dest_mensa_menu_alias_3">ordini mensa</string>
+    <string name="search_dest_mensa_menu_alias_4">prenota pasto</string>
+    <string name="search_dest_mensa_title">Mensa</string>
+    <string name="search_dest_mensa_subtitle">Servizi · Menù, allergeni e prenotazioni</string>
+    <string name="search_dest_mensa_alias_1">pranzo</string>
+    <string name="search_dest_mensa_alias_2">cena</string>
+    <string name="search_dest_mensa_alias_4">ristocloud</string>
+    <string name="search_dest_mensa_alias_5">canteen</string>
+
+    <string name="search_dest_coffeecapp_title">CoffeecApp</string>
+    <string name="search_dest_coffeecapp_subtitle">Servizi · Distributori e NFC</string>
+    <string name="search_dest_coffeecapp_alias_1">caffè</string>
+    <string name="search_dest_coffeecapp_alias_2">macchinette</string>
+    <string name="search_dest_coffeecapp_alias_3">chiavetta</string>
+    <string name="search_dest_coffeecapp_alias_4">distributori automatici</string>
+    <string name="search_dest_coffeecapp_alias_5">nfc</string>
+
+    <string name="search_dest_deadlines_title">Scadenzario</string>
+    <string name="search_dest_deadlines_subtitle">Servizi · Scadenze</string>
+    <string name="search_dest_deadlines_alias_1">scadenze</string>
+    <string name="search_dest_deadlines_alias_2">deadlines</string>
+    <string name="search_dest_deadlines_alias_3">promemoria scadenze</string>
+
+    <string name="search_dest_calendars_title">Gestisci calendari</string>
+    <string name="search_dest_calendars_subtitle">Calendario</string>
+    <string name="search_dest_calendars_alias_1">calendari</string>
+    <string name="search_dest_calendars_alias_2">condividi calendario</string>
+    <string name="search_dest_calendars_alias_3">colori calendario</string>
+
+    <string name="search_dest_manage_courses_title">Gestisci corsi dell\'orario</string>
+    <string name="search_dest_manage_courses_subtitle">Calendario · Lezioni</string>
+    <string name="search_dest_manage_courses_alias_1">filtra lezioni</string>
+    <string name="search_dest_manage_courses_alias_2">turni lezioni</string>
+    <string name="search_dest_manage_courses_alias_3">scegli corsi calendario</string>
+
+    <string name="search_dest_passed_exams_title">Esami sostenuti (Libretto)</string>
+    <string name="search_dest_passed_exams_subtitle">Profilo · Carriera</string>
+    <string name="search_dest_passed_exams_alias_1">libretto</string>
+    <string name="search_dest_passed_exams_alias_2">esami superati</string>
+    <string name="search_dest_passed_exams_alias_3">voti libretto</string>
+    <string name="search_dest_passed_exams_alias_4">passed exams</string>
+
+    <string name="search_dest_student_badge_title">Badge universitario (Tesserino)</string>
+    <string name="search_dest_student_badge_subtitle">Profilo · Tesserino</string>
+    <string name="search_dest_student_badge_alias_1">tesserino</string>
+    <string name="search_dest_student_badge_alias_2">carta studente</string>
+    <string name="search_dest_student_badge_alias_3">student card</string>
+    <string name="search_dest_student_badge_alias_4">badge</string>
+
+    <string name="search_dest_settings_haptic_title">Vibrazione e feedback aptico</string>
+    <string name="search_dest_settings_haptic_subtitle">Impostazioni</string>
+    <string name="search_dest_settings_haptic_alias_1">aptica</string>
+    <string name="search_dest_settings_haptic_alias_2">haptics</string>
+    <string name="search_dest_settings_haptic_alias_3">vibrazione tocco</string>
+
+    <string name="search_dest_settings_notifications_title">Notifiche</string>
+    <string name="search_dest_settings_notifications_subtitle">Impostazioni</string>
+    <string name="search_dest_settings_notifications_alias_1">avvisi</string>
+    <string name="search_dest_settings_notifications_alias_2">promemoria</string>
+    <string name="search_dest_settings_notifications_alias_3">notifications</string>
+    <string name="search_dest_settings_notifications_alias_4">allarmi</string>
+
+    <string name="search_dest_settings_notification_history_title">Cronologia notifiche</string>
+    <string name="search_dest_settings_notification_history_subtitle">Impostazioni · Notifiche</string>
+    <string name="search_dest_settings_notification_history_alias_1">notifiche passate</string>
+    <string name="search_dest_settings_notification_history_alias_2">centro notifiche</string>
+
+    <string name="search_dest_settings_whats_new_title">Novità della versione</string>
+    <string name="search_dest_settings_whats_new_subtitle">Impostazioni · Info app</string>
+    <string name="search_dest_settings_whats_new_alias_1">changelog</string>
+    <string name="search_dest_settings_whats_new_alias_2">note di rilascio</string>
+    <string name="search_dest_settings_whats_new_alias_3">whats new</string>
+
+    <string name="search_dest_settings_update_channel_title">Canale aggiornamenti</string>
+    <string name="search_dest_settings_update_channel_subtitle">Impostazioni · Info app</string>
+    <string name="search_dest_settings_update_channel_alias_1">beta</string>
+    <string name="search_dest_settings_update_channel_alias_2">nightly</string>
+    <string name="search_dest_settings_update_channel_alias_3">aggiornamenti automatici</string>
+
+    <!-- Search: granular deep-linked settings -->
+    <string name="search_setting_app_lock_title">Blocco app con biometria</string>
+    <string name="search_setting_app_lock_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_app_lock_alias_1">impronta digitale</string>
+    <string name="search_setting_app_lock_alias_2">app lock</string>
+    <string name="search_setting_app_lock_alias_3">sblocco biometrico</string>
+
+    <string name="search_setting_lock_timeout_title">Blocca quando inattivo</string>
+    <string name="search_setting_lock_timeout_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_lock_timeout_alias_1">inattivo</string>
+    <string name="search_setting_lock_timeout_alias_2">inactive</string>
+    <string name="search_setting_lock_timeout_alias_3">timeout blocco</string>
+    <string name="search_setting_lock_timeout_alias_4">tempo inattività</string>
+
+    <string name="search_setting_private_screen_title">Schermo privato</string>
+    <string name="search_setting_private_screen_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_private_screen_alias_1">blocca screenshot</string>
+    <string name="search_setting_private_screen_alias_2">anteprima recenti</string>
+    <string name="search_setting_private_screen_alias_3">private screen</string>
+
+    <string name="search_setting_crash_reporting_title">Segnalazione arresti anomali</string>
+    <string name="search_setting_crash_reporting_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_crash_reporting_alias_1">crash</string>
+    <string name="search_setting_crash_reporting_alias_2">crashlytics</string>
+    <string name="search_setting_crash_reporting_alias_3">errori</string>
+
+    <string name="search_setting_usage_data_title">Dati di utilizzo</string>
+    <string name="search_setting_usage_data_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_usage_data_alias_1">telemetria</string>
+    <string name="search_setting_usage_data_alias_2">diagnostica</string>
+    <string name="search_setting_usage_data_alias_3">analytics</string>
+
+    <string name="search_setting_support_code_title">Codice di supporto</string>
+    <string name="search_setting_support_code_subtitle">Impostazioni · Sicurezza</string>
+    <string name="search_setting_support_code_alias_1">support code</string>
+    <string name="search_setting_support_code_alias_2">codice bug</string>
+    <string name="search_setting_support_code_alias_3">id diagnostico</string>
+
+    <string name="search_setting_theme_palette_title">Palette colori</string>
+    <string name="search_setting_theme_palette_subtitle">Impostazioni · Aspetto</string>
+    <string name="search_setting_theme_palette_alias_1">material you</string>
+    <string name="search_setting_theme_palette_alias_2">colori dinamici</string>
+    <string name="search_setting_theme_palette_alias_3">oceano bosco</string>
+
+    <string name="search_setting_file_pdf_title">Apertura file PDF</string>
+    <string name="search_setting_file_image_title">Apertura immagini</string>
+    <string name="search_setting_file_video_title">Apertura video</string>
+    <string name="search_setting_file_audio_title">Apertura file audio</string>
+    <string name="search_setting_file_html_title">Apertura pagine HTML</string>
+    <string name="search_setting_file_text_title">Apertura file di testo</string>
+    <string name="search_setting_file_zip_title">Apertura archivi ZIP</string>
+    <string name="search_setting_file_common_subtitle">Impostazioni · Apertura file</string>
+
+    <string name="search_setting_notif_exam_reg_title">Notifiche iscrizione esami</string>
+    <string name="search_setting_notif_exam_res_title">Notifiche esiti esami</string>
+    <string name="search_setting_notif_exam_cal_title">Notifiche date appelli</string>
+    <string name="search_setting_notif_payments_title">Notifiche scadenze tasse</string>
+    <string name="search_setting_notif_updates_title">Notifiche aggiornamenti app</string>
+    <string name="search_setting_notif_lectures_title">Promemoria lezioni</string>
+    <string name="search_setting_notif_interval_title">Intervallo controllo notifiche</string>
+    <string name="search_setting_notif_ignored_title">Corsi ignorati nelle notifiche</string>
+    <string name="search_setting_notif_common_subtitle">Impostazioni · Notifiche</string>
+
+    <!-- Search: career & profile stats -->
+    <string name="search_career_weighted_avg_title">Media ponderata</string>
+    <string name="search_career_weighted_avg_alias_1">voto medio</string>
+    <string name="search_career_weighted_avg_alias_2">weighted average</string>
+    <string name="search_career_arithmetic_avg_title">Media aritmetica</string>
+    <string name="search_career_arithmetic_avg_alias_1">arithmetic average</string>
+    <string name="search_career_graduation_base_title">Base di laurea</string>
+    <string name="search_career_graduation_base_alias_1">voto di laurea</string>
+    <string name="search_career_graduation_base_alias_2">proiezione 110</string>
+    <string name="search_career_credits_title">CFU acquisiti</string>
+    <string name="search_career_credits_alias_1">crediti formativi</string>
+    <string name="search_career_passed_count_title">Numero esami superati</string>
+    <string name="search_career_passed_count_alias_1">totale esami</string>
+    <string name="search_career_grade_trend_title">Andamento voti</string>
+    <string name="search_career_grade_trend_alias_1">grafico voti</string>
+    <string name="search_career_common_subtitle">Profilo · Statistiche carriera</string>
+
+    <!-- Search: preview badges & hints -->
+    <string name="search_preview_disabled">Disattivo</string>
+    <string name="search_preview_enabled">Attivo</string>
+    <string name="search_preview_tap_to_copy">Tocca il codice per copiarlo</string>
+    <string name="search_preview_copied">Copiato negli appunti</string>
+    <string name="search_preview_events_count">%1$d impegni</string>
+    <string name="search_preview_hours_interval">Ogni %1$d h</string>
+    <string name="search_preview_ignored_count">%1$d ignorati</string>
+    <string name="search_preview_update_available">Aggiornamento %1$s</string>
+    <string name="search_preview_supernumerary">Fuori piano</string>
+    <string name="search_preview_passed">Superato</string>
+    <string name="search_preview_pending">In piano</string>
+    <string name="search_preview_direct_open">Apertura diretta</string>
+    <string name="search_preview_in_course">Nel corso</string>
+
+    <!-- Profile & Security additions -->
+    <string name="profile_supernumerary_activities">Fuori piano (sovrannumerarie)</string>
+    <string name="settings_security_enable_lock_for_timeout">Attiva il blocco app per configurare questa opzione</string>
 
     <!-- Top bar -->
     <string name="topbar_exam_detail">Dettaglio Esame</string>
@@ -2933,4 +3166,137 @@
     <string name="coffeecapp_topup_other_methods">Altri metodi di ricarica</string>
     <string name="coffeecapp_topup_other_methods_empty">Nessun altro metodo disponibile al momento.</string>
     <string name="coffeecapp_topup_external_subtitle">Apri il checkout sicuro</string>
+
+    <!-- Search Phase 2: CoffeecApp, Mensa, Library, Registry, Calendar, Map, Inline Controls -->
+    <string name="search_action_emulate_nfc_title">Emula chiavetta NFC</string>
+    <string name="search_action_emulate_nfc_subtitle">CoffeecApp · avvicina il telefono al distributore</string>
+    <string name="search_action_emulate_nfc_alias_1">nfc</string>
+    <string name="search_action_emulate_nfc_alias_2">emula chiavetta</string>
+    <string name="search_action_emulate_nfc_alias_3">paga macchinetta</string>
+    <string name="search_action_emulate_nfc_alias_4">emulate fob</string>
+
+    <string name="search_action_scan_dispenser_qr_title">Scansiona QR distributore</string>
+    <string name="search_action_scan_dispenser_qr_subtitle">CoffeecApp · connettiti alla macchinetta</string>
+    <string name="search_action_scan_dispenser_qr_alias_1">qr caffe</string>
+    <string name="search_action_scan_dispenser_qr_alias_2">distributore automatico</string>
+    <string name="search_action_scan_dispenser_qr_alias_3">macchinetta</string>
+
+    <string name="search_action_topup_coffeecapp_title">Ricarica CoffeecApp</string>
+    <string name="search_action_topup_coffeecapp_subtitle">Aggiungi credito al portafoglio CoffeecApp</string>
+    <string name="search_action_topup_coffeecapp_alias_1">saldo coffeecapp</string>
+    <string name="search_action_topup_coffeecapp_alias_2">ricarica caffe</string>
+    <string name="search_action_topup_coffeecapp_alias_3">portafoglio caffe</string>
+
+    <string name="search_action_link_coffeecapp_tag_title">Associa chiavetta CoffeecApp</string>
+    <string name="search_action_link_coffeecapp_tag_subtitle">Collega o gestisci il tag NFC fisico</string>
+    <string name="search_action_link_coffeecapp_tag_alias_1">collega tag</string>
+    <string name="search_action_link_coffeecapp_tag_alias_2">uid chiavetta</string>
+
+    <string name="search_action_coffeecapp_cards_title">Carte salvate CoffeecApp</string>
+    <string name="search_action_coffeecapp_cards_subtitle">Metodi di pagamento CoffeecApp</string>
+    <string name="search_action_coffeecapp_cards_alias_1">metodi pagamento</string>
+    <string name="search_action_coffeecapp_cards_alias_2">carte coffeecapp</string>
+
+    <string name="search_action_mensa_allergens_title">I tuoi allergeni in mensa</string>
+    <string name="search_action_mensa_allergens_subtitle">Filtra intolleranze e allergeni nei menu</string>
+    <string name="search_action_mensa_allergens_alias_1">intolleranze</string>
+    <string name="search_action_mensa_allergens_alias_2">senza glutine</string>
+    <string name="search_action_mensa_allergens_alias_3">allergeni</string>
+
+    <string name="search_action_mensa_favourites_title">I tuoi piatti preferiti in mensa</string>
+    <string name="search_action_mensa_favourites_subtitle">Avvisi quando i tuoi piatti sono in menu</string>
+    <string name="search_action_mensa_favourites_alias_1">preferiti mensa</string>
+    <string name="search_action_mensa_favourites_alias_2">piatti preferiti</string>
+
+    <string name="search_action_mensa_orders_title">Ordini mensa attivi</string>
+    <string name="search_action_mensa_orders_subtitle">Prenotazioni take-away e codici di ritiro</string>
+    <string name="search_action_mensa_order_single_title">Ordine mensa attivo</string>
+    <string name="search_action_mensa_order_single_subtitle">Prenotazione take-away e codice di ritiro</string>
+    <string name="search_action_mensa_orders_alias_1">ordini mensa</string>
+    <string name="search_action_mensa_orders_alias_2">ritiro mensa</string>
+    <string name="search_action_mensa_orders_alias_3">prenotazioni mensa</string>
+
+    <string name="search_action_verify_library_title">Conferma presenza biblioteca</string>
+    <string name="search_action_verify_library_subtitle">Scansiona il QR del posto prenotato</string>
+    <string name="search_action_verify_library_alias_1">valida posto</string>
+    <string name="search_action_verify_library_alias_2">qr biblioteca</string>
+    <string name="search_action_verify_library_alias_3">check in biblioteca</string>
+
+    <string name="search_action_quick_attendance_title">Rileva presenza con QR o codice</string>
+    <string name="search_action_quick_attendance_subtitle">Apri subito la scansione presenza in aula</string>
+    <string name="search_action_quick_attendance_alias_1">codice lezione</string>
+    <string name="search_action_quick_attendance_alias_2">rileva qr</string>
+    <string name="search_action_quick_attendance_alias_3">inserisci codice presenza</string>
+
+    <string name="search_action_calendar_day_title">Calendario · Vista giorno</string>
+    <string name="search_action_calendar_day_subtitle">Passa alla visualizzazione giornaliera</string>
+    <string name="search_action_calendar_day_alias_1">vista giorno</string>
+    <string name="search_action_calendar_day_alias_2">day view</string>
+
+    <string name="search_action_calendar_week_title">Calendario · Vista settimana</string>
+    <string name="search_action_calendar_week_subtitle">Passa alla visualizzazione settimanale</string>
+    <string name="search_action_calendar_week_alias_1">vista settimana</string>
+    <string name="search_action_calendar_week_alias_2">week view</string>
+
+    <string name="search_action_calendar_month_title">Calendario · Vista mese</string>
+    <string name="search_action_calendar_month_subtitle">Passa alla visualizzazione mensile</string>
+    <string name="search_action_calendar_month_alias_1">vista mese</string>
+    <string name="search_action_calendar_month_alias_2">month view</string>
+
+    <string name="search_action_calendar_today_title">Vai a oggi nel calendario</string>
+    <string name="search_action_calendar_today_subtitle">Torna alla data odierna</string>
+    <string name="search_action_calendar_today_alias_1">oggi calendario</string>
+    <string name="search_action_calendar_today_alias_2">jump today</string>
+
+    <string name="search_action_scan_calendar_qr_title">Scansiona QR calendario</string>
+    <string name="search_action_scan_calendar_qr_subtitle">Importa un calendario condiviso da QR</string>
+    <string name="search_action_scan_calendar_qr_alias_1">qr calendario</string>
+    <string name="search_action_scan_calendar_qr_alias_2">scansiona calendario</string>
+
+    <string name="search_action_share_calendar_title">Condividi calendario</string>
+    <string name="search_action_share_calendar_subtitle">Genera un link o QR del tuo orario</string>
+    <string name="search_action_share_calendar_alias_1">condividi orario</string>
+    <string name="search_action_share_calendar_alias_2">share calendar</string>
+
+
+
+
+
+    <string name="search_action_lock_app_now_title">Blocca app adesso</string>
+    <string name="search_action_lock_app_now_subtitle">Attiva subito la schermata di blocco</string>
+    <string name="search_action_lock_app_now_alias_1">blocca app</string>
+    <string name="search_action_lock_app_now_alias_2">lock app</string>
+
+    <string name="search_action_toggle_dark_mode_title">Modalità scura</string>
+    <string name="search_action_toggle_dark_mode_subtitle">Attiva o disattiva il tema scuro</string>
+    <string name="search_action_toggle_dark_mode_alias_1">dark mode</string>
+    <string name="search_action_toggle_dark_mode_alias_2">tema scuro</string>
+    <string name="search_action_toggle_dark_mode_alias_3">notte</string>
+
+    <string name="search_action_pdf_dark_mode_title">Modalità scura PDF</string>
+    <string name="search_action_pdf_dark_mode_subtitle">Inverti i colori nel visualizzatore PDF</string>
+    <string name="search_action_pdf_dark_mode_alias_1">pdf scuro</string>
+    <string name="search_action_pdf_dark_mode_alias_2">pdf dark mode</string>
+
+    <string name="search_action_pdf_scroll_title">Scorrimento orizzontale PDF</string>
+    <string name="search_action_pdf_scroll_subtitle">Scorri le pagine PDF in orizzontale o verticale</string>
+    <string name="search_action_pdf_scroll_alias_1">pdf orizzontale</string>
+    <string name="search_action_pdf_scroll_alias_2">pdf verticale</string>
+
+    <string name="search_badge_active_booking">Prenotato</string>
+    <string name="search_badge_all_dishes">Menu mensa</string>
+    <string name="search_badge_continue_watching">Riprendi %1$d%%</string>
+    <string name="search_badge_directions">Indicazioni</string>
+    <string name="search_badge_switch_account">Cambia</string>
+    <string name="search_badge_active_account">Attivo</string>
+    <string name="search_badge_not_linked">Non collegata</string>
+    <string name="search_badge_unpaid">Da pagare</string>
+    <string name="search_badge_paid">Pagata</string>
+    <string name="search_badge_awaiting_decision">Da decidere</string>
+    <string name="search_badge_mute_exam">Silenzia appelli</string>
+    <string name="search_badge_palette_active">Attivo</string>
+    <string name="search_badge_palette_apply">Applica</string>
+    <string name="search_mensa_gluten_free_title">Menu senza glutine · %1$s</string>
+    <string name="search_mensa_gluten_free_subtitle_lunch_only">Celiaci · Solo pranzo · %1$s</string>
+    <string name="search_mensa_gluten_free_subtitle_lunch_dinner">Celiaci · Pranzo e cena · %1$s</string>
 </resources>

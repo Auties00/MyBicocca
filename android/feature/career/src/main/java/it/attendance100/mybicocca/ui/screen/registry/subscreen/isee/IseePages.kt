@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -61,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -174,7 +176,7 @@ private fun DeclarationsPage(
     val showFooter = settled && failure == null
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         when {
             failure != null && declarations == null -> SheetMessage(
@@ -182,7 +184,7 @@ private fun DeclarationsPage(
                 title = stringResource(R.string.common_error_title),
                 body = stringResource(failure.cause.taxFriendlyMessage()),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth(),
                 action = {
                     val haptic = rememberHapticManager()
@@ -193,13 +195,13 @@ private fun DeclarationsPage(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.isee_loading),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth(),
             )
 
             declarations.isEmpty() -> Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
                     .padding(bottom = if (showFooter) 4.dp else 16.dp),
             ) {
@@ -212,7 +214,7 @@ private fun DeclarationsPage(
 
             else -> LazyColumn(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = if (showFooter) 12.dp else 24.dp),
@@ -483,7 +485,7 @@ fun IseeDetailPage(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),

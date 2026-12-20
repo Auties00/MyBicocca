@@ -1,10 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,14 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -32,19 +27,22 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -55,8 +53,16 @@ import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.security.UnlockResult
+import it.attendance100.mybicocca.ui.component.code.ReadOnlyCodeBoxes
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.search.LocalSearchSquiggleState
+import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
+import it.attendance100.mybicocca.ui.component.setting.SettingSwitchTile
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.navigation.SearchDelayedAction
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.lock.BiometricCapability
 import it.attendance100.mybicocca.ui.screen.lock.errorMessageRes
@@ -92,7 +98,9 @@ fun SettingsSecurityPage(
     val activity = remember(context) { context.findFragmentActivity() }
     val capability = rememberBiometricCapability()
 
-    val enabled by viewModel.enabled.collectAsStateWithLifecycle()
+    val enabledState by viewModel.enabledState.collectAsStateWithLifecycle()
+    val enabled = enabledState == true
+    val enabledKnown = enabledState != null
     val timeoutMinutes by viewModel.timeoutMinutes.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
     val crashReporting by viewModel.crashReporting.collectAsStateWithLifecycle()
@@ -109,6 +117,14 @@ fun SettingsSecurityPage(
     val enableLockStr = stringResource(R.string.settings_security_enable_lock)
     val disableLockStr = stringResource(R.string.settings_security_disable_lock)
     val usePasswordStr = stringResource(R.string.settings_security_use_password)
+    val enableLockForTimeoutStr = stringResource(R.string.settings_security_enable_lock_for_timeout)
+
+    val scrollState = rememberScrollState()
+    val snackbar = LocalAppSnackbarController.current
+    val scope = rememberCoroutineScope()
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+    var supportCodeCopyTrigger by remember { mutableIntStateOf(0) }
 
     val startToggle: () -> Unit = {
         val target = !enabled
@@ -134,77 +150,136 @@ fun SettingsSecurityPage(
         }
     }
 
+    LaunchedEffect(focusRequest?.id, focusRequest?.targetKey, enabled, enabledKnown) {
+        val active = focusRequest ?: return@LaunchedEffect
+        // The lock state loads asynchronously; redirecting before it is known would send every
+        // timeout or private-screen hit to the lock picker.
+        if (!enabledKnown) return@LaunchedEffect
+        if (!enabled && (
+                active.targetKey == SearchFocusTargets.SECURITY_TIMEOUT ||
+                    active.targetKey == SearchFocusTargets.SECURITY_PRIVATE_SCREEN
+                )
+        ) {
+            coordinator.consume(active.id)
+            coordinator.requestFocus(SearchFocusTargets.SECURITY_APP_LOCK, underline = false)
+            scope.launch { snackbar.showInfo(enableLockForTimeoutStr) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(bottom = 24.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        SearchScrollFocusBox(
+            targetKey = SearchFocusTargets.SECURITY_APP_LOCK,
+            scrollState = scrollState,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            onDelayedAction = {
+                if (it == SearchDelayedAction.PromptAppLockToggle) startToggle()
+            },
         ) {
-            val device = LocalDeviceType.current
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val device = LocalDeviceType.current
 
-            FingerprintModeCell(
-                targetEnabled = false,
-                selected = !enabled,
-                deviceType = device,
-                onClick = { if (enabled) startToggle() },
-                modifier = Modifier.weight(1f),
-            )
-            FingerprintModeCell(
-                targetEnabled = true,
-                selected = enabled,
-                deviceType = device,
-                onClick = { if (!enabled) startToggle() },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        AnimatedVisibility(visible = enabled) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(20.dp))
-                TimeoutSlider(
-                    timeoutMinutes = timeoutMinutes,
-                    onTimeoutChange = { viewModel.setTimeout(it) },
+                FingerprintModeCell(
+                    targetEnabled = false,
+                    selected = !enabled,
+                    deviceType = device,
+                    onClick = { if (enabled) startToggle() },
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(24.dp))
-                SettingToggleRow(
-                    title = stringResource(R.string.settings_security_private_screen_title),
-                    subtitle = stringResource(R.string.settings_security_private_screen_subtitle),
-                    checked = secureScreen,
-                    onCheckedChange = { viewModel.setSecureScreen(it) },
+                FingerprintModeCell(
+                    targetEnabled = true,
+                    selected = enabled,
+                    deviceType = device,
+                    onClick = { if (!enabled) startToggle() },
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(20.dp))
-                HorizontalDivider()
             }
         }
 
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(20.dp))
-            SettingToggleRow(
-                title = stringResource(R.string.settings_security_crash_reporting_title),
-                subtitle = stringResource(R.string.settings_security_crash_reporting_subtitle),
-                checked = crashReporting,
-                onCheckedChange = { viewModel.setCrashReporting(it) },
-            )
-            Spacer(Modifier.height(20.dp))
-            SettingToggleRow(
-                title = stringResource(R.string.settings_security_usage_data_title),
-                subtitle = stringResource(R.string.settings_security_usage_data_subtitle),
-                checked = usageData,
-                onCheckedChange = { viewModel.setUsageData(it) },
-                modifier = Modifier.testTag(SettingsTestTags.SECURITY_USAGE_DATA),
-            )
-            supportCode?.let { code ->
+        AnimatedVisibility(visible = enabled) {
+            Column {
                 Spacer(Modifier.height(20.dp))
-                SupportCodeRow(
-                    code = code,
-                    modifier = Modifier.testTag(SettingsTestTags.SECURITY_SUPPORT_CODE),
+                SearchScrollFocusBox(
+                    targetKey = SearchFocusTargets.SECURITY_TIMEOUT,
+                    scrollState = scrollState,
+                    shape = RectangleShape,
+                ) {
+                    Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                        TimeoutSlider(
+                            timeoutMinutes = timeoutMinutes,
+                            onTimeoutChange = { viewModel.setTimeout(it) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                SearchScrollFocusBox(
+                    targetKey = SearchFocusTargets.SECURITY_PRIVATE_SCREEN,
+                    scrollState = scrollState,
+                    shape = RectangleShape,
+                ) {
+                    SettingSwitchTile(
+                        title = stringResource(R.string.settings_security_private_screen_title),
+                        subtitle = stringResource(R.string.settings_security_private_screen_subtitle),
+                        checked = secureScreen,
+                        onCheckedChange = { viewModel.setSecureScreen(it) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+            }
+        }
+
+        Column {
+            Spacer(Modifier.height(8.dp))
+            SearchScrollFocusBox(
+                targetKey = SearchFocusTargets.SECURITY_CRASH_REPORTING,
+                scrollState = scrollState,
+                shape = RectangleShape,
+            ) {
+                SettingSwitchTile(
+                    title = stringResource(R.string.settings_security_crash_reporting_title),
+                    subtitle = stringResource(R.string.settings_security_crash_reporting_subtitle),
+                    checked = crashReporting,
+                    onCheckedChange = { viewModel.setCrashReporting(it) },
                 )
+            }
+            SearchScrollFocusBox(
+                targetKey = SearchFocusTargets.SECURITY_USAGE_DATA,
+                scrollState = scrollState,
+                shape = RectangleShape,
+            ) {
+                SettingSwitchTile(
+                    title = stringResource(R.string.settings_security_usage_data_title),
+                    subtitle = stringResource(R.string.settings_security_usage_data_subtitle),
+                    checked = usageData,
+                    onCheckedChange = { viewModel.setUsageData(it) },
+                    modifier = Modifier.testTag(SettingsTestTags.SECURITY_USAGE_DATA),
+                )
+            }
+            supportCode?.let { code ->
+                Spacer(Modifier.height(12.dp))
+                SearchScrollFocusBox(
+                    targetKey = SearchFocusTargets.SECURITY_SUPPORT_CODE,
+                    scrollState = scrollState,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    onDelayedAction = {
+                        if (it == SearchDelayedAction.CopySupportCode) supportCodeCopyTrigger++
+                    },
+                ) {
+                    SupportCodeRow(
+                        code = code,
+                        supportCodeCopyTrigger = supportCodeCopyTrigger,
+                        modifier = Modifier.testTag(SettingsTestTags.SECURITY_SUPPORT_CODE),
+                    )
+                }
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -321,11 +396,15 @@ private fun TimeoutSlider(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
             Text(
                 text = stringResource(R.string.settings_security_lock_inactive_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
+                onTextLayout = { titleLayout = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .drawTitleSearchSquiggle(titleLayout),
             )
             Text(
                 text = timeoutLabelFunc(TIMEOUT_STEPS[index]),
@@ -356,97 +435,53 @@ private fun TimeoutSlider(
     }
 }
 
-@Composable
-private fun SettingToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHapticManager()
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = { b ->
-            onCheckedChange(b)
-            haptic.tap()
-        })
-    }
-}
-
 /**
- * The support code, in monospace so look-alike characters stay apart, with a button that copies
- * it to the clipboard and confirms with a snackbar, ready to paste into a bug report.
+ * The support code, rendered as an expressive Material 3 card with 2×5 readonly OTP boxes that
+ * copy to the clipboard on tap with domino feedback and a confirmation snackbar.
  */
 @Composable
 private fun SupportCodeRow(
     code: String,
     modifier: Modifier = Modifier,
+    supportCodeCopyTrigger: Int = 0,
 ) {
-    val context = LocalContext.current
-    val haptic = rememberHapticManager()
     val snackbar = LocalAppSnackbarController.current
     val scope = rememberCoroutineScope()
     val title = stringResource(R.string.settings_security_support_code_title)
     val copiedMessage = stringResource(R.string.settings_security_support_code_copied)
-    Row(
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.settings_security_support_code_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = code,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        IconButton(
-            onClick = {
-                haptic.tap()
-                copyToClipboard(context, title, code)
-                scope.launch { snackbar.showInfo(copiedMessage) }
-            },
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.ContentCopy,
-                contentDescription = stringResource(R.string.settings_security_support_code_copy),
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    onTextLayout = { titleLayout = it },
+                    modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+                )
+                Text(
+                    text = stringResource(R.string.settings_security_support_code_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ReadOnlyCodeBoxes(
+                code = code,
+                clipboardLabel = title,
+                externalCopyTrigger = supportCodeCopyTrigger,
+                onCopied = { scope.launch { snackbar.showInfo(copiedMessage) } },
             )
         }
     }
-}
-
-/** Puts [text] on the clipboard under [label], as LinkSheet does for links. */
-private fun copyToClipboard(context: Context, label: String, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 /**

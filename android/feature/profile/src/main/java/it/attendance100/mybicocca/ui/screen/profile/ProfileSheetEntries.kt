@@ -48,8 +48,9 @@ fun EntryProviderScope<NavKey>.profileSheetEntries(
             isWeighted = key.weighted,
         )
     }
-    entry<SheetRoute.ExamsByYear>(metadata = sheetHeaderInPage()) { key ->
+    entry<SheetRoute.ExamsByYear>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) { key ->
         val rows by profileViewModel.transcriptRows.collectAsStateWithLifecycle()
+        val supernumerary by profileViewModel.supernumeraryRows.collectAsStateWithLifecycle()
         val stats by profileViewModel.stats.collectAsStateWithLifecycle()
         val prerequisiteStatuses by profileViewModel.prerequisiteStatuses.collectAsStateWithLifecycle()
         ExamsByYearPage(
@@ -58,6 +59,7 @@ fun EntryProviderScope<NavKey>.profileSheetEntries(
             initialMode = key.mode,
             prerequisiteStatuses = prerequisiteStatuses,
             onOpenAppelli = onOpenAppelli,
+            supernumerary = supernumerary,
         )
     }
 }

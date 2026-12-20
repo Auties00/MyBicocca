@@ -90,7 +90,7 @@ class SettingsSecurityViewModelTest {
     fun `enabled mirrors the persisted master toggle`() = runTest {
         val vm = viewModel(enabled = true)
 
-        assertThat(vm.enabled.value).isTrue()
+        assertThat(vm.enabledState.value).isTrue()
     }
 
     @Test

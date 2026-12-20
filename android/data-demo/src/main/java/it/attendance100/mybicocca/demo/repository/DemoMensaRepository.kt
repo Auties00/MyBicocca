@@ -108,6 +108,9 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
 
     override suspend fun getAllUniversityDishes(): List<MensaDish> = DemoMensa.allDishes
 
+    override fun observeCachedAllDishes(): Flow<List<MensaDish>> =
+        kotlinx.coroutines.flow.flowOf(DemoMensa.allDishes)
+
     override suspend fun getAllergens(): List<MensaAllergen> = DemoMensa.allergens
 
     override suspend fun getDishDetail(dishId: Int): MensaDishDetail {

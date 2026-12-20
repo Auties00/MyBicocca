@@ -70,9 +70,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import kotlin.math.roundToInt
 
 /**
  * Every dish on the menus of the university canteens right now, with the meal combinations the
@@ -98,6 +105,8 @@ internal fun MensaFoodCatalogPage(
     onCloseCarousel: () -> Unit = {},
     onRequestDetail: (Int) -> Unit = {},
     onRetryDetail: (Int) -> Unit = {},
+    pendingFocusDishId: Int? = null,
+    onClearPendingFocusDishId: () -> Unit = {},
 ) {
     // Search and course filter live here, above the grid, so they survive a trip to the carousel.
     var query by rememberSaveable { mutableStateOf("") }
@@ -105,6 +114,13 @@ internal fun MensaFoodCatalogPage(
     val shownRequest = rememberLastNonNull(pager.takeIf { carouselOpen })
     val transition = rememberCarouselTransition(carouselOpen, onCloseCarousel)
     val outerShared = LocalMensaShared.current
+
+    LaunchedEffect(pendingFocusDishId) {
+        if (pendingFocusDishId != null) {
+            query = ""
+            courseFilter = null
+        }
+    }
 
     transition.AnimatedContent(
         modifier = modifier.fillMaxSize(),
@@ -143,6 +159,8 @@ internal fun MensaFoodCatalogPage(
                     onToggleFavourite = onToggleFavourite,
                     onOpenDishes = onOpenDishes,
                     onRetry = onRetry,
+                    pendingFocusDishId = pendingFocusDishId,
+                    onClearPendingFocusDishId = onClearPendingFocusDishId,
                 )
             }
         }
@@ -165,8 +183,16 @@ private fun CatalogGrid(
     onToggleFavourite: ((MensaDish) -> Unit)?,
     onOpenDishes: (dishes: List<MensaDish>, startIndex: Int) -> Unit,
     onRetry: () -> Unit,
+    pendingFocusDishId: Int?,
+    onClearPendingFocusDishId: () -> Unit,
 ) {
     val dishes = catalog.valueOrNull().orEmpty()
+
+    LaunchedEffect(pendingFocusDishId, catalog) {
+        if (pendingFocusDishId != null && catalog is Loadable.Loaded && catalog.value.isEmpty()) {
+            onClearPendingFocusDishId()
+        }
+    }
 
     if (eligibility == null) {
         when {
@@ -208,10 +234,16 @@ private fun CatalogGrid(
         }
     }
 
+    var viewportHeight by remember { mutableIntStateOf(0) }
+    var contentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var focusedDishTopAndHeight by remember(pendingFocusDishId) { mutableStateOf<Pair<Float, Float>?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { viewportHeight = it.height }
             .verticalScroll(scrollState)
+            .onGloballyPositioned { contentCoords = it }
             .padding(bottom = 24.dp)
             .testTag(MensaTestTags.FOOD_CATALOG_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -280,6 +312,30 @@ private fun CatalogGrid(
                     searched.filter { courseFilter == null || it.courseId == courseFilter }
                 }
 
+                LaunchedEffect(pendingFocusDishId, dishes, query, courseFilter, focusedDishTopAndHeight, viewportHeight) {
+                    val targetId = pendingFocusDishId ?: return@LaunchedEffect
+                    if (query.isNotEmpty() || courseFilter != null) return@LaunchedEffect
+                    val indexInSearched = searched.indexOfFirst { it.id == targetId }
+                    if (indexInSearched >= 0) {
+                        val (top, height) = focusedDishTopAndHeight ?: return@LaunchedEffect
+                        if (viewportHeight > 0) {
+                            val targetScroll = (top - (viewportHeight - height) / 2f)
+                                .roundToInt()
+                                .coerceIn(0, scrollState.maxValue)
+                            scrollState.animateScrollTo(targetScroll)
+                        }
+                        onClearPendingFocusDishId()
+                        onOpenDishes(searched, indexInSearched)
+                    } else {
+                        val allSorted = dishes.sortedWith(compareBy({ courseRank(it.courseId) }, { it.name }))
+                        val indexInAll = allSorted.indexOfFirst { it.id == targetId }
+                        onClearPendingFocusDishId()
+                        if (indexInAll >= 0) {
+                            onOpenDishes(allSorted, indexInAll)
+                        }
+                    }
+                }
+
                 Text(
                     text = stringResource(R.string.mensa_catalog_count, visible.size),
                     style = MaterialTheme.typography.labelLarge,
@@ -296,6 +352,17 @@ private fun CatalogGrid(
                     )
                 } else {
                     MensaDishGrid(dishes = visible, modifier = Modifier.padding(horizontal = 20.dp)) { dish, cardModifier ->
+                        val itemModifier = if (dish.id == pendingFocusDishId) {
+                            cardModifier.onGloballyPositioned { cardCoords ->
+                                val root = contentCoords ?: return@onGloballyPositioned
+                                if (root.isAttached && cardCoords.isAttached) {
+                                    val top = root.localPositionOf(cardCoords, Offset.Zero).y
+                                    focusedDishTopAndHeight = top to cardCoords.size.height.toFloat()
+                                }
+                            }
+                        } else {
+                            cardModifier
+                        }
                         MensaDishPlateCard(
                             dish = dish,
                             art = MensaDishArtwork.forDish(dish),
@@ -305,7 +372,7 @@ private fun CatalogGrid(
                             onClick = { onOpenDishes(searched, searched.indexOfFirst { it.id == dish.id }) },
                             onAdd = {},
                             onDecrement = {},
-                            modifier = cardModifier,
+                            modifier = itemModifier,
                             isFavourite = dish.id in favouriteIds,
                             onToggleFavourite = onToggleFavourite?.let { toggle -> { toggle(dish) } },
                         )

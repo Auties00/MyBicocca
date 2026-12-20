@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.utils.capitalizeString
@@ -75,13 +76,13 @@ fun CourseOverviewPage(course: CourseAttendance) {
         snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
             overscrollEffect = null,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
             verticalAlignment = Alignment.Top,
@@ -154,7 +155,7 @@ private fun LezioniTabBody(classroom: ClassroomAttendance?) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -195,7 +196,7 @@ private fun RegisterTabBody(session: SessionAttendance) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -289,7 +290,7 @@ private fun AttendanceRing(
 @Composable
 private fun TabEmptyState(title: String, body: String) {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         EmptyState(
             icon = Icons.Outlined.EventBusy,

@@ -16,6 +16,8 @@ import it.attendance100.mybicocca.domain.model.tax.TaxLight
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import it.attendance100.mybicocca.domain.model.tax.TaxSummary
 import it.attendance100.mybicocca.domain.repository.TaxRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,6 +52,18 @@ class DemoTaxRepository @Inject constructor() : TaxRepository {
     )
 
     private val invoices = openCareerInvoices + closedCareerInvoices + accountInvoices
+
+    override fun observeCachedInvoices(careerId: CareerId): Flow<List<TaxInvoice>> =
+        flow { emit(getInvoices(careerId)) }
+
+    override fun observeCachedSummary(careerId: CareerId): Flow<TaxSummary?> =
+        flow { emit(getSummary(careerId)) }
+
+    override fun observeCachedIseeDeclarations(careerId: CareerId): Flow<List<IseeDeclaration>> =
+        flow { emit(getIseeDeclarations(careerId)) }
+
+    override fun observeCachedRefunds(careerId: CareerId): Flow<List<Refund>> =
+        flow { emit(getRefunds(careerId)) }
 
     /** Every invoice of the person, as Esse3 lists them, with only [careerId]'s charges joined. */
     override suspend fun getInvoices(careerId: CareerId): List<TaxInvoice> {
