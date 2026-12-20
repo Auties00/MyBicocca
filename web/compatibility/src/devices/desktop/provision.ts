@@ -18,11 +18,15 @@ import { policySteps, writePolicies, type System } from './policies.ts';
 import {
 	changeMeaning,
 	chooseMode,
+	FRAME,
 	readDisplay,
+	reservedOf,
+	screenNeed,
+	screenNeeds,
 	sizesText,
 	sizeText,
+	unheld,
 	WINDOW,
-	windowNeed,
 	type Size
 } from './display.ts';
 import { ensureScreen, killTree, stopScreen } from './processes.ts';
@@ -35,20 +39,24 @@ import {
 
 /**
  * Sets a Windows runner's screen (the hosted images start at 1024×768) to the smallest mode its
- * display offers that holds the target's window at the target's scaling, and reads it back. Where
- * none does it sets the largest: the configuration then fails at start (Desktop.checkScreen), naming
- * the modes offered, and provisioning goes on. A mode that does not take fails provisioning.
+ * display offers that holds, at the target's scaling and besides the taskbar, the target's window
+ * and the window of each viewport the suite proves drawn on the screen (display.ts ON_SCREEN), the
+ * browser's frame and bars allowed for (FRAME), and reads it back. Where none does it sets the
+ * largest: the configuration then fails at start (Desktop.checkScreen), naming what does not fit
+ * and the modes offered, and provisioning goes on. A mode that does not take fails provisioning.
  */
 function windowsScreen(scale: number): Installed['screen'] {
-	const need = windowNeed(WINDOW, scale);
 	const before = readDisplay();
-	const { mode, fits } = chooseMode(before.offered, need);
-	const window = `a ${sizeText(WINDOW)} window at ${Math.round(scale * 100)}% takes ${sizeText(need)}`;
+	// The taskbar keeps its pixels whatever the mode: the browser is scaled, the system is not.
+	const reserved = reservedOf(before);
+	const needs = screenNeeds(WINDOW, FRAME, scale, reserved);
+	const { mode, fits } = chooseMode(before.offered, screenNeed(needs));
+	const taken = needs.map((n) => `${n.what} takes ${sizeText(n.size)}`).join(', ');
 	console.log(
-		`The display offers ${sizesText(before.offered)} and is at ${sizeText(before.current)}; ${window}: ${
+		`The display offers ${sizesText(before.offered)} and is at ${sizeText(before.current)}, the taskbar keeping ${sizeText(reserved)} of it; at ${Math.round(scale * 100)}%, with the taskbar and ${sizeText(FRAME)} allowed for the browser's frame and bars, ${taken}: ${
 			fits
 				? `setting ${sizeText(mode)}`
-				: `no mode holds it, setting the largest, ${sizeText(mode)} (the configuration fails at start)`
+				: `no mode holds them all, setting the largest, ${sizeText(mode)}, which cannot hold ${unheld(needs, mode).join(' and ')} (the configuration fails at start)`
 		}`
 	);
 	const same = (a: Size, b: Size) => a.width === b.width && a.height === b.height;

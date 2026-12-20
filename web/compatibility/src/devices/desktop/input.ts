@@ -5,6 +5,7 @@ import type { PageApi } from '../../page/index.ts';
 import { describeControl, type Point } from '../device.ts';
 import { findMarkers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
+import { sizeText } from './display.ts';
 import { checkpoint } from './lease.ts';
 import { elementId } from './scripts.ts';
 import type { BrowserSettings, Viewport } from './settings.ts';
@@ -71,12 +72,33 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	try {
 		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
 		if ('found' in found) return found.found;
+		const why = await clipped(w);
 		throw Error(
-			`${describeControl(what)} is not drawn where it can be pressed: ${JSON.stringify(found)}`
+			`${describeControl(what)} is not drawn where it can be pressed: ${why ? why + ': ' : ''}${JSON.stringify(found)}`
 		);
 	} finally {
 		await w.callPage('erase', []).catch(() => {});
 	}
+}
+
+/**
+ * Why the viewport is not all on the screen, when it is not: its window shows less of it below the
+ * bars than the page lays out, the screen's room too small for the window to grow to it (settings.ts).
+ */
+export async function clipped(w: InputWindow): Promise<string | undefined> {
+	if (!w.viewport) return undefined;
+	const shown = w.settings.zoomed(w.viewport);
+	const rect = await (await w.on()).getWindowRect();
+	const bars = w.viewportOffset;
+	const page = {
+		width: Math.floor(rect.width - 2 * bars.left),
+		height: Math.floor(rect.height - bars.top - bars.left)
+	};
+	if (shown.width <= page.width + 1 && shown.height <= page.height + 1) return undefined;
+	const room = w.settings.room;
+	return `the ${sizeText(shown)} viewport is not all on the screen: its ${sizeText(rect)} window${
+		room ? `, as large as the screen's ${sizeText(room)} besides the taskbar lets it be,` : ''
+	} shows ${sizeText(page)} of it below the browser's bars (${bars.left} and ${bars.top})`;
 }
 
 function pointer(w: InputWindow): 'mouse' | 'touch' {

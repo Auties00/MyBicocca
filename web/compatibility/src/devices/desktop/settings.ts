@@ -1,9 +1,10 @@
 // One browser's settings (colour scheme, motion, forced colours, pointer, time zone, text, zoom) and
 // its windows' viewports: each put in at once where the browser can (CDP on Chromium, BiDi on Firefox
 // from 128) and otherwise read by the browser at its next start (`launchOnly`), which the device
-// then relaunches for.
+// then relaunches for. A window on a screen grows to show a viewport larger than its page whole.
 import { HOME_TIME_ZONE, Unsupported, type Settings } from '../device.ts';
 import { usesBidi, type Engine } from './capabilities.ts';
+import { frameOf, windowFor, type Bars } from './display.ts';
 import { isUnsupported } from './errors.ts';
 import { effectiveFontSize, fixedFontSize } from './prefs.ts';
 import { FIREFOX_FRAME, metrics } from './scripts.ts';
@@ -43,6 +44,9 @@ interface SettingsWindow {
 	readonly handle: string;
 	/** The window's usual size. */
 	readonly usual: { width: number; height: number };
+	readonly headless: boolean;
+	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start. */
+	readonly viewportOffset: Bars;
 	/** The viewport this window was sized to; undefined: the usual one. */
 	viewport?: Viewport;
 	live(): Session;
@@ -66,6 +70,12 @@ export class BrowserSettings {
 	baseRatio: number;
 	/** Safari's real windows: the smallest inner size the system lets a window have. */
 	min = { width: 1, height: 1 };
+	/**
+	 * The screen less the taskbar (or Dock and menu bar), in the windows' CSS pixels, measured at the
+	 * start of a browser whose window is on a screen; undefined: no window to grow (headless, an
+	 * installed app's own browser).
+	 */
+	room?: { x: number; y: number; width: number; height: number };
 
 	constructor(engine: Engine, major: number | undefined, settings: Partial<Settings> | undefined, scale: number) {
 		this.#engine = engine;
@@ -235,21 +245,22 @@ export class BrowserSettings {
 			return;
 		}
 		w.viewport = viewport;
+		const z = asked && this.zoomed(asked);
 		if (w.engine === 'chromium') {
-			if (!asked) return void (await w.cdp('Emulation.clearDeviceMetricsOverride'));
-			const z = this.zoomed(asked);
+			await this.fit(w, s, z);
+			if (!z) return void (await w.cdp('Emulation.clearDeviceMetricsOverride'));
 			await w.cdp('Emulation.setDeviceMetricsOverride', {
 				width: z.width,
 				height: z.height,
 				// 0: the screen's own ratio.
 				deviceScaleFactor:
-					asked.devicePixelRatio === undefined && zoom === 100 ? 0 : z.devicePixelRatio,
+					asked?.devicePixelRatio === undefined && zoom === 100 ? 0 : z.devicePixelRatio,
 				mobile: false
 			});
 			return;
 		}
 		if (s.isBidi) {
-			const z = asked && this.zoomed(asked);
+			await this.fit(w, s, z);
 			await s.browsingContextSetViewport({
 				context: w.handle,
 				viewport: z ? { width: z.width, height: z.height } : null,
@@ -258,9 +269,10 @@ export class BrowserSettings {
 			});
 			return;
 		}
-		// Firefox before 128: a window larger than the frame, so that the frame alone sizes the page.
-		const z = asked ? this.zoomed(asked) : undefined;
-		if (z) await s.setWindowRect(null, null, Math.max(z.width, 1280) + 50, z.height + 200);
+		// Firefox before 128: a window larger than the frame, so that the frame alone sizes the page
+		// (on a screen, the frame's whole window, as far as the screen allows).
+		if (this.room && !w.headless) await this.fit(w, s, z);
+		else if (z) await s.setWindowRect(null, null, Math.max(z.width, 1280) + 50, z.height + 200);
 		await s.setMozContext('chrome');
 		try {
 			await s.executeScript(FIREFOX_FRAME, [
@@ -271,6 +283,26 @@ export class BrowserSettings {
 		} finally {
 			await s.setMozContext('content');
 		}
+	}
+
+	/**
+	 * Sizes a window on a screen for the viewport it is about to show, in CSS pixels as the page lays
+	 * out (the window's own, as input.ts maps them): the usual window where its page holds the
+	 * viewport, else one grown to show it whole below the bars, as far as the screen's room allows;
+	 * the usual window again once no viewport is asked for. Before the viewport changes, so that the
+	 * page never lays out at the window's passing size. A viewport the room cannot hold stays clipped:
+	 * input.ts names it where a control must be found on the screen.
+	 */
+	async fit(w: SettingsWindow, s: Session, viewport: { width: number; height: number } | undefined) {
+		const room = this.room;
+		if (!room || w.headless) return;
+		const usual = w.usual;
+		const need = viewport ? windowFor(viewport, frameOf(w.viewportOffset)) : usual;
+		const width = Math.max(usual.width, Math.min(room.width, need.width));
+		const height = Math.max(usual.height, Math.min(room.height, need.height));
+		const rect = await s.getWindowRect();
+		if (Math.abs(rect.width - width) < 1 && Math.abs(rect.height - height) < 1) return;
+		await s.setWindowRect(room.x, room.y, width, height);
 	}
 
 	/** Safari's real windows: measures the smallest, and the screen's pixel ratio. */

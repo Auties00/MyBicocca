@@ -1,7 +1,9 @@
-// A Windows runner's display: the modes its adapter offers, the one provisioning sets for the target's
-// window, and the reading back. provision.ts sets it once per job; device.ts names the offered modes
-// when a configuration's window does not fit the screen.
+// The screen a desktop browser needs, and a Windows runner's display: the modes its adapter offers,
+// the one provisioning sets for the target's window and the viewports drawn in it, and the reading
+// back. provision.ts sets it once per job (and processes.ts sizes Linux's virtual screen the same
+// way); device.ts names what does not fit when a configuration's screen cannot hold it.
 import { spawnSync } from 'node:child_process';
+import { DESKTOP, LANDSCAPE, PHONE } from '../../config/boxes.ts';
 
 export interface Size {
 	width: number;
@@ -20,6 +22,97 @@ export function windowNeed(window: Size, scale: number): Size {
 }
 
 export const sizeText = (s: Size) => `${s.width}×${s.height}`;
+
+/** Where a viewport starts in its window, in CSS pixels: the browser's frame and bars. */
+export interface Bars {
+	left: number;
+	top: number;
+}
+
+/**
+ * The viewports the suite proves drawn on the screen: a layer's lowest control is found in a still
+ * of the screen at a phone, a phone turned and a desktop window (suite/areas/layers.ts), and the
+ * dialog's Send at a phone (suite/areas/dialogs.ts). Other sizes (a tablet 1180 high, 4K screens,
+ * what zoom leaves) are only laid out and audited: their windows grow as far as the screen allows.
+ */
+export const ON_SCREEN: readonly Size[] = [PHONE, LANDSCAPE, DESKTOP].map(([width, height]) => ({
+	width,
+	height
+}));
+
+/**
+ * What a browser's frame and bars add to its viewport, in CSS pixels: as wide as at the left on the
+ * right, and below as at the side (the window's rect less the page, measured at start, is no more
+ * precise than that).
+ */
+export function frameOf(bars: Bars): Size {
+	return { width: 2 * bars.left, height: bars.top + bars.left };
+}
+
+/** The window that shows a viewport whole: the viewport, and the frame and bars around it. */
+export function windowFor(viewport: Size, frame: Size): Size {
+	return {
+		width: Math.ceil(viewport.width + frame.width),
+		height: Math.ceil(viewport.height + frame.height)
+	};
+}
+
+/**
+ * The frame and bars provisioning allows for before any browser has started, in CSS pixels. Edge
+ * measures 24 and 126 at start on Windows 11 (92 on a page, without the favourites bar of its new
+ * tab page), Firefox 13 and 92; the rest is room for other browsers' and systems' own (Opera's
+ * sidebar and Vivaldi's panel bar beside the page, Vivaldi's status bar below it). Each start
+ * measures the browser's and checks that the screen holds what they take (Desktop.checkScreen).
+ */
+export const FRAME: Size = { width: 80, height: 152 };
+
+/** A window or viewport the screen must hold, and the screen pixels that takes. */
+export interface Need {
+	what: string;
+	size: Size;
+}
+
+/**
+ * Every window the screen must hold, in its pixels at a scaling: the usual window, and the window of
+ * each viewport drawn on the screen within the browser's frame and bars. `reserved` is what the
+ * system keeps of the screen (the taskbar), in screen pixels.
+ */
+export function screenNeeds(
+	usual: Size,
+	frame: Size,
+	scale: number,
+	reserved: Size = { width: 0, height: 0 }
+): Need[] {
+	const at = (s: Size) => {
+		const n = windowNeed(s, scale);
+		return { width: n.width + reserved.width, height: n.height + reserved.height };
+	};
+	return [
+		{ what: `the ${sizeText(usual)} window`, size: at(usual) },
+		...ON_SCREEN.map((v) => {
+			const window = windowFor(v, frame);
+			return {
+				what: `a ${sizeText(v)} viewport (a ${sizeText(window)} window)`,
+				size: at(window)
+			};
+		})
+	];
+}
+
+/** The smallest screen that holds every need. */
+export function screenNeed(needs: readonly Need[]): Size {
+	return {
+		width: Math.max(...needs.map((n) => n.size.width)),
+		height: Math.max(...needs.map((n) => n.size.height))
+	};
+}
+
+/** The needs a screen does not hold, in words, with what each takes; empty when it holds them all. */
+export function unheld(needs: readonly Need[], screen: Size, slack = 0): string[] {
+	return needs
+		.filter((n) => n.size.width > screen.width + slack || n.size.height > screen.height + slack)
+		.map((n) => `${n.what} takes ${sizeText(n.size)}`);
+}
 
 /** Sizes as a log reads them, smallest first. */
 export function sizesText(list: readonly Size[]): string {
@@ -59,8 +152,8 @@ export function changeMeaning(code: number): string {
 }
 
 /**
- * A PowerShell script that prints the modes the primary display offers (`offered WxH WxH …`), and
- * its resolution (`current WxH`), last. Given a size, it first sets the offered mode of that size,
+ * A PowerShell script that prints the modes the primary display offers (`offered WxH WxH …`), its
+ * resolution (`current WxH`) and what the taskbar leaves of it (`work WxH`), last. Given a size, it first sets the offered mode of that size,
  * keeping the colour depth and refresh rate where it can, and prints ChangeDisplaySettingsEx's
  * result (`set N`). user32 through P/Invoke, which client Windows has too (Set-DisplayResolution is
  * Windows Server's alone, and windows-11-arm is a client system). The work is in C#: PowerShell
@@ -90,6 +183,10 @@ public static class CiDisplay {
 	static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
+	[StructLayout(LayoutKind.Sequential)]
+	struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+	[DllImport("user32.dll")]
+	static extern bool SystemParametersInfo(int action, int param, ref RECT rect, int winIni);
 	const int ENUM_CURRENT_SETTINGS = -1;
 	static bool Mode(int index, out DEVMODE dm) {
 		dm = new DEVMODE();
@@ -101,6 +198,12 @@ public static class CiDisplay {
 		DEVMODE dm;
 		if (!Mode(ENUM_CURRENT_SETTINGS, out dm)) throw new InvalidOperationException("EnumDisplaySettings failed");
 		return Text(dm);
+	}
+	// SPI_GETWORKAREA: the primary screen less the taskbar.
+	public static string Work() {
+		RECT r = new RECT();
+		if (!SystemParametersInfo(0x30, 0, ref r, 0)) throw new InvalidOperationException("SystemParametersInfo failed");
+		return (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
 	}
 	public static string Offered() {
 		List<string> seen = new List<string>();
@@ -127,7 +230,8 @@ public static class CiDisplay {
 }
 '@
 "offered $([CiDisplay]::Offered())"
-${size ? `"set $([CiDisplay]::Set(${size.width}, ${size.height}))"\n` : ''}"current $([CiDisplay]::Current())"`;
+${size ? `"set $([CiDisplay]::Set(${size.width}, ${size.height}))"\n` : ''}"current $([CiDisplay]::Current())"
+"work $([CiDisplay]::Work())"`;
 }
 
 export interface Display {
@@ -135,6 +239,8 @@ export interface Display {
 	offered: Size[];
 	/** Its resolution, after any change. */
 	current: Size;
+	/** What the taskbar leaves of it, when the script told. */
+	work?: Size;
 	/** ChangeDisplaySettingsEx's result, when a size was set. */
 	set?: number;
 }
@@ -146,7 +252,7 @@ export function parseDisplay(out: string): Display | undefined {
 	const lines = new Map(
 		out
 			.split(/\r?\n/)
-			.map((l) => l.trim().match(/^(offered|set|current)\b\s*(.*)$/))
+			.map((l) => l.trim().match(/^(offered|set|current|work)\b\s*(.*)$/))
 			.filter((m) => m !== null)
 			.map((m) => [m[1], m[2]])
 	);
@@ -163,7 +269,17 @@ export function parseDisplay(out: string): Display | undefined {
 	if (!offered.some((s) => s.width === current.width && s.height === current.height))
 		offered.push(current);
 	const set = lines.get('set');
-	return { offered, current, ...(set !== undefined && { set: Number(set) }) };
+	const work = size(lines.get('work') ?? '');
+	return { offered, current, ...(set !== undefined && { set: Number(set) }), ...(work && { work }) };
+}
+
+/** What the system keeps of the screen for the taskbar, in its pixels: none when the script did not tell. */
+export function reservedOf(display: Display): Size {
+	const work = display.work ?? display.current;
+	return {
+		width: Math.max(0, display.current.width - work.width),
+		height: Math.max(0, display.current.height - work.height)
+	};
 }
 
 /** Runs a display script: reading only, unless a size is given. */

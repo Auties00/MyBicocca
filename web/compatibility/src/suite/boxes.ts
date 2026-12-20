@@ -1,15 +1,10 @@
-// The window sizes desktops are given, and the names of pictures taken at them.
+// The names of pictures taken at the window sizes desktops are given (config/boxes.ts).
+import { DESKTOP, LANDSCAPE, PHONE, SHORT_TABLET, TABLET, type Box } from '../config/boxes.ts';
 import type { Device } from '../devices/device.ts';
 import { skip } from './context.ts';
 import { until } from './steps.ts';
 
-export type Box = readonly [width: number, height: number];
-export const PHONE: Box = [390, 844];
-export const LANDSCAPE: Box = [844, 390];
-const TABLET: Box = [820, 1180];
-/** A tablet as a real window can show it: a screen is rarely 1180 tall. */
-export const SHORT_TABLET: Box = [820, 900];
-export const DESKTOP: Box = [1280, 800];
+export { DESKTOP, LANDSCAPE, PHONE, SHORT_TABLET, type Box };
 
 /** Whether two boxes are the same size. */
 export const sameBox = (a: Box | undefined, b: Box | undefined) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
