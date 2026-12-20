@@ -1,9 +1,10 @@
 // The setup bundle (build.ts): runs in every document before the app's own scripts, with the options
-// the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the language (and seeds the app's stored
-// preference where asked), loses or blocks storage,
-// takes WebGL away, counts WebGL draws, keeps the page's trace and input log, sends the production
-// build's direct requests to Moodle to the university stand-in, and reports every
-// uncaught exception, unhandled rejection and console.error to the server (options.ts: ERROR_PATH).
+// the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the
+// language (and seeds the app's stored preference where asked), loses or blocks storage, takes WebGL
+// away, keeps window.open from opening anything, counts WebGL draws, keeps the page's trace and input
+// log, sends the production build's direct requests to Moodle to the university stand-in, and reports
+// every uncaught exception, unhandled rejection and console.error to the server (options.ts:
+// ERROR_PATH).
 // Each part is guarded: one that fails is reported and the others still run.
 import locales from 'ci:locales';
 import { ERROR_PATH, type ErrorReport, type SetupOptions } from './options.ts';
@@ -469,6 +470,11 @@ function setup(options: Partial<SetupOptions>) {
 	guarded('storage', () => indexedDb(options.blockStorage ? undefined : options.loseStorage));
 	if (options.blockStorage) guarded('blockStorage', block);
 	guarded('webgl', () => webgl(!!options.noWebGL));
+	if (options.noWindows)
+		guarded('noWindows', () => {
+			// What a web view with no second window gives the page: nothing to hold on to.
+			window.open = () => null;
+		});
 	guarded('inputs', inputs);
 	guarded('media', noAutoplay);
 	// A draft asks before it lets its page go. Nobody is there to answer.

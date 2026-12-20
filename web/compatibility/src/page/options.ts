@@ -22,6 +22,11 @@ export interface SetupOptions {
 	loseStorage?: number;
 	/** Storage throws as in a browser that blocks it (localStorage, sessionStorage, IndexedDB, caches). */
 	blockStorage: boolean;
+	/**
+	 * `window.open` returns null, as in an in-app browser that opens no second window (the app's
+	 * sign-in then goes to its address in the same tab).
+	 */
+	noWindows?: boolean;
 	/** Canvases give no WebGL context: the map shows its fallback. */
 	noWebGL: boolean;
 	/**

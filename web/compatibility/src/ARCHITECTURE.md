@@ -142,7 +142,9 @@ and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with 
     `opened` skips at that step, one that finds no tab fails, saying whether the page itself went to
     the address and so lost what the tab would hand back; with `here`, the page going to that address
     itself is the other accepted path, the app's fallback where no second window opens (in-app
-    browsers), and the next `tab page` waits for the page to come back where it was); and a shared
+    browsers), and the next `tab page` waits for the page to come back where it was; a flow with
+    `noWindows` makes `window.open` give nothing on any device, so desktops take that path too, and
+    a scenario opens the sign-in with an address to come back to off the site); and a shared
     calendar's link, made as the app makes it (`config/calendarLink.ts`), opened to its preview;
   - dialogs at every usual size and zoom;
   - keyboard and focus, and the keyboard covering part of the page;

@@ -214,7 +214,21 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					break;
 				case 'at': {
 					const pattern = new RegExp(step.path);
-					await until(() => path(d), (p) => pattern.test(p), `the address ${step.path}`, step.timeout ?? 20_000);
+					const lacks = step.lacks === undefined ? undefined : new RegExp(step.lacks);
+					if (!lacks) await until(() => path(d), (p) => pattern.test(p), `the address ${step.path}`, step.timeout ?? 20_000);
+					else
+						await until(
+							async () => {
+								const url = new URL(await d.call('url', [], { again: true }));
+								return url.pathname + url.search + url.hash;
+							},
+							(address) => {
+								const url = new URL(address, 'http://x');
+								return pattern.test(url.pathname) && !lacks.test(url.search + url.hash);
+							},
+							`the address ${step.path} without ${step.lacks}`,
+							step.timeout ?? 20_000
+						);
 					break;
 				}
 				case 'key':

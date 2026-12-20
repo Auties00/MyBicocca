@@ -71,6 +71,7 @@ describe('documents', () => {
 				seedLanguage: false,
 				blockStorage: false,
 				noWebGL: false,
+				noWindows: false,
 				probe: false,
 				fixture: 'normal',
 				generation: 0
@@ -100,6 +101,7 @@ describe('documents', () => {
 		site.loseStorage = 300;
 		site.blockStorage = true;
 		site.noWebGL = true;
+		site.noWindows = true;
 		site.network = 'slow';
 		site.fixture = 'huge';
 		assert.deepEqual(await setup('demo'), {
@@ -110,6 +112,7 @@ describe('documents', () => {
 			loseStorage: 300,
 			blockStorage: true,
 			noWebGL: true,
+			noWindows: true,
 			probe: false,
 			fixture: 'huge',
 			generation
@@ -125,6 +128,7 @@ describe('documents', () => {
 		assert.equal(site.loseStorage, undefined);
 		assert.equal(site.blockStorage, false);
 		assert.equal(site.noWebGL, false);
+		assert.equal(site.noWindows, false);
 		assert.deepEqual(site.errors, []);
 		const after = await setup('demo');
 		assert.equal(after.loseStorage, undefined);

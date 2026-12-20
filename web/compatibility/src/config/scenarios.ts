@@ -599,6 +599,32 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// The same sign-in where no second window can open: the page goes to E-Learning's sign-in itself,
+		// and comes back to the onboarding with E-Learning signed in and the hand-off's state gone from
+		// its address.
+		name: 'sign-in-same-tab',
+		prod: true,
+		noWindows: true,
+		route: 'login',
+		steps: [
+			...toEsse3,
+			fill(DIALOG + ' input[name=username]', USERNAME),
+			fill(DIALOG + ' input[name=password]', PASSWORD),
+			press(DIALOG + ' form button[type=submit]'),
+			...toElearning,
+			next('Accedi con UniMiB'),
+			toSignIn,
+			at('^/login/moodle-remote$'),
+			fill('input[name=j_username]', USERNAME),
+			fill('input[name=j_password]', PASSWORD),
+			press('button', 'Accedi'),
+			tab('page'),
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			// E-Learning's courses: the step shows only once it is signed in.
+			title('E-Learning ·')
+		]
+	},
+	{
 		name: 'exam-booking',
 		route: 'services/exams/book?call=10001-25103-1&course=E3101Q108',
 		steps: [

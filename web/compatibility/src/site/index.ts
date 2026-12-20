@@ -335,6 +335,7 @@ class TestSite implements Site {
 	blockStorage = false;
 	seedLanguage = false;
 	noWebGL: boolean;
+	noWindows = false;
 
 	readonly errors: string[] = [];
 	readonly requests: string[] = [];
@@ -449,6 +450,7 @@ class TestSite implements Site {
 		this.blockStorage = false;
 		this.seedLanguage = false;
 		this.noWebGL = this.#initial.noWebGL;
+		this.noWindows = false;
 		this.errors.length = 0;
 		this.#droppedErrors = 0;
 		this.#asked.clear();
@@ -489,6 +491,7 @@ class TestSite implements Site {
 			...(this.loseStorage === undefined ? {} : { loseStorage: this.loseStorage }),
 			blockStorage: this.blockStorage,
 			noWebGL: this.noWebGL,
+			noWindows: this.noWindows,
 			probe: this.probe !== undefined,
 			fixture: this.fixture,
 			generation: this.#generation

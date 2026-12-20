@@ -20,7 +20,11 @@ export const Step = z.discriminatedUnion('do', [
 	 * that frame's instead. A match in a frame never keeps a page's control from being gone.
 	 */
 	z.object({ do: z.literal('gone'), css: z.string(), frame: z.string().optional(), timeout: z.number().optional() }),
-	z.object({ do: z.literal('at'), path: z.string(), timeout: z.number().optional() }),
+	/**
+	 * The page's path matches `path`; with `lacks`, its query and fragment also hold nothing that
+	 * pattern matches (a hand-off's parameter the app must have dropped from the address).
+	 */
+	z.object({ do: z.literal('at'), path: z.string(), lacks: z.string().optional(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('key'), key: z.string() }),
 	/** The browser's own navigation, as a student uses it in the middle of a task. */
 	z.object({ do: z.literal('back') }),
@@ -74,6 +78,11 @@ export const Flow = z.object({
 	 * calendar page): opening it is not failed for the redirect, and the steps check where it led.
 	 */
 	redirect: z.boolean().optional(),
+	/**
+	 * `window.open` gives nothing in the page (`Site.noWindows`), as in an in-app browser: the app's
+	 * same-tab paths are taken on every device.
+	 */
+	noWindows: z.boolean().optional(),
 	draft: z.boolean().optional()
 });
 export type Flow = z.infer<typeof Flow>;
