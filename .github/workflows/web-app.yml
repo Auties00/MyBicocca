@@ -9,6 +9,9 @@ on:
       - 'web/package.json'
       - 'web/package-lock.json'
       - 'web/tsconfig.base.json'
+      - 'web/eslint.config.js'
+      - 'web/prettier.config.js'
+      - 'web/.npmrc'
       - 'web/compatibility/**'
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
@@ -59,12 +62,12 @@ jobs:
         run: |
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
-          if grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)' <<< "$changed"; then
+          if grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)' <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
             echo web=false >> "$GITHUB_OUTPUT"
           fi
-          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'; then
+          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'; then
             echo compat=true >> "$GITHUB_OUTPUT"
           else
             echo compat=false >> "$GITHUB_OUTPUT"
