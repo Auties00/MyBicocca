@@ -209,6 +209,12 @@ export const PINNED_BY_VERSION: readonly z.infer<typeof AndroidBrowser>[] = [
 /** Windows display scaling the matrix runs at. */
 export const SCALES: readonly number[] = [1, 1.25, 1.5];
 
+/** iPadOS 26.0 to 26.3 dropped Safari's Separate/Compact setting; 26.4 brought it back. */
+export function ipadWithoutLayouts(version: string): boolean {
+	const [major, minor = 0] = version.split('.').map(Number);
+	return major === 26 && minor < 4;
+}
+
 /** Fields that only make sense for some browsers, devices or screens, kept to those. */
 export const CheckedTarget = Target.superRefine((t, ctx) => {
 	const issue = (message: string) =>
@@ -235,6 +241,8 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 			issue("the iPad's tab bar is never at the bottom");
 		else if (t.family === 'phone' && s.bars === 'compact' && parseInt(t.version) < 26)
 			issue("the iPhone's compact tab bar comes with iOS 26");
+		else if (t.family === 'tablet' && s.bars === 'compact' && ipadWithoutLayouts(t.version))
+			issue('iPadOS 26.0 to 26.3 offer no tab bar layout');
 		return;
 	}
 	if (t.kind !== 'android') return;
