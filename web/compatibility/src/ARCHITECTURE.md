@@ -6,8 +6,9 @@ The agreed plans are the source of truth: the final plan, and the architecture p
 reviewed against them by adversarial agents before it counts as done. Anything that departs from
 them is asked about first.
 
-The old suite is the `*.ts` files at the top of the folder, renamed from JavaScript. It keeps
-running until every target has moved over, and then it is deleted.
+The old suite is the `*.ts` and `*.sh` files at the top of the folder. It was failing, so nothing is
+compared with it: when the new suite is ready, the workflow switches to `src/cli/run.ts` and the old
+files are deleted in the same commit. Until then nothing is pushed, so no runner time goes into it.
 
 ## Rules
 - **Node 24 runs the code as written**, with its types stripped. Only erasable syntax is allowed
@@ -57,7 +58,7 @@ running until every target has moved over, and then it is deleted.
   - zod schemas, pages, layers and flows.
   - `support.ts` picks old releases by rule from one support file shared with Vite: the lowest
     supported, every frozen last release, and the fewest versions that cover 95% of Italian traffic.
-  - `matrix.ts`: each target has an `engine` and, for phones, its `screens`, spread so that every
+  - `matrix.ts`: each phone target has its `screens`, spread so that every
     bar position, text size, theme and posture gets the full suite somewhere.
     - Typed and tested: unique ids, a runner allow-list, under 256 jobs, ordered by last measured
       duration, and split per OS with its own max-parallel.
@@ -155,8 +156,7 @@ running until every target has moved over, and then it is deleted.
   - It writes the job summary, groups, annotations and outputs through `@actions/core`.
   - It sorts failures by kind (product, infrastructure, unknown).
 - `publish/`
-  - It reads every job's CTRF, and the old engine's `report.json` through `legacy.ts` while both
-    engines run. `parity.ts` compares a hand-started run's verdicts with the normal run's (see Migration).
+  - It reads every job's CTRF.
   - The PR comment is small: a headline, one table per platform (one row per job when the devices
     don't fit), the top problems with films, and links to the job summary and an HTML report on R2.
     It is posted with `marocchino/sticky-pull-request-comment`, pinned by SHA.
@@ -192,14 +192,9 @@ running until every target has moved over, and then it is deleted.
 - `suite` replaces the scenarios in `desktop.ts`, `mobile.ts` and `sweep.ts`, and `steps.ts`.
 - `report` and `publish` replace `report.ts`, `publish.ts`, `visual.ts` and `gate.ts`.
 
-## Migration
-- Each target has an `engine`, `legacy` or `ts`. The workflow runs `run.sh` for `legacy` and
-  `node src/cli/run.ts` for `ts`.
-- To move a batch, the workflow is started by hand on the same commit, with that batch switched to
-  `ts` (input `ts`, a list of target ids or kinds). `publish/parity.ts` compares that run's verdicts
-  with the normal run's.
-- The batch moves only when the verdicts match, or when every difference is explained (a check the
-  old suite lacked, or a known bug of the old suite).
-- Desktop goes first: it can be checked locally, and every later batch reuses its suite. Android and
-  iOS follow.
-- When every target is `ts`, the old files go, and with them `publish/legacy.ts` and `sirv`.
+## Switching over
+- The new suite replaces the old one in one change: the workflow runs `node src/cli/run.ts` for every
+  target, and the old files (`*.ts`, `run.sh`, `android.sh`, `apple.sh`) and `sirv` are deleted.
+- What the old shell scripts set up that still matters (popup prevention, policies, TestDPC,
+  simulator defaults) moves into `devices/*` provisioning first.
+- Desktop is written and checked locally first; every later device reuses its suite.

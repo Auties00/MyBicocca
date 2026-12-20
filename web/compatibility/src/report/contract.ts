@@ -3,9 +3,6 @@
 // The reporter (a node:test reporter) writes `ctrf.json` per configuration with npm `ctrf`: the
 // device in `results.environment.extra`, each scenario's film position, screenshot and notes in its
 // test's `extra`. Both extras are validated with zod when written and when read.
-//
-// While both engines run, `publish` also reads the old engine's `report.json` through an adapter
-// (publish/legacy.ts) into the same rows; that adapter goes with the old suite.
 import { z } from 'zod';
 import { AndroidBrowser, DesktopBrowser, IosBrowser, OtherBrowser } from '../config/schema.ts';
 
@@ -18,8 +15,6 @@ export const DeviceExtra = z.object({
 	browserVersion: z.string(),
 	/** The engine a browser is built on, when not its own (`Chromium 138`). */
 	basedOn: z.string().optional(),
-	/** Which suite produced the report, while both run. */
-	suite: z.enum(['legacy', 'ts']),
 	/** The system: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`. */
 	system: z.string(),
 	screen: z.string(),
