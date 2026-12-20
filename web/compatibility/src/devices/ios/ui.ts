@@ -1,0 +1,318 @@
+// The system's and Safari's own controls, driven through XCUITest's accessibility tree in the native
+// context: Settings, Safari's page menu (Page Zoom, desktop or mobile site), the iPad's multitasking
+// menu, Control Center's Stage Manager, iPadOS 26 windows, and Add to Home Screen. Found by label where
+// Apple's wording is known, by place where it is not (the multitasking control is the button at the
+// top middle of the browser's own window). Every helper throws, naming what it did not find; the
+// device then checks that what was asked for happened.
+import { setTimeout as delay } from 'node:timers/promises';
+import type { Point, WindowMode } from '../device.ts';
+import { quote } from './popups.ts';
+
+/** What these helpers need of the session: XCUITest in the native context. */
+export interface Native {
+	readonly browser: WebdriverIO.Browser;
+	/** The browser's bundle id. */
+	readonly bundle: string;
+	native(): Promise<void>;
+	/** The screen's size in points, upright. */
+	window(): Promise<{ width: number; height: number }>;
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+export const labelled = (labels: string[], type = 'XCUIElementTypeButton') =>
+	`type == ${quote(type)} AND (label IN {${labels.map(quote).join(', ')}} OR name IN {${labels.map(quote).join(', ')}})`;
+
+/** The ids of the elements a locator finds (none is not an error). */
+export async function find(ui: Native, using: string, value: string): Promise<string[]> {
+	await ui.native();
+	const found = (await ui.browser.findElements(using, value)) as unknown as Record<string, string>[];
+	return found.map((element) => Object.values(element)[0]).filter((id): id is string => typeof id === 'string');
+}
+
+export async function displayed(ui: Native, predicate: string): Promise<string[]> {
+	const shown: string[] = [];
+	for (const id of await find(ui, '-ios predicate string', predicate)) if (await ui.browser.isElementDisplayed(id)) shown.push(id);
+	return shown;
+}
+
+export async function rectOf(ui: Native, id: string): Promise<Rect> {
+	return (await ui.browser.getElementRect(id)) as Rect;
+}
+
+export async function labelOf(ui: Native, id: string): Promise<string> {
+	return String((await ui.browser.getElementAttribute(id, 'label')) ?? '');
+}
+
+/** Presses the first shown element the predicate finds, waiting for it; throws naming what was missing. */
+export async function press(ui: Native, predicate: string, what: string, timeout = 10000) {
+	const end = Date.now() + timeout;
+	for (;;) {
+		const [id] = await displayed(ui, predicate);
+		if (id) {
+			await ui.browser.elementClick(id);
+			await delay(700);
+			return;
+		}
+		if (Date.now() > end) throw Error(`${what} is not on the screen`);
+		await delay(500);
+	}
+}
+
+/** A finger's flick or scroll, in points: pressed briefly, moved at a speed, let go. */
+export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
+	const distance = Math.hypot(to.x - from.x, to.y - from.y);
+	await ui.browser.execute('mobile: dragFromToWithVelocity', {
+		fromX: Math.round(from.x),
+		fromY: Math.round(from.y),
+		toX: Math.round(to.x),
+		toY: Math.round(to.y),
+		pressDuration: 0.05,
+		holdDuration: 0,
+		velocity: Math.max(100, (distance * 1000) / Math.max(ms, 50))
+	});
+}
+
+/** XCUITest's press-and-drag takes a press of 0.5 to 60 seconds before the drag. */
+export const holdSeconds = (seconds: number) => Math.min(60, Math.max(0.5, seconds));
+
+/** A press held, then dragged: a divider, a window's corner. */
+export async function hold(ui: Native, from: Point, to: Point, seconds = 0.6) {
+	await ui.browser.execute('mobile: dragFromToForDuration', {
+		fromX: Math.round(from.x),
+		fromY: Math.round(from.y),
+		toX: Math.round(to.x),
+		toY: Math.round(to.y),
+		duration: holdSeconds(seconds)
+	});
+}
+
+/** The browser's own window (points): the whole screen, or its part in Split View, Slide Over, a window. */
+export async function appWindow(ui: Native): Promise<Rect> {
+	await ui.native();
+	await ui.browser.updateSettings({ defaultActiveApplication: ui.bundle });
+	try {
+		const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
+		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return rectOf(ui, id);
+		throw Error("The browser's window is not in the accessibility tree");
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+	}
+}
+
+/**
+ * Opens Settings at a page found by its search field, and presses an option there. Settings is left
+ * for the browser, which comes back to the front.
+ */
+export async function settings(ui: Native, page: string, option: string) {
+	await ui.native();
+	await ui.browser.execute('mobile: launchApp', { bundleId: 'com.apple.Preferences' });
+	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
+	try {
+		await delay(1600);
+		const { width, height } = await ui.window();
+		// The search field shows once the list is pulled down a little.
+		let [field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
+		if (!field) {
+			await flick(ui, { x: width / 2, y: height * 0.3 }, { x: width / 2, y: height * 0.6 }, 400);
+			[field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
+		}
+		if (!field) throw Error('Settings shows no search field');
+		await ui.browser.elementClick(field);
+		// A loaded simulator can repeat a key: typed again until the field says only that.
+		for (let tries = 0; ; tries++) {
+			await ui.browser.elementClear(field);
+			await ui.browser.elementSendKeys(field, page);
+			await delay(1200);
+			if ((await ui.browser.getElementAttribute(field, 'value')) === page) break;
+			if (tries === 3) throw Error(`Settings' search field would not say ${page}`);
+		}
+		await press(ui, `label == ${quote(page)} AND type != "XCUIElementTypeSearchField"`, `Settings' ${page}`, 15000);
+		await scrollTo(ui, `label == ${quote(option)}`, `Settings' ${option}`);
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await ui.browser.execute('mobile: activateApp', { bundleId: ui.bundle });
+		await delay(1000);
+	}
+}
+
+/** Presses an element of a list, scrolling the list until it shows. */
+async function scrollTo(ui: Native, predicate: string, what: string) {
+	const { width, height } = await ui.window();
+	for (let tries = 0; tries < 10; tries++) {
+		const [id] = await displayed(ui, predicate);
+		if (id) {
+			await ui.browser.elementClick(id);
+			await delay(900);
+			return;
+		}
+		await flick(ui, { x: width / 2, y: height * 0.75 }, { x: width / 2, y: height * 0.3 }, 500);
+		await delay(500);
+	}
+	throw Error(`${what} is not on the screen`);
+}
+
+/**
+ * Safari's page menu: the "aA" button beside the address before iOS 26, the page menu after. Its
+ * identifier and labels across versions; the first that shows is pressed.
+ */
+const PAGE_MENU = `type == "XCUIElementTypeButton" AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR label IN {"Page Menu", "Page Settings", "Website Settings", "Format Options", "Reader View Options"})`;
+
+async function openPageMenu(ui: Native) {
+	await press(ui, PAGE_MENU, "Safari's page menu");
+}
+
+async function closePageMenu(ui: Native) {
+	// Pressing the menu's own button again closes it, without a tap that could reach the page.
+	const [button] = await displayed(ui, PAGE_MENU);
+	if (button) await ui.browser.elementClick(button);
+	await delay(500);
+}
+
+/** The steps of Safari's Page Zoom, in percent. */
+export const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
+
+/**
+ * Safari's Page Zoom for the page's site, through its page menu: the percentage between the two
+ * buttons that make it smaller and larger. The buttons are found by where they are (left and right
+ * of the percentage), not by name.
+ */
+export async function zoom(ui: Native, percent: number) {
+	if (!ZOOM_STEPS.includes(percent)) throw Error(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
+	await openPageMenu(ui);
+	try {
+		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
+			const texts = await displayed(ui, 'type == "XCUIElementTypeStaticText" AND label MATCHES "^[0-9]+%$"');
+			if (!texts[0]) throw Error("Safari's page menu shows no Page Zoom");
+			const current = parseInt(await labelOf(ui, texts[0]), 10);
+			if (current === percent) return;
+			const middle = await rectOf(ui, texts[0]);
+			const row: { id: string; x: number }[] = [];
+			for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
+				const r = await rectOf(ui, id);
+				if (Math.abs(r.y + r.height / 2 - (middle.y + middle.height / 2)) < middle.height) row.push({ id, x: r.x + r.width / 2 });
+			}
+			const centre = middle.x + middle.width / 2;
+			const side = row
+				.filter((b) => (current < percent ? b.x > centre : b.x < centre))
+				.sort((a, b) => Math.abs(a.x - centre) - Math.abs(b.x - centre))[0];
+			if (!side) throw Error(`Safari's Page Zoom has no button to go from ${current}% to ${percent}%`);
+			await ui.browser.elementClick(side.id);
+			await delay(500);
+		}
+		throw Error(`Safari's Page Zoom did not reach ${percent}%`);
+	} finally {
+		await closePageMenu(ui);
+	}
+}
+
+/** Asks Safari for the desktop or the mobile site of the page's site. */
+export async function desktopSite(ui: Native, desktop: boolean) {
+	await openPageMenu(ui);
+	const wanted = desktop ? 'Request Desktop Website' : 'Request Mobile Website';
+	const other = desktop ? 'Request Mobile Website' : 'Request Desktop Website';
+	const [item] = await displayed(ui, `label == ${quote(wanted)}`);
+	if (item) {
+		await ui.browser.elementClick(item);
+		await delay(1500);
+		return;
+	}
+	const already = (await displayed(ui, `label == ${quote(other)}`)).length > 0;
+	await closePageMenu(ui);
+	if (!already) throw Error(`Safari's page menu offers neither ${wanted} nor ${other}`);
+}
+
+/**
+ * iPadOS before 26: the multitasking menu at the top middle of the browser's own window (Full Screen,
+ * Split View, Slide Over). Split View and Slide Over then ask for the other app, from the Home
+ * Screen: Settings.
+ */
+export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | 'split-half' | 'split-third' | 'slide-over'>) {
+	const own = await appWindow(ui);
+	const centre = own.x + own.width / 2;
+	await ui.browser.updateSettings({ defaultActiveApplication: ui.bundle });
+	let control: string | undefined;
+	try {
+		for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
+			const r = await rectOf(ui, id);
+			if (r.y < own.y + 40 && Math.abs(r.x + r.width / 2 - centre) < 80 && r.width < 120) control = id;
+		}
+		if (!control) throw Error(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
+		await ui.browser.elementClick(control);
+		await delay(800);
+		const item = { full: 'Full Screen', 'split-half': 'Split View', 'split-third': 'Split View', 'slide-over': 'Slide Over' }[mode];
+		await press(ui, labelled([item]), `The multitasking menu's ${item}`);
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+	}
+	if (mode === 'full') return;
+	// The Home Screen shows to pick the app beside the browser.
+	await press(ui, `type == "XCUIElementTypeIcon" AND label == "Settings"`, 'The Settings icon on the Home Screen', 15000);
+	await delay(1500);
+	if (mode === 'split-third') {
+		// The divider is on the browser's window's right edge; dragged to a third of the screen.
+		const screen = await ui.window();
+		const half = await appWindow(ui);
+		await hold(ui, { x: half.x + half.width + 4, y: screen.height / 2 }, { x: screen.width * 0.32, y: screen.height / 2 }, 0.6);
+		await delay(1500);
+	}
+}
+
+/**
+ * iPadOS 16 to 18: Stage Manager from Control Center, opened from the top right corner. Its toggle's
+ * value says whether it is on; the device checks the window it gives.
+ */
+export async function stageManager(ui: Native, on: boolean) {
+	const screen = await ui.window();
+	await ui.native();
+	await flick(ui, { x: screen.width - 12, y: 2 }, { x: screen.width - 12, y: screen.height * 0.5 }, 300);
+	await delay(1200);
+	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	try {
+		const [toggle] = await displayed(ui, `label ==[c] "Stage Manager" AND type IN {"XCUIElementTypeButton", "XCUIElementTypeSwitch"}`);
+		if (!toggle) throw Error('Control Center has no Stage Manager toggle on this iPad');
+		const value = String(await ui.browser.getElementAttribute(toggle, 'value'));
+		if ((value === '1' || /^on$/i.test(value)) !== on) await ui.browser.elementClick(toggle);
+		await delay(800);
+	} finally {
+		// Control Center goes as it came: a flick from the bottom up.
+		await flick(ui, { x: screen.width / 2, y: screen.height - 4 }, { x: screen.width / 2, y: screen.height * 0.3 }, 300).catch(() => {});
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await delay(1500);
+	}
+}
+
+/** iPadOS 26 windows: the browser's window corner dragged by this much (points). */
+export async function resizeWindow(ui: Native, dx: number, dy: number) {
+	const own = await appWindow(ui);
+	const corner = { x: own.x + own.width - 4, y: own.y + own.height - 4 };
+	await hold(ui, corner, { x: corner.x + dx, y: corner.y + dy }, 0.6);
+	await delay(1200);
+}
+
+/**
+ * Adds the page to the Home Screen as a web app (Share, Add to Home Screen, a name, Add), and opens it
+ * from its icon, found by that name.
+ */
+export async function addToHomeScreen(ui: Native, name: string) {
+	const share = labelled(['Share']);
+	if (!(await displayed(ui, share)).length) await press(ui, labelled(['More', 'Page Menu', 'Tab Options', 'Show Menu']), "Safari's menu with Share");
+	await press(ui, share, "Safari's Share button");
+	await scrollTo(ui, `label == "Add to Home Screen"`, 'Add to Home Screen');
+	const [field] = await displayed(ui, 'type == "XCUIElementTypeTextField"');
+	if (!field) throw Error('Add to Home Screen shows no name field');
+	await ui.browser.elementClear(field);
+	await ui.browser.elementSendKeys(field, name);
+	if ((await ui.browser.getElementAttribute(field, 'value')) !== name) throw Error(`The web app's name would not be ${name}`);
+	await press(ui, labelled(['Add']), 'The Add button');
+	await ui.browser.execute('mobile: pressButton', { name: 'home' });
+	await delay(1500);
+	const icon = `type == "XCUIElementTypeIcon" AND label == ${quote(name)}`;
+	const { width, height } = await ui.window();
+	// New icons go to the last page of the Home Screen.
+	for (let page = 0; page < 6 && !(await displayed(ui, icon)).length; page++) {
+		await flick(ui, { x: width * 0.85, y: height / 2 }, { x: width * 0.15, y: height / 2 }, 250);
+		await delay(800);
+	}
+	await press(ui, icon, `The ${name} icon on the Home Screen`);
+}
