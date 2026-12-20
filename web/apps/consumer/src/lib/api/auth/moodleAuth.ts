@@ -14,9 +14,20 @@ export interface MoodleTokens {
 	privateToken: string | null;
 }
 
+/** Whether a value read back or received is usable tokens: a web-service token, and a private one or none. */
+export function isMoodleTokens(value: unknown): value is MoodleTokens {
+	if (typeof value !== 'object' || value === null) return false;
+	const { wsToken, privateToken } = value as Partial<Record<keyof MoodleTokens, unknown>>;
+	return (
+		typeof wsToken === 'string' &&
+		wsToken !== '' &&
+		(typeof privateToken === 'string' || privateToken === null)
+	);
+}
+
 /**
  * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the sign-in
- * was opened with (see `moodleHandoff.ts`): `ready` only wakes the tab holding it, which takes the
+ * was opened with (see `moodleHandoffStore.ts`): `ready` only wakes the tab holding it, which takes the
  * sealed tokens and answers (`ack`) naming it. `tokens` is a sign-in opened without a state, taken
  * only by the tab that opened it.
  */

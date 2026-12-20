@@ -1,7 +1,7 @@
 /*
  * What older browsers lack of the language itself: Safari before 17.4 and the Chrome that Android 12
  * to 14 shipped with. The page imports this before anything else. So must each worker, which shares
- * nothing with the page: the catalogue's search failed on those iPhones for want of it.
+ * nothing with the page (catalog.worker.ts, map.worker.ts, pdf.worker.ts, decoder.worker.ts).
  */
 import 'core-js/modules/es.array.to-sorted.js';
 import 'core-js/modules/es.array.to-reversed.js';
@@ -14,8 +14,8 @@ import 'core-js/modules/es.object.has-own.js';
 import 'core-js/modules/web.structured-clone.js';
 
 /*
- * Chrome before 98 keeps no reason with an abort, and before 100 has no throwIfAborted: on Android 12
- * a lesson asked whether it was still wanted and failed before it loaded.
+ * Chrome before 98 keeps no reason with an abort, and before 100 has no throwIfAborted: code that
+ * reads `signal.reason` or calls `throwIfAborted()` (a lesson loading) would throw on Android 12.
  */
 if (typeof AbortController !== 'undefined' && !('reason' in AbortSignal.prototype)) {
 	const reasons = new WeakMap<AbortSignal, unknown>();

@@ -46,8 +46,8 @@ const ROLE_TOKENS: Record<MapRole, string> = {
 };
 
 /*
- * Chrome before 111 and Safari before 16.2 mix no colours (left to them, every mixed role took the
- * text's colour): there each role takes a plain token near its mix, one of those tokens.css also
+ * Chrome before 111 and Safari before 16.2 mix no colours (left to them, every mixed role resolves
+ * to the text's colour): there each role takes a plain token near its mix, one of those tokens.css also
  * gives Chrome before 111.
  */
 const UNMIXED_TOKENS: Record<MapRole, string> = {

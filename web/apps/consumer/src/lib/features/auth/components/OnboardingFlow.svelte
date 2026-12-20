@@ -62,7 +62,12 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
-	import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY, elearningErrorCode } from '../moodleHandoff.ts';
+	import { onReturnToTab } from '../moodleSignInChannel.ts';
+	import {
+		MOODLE_ERROR_QUERY,
+		MOODLE_RESUME_QUERY,
+		elearningErrorCode
+	} from '../moodleSignInProtocol.ts';
 	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
@@ -112,7 +117,7 @@
 			.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY))
 			.then((outcome) => stepNav.release(outcome === 'none' ? undefined : 'elearning'));
 	}
-	flow.leaveForSignIn = async (back) => {
+	flow.moodle.leaveForSignIn = async (back) => {
 		await stepNav.rewind();
 		stepNav.mark(back);
 	};
@@ -223,26 +228,20 @@
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
 
-	/* Tokens a sign-in sealed while this tab slept are taken on coming back to it. */
+	/*
+	 * Tokens a sign-in sealed while this tab slept are taken on coming back to it. Back from the
+	 * sign-in this page went to, restored as it left, it loads again and goes on from the address.
+	 */
 	onMount(() => {
-		const claim = () => {
-			if (document.visibilityState !== 'hidden') void flow.claimMoodleTokens();
-		};
+		const stopWatching = onReturnToTab((restored) => {
+			if (restored && flow.moodle.leaving) location.reload();
+			else void flow.claimMoodleTokens();
+		});
 		/* Closed, or another page in its place: the progress sealed for the sign-in goes too. */
-		const leave = () => flow.leavingPage();
-		/* Back from the sign-in this page went to, restored as it left: loaded again, it goes on. */
-		const shown = (event: PageTransitionEvent) => {
-			if (event.persisted && flow.wentToSignIn) location.reload();
-			else claim();
-		};
-		window.addEventListener('focus', claim);
-		window.addEventListener('pageshow', shown);
-		document.addEventListener('visibilitychange', claim);
+		const leave = () => flow.moodle.leavingPage();
 		window.addEventListener('pagehide', leave);
 		return () => {
-			window.removeEventListener('focus', claim);
-			window.removeEventListener('pageshow', shown);
-			document.removeEventListener('visibilitychange', claim);
+			stopWatching();
 			window.removeEventListener('pagehide', leave);
 		};
 	});

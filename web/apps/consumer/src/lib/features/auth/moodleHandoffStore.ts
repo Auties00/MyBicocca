@@ -1,0 +1,240 @@
+import { isMoodleTokens, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import { idbDelete, idbEntries, idbGet, idbPut, idbVolatile } from '#lib/data/idb.ts';
+import { withLock } from '#lib/data/locks.ts';
+import { vault } from '#lib/data/vault.ts';
+import type { ElearningErrorCode } from './moodleSignInProtocol.ts';
+
+/*
+ * The E-Learning sign-in opens in a tab of its own. An in-app browser built on a bare WebView has
+ * no second tab: `window.open` gives nothing, or loads the sign-in over the onboarding, which is
+ * then gone. So every sign-in is opened under a one-time state, recorded before the tokens can
+ * come: the sign-in seals the tokens under it in IndexedDB (the vault's key, shared by the origin's
+ * tabs), and the tab holding the state takes them, once, under a lock. The channel only wakes that
+ * tab; with nobody awake, the sign-in goes back to the onboarding, which takes them on loading. The
+ * onboarding's progress waits under the state the same way, sealed: nothing secret is ever in Web
+ * Storage or in the address.
+ */
+
+/** How long a state, and the progress under it, waits for its sign-in. */
+export const MOODLE_HANDOFF_TTL_MS = 10 * 60_000;
+/** How long the tokens wait for the onboarding: it loads or wakes right after they are left. */
+export const MOODLE_TOKENS_TTL_MS = 2 * 60_000;
+
+const PREFIX = 'handoff/';
+
+/** What is known of a state in the clear: never anything secret. */
+interface HandoffMeta {
+	expiresAt: number;
+	/** Until when the tokens left under it may be taken. */
+	tokensUntil?: number;
+	/** The tokens were taken: nobody takes them again. */
+	consumed?: boolean;
+	/** The sign-in failed, for the onboarding coming back to say so. */
+	failure?: ElearningErrorCode;
+}
+
+const metaKey = (state: string) => PREFIX + state;
+const sealedKey = (state: string, part: 'progress' | 'tokens') => `${PREFIX}${state}/${part}`;
+
+/** Each state's last run, settled: the next one waits for it. */
+const chains = new Map<string, Promise<void>>();
+
+let keepable: boolean | undefined;
+
+/**
+ * Whether states can be kept for another tab or a reload (IndexedDB opened, not this tab's memory):
+ * undefined until known, which asking starts finding out; the app opens IndexedDB as it starts.
+ */
+export function canKeepHandoffs(): boolean | undefined {
+	if (keepable === undefined) {
+		void idbVolatile().then(
+			(volatile) => (keepable = !volatile),
+			() => (keepable = false)
+		);
+	}
+	return keepable;
+}
+
+/** Runs `run` alone for `state`: after this tab's other runs for it, and holding the lock across tabs. */
+function exclusive<T>(state: string, run: () => Promise<T>): Promise<T> {
+	const previous = chains.get(state) ?? Promise.resolve();
+	const next = previous.then(() => withLock(`moodle-handoff:${state}`, run));
+	const settled = next.then(
+		() => undefined,
+		() => undefined
+	);
+	chains.set(state, settled);
+	void settled.then(() => {
+		if (chains.get(state) === settled) chains.delete(state);
+	});
+	return next;
+}
+
+/**
+ * `run`, or `fallback` when IndexedDB, the vault or the lock fails: the hand-off then goes on as if
+ * nothing were kept, and the failure is logged, as nothing else would show it.
+ */
+async function guarded<T, F>(what: string, fallback: F, run: () => Promise<T>): Promise<T | F> {
+	try {
+		return await run();
+	} catch (error) {
+		console.warn(`E-Learning hand-off: ${what} failed`, error);
+		return fallback;
+	}
+}
+
+async function liveMeta(state: string, now: number): Promise<HandoffMeta | undefined> {
+	const meta = await idbGet<HandoffMeta>('meta', metaKey(state));
+	if (meta === undefined) return undefined;
+	if (meta.expiresAt <= now) {
+		await removeHandoff(state);
+		return undefined;
+	}
+	return meta;
+}
+
+async function removeHandoff(state: string): Promise<void> {
+	await Promise.all([
+		idbDelete('meta', metaKey(state)),
+		vault.delete(sealedKey(state, 'progress')),
+		vault.delete(sealedKey(state, 'tokens'))
+	]);
+}
+
+/**
+ * Records a state as its sign-in opens, with the onboarding's progress sealed under it (again, as
+ * it is now, when the same state opens another sign-in). False where it can't be kept for another
+ * tab or a reload (IndexedDB refused: this tab's memory), or once its tokens were taken.
+ */
+export function openHandoff(state: string, progress: unknown, now: number): Promise<boolean> {
+	return guarded('keeping the state', false, async () => {
+		if (await idbVolatile()) {
+			keepable = false;
+			return false;
+		}
+		keepable = true;
+		return exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta?.consumed) return false;
+			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress);
+			await idbPut('meta', metaKey(state), {
+				...meta,
+				failure: undefined,
+				expiresAt: now + MOODLE_HANDOFF_TTL_MS
+			} satisfies HandoffMeta);
+			return true;
+		});
+	});
+}
+
+/** Notes that the sign-in under `state` failed, for the onboarding coming back to it. */
+export function leaveFailure(
+	state: string,
+	failure: ElearningErrorCode,
+	now: number
+): Promise<boolean> {
+	return guarded('noting the failure', false, () =>
+		exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed) return false;
+			await idbPut('meta', metaKey(state), { ...meta, failure } satisfies HandoffMeta);
+			return true;
+		})
+	);
+}
+
+/** The failure noted under `state`, if any. */
+export function failureOf(state: string, now: number): Promise<ElearningErrorCode | undefined> {
+	return guarded(
+		'reading the failure',
+		undefined,
+		async () => (await liveMeta(state, now))?.failure
+	);
+}
+
+/**
+ * Seals the tokens under `state`, for the tab holding it. Only under a state some tab of this
+ * origin opened and not yet used, and only once.
+ */
+export function leaveTokens(state: string, tokens: MoodleTokens, now: number): Promise<boolean> {
+	return guarded('leaving the tokens', false, () =>
+		exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed || meta.tokensUntil !== undefined) return false;
+			await vault.set(sealedKey(state, 'tokens'), tokens);
+			await idbPut('meta', metaKey(state), {
+				...meta,
+				tokensUntil: now + MOODLE_TOKENS_TTL_MS
+			} satisfies HandoffMeta);
+			return true;
+		})
+	);
+}
+
+/**
+ * The tokens left under `state`, once across every tab: whoever takes them first has them.
+ * `failed` when they could not be read, which is not the same as none left.
+ */
+export function takeTokens(
+	state: string,
+	now: number
+): Promise<MoodleTokens | 'failed' | undefined> {
+	return guarded('taking the tokens', 'failed' as const, () =>
+		exclusive(state, async () => {
+			const meta = await liveMeta(state, now);
+			if (meta === undefined || meta.consumed || meta.tokensUntil === undefined) return undefined;
+			if (meta.tokensUntil <= now) {
+				await vault.delete(sealedKey(state, 'tokens'));
+				return undefined;
+			}
+			const tokens = await vault.get(sealedKey(state, 'tokens'));
+			await idbPut('meta', metaKey(state), { ...meta, consumed: true } satisfies HandoffMeta);
+			await vault.delete(sealedKey(state, 'tokens'));
+			return isMoodleTokens(tokens) ? tokens : undefined;
+		})
+	);
+}
+
+/** The progress kept under `state`, once: it is gone after. */
+export function takeProgress<T>(state: string, now: number): Promise<T | undefined> {
+	return guarded('taking the progress', undefined, () =>
+		exclusive(state, async () => {
+			if ((await liveMeta(state, now)) === undefined) return undefined;
+			const progress = await vault.get<T>(sealedKey(state, 'progress'));
+			await vault.delete(sealedKey(state, 'progress'));
+			return progress;
+		})
+	);
+}
+
+/** Forgets a state and all kept under it: the sign-in is done, failed or left. */
+export async function dropHandoff(state: string): Promise<void> {
+	await guarded('forgetting the state', undefined, () =>
+		exclusive(state, () => removeHandoff(state))
+	);
+}
+
+/** Clears the expired states and anything sealed under a state no longer known: at every start. */
+export async function sweepHandoffs(now: number): Promise<void> {
+	await guarded('sweeping', undefined, async () => {
+		const [metas, sealed] = await Promise.all([
+			idbEntries<HandoffMeta>('meta', PREFIX),
+			idbEntries<unknown>('vault', PREFIX)
+		]);
+		const known = new Set(metas.map(([key]) => key.slice(PREFIX.length)));
+		const states = new Set(
+			metas.filter(([, meta]) => meta.expiresAt <= now).map(([key]) => key.slice(PREFIX.length))
+		);
+		for (const [key] of sealed) {
+			const state = key.slice(PREFIX.length).split('/')[0];
+			if (!known.has(state)) states.add(state);
+		}
+		/* Each checked again under its lock: a sign-in opening right now writes its seal first. */
+		for (const state of states) {
+			await exclusive(state, async () => {
+				const meta = await idbGet<HandoffMeta>('meta', metaKey(state));
+				if (meta === undefined || meta.expiresAt <= now) await removeHandoff(state);
+			});
+		}
+	});
+}

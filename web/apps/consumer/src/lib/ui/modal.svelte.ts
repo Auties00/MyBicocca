@@ -25,7 +25,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		dialog.tabIndex = -1;
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
-		// pull area of its own the browser reloaded the app with the dialog and what was typed in it.
+		// pull area of its own the browser's pull-to-refresh would reload the app and lose what was typed.
 		$effect(() => {
 			if (options.open()) return containOverscroll();
 		});

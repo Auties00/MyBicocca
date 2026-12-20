@@ -94,8 +94,8 @@
 		let followed: number | undefined;
 		const update = () => {
 			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
-			// once the focus has gone. Any other zoom is the user's, who pans over the whole page: what was
-			// followed before no longer holds, least of all once the device has turned.
+			// once the focus has gone. Any other zoom is the user's own: the dialog stops following and
+			// goes back to its layout.
 			const zoomed =
 				viewport.scale > PINCH_ZOOM_SCALE &&
 				viewport.width < document.documentElement.clientWidth - 1;

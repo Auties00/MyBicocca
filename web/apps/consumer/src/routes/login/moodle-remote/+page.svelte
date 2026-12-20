@@ -3,21 +3,17 @@
 	import IconCheck from '~icons/ph/check-bold';
 	import IconWarning from '~icons/ph/warning-circle';
 	import { resolve } from '$app/paths';
-	import {
-		MOODLE_AUTH_CHANNEL,
-		type MoodleAuthChannelMessage,
-		type MoodleTokens
-	} from '#lib/api/auth/moodleAuth.ts';
+	import type { MoodleAuthChannelMessage, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
+	import { leaveFailure, leaveTokens } from '#lib/features/auth/moodleHandoffStore.ts';
+	import { deliverToOpener } from '#lib/features/auth/moodleSignInChannel.ts';
 	import {
 		acknowledges,
 		failureAddress,
 		finishSignIn,
-		leaveFailure,
-		leaveTokens,
 		readSignInQuery,
 		type SignInOutcome
-	} from '#lib/features/auth/moodleHandoff.ts';
+	} from '#lib/features/auth/moodleSignInProtocol.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
@@ -29,105 +25,51 @@
 	/*
 	 * The one-time state this sign-in was opened with, the onboarding to go back to (checked) and
 	 * whether it is this very tab: the tokens are sealed under the state, and the tab holding it is
-	 * only woken (see `moodleHandoff.ts`). Nothing secret is in the address or kept here.
+	 * only woken (see `moodleHandoffStore.ts`). Nothing secret is in the address or kept here.
 	 */
 	const onboardingPath = resolve('login');
 	const handoff = readSignInQuery(window.location.search, window.location.origin, onboardingPath);
 	const answers = (msg: MoodleAuthChannelMessage) =>
 		msg.type === 'ack' && acknowledges(handoff.state, msg);
 
-	let channel: BroadcastChannel | null = null;
-	let retryTimer: ReturnType<typeof setTimeout> | undefined;
-	let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
-	let closeFallbackTimer: ReturnType<typeof setTimeout> | undefined;
-	let detachWindowListener: (() => void) | null = null;
+	/* A tab a script did not open refuses `window.close()`: past this, the page says it is done. */
+	const CLOSE_GRACE_MS = 200;
+	/* `history.back()` has left the page by then; if not, the address takes it back. */
+	const BACK_GRACE_MS = 1_500;
+	/*
+	 * A failure is only told: without an answer nothing is lost, as the onboarding this page goes
+	 * back to shows it. So the wait for one is short.
+	 */
+	const FAILURE_ANSWER_MS = 350;
+	const FAILURE_CLOSE_GRACE_MS = 150;
 
-	function cleanupDelivery(): void {
-		clearTimeout(retryTimer);
-		clearTimeout(timeoutTimer);
-		clearTimeout(closeFallbackTimer);
-		retryTimer = undefined;
-		timeoutTimer = undefined;
-		closeFallbackTimer = undefined;
-		detachWindowListener?.();
-		detachWindowListener = null;
-		channel?.close();
-		channel = null;
-	}
+	/* Stops waiting for answers as the page goes. */
+	const leaving = new AbortController();
+	let graceTimer: ReturnType<typeof setTimeout> | undefined;
 
-	/** Says `payload` to the opener, and on the channel unless it is for the opener alone. */
-	function sendToOpener(
-		payload: MoodleAuthChannelMessage,
-		onAck: () => void,
-		onTimeout: () => void,
-		timeoutMs: number,
-		openerOnly = false
-	): void {
-		cleanupDelivery();
-		let done = false;
-		const finishAck = () => {
-			if (done) return;
-			done = true;
-			cleanupDelivery();
-			onAck();
-		};
-
-		// Same-origin window.opener fallback for browsers where BroadcastChannel is constrained.
-		const onWindowMessage = (ev: MessageEvent<unknown>) => {
-			if (ev.origin !== window.location.origin) return;
-			const msg = ev.data as MoodleAuthChannelMessage | null;
-			if (msg && answers(msg)) finishAck();
-		};
-		window.addEventListener('message', onWindowMessage);
-		detachWindowListener = () => window.removeEventListener('message', onWindowMessage);
-
-		const dispatch = () => {
-			channel?.postMessage(payload);
-			try {
-				if (window.opener && !window.opener.closed) {
-					window.opener.postMessage(payload, window.location.origin);
-				}
-			} catch {
-				// Ignore cross-origin opener errors.
-			}
-		};
-
-		if (!openerOnly && typeof BroadcastChannel === 'function') {
-			const bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
-			channel = bc;
-			bc.onmessage = (event: MessageEvent<unknown>) => {
-				const msg = event.data as MoodleAuthChannelMessage | null;
-				if (msg && answers(msg)) finishAck();
-			};
-		}
-
-		dispatch();
-		retryTimer = setTimeout(() => {
-			if (!done) dispatch();
-		}, 150);
-		timeoutTimer = setTimeout(() => {
-			if (done) return;
-			done = true;
-			cleanupDelivery();
-			onTimeout();
-		}, timeoutMs);
-	}
+	const tell = (payload: MoodleAuthChannelMessage, timeoutMs: number, openerOnly = false) =>
+		deliverToOpener(payload, answers, { timeoutMs, openerOnly, signal: leaving.signal });
 
 	function apply(outcome: SignInOutcome): void {
-		if (outcome.kind === 'close') {
-			window.close();
-			closeFallbackTimer = setTimeout(() => {
-				phase = 'delivered';
-			}, 200);
-		} else if (outcome.kind === 'return') {
-			/* In place of this page: Back never comes to a sign-in already used. */
-			window.location.replace(outcome.to);
-		} else if (outcome.kind === 'back') {
-			/* To the entry it came from, the onboarding's own; the address should that fail. */
-			closeFallbackTimer = setTimeout(() => window.location.replace(outcome.to), 1_500);
-			history.back();
-		} else {
-			phase = 'no_opener';
+		switch (outcome.kind) {
+			case 'close':
+				window.close();
+				graceTimer = setTimeout(() => (phase = 'delivered'), CLOSE_GRACE_MS);
+				break;
+			case 'return':
+				/* In place of this page: Back never comes to a sign-in already used. */
+				window.location.replace(outcome.to);
+				break;
+			case 'back':
+				/* To the entry it came from, the onboarding's own; the address should that fail. */
+				graceTimer = setTimeout(() => window.location.replace(outcome.to), BACK_GRACE_MS);
+				history.back();
+				break;
+			case 'no_opener':
+				phase = 'no_opener';
+				break;
+			default:
+				outcome satisfies never;
 		}
 	}
 
@@ -135,26 +77,9 @@
 		phase = 'closing';
 		void finishSignIn(tokens, handoff, {
 			leave: (state, sealed) => leaveTokens(state, sealed, Date.now()),
-			acknowledged: (state, ms) =>
-				new Promise<boolean>((done) =>
-					sendToOpener(
-						{ type: 'ready', state },
-						() => done(true),
-						() => done(false),
-						ms
-					)
-				),
+			acknowledged: (state, ms) => tell({ type: 'ready', state }, ms),
 			/* No state kept: the tokens go to the window that opened this one, never the channel. */
-			toOpener: (sealed, ms) =>
-				new Promise<boolean>((done) =>
-					sendToOpener(
-						{ type: 'tokens', tokens: sealed },
-						() => done(true),
-						() => done(false),
-						ms,
-						true
-					)
-				)
+			toOpener: (sealed, ms) => tell({ type: 'tokens', tokens: sealed }, ms, true)
 		}).then(apply);
 	}
 
@@ -172,19 +97,18 @@
 			);
 			return;
 		}
-		const closeOrRedirect = () => {
-			window.close();
-			closeFallbackTimer = setTimeout(() => window.location.replace(failed), 150);
-		};
-		sendToOpener(
-			{ type: 'error', message, ...(handoff.state ? { state: handoff.state } : {}) },
-			closeOrRedirect,
-			closeOrRedirect,
-			350
+		void tell({ type: 'error', message, ...(state ? { state } : {}) }, FAILURE_ANSWER_MS).then(
+			() => {
+				window.close();
+				graceTimer = setTimeout(() => window.location.replace(failed), FAILURE_CLOSE_GRACE_MS);
+			}
 		);
 	}
 
-	onDestroy(cleanupDelivery);
+	onDestroy(() => {
+		leaving.abort();
+		clearTimeout(graceTimer);
+	});
 </script>
 
 <svelte:head>

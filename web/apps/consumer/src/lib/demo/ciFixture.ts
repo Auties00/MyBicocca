@@ -16,12 +16,13 @@
  * the fixture. What does not: the Affluences account link (credentials, not data the app shows).
  * Seeds are kept by the app once written, so a profile that already holds them keeps its first ones.
  */
-export type CiFixture = 'normal' | 'empty' | 'huge' | 'long-names';
+const CI_FIXTURES = ['normal', 'empty', 'huge', 'long-names'] as const;
+export type CiFixture = (typeof CI_FIXTURES)[number];
 
 /** The fixture the suite asked for in this document, or `normal`. */
 export function ciFixture(): CiFixture {
 	const fixture = (globalThis as { __ciSetup?: { fixture?: unknown } }).__ciSetup?.fixture;
-	return fixture === 'empty' || fixture === 'huge' || fixture === 'long-names' ? fixture : 'normal';
+	return CI_FIXTURES.find((known) => known === fixture) ?? 'normal';
 }
 
 /** How many times each list's items appear in the huge account. */

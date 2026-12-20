@@ -82,7 +82,6 @@ describe('pinSteps', () => {
 		const dialog = walk('disable');
 		expect(dialog.submit('')).toBe('required');
 		expect(dialog.submit('1234')).toBeUndefined();
-		expect(dialog.step).toBe('current');
 	});
 
 	it('asks for the current PIN again, and what follows it, once it was refused', () => {

@@ -67,8 +67,8 @@ if (!dev) {
 		const { request } = event;
 		const url = new URL(request.url);
 		if (request.method !== 'GET' || url.origin !== scope.origin) return;
-		// A cache that fails must not fail the file too: the network still has it. A page whose start
-		// failed so stayed blank.
+		// A cache that fails must not fail the file too: the network still has it. Otherwise a failing
+		// cache leaves the app's start blank.
 		const kept = (answer: Promise<Response>) =>
 			event.respondWith(answer.catch(() => fetch(request)));
 		if (request.mode === 'navigate') event.respondWith(navigate(event));

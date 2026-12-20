@@ -45,7 +45,7 @@
 
 	const id = $props.id();
 	const anchor = `--popover-${id}`;
-	/* Chrome 125 to 128 anchor but call the placement inset-area: they are placed by hand, as before. */
+	/* Chrome 125 to 128 anchor but call the placement inset-area: those are placed by hand. */
 	const anchored =
 		typeof CSS !== 'undefined' &&
 		CSS.supports('anchor-name', '--a') &&

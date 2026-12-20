@@ -156,7 +156,10 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000);
-		/* The bottom layer adds: Safari 15 intersects it with nothing too, and draws no ticket. */
+		/*
+		 * The last layer composites onto nothing: `add` keeps it. Safari 15 applies `intersect` there
+		 * too, which empties the mask and hides the ticket.
+		 */
 		mask-composite: intersect, add;
 	}
 
@@ -171,7 +174,10 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000);
-		/* The bottom layer adds: Safari 15 intersects it with nothing too, and draws no ticket. */
+		/*
+		 * The last layer composites onto nothing: `add` keeps it. Safari 15 applies `intersect` there
+		 * too, which empties the mask and hides the ticket.
+		 */
 		mask-composite: intersect, add;
 	}
 
