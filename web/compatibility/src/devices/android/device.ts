@@ -796,7 +796,7 @@ export class AndroidDevice implements Device {
 		return living;
 	}
 
-	/** crash.log and processes.log (what Android killed and why), as android.sh kept them. */
+	/** crash.log and processes.log (what Android killed and why), kept for every failure. */
 	async #saveLogs(label: string): Promise<string> {
 		const e = this.#setup.emulator;
 		const [crashes, processes] = [await e.crashes(400), await e.processes()];

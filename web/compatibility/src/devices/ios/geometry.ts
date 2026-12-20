@@ -189,7 +189,7 @@ export function encode(image: PNG): Promise<Buffer> {
 
 /**
  * The screenshot upright. simctl keeps the portrait sensor's pixels when the simulator is turned to
- * landscape: those are turned a quarter counter-clockwise (as mobile.ts did). A picture already as
+ * landscape: those are turned a quarter counter-clockwise. A picture already as
  * wide as the window is left alone.
  */
 export async function orient(png: Buffer, landscape: boolean): Promise<Buffer> {

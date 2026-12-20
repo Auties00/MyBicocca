@@ -2,7 +2,7 @@
 // which errors mean the browser died. Popups are prevented while provisioning (simulator defaults,
 // PerSitePreferences.db, simctl privacy, Firefox's own settings); these are the fallback, which names
 // what it answered so that a prevention that stopped working is seen. iOS 15 and 16 wordings are kept
-// beside the newer ones (as mobile.ts had them).
+// beside the newer ones.
 
 /** One popup: how it is recognised, and the buttons that decline it, in order of preference. */
 export interface Popup {

@@ -124,7 +124,7 @@ for (const t of targets)
 			if (t.browserVersion) assert.equal(pins.at(-1)!.version.split('.')[0], t.browserVersion);
 		});
 
-test('TestDPC stays the pinned release android.sh used', () => {
+test('TestDPC stays the pinned release', () => {
 	assert.equal(TESTDPC.sha256, 'aad38c1f608b1c7289405c4e866977f5d231502643ce2e2401a7c305808f9c00');
 	assert.equal(TESTDPC.version, '9.0.12');
 });

@@ -143,7 +143,7 @@ export class Emulator {
 		return this.exec(['logcat', '-b', 'crash', '-d', '-t', String(lines)], 30_000).catch((e: Error) => 'No crash buffer: ' + e.message);
 	}
 
-	/** What Android killed or crashed, from every buffer (as android.sh kept in processes.log). */
+	/** What Android killed or crashed, from every buffer (what processes.log keeps). */
 	async processes(lines = 200): Promise<string> {
 		const all = await this.exec(['logcat', '-b', 'all', '-d'], 60_000).catch((e: Error) => 'No log: ' + e.message);
 		return all
