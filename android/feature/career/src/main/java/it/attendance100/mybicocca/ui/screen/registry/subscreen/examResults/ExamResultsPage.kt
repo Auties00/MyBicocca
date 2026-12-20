@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,6 +68,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -105,6 +107,8 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultActionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultFilter
@@ -149,10 +153,12 @@ fun ExamResultsPage(
     val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by viewModel.todo.collectAsStateWithLifecycle()
+    val pendingResultId by viewModel.pendingResultId.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         if (viewModel.results.value is Loadable.Loaded) viewModel.refresh()
     }
+    DisposableEffectOnPop { viewModel.clearPendingResult() }
 
     val loaded = resultsData is Loadable.Loaded
     val results = resultsData.valueOrNull().orEmpty()
@@ -169,6 +175,35 @@ fun ExamResultsPage(
     var acceptInFlight by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
     val detailResult = detailId?.let { id -> results.firstOrNull { it.identity() == id } }
+
+    LaunchedEffect(pendingResultId, resultsData, resultsByCareer, statusByCareer, view) {
+        val targetId = pendingResultId ?: return@LaunchedEffect
+        val inCurrent = results.firstOrNull { it.applicationListId == targetId }
+        if (inCurrent != null) {
+            confirmingReject = false
+            outcome = null
+            detailId = inCurrent.identity()
+            viewModel.clearPendingResult()
+            return@LaunchedEffect
+        }
+        val otherEntry = resultsByCareer.entries.firstOrNull { (_, loadable) ->
+            loadable.valueOrNull()?.any { it.applicationListId == targetId } == true
+        }
+        if (otherEntry != null) {
+            if (view?.id != otherEntry.key) {
+                viewModel.showCareer(otherEntry.key)
+            }
+            return@LaunchedEffect
+        }
+        val currentDone = resultsData is Loadable.Loaded ||
+            (view?.id?.let { statusByCareer[it] is SyncStatus.Failed } == true)
+        val openDone = view?.openCareers.orEmpty().all { career ->
+            resultsByCareer[career.id] is Loadable.Loaded || statusByCareer[career.id] is SyncStatus.Failed
+        }
+        if (currentDone && openDone) {
+            viewModel.clearPendingResult()
+        }
+    }
 
     val page = when {
         outcome != null -> EsitiSheetPage.Result
@@ -426,7 +461,7 @@ private fun SheetBody(
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.ROOT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         if (view == null) {
             CareerResults(
@@ -441,11 +476,11 @@ private fun SheetBody(
                 onOpenDetail = onOpenDetail,
                 view = null,
                 inView = true,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetPage(),
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 val loadable = results[page.id] ?: Loadable.NotYetLoaded
                 val grouped = remember(loadable, today) { loadable.valueOrNull().orEmpty().groupByFilter(today) }
                 CareerResults(
@@ -460,7 +495,7 @@ private fun SheetBody(
                     onOpenDetail = onOpenDetail,
                     view = page,
                     inView = page.id == view.id,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillSheetPage(),
                 )
             }
             if (view.several) {
@@ -498,7 +533,12 @@ private fun CareerResults(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val showsList = settled && grouped.values.any { it.isNotEmpty() }
+
+    Box(
+        modifier = if (showsList) modifier.fillSheetPage() else modifier.fillSheetState(),
+        contentAlignment = Alignment.Center,
+    ) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -597,7 +637,7 @@ private fun EsitiMenuFeed(
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.STATE_CONTENT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         AnimatedContent(
             targetState = current,
@@ -607,7 +647,7 @@ private fun EsitiMenuFeed(
             },
             contentAlignment = Alignment.TopStart,
             label = "esiti_filter",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillSheetPage(),
         ) { filter ->
             EsitiFilterList(
                 filter = filter,
@@ -654,14 +694,14 @@ private fun EsitiSingleCareerPager(
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.STATE_CONTENT)
-            .fillMaxSize(),
+            .fillSheetPage(),
     ) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
             overscrollEffect = null,
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) { page ->
@@ -704,7 +744,7 @@ private fun EsitiFilterList(
     closedView: CareerInView?,
 ) {
     if (filter == ExamResultFilter.Pending && closedView != null) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillSheetPage()) {
             EmptyState(
                 icon = filter.emptyIcon(),
                 title = closedCareerTitle(closedView),
@@ -712,7 +752,7 @@ private fun EsitiFilterList(
             )
         }
     } else if (items.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillSheetPage()) {
             EmptyState(
                 icon = filter.emptyIcon(),
                 title = filter.emptyTitle(),
@@ -722,8 +762,9 @@ private fun EsitiFilterList(
     } else {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .fillSheetPage()
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true),
             contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -941,15 +982,16 @@ private fun EsitoDetailPage(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(bottom = 24.dp),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .sheetScrollClip(aboveFooter = decisionPending)
+                .verticalScroll(rememberScrollState()),
         ) {
             Spacer(Modifier.height(8.dp))
             Box(
@@ -1121,10 +1163,10 @@ private fun RejectConfirmPage(
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {

@@ -212,6 +212,9 @@ fun MensaPage(
     val catalogStatus by viewModel.catalogStatus.collectAsStateWithLifecycle()
     val eligibility by viewModel.eligibility.collectAsStateWithLifecycle()
     val accountBusy by viewModel.accountBusy.collectAsStateWithLifecycle()
+    val pendingFocusDishId by viewModel.pendingFocusDishId.collectAsStateWithLifecycle()
+    val pendingOrdersTab by viewModel.pendingOrdersTab.collectAsStateWithLifecycle()
+    val pendingPersonalizeTab by viewModel.pendingPersonalizeTab.collectAsStateWithLifecycle()
     val loginPrefillEmail by viewModel.loginPrefillEmail.collectAsStateWithLifecycle()
     val forgotPasswordHighlightKey by viewModel.forgotPasswordHighlightKey.collectAsStateWithLifecycle()
     var typedLoginEmail by rememberSaveable(loginPrefillEmail) { mutableStateOf(loginPrefillEmail.orEmpty()) }
@@ -294,8 +297,28 @@ fun MensaPage(
     val hasUpcoming = upcomingBooking != null
     // Waits for the bookings, or opening them before they load would always land on the history.
     val reservationsLoaded = reservations is Loadable.Loaded
-    LaunchedEffect(inOrders, reservationsLoaded) {
-        if (inOrders && reservationsLoaded) ordersPager.scrollToPage(if (hasUpcoming) MensaOrdersTab.ACTIVE.ordinal else MensaOrdersTab.HISTORY.ordinal)
+    var explicitOrdersTabApplied by remember { mutableStateOf(false) }
+    LaunchedEffect(inOrders, reservationsLoaded, pendingOrdersTab) {
+        if (!inOrders) {
+            explicitOrdersTabApplied = false
+            return@LaunchedEffect
+        }
+        val requested = pendingOrdersTab
+        if (requested != null) {
+            ordersPager.scrollToPage(requested.ordinal)
+            explicitOrdersTabApplied = true
+            viewModel.clearPendingOrdersTab()
+        } else if (reservationsLoaded && !explicitOrdersTabApplied) {
+            ordersPager.scrollToPage(if (hasUpcoming) MensaOrdersTab.ACTIVE.ordinal else MensaOrdersTab.HISTORY.ordinal)
+        }
+    }
+    val inPersonalize = MensaSubPage.Allergens in backStack
+    LaunchedEffect(inPersonalize, pendingPersonalizeTab) {
+        val requested = pendingPersonalizeTab
+        if (inPersonalize && requested != null) {
+            personalizePager.scrollToPage(requested.ordinal)
+            viewModel.clearPendingPersonalizeTab()
+        }
     }
     val selectedMenuIdentity = remember(menus, selectedMenuId) {
         menus.valueOrNull()?.firstOrNull { it.id == selectedMenuId }?.identity()
@@ -694,6 +717,8 @@ fun MensaPage(
                     onCloseCarousel = viewModel::back,
                     onRequestDetail = viewModel::requestDishDetail,
                     onRetryDetail = viewModel::retryDishDetail,
+                    pendingFocusDishId = pendingFocusDishId,
+                    onClearPendingFocusDishId = viewModel::clearPendingFocusDishId,
                 )
 
                 MensaSubPage.Allergens -> MensaPersonalizePage(

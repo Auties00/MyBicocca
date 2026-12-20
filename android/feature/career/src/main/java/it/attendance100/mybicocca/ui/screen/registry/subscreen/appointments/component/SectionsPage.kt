@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +25,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
@@ -35,6 +36,7 @@ import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsTestTags
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.ext.toDirectorySections
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.state.AppointmentDirectorySection
 
@@ -67,9 +69,10 @@ internal fun SectionsPage(
             val haptic = rememberHapticManager()
             Column(
                 modifier = modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .fillSheetPage()
                     .padding(horizontal = 24.dp)
+                    .sheetScrollClip()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp)
                     .testTag(AppointmentsTestTags.SECTIONS_LIST),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -133,7 +136,7 @@ internal fun SheetStatusBody(
     val haptic = rememberHapticManager()
     Box(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetState()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -27,6 +27,9 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.deadline.Deadline
+import it.attendance100.mybicocca.domain.model.search.CachedCourseModuleEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseStaffEntry
+import it.attendance100.mybicocca.domain.model.search.CachedCourseSyllabusEntry
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -120,6 +123,41 @@ class ElearningCourseRepositoryImpl @Inject constructor(
             .map { rows -> rows.associate { it.cmId to it.toDomain() } }
             .flowOn(Dispatchers.Default)
     }
+
+    override fun observeAllCachedModules(accountId: AccountId): Flow<List<CachedCourseModuleEntry>> =
+        combine(
+            courseDao.observeAllSectionsForAccount(accountId.value),
+            courseDao.observeAllModulesForAccount(accountId.value),
+        ) { sections, modules ->
+            val sectionNames = sections.associateBy({ it.courseId to it.sectionId }, { it.name })
+            modules
+                .filter { it.visible && it.onCoursePage }
+                .map { mod ->
+                    CachedCourseModuleEntry(
+                        courseId = CourseId(mod.courseId),
+                        sectionId = mod.sectionId,
+                        sectionName = sectionNames[mod.courseId to mod.sectionId],
+                        module = mod.toDomain(),
+                    )
+                }
+        }.flowOn(Dispatchers.Default)
+
+    override fun observeAllCachedStaff(accountId: AccountId): Flow<List<CachedCourseStaffEntry>> =
+        courseDao.observeAllStaffForAccount(accountId.value)
+            .map { rows ->
+                rows.map { row ->
+                    CachedCourseStaffEntry(
+                        courseId = CourseId(row.courseId),
+                        staff = row.toDomain(),
+                    )
+                }
+            }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeAllCachedSyllabi(accountId: AccountId): Flow<List<CachedCourseSyllabusEntry>> =
+        courseDao.observeAllSyllabusForAccount(accountId.value)
+            .map { rows -> rows.map { CachedCourseSyllabusEntry(CourseId(it.courseId), it.toDomain().info) } }
+            .flowOn(Dispatchers.Default)
 
     override suspend fun refreshEnrolledCourses(accountId: AccountId, force: Boolean) {
         val key = accountId.value

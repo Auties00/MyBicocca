@@ -100,6 +100,6 @@ class CoffeecAppModelsTest {
             ),
         )
         assertEquals("w-main", wallet.primaryWalletId)
-        assertEquals("•••• •••• •••• 4242", CoffeecAppCard("c1", "4242").maskedNumber)
+        assertEquals("•••• 4242", CoffeecAppCard("c1", "4242").maskedNumber)
     }
 }

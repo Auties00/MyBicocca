@@ -37,6 +37,9 @@ jobs:
       # pinned in that file no longer resolve. (Java/Kotlin target 17 compiles cleanly on JDK 21.)
       - name: Set up the Gradle daemon JDK (JetBrains 21)
         uses: actions/setup-java@v4
+        env:
+          # JetBrains builds are looked up on the GitHub API, which soon refuses anonymous calls.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           distribution: jetbrains
           java-version: '21'
@@ -74,6 +77,19 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
+      # Maven Central sometimes refuses GitHub's runners for a while (429), always at the first download.
+      - name: Load the build, retrying refused downloads
+        working-directory: android
+        run: |
+          set -o pipefail
+          for wait in 30 60 120 240 0; do
+            ./gradlew help -q 2>&1 | tee /tmp/load.log && exit 0
+            grep -q "status code 429" /tmp/load.log || exit 1
+            [ "$wait" = 0 ] && exit 1
+            echo "::warning::Maven Central answered 429, trying again in ${wait}s"
+            sleep "$wait"
+          done
+
       - name: App unit tests (Wave 1 pure-JVM + Wave 2 Robolectric)
         working-directory: android
         run: ./gradlew :apps:consumer:testDebugUnitTest --stacktrace
@@ -85,7 +101,11 @@ jobs:
       - name: Build release-mode demo & dev APKs (PR preview)
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: android
-        run: ./gradlew :apps:consumer:assembleDemoRelease :apps:consumer:assembleDevRelease --stacktrace
+        # Shrinking and packaging both at once, in the daemon that just ran the tests, runs out of heap.
+        run: |
+          ./gradlew --stop
+          ./gradlew :apps:consumer:assembleDemoRelease --stacktrace
+          ./gradlew :apps:consumer:assembleDevRelease --stacktrace
 
       # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
       # reminder comment on the pull request so the author knows the Update Screenshots workflow has
@@ -295,6 +315,9 @@ jobs:
 
       - name: Set up the Gradle daemon JDK (JetBrains 21)
         uses: actions/setup-java@v4
+        env:
+          # JetBrains builds are looked up on the GitHub API, which soon refuses anonymous calls.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           distribution: jetbrains
           java-version: '21'
@@ -322,6 +345,19 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
+
+      # Maven Central sometimes refuses GitHub's runners for a while (429), always at the first download.
+      - name: Load the build, retrying refused downloads
+        working-directory: android
+        run: |
+          set -o pipefail
+          for wait in 30 60 120 240 0; do
+            ./gradlew help -q 2>&1 | tee /tmp/load.log && exit 0
+            grep -q "status code 429" /tmp/load.log || exit 1
+            [ "$wait" = 0 ] && exit 1
+            echo "::warning::Maven Central answered 429, trying again in ${wait}s"
+            sleep "$wait"
+          done
 
       - name: Enable KVM
         run: |

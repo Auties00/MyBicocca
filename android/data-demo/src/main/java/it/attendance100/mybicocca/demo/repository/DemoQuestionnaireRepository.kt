@@ -20,6 +20,8 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSummar
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireUnit
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +37,9 @@ class DemoQuestionnaireRepository @Inject constructor() : QuestionnaireRepositor
         DemoCareer.activityId(DemoCourses.algorithms),
     )
     private val answers = mutableMapOf<Long, List<QuestionnaireAnswer>>()
+
+    override fun observeCachedActivities(careerId: CareerId): Flow<List<QuestionnaireActivity>> =
+        flow { emit(getActivities(careerId)) }
 
     override suspend fun getActivities(careerId: CareerId): List<QuestionnaireActivity> =
         if (careerId == DemoStudent.closedCareerId) emptyList() else DemoCourses.current.map { course ->

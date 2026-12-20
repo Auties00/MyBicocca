@@ -19,6 +19,8 @@ class AppLockRepositoryImpl @Inject constructor(
 
     override fun unlock() = appLockManager.unlock()
 
+    override fun lockNow() = appLockManager.lockNow()
+
     override suspend fun verifyPassword(password: String): UnlockResult =
         verifier.verifyPassword(password)
 }

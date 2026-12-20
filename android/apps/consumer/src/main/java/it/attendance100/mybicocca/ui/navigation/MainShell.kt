@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -127,6 +130,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.Vide
 import it.attendance100.mybicocca.ui.screen.map.MapScreen
 import it.attendance100.mybicocca.ui.screen.map.MapViewModel
 import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
+import it.attendance100.mybicocca.ui.screen.profile.component.SearchStudentBadge
 import it.attendance100.mybicocca.ui.screen.registry.RegistryScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
@@ -144,6 +148,10 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewMo
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesViewModel
 import it.attendance100.mybicocca.ui.screen.search.SearchOverlay
 import it.attendance100.mybicocca.ui.screen.search.SearchViewModel
+import it.attendance100.mybicocca.ui.screen.search.component.LocalSearchLanguageFlag
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.FlagFrame
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.ItalyFlag
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.UkUsaFlag
 import it.attendance100.mybicocca.ui.screen.settings.SettingsScreen
 import it.attendance100.mybicocca.ui.screen.settings.settingsSheetEntries
 import it.attendance100.mybicocca.ui.screen.profile.profileSheetEntries
@@ -179,9 +187,9 @@ import kotlinx.coroutines.launch
  * top bar, so the bar's search field stays interactive above it; it rides the search fraction and
  * is only composed while open or animating. Opening a hit commits the query and pick to the
  * adaptive search memory, then plays the resulting [SearchNavStep] plan one step per beat so the
- * user can watch the route unfold; plans made purely of page pushes keep the search overlay alive
- * underneath (popping back restores query, results and scroll), while plans that switch tab or
- * open a sheet close it.
+ * user can watch the route unfold; plans that never switch tab keep the search overlay alive
+ * underneath (popping back restores query, results and scroll), while plans that switch tab
+ * close it and keep it restorable for a short while.
  *
  * Tab and sheet ViewModels are hoisted at shell level so a sheet's pages share one owner that
  * outlives the sheet and eager fetches start on shell load. The sheets themselves are declared by
@@ -506,13 +514,14 @@ fun MainShell(
         }
     }
     var searchActive by rememberSaveable { mutableStateOf(false) }
-
+    var searchFocusOnOpen by remember { mutableStateOf(true) }
     /**
      * Query and dictation live in the SearchViewModel (the query is SavedStateHandle-backed
      * there); the shell only owns the open/closed flag that drives the bar morph.
      */
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
+    val searchRecentQuery by searchViewModel.recentQuery.collectAsStateWithLifecycle()
     var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
 
@@ -544,6 +553,7 @@ fun MainShell(
      * use and starts listening immediately on grant.
      */
     val snackbarController = rememberAppSnackbarController()
+    val searchFocusCoordinator = remember { SearchFocusCoordinator() }
     val microphone = rememberPermissionRequest(listOf(Manifest.permission.RECORD_AUDIO)) { granted ->
         if (granted) searchViewModel.startDictation()
     }
@@ -561,6 +571,7 @@ fun MainShell(
         dictating = searchDictating,
         onQueryChange = searchViewModel::setQuery,
         onActiveChange = { active ->
+            if (active) searchFocusOnOpen = !searchViewModel.restoreRecent()
             searchActive = active
             if (!active) searchViewModel.reset()
         },
@@ -580,6 +591,8 @@ fun MainShell(
             }
         },
         onSubmit = searchViewModel::submit,
+        recentQuery = searchRecentQuery,
+        focusOnOpen = searchFocusOnOpen,
     )
 
     val tabLabels = ShellTab.entries.map { stringResource(it.labelRes) }
@@ -785,6 +798,14 @@ fun MainShell(
     CompositionLocalProvider(
         LocalAppSnackbarController provides snackbarController,
         LocalAppNavigator provides navigator,
+        LocalSearchFocusCoordinator provides searchFocusCoordinator,
+        LocalSearchLanguageFlag provides { tag ->
+            Box(Modifier.width(40.dp)) {
+                FlagFrame {
+                    if (tag == "it") ItalyFlag(Modifier.fillMaxSize()) else UkUsaFlag(Modifier.fillMaxSize())
+                }
+            }
+        },
     ) {
         Box(
             modifier = modifier.fillMaxSize(),
@@ -1156,7 +1177,8 @@ fun MainShell(
                             searchViewModel.reset()
                         }
 
-                        val searchNavHooks = remember {
+                        val currentOnAddAccount by rememberUpdatedState(onAddAccount)
+                        val searchNavHooks = remember(context) {
                             SearchNavHooks(
                                 selectCalendarDay = calendarViewModel::selectDay,
                                 openCalendarEvent = calendarViewModel::openEventDetail,
@@ -1165,7 +1187,124 @@ fun MainShell(
                                 requestAddCourse = elearningViewModel::requestAddCourse,
                                 requestHypotheticalCalculator = profileViewModel::requestHypotheticalCalculator,
                                 showCareer = profileViewModel::showCareer,
+                                openCourseFile = { viewerRoute -> openFile(viewerRoute, false) },
+                                openExternalUrl = { url ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                                    }
+                                },
+                                openLicenses = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent().setClassName(
+                                                context,
+                                                "com.google.android.gms.oss.licenses.OssLicensesMenuActivity",
+                                            ),
+                                        )
+                                    }
+                                },
+                                // Phase 2 deep-link hooks
+                                openCoffeecAppEmulator = coffeecAppViewModel::openEmulator,
+                                startAddAccount = { currentOnAddAccount() },
+                                openCoffeecAppScanner = coffeecAppViewModel::openDispenserScanner,
+                                openCoffeecAppTopUp = coffeecAppViewModel::openTopUpFromSearch,
+                                openCoffeecAppTag = coffeecAppViewModel::openTagFromSearch,
+                                openCoffeecAppCards = coffeecAppViewModel::openPaymentMethodsFromSearch,
+                                openMensaReservation = mensaViewModel::openReservationById,
+                                openMensaDishInCatalog = mensaViewModel::openDishInCatalogAndCarousel,
+                                openMensaVenue = mensaViewModel::openVenueByKey,
+                                openMensaAllergens = mensaViewModel::openAllergensFromSearch,
+                                openMensaFavourites = mensaViewModel::openFavouritesFromSearch,
+                                openMensaActiveOrders = mensaViewModel::openActiveOrdersFromSearch,
+                                openMensaMenu = mensaViewModel::openMenuFromSearch,
+                                openLibraryDetail = libraryViewModel::openLibraryFromSearch,
+                                openLibraryReservation = libraryViewModel::openReservationFromSearch,
+                                openLibraryQrScanner = libraryViewModel::openQrCheckInFromSearch,
+                                openTaxInvoice = taxesViewModel::openInvoiceFromSearch,
+                                openExamOutcome = examResultsViewModel::openResultFromSearch,
+                                openBookedExam = bookedExamsViewModel::openBookedExamFromSearch,
+                                openBookableExam = bookableExamsViewModel::openBookableExamFromSearch,
+                                openAppointment = appointmentsViewModel::openReservationFromSearch,
+                                openQuestionnaire = questionnairesViewModel::openActivityFromSearch,
+                                openAttendanceRileva = attendanceViewModel::openRilevaFromSearch,
+                                setCalendarViewMode = calendarViewModel::setViewModeFromSearch,
+                                jumpCalendarToday = calendarViewModel::jumpToTodayFromSearch,
+                                openCalendarImportQr = calendarImportViewModel::requestOpenQrScannerFromSearch,
+                                openBuildingDirections = { code ->
+                                    val query = Uri.encode("Edificio ${code.value} Università di Milano-Bicocca")
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, "geo:0,0?q=$query".toUri())
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
+                                },
                             )
+                        }
+
+                        val activeSearchAccount by searchViewModel.activeAccount.collectAsStateWithLifecycle()
+
+                        val runSearchResult: (it.attendance100.mybicocca.domain.model.search.SearchResult, Boolean) -> Unit = { result, promptOnToggleAuth ->
+                            searchViewModel.commitPick(result)
+                            val fullPlan = result.toNavPlan(
+                                hooks = searchNavHooks,
+                                promptOnToggleAuth = promptOnToggleAuth,
+                            )
+                            // A result whose home is a tab closes Search (kept for a short return
+                            // window); everything else (pages, profile and settings modals) opens
+                            // over Search, so backing out lands on it again.
+                            val leavesSearch = fullPlan.any { it is SearchNavStep.SwitchTab }
+                            val plan = fullPlan.filterNot { step ->
+                                step is SearchNavStep.SwitchTab && step.tab == tab && navigator.isAtRoot
+                            }
+                            if (leavesSearch) {
+                                searchViewModel.stashForReturn()
+                                closeSearch()
+                            } else {
+                                keyboardController?.hide()
+                            }
+                            scope.launch {
+                                plan.forEachIndexed { index, step ->
+                                    when (step) {
+                                        is SearchNavStep.SwitchTab -> {
+                                            navigator.popToRoot()
+                                            pagerState.scrollToPage(step.tab.ordinal)
+                                        }
+
+                                        is SearchNavStep.PushPage -> navigator.navigate(step.route)
+                                        is SearchNavStep.PushSheet -> navigator.navigate(step.route)
+
+                                        SearchNavStep.OpenAccountSwitcher ->
+                                            navigator.navigate(SheetRoute.AccountSwitcher)
+
+                                        is SearchNavStep.Focus -> {
+                                            val id = searchFocusCoordinator.requestFocus(
+                                                targetKey = step.targetKey,
+                                                delayedAction = step.delayedAction,
+                                                underline = step.underline,
+                                                matchQuery = step.matchQuery,
+                                            )
+                                            // A target that never appears (content not loaded,
+                                            // row gone) must not replay on a later visit.
+                                            scope.launch {
+                                                delay(SEARCH_FOCUS_EXPIRY_MS)
+                                                searchFocusCoordinator.consume(id)
+                                            }
+                                        }
+
+                                        is SearchNavStep.Run -> step.action()
+                                    }
+                                    val nextStep = plan.getOrNull(index + 1)
+                                    if (index < plan.lastIndex &&
+                                        step !is SearchNavStep.Focus &&
+                                        nextStep !is SearchNavStep.Focus &&
+                                        step !is SearchNavStep.Run &&
+                                        nextStep !is SearchNavStep.Run
+                                    ) {
+                                        delay(SEARCH_NAV_STEP_DELAY_MS)
+                                    }
+                                }
+                            }
                         }
 
                         SearchOverlay(
@@ -1173,40 +1312,28 @@ fun MainShell(
                             progress = searchProgress.value,
                             subPageProgress = navProgress.floatValue,
                             topInset = topInset,
-                            onOpenResult = { result ->
-                                searchViewModel.commitPick(result)
-
-                                /**
-                                 * The guided steps to play. A switch to the tab already underneath
-                                 * is a no-op step; dropping it lets same-tab plans start their
-                                 * pushes at once.
-                                 */
-                                val plan = result.toNavPlan(searchNavHooks).filterNot { step ->
-                                    step is SearchNavStep.SwitchTab && step.tab == tab && navigator.isAtRoot
-                                }
-                                if (plan.all { it is SearchNavStep.PushPage }) {
-                                    keyboardController?.hide()
-                                } else {
-                                    closeSearch()
-                                }
-                                scope.launch {
-                                    plan.forEachIndexed { index, step ->
-                                        when (step) {
-                                            is SearchNavStep.SwitchTab -> {
-                                                navigator.popToRoot()
-                                                pagerState.scrollToPage(step.tab.ordinal)
-                                            }
-
-                                            is SearchNavStep.PushPage -> navigator.navigate(step.route)
-                                            is SearchNavStep.PushSheet -> navigator.navigate(step.route)
-
-                                            SearchNavStep.OpenAccountSwitcher ->
-                                                navigator.navigate(SheetRoute.AccountSwitcher)
-
-                                            is SearchNavStep.Run -> step.action()
-                                        }
-                                        if (index < plan.lastIndex) delay(SEARCH_NAV_STEP_DELAY_MS)
-                                    }
+                            onOpenResult = { result -> runSearchResult(result, false) },
+                            onPromptInteractiveToggle = { result -> runSearchResult(result, true) },
+                            studentBadgeSlot = { careerId, badgeTheme, field ->
+                                val acc = activeSearchAccount
+                                val career = acc?.academic?.careers?.firstOrNull { it.id == careerId }
+                                    ?: acc?.academic?.careers?.firstOrNull()
+                                SearchStudentBadge(
+                                    account = acc,
+                                    career = career,
+                                    theme = badgeTheme,
+                                    field = field,
+                                )
+                            },
+                            themePreviewSlot = { previewTheme, previewDark ->
+                                it.attendance100.mybicocca.ui.theme.BicoccaTheme(
+                                    appTheme = previewTheme,
+                                    dark = previewDark,
+                                ) {
+                                    it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.component.AppThemePreviewItem(
+                                        selected = true,
+                                        deviceType = it.attendance100.mybicocca.core.os.DeviceType.Phone,
+                                    )
                                 }
                             },
                         )
@@ -1229,7 +1356,8 @@ fun MainShell(
  * Pause between guided-search navigation steps: long enough for the previous transition (tab
  * landing, page slide, sheet rise) to read as its own beat, short enough to stay snappy.
  */
-private const val SEARCH_NAV_STEP_DELAY_MS = 550L
+private const val SEARCH_NAV_STEP_DELAY_MS = 140L
+private const val SEARCH_FOCUS_EXPIRY_MS = 8_000L
 private const val ROUTE_PUSH_GAP_MS = 400L
 private const val ACCOUNT_SHEET_EXIT_MS = 350L
 
@@ -1292,6 +1420,7 @@ private fun ShellNavDisplay(
     sceneStrategies: List<SceneStrategy<NavKey>>,
     transitionSpec: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform,
     popTransitionSpec: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform,
+    onBack: () -> Unit = { navigator.back() },
     entries: EntryProviderScope<NavKey>.() -> Unit,
 ) {
     val decorated = rememberDecoratedNavEntries(
@@ -1306,7 +1435,7 @@ private fun ShellNavDisplay(
     CompositionLocalProvider(LocalModalEntries provides decorated) {
         NavDisplay(
             entries = decorated,
-            onBack = { navigator.back() },
+            onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             sceneStrategies = sceneStrategies,
             transitionSpec = transitionSpec,

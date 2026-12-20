@@ -357,6 +357,10 @@ class CoffeecAppViewModel @Inject constructor(
 
     /** The home's QR card: the dispenser page, with the camera already open. */
     fun openDispenserScanner() {
+        if (_state.value.session == null) {
+            navigateToLogin()
+            return
+        }
         navigate(CoffeecAppPage.Dispenser)
         _state.update { it.copy(scanOnOpen = true) }
     }
@@ -373,7 +377,8 @@ class CoffeecAppViewModel @Inject constructor(
     fun openEmulator() {
         val current = _state.value
         when {
-            current.session?.tag == null -> navigate(CoffeecAppPage.LinkTag)
+            current.session == null -> navigateToLogin()
+            current.session.tag == null -> navigate(CoffeecAppPage.LinkTag)
             current.emulationUnsupported || !recordSupport() -> eventChannel.trySend(CoffeecAppEvent.EmulationUnsupported)
             !emulator.hasPermission() -> eventChannel.trySend(CoffeecAppEvent.OpenAdbSetup)
             else -> {
@@ -381,6 +386,57 @@ class CoffeecAppViewModel @Inject constructor(
                 watchNfcState()
                 startEmulation()
             }
+        }
+    }
+
+    /** Deep-link from global search to wallet top-up, or login if not signed in. */
+    fun openTopUpFromSearch() {
+        navigateFromSearch(CoffeecAppPage.TopUp)
+    }
+
+    /** Deep-link from global search to NFC tag management/linking, or login if not signed in. */
+    fun openTagFromSearch() {
+        val session = _state.value.session
+        if (session == null) {
+            navigateToLogin()
+        } else {
+            navigateFromSearch(if (session.tag != null) CoffeecAppPage.Tag else CoffeecAppPage.LinkTag)
+        }
+    }
+
+    /** Deep-link from global search to payment methods, or login if not signed in. */
+    fun openPaymentMethodsFromSearch() {
+        navigateFromSearch(CoffeecAppPage.PaymentMethods)
+    }
+
+    private fun navigateToLogin() {
+        _state.update {
+            it.copy(
+                pages = listOf(CoffeecAppPage.Login),
+                scanOnOpen = false,
+                homeMessage = null,
+                accountActionError = null,
+                paymentError = null,
+                signUpError = null,
+                forgotError = null,
+            )
+        }
+    }
+
+    private fun navigateFromSearch(page: CoffeecAppPage) {
+        if (_state.value.session == null) {
+            navigateToLogin()
+            return
+        }
+        _state.update {
+            it.copy(
+                pages = listOf(CoffeecAppPage.Home, page),
+                homeMessage = null,
+                accountActionError = null,
+                paymentError = null,
+                signUpError = null,
+                forgotError = null,
+            )
         }
     }
 

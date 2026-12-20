@@ -22,17 +22,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
 import it.attendance100.mybicocca.ui.component.shimmer.shimmer
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import kotlinx.coroutines.launch
@@ -96,11 +101,14 @@ fun StatCard(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
             Text(
                 text = title,
                 color = secondaryColor,
                 fontSize = 12.sp,
                 maxLines = 2,
+                onTextLayout = { titleLayout = it },
+                modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

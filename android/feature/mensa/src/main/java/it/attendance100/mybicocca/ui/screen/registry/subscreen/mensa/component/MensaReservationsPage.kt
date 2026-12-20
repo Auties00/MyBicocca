@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import it.attendance100.mybicocca.ui.component.image.MensaBarcodeImage
 import it.attendance100.mybicocca.ui.component.modal.SheetMotion
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetBackScrub
 import androidx.compose.animation.slideOutVertically
@@ -73,14 +74,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
@@ -99,7 +98,6 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
-import java.net.URLEncoder
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -459,16 +457,11 @@ internal fun MensaReservationDetailPage(
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF444444),
                         )
-                        val encoded = URLEncoder.encode(reservation.barcodeValue, "UTF-8")
-                        AsyncImage(
-                            model = "https://unibicocca.compasscloud.it/api/utilities/barcode/render?data=$encoded&width=480&height=140",
-                            contentDescription = reservation.barcodeValue,
-                            contentScale = ContentScale.Fit,
+                        MensaBarcodeImage(
+                            value = reservation.barcodeValue,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(84.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White),
+                                .height(84.dp),
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

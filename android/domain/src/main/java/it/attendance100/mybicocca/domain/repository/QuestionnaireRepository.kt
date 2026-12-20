@@ -9,6 +9,8 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnairePage
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSession
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSummary
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * VAL_DID course-evaluation questionnaires: discovery of compilable activities/units and
@@ -24,6 +26,8 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
 interface QuestionnaireRepository {
 
     suspend fun getActivities(careerId: CareerId): List<QuestionnaireActivity>
+
+    fun observeCachedActivities(careerId: CareerId): Flow<List<QuestionnaireActivity>> = flowOf(emptyList())
 
     suspend fun getActivityQuestionnaires(
         careerId: CareerId,

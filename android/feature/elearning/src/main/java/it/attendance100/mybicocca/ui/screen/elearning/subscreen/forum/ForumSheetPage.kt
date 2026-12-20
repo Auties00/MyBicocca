@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -75,6 +77,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.DiscussionRow
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.ForumComposer
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.component.ThreadPostItem
@@ -391,18 +394,18 @@ private fun DiscussionsListBody(
         discussions.orEmpty().filterNot { it.isPinned }.sortedByDescending { it.timeModified ?: it.createdAt }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         when {
             showSkeleton -> ListLoading(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .testTag(ForumSheetTestTags.STATE_LOADING),
             )
 
             showEmpty -> Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .testTag(ForumSheetTestTags.STATE_EMPTY),
@@ -419,8 +422,10 @@ private fun DiscussionsListBody(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .sheetScrollClip(aboveFooter = forum?.canCreateDiscussions == true)
                     .testTag(ForumSheetTestTags.DISCUSSIONS_LIST),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -428,7 +433,7 @@ private fun DiscussionsListBody(
                 items(pinned, key = { "p${it.id.value}" }) { d ->
                     Box(
                         Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(vertical = 4.dp)
                             .testTag(ForumSheetTestTags.discussion(d.id.value)),
                     ) {
                         val haptic = rememberHapticManager()
@@ -440,7 +445,7 @@ private fun DiscussionsListBody(
                 items(others, key = { it.id.value }) { d ->
                     Box(
                         Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(vertical = 4.dp)
                             .testTag(ForumSheetTestTags.discussion(d.id.value)),
                     ) {
                         val haptic = rememberHapticManager()
@@ -504,11 +509,11 @@ private fun ThreadBody(
     val loading = rememberThreadLoading(hasContent = shown.isNotEmpty(), key = discussionKey)
     val visible = remember(shown, collapsedIds) { visibleThread(shown, collapsedIds) }
     val haptic = rememberHapticManager()
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         if (loading) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this).fillSheetState()
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -517,7 +522,7 @@ private fun ThreadBody(
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

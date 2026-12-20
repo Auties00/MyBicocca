@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +69,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -82,7 +87,11 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
+import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 
@@ -125,6 +134,24 @@ fun NotificationsSettingsPage(
     var exactAlarmAccess by remember { mutableStateOf(hasExactAlarmAccess(context)) }
     var selectedTab by remember { mutableStateOf(NotificationSettingsTab.TYPES) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+
+    LaunchedEffect(focusRequest?.id, focusRequest?.targetKey) {
+        val active = focusRequest ?: return@LaunchedEffect
+        when {
+            active.targetKey.startsWith("notifications:channel:") -> {
+                selectedTab = NotificationSettingsTab.TYPES
+            }
+            active.targetKey == SearchFocusTargets.NOTIFICATIONS_LECTURE_REMINDERS ||
+                active.targetKey == SearchFocusTargets.NOTIFICATIONS_REFRESH_INTERVAL -> {
+                selectedTab = NotificationSettingsTab.REMINDERS
+            }
+            active.targetKey == SearchFocusTargets.NOTIFICATIONS_IGNORED_COURSES -> {
+                selectedTab = NotificationSettingsTab.MORE
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -146,17 +173,9 @@ fun NotificationsSettingsPage(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .padding(top = 8.dp, bottom = 32.dp),
+            .padding(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SegmentedSwitch(
-            options = NotificationSettingsTab.entries,
-            selected = selectedTab,
-            onSelected = { selectedTab = it },
-            label = { stringResource(it.labelRes) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        )
-
         AnimatedContent(
             targetState = selectedTab,
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -184,7 +203,11 @@ fun NotificationsSettingsPage(
                     )
                 }
                 when (pageTab) {
-                    NotificationSettingsTab.TYPES -> NotificationTypesPanel(channels, viewModel::setChannelEnabled)
+                    NotificationSettingsTab.TYPES -> NotificationTypesPanel(
+                        channels = channels,
+                        onChannelEnabled = viewModel::setChannelEnabled,
+                        scrollState = pageScrollState,
+                    )
                     NotificationSettingsTab.REMINDERS -> RemindersPanel(
                         refreshHours = refreshHours,
                         lectureReminders = lectureReminders,
@@ -207,6 +230,7 @@ fun NotificationsSettingsPage(
                         onRemoveCustomOffset = viewModel::removeCustomReminderOffset,
                         onLectureRemindersChange = viewModel::setLectureRemindersEnabled,
                         context = context,
+                        scrollState = pageScrollState,
                     )
                     NotificationSettingsTab.MORE -> MoreSettingsPanel(
                         entriesCount = entries.size,
@@ -215,10 +239,19 @@ fun NotificationsSettingsPage(
                         onCourseIgnored = viewModel::setExamCourseIgnored,
                         onOpenHistory = { navigator?.navigate(SheetRoute.NotificationHistory) },
                         onOpenSystemSettings = openSystemNotificationSettings,
+                        scrollState = pageScrollState,
                     )
                 }
             }
         }
+
+        SegmentedSwitch(
+            options = NotificationSettingsTab.entries,
+            selected = selectedTab,
+            onSelected = { selectedTab = it },
+            label = { stringResource(it.labelRes) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        )
     }
 }
 
@@ -226,6 +259,7 @@ fun NotificationsSettingsPage(
 private fun NotificationTypesPanel(
     channels: Map<NotificationChannelId, Boolean>,
     onChannelEnabled: (NotificationChannelId, Boolean) -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     val haptic = rememberHapticManager()
     Column {
@@ -248,32 +282,53 @@ private fun NotificationTypesPanel(
                         Column {
                             groupChannels.forEachIndexed { index, channel ->
                                 val checked = channels[channel] ?: true
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp)
-                                        .toggleable(
-                                            value = checked,
-                                            role = Role.Switch,
-                                            onValueChange = {
-                                                haptic.tap()
-                                                onChannelEnabled(channel, it)
-                                            },
-                                        )
-                                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                val rowShape = RoundedCornerShape(
+                                    topStart = if (index == 0) 28.dp else 0.dp,
+                                    topEnd = if (index == 0) 28.dp else 0.dp,
+                                    bottomStart = if (index == groupChannels.lastIndex) 28.dp else 0.dp,
+                                    bottomEnd = if (index == groupChannels.lastIndex) 28.dp else 0.dp,
+                                )
+                                SearchScrollFocusBox(
+                                    targetKey = SearchFocusTargets.notificationChannel(channel.name),
+                                    scrollState = scrollState,
+                                    shape = rowShape,
                                 ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(stringResource(channel.nameRes), style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            text = stringResource(channel.descriptionRes),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 64.dp)
+                                            .toggleable(
+                                                value = checked,
+                                                role = Role.Switch,
+                                                onValueChange = {
+                                                    haptic.tap()
+                                                    onChannelEnabled(channel, it)
+                                                },
+                                            )
+                                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                                            Text(
+                                                text = stringResource(channel.nameRes),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                onTextLayout = { titleLayout = it },
+                                                modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+                                            )
+                                            Text(
+                                                text = stringResource(channel.descriptionRes),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Switch(checked = checked, onCheckedChange = null)
                                     }
-                                    Switch(checked = checked, onCheckedChange = null)
                                 }
                                 if (index < groupChannels.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
@@ -300,28 +355,46 @@ private fun RemindersPanel(
     onRemoveCustomOffset: (NotificationChannelId, Int) -> Unit,
     onLectureRemindersChange: (Boolean) -> Unit,
     context: android.content.Context,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
+    val haptic = rememberHapticManager()
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
+        SearchScrollFocusBox(
+            targetKey = SearchFocusTargets.NOTIFICATIONS_REFRESH_INTERVAL,
+            scrollState = scrollState,
             shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(stringResource(R.string.notification_refresh_interval), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = stringResource(R.string.notification_refresh_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-                )
-                SegmentedSwitch(
-                    options = NotificationSettingsStore.REFRESH_INTERVAL_OPTIONS.sorted(),
-                    selected = refreshHours,
-                    onSelected = onRefreshHoursChange,
-                    label = { "${it}h" },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
+                        text = stringResource(R.string.notification_refresh_interval),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { titleLayout = it },
+                        modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+                    )
+                    Text(
+                        text = stringResource(R.string.notification_refresh_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                    )
+                    SegmentedSwitch(
+                        options = NotificationSettingsStore.REFRESH_INTERVAL_OPTIONS.sorted(),
+                        selected = refreshHours,
+                        onSelected = onRefreshHoursChange,
+                        label = { "${it}h" },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -350,50 +423,77 @@ private fun RemindersPanel(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
+        SearchScrollFocusBox(
+            targetKey = SearchFocusTargets.NOTIFICATIONS_LECTURE_REMINDERS,
+            scrollState = scrollState,
             shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            if (exactAlarmAccess) {
-                ListItem(
-                    headlineContent = {
-                        Text(stringResource(R.string.notification_lecture_enable), style = MaterialTheme.typography.titleSmall)
-                    },
-                    supportingContent = {
-                        Text(
-                            text = if (lectureReminders) stringResource(R.string.notification_lecture_access_granted)
-                            else stringResource(R.string.notification_lecture_access_ready),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    trailingContent = {
-                        Switch(checked = lectureReminders, onCheckedChange = onLectureRemindersChange)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            } else {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.notification_lecture_access_required),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                        .setData(Uri.parse("package:${context.packageName}")),
-                                )
-                            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                if (exactAlarmAccess) {
+                    ListItem(
+                        headlineContent = {
+                            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                            Text(
+                                text = stringResource(R.string.notification_lecture_enable),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { titleLayout = it },
+                                modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+                            )
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.notification_lecture_request_exact)) }
+                        supportingContent = {
+                            Text(
+                                text = if (lectureReminders) stringResource(R.string.notification_lecture_access_granted)
+                                else stringResource(R.string.notification_lecture_access_ready),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingContent = {
+                            Switch(checked = lectureReminders, onCheckedChange = null)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.toggleable(
+                            value = lectureReminders,
+                            role = Role.Switch,
+                            onValueChange = {
+                                haptic.tap()
+                                onLectureRemindersChange(it)
+                            },
+                        ),
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        var accessLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        Text(
+                            text = stringResource(R.string.notification_lecture_access_required),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onTextLayout = { accessLayout = it },
+                            modifier = Modifier.drawTitleSearchSquiggle(accessLayout),
+                        )
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                            .setData(Uri.parse("package:${context.packageName}")),
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.notification_lecture_request_exact)) }
+                    }
                 }
             }
         }
@@ -409,6 +509,7 @@ private fun MoreSettingsPanel(
     onOpenHistory: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     initiallyExpanded: Boolean = false,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     var coursesExpanded by remember { mutableStateOf(initiallyExpanded) }
 
@@ -418,13 +519,19 @@ private fun MoreSettingsPanel(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column {
-            MoreActionRow(
-                icon = { Icon(Icons.Outlined.FilterAlt, contentDescription = null) },
-                title = stringResource(R.string.notification_exam_ignored_courses),
-                subtitle = stringResource(R.string.notification_exam_ignored_courses_hint),
-                expanded = coursesExpanded,
-                onClick = { coursesExpanded = !coursesExpanded },
-            )
+            SearchScrollFocusBox(
+                targetKey = SearchFocusTargets.NOTIFICATIONS_IGNORED_COURSES,
+                scrollState = scrollState,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ) {
+                MoreActionRow(
+                    icon = { Icon(Icons.Outlined.FilterAlt, contentDescription = null) },
+                    title = stringResource(R.string.notification_exam_ignored_courses),
+                    subtitle = stringResource(R.string.notification_exam_ignored_courses_hint),
+                    expanded = coursesExpanded,
+                    onClick = { coursesExpanded = !coursesExpanded },
+                )
+            }
             if (coursesExpanded) {
                 if (courses.isEmpty()) {
                     Text(
@@ -438,20 +545,31 @@ private fun MoreSettingsPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .toggleable(
                                     value = course.code in ignoredCourses,
                                     role = Role.Checkbox,
                                     onValueChange = { onCourseIgnored(course.code, it) },
                                 )
-                                .padding(start = 27.dp, end = 16.dp),
+                                .padding(start = 27.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Checkbox(checked = course.code in ignoredCourses, onCheckedChange = null, modifier = Modifier.padding(end = 13.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(course.name.ifBlank { course.code }, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                Text(course.code, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = course.name.ifBlank { course.code },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = course.code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -510,8 +628,22 @@ private fun MoreActionRow(
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { titleLayout = it },
+                modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Icon(
             imageVector = Icons.Outlined.ChevronRight,
@@ -537,7 +669,13 @@ private fun ReminderPolicyEditor(
     val allOptions = (builtInOffsets + customOffsetsMinutes).sortedDescending()
 
     Column {
-        Text(stringResource(channel.nameRes), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp))
+        Text(
+            text = stringResource(channel.nameRes),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+        )
         allOptions.forEachIndexed { index, offsetMinutes ->
             val isCustom = offsetMinutes in customOffsetsMinutes
             val selected = offsetMinutes in selectedOffsetsMinutes
@@ -553,12 +691,18 @@ private fun ReminderPolicyEditor(
                             onSelectionChange(if (checked) selectedOffsetsMinutes + offsetMinutes else selectedOffsetsMinutes - offsetMinutes)
                         },
                     )
-                    .padding(horizontal = 8.dp + 16.dp),
+                    .padding(horizontal = 8.dp + 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Checkbox(checked = selected, onCheckedChange = null)
-                Text(reminderOffsetLabel(offsetMinutes), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = reminderOffsetLabel(offsetMinutes),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (isCustom) {
                     IconButton(
                         onClick = {
@@ -804,16 +948,9 @@ private fun NotificationSettingsPreviewFrame(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(top = 8.dp, bottom = 32.dp),
+                modifier = Modifier.fillMaxSize().padding(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SegmentedSwitch(
-                    options = NotificationSettingsTab.entries,
-                    selected = selectedTab,
-                    onSelected = {},
-                    label = { stringResource(it.labelRes) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                )
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -831,6 +968,13 @@ private fun NotificationSettingsPreviewFrame(
                     }
                     content()
                 }
+                SegmentedSwitch(
+                    options = NotificationSettingsTab.entries,
+                    selected = selectedTab,
+                    onSelected = {},
+                    label = { stringResource(it.labelRes) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                )
             }
         }
     }

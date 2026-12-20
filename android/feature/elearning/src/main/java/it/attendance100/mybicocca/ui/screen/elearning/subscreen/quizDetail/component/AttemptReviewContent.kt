@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,10 +26,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
 
@@ -50,11 +52,13 @@ internal fun AttemptReviewContent(
     BackHandler(onBack = { haptic.tap(); onClose() })
     val questions = remember(review) { review.pages.flatMap { it.questions } }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         LazyColumn(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .sheetBodyWeight(this)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .sheetScrollClip(aboveFooter = true),
             contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
         ) {
             item("review_hero") {
@@ -68,7 +72,7 @@ internal fun AttemptReviewContent(
                         color = scheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                            .padding(vertical = 4.dp),
                     ) {
                         HtmlBody(html = feedback, modifier = Modifier.padding(14.dp))
                     }
@@ -85,7 +89,7 @@ internal fun AttemptReviewContent(
                         readOnly = true,
                         onAnswer = {},
                         onToggleFlag = null,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
             }
@@ -112,7 +116,7 @@ internal fun AttemptReviewContent(
 @Composable
 private fun ReviewGradeHero(review: AttemptReview, questions: List<AttemptQuestion>) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
         Text(
             text = stringResource(R.string.elearning_quiz_review_eyebrow),
             color = scheme.tertiary,

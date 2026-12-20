@@ -116,6 +116,11 @@ class VideoPlaybackRepositoryImpl @Inject constructor(
             .map { rows -> rows.associate { it.cmId to it.toDomain() } }
             .flowOn(Dispatchers.Default)
 
+    override fun observeAllProgress(accountId: AccountId): Flow<List<VideoProgress>> =
+        videoProgressDao.observeAllForAccount(accountId.value)
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
+
     /**
      * A non-positive incoming duration falls back to the stored one: the player reports an
      * unset duration until the manifest fully loads, and periodic ticking saves must not reset

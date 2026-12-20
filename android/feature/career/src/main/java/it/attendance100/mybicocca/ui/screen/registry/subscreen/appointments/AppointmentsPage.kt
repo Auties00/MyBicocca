@@ -85,6 +85,7 @@ fun AppointmentsPage(
         val submitting by viewModel.submitting.collectAsStateWithLifecycle()
         val bookedReservation by viewModel.bookedReservation.collectAsStateWithLifecycle()
         val hasMultipleCareers by viewModel.hasMultipleCareers.collectAsStateWithLifecycle()
+        val pendingReservationCode by viewModel.pendingReservationCode.collectAsStateWithLifecycle()
 
         val strAppointmentsBookingFailed = stringResource(R.string.appointments_booking_failed)
         val strAppointmentsCancelled = stringResource(R.string.appointments_cancelled)
@@ -139,10 +140,24 @@ fun AppointmentsPage(
 
         val detailReservation: AppointmentReservation? = (current as? AppointmentsPage.ReservationDetail)
             ?.let { page -> reservationList.firstOrNull { it.code == page.code } }
-        LaunchedEffect(current, reservationList) {
-            if (current is AppointmentsPage.ReservationDetail && detailReservation == null) {
+        LaunchedEffect(current, reservations, reservationList) {
+            if (reservations is Loadable.Loaded &&
+                current is AppointmentsPage.ReservationDetail &&
+                detailReservation == null
+            ) {
                 viewModel.back()
             }
+        }
+        LaunchedEffect(pendingReservationCode, reservations) {
+            val code = pendingReservationCode ?: return@LaunchedEffect
+            val loaded = reservations as? Loadable.Loaded ?: return@LaunchedEffect
+            val match = loaded.value.firstOrNull { it.code == code }
+            if (match != null) {
+                outcome = null
+                pendingCancel = null
+                viewModel.openReservation(match)
+            }
+            viewModel.clearPendingReservation()
         }
 
         val display: AppointmentsDisplay = when {

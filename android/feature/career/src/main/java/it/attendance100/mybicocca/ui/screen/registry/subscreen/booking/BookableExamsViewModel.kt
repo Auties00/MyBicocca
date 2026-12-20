@@ -7,6 +7,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
+import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.career.isOpen
@@ -51,6 +52,8 @@ class BookableExamsViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     /** Calls whose enrolment closes within a week, in each other open career. */
     val todo: StateFlow<Map<CareerId, Int>> = loads.todo { calls ->
         val today = LocalDate.now(AppClock.clock)
@@ -71,12 +74,23 @@ class BookableExamsViewModel @Inject constructor(
      */
     val pendingFocusCourseKey: StateFlow<String?> = _pendingFocusCourseKey.asStateFlow()
 
+    private val _pendingCallKey = MutableStateFlow<ExamCallKey?>(null)
+    val pendingCallKey: StateFlow<ExamCallKey?> = _pendingCallKey.asStateFlow()
+
     fun requestFocus(courseKey: String) {
         _pendingFocusCourseKey.value = courseKey
     }
 
     fun consumeFocus() {
         _pendingFocusCourseKey.value = null
+    }
+
+    fun openBookableExamFromSearch(courseOfStudyId: Long, activityId: Long, callId: Int) {
+        _pendingCallKey.value = ExamCallKey(courseOfStudyId, activityId, callId)
+    }
+
+    fun clearPendingCall() {
+        _pendingCallKey.value = null
     }
 
     fun refresh() = loads.refresh()

@@ -7,6 +7,8 @@ import it.attendance100.mybicocca.domain.model.exam.ExamBooking
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Exam calls, bookings and published outcomes for a career.
@@ -27,6 +29,8 @@ interface ExamRepository {
      */
     suspend fun getExamCalls(careerId: CareerId): List<ExamCall>
 
+    fun observeCachedExamCalls(careerId: CareerId): Flow<List<ExamCall>> = flowOf(emptyList())
+
     suspend fun bookExam(
         careerId: CareerId,
         key: ExamCallKey,
@@ -38,6 +42,8 @@ interface ExamRepository {
      * carry their published outcome inline.
      */
     suspend fun getBookings(careerId: CareerId): List<BookedExam>
+
+    fun observeCachedBookings(careerId: CareerId): Flow<List<BookedExam>> = flowOf(emptyList())
 
     /**
      * Total students booked on a call (`numIscritti`), from the per-appello detail endpoint —
@@ -55,6 +61,8 @@ interface ExamRepository {
      * which only includes outcomes whose acknowledgment deadline has passed.
      */
     suspend fun getExamResults(careerId: CareerId): List<ExamResult>
+
+    fun observeCachedExamResults(careerId: CareerId): Flow<List<ExamResult>> = flowOf(emptyList())
 
     /**
      * Accepts (`presaVisione=A`) or rejects (`R`) a published outcome.

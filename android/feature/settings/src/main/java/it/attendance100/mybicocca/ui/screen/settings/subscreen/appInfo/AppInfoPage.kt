@@ -33,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,10 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.UpdateModalRequest
 import it.attendance100.mybicocca.ui.component.modal.UpdateModalSheet
 import it.attendance100.mybicocca.ui.component.modal.channelSwitch
+import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
+import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
+import it.attendance100.mybicocca.ui.navigation.SearchDelayedAction
+import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import kotlinx.coroutines.launch
 import java.time.Year
@@ -167,6 +172,30 @@ fun AppInfoPage(
     var showRestoreStableDialog by remember { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(AppInfoSubPage.About) }
     var showUpdateModal by remember { mutableStateOf<UpdateModalRequest?>(null) }
+    val coordinator = LocalSearchFocusCoordinator.current
+    val focusRequest = coordinator?.current?.collectAsStateWithLifecycle()?.value
+
+    LaunchedEffect(focusRequest?.id, focusRequest?.targetKey) {
+        val active = focusRequest ?: return@LaunchedEffect
+        // A release's card takes the request itself once the list has loaded.
+        if (active.targetKey.startsWith(SearchFocusTargets.APP_INFO_RELEASE_PREFIX)) {
+            page = AppInfoSubPage.AllVersions
+            return@LaunchedEffect
+        }
+        when (active.targetKey) {
+            SearchFocusTargets.APP_INFO_WHATS_NEW -> {
+                page = AppInfoSubPage.WhatsNew
+                coordinator.consume(active.id)
+            }
+            // The channel row's focus box consumes it once the page is on screen.
+            SearchFocusTargets.APP_INFO_CHANNEL -> page = AppInfoSubPage.UpdateSettings
+            SearchFocusTargets.APP_INFO_UPDATES -> {
+                if (page != AppInfoSubPage.About) {
+                    page = AppInfoSubPage.About
+                }
+            }
+        }
+    }
 
     // Opening is remembered across process death, so a download the user was watching isn't lost
     // behind a cold start; the shell reads the slot back and reopens the sheet there.
@@ -371,10 +400,11 @@ private fun AboutScene(
     val secondary = scheme.onSurfaceVariant
     val haptic = rememberHapticManager()
     val context = LocalContext.current
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
     ) {
@@ -404,54 +434,65 @@ private fun AboutScene(
             val nightlyAvailable = nightlyStatus as? UpdateStatus.UpdateAvailable
             val stableAvailable = updateStatus as? UpdateStatus.UpdateAvailable
 
-            if (nightlyAvailable != null) {
-                NightlyUpdateTile(
-                    release = nightlyAvailable.release,
-                    downloadStateFlow = remember(nightlyAvailable.release) {
-                        viewModel.downloadStateFor(nightlyAvailable.release)
-                    },
-                    onShowUpdateModal = onShowUpdateModal,
-                    isFirst = true,
-                    isLast = false
-                )
-            } else if (stableAvailable != null) {
-                UpdateAvailableTile(
-                    release = stableAvailable.release,
-                    downloadStateFlow = remember(stableAvailable.release) {
-                        viewModel.downloadStateFor(stableAvailable.release)
-                    },
-                    onShowUpdateModal = onShowUpdateModal,
-                    isFirst = true,
-                    isLast = false
-                )
-            } else {
-                SegmentedTile(
-                    isFirst = true,
-                    isLast = false,
-                    title = stringResource(R.string.settings_check_updates_title),
-                    subtitle = stringResource(R.string.settings_check_updates_subtitle),
-                    onClick = {
-                        haptic.tap()
-                        if (!checking) viewModel.check(onCheckResult)
-                    },
-                    leading = {
-                        SegmentedIconChip(
-                            Icons.Outlined.Update,
-                            scheme.secondaryContainer,
-                            scheme.onSecondaryContainer,
-                        )
-                    },
-                    trailing = {
-                        Spacer(Modifier.width(6.dp))
-                        if (checking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                                color = scheme.primary,
+            SearchScrollFocusBox(
+                targetKey = SearchFocusTargets.APP_INFO_UPDATES,
+                scrollState = scrollState,
+                shape = segmentedShape(isFirst = true, isLast = false),
+                onDelayedAction = { action ->
+                    if (action == SearchDelayedAction.TriggerUpdateCheck && !checking) {
+                        viewModel.check(onCheckResult)
+                    }
+                },
+            ) {
+                if (nightlyAvailable != null) {
+                    NightlyUpdateTile(
+                        release = nightlyAvailable.release,
+                        downloadStateFlow = remember(nightlyAvailable.release) {
+                            viewModel.downloadStateFor(nightlyAvailable.release)
+                        },
+                        onShowUpdateModal = onShowUpdateModal,
+                        isFirst = true,
+                        isLast = false
+                    )
+                } else if (stableAvailable != null) {
+                    UpdateAvailableTile(
+                        release = stableAvailable.release,
+                        downloadStateFlow = remember(stableAvailable.release) {
+                            viewModel.downloadStateFor(stableAvailable.release)
+                        },
+                        onShowUpdateModal = onShowUpdateModal,
+                        isFirst = true,
+                        isLast = false
+                    )
+                } else {
+                    SegmentedTile(
+                        isFirst = true,
+                        isLast = false,
+                        title = stringResource(R.string.settings_check_updates_title),
+                        subtitle = stringResource(R.string.settings_check_updates_subtitle),
+                        onClick = {
+                            haptic.tap()
+                            if (!checking) viewModel.check(onCheckResult)
+                        },
+                        leading = {
+                            SegmentedIconChip(
+                                Icons.Outlined.Update,
+                                scheme.secondaryContainer,
+                                scheme.onSecondaryContainer,
                             )
-                        }
-                    },
-                )
+                        },
+                        trailing = {
+                            Spacer(Modifier.width(6.dp))
+                            if (checking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                    color = scheme.primary,
+                                )
+                            }
+                        },
+                    )
+                }
             }
             SegmentedTile(
                 isFirst = false,
@@ -732,11 +773,12 @@ private fun UpdateSettingsScene(
     val autoDownloadOnMobileData by viewModel.autoDownloadOnMobileData.collectAsStateWithLifecycle()
     val checkIntervalMinutes by viewModel.checkIntervalMinutes.collectAsStateWithLifecycle()
 
+    val scrollState = rememberScrollState()
     Column(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
         ) {
             CheckIntervalSlider(
@@ -781,33 +823,39 @@ private fun UpdateSettingsScene(
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
 
-            SegmentedTile(
-                isFirst = true,
-                isLast = false,
-                role = Role.Switch,
-                title = stringResource(R.string.settings_beta_updates_title),
-                subtitle = stringResource(R.string.settings_beta_updates_subtitle),
-                onClick = if (channelChanging) null else {
-                    {
-                        haptic.tap()
-                        if (nightlyEnabled) {
-                            viewModel.checkAndOfferStable {
-                                setShowRestoreStableDialog(true)
+            SearchScrollFocusBox(
+                targetKey = SearchFocusTargets.APP_INFO_CHANNEL,
+                scrollState = scrollState,
+                shape = segmentedShape(isFirst = true, isLast = false),
+            ) {
+                SegmentedTile(
+                    isFirst = true,
+                    isLast = false,
+                    role = Role.Switch,
+                    title = stringResource(R.string.settings_beta_updates_title),
+                    subtitle = stringResource(R.string.settings_beta_updates_subtitle),
+                    onClick = if (channelChanging) null else {
+                        {
+                            haptic.tap()
+                            if (nightlyEnabled) {
+                                viewModel.checkAndOfferStable {
+                                    setShowRestoreStableDialog(true)
+                                }
+                            } else {
+                                onSwitchToNightly()
                             }
-                        } else {
-                            onSwitchToNightly()
                         }
+                    },
+                    trailing = {
+                        Switch(
+                            checked = nightlyEnabled,
+                            onCheckedChange = null,
+                            enabled = !channelChanging,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
                     }
-                },
-                trailing = {
-                    Switch(
-                        checked = nightlyEnabled,
-                        onCheckedChange = null,
-                        enabled = !channelChanging,
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
-                }
-            )
+                )
+            }
 
             val betaTogglesEnabled = nightlyEnabled
             val alpha = if (betaTogglesEnabled) 1f else 0.5f

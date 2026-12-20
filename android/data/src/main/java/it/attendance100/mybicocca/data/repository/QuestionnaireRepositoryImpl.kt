@@ -20,6 +20,9 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSummar
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -47,6 +50,11 @@ class QuestionnaireRepositoryImpl @Inject constructor(
      * activities whose evaluation questionnaires are (or were) reachable; rows whose
      * evaluation window closed drop out server-side.
      */
+    override fun observeCachedActivities(careerId: CareerId): Flow<List<QuestionnaireActivity>> =
+        questionnaireCacheDao.observeActivities(careerId.value)
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
+
     override suspend fun getActivities(careerId: CareerId): List<QuestionnaireActivity> {
         val career = requireCareer(careerId)
         return try {

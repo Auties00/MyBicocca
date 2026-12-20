@@ -363,6 +363,13 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
     ) {
         val navigator = requireAppNavigator()
         var scanning by rememberSaveable { mutableStateOf(false) }
+        val pendingQrScan by models.import.pendingQrScanRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingQrScan) {
+            if (pendingQrScan) {
+                models.import.consumeQrScannerRequest()
+                scanning = true
+            }
+        }
         val invalidLink = stringResource(R.string.calendar_import_error_malformed)
         CalendarImportLinkPage(
             onOpen = { navigator.navigate(SheetRoute.CalendarImport(it)) },

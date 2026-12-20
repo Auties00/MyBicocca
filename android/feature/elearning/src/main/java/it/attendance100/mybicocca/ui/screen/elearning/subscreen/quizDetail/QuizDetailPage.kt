@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,6 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.valueOrNull
@@ -78,6 +80,7 @@ import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptReviewContent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptWizard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.formatGradeValue
@@ -277,7 +280,7 @@ fun QuizDetailPage(
                         SheetLoadingIndicator(
                             label = stringResource(R.string.elearning_quiz_loading),
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillSheetState()
                                 .testTag(QuizDetailTestTags.STATE_LOADING),
                         )
                     } else {
@@ -301,7 +304,7 @@ fun QuizDetailPage(
                 QuizSheetPage.AttemptLoading ->
                     SheetLoadingIndicator(
                         label = stringResource(R.string.elearning_quiz_loading_attempt),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillSheetState(),
                     )
 
                 QuizSheetPage.Attempt -> lastInProgress?.let { state ->
@@ -318,7 +321,7 @@ fun QuizDetailPage(
                 QuizSheetPage.Submitting ->
                     SheetLoadingIndicator(
                         label = stringResource(R.string.elearning_quiz_submitting),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillSheetState(),
                     )
 
                 QuizSheetPage.Review -> lastReview?.let { review ->
@@ -396,12 +399,12 @@ private fun QuizOverviewPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 24.dp),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -470,8 +473,9 @@ private fun QuizHistoryPage(
     val ordered = remember(attempts) { attempts.sortedByDescending { it.attemptNumber } }
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .testTag(QuizDetailTestTags.HISTORY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

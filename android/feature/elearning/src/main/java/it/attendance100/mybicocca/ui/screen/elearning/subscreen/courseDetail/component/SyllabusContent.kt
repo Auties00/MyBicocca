@@ -28,6 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +64,11 @@ import it.attendance100.mybicocca.domain.model.elearning.course.ProgrammeSection
 import it.attendance100.mybicocca.domain.model.elearning.course.Semester
 import it.attendance100.mybicocca.domain.model.elearning.course.SyllabusInfo
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.domain.model.search.SyllabusPart
+import it.attendance100.mybicocca.domain.model.search.textOf
+import it.attendance100.mybicocca.ui.component.search.SearchLazyFocusBox
+import it.attendance100.mybicocca.ui.component.search.drawMatchedWordsSquiggle
+import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
 import it.attendance100.mybicocca.ui.component.shape.OrganicShapes
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.state.StaffGridVariant
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
@@ -83,6 +93,10 @@ fun SyllabusContent(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     emptyModifier: Modifier = Modifier,
+    highlightedStaffKey: String? = null,
+    highlightedPart: SyllabusPart? = null,
+    highlightQuery: String? = null,
+    highlightToken: Int = 0,
 ) {
     val syllabus = details.syllabus
     if (syllabus == null || (syllabus.fields.isEmpty() && !syllabus.info.hasInfoTile)) {
@@ -104,32 +118,98 @@ fun SyllabusContent(
             }
         }
 
-        info.objectives?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_objectives), body = it) } }
-        info.summary?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_summary), body = it) } }
+        @Composable
+        fun Highlightable(part: SyllabusPart, content: @Composable () -> Unit) {
+            SearchLazyFocusBox(
+                playToken = if (highlightedPart == part) highlightToken else 0,
+                matchQuery = highlightQuery,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+                content = content,
+            )
+        }
+
+        info.objectives?.let { item { Highlightable(SyllabusPart.Objectives) { SyllabusSection(title = stringResource(R.string.elearning_course_objectives), body = it) } } }
+        info.summary?.let { item { Highlightable(SyllabusPart.Summary) { SyllabusSection(title = stringResource(R.string.elearning_course_summary), body = it) } } }
 
         if (info.extendedProgramme.isNotEmpty()) {
-            item { ExtendedProgrammeList(parts = info.extendedProgramme) }
+            item { Highlightable(SyllabusPart.Programme) { ExtendedProgrammeList(parts = info.extendedProgramme) } }
         }
 
-        info.prerequisites?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_prerequisites), body = it) } }
-        info.teachingMethod?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_teaching_method), body = it) } }
-        info.referenceMaterial?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_reference_material), body = it) } }
-        info.assessment?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_assessment), body = it) } }
-        info.officeHours?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_office_hours), body = it) } }
-        info.sustainableDevelopmentGoals?.let { item { SyllabusSection(title = stringResource(R.string.elearning_course_sustainable_goals), body = it) } }
+        info.prerequisites?.let { item { Highlightable(SyllabusPart.Prerequisites) { SyllabusSection(title = stringResource(R.string.elearning_course_prerequisites), body = it) } } }
+        info.teachingMethod?.let { item { Highlightable(SyllabusPart.TeachingMethod) { SyllabusSection(title = stringResource(R.string.elearning_course_teaching_method), body = it) } } }
+        info.referenceMaterial?.let { item { Highlightable(SyllabusPart.ReferenceMaterial) { SyllabusSection(title = stringResource(R.string.elearning_course_reference_material), body = it) } } }
+        info.assessment?.let { item { Highlightable(SyllabusPart.Assessment) { SyllabusSection(title = stringResource(R.string.elearning_course_assessment), body = it) } } }
+        info.officeHours?.let { item { Highlightable(SyllabusPart.OfficeHours) { SyllabusSection(title = stringResource(R.string.elearning_course_office_hours), body = it) } } }
+        info.sustainableDevelopmentGoals?.let { item { Highlightable(SyllabusPart.Goals) { SyllabusSection(title = stringResource(R.string.elearning_course_sustainable_goals), body = it) } } }
 
         if (details.staff.isNotEmpty()) {
-            item { StaffGrid(staff = details.staff, courseName = details.enrolled.fullName) }
+            item {
+                StaffGrid(
+                    staff = details.staff,
+                    courseName = details.enrolled.fullName,
+                    highlightedStaffKey = highlightedStaffKey,
+                    highlightToken = highlightToken,
+                )
+            }
         }
     }
+}
+
+internal fun CourseStaffMember.staffFocusKey(): String = email?.ifBlank { null } ?: fullName
+
+/** Lazy index of [part] on the Scheda page, mirroring the item order of [SyllabusContent]. */
+internal fun syllabusPartItemIndex(details: CourseDetails, part: SyllabusPart): Int? {
+    val syllabus = details.syllabus ?: return null
+    val info = syllabus.info
+    if (info.textOf(part) == null) return null
+    val order = listOf(
+        SyllabusPart.Objectives,
+        SyllabusPart.Summary,
+        SyllabusPart.Programme,
+        SyllabusPart.Prerequisites,
+        SyllabusPart.TeachingMethod,
+        SyllabusPart.ReferenceMaterial,
+        SyllabusPart.Assessment,
+        SyllabusPart.OfficeHours,
+        SyllabusPart.Goals,
+    )
+    var index = if (info.hasInfoTile) 1 else 0
+    for (p in order) {
+        if (p == part) return index
+        if (info.textOf(p) != null) index++
+    }
+    return null
+}
+
+internal fun syllabusStaffItemIndex(details: CourseDetails): Int? {
+    val syllabus = details.syllabus ?: return null
+    if (syllabus.fields.isEmpty() && !syllabus.info.hasInfoTile) return null
+    if (details.staff.isEmpty()) return null
+    val info = syllabus.info
+    var index = 0
+    if (info.hasInfoTile) index++
+    if (info.objectives != null) index++
+    if (info.summary != null) index++
+    if (info.extendedProgramme.isNotEmpty()) index++
+    if (info.prerequisites != null) index++
+    if (info.teachingMethod != null) index++
+    if (info.referenceMaterial != null) index++
+    if (info.assessment != null) index++
+    if (info.officeHours != null) index++
+    if (info.sustainableDevelopmentGoals != null) index++
+    return index
 }
 
 @Composable
 private fun SyllabusHeader(title: String) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
+        var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = title,
+            onTextLayout = { titleLayout = it },
+            modifier = Modifier.drawTitleSearchSquiggle(titleLayout),
             color = scheme.onSurface,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 22.sp,
@@ -160,13 +240,17 @@ private fun SyllabusSection(title: String, body: String) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SyllabusHeader(title = title)
         Spacer(Modifier.height(12.dp))
+        var bodyLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = body,
+            onTextLayout = { bodyLayout = it },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
             lineHeight = 22.sp,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .drawMatchedWordsSquiggle(body, bodyLayout),
         )
     }
 }
@@ -508,8 +592,11 @@ private fun ExtendedProgrammeList(parts: List<ProgrammeSection>) {
                     ) {
                         val title = cleanProgrammeTitle(part.title)
                         if (title.isNotBlank()) {
+                            var partLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                             Text(
                                 text = title,
+                                onTextLayout = { partLayout = it },
+                                modifier = Modifier.drawMatchedWordsSquiggle(title, partLayout),
                                 color = scheme.onSurface,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 20.sp,
@@ -566,12 +653,16 @@ private fun PillCluster(items: List<String>) {
                 shape = RoundedCornerShape(999.dp),
                 color = scheme.surfaceContainerLow,
             ) {
+                var labelLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     text = label,
                     color = scheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    onTextLayout = { labelLayout = it },
+                    modifier = Modifier
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .drawMatchedWordsSquiggle(label, labelLayout),
                 )
             }
         }
@@ -579,7 +670,12 @@ private fun PillCluster(items: List<String>) {
 }
 
 @Composable
-private fun StaffGrid(staff: List<CourseStaffMember>, courseName: String) {
+private fun StaffGrid(
+    staff: List<CourseStaffMember>,
+    courseName: String,
+    highlightedStaffKey: String? = null,
+    highlightToken: Int = 0,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SyllabusHeader(title = stringResource(R.string.elearning_course_staff))
         Spacer(Modifier.height(12.dp))
@@ -593,14 +689,22 @@ private fun StaffGrid(staff: List<CourseStaffMember>, courseName: String) {
             ) {
                 pair.forEachIndexed { colIdx, member ->
                     val variantIdx = rowIdx * 2 + colIdx
-                    StaffGridTile(
-                        member = member,
-                        variant = staffVariantAt(variantIdx),
-                        courseName = courseName,
+                    val isHighlighted = highlightedStaffKey != null && member.staffFocusKey() == highlightedStaffKey
+                    SearchLazyFocusBox(
+                        underline = false,
+                        playToken = if (isHighlighted) highlightToken else 0,
+                        shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                    )
+                    ) {
+                        StaffGridTile(
+                            member = member,
+                            variant = staffVariantAt(variantIdx),
+                            courseName = courseName,
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                        )
+                    }
                 }
                 if (pair.size == 1) {
                     Box(modifier = Modifier.weight(1f))
@@ -659,6 +763,7 @@ private fun StaffGridTile(
                 )
             }
             Column {
+                var nameLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     text = member.fullName,
                     color = scheme.onSurface,
@@ -667,6 +772,8 @@ private fun StaffGridTile(
                     lineHeight = 16.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { nameLayout = it },
+                    modifier = Modifier.drawTitleSearchSquiggle(nameLayout),
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(

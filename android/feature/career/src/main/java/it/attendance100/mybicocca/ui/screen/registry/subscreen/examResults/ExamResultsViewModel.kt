@@ -76,6 +76,9 @@ class ExamResultsViewModel @Inject constructor(
     private val _events = Channel<ExamResultEvent>(Channel.BUFFERED)
     val events: Flow<ExamResultEvent> = _events.receiveAsFlow()
 
+    private val _pendingResultId = MutableStateFlow<Long?>(null)
+    val pendingResultId: StateFlow<Long?> = _pendingResultId.asStateFlow()
+
     fun refresh() = loads.refresh()
 
     fun pullToRefresh() = loads.reload()
@@ -83,6 +86,14 @@ class ExamResultsViewModel @Inject constructor(
     fun showCareer(careerId: CareerId) {
         val view = careers.value ?: return
         careerInView.show(view.accountId, careerId)
+    }
+
+    fun openResultFromSearch(applicationListId: Long) {
+        _pendingResultId.value = applicationListId
+    }
+
+    fun clearPendingResult() {
+        _pendingResultId.value = null
     }
 
     fun accept(result: ExamResult) = acknowledge(result, accept = true)

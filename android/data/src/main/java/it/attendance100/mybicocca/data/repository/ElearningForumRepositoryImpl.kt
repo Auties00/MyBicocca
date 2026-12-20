@@ -24,6 +24,7 @@ import it.attendance100.mybicocca.domain.model.elearning.forum.ForumHtml
 import it.attendance100.mybicocca.domain.model.elearning.forum.ForumId
 import it.attendance100.mybicocca.domain.model.elearning.forum.Post
 import it.attendance100.mybicocca.domain.model.elearning.forum.PostId
+import it.attendance100.mybicocca.domain.model.search.CachedForumDiscussionEntry
 import it.attendance100.mybicocca.domain.repository.ElearningForumRepository
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
@@ -89,6 +91,23 @@ class ElearningForumRepositoryImpl @Inject constructor(
         forumDao.observePosts(accountId.value, discussionId.value)
             .map { rows -> Loadable.Loaded(rows.map { it.toDomain() }) as Loadable<List<Post>> }
             .flowOn(Dispatchers.Default)
+
+    override fun observeAllCachedDiscussions(accountId: AccountId): Flow<List<CachedForumDiscussionEntry>> =
+        combine(
+            forumDao.observeAllForumsForAccount(accountId.value),
+            forumDao.observeAllDiscussionsForAccount(accountId.value),
+        ) { forums, discussions ->
+            val forumById = forums.associateBy { it.forumId }
+            discussions.mapNotNull { disc ->
+                val parentForum = forumById[disc.forumId] ?: return@mapNotNull null
+                CachedForumDiscussionEntry(
+                    courseId = CourseId(parentForum.courseId),
+                    forumId = ForumId(parentForum.forumId),
+                    forumName = parentForum.name,
+                    discussion = disc.toDomain(),
+                )
+            }
+        }.flowOn(Dispatchers.Default)
 
     override suspend fun refreshForumsForCourse(accountId: AccountId, courseId: CourseId, force: Boolean) {
         val key = RefreshKey(accountId, courseId)
