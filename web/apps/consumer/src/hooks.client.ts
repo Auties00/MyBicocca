@@ -18,10 +18,14 @@ export const init: ClientInit = async () => {
 	installPreloadRecovery({ isStale: () => updated.check() });
 	installPressWhileTyping();
 	void session.load();
-	// Only browsers without popovers (Chrome before 114, Firefox before 125, Safari before 17) load
-	// the polyfill (the check is its own), and the app renders once it is in place.
+	// Browsers without them load the polyfills (each check mirrors the polyfill's own), and the app
+	// renders once they are in place: popovers before Chrome 114, Firefox 125 and Safari 17; inert
+	// before Chrome 102, Firefox 112 and Safari 15.5, where only the polyfill keeps it out of focus.
+	const polyfills: Promise<unknown>[] = [];
 	if (!('popover' in HTMLElement.prototype && 'showPopover' in HTMLElement.prototype))
-		await import('@oddbird/popover-polyfill');
+		polyfills.push(import('@oddbird/popover-polyfill'));
+	if (!('inert' in HTMLElement.prototype)) polyfills.push(import('wicg-inert'));
+	await Promise.all(polyfills);
 };
 
 /**

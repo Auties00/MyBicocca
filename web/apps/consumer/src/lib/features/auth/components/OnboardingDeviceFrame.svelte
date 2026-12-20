@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { nativeInert } from '#lib/polyfills.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
 	import type { PreviewShellClass } from './preview/PreviewAppShell.svelte';
 
@@ -14,9 +13,6 @@
 		compact.current ? 'compact' : expanded.current ? 'expanded' : 'medium'
 	);
 
-	const FOCUSABLE =
-		'a[href], area[href], button, input, select, textarea, iframe, summary, [tabindex], [contenteditable]';
-
 	let stageWidth = $state(0);
 	let stageHeight = $state(0);
 
@@ -28,28 +24,6 @@
 		const observer = new ResizeObserver(update);
 		observer.observe(node);
 		update();
-		return () => observer.disconnect();
-	}
-
-	/*
-	 * Chrome before 102 has no inert of its own: there the preview's links and buttons would still
-	 * take the focus, out of sight in a part hidden from assistive technology. They are taken out of
-	 * the tab order instead, as the preview renders them.
-	 */
-	function unfocusable(node: HTMLElement) {
-		const take = () => {
-			for (const element of node.querySelectorAll<HTMLElement>(FOCUSABLE)) {
-				if (element.tabIndex !== -1) element.tabIndex = -1;
-			}
-		};
-		take();
-		const observer = new MutationObserver(take);
-		observer.observe(node, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ['tabindex', 'href']
-		});
 		return () => observer.disconnect();
 	}
 
@@ -105,7 +79,6 @@
 		<div
 			class="virtual-canvas"
 			inert
-			{@attach nativeInert ? undefined : unfocusable}
 			style:inline-size="{virtualSize.width}px"
 			style:block-size="{virtualSize.height}px"
 			style:transform="scale({scale})"

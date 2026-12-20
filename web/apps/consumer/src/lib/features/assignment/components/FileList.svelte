@@ -155,6 +155,26 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		.name:focus-visible::after {
+			z-index: 1;
+			border-radius: var(--r-2xs);
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+
+		.file:first-child .name::after {
+			border-start-start-radius: var(--r-lg);
+			border-start-end-radius: var(--r-lg);
+		}
+
+		.file:last-child .name::after {
+			border-end-start-radius: var(--r-lg);
+			border-end-end-radius: var(--r-lg);
+		}
+	}
+
 	.meta {
 		color: var(--text-muted);
 		font: var(--type-meta);

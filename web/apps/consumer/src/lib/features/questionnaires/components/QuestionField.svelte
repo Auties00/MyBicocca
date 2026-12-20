@@ -289,6 +289,26 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	@supports not selector(:has(*)) {
+		.native:focus-visible {
+			position: absolute;
+			inset: 0;
+			inline-size: 100%;
+			block-size: 100%;
+			margin: 0;
+			border: 0;
+			border-radius: inherit;
+			clip-path: none;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+			pointer-events: none;
+		}
+	}
+
 	.option.selected {
 		background: var(--container);
 		box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 55%, transparent);
