@@ -207,10 +207,15 @@ export class Recorder {
 		const text = errorText(error) || 'failed';
 		if (entry) entry.error = text;
 		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
-		// Asked of the device itself: the scenario's lease may have been abandoned.
-		await c.device?.collectCrashes?.(join(c.results, 'crashes', name.replace(/[^\w.-]+/g, '_'))).catch(() => {});
 		const device = c.active ?? c.device;
-		if (!device || !entry) return;
+		if (device && entry) await this.#evidence(name, entry, device, c);
+		// After the evidence, which must show the failure: a simulator's logs can take minutes. Asked of
+		// the device itself, as the scenario's lease may have been abandoned.
+		await c.device?.collectCrashes?.(join(c.results, 'crashes', name.replace(/[^\w.-]+/g, '_'))).catch(() => {});
+	}
+
+	/** The failure's screenshot, trace and page source. */
+	async #evidence(name: string, entry: Entry, device: Device, c: Context) {
 		const base = `evidence/${String(entry.index).padStart(3, '0')}-${slug(name)}`;
 		await mkdir(join(c.results, 'evidence'), { recursive: true }).catch(() => {});
 		try {

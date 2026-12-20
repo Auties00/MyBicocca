@@ -87,28 +87,6 @@ export function lostContext(error: unknown): boolean {
 	);
 }
 
-/**
- * The tab the last action opened, among the pages that were not there before it: the only one; else
- * the one whose path `expect` matches. Undefined while none is there yet, or while new tabs have no
- * address yet.
- */
-export function pickOpened(fresh: WebContext[], expect?: RegExp): WebContext | undefined {
-	if (fresh.length <= 1) return fresh[0];
-	const path = (url: string) => {
-		try {
-			return new URL(url).pathname;
-		} catch {
-			return '';
-		}
-	};
-	const expected = expect ? fresh.filter((c) => c.url && expect.test(path(c.url))) : [];
-	if (expected.length === 1) return expected[0];
-	if (fresh.every((c) => !c.url || c.url === 'about:blank')) return undefined;
-	throw Error(
-		`${fresh.length} new pages after the last action (${fresh.map((c) => c.url ?? c.id).join(', ')})${expect ? `, ${expected.length} of them at ${expect.source}` : ''}`
-	);
-}
-
 /** A web view as Appium lists it with `fullContextList`. */
 export interface WebContext {
 	id: string;

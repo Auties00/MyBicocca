@@ -213,7 +213,7 @@ class Desktop implements DesktopDevice {
 			windows: () => this.guard(async () => (await this.#windows.others()).map((w) => w.name))
 		};
 		if (this.engine !== 'safari') this.inspect = (url) => this.guard(() => readPage(this, url));
-		this.opened = () => this.guard(() => this.openedTab());
+		this.opened = (expect) => this.guard(() => this.openedTab(expect));
 		if (this.engine === 'chromium')
 			this.cpu = (slowdown) =>
 				this.guard(async () => {
@@ -815,8 +815,8 @@ class Desktop implements DesktopDevice {
 	 * document is interactive. It counts among the device's own windows (no popup to report or
 	 * close) and reset closes it.
 	 */
-	async openedTab(): Promise<Device> {
-		const handle = await this.#windows.opened();
+	async openedTab(expect?: RegExp): Promise<Device> {
+		const handle = await this.#windows.opened(expect);
 		const tab = new Desktop(this.target, this.options, {
 			url: '',
 			owner: this.#owner,

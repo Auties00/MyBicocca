@@ -12,7 +12,8 @@ import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
 import { Recorder, install } from './evidence.ts';
 import { classify, fromMachinery } from './kind.ts';
-import { clock, describeScreen, readable, slug } from './names.ts';
+import { clock, readable, slug } from './names.ts';
+import { describeScreen } from '../config/screenWords.ts';
 import { github } from './summary.ts';
 import { fakeContext, fakeDevice } from './fixtures/fake.ts';
 

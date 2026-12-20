@@ -2,7 +2,7 @@
 // checked. Orientation, posture and the browser's bar position are applied by the device itself
 // (they need the browser or the hinge).
 import type { Screen } from '../../config/schema.ts';
-import { describeScreen as inWords } from '../../report/names.ts';
+import { describeScreen as inWords } from '../../config/screenWords.ts';
 import type { Site } from '../../site/contract.ts';
 import type { Settings } from '../device.ts';
 import type { Emulator } from './adb.ts';
@@ -127,11 +127,11 @@ export function enabledOverlays(list: string): string[] {
  * (its own size where the configuration names none, the density a display size comes to).
  */
 export function describeScreen(screen: Screen, physical?: Physical): string {
-	const extras: string[] = [];
-	if (!screen.size && physical) extras.push(`${physical.width}x${physical.height}`);
 	const pixels = screen.size ? parseSize(screen.size) : physical;
-	if (screen.displaySize && pixels) extras.push(`${densityFor(screen.displaySize, pixels)} dpi`);
-	return inWords(screen, extras);
+	return inWords(screen, {
+		lead: !screen.size && physical ? [`${physical.width}x${physical.height}`] : [],
+		displayDpi: screen.displaySize && pixels ? densityFor(screen.displaySize, pixels) : undefined
+	});
 }
 
 /** `pixel_tablet` → `Pixel Tablet`. */

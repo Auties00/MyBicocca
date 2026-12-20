@@ -2,6 +2,7 @@
 // the page opened), found by what is new against the windows before an action, and every other one,
 // which is a popup to name and close.
 import { setTimeout as delay } from 'node:timers/promises';
+import { pickOpened, type NewTab } from '../opened.ts';
 import { isDead } from './errors.ts';
 import { checkpoint } from './lease.ts';
 import { PLACE } from './scripts.ts';
@@ -106,22 +107,48 @@ export class BrowserWindows<W extends OwnedWindow> {
 	/**
 	 * The tab the page opened last: the one window there is now that was not there before the last
 	 * action (press, key, fill, open) and is not the device's own. Handle order means nothing. It
-	 * counts among the known windows from now on.
+	 * counts among the known windows from now on. Several new ones are told apart by `expect`, the
+	 * path the step expects the tab at.
 	 */
-	async opened(): Promise<string> {
+	async opened(expect?: RegExp): Promise<string> {
 		const s = this.#page.live();
 		const mine = new Set([this.#page.handle, ...this.appHandles()]);
+		let chosen: NewTab | undefined;
 		let fresh: string[] = [];
-		for (let i = 0; i < 40 && !fresh.length; i++) {
+		for (let i = 0; i < 40 && !chosen; i++) {
 			checkpoint();
 			fresh = (await s.getWindowHandles()).filter((h) => !this.#known.has(h) && !mine.has(h));
-			if (!fresh.length) await delay(250);
+			chosen =
+				fresh.length > 1
+					? pickOpened(await this.#addresses(fresh), expect)
+					: fresh.length
+						? { id: fresh[0] }
+						: undefined;
+			if (!chosen) await delay(250);
 		}
-		if (!fresh.length) throw Error('The page opened no tab');
-		if (fresh.length > 1)
-			throw Error(`The page opened ${fresh.length} tabs at once: which came last is not known`);
-		this.#known.add(fresh[0]);
-		return fresh[0];
+		if (!chosen)
+			throw Error(
+				fresh.length
+					? `The page opened ${fresh.length} tabs that never got an address`
+					: 'The page opened no tab'
+			);
+		this.#known.add(chosen.id);
+		return chosen.id;
+	}
+
+	/** The windows with their addresses; the page's own is the current one again after. */
+	async #addresses(handles: string[]): Promise<NewTab[]> {
+		const s = this.#page.live();
+		const found: NewTab[] = [];
+		try {
+			for (const id of handles) {
+				await this.#page.select(id);
+				found.push({ id, url: await s.getUrl().catch(() => undefined) });
+			}
+		} finally {
+			await this.#page.home();
+		}
+		return found;
 	}
 
 	/** The window `open` makes the browser show, or nothing if none came; `open` false: none asked for. */
