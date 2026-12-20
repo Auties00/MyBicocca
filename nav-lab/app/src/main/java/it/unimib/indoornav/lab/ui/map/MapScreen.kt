@@ -309,7 +309,7 @@ fun MapScreen(
                 },
                 onFocusDone = { focus.beaconId = null },
                 checkpoints = allCheckpoints
-                    .filter { it.building == building && it.floor == floor && (editSession.editing || it.id in routeOrder) }
+                    .filter { it.building == building && it.floor == floor }
                     .map { cp ->
                         val moved = editSession.moves[CHECKPOINT_KEY + cp.id]
                         cp to Offset((moved?.first ?: cp.x).toFloat(), (moved?.second ?: cp.y).toFloat())
@@ -689,7 +689,8 @@ private fun MapContent(
                 }
                 drawRoute(routeOrder, cpScreen, cpColor)
                 checkpoints.forEach { (cp, _) ->
-                    drawCheckpoint(cp, cpScreen.getValue(cp.id), cpColor, markerPx * 0.22f)
+                    val color = if (editMode || cp.id in routeOrder) cpColor else cpColor.copy(alpha = 0.5f)
+                    drawCheckpoint(cp, cpScreen.getValue(cp.id), color, markerPx * 0.22f)
                 }
             }
             locator.fix?.takeIf { locator.shown && it.floor == floor }?.let { LiveFixLayer(it, v, plan) }
@@ -802,13 +803,12 @@ private fun DrawScope.drawRoute(order: List<String>, at: Map<String, Offset>, co
     }
 }
 
-/** A tape cross with its name; faded and marked "?" until moved to its measured spot. */
+/** A tape cross with its name, marked "?" until moved to its measured spot. */
 private fun DrawScope.drawCheckpoint(cp: Checkpoint, center: Offset, color: Color, arm: Float) {
-    val c = if (cp.measured) color else color.copy(alpha = 0.55f)
-    drawLine(c, center + Offset(-arm, -arm), center + Offset(arm, arm), strokeWidth = 5f)
-    drawLine(c, center + Offset(-arm, arm), center + Offset(arm, -arm), strokeWidth = 5f)
+    drawLine(color, center + Offset(-arm, -arm), center + Offset(arm, arm), strokeWidth = 5f)
+    drawLine(color, center + Offset(-arm, arm), center + Offset(arm, -arm), strokeWidth = 5f)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = c.toArgb()
+        this.color = color.toArgb()
         textSize = 30f
         isFakeBoldText = true
     }
