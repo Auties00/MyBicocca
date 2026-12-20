@@ -9,7 +9,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
-import { Abandoned, Unsupported, type Device } from '../devices/device.ts';
+import { Abandoned, Unsupported, describeControl, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
@@ -75,7 +75,7 @@ export async function sought(d: Device, what: { css: string; text?: string }, ti
 	await until(
 		() => d.call('seek', [what]),
 		(state) => state === 'found',
-		what.text ? `${what.css} "${what.text}"` : what.css,
+		describeControl(what),
 		timeout
 	);
 }
@@ -97,7 +97,7 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 			return still ? 'still' : `moving (${box})`;
 		},
 		(state) => state === 'still',
-		what.text ? `${what.css} "${what.text}" to hold still` : `${what.css} to hold still`,
+		`${describeControl(what)} to hold still`,
 		timeout
 	);
 }
@@ -159,7 +159,7 @@ async function openedTab(
 		throw new Unsupported(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
 	}
 	try {
-		return { tab: await page.opened() };
+		return { tab: await page.opened(here) };
 	} catch (error) {
 		if (fatal(error)) throw error;
 		if (await wentHere(5000)) return 'in place';

@@ -1,21 +1,9 @@
 // One Appium server per screen process, on a free loopback port, logging to the results.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { createServer } from 'node:net';
-import { setTimeout as delay } from 'node:timers/promises';
+import { freePort } from '../../net.ts';
+import { exited } from '../../time.ts';
 import { until } from './shell.ts';
-
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.unref();
-		server.on('error', reject);
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(Error('No free port'))));
-		});
-	});
-}
 
 export class Appium {
 	private child?: ChildProcess;
@@ -71,7 +59,6 @@ export class Appium {
 		this.child = undefined;
 		if (!child || child.exitCode !== null) return;
 		child.kill('SIGTERM');
-		await Promise.race([new Promise((done) => child.once('exit', done)), delay(10000)]);
-		if (child.exitCode === null) child.kill('SIGKILL');
+		await exited(child, 10000);
 	}
 }

@@ -11,7 +11,7 @@ import type { WSContext } from 'hono/ws';
 import { PROBE_DOC_PARAM, PROBE_PATH } from '../page/options.ts';
 import { serveWith } from './server.ts';
 import { ProbeServer } from './probe.ts';
-import { bundles, makeBuilds, setupOf } from './testing.ts';
+import { bundles, makeBuilds, setupOf } from './sampleBuilds.ts';
 
 const builds = makeBuilds();
 const bundle = await bundles();

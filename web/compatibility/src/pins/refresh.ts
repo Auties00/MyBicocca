@@ -19,11 +19,11 @@ import {
 	WEBVIEW,
 	type Pin
 } from '../devices/android/pins.ts';
-import { byVersion } from '../devices/desktop/lock.ts';
 import { readLock, type Lock, type Release } from '../devices/desktop/releases.ts';
 import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
 import { messageOf } from '../errors.ts';
 import { ANDROID_SOURCE, GRADLE_SOURCE, GRADLE_WRAPPER, IOS_SOURCE, parseProperties } from './collect.ts';
+import { byVersion } from './lock.ts';
 import { json, realNet, text, type Net } from './net.ts';
 import { chromeChannels, newerSnapshot } from './statcounter.ts';
 
@@ -31,7 +31,7 @@ import { chromeChannels, newerSnapshot } from './statcounter.ts';
  * lock.ts --matrix runs in a fresh process: it imports config/matrix.ts, which reads the snapshot
  * when the module loads, and this process loaded the snapshot from before the refresh rewrote it.
  */
-const LOCK_SCRIPT = fileURLToPath(new URL('../devices/desktop/lock.ts', import.meta.url));
+const LOCK_SCRIPT = fileURLToPath(new URL('../cli/lock.ts', import.meta.url));
 const CONFIG_PINS_SOURCE = 'config/pins.ts';
 
 // ---------------------------------------------------------------------------------------------

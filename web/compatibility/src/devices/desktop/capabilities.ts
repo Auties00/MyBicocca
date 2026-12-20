@@ -99,7 +99,7 @@ export function geckodriverVersionIn(text: string): string | undefined {
 }
 
 /** Firefox arguments for a plan. */
-export function firefoxArgs(plan: LaunchPlan): string[] {
+function firefoxArgs(plan: LaunchPlan): string[] {
 	const args = [
 		'-profile',
 		plan.profile,
@@ -113,7 +113,7 @@ export function firefoxArgs(plan: LaunchPlan): string[] {
 }
 
 /** Every Firefox pref of a plan: the popups, the language, the text, and settings without BiDi. */
-export function allFirefoxPrefs(plan: LaunchPlan): Record<string, string | number | boolean> {
+function allFirefoxPrefs(plan: LaunchPlan): Record<string, string | number | boolean> {
 	const prefs: Record<string, string | number | boolean> = {
 		...firefoxPrefs(plan),
 		...(plan.prefSettings && firefoxSettingPrefs(plan.prefSettings))

@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ffmpeg, Film, grabInput } from './film.ts';
+import { ffmpegPath } from '../../ffmpeg.ts';
+import { Film, grabInput } from './film.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'ci-film-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -50,7 +51,7 @@ describe('films', () => {
 		await film.stop();
 		assert.ok(existsSync(file));
 		assert.ok(!existsSync(join(folder, 'film.raw.mkv')), 'the raw film is gone');
-		const probe = spawnSync(ffmpeg(), ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
+		const probe = spawnSync(ffmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
 		const [, s] = probe.match(/Duration: 00:00:(\d+(?:\.\d+)?)/) ?? [];
 		assert.ok(
 			Number(s) > 1 && Number(s) < 10,

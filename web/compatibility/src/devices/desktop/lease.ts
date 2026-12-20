@@ -4,7 +4,7 @@
 // scenario's code stops at its next step instead of reaching the browser the next scenario uses.
 // An app window opened through a lease is leased with it.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { CallOptions, Device, Point } from '../device.ts';
+import { Abandoned, type CallOptions, type Device, type Point } from '../device.ts';
 
 interface Scope {
 	abandoned: boolean;
@@ -16,12 +16,7 @@ const scopes = new AsyncLocalStorage<Scope>();
 /** Something a device does when a lease of it is abandoned (end the calls still in its pages). */
 export const ABANDON = Symbol('abandon');
 
-export class Abandoned extends Error {
-	override name = 'Abandoned';
-	constructor() {
-		super('This scenario timed out: its device was abandoned');
-	}
-}
+const ABANDONED = 'This scenario timed out: its device was abandoned';
 
 function abandoned(scope: Scope | undefined): boolean {
 	for (let s = scope; s; s = s.parent) if (s.abandoned) return true;
@@ -30,7 +25,7 @@ function abandoned(scope: Scope | undefined): boolean {
 
 /** Throws when the work running now belongs to an abandoned lease. */
 export function checkpoint() {
-	if (abandoned(scopes.getStore())) throw new Abandoned();
+	if (abandoned(scopes.getStore())) throw new Abandoned(ABANDONED);
 }
 
 export function lease(device: Device, parent?: Scope): Device & { abandon(): void } {
@@ -60,11 +55,11 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		return copy as T;
 	};
 	const d = device;
-	const optional = <K extends keyof Device>(key: K) =>
-		d[key]
-			? guard((...a: unknown[]) => (d[key] as (...a: unknown[]) => Promise<unknown>)(...a))
-			: undefined;
-	const copy: Device & { abandon(): void } = {
+	const { install, opened } = d;
+	const optional = <A extends unknown[], R>(f: ((...args: A) => Promise<R>) | undefined) =>
+		f && guard((...args: A) => f.apply(d, args));
+	// Every member of Device is listed: one added to Device and missing here fails to compile.
+	const copy = {
 		get info() {
 			return d.info;
 		},
@@ -77,14 +72,14 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		locate: guard((what: { css: string; text?: string }) => d.locate(what)),
 		press: guard((what: { css: string; text?: string }) => d.press(what)),
 		fill: guard((what: { css: string }, text: string) => d.fill(what, text)),
-		key: optional('key') as Device['key'],
+		key: optional(d.key),
 		swipe: guard((from: Point, to: Point, ms?: number) => d.swipe(from, to, ms)),
 		screenshot: guard((of: 'viewport' | 'screen') => d.screenshot(of)),
-		apply: optional('apply') as Device['apply'],
+		apply: optional(d.apply),
 		reset: guard(() => d.reset()),
 		lease: () => {
 			checkpoint();
-			if (abandoned(scope)) throw new Abandoned();
+			if (abandoned(scope)) throw new Abandoned(ABANDONED);
 			return lease(d, scope);
 		},
 		alive: guard(() => d.alive()),
@@ -97,14 +92,13 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		keyboard: wrap(d.keyboard),
 		bars: wrap(d.bars),
 		popups: wrap(d.popups),
-		inspect: optional('inspect') as Device['inspect'],
+		inspect: optional(d.inspect),
 		windowing: wrap(d.windowing),
-		cpu: optional('cpu') as Device['cpu'],
-		print: optional('print') as Device['print'],
-		install: d.install
-			? guard(async (url: string) => lease(await d.install!(url), scope))
-			: undefined,
-		opened: d.opened ? guard(async () => lease(await d.opened!(), scope)) : undefined,
+		cpu: optional(d.cpu),
+		print: optional(d.print),
+		install: install && guard(async (url: string) => lease(await install.call(d, url), scope)),
+		opened: opened && guard(async (expect?: RegExp) => lease(await opened.call(d, expect), scope)),
+		collectCrashes: optional(d.collectCrashes),
 		film: wrap(d.film),
 		abandon() {
 			if (scope.abandoned) return;
@@ -112,8 +106,9 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 			// The calls the abandoned scenario left running in the page end now.
 			(d as { [ABANDON]?: () => void })[ABANDON]?.();
 		}
-	};
-	for (const key of Object.keys(copy) as (keyof Device)[])
-		if (copy[key] === undefined) delete copy[key];
+	} satisfies { [K in keyof Required<Device>]: Device[K] | undefined } & { abandon(): void };
+	// A capability the device lacks is absent from the copy too, not a key holding undefined.
+	for (const key of Object.keys(copy) as (keyof typeof copy)[])
+		if (copy[key] === undefined) delete (copy as Partial<typeof copy>)[key];
 	return copy;
 }

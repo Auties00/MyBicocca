@@ -6,25 +6,26 @@ import { after, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
-import type { Device } from '../device.ts';
+import { Abandoned, type Device } from '../device.ts';
 import { findMarkers } from '../native.ts';
 import { inputText, installArgs, quote } from './adb.ts';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { ffmpegPath } from '../../ffmpeg.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
-import { Abandoned, checkLease, guarded, lease, sameLease } from './lease.ts';
+import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { BROWSER_PAGE_TEXT, ONE_WINDOW, orientationOf, unsupported } from './device.ts';
+import { BROWSER_PAGE_TEXT } from './device.ts';
+import { orientationOf } from './posture.ts';
+import { unsupported } from './screen.ts';
 import { CheckedTarget } from '../../config/schema.ts';
-import { unreadFlags } from './index.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
-import { chromiumFlags, type AndroidTarget } from './browsers.ts';
+import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
 import { staticLibraries } from './provision.ts';
 
 after(stopMarkers);
@@ -60,6 +61,10 @@ test('the marker search runs in a worker and answers as on the main thread', asy
 test('the event loop keeps running while a screenshot is searched', async () => {
 	const png = screen(1440, 3200, []);
 	await findMarkersOff(Buffer.from(png)); // the worker started
+	// What the same search holds the loop for on the main thread, on this machine as loaded as it is now.
+	const before = performance.now();
+	findMarkers(png);
+	const mainThread = performance.now() - before;
 	let last = performance.now(),
 		gap = 0;
 	const timer = setInterval(() => {
@@ -72,27 +77,10 @@ test('the event loop keeps running while a screenshot is searched', async () => 
 	const took = performance.now() - start;
 	clearInterval(timer);
 	// On the main thread the search would hold the loop for all of it; here timers still fire.
-	assert.ok(gap < 120, `the longest stall was ${gap.toFixed(0)} ms of ${took.toFixed(0)} ms`);
-});
-
-test('timings of the marker search (main thread, for the report)', (t) => {
-	const timings: string[] = [];
-	for (const [w, h] of [
-		[1080, 2340],
-		[1440, 3200]
-	]) {
-		const png = screen(w, h, [[w / 2, h / 2]]);
-		const time = (work: () => void) => {
-			const start = performance.now();
-			for (let i = 0; i < 3; i++) work();
-			return ((performance.now() - start) / 3).toFixed(0);
-		};
-		const decode = time(() => PNG.sync.read(png));
-		const near = time(() => findMarkers(png, { at: { x: w / 2, y: h / 2 }, radius: 150 }));
-		const whole = time(() => findMarkers(png));
-		timings.push(`${w}×${h}: decode ${decode} ms, near search ${near} ms, whole screen ${whole} ms`);
-	}
-	t.diagnostic(timings.join('; '));
+	assert.ok(
+		gap < mainThread / 2,
+		`the longest stall was ${gap.toFixed(0)} ms of ${took.toFixed(0)} ms; on the main thread the search takes ${mainThread.toFixed(0)} ms`
+	);
 });
 
 test('an abandoned lease stops work already running, at its next step', async () => {
@@ -198,7 +186,7 @@ test('a Trichrome build is told from its manifest', () => {
 });
 
 test('a film recorded in parts (a restart in the middle) is joined into the one file, parts deleted', async () => {
-	const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
+	const ffmpeg = ffmpegPath();
 	const dir = await mkdtemp(join(tmpdir(), 'films-'));
 	try {
 		const file = join(dir, 'login.mp4');
@@ -237,7 +225,7 @@ test("the browser's-own-page script is one parseable constant", () => {
 
 test('flags left unread, for the suite\'s own check (not run at launch)', async () => {
 	const target = CheckedTarget.parse({
-		kind: 'android', runner: 'ubuntu-latest', id: 'android-test', browser: 'chrome', chrome: 'pinned', api: '35',
+		kind: 'android', runner: 'ubuntu-24.04', id: 'android-test', browser: 'chrome', chrome: 'pinned', api: '35',
 		family: 'phone', image: 'playstore', device: 'pixel_5', screens: [{ text: 1, dark: false, turned: false }]
 	}) as AndroidTarget;
 	const all = chromiumFlags('chrome');
@@ -273,10 +261,6 @@ test("a tab a leased device opened runs in its own context and stops with the sc
 	assert.equal(lastTab, undefined, 'the device\'s own calls do not');
 	copy.abandon();
 	await assert.rejects(child!.press({ css: 'a' }), Abandoned);
-});
-
-test('the WebView test app says it cannot open a second window', () => {
-	assert.match(ONE_WINDOW, /cannot open a second window: multiple windows are not enabled/);
 });
 
 /** A probe with documents that come and go, as site/probe.ts keeps them; calls answer with the document's id. */

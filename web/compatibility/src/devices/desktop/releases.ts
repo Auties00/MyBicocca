@@ -1,5 +1,5 @@
 // Older releases of desktop browsers, each pinned with its driver in releases.lock.json by version
-// and SHA-256 (written by lock.ts, which the weekly job runs): nothing is looked up at run time.
+// and SHA-256 (written by src/cli/lock.ts, which the weekly job runs): nothing is looked up at run time.
 //   Chrome 113 and later   Chrome for Testing, through @puppeteer/browsers
 //   Chrome before 113      the Chromium snapshot where the release branched, and its chromedriver
 //   Firefox                archive.mozilla.org through @puppeteer/browsers, and the geckodriver of its time
@@ -10,61 +10,73 @@ import { install, uninstall, Browser as Puppeteer, BrowserPlatform } from '@pupp
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-	createWriteStream,
 	existsSync,
 	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	readlinkSync,
-	renameSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { downloadPinned } from '../../download.ts';
+import { z } from 'zod';
+import type { OldBrowser } from '../../config/support.ts';
 import { Unsupported } from '../device.ts';
 
 /** A browser or driver that @puppeteer/browsers downloads, checking the archive's hash. */
-export interface PuppeteerArtifact {
-	source: 'chrome' | 'chromium' | 'chromedriver' | 'firefox';
-	buildId: string;
-	sha256: string;
-}
+export const PuppeteerArtifact = z.object({
+	source: z.enum(['chrome', 'chromium', 'chromedriver', 'firefox']),
+	buildId: z.string(),
+	sha256: z.string()
+});
+export type PuppeteerArtifact = z.infer<typeof PuppeteerArtifact>;
 /** A browser or driver downloaded from its own address; `path` is the executable inside the archive. */
-export interface UrlArtifact {
-	url: string;
-	sha256: string;
-	path: string;
-}
-export type Artifact = PuppeteerArtifact | UrlArtifact;
+const UrlArtifact = z.object({ url: z.string(), sha256: z.string(), path: z.string() });
+const Artifact = z.union([PuppeteerArtifact, UrlArtifact]);
+export type Artifact = z.infer<typeof Artifact>;
 
-export interface Release {
-	/** The browser's full version. */
-	version: string;
-	browser?: Artifact;
-	driver?: Artifact;
-	/** A Selenium image `name@sha256:…`, which carries browser and driver (Edge 104–119). */
-	image?: string;
-	/** The image's tag when it was pinned, for people. */
-	tag?: string;
-}
+/** An old release of a browser: Selenium's image that carries it (Edge 104–119), or the browser and the driver of its time. */
+const Release = z.union([
+	z.object({
+		version: z.string(),
+		/** A Selenium image `name@sha256:…`. */
+		image: z.string(),
+		/** The image's tag when it was pinned, for people. */
+		tag: z.string().optional()
+	}),
+	z.object({ version: z.string(), browser: Artifact, driver: Artifact })
+]);
+export type Release = z.infer<typeof Release>;
 
-export type LockBrowser = 'chrome' | 'firefox' | 'msedge';
+/** Chrome for Testing's chromedriver for a Chromium milestone. */
+const Chromedriver = z.object({ version: z.string(), driver: Artifact });
+export type Chromedriver = z.infer<typeof Chromedriver>;
+
 /**
- * Old releases by browser and major version, and `chromedriver` by Chromium milestone alone: the
- * driver of Brave, Vivaldi and Opera, matched to the engine each is built on.
+ * Old releases by platform, browser and major version, and `chromedriver` by Chromium milestone
+ * alone: the driver of Brave, Vivaldi and Opera, matched to the engine each is built on.
  */
-export type Lock = {
-	[platform: string]: { [browser in LockBrowser | 'chromedriver']?: { [major: string]: Release } };
-};
+const Lock = z.record(
+	z.string(),
+	z.object({
+		chrome: z.record(z.string(), Release).optional(),
+		firefox: z.record(z.string(), Release).optional(),
+		msedge: z.record(z.string(), Release).optional(),
+		chromedriver: z.record(z.string(), Chromedriver).optional()
+	})
+);
+export type Lock = z.infer<typeof Lock>;
 
 export const LOCK_FILE = fileURLToPath(new URL('./releases.lock.json', import.meta.url));
 
+/** The lockfile, checked: an entry of the wrong shape fails here, naming it. */
 export function readLock(file = LOCK_FILE): Lock {
-	return JSON.parse(readFileSync(file, 'utf8')) as Lock;
+	const parsed = Lock.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+	if (!parsed.success) throw Error(`${file}: ${z.prettifyError(parsed.error)}`);
+	return parsed.data;
 }
 
 /** The pinned chromedriver for a Chromium milestone (Brave, Vivaldi, Opera), or why there is none. */
@@ -72,18 +84,18 @@ export function resolveChromedriver(lock: Lock, milestone: number, platform = 'l
 	const driver = lock[platform]?.chromedriver?.[String(milestone)]?.driver;
 	if (!driver)
 		throw Error(
-			`chromedriver ${milestone} on ${platform} is not in releases.lock.json: run node src/devices/desktop/lock.ts chromedriver:${milestone}`
+			`chromedriver ${milestone} on ${platform} is not in releases.lock.json: run node src/cli/lock.ts chromedriver:${milestone}`
 		);
 	return driver;
 }
 
 /** The oldest Edge any published driver or image drives. */
-export const OLDEST_EDGE = 104;
+const OLDEST_EDGE = 104;
 
 /** The pinned release of a browser's major version, or why there is none. */
 export function resolveRelease(
 	lock: Lock,
-	browser: LockBrowser,
+	browser: OldBrowser,
 	major: number,
 	platform = 'linux'
 ): Release {
@@ -94,30 +106,20 @@ export function resolveRelease(
 	const release = lock[platform]?.[browser]?.[String(major)];
 	if (!release)
 		throw Error(
-			`${browser} ${major} on ${platform} is not in releases.lock.json: run node src/devices/desktop/lock.ts ${browser}:${major}`
-		);
-	if (!release.image && !(release.browser && release.driver))
-		throw Error(
-			`${browser} ${major} in releases.lock.json has neither an image nor a browser and a driver`
+			`${browser} ${major} on ${platform} is not in releases.lock.json: run node src/cli/lock.ts ${browser}:${major}`
 		);
 	return release;
 }
 
 /** How each release of a browser gets its files, by the rules in this file's head. */
 export function sourceFor(
-	browser: LockBrowser,
+	browser: OldBrowser,
 	major: number
 ): 'chrome-for-testing' | 'chromium' | 'firefox' | 'image' | 'package' {
 	if (browser === 'firefox') return 'firefox';
 	if (browser === 'chrome') return major >= 113 ? 'chrome-for-testing' : 'chromium';
 	if (major < OLDEST_EDGE) throw new Unsupported(`Edge ${major} cannot be driven`);
 	return major < 120 ? 'image' : 'package';
-}
-
-/** The geckodriver that supports a Firefox release: 0.35 below 128, 0.37 from it on. */
-export function geckodriverFor(major: number): string {
-	if (major < 115) return '0.33.0';
-	return major < 128 ? '0.35.0' : '0.37.1';
 }
 
 export function isPuppeteer(artifact: Artifact): artifact is PuppeteerArtifact {
@@ -133,39 +135,6 @@ const PUPPETEER: Record<PuppeteerArtifact['source'], Puppeteer> = {
 
 const PLATFORMS: Record<string, BrowserPlatform> = { linux: BrowserPlatform.LINUX };
 
-/** Streams an address to a file, failing unless its SHA-256 is the one pinned. Returns the file. */
-export async function download(url: string, sha256: string, folder: string): Promise<string> {
-	const file = join(folder, basename(new URL(url).pathname));
-	// A file kept from before is hashed again: it is used only if it is still the one pinned.
-	if (existsSync(file)) {
-		if (createHash('sha256').update(readFileSync(file)).digest('hex') === sha256.toLowerCase())
-			return file;
-		rmSync(file, { force: true });
-	}
-	mkdirSync(folder, { recursive: true });
-	const response = await fetch(url);
-	if (!response.ok || !response.body) throw Error(`${url}: HTTP ${response.status}`);
-	const hash = createHash('sha256');
-	const partial = file + '.partial';
-	await pipeline(
-		Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
-		async function* (chunks: AsyncIterable<Buffer>) {
-			for await (const chunk of chunks) {
-				hash.update(chunk);
-				yield chunk;
-			}
-		},
-		createWriteStream(partial)
-	);
-	const actual = hash.digest('hex');
-	if (actual !== sha256.toLowerCase()) {
-		rmSync(partial, { force: true });
-		throw Error(`${url}: SHA-256 ${actual}, but ${sha256} is pinned`);
-	}
-	renameSync(partial, file);
-	return file;
-}
-
 function unpack(archive: string, into: string) {
 	mkdirSync(into, { recursive: true });
 	const [program, args] = archive.endsWith('.deb')
@@ -178,18 +147,17 @@ function unpack(archive: string, into: string) {
 	if (done.status !== 0) throw Error(`${program} ${args.join(' ')}: ${done.stderr.trim()}`);
 }
 
-/** Installs one artifact into the cache folder (once) and returns its executable. */
+/**
+ * Folders an install may gain after it was checked, left out of its hash: Firefox reads its
+ * policies.json from `distribution/` beside it, which provisioning writes there each run.
+ */
+const UNHASHED = new Set(['distribution']);
+
 /**
  * A hash of a folder's whole content: every file's path and bytes, and every link's target, in a
  * fixed order. Kept beside an install when it is made from a checked archive, and compared on every
  * later use, so that a cached install changed since (a broken cache, a tampered file) is made again.
  */
-/**
- * Folders an install may gain after it was checked, left out of its hash: Firefox reads its
- * policies.json from `distribution/` beside it, which provisioning writes there each run.
- */
-export const UNHASHED = new Set(['distribution']);
-
 export function treeHash(root: string): string {
 	const hash = createHash('sha256');
 	const walk = (folder: string, prefix: string) => {
@@ -248,7 +216,11 @@ export async function installArtifact(
 	const marker = join(folder, '.unpacked');
 	if (!intact(files, marker)) {
 		rmSync(folder, { recursive: true, force: true });
-		const archive = await download(artifact.url, artifact.sha256, join(folder, 'archive'));
+		const archive = await downloadPinned(
+			artifact.url,
+			artifact.sha256,
+			join(folder, 'archive', basename(new URL(artifact.url).pathname))
+		);
 		unpack(archive, files);
 		rmSync(join(folder, 'archive'), { recursive: true, force: true });
 		writeFileSync(marker, treeHash(files));

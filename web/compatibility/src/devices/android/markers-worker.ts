@@ -6,6 +6,7 @@ import type { Point } from '../device.ts';
 import { findMarkers, markersGone } from '../native.ts';
 import { crop, drawing } from './pixels.ts';
 import type { Bounds } from './ui.ts';
+import { messageOf } from '../../errors.ts';
 
 export type Request =
 	| { id: number; op: 'find' | 'gone'; png: Uint8Array; near?: { at: Point; radius: number } }
@@ -26,6 +27,6 @@ parentPort!.on('message', (request: Request) => {
 		} else value = drawing(png);
 		parentPort!.postMessage({ id: request.id, value });
 	} catch (error) {
-		parentPort!.postMessage({ id: request.id, error: (error as Error).message });
+		parentPort!.postMessage({ id: request.id, error: messageOf(error) });
 	}
 });

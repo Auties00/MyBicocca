@@ -8,7 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { DeviceDied, Unsupported, type CallOptions, type Device } from '../device.ts';
 import { launch, policyCheck, type DesktopDevice, type DesktopTarget } from './device.ts';
-import { serve, type TestSite } from './fixture.test-page.ts';
+import { typeIntoMarked, type InputWindow } from './input.ts';
+import { serve, type TestSite } from './fixtures/site.ts';
 import { childDrivers, killTree } from './processes.ts';
 
 type State = {
@@ -83,7 +84,7 @@ for (const browser of ['msedge', 'firefox'] as const)
 			let device: DesktopDevice;
 			const target: DesktopTarget = {
 				kind: 'desktop',
-				runner: 'local',
+				runner: process.platform === 'win32' ? 'windows-2025' : process.platform === 'darwin' ? 'macos-26' : 'ubuntu-24.04',
 				id: `local-${browser}`,
 				reportOnly: false,
 				browser,
@@ -308,6 +309,7 @@ for (const browser of ['msedge', 'firefox'] as const)
 				});
 
 				it('reads its own pages', async () => {
+					await device.open(site.url('/page'));
 					const version = await device.inspect!('edge://version');
 					assert.ok(version.includes(device.info.browserVersion), version.slice(0, 300));
 					const policy = await device.inspect!('edge://policy');
@@ -362,6 +364,9 @@ for (const browser of ['msedge', 'firefox'] as const)
 			});
 
 			it('fails a call at once while a dialog is open, naming it, and goes on once it is answered', async () => {
+				// What the restarts before left to report (Edge's first-run tabs on a fresh profile) is
+				// answered first: the answer below names the dialog alone.
+				await device.popups!.answer();
 				await device.open(site.url('/page'));
 				await device.press({ css: '#alert' });
 				await delay(1000);
@@ -430,12 +435,8 @@ for (const browser of ['msedge', 'firefox'] as const)
 			it('types into a control in a frame with Element Send Keys (as for Safari)', async () => {
 				await device.open(site.url('/framed'));
 				await call(device, 'markFramed');
-				assert.equal(
-					await (
-						device as unknown as { typeIntoMarked(t: string): Promise<boolean> }
-					).typeIntoMarked('ciao'),
-					true
-				);
+				// The desktop device is its windows' InputWindow; Safari types this way on its own.
+				assert.equal(await typeIntoMarked(device as unknown as InputWindow, 'ciao'), true);
 				assert.equal(await call(device, 'framedValue'), 'ciao');
 				assert.equal(await device.call('url', []), site.url('/framed'), 'back in the page');
 			});
@@ -448,10 +449,16 @@ for (const browser of ['msedge', 'firefox'] as const)
 			});
 
 			it('says it died when its browser is killed, and restarts', async () => {
+				await device.open(site.url('/page'));
+				await call(device, 'store', ['kept']);
+				assert.equal((await state(device)).stored, 'kept');
 				const pid = await device.browserPid();
 				assert.ok(pid, 'the browser’s process is known');
 				killTree(pid);
-				await delay(1000);
+				for (const until = Date.now() + 15_000; await device.alive(); ) {
+					assert.ok(Date.now() < until, 'the browser still answers 15 s after it was killed');
+					await delay(200);
+				}
 				await assert.rejects(device.call('url', []), DeviceDied);
 				assert.equal(await device.alive(), false);
 				await device.restart();

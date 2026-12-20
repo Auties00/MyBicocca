@@ -9,11 +9,12 @@
 // (browsertime's settings for Samsung Internet: `.SBrowserLauncherActivity`, `terrace`,
 // `Terrace_devtools_remote`). Firefox reads its prefs from a YAML file, also only as the debug app.
 import type { TargetOf } from '../../config/schema.ts';
+import type { Device } from '../device.ts';
 
 export type AndroidTarget = TargetOf<'android'>;
 
 /** A browser app the suite installs or finds on the image. */
-export type AppName = 'chrome' | 'firefox' | 'samsung' | 'edge' | 'opera';
+type AppName = 'chrome' | 'firefox' | 'samsung' | 'edge' | 'opera';
 
 /** How the page is reached: a WebDriver session for it, or the in-page probe (site/contract.ts). */
 export type Driving = 'chromedriver' | 'geckodriver' | 'probe';
@@ -103,7 +104,7 @@ export function appOf(target: AndroidTarget): BrowserApp | undefined {
 /**
  * Browsers proven to work through their driver (src/devices/android/prototype.ts), named in
  * MYBICOCCA_DRIVERS (`firefox,samsung`). Until the prototype has passed on Firefox 115 and 122 and on
- * Samsung Internet, both keep the probe, as before the rewrite.
+ * Samsung Internet, both keep the in-page probe, the path known to work on them.
  */
 export function proven(env: NodeJS.ProcessEnv = process.env): Set<'firefox' | 'samsung'> {
 	const names = (env.MYBICOCCA_DRIVERS ?? '').split(',').map((s) => s.trim());
@@ -116,11 +117,6 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
 	if (app.name === 'firefox') return proven(env).has('firefox') ? 'geckodriver' : 'probe';
 	if (app.name === 'samsung') return proven(env).has('samsung') ? 'chromedriver' : 'probe';
 	return 'chromedriver';
-}
-
-/** Firefox 115–127 needs geckodriver 0.35; from 128 on, 0.37. */
-export function geckodriverFor(firefoxVersion: string): '0.35.0' | '0.37.1' {
-	return Number.parseInt(firefoxVersion, 10) < 128 ? '0.35.0' : '0.37.1';
 }
 
 /**
@@ -199,3 +195,16 @@ export function geckoConfig(prefs: Record<string, string | number | boolean>, ar
  * Firefox 153 on), `performancetest` the remaining first-run sheets.
  */
 export const FIREFOX_EXTRAS = ['--ez', 'automationtest', 'true', '--ez', 'performancetest', 'true'];
+
+/**
+ * The flags a Chromium browser did not read from its command-line file (which it reads only as the
+ * debug app), from `chrome://version`; empty when all were read, or for browsers with no flags file.
+ * For the suite's start area, which checks it once per configuration as a scenario of its own.
+ */
+export async function unreadFlags(device: Device, target: AndroidTarget): Promise<string[]> {
+	const app = appOf(target);
+	if (!app?.flagsFile) return [];
+	if (!device.inspect) throw Error(`${app.label} is not driven through chromedriver here: its chrome://version cannot be read`);
+	const version = await device.inspect('chrome://version');
+	return chromiumFlags(app.name).filter((flag) => !version.includes(flag.split('=')[0]));
+}

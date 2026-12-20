@@ -1,6 +1,7 @@
 // How browsers, systems and screen configurations are named for people: in the job summary, the PR
 // comment and the HTML report. Shared by the reporter and publish.
-import type { Screen, Target } from '../config/schema.ts';
+import type { z } from 'zod';
+import type { Platform, Screen, Target } from '../config/schema.ts';
 
 const BROWSERS: Record<string, string> = {
 	chrome: 'Chrome',
@@ -64,7 +65,7 @@ export function targetSystem(target: Target) {
 	return runnerSystem(target.runner);
 }
 
-export function targetPlatform(target: Target): 'desktop' | 'ios' | 'android' {
+export function targetPlatform(target: Target): z.infer<typeof Platform> {
 	return target.kind === 'ios' || target.kind === 'android' ? target.kind : 'desktop';
 }
 

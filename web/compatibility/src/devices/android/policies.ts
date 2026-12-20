@@ -45,10 +45,10 @@ export function missingPolicies(output: string, policies: Readonly<Record<string
 }
 
 /** Installs TestDPC as the device owner (once per emulator) and hands the policies to the packages. */
-export async function applyPolicies(emulator: Emulator, packages: string[]) {
+export async function applyPolicies(emulator: Emulator, packages: string[], cache: string) {
 	const owner = await emulator.sh(['dpm', 'list-owners']).catch(() => '');
 	if (!owner.includes('com.afwsamples.testdpc')) {
-		await emulator.install([await fetchPinned(TESTDPC)]);
+		await emulator.install([await fetchPinned(TESTDPC, cache)]);
 		// Fails once any account exists on the device: the images come without one.
 		await emulator.retry('Making TestDPC the device owner', () => emulator.sh(['dpm', 'set-device-owner', RECEIVER]));
 	}

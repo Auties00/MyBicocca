@@ -8,7 +8,6 @@ import {
 	commandLine,
 	driving,
 	geckoConfig,
-	geckodriverFor,
 	type AndroidTarget
 } from './browsers.ts';
 import { appiumCapabilities, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
@@ -19,7 +18,7 @@ import { missingPolicies, restrictionsCommand } from './policies.ts';
 const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
 	CheckedTarget.parse({
 		kind: 'android',
-		runner: 'ubuntu-latest',
+		runner: 'ubuntu-24.04',
 		id: 'android-test',
 		browser: 'chrome',
 		api: '35',
@@ -99,9 +98,6 @@ test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped
 	assert.deepEqual(options.androidIntentArguments, [
 		'-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'automationtest', 'true', '--ez', 'performancetest', 'true'
 	]);
-	assert.equal(geckodriverFor('115.2.1'), '0.35.0');
-	assert.equal(geckodriverFor('127.0'), '0.35.0');
-	assert.equal(geckodriverFor('128.0.3'), '0.37.1');
 });
 
 test('Firefox and Samsung keep the probe until the prototype proves their drivers', () => {

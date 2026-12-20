@@ -1,0 +1,203 @@
+// Native input in a desktop browser's window: presses, keys, typing and swipes as WebDriver actions,
+// at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
+// can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
+import type { PageApi } from '../../page/index.ts';
+import { describeControl, type Point } from '../device.ts';
+import { findMarkers } from '../native.ts';
+import type { Engine } from './capabilities.ts';
+import { checkpoint } from './lease.ts';
+import { elementId } from './scripts.ts';
+import type { BrowserSettings, Viewport } from './settings.ts';
+
+type Session = WebdriverIO.Browser;
+
+/** What input needs of a window of the browser. */
+export interface InputWindow {
+	readonly engine: Engine;
+	readonly headless: boolean;
+	/** The system's display scaling the target asks for. */
+	readonly scale: number;
+	/** Whether this is a window beside the page's, in the same browser (an app window, an opened tab). */
+	readonly isWindowOfOwner: boolean;
+	readonly viewport?: Viewport;
+	readonly settings: BrowserSettings;
+	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start. */
+	readonly viewportOffset: { left: number; top: number };
+	/** The session, with this window the current one. */
+	on(): Promise<Session>;
+	callPage(name: keyof PageApi, args: unknown[]): Promise<unknown>;
+	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
+	snapshotWindows(): Promise<void>;
+	screenshot(of: 'viewport' | 'screen'): Promise<Buffer>;
+}
+
+/** The marked control's centre in CSS pixels of the viewport, after `seek` found it. */
+async function seekCentre(w: InputWindow, what: { css: string; text?: string }) {
+	const sought = await w.callPage('seek', [what]);
+	if (sought !== 'found') throw Error(`${describeControl(what)}: ${String(sought)}`);
+	const target = (await w.callPage('target', [])) as Awaited<ReturnType<PageApi['target']>>;
+	if (!target) throw Error(`${describeControl(what)}: found, then no longer marked`);
+	return {
+		x: target.rect.x + target.rect.width / 2,
+		y: target.rect.y + target.rect.height / 2,
+		ratio: target.viewport.devicePixelRatio
+	};
+}
+
+/**
+ * Where the viewport's pixels are in a `screen` still. Headless, the still is the viewport itself
+ * (scale 0: the page's own ratio). With a window, the still is the window, and the viewport (real
+ * or emulated) starts below the browser's bars, measured once at start.
+ */
+function screenOffset(w: InputWindow): { x: number; y: number; scale: number } {
+	if (w.headless) return { x: 0, y: 0, scale: 0 };
+	return { x: w.viewportOffset.left * w.scale, y: w.viewportOffset.top * w.scale, scale: w.scale };
+}
+
+/**
+ * Finds the control and proves it is drawn: headless, at the centre `seek` gives; with a window,
+ * where its marker pixels are found in a still of the screen.
+ */
+export async function locate(w: InputWindow, what: { css: string; text?: string }): Promise<Point> {
+	const centre = await seekCentre(w, what);
+	const offset = screenOffset(w);
+	const scale = offset.scale || centre.ratio;
+	const predicted = {
+		x: Math.round(offset.x + centre.x * scale),
+		y: Math.round(offset.y + centre.y * scale)
+	};
+	if (w.headless) return predicted;
+	await w.callPage('paint', []);
+	try {
+		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		if ('found' in found) return found.found;
+		throw Error(
+			`${describeControl(what)} is not drawn where it can be pressed: ${JSON.stringify(found)}`
+		);
+	} finally {
+		await w.callPage('erase', []).catch(() => {});
+	}
+}
+
+function pointer(w: InputWindow): 'mouse' | 'touch' {
+	return w.settings.current.pointer === 'coarse' && w.engine === 'chromium' ? 'touch' : 'mouse';
+}
+
+async function tap(w: InputWindow, x: number, y: number) {
+	await w.snapshotWindows();
+	const s = await w.on();
+	await s.performActions([
+		{
+			type: 'pointer',
+			id: 'press',
+			parameters: { pointerType: pointer(w) },
+			actions: [
+				{ type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x), y: Math.round(y) },
+				{ type: 'pointerDown', button: 0 },
+				{ type: 'pause', duration: 50 },
+				{ type: 'pointerUp', button: 0 }
+			]
+		}
+	]);
+	try {
+		await s.releaseActions();
+	} catch (error) {
+		// A tab the page opened may close itself on the press (a sign-in handing back its session).
+		if (!w.isWindowOfOwner || !/no such window|window already closed/i.test(String(error)))
+			throw error;
+	}
+}
+
+export async function press(w: InputWindow, what: { css: string; text?: string }) {
+	const { x, y } = await seekCentre(w, what);
+	checkpoint();
+	await tap(w, x, y);
+}
+
+export async function keys(w: InputWindow, codes: string[]) {
+	await w.snapshotWindows();
+	const s = await w.on();
+	await s.performActions([
+		{
+			type: 'key',
+			id: 'keyboard',
+			actions: codes.flatMap((value) => [
+				{ type: 'keyDown', value },
+				{ type: 'keyUp', value }
+			])
+		}
+	]);
+	await s.releaseActions();
+}
+
+export async function fill(w: InputWindow, what: { css: string }, text: string) {
+	const { x, y } = await seekCentre(w, what);
+	checkpoint();
+	await tap(w, x, y);
+	checkpoint();
+	// SafariDriver drops keys sent as actions now and then: the field is given them itself, in
+	// the frame that holds it when it is in one (a mirrored sign-in page).
+	if (w.engine !== 'safari' || !(await typeIntoMarked(w, text))) await keys(w, [...text]);
+}
+
+/**
+ * Types into the control `seek` marked with Element Send Keys, looking for it in the page and
+ * then in its frames (same-origin ones, which a page can mark controls in), a few levels deep.
+ * Returns whether it was found.
+ */
+export async function typeIntoMarked(w: InputWindow, text: string): Promise<boolean> {
+	const s = await w.on();
+	// WebDriver's Switch To Frame, which WebdriverIO keeps out of its types (its own switchFrame
+	// wants its element objects): an element reference picks the frame, null the top document.
+	const frames = s as unknown as { switchToFrame(id: object | null): Promise<void> };
+	const search = async (depth: number): Promise<boolean> => {
+		const [element] = await s.findElements('css selector', '[data-ci-target]');
+		if (element) {
+			await s.elementSendKeys(elementId(element), text);
+			return true;
+		}
+		if (depth >= 3) return false;
+		for (const frame of await s.findElements('css selector', 'iframe, frame')) {
+			checkpoint();
+			await frames.switchToFrame(frame);
+			try {
+				if (await search(depth + 1)) return true;
+			} finally {
+				await s.switchToParentFrame();
+			}
+		}
+		return false;
+	};
+	try {
+		return await search(0);
+	} finally {
+		await frames.switchToFrame(null);
+	}
+}
+
+export async function swipe(w: InputWindow, from: Point, to: Point, ms: number) {
+	const offset = screenOffset(w);
+	const scale =
+		offset.scale ||
+		(w.viewport?.devicePixelRatio ?? w.settings.baseRatio) * (w.settings.current.zoom / 100);
+	const css = (p: Point) => ({
+		x: Math.round((p.x - offset.x) / scale),
+		y: Math.round((p.y - offset.y) / scale)
+	});
+	const [a, b] = [css(from), css(to)];
+	const s = await w.on();
+	await s.performActions([
+		{
+			type: 'pointer',
+			id: 'swipe',
+			parameters: { pointerType: pointer(w) },
+			actions: [
+				{ type: 'pointerMove', duration: 0, origin: 'viewport', ...a },
+				{ type: 'pointerDown', button: 0 },
+				{ type: 'pointerMove', duration: ms, origin: 'viewport', ...b },
+				{ type: 'pointerUp', button: 0 }
+			]
+		}
+	]);
+	await s.releaseActions();
+}

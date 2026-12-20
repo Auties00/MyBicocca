@@ -16,6 +16,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Screen } from '../../config/schema.ts';
 import type { SiteOptions } from '../../site/contract.ts';
+import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
@@ -214,15 +215,18 @@ async function buildWda(): Promise<string> {
 }
 
 /**
- * Firefox, built elsewhere and handed over (MYBICOCCA_FIREFOX_APP), or built here; one of the test
- * apps; nothing for Safari, the runtime's own.
+ * Firefox, built by a job of its own and handed over (MYBICOCCA_FIREFOX_APP); one of the test apps;
+ * nothing for Safari, the runtime's own.
  */
 async function browserApp(target: IosTarget): Promise<string | undefined> {
 	const out = join(temp(), 'ios-apps');
 	if (target.browser === 'firefox') {
-		// Built once by a job of its own (FIREFOX_BUILD), never here: an iOS job only installs it.
+		// Built once by a job of its own, on the image with the tag's Xcode: an iOS job only installs it.
 		const given = process.env[ENV.firefox];
-		if (!given) throw Error(`Firefox for iOS is installed from ${ENV.firefox}, which is not set: the Firefox build job makes it (${FIREFOX_BUILD})`);
+		if (!given)
+			throw Error(
+				`Firefox for iOS is installed from ${ENV.firefox}, which is not set: the Firefox build job makes it (bash src/devices/ios/firefox.sh ${PINS.firefox} "$RUNNER_TEMP/firefox" ${PINS.firefoxXcode})`
+			);
 		if (!existsSync(join(given, 'Info.plist'))) throw Error(`${ENV.firefox} is ${given}, which is no app`);
 		return given;
 	}
@@ -231,15 +235,6 @@ async function browserApp(target: IosTarget): Promise<string | undefined> {
 		return lastLine(built);
 	}
 	return undefined;
-}
-
-/** What the Firefox build job runs, on the image with the tag's Xcode. */
-export const FIREFOX_BUILD = `bash src/devices/ios/firefox.sh ${PINS.firefox} "$RUNNER_TEMP/firefox" ${PINS.firefoxXcode}`;
-
-/** Firefox for iOS from its pinned tag (firefox.sh), for the build job; needs the Xcode the tag builds with. */
-export async function buildFirefox(out: string): Promise<string> {
-	const built = await run('bash', [here('firefox.sh'), PINS.firefox, out, PINS.firefoxXcode], { timeout: 150 * 60000, stream: true });
-	return lastLine(built);
 }
 
 const lastLine = (text: string) => text.trim().split('\n').pop()!.trim();
@@ -320,8 +315,8 @@ export async function readDefault(udid: string, plist: string, key: string, toke
 	const read = await sim(udid, token)
 		.spawnProcess(['defaults', 'read', plist, key])
 		.then((r) => r.stdout.trim())
-		.catch((error: Error) => {
-			if (error.name === 'Abandoned') throw error;
+		.catch((error: unknown) => {
+			if (error instanceof Abandoned) throw error;
 			return undefined;
 		});
 	return read === undefined || read === '' ? undefined : read;
@@ -335,8 +330,8 @@ function dataFolder(udid: string) {
 
 /** Files of that name under the simulator's app containers. */
 async function containerFiles(udid: string, name: string, token?: Token) {
-	return (await host(token, 'find', () => run('find', [join(dataFolder(udid), 'Containers'), '-type', 'f', '-name', name])).catch((error: Error) => {
-		if (error.name === 'Abandoned') throw error;
+	return (await host(token, 'find', () => run('find', [join(dataFolder(udid), 'Containers'), '-type', 'f', '-name', name])).catch((error: unknown) => {
+		if (error instanceof Abandoned) throw error;
 		return '';
 	}))
 		.split('\n')
@@ -375,16 +370,16 @@ export async function cameraIsDenied(udid: string, token?: Token): Promise<boole
 }
 
 /** Safari's container plist, read once at Safari's launch. */
-export async function safariPlist(udid: string, token?: Token) {
+async function safariPlist(udid: string, token?: Token) {
 	const container = await sim(udid, token).getAppContainer(SAFARI, 'data');
 	return join(container.trim(), 'Library/Preferences/com.apple.mobilesafari.plist');
 }
 
 /** Firefox's app group defaults; the group's container exists once Firefox has started. */
-export async function firefoxPlist(udid: string, token?: Token) {
+async function firefoxPlist(udid: string, token?: Token) {
 	const s = sim(udid, token);
-	let container = await s.getAppContainer(FENNEC, FIREFOX_GROUP).catch((error: Error) => {
-		if (error.name === 'Abandoned') throw error;
+	let container = await s.getAppContainer(FENNEC, FIREFOX_GROUP).catch((error: unknown) => {
+		if (error instanceof Abandoned) throw error;
 		return '';
 	});
 	if (!container.trim()) {
@@ -402,8 +397,8 @@ export async function firefoxPlist(udid: string, token?: Token) {
 export async function writeBars(udid: string, target: IosTarget, where: NonNullable<Screen['bars']>, token?: Token) {
 	const plan = barsPlan(target, target.version, where);
 	if ('unsupported' in plan) return plan;
-	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: Error) => {
-		if (error.name === 'Abandoned') throw error;
+	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: unknown) => {
+		if (error instanceof Abandoned) throw error;
 	});
 	const plist = plan.plist === 'safari' ? await safariPlist(udid, token) : await firefoxPlist(udid, token);
 	await writeDefaults(udid, plist, plan.values, token);
@@ -417,13 +412,13 @@ export async function writeBars(udid: string, target: IosTarget, where: NonNulla
 export async function unwriteBars(udid: string, target: IosTarget, where: NonNullable<Screen['bars']>, token?: Token) {
 	const plan = barsPlan(target, target.version, where);
 	if ('unsupported' in plan) return false;
-	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: Error) => {
-		if (error.name === 'Abandoned') throw error;
+	await sim(udid, token).terminateApp(bundleOf(target)).catch((error: unknown) => {
+		if (error instanceof Abandoned) throw error;
 	});
 	const plist = plan.plist === 'safari' ? await safariPlist(udid, token) : await firefoxPlist(udid, token);
 	for (const key of Object.keys(plan.values)) {
-		await sim(udid, token).spawnProcess(['defaults', 'delete', plist, key]).catch((error: Error) => {
-			if (error.name === 'Abandoned') throw error;
+		await sim(udid, token).spawnProcess(['defaults', 'delete', plist, key]).catch((error: unknown) => {
+			if (error instanceof Abandoned) throw error;
 		});
 		if ((await readDefault(udid, plist, key, token)) !== undefined) throw Error(`${key} is still in ${plist} after it was deleted`);
 	}
@@ -439,8 +434,8 @@ export async function clearSafariTabs(udid: string, token?: Token) {
 /** Home Screen web apps added by earlier installs (their web clips), removed; true if any was. */
 export async function removeWebClips(udid: string, token?: Token): Promise<boolean> {
 	const clips = join(dataFolder(udid), 'Library/WebClips');
-	const old = (await host(token, 'readdir', () => readdir(clips)).catch((error: Error) => {
-		if (error.name === 'Abandoned') throw error;
+	const old = (await host(token, 'readdir', () => readdir(clips)).catch((error: unknown) => {
+		if (error instanceof Abandoned) throw error;
 		return [] as string[];
 	})).filter((name) => name.endsWith('.webclip'));
 	for (const name of old) await host(token, 'rm', () => rm(join(clips, name), { recursive: true, force: true }));

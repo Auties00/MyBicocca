@@ -14,7 +14,7 @@
 export const ORIGIN = 'return performance.timeOrigin';
 
 /** `[innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]`. */
-export const METRICS =
+const METRICS =
 	'return [innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]';
 
 /**
@@ -119,7 +119,7 @@ if (width) frame.style.setProperty('flex', 'none', 'important');
 else frame.style.removeProperty('flex');`;
 
 /** WebDriver's key codes for the keys scenarios press by name. */
-export const KEYS: Record<string, string> = {
+const KEYS: Record<string, string> = {
 	Enter: '\uE007',
 	Escape: '\uE00C',
 	Tab: '\uE004',
@@ -141,4 +141,15 @@ export function keyCode(key: string): string {
 	const code = KEYS[key] ?? ([...key].length === 1 ? key : undefined);
 	if (code === undefined) throw Error(`No such key: ${key}`);
 	return code;
+}
+
+/** What METRICS reads, by name. */
+export async function metrics(session: WebdriverIO.Browser) {
+	const [width, height, ratio, screenWidth, screenHeight] = (await session.executeScript(METRICS, [])) as number[];
+	return { width, height, ratio, screenWidth, screenHeight };
+}
+
+/** The id in a WebDriver element reference. */
+export function elementId(reference: object): string {
+	return (reference as Record<string, string>)['element-6066-11e4-a52e-4f735466cecf'];
 }

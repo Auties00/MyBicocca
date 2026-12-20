@@ -17,6 +17,9 @@ describe('driver errors', () => {
 			'Browsing context has been discarded'
 		])
 			assert.ok(isDead(Error(message)), message);
+		const bidi = Error('WebDriver Bidi command "script.getRealms" with id 22 got no result: the browser or the driver closed the connection (code 1006)');
+		bidi.name = 'session ended';
+		assert.ok(isDead(bidi), bidi.message);
 		assert.ok(!isDead(Error('javascript error: x is not defined')));
 	});
 

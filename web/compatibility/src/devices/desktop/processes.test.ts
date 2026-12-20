@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { targetIdOf } from './cdp.ts';
-import { executableOf, inactivePolicies, missingPolicies } from './device.ts';
+import { inactivePolicies, missingPolicies } from './browserPages.ts';
 import {
 	CONTAINER_PROFILES,
 	driversIn,
+	executableOf,
 	FIRST_DISPLAY,
-	profilesCleanup,
 	seleniumArgs
 } from './processes.ts';
 import { displayScript, parseDisplay } from './provision.ts';
@@ -53,9 +53,7 @@ describe('desktop helpers', () => {
 			'PasswordManagerEnabled'
 		]);
 	});
-});
 
-describe('the fixes of the verification review', () => {
 	it('connects to a tab whichever form chromedriver gives its handle in', () => {
 		assert.equal(
 			targetIdOf('CDwindow-4A23FF6E427C0ACABBC87B68FCEA623C'),
@@ -103,10 +101,6 @@ describe('the fixes of the verification review', () => {
 			),
 			[12, 14, 15]
 		);
-	});
-
-	it('leaves the image’s profiles deletable by the runner', () => {
-		assert.deepEqual(profilesCleanup(), ['chmod', '-R', 'a+rwX', CONTAINER_PROFILES]);
 	});
 
 	it('writes and reads back a Windows display resolution with user32, not a Server-only cmdlet', () => {

@@ -1,0 +1,165 @@
+// A desktop browser's windows besides the page's: those its device owns (installed app windows, tabs
+// the page opened), found by what is new against the windows before an action, and every other one,
+// which is a popup to name and close.
+import { setTimeout as delay } from 'node:timers/promises';
+import { isDead } from './errors.ts';
+import { checkpoint } from './lease.ts';
+import { PLACE } from './scripts.ts';
+
+type Session = WebdriverIO.Browser;
+
+/** What the windows need of the page's own device. */
+interface PageWindow {
+	readonly handle: string;
+	live(): Session;
+	/** The session, with the page's window the current one. */
+	on(): Promise<Session>;
+	/** Makes a window the session's current one. */
+	select(handle: string): Promise<void>;
+	/** Makes the page's window the current one again, after the current one closed. */
+	home(): Promise<void>;
+	/** Declines the dialog over the page, if one is open; returns its text. */
+	dismissDialog(): Promise<string | undefined>;
+}
+
+/** A window the device owns beside its page, or a browser of its own an installed app got. */
+interface OwnedWindow {
+	readonly handle: string;
+	/** Whether it is a window of the page's browser, rather than a browser of its own. */
+	readonly isWindowOfOwner: boolean;
+	close(): Promise<void>;
+}
+
+/** The windows of one browser, as its page's device sees them. */
+export class BrowserWindows<W extends OwnedWindow> {
+	readonly #page: PageWindow;
+	/** Windows of this browser the device owns besides the page: app windows and opened tabs. */
+	readonly apps: W[] = [];
+	/** The browser's windows as they were before the last action that could open one. */
+	#known = new Set<string>();
+	/** What the browser showed at its starts besides the page, for the next `answer` to name. */
+	readonly closedAtStart: string[] = [];
+
+	constructor(page: PageWindow) {
+		this.#page = page;
+	}
+
+	/** The handles of the windows of this browser the device owns beside its page. */
+	appHandles(): Set<string> {
+		return new Set(this.apps.filter((a) => a.isWindowOfOwner).map((a) => a.handle));
+	}
+
+	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
+	async snapshot() {
+		this.#known = new Set(await this.#page.live().getWindowHandles());
+	}
+
+	/** Every window of this session other than the page's and its app windows, by title and address. */
+	async others(): Promise<{ handle: string; name: string }[]> {
+		const s = this.#page.live();
+		const handles = await s.getWindowHandles();
+		const mine = new Set([this.#page.handle, ...this.appHandles()]);
+		const found: { handle: string; name: string }[] = [];
+		try {
+			for (const handle of handles) {
+				if (mine.has(handle)) continue;
+				await this.#page.select(handle);
+				const [title, url] = await Promise.all([
+					s.getTitle().catch(() => ''),
+					s.getUrl().catch(() => '')
+				]);
+				found.push({ handle, name: `window "${title}" (${url})` });
+			}
+		} finally {
+			if (found.length) await this.#page.home();
+		}
+		return found;
+	}
+
+	/** Closes every window but the page's and its app windows. At start, their names are kept. */
+	async closeOthers(atStart = false) {
+		const others = await this.#close();
+		if (atStart) this.closedAtStart.push(...others.map((w) => w.name + ', open at start'));
+	}
+
+	/** Declines a dialog and closes the other windows; returns what each was. */
+	async answer(): Promise<string[]> {
+		await this.#page.on();
+		const names = this.closedAtStart.splice(0);
+		const dialog = await this.#page.dismissDialog();
+		if (dialog !== undefined) names.push(`dialog "${dialog}"`);
+		names.push(...(await this.#close()).map((w) => w.name));
+		return names;
+	}
+
+	async #close() {
+		const s = this.#page.live();
+		const others = await this.others();
+		for (const other of others) {
+			await this.#page.select(other.handle);
+			await s.closeWindow().catch(() => {});
+		}
+		if (others.length) await this.#page.home();
+		return others;
+	}
+
+	/**
+	 * The tab the page opened last: the one window there is now that was not there before the last
+	 * action (press, key, fill, open) and is not the device's own. Handle order means nothing. It
+	 * counts among the known windows from now on.
+	 */
+	async opened(): Promise<string> {
+		const s = this.#page.live();
+		const mine = new Set([this.#page.handle, ...this.appHandles()]);
+		let fresh: string[] = [];
+		for (let i = 0; i < 40 && !fresh.length; i++) {
+			checkpoint();
+			fresh = (await s.getWindowHandles()).filter((h) => !this.#known.has(h) && !mine.has(h));
+			if (!fresh.length) await delay(250);
+		}
+		if (!fresh.length) throw Error('The page opened no tab');
+		if (fresh.length > 1)
+			throw Error(`The page opened ${fresh.length} tabs at once: which came last is not known`);
+		this.#known.add(fresh[0]);
+		return fresh[0];
+	}
+
+	/** The window `open` makes the browser show, or nothing if none came; `open` false: none asked for. */
+	async added(open: () => boolean): Promise<string | undefined> {
+		const s = this.#page.live();
+		const before = new Set(await s.getWindowHandles());
+		if (!open()) return undefined;
+		for (let i = 0; i < 60; i++) {
+			checkpoint();
+			await delay(250);
+			const added = (await s.getWindowHandles()).find((h) => !before.has(h));
+			if (added) return added;
+		}
+		return undefined;
+	}
+
+	async closeApps() {
+		for (const app of this.apps.splice(0)) await app.close().catch(() => {});
+	}
+}
+
+/**
+ * Waits until a window's document is interactive. A new tab shows about:blank first, before the
+ * address it was opened at: that one counts only if it stays.
+ */
+export async function untilInteractive(on: () => Promise<Session>, ms = 30_000) {
+	const until = Date.now() + ms;
+	for (;;) {
+		checkpoint();
+		const [state, href] = (await (await on()).executeScript(PLACE, []).catch((error: unknown) => {
+			if (isDead(error)) throw error;
+			return ['loading', ''];
+		})) as [string, string];
+		if (state !== 'loading' && href !== 'about:blank') return;
+		if (Date.now() > until) {
+			if (state !== 'loading') return;
+			throw Error(`The opened tab's document did not become interactive in ${ms} ms`);
+		}
+		await delay(100);
+	}
+}

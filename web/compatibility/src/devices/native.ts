@@ -21,6 +21,15 @@ export type Markers =
 	/** More than one set: the screenshot holds two copies of the control. */
 	| { ambiguous: true; count: number };
 
+/** Why a search found no control to press, for the step's error message. */
+export function explainMarkers(markers: Markers): string {
+	if ('missing' in markers)
+		return `no marker on the ${markers.screen.width}×${markers.screen.height} screen: something hides the control (the keyboard, a bar, another window)`;
+	if ('covered' in markers) return `partly covered: ${markers.seen} of the 3 marker colours seen, not a whole set in one column`;
+	if ('ambiguous' in markers) return `ambiguous: ${markers.count} copies of the control on screen`;
+	return 'found';
+}
+
 /**
  * How far each channel may be from a marker's colour. Screens draw the markers exactly, but the
  * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.

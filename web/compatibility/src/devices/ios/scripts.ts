@@ -1,0 +1,46 @@
+// The only scripts the iOS device sends to a page: fixed strings that reach `window.__ci` and read
+// the document's state (address, readyState, viewport, media queries, the focused field's value). No
+// function source is ever sent.
+
+/** Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. */
+export const START = `var id = arguments[0], name = arguments[1], args = arguments[2];
+if (!window.__ci || typeof window.__ci[name] !== 'function') return { missing: true };
+var calls = window.__ciCalls || (window.__ciCalls = {});
+var call = calls[id] = { done: false };
+var answer;
+try { answer = window.__ci[name].apply(window.__ci, args); }
+catch (e) { delete calls[id]; return { done: true, error: String(e && e.stack || e) }; }
+if (answer && typeof answer.then === 'function') {
+  answer.then(function (v) { call.done = true; call.value = v === undefined ? null : v; },
+    function (e) { call.done = true; call.error = String(e && e.stack || e); });
+  return { pending: true };
+}
+delete calls[id];
+return { done: true, value: answer === undefined ? null : answer };`;
+/** Reads a pending call; a document that unloaded no longer has it. */
+export const POLL = `var calls = window.__ciCalls, call = calls && calls[arguments[0]];
+if (!call) return { gone: true };
+if (!call.done) return { pending: true };
+delete calls[arguments[0]];
+return call;`;
+/** The document: its address, a token of its own (a new document has a new one), its state. */
+export const DOC = `if (!window.__ciDoc) window.__ciDoc = Math.random().toString(36).slice(2);
+return { url: location.href, token: window.__ciDoc, ready: document.readyState };`;
+export const VIEWPORT = `var v = window.visualViewport;
+return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: devicePixelRatio,
+  visual: v ? { offsetLeft: v.offsetLeft, offsetTop: v.offsetTop, width: v.width, height: v.height, scale: v.scale }
+    : { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1 },
+  scrollX: scrollX, scrollY: scrollY };`;
+/** What the page sees of the settings, to prove them. */
+export const SEES = `return { dark: matchMedia('(prefers-color-scheme: dark)').matches,
+  reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };`;
+export const FOCUSED_VALUE = `var e = document.activeElement; return e && 'value' in e ? String(e.value) : null;`;
+export const USER_AGENT = 'return navigator.userAgent';
+
+/** What START and POLL give back. */
+export type Answer = { missing?: true; pending?: true; gone?: true; done?: true; value?: unknown; error?: string };
+/** What DOC gives back. */
+export type Doc = { url: string; token: string; ready: string };
+/** What SEES gives back. */
+export type Sees = { dark: boolean; reducedMotion: boolean; timeZone: string };

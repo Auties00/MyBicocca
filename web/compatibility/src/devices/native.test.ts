@@ -116,7 +116,7 @@ test('a prediction outside the screen is harmless', () => {
 	assert.deepEqual(findMarkers(png, { at: { x: -500, y: 5000 }, radius: 40 }), { found: { x: 360, y: 640 } });
 });
 
-test('markersGone', () => {
+test('markersGone: true with no marker colour on screen, false with any one left', () => {
 	assert.equal(markersGone(picture(720, 1280, [control(100, 500, 400, 120)])), true);
 	assert.equal(markersGone(picture(720, 1280, [{ x: 10, y: 10, w: 1, h: 1, colour: MARKERS[2] }])), false);
 });

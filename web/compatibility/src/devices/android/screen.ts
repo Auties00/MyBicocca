@@ -1,6 +1,13 @@
-// A screen configuration (config/schema.ts `Screen`) as adb commands. Orientation, posture and the
-// browser's bar position are applied by the device itself (they need the browser or the hinge).
+// A screen configuration (config/schema.ts `Screen`) as adb commands, applied to the emulator and
+// checked. Orientation, posture and the browser's bar position are applied by the device itself
+// (they need the browser or the hinge).
 import type { Screen } from '../../config/schema.ts';
+import { describeScreen as inWords } from '../../report/names.ts';
+import type { Site } from '../../site/contract.ts';
+import type { Settings } from '../device.ts';
+import type { Emulator } from './adb.ts';
+import type { AndroidTarget } from './browsers.ts';
+import { applyDeviceSettings } from './provision.ts';
 
 const NAVBAR = 'com.android.internal.systemui.navbar';
 const CUTOUT = 'com.android.internal.display.cutout.emulation';
@@ -17,7 +24,7 @@ export function cutoutsOf(api: number): string[] {
 }
 
 /** Navigation overlays came with Android 10: on Android 9 the three buttons are simply the default. */
-export const NAVBAR_OVERLAYS_FROM_API = 29;
+const NAVBAR_OVERLAYS_FROM_API = 29;
 
 /** The display's physical pixels, before `wm size` overrides them. */
 export interface Physical {
@@ -33,13 +40,13 @@ export function densityFor(dp: number, size: Physical): number {
 	return Math.round((Math.min(size.width, size.height) * 160) / dp);
 }
 
-export function parseSize(size: string): Physical {
+function parseSize(size: string): Physical {
 	const [width, height] = size.split('x').map(Number);
 	return { width, height };
 }
 
 /** Gesture navigation came with Android 10: Android 9 has the three buttons (and its two-button pill). */
-export const GESTURES_FROM_API = 29;
+const GESTURES_FROM_API = 29;
 
 /** What `cmd overlay list` says: every overlay the image has, and those enabled. */
 export interface Overlays {
@@ -115,20 +122,75 @@ export function enabledOverlays(list: string): string[] {
 	return [...list.matchAll(/^\s*\[x\]\s+(\S+)/gm)].map((m) => m[1]);
 }
 
-/** The configuration in words, for the report: size, density, navigation, text, theme and so on. */
+/**
+ * The configuration in words, for the report: the shared words, after what only the emulator knows
+ * (its own size where the configuration names none, the density a display size comes to).
+ */
 export function describeScreen(screen: Screen, physical?: Physical): string {
-	const size = screen.size ?? (physical ? `${physical.width}x${physical.height}` : 'default size');
-	const density = screen.displaySize
-		? `${screen.displaySize} dp wide${physical || screen.size ? ` (${densityFor(screen.displaySize, screen.size ? parseSize(screen.size) : physical!)} dpi)` : ''}`
-		: screen.density
-			? `${screen.density} dpi`
-			: 'default density';
-	const parts = [size, density];
-	if (screen.navigation) parts.push(screen.navigation === 'gestural' ? 'gesture navigation' : 'three-button navigation');
-	if (screen.cutout && screen.cutout !== 'none') parts.push(`${screen.cutout} cutout`);
-	parts.push(`text ×${screen.text}`, screen.dark ? 'dark' : 'light');
-	if (screen.turned) parts.push('landscape');
-	if (screen.bars) parts.push(`${screen.bars} bar`);
-	if (screen.posture) parts.push(screen.posture === 'half' ? 'half open' : screen.posture);
-	return parts.join(', ');
+	const extras: string[] = [];
+	if (!screen.size && physical) extras.push(`${physical.width}x${physical.height}`);
+	const pixels = screen.size ? parseSize(screen.size) : physical;
+	if (screen.displaySize && pixels) extras.push(`${densityFor(screen.displaySize, pixels)} dpi`);
+	return inWords(screen, extras);
+}
+
+/** `pixel_tablet` → `Pixel Tablet`. */
+export function deviceName(profile: string): string {
+	return profile
+		.split('_')
+		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(' ');
+}
+
+/** The display's natural size, from `wm size` (before any override). */
+export function physicalSize(wmSize: string): Physical {
+	const size = wmSize.match(/Physical size:\s*(\d+x\d+)/)?.[1];
+	if (!size) throw Error(`No physical size in: ${wmSize}`);
+	return parseSize(size);
+}
+
+/** Android has none of these: asking for them fails, rather than leaving the page as it was. */
+export function unsupported(settings: Partial<Settings>): string[] {
+	const asked: string[] = [];
+	if (settings.forcedColors) asked.push('forced colours');
+	if (settings.zoom !== undefined && settings.zoom !== 100) asked.push(`page zoom ${settings.zoom}%`);
+	if (settings.pointer === 'fine') asked.push('a fine pointer (the screen is touch)');
+	if (settings.fontSize !== undefined && settings.fontSize !== 16) asked.push(`a default font size of ${settings.fontSize}px (a desktop setting)`);
+	if (settings.minimumFontSize !== undefined && settings.minimumFontSize !== 0)
+		asked.push(`a minimum font size of ${settings.minimumFontSize}px (a desktop setting)`);
+	return asked;
+}
+
+/** What `prepare` applies a screen configuration with. */
+interface Prepared {
+	emulator: Emulator;
+	screen: Screen;
+	site: Site;
+	target: AndroidTarget;
+	/** The display's natural size, before `wm size`. */
+	physical: Physical;
+}
+
+/** Applies what the emulator itself holds for a screen configuration (again after a reboot). */
+export async function prepare(setup: Prepared): Promise<void> {
+	const e = setup.emulator;
+	await e.ready();
+	await applyDeviceSettings(e, setup.target);
+	await e.reverse([setup.site.prod, setup.site.demo]);
+	const api = await e.api();
+	const commands = screenCommands(setup.screen, setup.physical, overlays(await e.sh(['cmd', 'overlay', 'list'])), api);
+	await e.retry('Applying the screen configuration', async () => {
+		for (const command of commands) await e.sh(command);
+	});
+	await e.setting('global', 'animator_duration_scale', 1);
+	// A navigation mode or cutout change restarts SystemUI: a browser started meanwhile stays black.
+	await e.ready();
+	const enabled = overlays(await e.sh(['cmd', 'overlay', 'list'])).enabled;
+	const missing = expectedOverlays(setup.screen, api).filter((o) => !enabled.includes(o));
+	if (missing.length) throw Error(`The screen configuration did not take: ${missing.join(', ')} not enabled`);
+	if (setup.screen.navigation === 'threebutton' && api < NAVBAR_OVERLAYS_FROM_API) {
+		const mode = await e.getSetting('secure', 'navigation_mode');
+		const swipe = await e.getSetting('secure', 'swipe_up_to_switch_apps_enabled');
+		if (!threeButtonsOnPie(mode, swipe)) throw Error(`Android ${api} does not show three buttons (navigation_mode ${mode}, swipe up ${swipe})`);
+	}
 }

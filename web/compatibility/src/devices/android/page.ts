@@ -3,53 +3,40 @@
 // WebSocket for browsers whose driver is not proven yet. Either way a page function is called by
 // name, with JSON arguments; no function source is ever sent.
 import { setTimeout as delay } from 'node:timers/promises';
+import { messageOf } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
+import { Timeout } from '../../time.ts';
 import { DeviceDied, type CallOptions } from '../device.ts';
+import { driverGone } from '../driverErrors.ts';
 
 export const DEFAULT_TIMEOUT = 30_000;
 
-/** Errors that mean the browser or its driver is gone, not that the page said no. */
-const DEAD =
-	/invalid session id|session (?:is )?(?:deleted|either terminated|not created)|chrome not reachable|disconnected:|cannot connect to (?:chrome|renderer)|ECONNREFUSED|ECONNRESET|socket hang up|UND_ERR_SOCKET|instrumentation process is not running|uiautomator2 server|not reachable|Tried to run command without establishing a connection|Failed to decode response from marionette|Process unexpectedly closed/i;
+/**
+ * The Android drivers' own words, beyond the shared core, for a browser or driver that is gone, not a
+ * page that said no.
+ */
+const DEAD = [
+	/session (?:is )?(?:deleted|either terminated)|chrome not reachable|disconnected:|cannot connect to (?:chrome|renderer)|instrumentation process is not running|uiautomator2 server|not reachable|Tried to run command without establishing a connection|Failed to decode response from marionette|Process unexpectedly closed/i
+];
 
 /** Errors that mean the document went away during the call (a navigation), so the next may answer. */
 const UNLOADED =
 	/__ci is not ready|Execution context was destroyed|Inspected target navigated or closed|target frame detached|cannot determine loading status|document unloaded|Document was unloaded|navigated|no such execution context|Cannot find context with specified id|unexpected alert open|JavaScript execution context|frame was detached|Node with given id does not belong to the document/i;
 
 export function isDead(error: unknown): boolean {
-	return error instanceof DeviceDied || DEAD.test(String((error as Error)?.message ?? error));
+	return error instanceof DeviceDied || driverGone(error, DEAD);
 }
 
 export function isUnloaded(error: unknown): boolean {
-	return UNLOADED.test(String((error as Error)?.message ?? error));
+	return UNLOADED.test(messageOf(error));
 }
 
 /** Turns a driver's error into DeviceDied when the browser or driver is gone. */
 export function classify(error: unknown, what: string): Error {
 	if (error instanceof DeviceDied) return error;
-	if (isDead(error)) return new DeviceDied(`${what}: ${(error as Error).message}`, { cause: error });
+	if (isDead(error)) return new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
 	return error instanceof Error ? error : Error(String(error));
-}
-
-/** What `within` throws: the work may still be running, the caller no longer waits for it. */
-export class Timeout extends Error {
-	override name = 'Timeout';
-}
-
-/** Rejects after `ms` with a message saying what took too long. */
-export async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Timeout(`${what} did not answer within ${ms} ms`)), ms);
-	});
-	// A late failure of work nobody waits for any more is not an unhandled rejection.
-	work.catch(() => {});
-	try {
-		return await Promise.race([work, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
 }
 
 export interface PageChannel {
@@ -74,7 +61,7 @@ const IDENTITY = 'return performance.timeOrigin + " " + location.href + " " + (w
  * switches, and gives up on (and frees the queue from) work still running after `limit` ms, which
  * means the driver is wedged: DeviceDied.
  */
-export type InWeb = <T>(work: (browser: WebdriverIO.Browser) => Promise<T>, limit?: number) => Promise<T>;
+type InWeb = <T>(work: (browser: WebdriverIO.Browser) => Promise<T>, limit?: number) => Promise<T>;
 
 /** Beyond the browser's own script timeout, how long the driver may take to say it passed. */
 const GRACE = 20_000;

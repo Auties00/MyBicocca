@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { validate } from 'ctrf';
 import { targets } from '../config/matrix.ts';
 import type { Target } from '../config/schema.ts';
-import { makeBuilds } from '../site/testing.ts';
+import { makeBuilds } from '../site/sampleBuilds.ts';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const RUN = here('../cli/run.ts');

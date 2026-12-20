@@ -4,20 +4,11 @@
 // device in `results.environment.extra`, each scenario's film position, screenshot and notes in its
 // test's `extra`. Both extras are validated with zod when written and when read.
 import { z } from 'zod';
-import { AndroidBrowser, DesktopBrowser, IosBrowser, OtherBrowser } from '../config/schema.ts';
+import { DeviceInfo } from '../config/schema.ts';
 
-/** `results.environment.extra` of a configuration's CTRF report. */
-export const DeviceExtra = z.object({
+/** `results.environment.extra` of a configuration's CTRF report: the device, and how its run went. */
+export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
 	target: z.string(),
-	platform: z.enum(['desktop', 'ios', 'android']),
-	device: z.string(),
-	browser: z.union([DesktopBrowser, OtherBrowser, AndroidBrowser, IosBrowser]),
-	browserVersion: z.string(),
-	/** The engine a browser is built on, when not its own (`Chromium 138`). */
-	basedOn: z.string().optional(),
-	/** The system: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`. */
-	system: z.string(),
-	screen: z.string(),
 	started: z.number(),
 	ended: z.number().optional(),
 	/** Why the browser died, each time it did (each death failed a scenario; the run carried on). */

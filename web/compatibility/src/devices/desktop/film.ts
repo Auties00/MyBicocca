@@ -3,16 +3,12 @@
 // The report module writes the scenarios' chapters into the film once it is stopped.
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { onExit } from './processes.ts';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { setTimeout as delay } from 'node:timers/promises';
-
-export function ffmpeg(): string {
-	return createRequire(import.meta.url)('ffmpeg-static') as string;
-}
+import { ffmpegPath } from '../../ffmpeg.ts';
+import { exited } from '../../time.ts';
+import { onExit } from './processes.ts';
 
 /** A part of the screen, in its pixels. */
 export interface Region {
@@ -71,7 +67,7 @@ export function grabStill(region?: Region): Buffer {
 						]
 					]
 				: [
-						ffmpeg(),
+						ffmpegPath(),
 						[
 							'-y',
 							'-loglevel',
@@ -99,7 +95,7 @@ export function grabStill(region?: Region): Buffer {
 type Recorder = ChildProcessByStdio<Writable, null, Readable>;
 
 /** The arguments that film the screen into a raw file, quickly enough to keep up. */
-export function filmArgs(input: string[], raw: string): string[] {
+function filmArgs(input: string[], raw: string): string[] {
 	return [
 		'-y',
 		'-loglevel',
@@ -120,7 +116,7 @@ export function filmArgs(input: string[], raw: string): string[] {
 }
 
 /** The arguments that make the raw film small: at most 1280 pixels wide, starting at once on the web. */
-export function shrinkArgs(raw: string, file: string): string[] {
+function shrinkArgs(raw: string, file: string): string[] {
 	return [
 		'-y',
 		'-loglevel',
@@ -144,20 +140,6 @@ export function shrinkArgs(raw: string, file: string): string[] {
 		'+faststart',
 		file
 	];
-}
-
-async function ended(
-	child: {
-		exitCode: number | null;
-		signalCode: string | null;
-		once(event: 'exit', listener: () => void): unknown;
-		kill(signal?: NodeJS.Signals): boolean;
-	},
-	ms = 20000
-) {
-	if (child.exitCode !== null || child.signalCode !== null) return;
-	await Promise.race([new Promise<void>((done) => child.once('exit', () => done())), delay(ms)]);
-	if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 }
 
 /** A film of the screen, until stopped. A film that fails says why and fails nothing. */
@@ -184,7 +166,7 @@ export class Film {
 		const [program, args] = mac
 			? ['screencapture', ['-v', '-x', this.#raw]]
 			: [
-					ffmpeg(),
+					ffmpegPath(),
 					filmArgs(
 						this.input ??
 							grabInput(process.platform as 'linux' | 'win32', process.env.DISPLAY ?? ':0'),
@@ -208,12 +190,12 @@ export class Film {
 		this.#forget();
 		if (process.platform === 'darwin' && !this.input) child.kill('SIGINT');
 		else child.stdin.write('q');
-		await ended(child);
+		await exited(child, 20000);
 		if (!existsSync(this.#raw)) {
 			console.warn('No film:', this.#log.trim().split('\n').slice(-4).join(' '));
 			return;
 		}
-		const done = spawnSync(ffmpeg(), shrinkArgs(this.#raw, this.#file), {
+		const done = spawnSync(ffmpegPath(), shrinkArgs(this.#raw, this.#file), {
 			encoding: 'utf8',
 			timeout: 900000
 		});

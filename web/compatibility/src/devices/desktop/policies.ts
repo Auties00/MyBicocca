@@ -26,13 +26,13 @@ export const LINUX_CHROMIUM_FOLDERS = [
 	'/etc/vivaldi'
 ];
 /** The macOS preference domains Chromium builds read their policies from. */
-export const MAC_CHROMIUM_DOMAINS = [
+const MAC_CHROMIUM_DOMAINS = [
 	'com.google.Chrome',
 	'com.google.chrome.for.testing',
 	'com.microsoft.Edge'
 ];
 /** The Windows registry keys Chrome and Edge read their policies from. */
-export const WINDOWS_CHROMIUM_KEYS = [
+const WINDOWS_CHROMIUM_KEYS = [
 	'HKLM\\SOFTWARE\\Policies\\Google\\Chrome',
 	'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge'
 ];

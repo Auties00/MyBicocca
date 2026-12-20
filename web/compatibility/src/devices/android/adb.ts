@@ -18,22 +18,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
+import { within } from '../../time.ts';
+import { messageOf } from '../../errors.ts';
 
 /** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
-async function bounded<T>(what: string, ms: number, work: Promise<T>): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	work.catch(() => {});
-	try {
-		return await Promise.race([
-			work,
-			new Promise<never>((_, reject) => {
-				timer = setTimeout(() => reject(Error(`${what}: no answer within ${ms} ms`)), ms + 10_000);
-			})
-		]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
+const bounded = <T>(what: string, ms: number, work: () => Promise<T>) => within(work, ms + 10_000, what);
 
 /** Quotes one argument for the device's shell, which re-reads what `adb shell` passes it. */
 export function quote(arg: string): string {
@@ -47,7 +36,7 @@ export function inputText(text: string): string {
 }
 
 /** The processes logcat names when Android kills one, for processes.log. */
-export const PROCESS_EVENTS = /am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing \d+|Fatal signal|updatedPkg/;
+const PROCESS_EVENTS = /am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing \d+|Fatal signal|updatedPkg/;
 
 /**
  * The arguments of `adb install` (one APK) or `install-multiple` (split APKs). appium-adb's install
@@ -74,10 +63,10 @@ export class Emulator {
 
 	/** The emulator ANDROID_SERIAL names, or the only one attached. */
 	static async connect(serial = process.env.ANDROID_SERIAL): Promise<Emulator> {
-		const adb = await bounded('Starting adb', 120_000, ADB.createADB({ adbExecTimeout: 90_000, suppressKillServer: true }));
+		const adb = await bounded('Starting adb', 120_000, () => ADB.createADB({ adbExecTimeout: 90_000, suppressKillServer: true }));
 		let id = serial;
 		if (!id) {
-			const devices = await bounded('Listing devices', 120_000, adb.getDevicesWithRetry(120_000));
+			const devices = await bounded('Listing devices', 120_000, () => adb.getDevicesWithRetry(120_000));
 			const emulators = devices.filter((d) => d.udid.startsWith('emulator-') && d.state === 'device');
 			if (emulators.length !== 1)
 				throw Error(`Set ANDROID_SERIAL: ${emulators.length} emulators attached (${devices.map((d) => d.udid).join(', ')})`);
@@ -89,37 +78,37 @@ export class Emulator {
 
 	/** `adb -s <serial> …` through appium-adb. */
 	exec(args: string[], timeout = 90_000): Promise<string> {
-		return bounded(`adb ${args.join(' ')}`, timeout, this.adb.adbExec(args, { timeout }));
+		return bounded(`adb ${args.join(' ')}`, timeout, () => this.adb.adbExec(args, { timeout }));
 	}
 
 	/** Runs a command on the device; appium-adb quotes each argument, so it reaches the command as it is. */
 	sh(args: string[], timeout = 90_000): Promise<string> {
-		return bounded(`adb shell ${args.join(' ')}`, timeout, this.adb.shell(args, { timeout }));
+		return bounded(`adb shell ${args.join(' ')}`, timeout, () => this.adb.shell(args, { timeout }));
 	}
 
 	/** A constant shell expression (a redirection, a pipe). Never pass data from outside into it. */
 	expr(expression: string, timeout = 90_000): Promise<string> {
-		return bounded(`adb shell ${expression}`, timeout, this.adb.shell(expression, { timeout, quoteArgs: false }));
+		return bounded(`adb shell ${expression}`, timeout, () => this.adb.shell(expression, { timeout, quoteArgs: false }));
 	}
 
 	/** The emulator console (fold, sensors), through appium-adb. An answer starting with KO is an error. */
 	async emu(...args: string[]): Promise<string> {
-		const answer = await bounded(`emu ${args.join(' ')}`, 30_000, this.adb.execEmuConsoleCommand(args, { execTimeout: 30_000 }));
+		const answer = await bounded(`emu ${args.join(' ')}`, 30_000, () => this.adb.execEmuConsoleCommand(args, { execTimeout: 30_000 }));
 		if (/^KO\b/m.test(answer)) throw Error(`emu ${args.join(' ')}: ${answer.trim()}`);
 		return answer;
 	}
 
 	async api(): Promise<number> {
-		this.#api ??= await bounded('API level', 30_000, this.adb.getApiLevel());
+		this.#api ??= await bounded('API level', 30_000, () => this.adb.getApiLevel());
 		return this.#api;
 	}
 
 	async setting(namespace: 'system' | 'secure' | 'global', key: string, value: string | number) {
-		await bounded(`settings put ${key}`, 30_000, this.adb.setSetting(namespace, key, value));
+		await bounded(`settings put ${key}`, 30_000, () => this.adb.setSetting(namespace, key, value));
 	}
 
 	async getSetting(namespace: 'system' | 'secure' | 'global', key: string): Promise<string> {
-		return (await bounded(`settings get ${key}`, 30_000, this.adb.getSetting(namespace, key))).trim();
+		return (await bounded(`settings get ${key}`, 30_000, () => this.adb.getSetting(namespace, key))).trim();
 	}
 
 	/**
@@ -134,7 +123,7 @@ export class Emulator {
 
 	/** The screen's rotation (0–3, quarter turns from the natural orientation), from appium-adb. */
 	async rotation(): Promise<number> {
-		const rotation = await bounded('Screen orientation', 30_000, this.adb.getScreenOrientation());
+		const rotation = await bounded('Screen orientation', 30_000, () => this.adb.getScreenOrientation());
 		if (rotation === null) throw Error('The screen orientation cannot be read');
 		return rotation;
 	}
@@ -166,7 +155,7 @@ export class Emulator {
 	 */
 	async ready(timeout = 300_000): Promise<void> {
 		const end = Date.now() + timeout;
-		await bounded('Waiting for the emulator', timeout, this.adb.waitForEmulatorReady(timeout));
+		await bounded('Waiting for the emulator', timeout, () => this.adb.waitForEmulatorReady(timeout));
 		let consecutive = 0,
 			last = '';
 		while (Date.now() < end) {
@@ -194,8 +183,8 @@ export class Emulator {
 			try {
 				return await step();
 			} catch (error) {
-				if (attempt === attempts) throw Error(`${what}: ${(error as Error).message}`, { cause: error });
-				console.warn(`${what} failed (${(error as Error).message}); waiting for Android`);
+				if (attempt === attempts) throw Error(`${what}: ${messageOf(error)}`, { cause: error });
+				console.warn(`${what} failed (${messageOf(error)}); waiting for Android`);
 				console.warn(await this.crashes());
 				await this.ready();
 			}
@@ -205,7 +194,7 @@ export class Emulator {
 	/** Restarts the emulator and waits until it is usable again; port reversals are gone after it. */
 	async reboot(): Promise<void> {
 		await this.exec(['reboot'], 60_000).catch(() => {});
-		await bounded('Waiting for the device', 400_000, this.adb.waitForDevice(400));
+		await bounded('Waiting for the device', 400_000, () => this.adb.waitForDevice(400));
 		const end = Date.now() + 400_000;
 		while (!(await this.alive())) {
 			if (Date.now() > end) throw Error('The emulator did not boot again.\n' + (await this.crashes()));
@@ -221,16 +210,16 @@ export class Emulator {
 
 	/** Makes the host's ports reachable from the device at the same numbers (the site, the probe). */
 	async reverse(ports: number[]) {
-		for (const port of ports) await bounded(`reverse ${port}`, 30_000, this.adb.reversePort(port, port));
+		for (const port of ports) await bounded(`reverse ${port}`, 30_000, () => this.adb.reversePort(port, port));
 	}
 
 	/** Forwards a host port to an abstract socket on the device (a DevTools socket). */
 	async forward(port: number, socket: string) {
-		await bounded(`forward ${port}`, 30_000, this.adb.forwardAbstractPort(port, socket));
+		await bounded(`forward ${port}`, 30_000, () => this.adb.forwardAbstractPort(port, socket));
 	}
 
 	async unforward(port: number) {
-		await bounded(`forward --remove ${port}`, 30_000, this.adb.removePortForward(port)).catch(() => {});
+		await bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).catch(() => {});
 	}
 
 	async pidof(pkg: string): Promise<string> {
@@ -255,7 +244,7 @@ export class Emulator {
 		try {
 			const file = join(dir, 'file');
 			await writeFile(file, text);
-			await bounded(`push ${path}`, 120_000, this.adb.push(file, path, { timeout: 120_000 }));
+			await bounded(`push ${path}`, 120_000, () => this.adb.push(file, path, { timeout: 120_000 }));
 			await this.sh(['chmod', '644', path]);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -269,13 +258,13 @@ export class Emulator {
 	async type(text: string, pause = 60) {
 		for (const char of text) {
 			inputText(char);
-			await bounded('input text', 30_000, this.adb.inputText(char));
+			await bounded('input text', 30_000, () => this.adb.inputText(char));
 			await delay(pause);
 		}
 	}
 
 	async keyevent(code: number) {
-		await bounded(`keyevent ${code}`, 30_000, this.adb.keyevent(code));
+		await bounded(`keyevent ${code}`, 30_000, () => this.adb.keyevent(code));
 	}
 
 	async tap(x: number, y: number) {
@@ -288,7 +277,7 @@ export class Emulator {
 
 	/** Whether the on-screen keyboard is up. */
 	async keyboardShown(): Promise<boolean> {
-		return (await bounded('Keyboard state', 30_000, this.adb.isSoftKeyboardPresent())).isKeyboardShown;
+		return (await bounded('Keyboard state', 30_000, () => this.adb.isSoftKeyboardPresent())).isKeyboardShown;
 	}
 }
 

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Device } from '../device.ts';
 import { ABANDON, checkpoint, lease } from './lease.ts';
-import { keyCode } from './scripts.ts';
 
 /** A device that only counts what reaches it. */
 function fake() {
@@ -51,12 +50,6 @@ describe('lease', () => {
 		const inner = l.lease();
 		l.abandon();
 		await assert.rejects(inner.reset(), /abandoned/);
-	});
-
-	it('names keys as WebDriver codes', () => {
-		assert.equal(keyCode('Enter'), '\uE007');
-		assert.equal(keyCode('a'), 'a');
-		assert.throws(() => keyCode('Hyper'), /No such key/);
 	});
 
 	it('stops work already running at its next step once abandoned', async () => {

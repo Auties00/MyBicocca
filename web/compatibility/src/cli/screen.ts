@@ -75,7 +75,7 @@ async function launch(target: Target, screen: Screen | undefined, site: Site, re
 	}
 	if (target.kind === 'android') {
 		const android = await import('../devices/android/index.ts');
-		return android.launch(target, screen!, site, results);
+		return android.launch(target, screen!, { site, results, cache: env.MYBICOCCA_CACHE });
 	}
 	const desktop = await import('../devices/desktop/index.ts');
 	return desktop.launch(target, {

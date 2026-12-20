@@ -10,7 +10,7 @@ import { ERROR_PATH, PROBE_PATH } from '../page/options.ts';
 import { defaultBuilds } from './builds.ts';
 import { serveWith } from './server.ts';
 import { uiStrings } from './strings.ts';
-import { bundles, makeBuilds, setupOf, VERSION } from './testing.ts';
+import { bundles, makeBuilds, setupOf, VERSION } from './sampleBuilds.ts';
 
 const builds = makeBuilds();
 const bundle = await bundles();

@@ -3,6 +3,7 @@
 // PerSitePreferences.db, simctl privacy, Firefox's own settings); these are the fallback, which names
 // what it answered so that a prevention that stopped working is seen. iOS 15 and 16 wordings are kept
 // beside the newer ones.
+import { driverGone } from '../driverErrors.ts';
 
 /** One popup: how it is recognised, and the buttons that decline it, in order of preference. */
 export interface Popup {
@@ -62,6 +63,9 @@ export class PageError extends Error {
 	override name = 'PageError';
 }
 
+/** XCUITest's words for the browser under test having ended. */
+const APP_GONE = [/The application under test with bundle id .* is not running/i];
+
 /**
  * Whether an error says the browser or its driver stopped answering, rather than that one command
  * failed: the session or the Appium server is gone, or the app under test is not running. Only
@@ -72,9 +76,7 @@ export class PageError extends Error {
 export function died(error: unknown): boolean {
 	if (!(error instanceof Error) || error instanceof PageError) return false;
 	if (/javascript ?error/i.test(error.name) || /^javascript error/i.test(error.message)) return false;
-	return /invalid session id|A session is either terminated or not started|session (?:is either terminated|not created)|ECONNREFUSED|ECONNRESET|socket hang up|UND_ERR_SOCKET|other side closed|fetch failed|The application under test with bundle id .* is not running/i.test(
-		`${error.name} ${error.message}`
-	);
+	return driverGone(error, APP_GONE);
 }
 
 /** Whether a web-context command failed because its page went away (a new web process, a closed tab). */
@@ -85,14 +87,12 @@ export function lostContext(error: unknown): boolean {
 	);
 }
 
-/** The address the redesigned app's E-Learning sign-in opens in a new tab (it talks to its opener). */
-export const OPENED_PATH = '/login/moodle-remote';
-
 /**
  * The tab the last action opened, among the pages that were not there before it: the only one; else
- * the one at OPENED_PATH. Undefined while none is there yet, or while new tabs have no address yet.
+ * the one whose path `expect` matches. Undefined while none is there yet, or while new tabs have no
+ * address yet.
  */
-export function pickOpened(fresh: WebContext[]): WebContext | undefined {
+export function pickOpened(fresh: WebContext[], expect?: RegExp): WebContext | undefined {
 	if (fresh.length <= 1) return fresh[0];
 	const path = (url: string) => {
 		try {
@@ -101,10 +101,12 @@ export function pickOpened(fresh: WebContext[]): WebContext | undefined {
 			return '';
 		}
 	};
-	const sign = fresh.filter((c) => c.url && path(c.url) === OPENED_PATH);
-	if (sign.length === 1) return sign[0];
+	const expected = expect ? fresh.filter((c) => c.url && expect.test(path(c.url))) : [];
+	if (expected.length === 1) return expected[0];
 	if (fresh.every((c) => !c.url || c.url === 'about:blank')) return undefined;
-	throw Error(`${fresh.length} new pages after the last action (${fresh.map((c) => c.url ?? c.id).join(', ')}), ${sign.length} of them at ${OPENED_PATH}`);
+	throw Error(
+		`${fresh.length} new pages after the last action (${fresh.map((c) => c.url ?? c.id).join(', ')})${expect ? `, ${expected.length} of them at ${expect.source}` : ''}`
+	);
 }
 
 /** A web view as Appium lists it with `fullContextList`. */
