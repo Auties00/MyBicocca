@@ -1,0 +1,168 @@
+// Finding the control a step is about, as a person would, and marking it for native taps.
+import { MARKERS, TARGET, type Rect, type Sought, type Viewport } from './contract.ts';
+import { frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
+
+/** The attribute on the marks `paint` draws. */
+const MARKER = 'data-ci-marker';
+/** Where `paint` keeps the style attribute of the element it changed, for `erase`. */
+const KEPT = 'data-ci-style';
+/** Elements that hold no marks of their own: the marks go in their parent, over their box. */
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IMG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
+
+/** The control `seek` marked, if it is still in the document. */
+export const marked = () => document.querySelector<HTMLElement>('[' + TARGET + ']');
+
+/** Whether a popover is shown where the browser knows `:popover-open`. */
+function openPopover(e: Element) {
+	try {
+		return e.matches(':popover-open') && CSS.supports('selector(:popover-open)');
+	} catch {
+		// An older browser: the selector itself is an error.
+		return false;
+	}
+}
+
+/**
+ * What a person would press for this element: the element, or the label of a field the design draws
+ * itself. Null when nothing of it can be seen or reached.
+ */
+function pressable(e: Control): HTMLElement | null {
+	const target = pressedFor(e);
+	const box = target.getBoundingClientRect();
+	if (e !== document.documentElement && (box.width < 1 || box.height < 1)) return null;
+	if (styleOf(target).visibility !== 'visible' || target.closest('[inert]')) return null;
+	// A bar that fades in later holds a second, invisible copy of some controls.
+	let faded = styleOf(target).pointerEvents === 'none';
+	for (let p: HTMLElement | null = target; p && !faded; p = p.parentElement) {
+		const style = styleOf(p);
+		// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
+		// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
+		// opened invisible.
+		// A fixed bar waiting outside the window cannot be scrolled to either.
+		faded =
+			(style.opacity === '0' && !openPopover(p)) || (style.position === 'fixed' && box.bottom <= 0);
+	}
+	if (faded) return null;
+	// Inside a collapsed section the boxes remain but nothing is drawn. Before Chrome 105 there is no
+	// checkVisibility: what is hidden until found is looked for by hand.
+	if (target.checkVisibility && !target.checkVisibility()) return null;
+	if (target.parentElement?.closest('[hidden]')) return null;
+	for (let p = target.parentElement; p; p = p.parentElement)
+		if (styleOf(p).contentVisibility === 'hidden') return null;
+	return target;
+}
+
+export function seek(what: { css: string; text?: string }): Sought {
+	for (const old of document.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	const wanted = what.text?.toLocaleLowerCase();
+	const found: HTMLElement[] = [];
+	let disabled = false;
+	for (const e of document.querySelectorAll<Control>(what.css)) {
+		const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
+		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
+		const target = pressable(e);
+		if (!target) continue;
+		if (e.disabled) {
+			disabled = true;
+			continue;
+		}
+		found.push(target);
+	}
+	if (!found.length) return disabled ? 'disabled' : 'missing';
+	// Some controls have a twin parked out of sight, in a bar that slides in as the page scrolls. A
+	// person presses the one in reach, and scrolls only when there is none.
+	const scrolled = (target: HTMLElement) => {
+		reveal(target, 'center', 'nearest');
+		return within(target);
+	};
+	const one = (found.length > 1 && (found.find(within) || found.find(scrolled))) || found[0];
+	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
+	// the scroll can come over a control scrolled to for nothing.
+	if (found.length === 1 && !within(one)) scrolled(one);
+	one.setAttribute(TARGET, '');
+	return 'found';
+}
+
+export function target(): { rect: Rect; viewport: Viewport } | null {
+	const e = marked();
+	if (!e) return null;
+	const r = e.getBoundingClientRect();
+	return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, viewport: viewport() };
+}
+
+/**
+ * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
+ * that its clipping and the top layer apply to them too.
+ */
+export async function paint(): Promise<void> {
+	const control = marked();
+	if (!control) throw Error('Nothing is marked: seek a control first');
+	erase();
+	const field = FIELDS.has(control.tagName);
+	const holder = field ? control.parentElement : control;
+	if (!holder) throw Error('The marked field has no parent to hold the marks');
+	// Only the attribute is touched, never the style object: Blink writes back an emptied style object
+	// as `style=""` after the attribute was removed.
+	const own = holder.getAttribute('style') ?? '';
+	holder.setAttribute(KEPT, own);
+	if (styleOf(holder).position === 'static')
+		holder.setAttribute('style', (own.trim() ? own.replace(/;?\s*$/, ';') : '') + 'position:relative');
+	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
+	// tall parent is not the parent's middle.
+	const box = control.getBoundingClientRect(),
+		around = holder.getBoundingClientRect();
+	const y = (offset: number) =>
+		field ? box.top - around.top - holder.clientTop + holder.scrollTop + offset + 'px' : null;
+	const left = field
+		? box.left - around.left - holder.clientLeft + holder.scrollLeft + box.width / 2 + 'px'
+		: '50%';
+	// What of the control shows: the boxes that clip it (a timeline that scrolls) and the visible part
+	// of the window (an open keyboard, a control half out of it). A mark outside it is not drawn.
+	let seen = [box.top, box.bottom];
+	for (let p = control.parentElement; p; p = p.parentElement)
+		if (styleOf(p).overflow !== 'visible') {
+			const r = p.getBoundingClientRect();
+			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
+		}
+	const visual = viewport().visual;
+	seen = [Math.max(seen[0], visual.offsetTop), Math.min(seen[1], visual.offsetTop + visual.height)];
+	// A tall control (an event's card), or one partly hidden, is pressed around the middle of what of it
+	// shows; a mark on a cut edge is only half there.
+	const tall = !field && box.height > 88;
+	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
+	const middle = (seen[0] + seen[1]) / 2 - box.top;
+	const spread = Math.max(8, Math.min(22, (seen[1] - seen[0]) / 2 - 10));
+	const nearMiddle = [middle - spread, middle, middle + spread];
+	const offsets = tall || partly ? nearMiddle : [4, box.height / 2, box.height - 4];
+	const css = tall || partly ? nearMiddle.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
+	const tops = offsets.map((offset, i) => y(offset) ?? css[i]);
+	MARKERS.forEach((color, i) => {
+		const mark = document.createElement('span');
+		mark.setAttribute(MARKER, '');
+		mark.setAttribute('aria-hidden', 'true');
+		mark.style.cssText =
+			'display:block;position:absolute;z-index:2147483647;pointer-events:none;margin:0;padding:0;' +
+			'border:0;opacity:1;filter:none;transform:translate(-50%,-50%);width:10px;left:' +
+			left +
+			// Well inside a tall card a hairline across it (the time now) takes too little to matter.
+			';height:' +
+			(tall ? '12px' : 'min(6px,18%)') +
+			';top:' +
+			tops[i] +
+			';background:' +
+			color;
+		holder.appendChild(mark);
+	});
+	await frames(2);
+}
+
+/** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */
+export function erase(): void {
+	for (const mark of document.querySelectorAll('[' + MARKER + ']')) mark.remove();
+	for (const holder of document.querySelectorAll<HTMLElement>('[' + KEPT + ']')) {
+		const style = holder.getAttribute(KEPT);
+		if (style) holder.setAttribute('style', style);
+		else holder.removeAttribute('style');
+		holder.removeAttribute(KEPT);
+	}
+}

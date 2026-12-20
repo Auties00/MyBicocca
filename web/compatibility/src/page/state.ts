@@ -1,0 +1,249 @@
+// The page's state as steps and scenarios ask for it, and the few things they change in the page that
+// are not what is under test (a person's input always goes through the device).
+import { frames, popped, POPOVERS, reveal, topLayer, within, type Control } from './dom.ts';
+
+/**
+ * What is still on its way, or true once the page has shown its content. The error page may give way
+ * to the page again: the app reloads once when its code fails to load as it starts.
+ */
+export function pending(): true | string {
+	const heading = document.querySelector('main h1, h1');
+	if (heading?.textContent?.trim() === '500')
+		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
+	if (!heading) return 'no heading yet';
+	return document.querySelector('.sk, .maplibregl-map:not(.ready)') ? 'still loading' : true;
+}
+
+/** How many layers are open, one above the other. */
+export const depth = () =>
+	document.querySelectorAll('dialog[open]').length +
+	[...document.querySelectorAll(POPOVERS)].filter(popped).length;
+
+/** What layer is open on top. */
+export const layer = (): 'dialog' | 'popover' | null => topLayer()?.kind ?? null;
+
+/**
+ * Signs the demo out of all it remembers, so no scenario meets another's bookings; the theme stays.
+ * Storage that is blocked has nothing to forget.
+ */
+export async function forget(): Promise<void> {
+	try {
+		const theme = localStorage.getItem('mybicocca:theme');
+		sessionStorage.clear();
+		localStorage.clear();
+		if (theme) localStorage.setItem('mybicocca:theme', theme);
+	} catch {
+		// Blocked storage throws: there is nothing in it.
+	}
+	for (const name of ['mybicocca-demo', 'mybicocca'])
+		await new Promise<void>((done) => {
+			try {
+				const request = indexedDB.deleteDatabase(name);
+				request.onsuccess = request.onerror = request.onblocked = () => done();
+			} catch {
+				done();
+			}
+		});
+}
+
+/** Opens the sheet a phone shows half open over the map and the month. False when there is none. */
+export function openSheet(): boolean {
+	const handle = document.querySelector<HTMLElement>('.sheet button.handle[aria-expanded="false"]');
+	if (!handle?.getBoundingClientRect().width) return false;
+	handle.click();
+	return true;
+}
+
+export function closeSheet(): void {
+	document.querySelector<HTMLElement>('.sheet button.handle')?.click();
+}
+
+/** What a field holds, a text editor's words included; null when there is no such field. */
+export function written(css: string): string | null {
+	const field = document.querySelector<Control>(css);
+	if (!field) return null;
+	if (field.value !== undefined) return field.value;
+	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : null;
+}
+
+/** Whether the focus is in the element, or the element is in it. */
+export const focused = (css: string) =>
+	!!document.activeElement?.closest(css) ||
+	!!document.querySelector(css)?.contains(document.activeElement);
+
+export const exists = (css: string) => !!document.querySelector(css);
+
+/** The path a link leads to. */
+export const destination = (css: string) =>
+	document.querySelector<HTMLAnchorElement>(css)?.pathname ?? null;
+
+/**
+ * Marks the control nearest the bottom of the top dialog, the one a browser bar would cover, and
+ * returns the selector to seek it by; null when there is none.
+ */
+export function lowest(): string | null {
+	document.querySelector('[data-ci-lowest]')?.removeAttribute('data-ci-lowest');
+	const top = topLayer();
+	if (top?.kind !== 'dialog') return null;
+	const bottom = (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? innerHeight);
+	const controls = [...top.element.querySelectorAll<Control>('button, a[href]')].filter((e) => {
+		const r = e.getBoundingClientRect();
+		return !e.disabled && r.width > 24 && r.height > 24 && r.top > 0 && r.bottom <= bottom;
+	});
+	controls.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+	if (!controls.length) return null;
+	controls[0].setAttribute('data-ci-lowest', '');
+	return '[data-ci-lowest]';
+}
+
+/**
+ * Marks the button that closes the top dialog (close, cancel, in either language) and returns the
+ * selector to seek it by; null when there is none.
+ */
+export function closer(): string | null {
+	document.querySelector('[data-ci-closer]')?.removeAttribute('data-ci-closer');
+	const top = topLayer();
+	if (top?.kind !== 'dialog') return null;
+	const button = [...top.element.querySelectorAll('button')].find((e) =>
+		/^(chiudi|annulla|close|cancel)/i.test((e.getAttribute('aria-label') ?? e.textContent ?? '').trim())
+	);
+	if (!button) return null;
+	button.setAttribute('data-ci-closer', '');
+	return '[data-ci-closer]';
+}
+
+/** Scrolls the element to the middle of the window. False when there is none. */
+export function center(css: string): boolean {
+	const e = document.querySelector(css);
+	if (!e) return false;
+	reveal(e, 'center', 'nearest');
+	return true;
+}
+
+/** Takes the focus away, as a tap on nothing does: the keyboard goes. */
+export function blur(): void {
+	(document.activeElement as HTMLElement | null)?.blur?.();
+}
+
+/**
+ * Clicks an element from the page's side. Only for what a scenario sets up and does not test (a link
+ * followed while the network is cut): a student's presses go through the device.
+ */
+export function click(css: string): boolean {
+	const e = document.querySelector<HTMLElement>(css);
+	if (!e) return false;
+	e.click();
+	return true;
+}
+
+/** Goes to an address after this call has answered, so the answer is not lost with the document. */
+export function go(href: string, replace = false): void {
+	setTimeout(() => (replace ? location.replace(href) : location.assign(href)), 0);
+}
+
+/** What the setup noted of this page load: the trace, and the last presses and focus changes. */
+export const trace = () => ({
+	trace: window.__ciTrace ?? [],
+	inputs: window.__ciInputs ?? []
+});
+
+export const url = () => location.href;
+
+/** The most of the page's HTML `source` returns, in characters. */
+const SOURCE_LIMIT = 2 * 1024 * 1024;
+
+/** The page's HTML as it is now, for a failure's evidence; cut at 2 MB with a note saying so. */
+export function source(): string {
+	const html = document.documentElement.outerHTML;
+	if (html.length <= SOURCE_LIMIT) return html;
+	return (
+		html.slice(0, SOURCE_LIMIT) +
+		`\n<!-- cut by the suite: ${html.length - SOURCE_LIMIT} more characters of ${html.length} -->`
+	);
+}
+
+/** Resolves after two frames: the page has laid out and drawn what came before. */
+export async function frame(): Promise<true> {
+	await frames(2);
+	return true;
+}
+
+/** The language, theme and motion the page shows, for the check that a setting reached it. */
+export function appearance() {
+	const html = document.documentElement;
+	return {
+		lang: html.lang,
+		theme: html.dataset.theme ?? null,
+		dark: matchMedia('(prefers-color-scheme: dark)').matches,
+		reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+		forcedColors: matchMedia('(forced-colors: active)').matches,
+		standalone: matchMedia('(display-mode: standalone)').matches
+	};
+}
+
+/** Whether a media query matches. */
+export const media = (query: string) => matchMedia(query).matches;
+
+/** Writes a value in localStorage (the theme a scenario starts with). False when storage is blocked. */
+export function store(key: string, value: string): boolean {
+	try {
+		localStorage.setItem(key, value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Makes the visual viewport report what an on-screen keyboard leaves (heights measured on real
+ * phones), and tells the page with a resize; null gives it back its own values.
+ */
+export function fakeKeyboard(shape: { height: number; offsetTop: number } | null): boolean {
+	const vv = window.visualViewport;
+	if (!vv) return false;
+	for (const key of ['height', 'offsetTop'] as const) {
+		if (shape) Object.defineProperty(vv, key, { configurable: true, value: shape[key] });
+		else delete (vv as unknown as Record<string, unknown>)[key];
+	}
+	vv.dispatchEvent(new Event('resize'));
+	return true;
+}
+
+/**
+ * Where the open dialog's parts are, to the hundredth of a pixel, how it fits the window and where
+ * everything is scrolled: equal before and after turning when the dialog came back as it was.
+ */
+export function dialogPlaces(): string {
+	const dialog = document.querySelector('dialog[open]');
+	const parts = [
+		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
+	].map((e) => {
+		const r = e.getBoundingClientRect();
+		return [r.x, r.y, r.width, r.height].map((n) => n.toFixed(2));
+	});
+	const state = [
+		dialog?.getAttribute('style') ?? null,
+		dialog?.hasAttribute('data-compact') ?? false,
+		dialog?.hasAttribute('data-tiny') ?? false,
+		scrollX,
+		scrollY,
+		...[...(dialog?.querySelectorAll('*') ?? [])].map((e) => e.scrollTop)
+	];
+	return JSON.stringify([parts, state]);
+}
+
+/** Whether a canvas (a PDF's page) has been given a size to draw in. */
+export const canvasDrawn = (css: string) =>
+	(document.querySelector<HTMLCanvasElement>(css)?.width ?? 0) > 0;
+
+/** Whether a finger or a mouse would reach the middle of the element as things stand. */
+export function reachable(css: string): boolean {
+	const target = document.querySelector(css);
+	if (!target) return false;
+	const r = target.getBoundingClientRect();
+	const y = r.top + r.height / 2;
+	// A keyboard laid over the page hides what the page itself still counts as in view.
+	const seen = window.visualViewport;
+	if (seen && (y < seen.offsetTop || y > seen.offsetTop + seen.height)) return false;
+	return within(target);
+}

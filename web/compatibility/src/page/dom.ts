@@ -1,0 +1,236 @@
+// Helpers shared by the page's checks. Nothing here runs on import.
+import type { Viewport } from './contract.ts';
+
+/** Any element that can be pressed, with what a field has where it is one. */
+export type Control = HTMLElement &
+	Partial<Pick<HTMLInputElement, 'labels' | 'disabled' | 'value' | 'name' | 'type'>>;
+
+/** The controls a person can press or type into. */
+export const CONTROLS =
+	'a[href],button,input,select,textarea,summary,[contenteditable="true"],[role="button"]';
+
+/** Layers that open over a page as popovers. Tooltips and the toaster are not layers. */
+export const POPOVERS = '[popover]:not([role="tooltip"],.toaster)';
+
+export const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/**
+ * Resolves after `count` animation frames: what was changed has been laid out and drawn. A page that
+ * draws no frames (hidden, or a browser whose GPU stalled) gets `limit` ms instead of hanging the call.
+ */
+export const frames = (count = 2, limit = 1000) =>
+	new Promise<void>((done) => {
+		const timer = setTimeout(done, limit);
+		const step = (left: number) => {
+			if (left) requestAnimationFrame(() => step(left - 1));
+			else {
+				clearTimeout(timer);
+				done();
+			}
+		};
+		step(count);
+	});
+
+/** Waits until `test` answers truthy, or throws after `timeout` ms naming `what`. */
+export async function until<T>(test: () => T, what: string, timeout = 30000): Promise<NonNullable<T>> {
+	for (const end = Date.now() + timeout; ; await pause(50)) {
+		const answer = test();
+		if (answer) return answer as NonNullable<T>;
+		if (Date.now() > end) throw Error('Timed out waiting for ' + what);
+	}
+}
+
+/** The computed style in the element's own window: an element of a frame has its frame's. */
+export const styleOf = (e: Element, pseudo?: string) =>
+	(e.ownerDocument.defaultView ?? window).getComputedStyle(e, pseudo);
+
+/** Whether a popover is open: `:popover-open` from Chrome 114, `:open` in 112 and 113, else the polyfill's class. */
+export function popped(e: Element) {
+	for (const selector of [':popover-open', ':open'])
+		try {
+			return e.matches(selector);
+		} catch {
+			// Not a selector this browser knows: try the next.
+		}
+	return e.matches('.\\:popover-open');
+}
+
+/** The layer open on top: a dialog opened from a menu stands above it, even where the menu stays open. */
+export function topLayer(): { kind: 'dialog' | 'popover'; element: Element } | null {
+	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+	const popover = [...document.querySelectorAll(POPOVERS)].find(
+		(e) => popped(e) && (!dialog || dialog.contains(e))
+	);
+	if (popover) return { kind: 'popover', element: popover };
+	return dialog ? { kind: 'dialog', element: dialog } : null;
+}
+
+/** How a failure names an element: tag, classes without Svelte's hashes, and what it says. */
+export function describe(e: Element) {
+	const field = e as Control;
+	const label =
+		e.getAttribute('aria-label') ||
+		field.labels?.[0]?.textContent ||
+		e.textContent ||
+		field.name ||
+		'';
+	const classes = (e.getAttribute('class') || '').replace(/\S*svelte-\S+/g, '').trim();
+	return (
+		e.tagName.toLowerCase() +
+		(classes ? '.' + classes.split(/\s+/).join('.') : '') +
+		' "' +
+		label.trim().replace(/\s+/g, ' ').slice(0, 50) +
+		'"'
+	);
+}
+
+/** Whether an element is drawn and can be met: not hidden, inert, faded through or collapsed. */
+export function shown(e: Element) {
+	if (e.closest('[inert],[aria-hidden="true"],[hidden]')) return false;
+	// The content of a closed section keeps its boxes while it is not rendered.
+	const closed = e.closest('details:not([open])');
+	if (closed && !e.closest('summary')) return false;
+	const style = styleOf(e);
+	const r = e.getBoundingClientRect();
+	return (
+		style.visibility === 'visible' &&
+		style.display !== 'none' &&
+		// Faded out and let through on purpose.
+		style.pointerEvents !== 'none' &&
+		r.width > 1 &&
+		r.height > 1
+	);
+}
+
+/** Whether what a point hits is the element, inside it, or holds it. */
+export const hits = (hit: Element | null, e: Element) => !!hit && (e.contains(hit) || hit.contains(e));
+
+/**
+ * As `hits`, and a label standing for the element counts too (a card whose link is stretched over it,
+ * a label pressed for its field): the audit's rule.
+ */
+export const belongs = (hit: Element | null, e: Element) =>
+	hits(hit, e) || hit?.closest('label')?.control === e;
+
+/** Whether a finger at the middle of the element would reach it as things stand. */
+export function within(e: Element) {
+	const r = e.getBoundingClientRect();
+	return hits(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), e);
+}
+
+/**
+ * Whether a field is drawn by something else: too small to press, faded out or clipped away, as the
+ * radios and checkboxes the design draws itself under a picture.
+ */
+export function drawnElsewhere(e: Element) {
+	const r = e.getBoundingClientRect();
+	const style = styleOf(e);
+	return r.width < 4 || r.height < 4 || style.opacity === '0' || style.clipPath !== 'none';
+}
+
+/** What a person presses for a control: its label, for a field the design draws itself. */
+export function pressedFor(e: Control): HTMLElement {
+	return drawnElsewhere(e) && e.labels?.[0] ? e.labels[0] : e;
+}
+
+/**
+ * Whether the document is wider than its window, and the deepest element sticking out, for a message
+ * that points at the cause.
+ */
+export function overflow(doc: Document = document) {
+	const root = doc.documentElement;
+	if (root.scrollWidth <= root.clientWidth + 1) return null;
+	const wide = [...doc.querySelectorAll('body *')]
+		.filter((e) => e.getBoundingClientRect().right > root.clientWidth + 1)
+		.pop();
+	return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, wide };
+}
+
+/**
+ * Scrolls an element into view at once. `instant` is newer than some of the browsers run: where the
+ * browser refuses it, the scroll is asked for without a behaviour.
+ */
+export function reveal(e: Element, block: ScrollLogicalPosition, inline: ScrollLogicalPosition) {
+	try {
+		e.scrollIntoView({ block, inline, behavior: 'instant' });
+	} catch {
+		e.scrollIntoView({ block, inline });
+	}
+}
+
+/** Scrolls the window at once, as `reveal` does an element. */
+export function scrollWindow(options: { left?: number; top?: number }) {
+	try {
+		scrollTo({ ...options, behavior: 'instant' });
+	} catch {
+		scrollTo(options);
+	}
+}
+
+/** The viewport as the contract describes it. */
+export function viewport(): Viewport {
+	const vv = window.visualViewport;
+	return {
+		innerWidth,
+		innerHeight,
+		devicePixelRatio,
+		visual: {
+			offsetLeft: vv?.offsetLeft ?? 0,
+			offsetTop: vv?.offsetTop ?? 0,
+			width: vv?.width ?? innerWidth,
+			height: vv?.height ?? innerHeight,
+			scale: vv?.scale ?? 1
+		},
+		scrollX,
+		scrollY
+	};
+}
+
+/**
+ * Whether a word of the element's own text is split over lines. A box narrower than one of its words
+ * splits it, a letter a line at worst. Long tokens (addresses, file names) may break; ordinary words
+ * may not. The browser says which lines each word lies on. Works in frames too.
+ */
+export function splits(e: Element, range: Range) {
+	const style: CSSStyleDeclaration & { webkitHyphens?: string } = styleOf(e);
+	if (/nowrap|pre/.test(style.whiteSpace) || [style.hyphens, style.webkitHyphens].includes('auto'))
+		return false;
+	// Long names (packages, addresses) may break anywhere on purpose.
+	if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') return false;
+	if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
+	// Hidden for the eye by a box a pixel wide that cuts off what it holds; or clamped, where the
+	// ellipsis cuts the last word shown and the rest of it lies on a line that is not.
+	for (let p: Element | null = e; p; p = p.parentElement) {
+		const look = styleOf(p);
+		if (look.overflow !== 'visible' && p.clientWidth < 4) return false;
+		if ((look.webkitLineClamp && look.webkitLineClamp !== 'none') || look.textOverflow === 'ellipsis')
+			return false;
+	}
+	for (const node of e.childNodes) {
+		if (node.nodeType !== Node.TEXT_NODE) continue;
+		for (const word of (node as Text).data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
+			if (word[0].length < 2 || word[0].length > 16) continue;
+			const at = word.index ?? 0;
+			range.setStart(node, at);
+			range.setEnd(node, at + word[0].length);
+			// One word may come in more than one box on its line: it is split when a box lies wholly
+			// below another.
+			const boxes = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
+			const split = boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1));
+			// Safari 15 adds a box on the next line to some whole words: one box holding most of the
+			// word means it lies on one line.
+			const widest = Math.max(0, ...boxes.map((r) => r.width));
+			const whole = boxes.reduce((sum, r) => sum + r.width, 0);
+			if (split && widest < whole * 0.8) return true;
+		}
+	}
+	return false;
+}
+
+/** Whether the element has text of its own, not only in its children. */
+export const ownText = (e: Element) =>
+	[...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n as Text).data.trim() !== '');
+
+/** A message from anything thrown. */
+export const message = (error: unknown) =>
+	error instanceof Error ? error.name + ': ' + error.message : String(error);

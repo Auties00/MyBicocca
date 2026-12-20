@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Layout shift</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	.text { height: 600px; background: #eef; padding: 16px; }
+	.late { height: 300px; background: #fee; }
+</style>
+</head>
+<body>
+	<h1>Layout shift</h1>
+	<div id="slot"></div>
+	<div class="text"><p>A large block of text that moves down when something comes in above it.</p></div>
+	<script>
+		// With ?shift, a banner comes in above the text 1.5 s after the load, with no input before it.
+		if (location.search.includes('shift'))
+			setTimeout(() => {
+				const late = document.createElement('div');
+				late.className = 'late';
+				document.getElementById('slot').append(late);
+			}, 1500);
+	</script>
+</body>
+</html>

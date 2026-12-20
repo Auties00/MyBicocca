@@ -1,6 +1,119 @@
-// Placeholder until the page's code is written: `api` must satisfy PageCore and add the suite's
-// checks. Replaced wholesale by the page module.
+// Everything the suite can call in the page, by name, through Device.call (`window.__ci.<name>`).
+// Arguments and results are JSON. Importing this module runs nothing: entry.ts makes it the page
+// bundle.
 import type { PageCore } from './contract.ts';
+import { audit } from './audit.ts';
+import { viewport } from './dom.ts';
+import { axe } from './axe.ts';
+import { englishUi } from './english.ts';
+import {
+	controlled,
+	hasCamera,
+	map,
+	paintFailures,
+	playsVideo,
+	states,
+	workerState
+} from './features.ts';
+import { focusState, markOpener } from './focus.ts';
+import { hoverOnly } from './hover.ts';
+import { inspect } from './inspect.ts';
+import { erase, paint, seek, target } from './seek.ts';
+import { layoutShift, layoutShiftReset } from './shift.ts';
+import {
+	appearance,
+	blur,
+	canvasDrawn,
+	center,
+	click,
+	closeSheet,
+	closer,
+	depth,
+	destination,
+	dialogPlaces,
+	exists,
+	fakeKeyboard,
+	focused,
+	forget,
+	frame,
+	go,
+	layer,
+	lowest,
+	media,
+	openSheet,
+	pending,
+	reachable,
+	source,
+	store,
+	trace,
+	url,
+	written
+} from './state.ts';
+import { sweep } from './sweep.ts';
+import { translate } from './translate.ts';
 
-export const api = {} as PageCore;
+export const api = {
+	// The contract's core: finding a control, and the marks native taps look for.
+	seek,
+	target,
+	paint,
+	erase,
+	url,
+
+	// Steps and their waits.
+	viewport,
+	inspect,
+	pending,
+	exists,
+	written,
+	focused,
+	reachable,
+	destination,
+	center,
+	blur,
+	click,
+	go,
+	frame,
+	forget,
+	trace,
+	source,
+
+	// Layers.
+	layer,
+	depth,
+	lowest,
+	closer,
+	openSheet,
+	closeSheet,
+	dialogPlaces,
+	markOpener,
+	focusState,
+
+	// The layout.
+	audit,
+	sweep,
+	fakeKeyboard,
+	layoutShift,
+	layoutShiftReset,
+	hoverOnly,
+
+	// Settings reaching the page.
+	appearance,
+	media,
+	store,
+	englishUi,
+	translate,
+
+	// What the browser offers, and what failed.
+	map,
+	controlled,
+	workerState,
+	playsVideo,
+	hasCamera,
+	canvasDrawn,
+	paintFailures,
+	states,
+	axe
+} satisfies PageCore & Record<string, (...args: never[]) => unknown>;
+
 export type PageApi = typeof api;

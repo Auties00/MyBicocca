@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Checks</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	main { padding: 16px; }
+	button { min-width: 48px; min-height: 48px; }
+	.row .actions { opacity: 0; }
+	.row:hover .actions { opacity: 1; }
+	@media (hover: none) { .touch:hover .only { opacity: 1; } }
+	.touch .only { opacity: 0; }
+	dialog button { display: block; margin: 8px 0; }
+	dialog button:focus-visible { outline: 3px solid rgb(0, 90, 200); }
+</style>
+</head>
+<body>
+<main>
+	<h1>Checks</h1>
+	<div class="error" role="alert"><p>Could not load the exams.</p></div>
+	<div class="empty section"><p class="title">No exams planned.</p></div>
+	<button>Prenota</button>
+	<p>Analisi matematica, lunedì 3 ottobre</p>
+	<p translate="no">Annulla</p>
+	<div class="row"><span>A row</span><span class="actions"><button>Delete</button></span></div>
+	<div class="touch"><span class="only"><button>Hidden on mice</button></span></div>
+	<button class="icon" id="unnamed"></button>
+	<img id="broken" src="/missing.png" alt="Missing">
+	<button id="opener" onclick="document.getElementById('layer').showModal()">Open</button>
+	<dialog id="layer" onkeydown="trap(event)">
+		<h2>A layer</h2>
+		<button id="first">First</button>
+		<button id="close" onclick="document.getElementById('layer').close()">Close</button>
+	</dialog>
+</main>
+<script>
+	// As the app's dialogs do: Tab from the last control goes back to the first, Shift+Tab the other way.
+	function trap(event) {
+		if (event.key !== 'Tab') return;
+		const stops = [...event.currentTarget.querySelectorAll('button')];
+		const [first, last] = [stops[0], stops[stops.length - 1]];
+		if (!event.shiftKey && document.activeElement === last) {
+			event.preventDefault();
+			first.focus();
+		} else if (event.shiftKey && document.activeElement === first) {
+			event.preventDefault();
+			last.focus();
+		}
+	}
+</script>
+</body>
+</html>

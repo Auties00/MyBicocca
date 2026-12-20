@@ -5,5 +5,5 @@
 		"types": []
 	},
 	"include": ["./**/*.ts"],
-	"exclude": ["./build.ts", "./**/*.test.ts"]
+	"exclude": ["./build.ts", "./strings.ts", "./**/*.test.ts"]
 }
