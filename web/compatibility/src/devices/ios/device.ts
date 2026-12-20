@@ -29,7 +29,7 @@ import { hooks } from '../../suite/context.ts';
 import { DeviceDied, Unsupported, type CallOptions, type Device, type DeviceInfo, type Point, type Settings, type WindowMode } from '../device.ts';
 import { findMarkers, markersGone, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
-import { bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
 import { encodeArgs, needsTurn, runFfmpeg, videoSize } from './film.ts';
 import {
 	crop,
@@ -420,7 +420,7 @@ class IosDevice implements Device {
 	 * Switches to this device's web view, waiting for the inspector to list it (cold starts take
 	 * minutes). A browser that is not running, or a page that never comes back, is DeviceDied.
 	 */
-	private async toWeb(timeout = 300000) {
+	private async toWeb(timeout = WEBVIEW_TIMEOUT) {
 		const { core } = this;
 		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return;
 		const end = Date.now() + timeout;
@@ -443,8 +443,8 @@ class IosDevice implements Device {
 				if (gone && Date.now() - gone > 10000) throw new DeviceDied(`${this.app} is not running`);
 			}
 			if (Date.now() > end) {
-				const message = `No page in the web inspector for ${Math.round(timeout / 1000)} s`;
-				if (this.app) throw new DeviceDied(message);
+				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2)`;
+				if (this.app) throw new DeviceDied(`${message}: the browser is treated as dead`);
 				throw Error(message);
 			}
 			await delay(1000);
