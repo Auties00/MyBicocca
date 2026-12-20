@@ -1,7 +1,8 @@
 name: Android host
 description: >-
   Prepares a Linux runner to drive an Android emulator: KVM for the emulator, Appium with its
-  UiAutomator2 driver, ffmpeg, and the JDK the driver needs.
+  UiAutomator2 driver, ffmpeg, the JDK the driver needs, and the target's pinned APKs, each cached
+  across jobs and runs under its own SHA-256.
 inputs:
   appium:
     description: The Appium version.
@@ -18,6 +19,18 @@ runs:
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
         sudo udevadm control --reload-rules
         sudo udevadm trigger --name-match=kvm
+    # The image's command-line tools (12.0) predate the Pixel Fold: their avdmanager has no
+    # `pixel_fold` profile, which the foldables' hinge needs. A pinned newer release (sdkmanager checks
+    # it against Google's repository) takes the place of `latest`, which the emulator action and
+    # src/devices/android/emulator.ts both use.
+    - name: Command-line tools that know the Pixel Fold
+      shell: bash
+      run: |
+        sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0' >/dev/null
+        sudo rm -rf "$sdk/cmdline-tools/latest"
+        sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
+        "$sdk/cmdline-tools/latest/bin/avdmanager" list device -c | grep -qx pixel_fold
     - name: Cache Appium
       id: appium
       uses: actions/cache@v4
@@ -40,3 +53,54 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
+    # The target's pinned APKs, one cache entry per file keyed by its SHA-256, so APKMirror is asked
+    # once per pin, not once per job (every job installing the same Chrome shares its entry). The
+    # target comes from the emulator step before this action (MYBICOCCA_TARGET, written by
+    # src/devices/android/emulator.ts); a job without it (the prototypes) skips all of this.
+    # Downloaded here, before the emulator boots, and saved at once: a job that fails later still
+    # leaves its files to the next. A file that cannot be had now is left to provisioning, which tries
+    # again and reports why in the target's results.
+    - name: The pinned APKs the target installs
+      id: pins
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/devices/android/download.ts plan
+    - id: pin1
+      if: steps.pins.outputs.key1 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path1 }}
+        key: ${{ steps.pins.outputs.key1 }}
+    - id: pin2
+      if: steps.pins.outputs.key2 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path2 }}
+        key: ${{ steps.pins.outputs.key2 }}
+    - id: pin3
+      if: steps.pins.outputs.key3 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path3 }}
+        key: ${{ steps.pins.outputs.key3 }}
+    - name: Download the pinned APKs the cache did not have
+      id: fetch
+      if: steps.pins.outputs.count != '0'
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/devices/android/download.ts fetch
+    - if: steps.fetch.outputs.have1 == 'true' && steps.pin1.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path1 }}
+        key: ${{ steps.pins.outputs.key1 }}
+    - if: steps.fetch.outputs.have2 == 'true' && steps.pin2.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path2 }}
+        key: ${{ steps.pins.outputs.key2 }}
+    - if: steps.fetch.outputs.have3 == 'true' && steps.pin3.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path3 }}
+        key: ${{ steps.pins.outputs.key3 }}

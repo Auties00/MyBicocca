@@ -73,19 +73,46 @@ export async function applyDeviceSettings(emulator: Emulator, target: AndroidTar
 }
 
 /**
- * Sets the system time zone without root: the time zone detector's manual suggestion from API 31,
- * the alarm service's call before it. Checked through `persist.sys.timezone`.
+ * The ways to set the system time zone, in the order tried. The shell (uid 2000) holds SET_TIME_ZONE
+ * on every level, not SUGGEST_MANUAL_TIME_AND_ZONE: the time zone detector's manual suggestion
+ * fails with a SecurityException from API 31, on Google APIs and Play images alike. So:
+ * - `cmd alarm set-timezone`: AlarmManagerService's shell command, on API 28 to 37 (AOSP: Android 9's
+ *   services/core/…/AlarmManagerService.java to main's apex/jobscheduler/…), which calls its
+ *   `setTimeZone`, guarded by SET_TIME_ZONE;
+ * - `service call alarm 3`: the same `setTimeZone` through Binder (IAlarmManager's third method on
+ *   every level), which set it on API 28 to 30 in CI;
+ * - as root, the detector's suggestion: `su` exists on Google APIs images only (userdebug builds),
+ *   never on Play images.
+ * Whichever answers, only `persist.sys.timezone` reading the zone counts.
  */
-export async function setTimeZone(emulator: Emulator, zone: string) {
+export const TIME_ZONE_METHODS: ReadonlyArray<(zone: string) => string[]> = [
+	(zone) => ['cmd', 'alarm', 'set-timezone', zone],
+	(zone) => ['service', 'call', 'alarm', '3', 's16', zone],
+	(zone) => ['su', '0', 'cmd', 'time_zone_detector', 'suggest_manual_time_zone', '--zone_id', zone]
+];
+
+/**
+ * Sets the system time zone (TIME_ZONE_METHODS), or fails saying what each way answered. `settle`:
+ * how long the property may take to read the zone after a way answers.
+ */
+export async function setTimeZone(emulator: Pick<Emulator, 'sh' | 'api'>, zone: string, settle = 3000) {
 	if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(zone)) throw Error(`Not a time zone: ${zone}`);
-	const api = await emulator.api();
-	if (api >= 31) await emulator.sh(['cmd', 'time_zone_detector', 'suggest_manual_time_zone', '--zone_id', zone]);
-	else await emulator.sh(['service', 'call', 'alarm', '3', 's16', zone]);
-	for (let i = 0; i < 20; i++) {
-		if ((await emulator.sh(['getprop', 'persist.sys.timezone'])).trim() === zone) return;
-		await delay(250);
+	const current = async () => (await emulator.sh(['getprop', 'persist.sys.timezone'])).trim();
+	if ((await current()) === zone) return;
+	const answers: string[] = [];
+	for (const method of TIME_ZONE_METHODS) {
+		const command = method(zone);
+		const answer = await emulator.sh(command, 30_000).then(
+			(out) => out.trim() || 'no output',
+			(error: unknown) => `failed: ${messageOf(error).replace(/\s+/g, ' ').slice(0, 300)}`
+		);
+		answers.push(`\`${command.join(' ')}\`: ${answer}`);
+		for (const end = Date.now() + settle; ; await delay(250)) {
+			if ((await current()) === zone) return;
+			if (Date.now() >= end) break;
+		}
 	}
-	throw Error(`The time zone stayed ${(await emulator.sh(['getprop', 'persist.sys.timezone'])).trim()}, not ${zone}`);
+	throw Error(`The time zone stayed ${(await current()) || 'unset'}, not ${zone}, on API ${await emulator.api()}. Tried:\n${answers.join('\n')}`);
 }
 
 /** The SDK's newest aapt2, which reads an APK's manifest. */

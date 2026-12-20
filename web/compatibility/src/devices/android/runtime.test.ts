@@ -26,7 +26,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { staticLibraries } from './provision.ts';
+import { TIME_ZONE_METHODS, setTimeZone, staticLibraries } from './provision.ts';
 
 after(stopMarkers);
 
@@ -366,4 +366,53 @@ test('which document is a tab the page opened, and which took a tab\'s place', (
 	assert.equal(successor(live.slice(0, 2), claims, 5500), undefined);
 	claims.keepOnly('A');
 	assert.ok(!claims.has('B') && claims.has('A'));
+});
+
+/** An emulator whose shell runs `answer` for each command and keeps `persist.sys.timezone`. */
+function zoneEmulator(answer: (args: string[], set: (zone: string) => void) => string, zone = 'America/New_York') {
+	const commands: string[] = [];
+	const emulator = {
+		api: async () => 33,
+		sh: async (args: string[]) => {
+			if (args.join(' ') === 'getprop persist.sys.timezone') return zone + '\n';
+			commands.push(args.join(' '));
+			return answer(args, (z) => (zone = z));
+		}
+	};
+	return { emulator, commands };
+}
+
+test('the time zone through the alarm service, which the shell may call on every level', async () => {
+	assert.deepEqual(TIME_ZONE_METHODS[0]('Europe/Rome'), ['cmd', 'alarm', 'set-timezone', 'Europe/Rome']);
+	const works = zoneEmulator((args, set) => (args[0] === 'cmd' && args[1] === 'alarm' ? (set(args[3]), '') : ''));
+	await setTimeZone(works.emulator, 'Europe/Rome', 0);
+	assert.deepEqual(works.commands, ['cmd alarm set-timezone Europe/Rome']);
+	// Already the zone: nothing to run.
+	const already = zoneEmulator(() => '', 'Europe/Rome');
+	await setTimeZone(already.emulator, 'Europe/Rome', 0);
+	assert.deepEqual(already.commands, []);
+});
+
+test('the time zone: the next way after a refusal, and every answer named when none takes', async () => {
+	const refused = 'java.lang.SecurityException: Neither user 2000 nor current process has android.permission.SET_TIME_ZONE.';
+	const second = zoneEmulator((args, set) => {
+		if (args[0] === 'cmd') throw Error(refused);
+		if (args[0] === 'service') set(args[5]);
+		return 'Result: Parcel(00000000    \'....\')';
+	});
+	await setTimeZone(second.emulator, 'Europe/Rome', 0);
+	assert.deepEqual(second.commands, ['cmd alarm set-timezone Europe/Rome', 'service call alarm 3 s16 Europe/Rome']);
+	const none = zoneEmulator((args) => {
+		if (args[0] === 'su') throw Error('/system/bin/sh: su: inaccessible or not found');
+		if (args[0] === 'cmd') throw Error(refused);
+		return '';
+	});
+	await assert.rejects(setTimeZone(none.emulator, 'Europe/Rome', 0), (error: Error) => {
+		assert.match(error.message, /stayed America\/New_York, not Europe\/Rome, on API 33/);
+		assert.match(error.message, /`cmd alarm set-timezone Europe\/Rome`: failed: java\.lang\.SecurityException/);
+		assert.match(error.message, /`service call alarm 3 s16 Europe\/Rome`: no output/);
+		assert.match(error.message, /`su 0 cmd time_zone_detector .*`: failed: .*su: inaccessible/);
+		return true;
+	});
+	await assert.rejects(setTimeZone(none.emulator, 'Rome; reboot', 0), /Not a time zone/);
 });

@@ -1,18 +1,31 @@
 // Pinned files for the Android jobs, downloaded once into the cache by hash (src/download.ts), and
 // APKMirror's signed links followed to the file.
+//
+// In CI each pinned APK is also cached across jobs under its own SHA-256 (.github/actions/android-host):
+// emulator.ts hands the target to the later steps (MYBICOCCA_TARGET), and before the emulator boots
+//   node src/devices/android/download.ts plan    →   $GITHUB_OUTPUT: key1/path1… for actions/cache
+//   node src/devices/android/download.ts fetch   →   the files the cache did not have, downloaded
+// so APKMirror is asked once per pin, not once per job.
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { appendFile, mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { AGENT, downloadPinned } from '../../download.ts';
-import { firstLine } from '../../errors.ts';
-import type { Source } from './pins.ts';
+import { Env } from '../../config/env.ts';
+import { AGENT, HttpError, backoffMs, downloadPinned, isBusy, retryAfterMs } from '../../download.ts';
+import { messageOf } from '../../errors.ts';
+import type { AndroidTarget } from './browsers.ts';
+import { parseTarget } from './emulator.ts';
+import { pinsFor, type Pin, type Source } from './pins.ts';
 
-/**
- * The pinned file on disk, downloaded into `cache` if it is not there yet. The name carries the hash,
- * so a pin that changes never meets an old file.
- */
+/** Where a pin is kept in the cache: the name carries the hash, so a pin that changes never meets an old file. */
+export function pinPath(pin: { sha256: string; file: string }, cache: string): string {
+	return join(cache, 'pins', `${pin.sha256.slice(0, 16)}-${pin.file}`);
+}
+
+/** The pinned file on disk, downloaded into `cache` if it is not there yet. */
 export function fetchPinned(
 	pin: { sha256: string; source: Source; file: string },
 	cache: string,
@@ -20,43 +33,179 @@ export function fetchPinned(
 ): Promise<string> {
 	const { source } = pin;
 	return downloadPinned(
-		source.kind === 'direct' ? source.url : (to) => apkMirror(source.page, to),
+		source.kind === 'direct' ? source.url : (to) => apkMirror(source.page, to, log),
 		pin.sha256,
-		join(cache, 'pins', `${pin.sha256.slice(0, 16)}-${pin.file}`),
+		pinPath(pin, cache),
 		{ log }
 	);
+}
+
+/** Attempts of one APKMirror request while it answers "not now" (403, 429, 503…), before the download's own retries. */
+const APKMIRROR_ATTEMPTS = 4;
+
+/** What a header dump (`curl -D`) says in its last response: redirects come first. */
+export function lastResponse(headers: string): { status: number; get(name: string): string | undefined } {
+	const blocks = headers.split(/\r?\n\r?\n/).filter((b) => /^HTTP\//.test(b.trim()));
+	const block = blocks.at(-1)?.trim() ?? '';
+	const status = Number(block.match(/^HTTP\/[\d.]+\s+(\d{3})/)?.[1] ?? 0);
+	const lines = block.split(/\r?\n/).slice(1);
+	return {
+		status,
+		get: (name) =>
+			lines
+				.find((l) => l.toLowerCase().startsWith(name.toLowerCase() + ':'))
+				?.slice(name.length + 1)
+				.trim()
+	};
+}
+
+/** A refused page's own words: its title (Cloudflare's challenge says "Just a moment..."). */
+export function titleOf(html: string): string | undefined {
+	return html
+		.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]
+		?.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, 120);
 }
 
 /**
  * APKMirror publishes no stable download address: each visit signs a link of its own, and only the
  * hash it shows for the file stays. The variant page links to a key page, which links to the file.
- * Through curl: the site's bot protection answers Node's fetch with 403.
+ * Through curl: the site's bot protection answers Node's fetch with 403. The same requests as the
+ * old android.sh made (user agent, cookie jar, each page the next one's referer), with a browser's
+ * Accept headers. A refusal names its status, Retry-After and Cloudflare's verdict, and is asked
+ * again after the wait it asks for (backoffMs).
  */
-async function apkMirror(page: string, to: string) {
-	const site = 'https://www.apkmirror.com';
+export async function apkMirror(page: string, to: string, log: (line: string) => void, attempts = APKMIRROR_ATTEMPTS) {
+	// https://www.apkmirror.com for every pin; the page's own origin, so a test can stand in for it.
+	const site = new URL(page).origin;
 	const dir = await mkdtemp(join(tmpdir(), 'apkmirror-'));
 	const jar = join(dir, 'cookies');
-	const curl = async (url: string, referer: string, out?: string, minutes = 1) => {
-		const args = ['-fsSL', '--retry', '3', '-A', AGENT, '-c', jar, '-b', jar, '-e', referer, url, ...(out ? ['-o', out] : [])];
+	let request = 0;
+	const curl = async (url: string, referer: string, out: string, minutes: number) => {
+		const headers = join(dir, `headers-${++request}`);
+		// curl's own retries cover a dropped connection; a refusal is retried below, after its wait.
+		const args = [
+			'-sSL',
+			'--retry', '2',
+			'-A', AGENT,
+			'-H', 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+			'-H', 'Accept-Language: en-US,en;q=0.9',
+			'-c', jar, '-b', jar,
+			'-e', referer,
+			'-D', headers,
+			'-o', out,
+			'-w', '%{http_code}',
+			url
+		];
 		const { stdout } = await promisify(execFile)('curl', args, {
 			timeout: minutes * 60_000,
 			killSignal: 'SIGKILL',
-			maxBuffer: 32 * 1024 * 1024
+			maxBuffer: 1024 * 1024
 		}).catch((error: unknown) => {
-			throw Error(`curl ${url}: ${firstLine(error)}`, { cause: error });
+			// curl's own words ("curl: (28) Operation timed out…") are on stderr, past the command line.
+			const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+			const killed = (error as { killed?: boolean }).killed;
+			throw Error(`curl ${url}: ${killed ? `no answer within ${minutes} min (killed)` : stderr || messageOf(error)}`, { cause: error });
 		});
-		return stdout;
+		const status = Number(stdout.trim());
+		if (status >= 200 && status < 300) return;
+		const answer = existsSync(headers) ? lastResponse(await readFile(headers, 'utf8')) : undefined;
+		const title = titleOf(await head(out));
+		const detail = [
+			answer?.get('server') && `server ${answer.get('server')}`,
+			answer?.get('cf-mitigated') && `cf-mitigated ${answer.get('cf-mitigated')}`,
+			title && `page "${title}"`
+		]
+			.filter(Boolean)
+			.join(', ');
+		throw new HttpError(url, status, retryAfterMs(answer?.get('retry-after')), detail);
+	};
+	/** One request, asked again while the site answers "not now". */
+	const get = async (url: string, referer: string, out: string, minutes = 1) => {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await curl(url, referer, out, minutes);
+			} catch (error) {
+				if (!isBusy(error) || attempt >= attempts) throw error;
+				const wait = backoffMs(error, attempt);
+				log(`${error.message}; asking again in ${Math.round(wait / 1000)} s (${attempt} of ${attempts})`);
+				await delay(wait);
+			}
+		}
 	};
 	try {
-		const variant = await curl(page, site + '/');
-		const key = variant.match(/download\/\?key=[0-9a-f]+(?:&(?:amp;)?forcebaseapk=true)?/)?.[0];
+		const variantPage = join(dir, 'variant.html');
+		await get(page, site + '/', variantPage);
+		const key = (await readFile(variantPage, 'utf8')).match(/download\/\?key=[0-9a-f]+(?:&(?:amp;)?forcebaseapk=true)?/)?.[0];
 		if (!key) throw Error(`${page}: no download key on the page`);
 		const keyPage = page + key.replace(/&amp;/g, '&');
-		const linkPage = await curl(keyPage, page);
-		const file = linkPage.match(/download\.php\?id=\d+&(?:amp;)?key=[0-9a-f]+(?:&(?:amp;)?forcebaseapk=true)?/)?.[0];
+		const linkPage = join(dir, 'link.html');
+		await get(keyPage, page, linkPage);
+		const file = (await readFile(linkPage, 'utf8')).match(/download\.php\?id=\d+&(?:amp;)?key=[0-9a-f]+(?:&(?:amp;)?forcebaseapk=true)?/)?.[0];
 		if (!file) throw Error(`${keyPage}: no file link on the page`);
-		await curl(`${site}/wp-content/themes/APKMirror/${file.replace(/&amp;/g, '&')}`, keyPage, to, 15);
+		await get(`${site}/wp-content/themes/APKMirror/${file.replace(/&amp;/g, '&')}`, keyPage, to, 15);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+/** The first 64 KB of a file as text (a refused page's title is near its top); empty when there is none. */
+async function head(file: string): Promise<string> {
+	const handle = await open(file, 'r').catch(() => undefined);
+	if (!handle) return '';
+	try {
+		const buffer = Buffer.alloc(64 * 1024);
+		const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+		return buffer.subarray(0, bytesRead).toString('utf8');
+	} finally {
+		await handle.close();
+	}
+}
+
+/** Slots android-host has for the files of one target: a WebView pin and its other signature need two. */
+export const CACHE_SLOTS = 3;
+
+/**
+ * The files a target downloads, each with the actions/cache key it is kept under: the pin's SHA-256,
+ * so every job that installs the same file shares one entry. A pin's other signature too: which one
+ * installs is only found on the device. At most CACHE_SLOTS, more fails here rather than going uncached.
+ */
+export function cachePlan(target: AndroidTarget, cache: string): Array<{ key: string; path: string; pin: Pin }> {
+	const pins = pinsFor(target).flatMap((pin) => [pin, ...(pin.alternative ? [pin.alternative] : [])]);
+	if (pins.length > CACHE_SLOTS)
+		throw Error(`${target.id} downloads ${pins.length} pinned files; .github/actions/android-host caches ${CACHE_SLOTS}`);
+	return pins.map((pin) => ({ key: `android-pin-${pin.sha256}`, path: resolve(pinPath(pin, cache)), pin }));
+}
+
+if (import.meta.main) {
+	const command = process.argv[2];
+	const json = process.env.MYBICOCCA_TARGET;
+	const { MYBICOCCA_CACHE: cache } = Env.pick({ MYBICOCCA_CACHE: true }).parse(process.env);
+	// No target handed on (a job that runs no emulator.ts step): nothing to plan, nothing cached.
+	const plan = json ? cachePlan(parseTarget(json), cache) : [];
+	if (command === 'plan') {
+		const lines = plan.flatMap(({ key, path }, i) => [`key${i + 1}=${key}`, `path${i + 1}=${path}`]);
+		const text = [`count=${plan.length}`, ...lines].join('\n') + '\n';
+		if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);
+		else process.stdout.write(text);
+	} else if (command === 'fetch') {
+		// A file that cannot be had now is left to provisioning, which tries again and reports it in
+		// the target's results: this step never fails the job.
+		const have: string[] = [];
+		for (const [i, { path, pin }] of plan.entries()) {
+			try {
+				// Kept only when its hash is the pinned one (downloadPinned).
+				if (resolve(await fetchPinned(pin, cache)) === path) have.push(`have${i + 1}=true`);
+			} catch (error) {
+				console.log(`::warning title=Pinned download::${pin.what}: ${messageOf(error).replace(/\s+/g, ' ')} (provisioning tries again)`);
+			}
+		}
+		const text = have.join('\n') + (have.length ? '\n' : '');
+		if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);
+		else process.stdout.write(text);
+	} else {
+		console.error('Usage: node src/devices/android/download.ts plan|fetch   (the target in MYBICOCCA_TARGET)');
+		process.exitCode = 2;
 	}
 }

@@ -3,7 +3,8 @@
 // foldables' real hinge profiles included), and a cold boot each time.
 //
 // In the workflow, a step before the runner writes these as outputs and the runner reads them:
-//   node src/devices/android/emulator.ts '<target JSON>'   →   $GITHUB_OUTPUT
+//   node src/devices/android/emulator.ts '<target JSON>'   →   $GITHUB_OUTPUT (and the target, as
+//   MYBICOCCA_TARGET, to $GITHUB_ENV for android-host's cache of pinned files)
 // and the runner's `script:` then runs the job (`node src/cli/run.ts <target-id>`), which provisions
 // through provision.ts. Locally, with no emulator attached, `boot` starts one with the same settings.
 import { execFile, spawn } from 'node:child_process';
@@ -66,7 +67,7 @@ export function systemImage(target: AndroidTarget): string {
 }
 
 /** Parses a target given as JSON, as the matrix carries it. */
-function parseTarget(json: string): AndroidTarget {
+export function parseTarget(json: string): AndroidTarget {
 	const target = CheckedTarget.parse(JSON.parse(json));
 	if (target.kind !== 'android') throw Error(`${target.id} is not an Android target`);
 	return target;
@@ -110,4 +111,6 @@ if (import.meta.main) {
 	const lines = Object.entries(inputs).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
 	if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, lines);
 	else process.stdout.write(lines);
+	// The target, for the job's later steps: android-host caches its pinned files by hash (download.ts).
+	if (process.env.GITHUB_ENV) await appendFile(process.env.GITHUB_ENV, `MYBICOCCA_TARGET=${JSON.stringify(target)}\n`);
 }

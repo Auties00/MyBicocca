@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { addressBar, answerable, hingeAngle, barPosition, checkedState, otherWindows, pageView, parseHierarchy, sheets, shellCommands, taskOf } from './ui.ts';
+import { addressBar, answerable, hingeAngle, barPosition, checkedState, javaPattern, named, otherWindows, pageView, parseHierarchy, scrollables, sheets, shellCommands, shownNames, taskOf } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
 const CHROME = `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0">
@@ -106,4 +106,50 @@ test("the hinge angle from the emulator console's echo, not the 0 in its name", 
 	assert.equal(hingeAngle('hinge-angle0 = 90.500000\nOK'), 90.5);
 	assert.equal(hingeAngle('hinge-angle0 = 0.000000\nOK'), 0);
 	assert.throws(() => hingeAngle('KO: unknown sensor name'), /No hinge angle/);
+});
+
+// Firefox 162's menu, modelled on its source (MenuFragment, MenuDialogBottomSheet, android-components'
+// Menu), not captured from a run: a Compose bottom sheet whose drag handle scrolls too, and a
+// LazyColumn that composes only the rows on screen (Settings is further down, not in the dump).
+const FIREFOX_MENU = `<hierarchy rotation="1"><node class="android.widget.FrameLayout" package="org.mozilla.firefox" bounds="[0,0][1280,720]">
+<node class="android.view.View" package="org.mozilla.firefox" scrollable="true" bounds="[300,40][980,70]"><node class="android.widget.Button" content-desc="Close menu" package="org.mozilla.firefox" clickable="true" bounds="[600,44][680,66]"/></node>
+<node class="android.view.View" package="org.mozilla.firefox" scrollable="true" bounds="[300,80][980,720]">
+<node class="android.view.View" package="org.mozilla.firefox" text="Bookmark this page" clickable="true" bounds="[320,90][960,150]"/>
+<node class="android.view.View" package="org.mozilla.firefox" text="Desktop site, Off" clickable="true" bounds="[320,160][960,220]"/>
+<node class="android.view.View" package="org.mozilla.firefox" text="Sign in, Sync passwords, tabs, and more" clickable="true" bounds="[320,600][960,700]"/>
+</node></node>
+<node class="android.webkit.WebView" package="org.mozilla.firefox" scrollable="true" bounds="[0,0][1280,720]"><node class="android.view.View" text="Settings" package="org.mozilla.firefox" scrollable="true" bounds="[0,0][100,100]"/></node></hierarchy>`;
+
+test("the browser's own scrolling lists, largest first, never the page's", () => {
+	const nodes = parseHierarchy(FIREFOX_MENU);
+	assert.deepEqual(
+		scrollables(nodes).map((n) => n.bounds),
+		[
+			{ left: 300, top: 80, right: 980, bottom: 720 },
+			{ left: 300, top: 40, right: 980, bottom: 70 }
+		]
+	);
+});
+
+test('menu items by name: a merged Compose row by its title, never the page\'s text', () => {
+	const nodes = parseHierarchy(FIREFOX_MENU);
+	assert.equal(named(nodes, javaPattern('(?i)^(settings|impostazioni)$')).length, 0);
+	assert.equal(named(nodes, /^(desktop site|sito desktop)$/i)[0]?.text, 'Desktop site, Off');
+	assert.equal(named(nodes, javaPattern('(?i)^(sign in|accedi)$'))[0]?.bounds.top, 600);
+	assert.equal(named(nodes, javaPattern('(?i)^close menu$'))[0]?.desc, 'Close menu');
+});
+
+test('a Java pattern for UiAutomator reads the same in JavaScript', () => {
+	assert.ok(javaPattern('(?i)^(settings|impostazioni)$').test('Impostazioni'));
+	assert.ok(!javaPattern('^(Settings)$').test('settings'));
+	assert.ok(javaPattern('(?i)^(top|in alto)$').test('In alto'));
+});
+
+test("what the browser shows instead, for an item's error", () => {
+	assert.deepEqual(shownNames(parseHierarchy(FIREFOX_MENU)), [
+		'Close menu',
+		'Bookmark this page',
+		'Desktop site, Off',
+		'Sign in, Sync passwords, tabs, and more'
+	]);
 });
