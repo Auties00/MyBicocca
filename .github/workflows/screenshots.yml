@@ -351,7 +351,8 @@ jobs:
         if: steps.screenshots-pr.outputs.pull-request-operation == 'created' || steps.screenshots-pr.outputs.pull-request-operation == 'updated'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/update-screenshots
+          PR: ${{ steps.screenshots-pr.outputs.pull-request-number }}
+        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/update-screenshots -f pr="$PR"
 
       # A pull request, or a manual run on a branch other than main, gets the images on that branch.
       # The push is made with the default token, which does not start other workflows, so this
@@ -373,7 +374,7 @@ jobs:
             git commit -m "chore(screenshots): retake demo screenshots"
             git pull --rebase origin "$BRANCH"
             git push origin "HEAD:$BRANCH"
-            gh workflow run web-app.yml --repo "$REPO" --ref "$BRANCH"
+            gh workflow run web-app.yml --repo "$REPO" --ref "$BRANCH" -f pr="$PR"
           fi
           # The reminders about missing images live on the pull request, if there is one.
           if [ -z "$PR" ]; then

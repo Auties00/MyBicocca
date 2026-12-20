@@ -6,9 +6,8 @@ The agreed plans are the source of truth: the final plan, and the architecture p
 reviewed against them by adversarial agents before it counts as done. Anything that departs from
 them is asked about first.
 
-The old suite is the `*.ts` and `*.sh` files at the top of the folder. It was failing, so nothing is
-compared with it: when the new suite is ready, the workflow switches to `src/cli/run.ts` and the old
-files are deleted in the same commit. Until then nothing is pushed, so no runner time goes into it.
+It replaced an older suite (shell scripts and JavaScript at the top of this folder), which was failing
+and was deleted when CI switched to `src/cli/run.ts`; nothing was compared with it.
 
 ## Rules
 - **Node 24 runs the code as written**, with its types stripped. Only erasable syntax is allowed
@@ -40,7 +39,7 @@ files are deleted in the same commit. Until then nothing is pushed, so no runner
   - After `MAX_RESTARTS`, the remaining scenarios are skipped with that reason.
   - The restart is our code in `scenario()`; node:test never retries anything.
 - **Prevent, don't dismiss.** Browser and OS popups are turned off before launch: policies, prefs,
-  flags, simulator defaults, and the device owner (TestDPC, already pinned by hash in `android.sh`).
+  flags, simulator defaults, and the device owner (TestDPC, pinned by hash in `devices/android/pins.ts`).
   - `Device.popups.answer` is the fallback. Each popup it answers is named once, in a warning at the
     end of the run.
   - One check fails if any browser window other than the page's is found (`popups.windows`).
@@ -159,7 +158,10 @@ files are deleted in the same commit. Until then nothing is pushed, so no runner
   - It reads every job's CTRF.
   - The PR comment is small: a headline, one table per platform (one row per job when the devices
     don't fit), the top problems with films, and links to the job summary and an HTML report on R2.
-    It is posted with `marocchino/sticky-pull-request-comment`, pinned by SHA.
+    It is posted by `publish/post.ts`, not by a sticky-comment action: the visual gate trusts only
+    the bot's own comment (ticks in it can only come from people with write access), so the poster
+    and the gate must pick the very same comment, by author and marker, which an action cannot
+    guarantee.
   - Job summaries come from `ctrf-io/github-test-reporter`.
   - Uploads use `@aws-sdk/client-s3` and `lib-storage`, with immutable keys per run and an R2
     lifecycle on these folders only.
@@ -180,21 +182,10 @@ files are deleted in the same commit. Until then nothing is pushed, so no runner
   - a weekly job that opens a PR with new pins and hashes, plus a check of every pinned URL and
     hash.
 
-## What each module replaces
-- `config` replaces `matrix.ts`, `pages.ts`, `scenarios.ts` and the config tests in
-  `checks.test.ts`.
-- `page` replaces `page.ts`, `audit.ts`, `checks.ts`, `markers.ts`, and `server.ts`'s `setup`.
-- `site` replaces `server.ts`, `bridge.ts`, `probe.ts`, `stream.ts` and `university.ts`.
-- `devices/desktop` replaces `browser.ts`, the desktop half of `record.ts`, the desktop parts of
-  `desktop.ts`, and the provisioning and policies in `run.sh`.
-- `devices/android` replaces `android.sh`, `device.ts` and the Android parts of `mobile.ts`.
-- `devices/ios` replaces `apple.sh`, `safari.ts` and the iOS parts of `mobile.ts`.
-- `suite` replaces the scenarios in `desktop.ts`, `mobile.ts` and `sweep.ts`, and `steps.ts`.
-- `report` and `publish` replace `report.ts`, `publish.ts`, `visual.ts` and `gate.ts`.
-
-## Switching over
-- The new suite replaces the old one in one change: the workflow runs `node src/cli/run.ts` for every
-  target, and the old files (`*.ts`, `run.sh`, `android.sh`, `apple.sh`) and `sirv` are deleted.
-- What the old shell scripts set up that still matters (popup prevention, policies, TestDPC,
-  simulator defaults) moves into `devices/*` provisioning first.
-- Desktop is written and checked locally first; every later device reuses its suite.
+## Known limits, decided
+- Windows at 125% and 150% scales the browser (`--force-device-scale-factor`, `devPixelsPerPx`),
+  verified in the page: a real system DPI change needs a sign-out, which a hosted runner cannot do.
+  Windows' own title bar, dialogs and system font rendering at that DPI are not covered.
+- Firefox and Samsung Internet on Android use the probe until the `Prototype / …` jobs prove
+  geckodriver and chromedriver on them; then `MYBICOCCA_DRIVERS` names them and the probe goes.
+- The web app's location is named once, in `config/app.ts`.
