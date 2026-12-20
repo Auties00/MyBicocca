@@ -65,14 +65,6 @@ export const Quarantine = z.object({
 export type Quarantine = z.infer<typeof Quarantine>;
 
 /**
- * Which suite runs a target while the rewrite moves targets over. To move a batch, the workflow is
- * started by hand on the same commit with that batch on `ts` (input `ts`); publish/parity.ts compares
- * that run's verdicts with the normal run's. A batch moves only when they match.
- */
-export const Engine = z.enum(['legacy', 'ts']);
-export type Engine = z.infer<typeof Engine>;
-
-/**
  * One screen configuration of a phone or tablet, run in a process of its own (src/cli/run.ts). The
  * device itself (simulator type, AVD profile) is the target's: one simulator or emulator per job.
  * The matrix spreads the settings over jobs so that each value gets the full suite somewhere.
@@ -108,7 +100,6 @@ const common = {
 	runner: z.string(),
 	/** The job's name after `Web / `, and the name of its report folder. */
 	id: z.string().regex(/^[a-z0-9.-]+$/),
-	engine: Engine.default('legacy'),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */
 	reportOnly: z.boolean().default(false),
 	quarantine: Quarantine.optional()
