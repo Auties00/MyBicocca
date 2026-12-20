@@ -425,11 +425,26 @@ const MOODLE_DIRECT = 'https://elearning.unimib.it/webservice/';
  */
 function university() {
 	const original = window.fetch.bind(window);
-	window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+	window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 		if (!url.startsWith(MOODLE_DIRECT)) return original(input, init);
 		const local = '/relay/' + url.slice('https://'.length);
-		return original(input instanceof Request ? new Request(local, input) : local, init);
+		if (!(input instanceof Request)) return original(local, init);
+		// A Request's body is a stream, which `new Request(local, input)` would need `duplex` for (Chrome
+		// throws without it, older browsers know no such option): its bytes are read and sent again.
+		const body = input.method === 'GET' || input.method === 'HEAD' ? undefined : await input.clone().arrayBuffer();
+		const copy = new Request(local, {
+			method: input.method,
+			headers: input.headers,
+			body,
+			credentials: input.credentials,
+			cache: input.cache,
+			redirect: input.redirect,
+			referrer: input.referrer,
+			integrity: input.integrity,
+			signal: input.signal
+		});
+		return original(copy, init);
 	};
 }
 

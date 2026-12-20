@@ -8,23 +8,46 @@ import { pages } from '../config/pages.ts';
 import { area, scenario } from './context.ts';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
-import { audit, boxes, named, path, resize, shown, until, visit } from './steps.ts';
+import { audit, boxes, named, path, resize, shown, sought, until, visit } from './steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /**
+ * What the Profile's own heading says at each of its addresses (the app's profileView.ts): the page's
+ * header, or the pane's title. A course draws its own header, the course's name, as a page; as a pane
+ * its title says "Insegnamento".
+ */
+function profileTitle(route: string): string | undefined {
+	const at = route.split('?')[0];
+	if (at === 'profile') return 'Profilo';
+	if (at === 'profile/simulator') return 'Simulatore della media';
+	if (at === 'profile/exams') return 'Libretto';
+	return undefined;
+}
+
+/**
  * The Profile, as a page or as the pane over the calendar: loaded beside the rail it goes by the
- * calendar and comes back to its own address with the pane open, so the address and the Profile's own
- * content (a heading, or the pane) are what is checked.
+ * calendar and comes back to its own address with the pane open. Its address must stay, and the
+ * Profile itself show: its body (`.profile`, the app's ProfileBody) in the page or the pane, under
+ * the heading its address has.
  */
 async function profileShown(d: Device, site: Site, route: string) {
 	const wanted = new URL(site.url('demo', route)).pathname;
 	await until(() => path(d), (p) => p === wanted, `the Profile at ${wanted}, as a page or a pane`);
-	await until(
-		async () => (await d.call('exists', ['dialog[open]'], { again: true })) || (await d.call('exists', ['main h1'], { again: true })),
-		(ok) => ok,
-		'the Profile to show'
-	);
 	await shown(d, route);
+	const where = await until(
+		async () =>
+			(await d.call('seek', [{ css: 'dialog[open] .profile' }], { again: true })) === 'found'
+				? 'pane'
+				: (await d.call('seek', [{ css: 'main .profile' }], { again: true })) === 'found'
+					? 'page'
+					: 'neither',
+		(w) => w !== 'neither',
+		"the Profile's body, in its page or its pane"
+	);
+	const pane = where === 'pane';
+	const title = profileTitle(route);
+	if (pane) await sought(d, { css: 'dialog[open] h2.title', text: title ?? 'Insegnamento' });
+	else await sought(d, { css: 'main h1', text: title });
 }
 
 area(() => {

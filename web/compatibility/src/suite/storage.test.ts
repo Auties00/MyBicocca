@@ -69,8 +69,9 @@ area(() => {
 		await d.call('go', [login]);
 		await delay(1500);
 		await until(
-			async () => (await d.call('pending', [], { again: true })) === true && (await d.call('exists', ['main h1'], { again: true })),
+			async () => (await d.call('pending', [], { again: true })) === true && (await d.call('seek', [{ css: 'main button', text: 'Inizia' }], { again: true })) === 'found',
 			(ok) => ok,
+			// The first launch's welcome, its "Inizia" ready to press: the sign-in, whole, with no network.
 			'the sign-in page from the cache',
 			30_000
 		);

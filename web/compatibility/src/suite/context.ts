@@ -95,6 +95,11 @@ export function begin(context: Context) {
 	current = context;
 }
 
+/** The context, or nothing outside a run (a unit test driving steps on a fake device). */
+export function maybeContext(): Context | undefined {
+	return current;
+}
+
 export function context(): Context {
 	if (!current) throw Error('The suite runs from src/cli/run.ts, which provisions its device');
 	return current;

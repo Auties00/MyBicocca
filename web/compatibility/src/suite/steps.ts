@@ -8,11 +8,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { layers } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
-import type { Device, Settings } from '../devices/device.ts';
+import { Unsupported, type Device, type Settings } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
-import { isDeath, skip, undo } from './context.ts';
+import { isDeath, maybeContext, skip, undo } from './context.ts';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -81,7 +81,8 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 	let last = '';
 	await until(
 		async () => {
-			if ((await d.call('seek', [what])) !== 'found') return 'not found';
+			const state = await d.call('seek', [what]);
+			if (state !== 'found') return state === 'missing' ? 'not found' : state;
 			const target = await d.call('target', []);
 			const box = target ? [target.rect.x, target.rect.y, target.rect.width, target.rect.height].map(Math.round).join() : '';
 			const still = box !== '' && box === last;
@@ -101,19 +102,65 @@ export async function path(d: Device): Promise<string> {
 }
 
 /**
+ * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
+ * view transition that starts, between the wait and the press is waited out again, within the step's
+ * time; anything else the press throws fails the step.
+ */
+async function pressSteadily(d: Device, what: { css: string; text?: string }, timeout = 20_000) {
+	const end = Date.now() + timeout;
+	for (;;) {
+		await steady(d, what, Math.max(1000, end - Date.now()));
+		try {
+			await d.press(what);
+			return;
+		} catch (error) {
+			if (fatal(error) || Date.now() > end || !/: (busy|disabled|missing)$|no longer marked/.test(message(error))) throw error;
+		}
+	}
+}
+
+/**
+ * Follows the tab the last press opened (`page.opened`). A device that cannot is skipped here, with
+ * `Unsupported`; one that can but finds no tab fails, saying what the page did instead: an in-app
+ * browser that loads the address in place of the page has lost the page waiting for what the tab
+ * hands back. `pressedAt` is where the page was before that press.
+ */
+async function openedTab(page: Device, pressedAt: string | undefined): Promise<Device> {
+	if (!page.opened) throw new Unsupported(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
+	try {
+		return await page.opened();
+	} catch (error) {
+		if (fatal(error)) throw error;
+		const now = await path(page).catch(() => undefined);
+		if (pressedAt !== undefined && now !== undefined && now !== pressedAt)
+			throw Error(
+				`No tab opened: the page itself went to ${now} (it was at ${pressedAt}), so the page that opened it is gone and nothing can hand it back what is done there (${message(error)})`,
+				{ cause: error }
+			);
+		throw error;
+	}
+}
+
+/**
  * Carries out a student's steps. Each failure names its step. A `tab` step moves the ones after it to
- * the tab the page opened, or back to the page's own.
+ * the tab the page opened, or back to the page's own; while they work in the tab, the run's evidence
+ * pictures it (`Context.active`).
  */
 export async function runSteps(page: Device, steps: readonly Step[]) {
 	let d = page;
-	for (const step of steps) {
+	const c = maybeContext();
+	const active = c?.active;
+	let pressedAt: string | undefined;
+	for (const [i, step] of steps.entries()) {
 		const what = describeStep(step);
 		try {
 			switch (step.do) {
-				case 'press':
-					await steady(d, { css: step.css, text: step.text }, step.timeout);
-					await d.press({ css: step.css, text: step.text });
+				case 'press': {
+					const next = steps[i + 1];
+					pressedAt = next?.do === 'tab' && next.to === 'opened' ? await path(d) : undefined;
+					await pressSteadily(d, { css: step.css, text: step.text }, step.timeout);
 					break;
+				}
 				case 'fill': {
 					await steady(d, { css: step.css }, step.timeout);
 					await d.fill({ css: step.css }, step.value);
@@ -130,7 +177,13 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					await sought(d, { css: step.css, text: step.text }, step.timeout);
 					break;
 				case 'gone':
-					await until(() => d.call('seek', [{ css: step.css }]), (s) => s !== 'found', `${step.css} to go`, step.timeout ?? 20_000);
+					// In the page's own document, or in the frame the step names: a frame's match is not the page's.
+					await until(
+						() => d.call('seek', [{ css: step.css, within: step.frame ?? 'page' }]),
+						(s) => s !== 'found',
+						`${step.css} to go`,
+						step.timeout ?? 20_000
+					);
 					break;
 				case 'at': {
 					const pattern = new RegExp(step.path);
@@ -151,11 +204,8 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					await d.reload();
 					break;
 				case 'tab':
-					if (step.to === 'page') d = page;
-					else {
-						if (!page.opened) skip(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
-						d = await page.opened();
-					}
+					d = step.to === 'page' ? page : await openedTab(page, pressedAt);
+					if (c) c.active = d === page ? active : d;
 					break;
 			}
 		} catch (error) {

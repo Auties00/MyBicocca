@@ -1,5 +1,5 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
-import { MARKERS, TARGET, type Rect, type Sought, type Viewport } from './contract.ts';
+import { MARKERS, TARGET, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
@@ -58,15 +58,28 @@ function pressable(e: Control): HTMLElement | null {
 	return target;
 }
 
-/**
- * Finds the control a person would press, and marks it. The page's own document is searched first; a
- * control only a same-origin frame of it holds (a mirrored sign-in page) is found there.
- */
-export function seek(what: { css: string; text?: string }): Sought {
+/** The documents `within` names (contract.ts: Within). */
+function searched(where: Within | undefined): Document[] {
+	if (where === 'page') return [document];
 	const all = documents();
-	for (const doc of all) for (const old of doc.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	if (where === undefined) return all;
+	const named = new Set<Element>(document.querySelectorAll(where));
+	return all.filter((doc) => {
+		const frame = doc.defaultView?.frameElement;
+		return !!frame && named.has(frame);
+	});
+}
+
+/**
+ * Finds the control a person would press, and marks it. By default the page's own document is searched
+ * first, and a control only a same-origin frame of it holds (a mirrored sign-in page) is found there;
+ * `within` narrows that to the page, or to the frames it selects. Busy while a view transition runs.
+ */
+export function seek(what: { css: string; text?: string; within?: Within }): Sought {
+	for (const doc of documents()) for (const old of doc.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	if (transitioning()) return 'busy';
 	let sought: Sought = 'missing';
-	for (const doc of all) {
+	for (const doc of searched(what.within)) {
 		sought = seekIn(doc, what);
 		if (sought !== 'missing') return sought;
 	}
@@ -76,20 +89,24 @@ export function seek(what: { css: string; text?: string }): Sought {
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	const wanted = what.text?.toLocaleLowerCase();
 	const found: HTMLElement[] = [];
-	let disabled = false;
+	let unavailable: 'disabled' | 'busy' | undefined;
 	for (const e of doc.querySelectorAll<Control>(what.css)) {
 		const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
 		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
 		const target = pressable(e);
 		if (!target) continue;
+		if (e.disabled) {
+			unavailable = 'disabled';
+			continue;
+		}
 		// A control busy with what it started (its spinner showing) takes no press until it is done.
-		if (e.disabled || e.getAttribute('aria-busy') === 'true') {
-			disabled = true;
+		if (e.getAttribute('aria-busy') === 'true') {
+			unavailable ??= 'busy';
 			continue;
 		}
 		found.push(target);
 	}
-	if (!found.length) return disabled ? 'disabled' : 'missing';
+	if (!found.length) return unavailable ?? 'missing';
 	// Some controls have a twin parked out of sight, in a bar that slides in as the page scrolls. A
 	// person presses the one in reach, and scrolls only when there is none.
 	const scrolled = (target: HTMLElement) => {
@@ -108,7 +125,7 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
  * Whether a view transition is running (a theme revealed as a growing circle): the page under it takes
  * no presses until it ends, as a person sees. Its animations run on `::view-transition` pseudo-elements.
  */
-function transitioning(): boolean {
+export function transitioning(): boolean {
 	try {
 		return document
 			.getAnimations()
