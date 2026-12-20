@@ -34,9 +34,15 @@ function github(options: { permission?: string; gate?: string; rerun?: [number, 
 		}
 		if (path === '/repos/o/r/collaborators/reviewer/permission') return json({ permission: options.permission ?? 'write', role_name: options.permission ?? 'write' });
 		if (path === '/repos/o/r/pulls/7') return json({ head: { sha: 'head1' } });
-		if (path.startsWith('/repos/o/r/actions/workflows/web-app.yml/runs?head_sha=head1&event=pull_request'))
-			return json({ workflow_runs: options.runs ?? [{ id: 1, created_at: '2026-12-20T09:00:00Z', head_sha: 'head1' }, { id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1' }] });
-		if (path.startsWith('/repos/o/r/actions/runs/2/jobs?filter=latest'))
+		if (path.startsWith('/repos/o/r/actions/workflows/web-app.yml/runs?head_sha=head1'))
+			return json({
+				workflow_runs: options.runs ?? [
+					{ id: 1, created_at: '2026-12-20T09:00:00Z', head_sha: 'head1', event: 'pull_request' },
+					{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request' },
+					{ id: 3, created_at: '2026-12-20T11:00:00Z', head_sha: 'head1', event: 'push' }
+				]
+			});
+		if (path.startsWith('/repos/o/r/actions/runs/2/jobs?filter=latest') || path.startsWith('/repos/o/r/actions/runs/4/jobs?filter=latest'))
 			return json({ jobs: [{ id: 50, name: 'Web / a', status: 'completed', conclusion: 'success' }, { id: 51, name: 'Web compatibility gate', status: options.gate ?? 'completed', conclusion: 'failure' }] });
 		return new Response('{}', { status: 404 });
 	}) as typeof fetch;
@@ -49,6 +55,17 @@ describe('re-running the gate when a page is ticked', () => {
 		const result = await approve({ env: event(), fetcher: gh.fetcher });
 		assert.equal(result.rerun, true);
 		assert.deepEqual(gh.reruns, ['/repos/o/r/actions/jobs/51/rerun']);
+	});
+
+	test('finds the gate of a run dispatched for the pull request (the screenshot bot’s commits)', async () => {
+		const gh = github({
+			runs: [
+				{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request' },
+				{ id: 4, created_at: '2026-12-20T12:00:00Z', head_sha: 'head1', event: 'workflow_dispatch' }
+			]
+		});
+		const result = await approve({ env: event(), fetcher: gh.fetcher });
+		assert.match(result.why, /re-ran the gate of run 4/);
 	});
 
 	test('does nothing for another comment, another action, or someone without write access', async () => {

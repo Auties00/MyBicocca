@@ -16,8 +16,12 @@
 //
 // Usage: node src/publish/gate.ts <jobs.json> [--visual <visual.json>]
 //   jobs.json  the run's jobs (`gh api --paginate .../jobs --jq '.jobs[]' | jq -s .`)
+// A `workflow_dispatch` run naming a pull request (`inputs.pr`, as for the screenshot bot's commits)
+// is judged as that pull request's run, once the API shows the pull request is at the run's commit
+// (GITHUB_SHA); otherwise it fails.
+//
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
-// event cannot be read fails), GITHUB_REPOSITORY and GH_TOKEN (to read the bot's comment;
+// event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY and GH_TOKEN (to read the bot's comment;
 // `pull-requests: read`).
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -25,7 +29,7 @@ import { parseArgs } from 'node:util';
 import * as core from '@actions/core';
 import { GROUPS, expired, groupOf, targets as matrixTargets } from '../config/matrix.ts';
 import type { Target } from '../config/schema.ts';
-import { MARKER, PullRequestEvent, gitHub, prNumber, stickyComment } from './github.ts';
+import { MARKER, PullRequestEvent, dispatchedPullRequest, forPullRequest, gitHub, prNumber, stickyComment } from './github.ts';
 import { JOB_PREFIX, type Job, Jobs, readJson } from './load.ts';
 import { Appearance, approval } from './visual.ts';
 
@@ -103,12 +107,21 @@ export async function main(args: string[], options: GateOptions = {}) {
 	} catch {
 		event = undefined;
 	}
-	const pr = event ? prNumber(event) : undefined;
-	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '');
+	const pr = event ? prNumber(event, env.GITHUB_EVENT_NAME) : undefined;
+	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '') || forPullRequest(event, env.GITHUB_EVENT_NAME);
+	// A dispatched run counts for its pull request only at the pull request's head.
+	let dispatchError: string | undefined;
+	if (pr !== undefined && !event?.pull_request && env.GITHUB_EVENT_NAME === 'workflow_dispatch')
+		await dispatchedPullRequest(gitHub(env, options.fetcher), pr, env.GITHUB_SHA).catch((error: unknown) => {
+			dispatchError = (error as Error).message;
+		});
 	let visual = 'not a pull request';
 	if (pullRequestRun && pr === undefined) {
 		visual = 'the pull request event could not be read';
 		problems.push('The pull request event could not be read: the changed pages cannot be checked');
+	} else if (dispatchError) {
+		visual = `pull request #${pr} could not be used`;
+		problems.push(`Pull request #${pr} could not be used: ${dispatchError}`);
 	} else if (pr !== undefined) {
 		const seen = values.visual && existsSync(values.visual) ? readJson(values.visual, Appearance, 'visual.json') : undefined;
 		const gh = gitHub(env, options.fetcher);

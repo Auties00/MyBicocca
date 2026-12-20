@@ -15,7 +15,7 @@ import { type Appearance, pageMarker, readApprovals, runMarker } from './visual.
 import { keys as r2keys } from './store.ts';
 import { mockedGitHub, mockedS3 } from './fixtures/mocks.ts';
 
-const fixtures = fileURLToPath(new URL('./fixtures/reports', import.meta.url));
+const fixtures = fileURLToPath(new URL('./fixtures/run', import.meta.url));
 const targets = readJson(join(fixtures, 'matrix.json'), Matrix, 'matrix');
 const load = (root = fixtures) => collect(root, { jobs: readJson(join(root, 'jobs.json'), Jobs, 'jobs'), matrix: targets });
 const TODAY = '2026-12-20';
@@ -412,6 +412,34 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		const writes = sent.filter((s) => s.method !== 'GET');
 		assert.deepEqual(writes.map((w) => [w.method, w.path]), [['PATCH', '/repos/o/r/issues/comments/3']]);
 		assert.equal(JSON.parse(writes[0].body!).body, readFileSync(join(root, 'comment.md'), 'utf8'));
+	});
+
+	test('treats a run dispatched for a pull request as that pull request’s run', async () => {
+		const dispatch = (sha: string, headRepo = 'o/r') => {
+			const file = join(root, 'dispatch.json');
+			writeFileSync(file, JSON.stringify({ repository: { full_name: 'o/r' }, inputs: { pr: '7' } }));
+			const api = mockedGitHub({
+				'/repos/o/r/pulls/7': { number: 7, head: { sha: 'head1234567', repo: { full_name: headRepo } }, base: { sha: 'base1234' } },
+				'/repos/o/r/actions/runs/9': { status: 'in_progress', conclusion: null },
+				'/repos/o/r/issues/7/comments': []
+			});
+			return { env: { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: sha, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: file, GH_TOKEN: 't' }, api };
+		};
+		const at = dispatch('head1234567');
+		const result = await publish({ root, env: at.env, store: withBaselines().store, fetcher: at.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, true, 'its comment goes to the pull request');
+		assert.equal(result.appearance?.head, 'head1234567');
+		assert.deepEqual(result.appearance?.pages.map((p) => p.page), ['home'], 'compared with the PR’s base, as a pull_request run');
+		rmSync(join(root, 'comment.md'));
+		const moved = dispatch('older000');
+		const stale = await publish({ root, env: moved.env, store: withBaselines().store, fetcher: moved.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(stale.posted, false);
+		assert.match(stale.appearance!.error!, /pull request #7 could not be used \(the run tested older00, not the head of #7/);
+		assert.ok(!existsSync(join(root, 'comment.md')));
+		const fork = dispatch('head1234567', 'someone/r');
+		const forked = await publish({ root, env: fork.env, store: withBaselines().store, fetcher: fork.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.match(forked.appearance!.error!, /fork’s pull request/, 'the fork rules hold for a dispatched run too');
+		assert.equal(forked.posted, false);
 	});
 
 	test('without R2, uploads nothing, says so, and fails the visual check of a pull request', async () => {

@@ -63,12 +63,41 @@ export const PullRequestEvent = z.object({
 	action: z.string().optional(),
 	comment: z.object({ id: z.number().optional(), body: z.string().nullable().optional(), user: User.nullable().optional() }).optional(),
 	sender: z.object({ login: z.string() }).optional(),
-	head_commit: z.object({ timestamp: z.string() }).nullable().optional()
+	head_commit: z.object({ timestamp: z.string() }).nullable().optional(),
+	/** A `workflow_dispatch` run for a pull request (the screenshot bot's commits) names it in `pr`. */
+	inputs: z.object({ pr: z.union([z.string(), z.number()]).nullable().optional() }).loose().nullable().optional()
 });
 export type PullRequestEvent = z.infer<typeof PullRequestEvent>;
 
-export const prNumber = (event: PullRequestEvent) =>
-	event.pull_request?.number ?? (event.issue?.pull_request ? event.issue.number : undefined);
+/** The pull request an event is about: its own, or a dispatched run's `pr` input. */
+export function prNumber(event: PullRequestEvent, eventName?: string) {
+	const own = event.pull_request?.number ?? (event.issue?.pull_request ? event.issue.number : undefined);
+	if (own !== undefined || eventName !== 'workflow_dispatch') return own;
+	const input = Number(event.inputs?.pr);
+	return Number.isInteger(input) && input > 0 ? input : undefined;
+}
+
+/** Whether a run is for a pull request: its own event, or a dispatched run naming one. */
+export const forPullRequest = (event: PullRequestEvent | undefined, eventName?: string) =>
+	/^pull_request/.test(eventName ?? '') || (eventName === 'workflow_dispatch' && !!event?.inputs?.pr);
+
+const PullRequest = z.object({
+	number: z.number(),
+	head: z.object({ sha: z.string(), repo: z.object({ full_name: z.string() }).nullable().optional() }),
+	base: z.object({ sha: z.string() })
+});
+export type PullRequest = z.infer<typeof PullRequest>;
+
+/**
+ * The pull request of a dispatched run, read from the API, checked to be at the commit the run
+ * tested; it then counts as that pull request's run. Throws when it cannot be read or has moved on.
+ */
+export async function dispatchedPullRequest(gh: GitHub | undefined, pr: number, runSha: string | undefined): Promise<PullRequest> {
+	if (!gh) throw Error(`no GitHub token to read pull request #${pr}`);
+	const found = await gh.get(`/repos/${gh.repository}/pulls/${pr}`, PullRequest);
+	if (!runSha || found.head.sha !== runSha) throw Error(`the run tested ${runSha?.slice(0, 7) ?? 'no commit'}, not the head of #${pr} (${found.head.sha.slice(0, 7)})`);
+	return found;
+}
 
 export async function headOf(gh: GitHub, pr: number) {
 	const answer = await gh.get(`/repos/${gh.repository}/pulls/${pr}`, z.object({ head: z.object({ sha: z.string() }) }));

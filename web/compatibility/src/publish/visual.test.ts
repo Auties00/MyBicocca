@@ -20,7 +20,7 @@ const png = (width: number, height: number, mark = 0) => {
 	}
 	return PNG.sync.write(p);
 };
-const fixtures = fileURLToPath(new URL('./fixtures/reports', import.meta.url));
+const fixtures = fileURLToPath(new URL('./fixtures/run', import.meta.url));
 const copy = () => {
 	const root = mkdtempSync(join(tmpdir(), 'visual-'));
 	cpSync(fixtures, root, { recursive: true });
