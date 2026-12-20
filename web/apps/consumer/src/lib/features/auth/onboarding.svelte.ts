@@ -43,7 +43,9 @@ import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.t
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
 import { toIsoDate } from '#lib/format/days.ts';
 import {
-	MOODLE_HANDOFF_TTL_MS,
+	canKeepHandoffs,
+	elearningErrorCode,
+	failureOf,
 	dropHandoff,
 	openHandoff,
 	remoteLoginUrl,
@@ -126,16 +128,11 @@ export interface MoodleResumeProgress {
 	courses: Record<number, { selection: SavedCourse[]; years: number[] }>;
 }
 
-/** A state kept for the next E-Learning sign-in, its progress sealed (or being sealed) under it. */
-interface PreparedSignIn {
-	state: string;
-	/** Whether the state and the progress are kept, for another tab or a reload. */
-	kept: Promise<boolean>;
-	expiresAt: number;
-}
-
-/** Less than this left of a prepared state, and a sign-in opened with it might outlive it. */
-const SIGN_IN_TIME_MS = 5 * 60_000;
+/**
+ * A page left this soon after opening the sign-in was most likely replaced by it (an in-app
+ * browser loading the new tab over this one): what is kept for it stays.
+ */
+const LAUNCH_GRACE_MS = 5_000;
 
 /** How a load that came back from the E-Learning sign-in went. */
 export type MoodleResume = 'none' | 'restored' | 'failed';
@@ -275,13 +272,17 @@ export class OnboardingController {
 	moodlePopup: Window | null = null;
 	/** The one-time states of the E-Learning sign-ins this onboarding opened, the progress sealed under each. */
 	readonly #moodleStates = new Set<string>();
-	/** The state the next E-Learning sign-in opens with: kept as the step is entered, so the click needn't wait. */
-	#moodleNext: PreparedSignIn | undefined;
+	/** This tab's state for its E-Learning sign-ins, until one of them goes through. */
+	#moodleState: string | undefined;
+	/** When the sign-in was last opened, and whether this tab is going to it itself. */
+	#launchedAt = 0;
+	#leavingForSignIn = false;
 	/**
 	 * Runs before this tab itself goes to the sign-in (no second tab opens): puts the history back
-	 * to where the onboarding started, so coming back rebuilds it.
+	 * to where the onboarding started, on `back` (the address the sign-in comes back to), so Back
+	 * from the sign-in, or the sign-in done, returns there and the history is rebuilt.
 	 */
-	leaveForSignIn: (() => Promise<void>) | undefined;
+	leaveForSignIn: ((back: string) => Promise<void>) | undefined;
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
@@ -443,6 +444,13 @@ export class OnboardingController {
 		}
 	}
 
+	/** The E-Learning sheet, and a failure it shows, belong to its step: they close as it is left. */
+	#leftStep(): void {
+		if (this.step !== 'elearning' && this.moodleModalOpen && this.elearningStatus !== 'loading') {
+			this.moodleModalOpen = false;
+		}
+	}
+
 	back(): void {
 		if (this.hasInFlightWork) return;
 		if (this.step === 'protection' && this.protectionStage === 'ask_timeout') {
@@ -462,6 +470,7 @@ export class OnboardingController {
 		if (index >= 0) {
 			this.direction = -1;
 			this.stepIndex = index;
+			this.#leftStep();
 			/* Back into the theme step: on its last page, as Android comes back to it. */
 			if (this.step === 'theme') this.themeStage = 'brightness';
 		}
@@ -472,6 +481,7 @@ export class OnboardingController {
 		if (idx === -1) return;
 		this.direction = idx >= this.stepIndex ? 1 : -1;
 		this.stepIndex = idx;
+		this.#leftStep();
 		if (target === 'theme') this.themeStage = this.direction === 1 ? 'palette' : 'brightness';
 		this.#entered();
 	}
@@ -480,8 +490,9 @@ export class OnboardingController {
 		if (this.step === 'theme' && this.direction === 1) this.themeStage = 'palette';
 		if (this.step === 'courses') void this.loadCourses();
 		else if (this.step === 'elearning_courses') void this.loadSpaces();
-		else if (this.step === 'elearning' && this.elearningStatus !== 'connected')
-			this.#prepareMoodle();
+		/* Whether the sign-in's state can be kept is known by the time it is opened. */
+		else if (this.step === 'elearning') canKeepHandoffs();
+		this.#leftStep();
 	}
 
 	/** The staged account as a scope for one of its careers, its clients built once per career. */
@@ -729,28 +740,59 @@ export class OnboardingController {
 	}
 
 	/**
-	 * Opens the E-Learning sign-in, at once inside the click, under the state kept for it (the
-	 * progress sealed under it). Where no tab opens, this tab goes to the sign-in itself once the
-	 * state is kept, the history put back first (see `leaveForSignIn`), and comes back after it.
+	 * Opens the E-Learning sign-in at once, inside the click, under this tab's state, and seals the
+	 * progress under it as it is now. Where no tab opens, this tab goes to the sign-in itself once
+	 * the state is kept, the history put back first (see `leaveForSignIn`). Where nothing can be kept
+	 * (IndexedDB refused), the sign-in opens without a state and hands the tokens to this window
+	 * alone; with no window either, the sheet says the browser can't.
 	 */
 	launchMoodle(): Window | null {
 		if (typeof window === 'undefined') return null;
-		const next = this.#preparedSignIn();
-		if (next === undefined) return openRemoteMoodleLoginPopup();
+		this.#launchedAt = Date.now();
 		const origin = window.location.origin;
-		const back = resumePath(window.location, next.state);
+		const progress = this.moodleProgress();
+		if (progress === undefined || canKeepHandoffs() === false) {
+			const popup = openRemoteMoodleLoginPopup(origin);
+			if (popup === null) this.#noWindow();
+			return popup;
+		}
+		const state = (this.#moodleState ??= randomUUID());
+		this.#moodleStates.add(state);
+		const back = resumePath(window.location, state);
 		const popup = openRemoteMoodleLoginPopup(
 			origin,
-			remoteLoginUrl(origin, MOODLE_REMOTE_PATH, next.state, back)
+			remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state, back)
 		);
+		const kept = openHandoff(state, progress, Date.now());
 		if (popup === null) {
-			void next.kept.then(async (kept) => {
-				if (!kept) return;
-				await this.leaveForSignIn?.();
-				window.location.replace(remoteLoginUrl(origin, MOODLE_REMOTE_PATH, next.state, back, true));
+			void kept.then(async (ok) => {
+				if (!ok) {
+					this.#noWindow();
+					return;
+				}
+				this.#leavingForSignIn = true;
+				await this.leaveForSignIn?.(back);
+				window.location.assign(remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state, back, true));
 			});
 		}
 		return popup;
+	}
+
+	/** No window for the sign-in, and nothing kept for this tab to go there itself: said plainly. */
+	#noWindow(): void {
+		this.moodlePopup = null;
+		this.elearningStatus = 'idle';
+		this.elearningError = 'no_window';
+		this.moodleModalOpen = true;
+	}
+
+	/**
+	 * Whether this page went to the sign-in itself. Shown again from the browser's back-forward
+	 * cache (the sign-in done or left with Back), it is the page as it was when it left, its history
+	 * put back: it loads again, and the new page goes on from the address (see `resumeMoodle`).
+	 */
+	get wentToSignIn(): boolean {
+		return this.#leavingForSignIn;
 	}
 
 	/** Whether a sign-in's state is one this onboarding opened. */
@@ -758,26 +800,14 @@ export class OnboardingController {
 		return this.#moodleStates.has(state);
 	}
 
-	/** The state kept for the next sign-in, kept anew when there is none or too little is left of it. */
-	#preparedSignIn(): PreparedSignIn | undefined {
-		const next = this.#moodleNext;
-		if (next !== undefined && next.expiresAt - Date.now() > SIGN_IN_TIME_MS) return next;
-		this.#prepareMoodle();
-		return this.#moodleNext;
-	}
-
-	/** Keeps a new state for the next sign-in, the progress as it is now sealed under it. */
-	#prepareMoodle(): void {
-		const progress = this.moodleProgress();
-		if (progress === undefined) return;
-		const state = randomUUID();
-		const now = Date.now();
-		this.#moodleStates.add(state);
-		this.#moodleNext = {
-			state,
-			kept: openHandoff(state, progress, now),
-			expiresAt: now + MOODLE_HANDOFF_TTL_MS
-		};
+	/**
+	 * The page is going away (closed, or another page loaded in its place): the progress sealed for
+	 * the sign-in goes with it, unless this tab is going to the sign-in itself, or was just replaced
+	 * by it. What a page can't delete as it goes, the next start sweeps once expired.
+	 */
+	leavingPage(): void {
+		if (this.#leavingForSignIn || Date.now() - this.#launchedAt < LAUNCH_GRACE_MS) return;
+		this.forgetMoodleProgress();
 	}
 
 	/** What a tab loading the onboarding again needs to go on from the E-Learning step. */
@@ -811,12 +841,13 @@ export class OnboardingController {
 	 * failure the sign-in reported (`error`), or the tokens it left, finishing the step as the channel
 	 * would. Each is taken once: loading again with nothing left is an onboarding like any other.
 	 */
-	async resumeMoodle(state: string | null, error: string | null = null): Promise<MoodleResume> {
+	async resumeMoodle(state: string | null, errorCode: string | null = null): Promise<MoodleResume> {
 		if (!state) return 'none';
 		this.moodleModalOpen = true;
 		this.elearningStatus = 'loading';
 		const now = Date.now();
 		const progress = await takeProgress<MoodleResumeProgress>(state, now);
+		const error = elearningErrorCode(errorCode) ?? (await failureOf(state, now)) ?? null;
 		if (progress === undefined || progress.mode !== this.mode) {
 			void dropHandoff(state);
 			this.elearningStatus = 'idle';
@@ -828,8 +859,10 @@ export class OnboardingController {
 		const tokens = error === null ? await takeTokens(state, now) : undefined;
 		void dropHandoff(state);
 		if (tokens === undefined) {
+			/* Back from the sign-in without signing in: the step as it was, its sheet closed. */
 			this.elearningStatus = 'idle';
 			this.elearningError = error;
+			this.moodleModalOpen = error !== null;
 			return error === null ? 'restored' : 'failed';
 		}
 		void this.completeElearning(tokens);
@@ -841,6 +874,7 @@ export class OnboardingController {
 	 * coming back to the tab, or as storage changes. Once only, whichever comes first.
 	 */
 	async claimMoodleTokens(): Promise<boolean> {
+		if (this.#leavingForSignIn) return false;
 		for (const state of [...this.#moodleStates]) {
 			if (this.elearningStatus === 'connected' || this.elearningStatus === 'loading') return false;
 			const tokens = await takeTokens(state, Date.now());
@@ -874,7 +908,7 @@ export class OnboardingController {
 	forgetMoodleProgress(): void {
 		for (const state of this.#moodleStates) void dropHandoff(state);
 		this.#moodleStates.clear();
-		this.#moodleNext = undefined;
+		this.#moodleState = undefined;
 	}
 
 	async completeElearning(tokens: MoodleTokens): Promise<boolean> {

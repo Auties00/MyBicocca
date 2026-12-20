@@ -62,7 +62,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
-	import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY } from '../moodleHandoff.ts';
+	import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY, elearningErrorCode } from '../moodleHandoff.ts';
 	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
@@ -112,7 +112,10 @@
 			.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY))
 			.then((outcome) => stepNav.release(outcome === 'none' ? undefined : 'elearning'));
 	}
-	flow.leaveForSignIn = () => stepNav.rewind();
+	flow.leaveForSignIn = async (back) => {
+		await stepNav.rewind();
+		stepNav.mark(back);
+	};
 
 	/*
 	 * A friend's calendar comes from the QR code their app shows, as on Android; without a camera,
@@ -225,13 +228,22 @@
 		const claim = () => {
 			if (document.visibilityState !== 'hidden') void flow.claimMoodleTokens();
 		};
+		/* Closed, or another page in its place: the progress sealed for the sign-in goes too. */
+		const leave = () => flow.leavingPage();
+		/* Back from the sign-in this page went to, restored as it left: loaded again, it goes on. */
+		const shown = (event: PageTransitionEvent) => {
+			if (event.persisted && flow.wentToSignIn) location.reload();
+			else claim();
+		};
 		window.addEventListener('focus', claim);
-		window.addEventListener('pageshow', claim);
+		window.addEventListener('pageshow', shown);
 		document.addEventListener('visibilitychange', claim);
+		window.addEventListener('pagehide', leave);
 		return () => {
 			window.removeEventListener('focus', claim);
-			window.removeEventListener('pageshow', claim);
+			window.removeEventListener('pageshow', shown);
 			document.removeEventListener('visibilitychange', claim);
+			window.removeEventListener('pagehide', leave);
 		};
 	});
 
@@ -242,7 +254,7 @@
 		if (redirectedError && !resumeState) {
 			url.searchParams.delete(MOODLE_ERROR_QUERY);
 			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-			flow.elearningError = redirectedError;
+			flow.elearningError = elearningErrorCode(redirectedError);
 			flow.moodleModalOpen = true;
 		}
 	});

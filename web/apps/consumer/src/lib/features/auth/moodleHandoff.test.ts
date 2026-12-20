@@ -6,9 +6,13 @@ import {
 	MOODLE_HANDOFF_TTL_MS,
 	MOODLE_TOKENS_TTL_MS,
 	acknowledges,
+	canKeepHandoffs,
 	dropHandoff,
+	elearningErrorCode,
+	failureOf,
 	failureAddress,
 	finishSignIn,
+	leaveFailure,
 	leaveTokens,
 	openHandoff,
 	readSignInQuery,
@@ -145,6 +149,34 @@ describe('the sealed hand-off', () => {
 		expect(await takeProgress(live, MOODLE_HANDOFF_TTL_MS + 1)).toEqual(progress);
 	});
 
+	it('seals the progress again when the same state opens another sign-in, never once used', async () => {
+		const state = randomUUID();
+		await openHandoff(state, { step: 1 }, 0);
+		expect(await leaveTokens(state, tokens, 0)).toBe(true);
+		// Opened again before the tokens are taken: they stay, with the progress as it is now.
+		expect(await openHandoff(state, { step: 2 }, 1)).toBe(true);
+		expect(await takeProgress(state, 1)).toEqual({ step: 2 });
+		expect(await takeTokens(state, 1)).toEqual(tokens);
+		expect(await openHandoff(state, { step: 3 }, 2)).toBe(false);
+	});
+
+	it('keeps the failure of a sign-in for the onboarding coming back', async () => {
+		expect(await leaveFailure(randomUUID(), 'signin_failed', 0)).toBe(false);
+		const state = randomUUID();
+		await openHandoff(state, progress, 0);
+		expect(await failureOf(state, 0)).toBeUndefined();
+		expect(await leaveFailure(state, 'signin_failed', 0)).toBe(true);
+		expect(await failureOf(state, 1)).toBe('signin_failed');
+		expect(JSON.stringify(await idbGet('meta', `handoff/${state}`))).toContain('signin_failed');
+		expect(await failureOf(state, MOODLE_HANDOFF_TTL_MS)).toBeUndefined();
+	});
+
+	it('knows whether anything can be kept, once IndexedDB has answered', async () => {
+		canKeepHandoffs();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(canKeepHandoffs()).toBe(true);
+	});
+
 	it('keeps nothing where IndexedDB is refused', async () => {
 		const idb = await import('#lib/data/idb.ts');
 		vi.spyOn(idb, 'idbVolatile').mockResolvedValueOnce(true);
@@ -181,20 +213,29 @@ describe('the addresses', () => {
 
 	it('shows a failure on the onboarding it came from', () => {
 		const handoff = { state: 'abc', returnPath: '/login?moodle_state=abc', sameTab: true };
-		expect(failureAddress(handoff, '/login', 'Moodle refused')).toBe(
-			'/login?moodle_state=abc&elearning_error=Moodle+refused'
+		expect(failureAddress(handoff, '/login', 'signin_failed')).toBe(
+			'/login?moodle_state=abc&elearning_error=signin_failed'
 		);
-		expect(failureAddress({ ...handoff, returnPath: null }, '/login', 'x')).toBe(
-			'/login?elearning_error=x'
+		expect(failureAddress({ ...handoff, returnPath: null }, '/login', 'no_window')).toBe(
+			'/login?elearning_error=no_window'
 		);
+	});
+
+	it('reads a failure only as one of its codes', () => {
+		expect(elearningErrorCode(null)).toBeNull();
+		expect(elearningErrorCode('signin_failed')).toBe('signin_failed');
+		expect(elearningErrorCode('no_window')).toBe('no_window');
+		expect(elearningErrorCode('Call +39 02 … to unlock your account')).toBe('unknown');
+		expect(elearningErrorCode('')).toBe('unknown');
 	});
 });
 
 describe('finishSignIn', () => {
-	const delivery = (left: boolean, answered: boolean) => {
+	const delivery = (left: boolean, answered: boolean, opener = false) => {
 		const fake = {
 			leave: vi.fn<SignInDelivery['leave']>(async () => left),
-			acknowledged: vi.fn<SignInDelivery['acknowledged']>(async () => answered)
+			acknowledged: vi.fn<SignInDelivery['acknowledged']>(async () => answered),
+			toOpener: vi.fn<SignInDelivery['toOpener']>(async () => opener)
 		};
 		return fake;
 	};
@@ -220,18 +261,31 @@ describe('finishSignIn', () => {
 	it('goes straight back when it came from this tab, waiting for nobody', async () => {
 		const fake = delivery(true, true);
 		expect(await finishSignIn(tokens, { ...handoff, sameTab: true }, fake)).toEqual({
-			kind: 'return',
+			kind: 'back',
 			to: '/login?moodle_state=abc'
 		});
 		expect(fake.acknowledged).not.toHaveBeenCalled();
+		expect(fake.toOpener).not.toHaveBeenCalled();
 	});
 
-	it('says it cannot without a state, or where the tokens cannot be sealed', async () => {
-		const fake = delivery(true, true);
-		expect(await finishSignIn(tokens, { ...handoff, state: null }, fake)).toEqual({
+	it('hands the tokens to the window that opened it where no state is kept', async () => {
+		const stateless = delivery(true, true, true);
+		expect(await finishSignIn(tokens, { ...handoff, state: null }, stateless)).toEqual({
+			kind: 'close'
+		});
+		expect(stateless.leave).not.toHaveBeenCalled();
+		expect(stateless.acknowledged).not.toHaveBeenCalled();
+		expect(stateless.toOpener).toHaveBeenCalledWith(tokens, 1_500);
+
+		const unsealed = delivery(false, true, true);
+		expect(await finishSignIn(tokens, handoff, unsealed)).toEqual({ kind: 'close' });
+		expect(unsealed.acknowledged).not.toHaveBeenCalled();
+	});
+
+	it('says it could not deliver when nobody took the tokens', async () => {
+		expect(await finishSignIn(tokens, { ...handoff, state: null }, delivery(true, true))).toEqual({
 			kind: 'no_opener'
 		});
-		expect(fake.leave).not.toHaveBeenCalled();
 		expect(await finishSignIn(tokens, handoff, delivery(false, true))).toEqual({
 			kind: 'no_opener'
 		});
