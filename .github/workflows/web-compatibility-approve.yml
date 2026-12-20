@@ -2,7 +2,7 @@ name: Web compatibility approvals
 
 # Ticking a changed page in the compatibility report's comment approves it; this re-runs the PR's
 # gate job so the required check follows. GitHub runs issue_comment workflows only from the default
-# branch: until this file is on main, approving is ticking, then re-running the gate job by hand.
+# branch.
 on:
   issue_comment:
     types: [edited]
@@ -41,4 +41,4 @@ jobs:
       - name: Re-run the gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node src/publish/approve.ts
+        run: node src/cli/approve.ts

@@ -20,12 +20,11 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appPath } from '../config/app.ts';
-import type { Fixture } from './contract.ts';
+import { PASSWORD, USERNAME } from '../config/scenarios.ts';
+import type { Fixture } from '../page/options.ts';
 import { MOODLE_BROWSER, session, WS_TOKEN } from './moodle.ts';
 import { resolveWorkspacePackages } from './workspace.ts';
 
-export const USERNAME = 'm.rossi99@campus.unimib.it';
-export const PASSWORD = 'prova-ci';
 
 export const RELAY = '/relay/';
 const ESSE3 = 's3w.si.unimib.it';

@@ -1,24 +1,31 @@
-// What the suite's areas share: a student's steps (config/schema.ts's Step) carried out on a Device,
-// visits, the layout audit with its patience, the window sizes desktops are given, and the dialog most
-// scenarios open. Everything a person does goes through the device; the page is only read, except
-// for what a scenario sets up and does not test (a link followed while the network is cut).
+// A student's steps (config/schema.ts's Step) carried out on a Device, visits, and the checks of what
+// the page shows: the layout audit with its patience, and axe. The window sizes are in boxes.ts, the
+// device's settings and the app's theme in settings.ts, the layers in layers.ts. Everything a person
+// does goes through the device; the page is only read, except for what a scenario sets up and does
+// not test (a link followed while the network is cut).
 //
 // Waits poll. A poll keeps going through a document that unloads or a call that fails for a moment
 // (the next reading decides), but never through a dead browser, an abandoned lease or a skip.
 import { setTimeout as delay } from 'node:timers/promises';
-import { layers } from '../config/scenarios.ts';
-import type { Layer, Step, Target } from '../config/schema.ts';
-import { Unsupported, type Device, type Settings } from '../devices/device.ts';
+import { LANDS } from '../config/pages.ts';
+import type { Step } from '../config/schema.ts';
+import { Abandoned, Unsupported, type Device } from '../devices/device.ts';
+import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
-import { isDeath, maybeContext, skip, undo } from './context.ts';
+import { GivenUp, isDeath, maybeContext, Skip, skip } from './context.ts';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Errors no poll may wait through. */
 export function fatal(error: unknown) {
-	return isDeath(error) || (error instanceof Error && ['Abandoned', 'Skip', 'Unsupported', 'GivenUp'].includes(error.name));
+	return (
+		isDeath(error) ||
+		error instanceof Abandoned ||
+		error instanceof Skip ||
+		error instanceof Unsupported ||
+		error instanceof GivenUp
+	);
 }
 
 /**
@@ -41,7 +48,7 @@ export async function until<T>(
 			last = typeof value === 'string' ? value : JSON.stringify(value);
 		} catch (error) {
 			if (fatal(error)) throw error;
-			last = 'error: ' + message(error).split('\n')[0];
+			last = 'error: ' + messageOf(error).split('\n')[0];
 		}
 		if (Date.now() > end) throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}${last ? ` (last: ${last.slice(0, 400)})` : ''}`);
 		await delay(every);
@@ -114,7 +121,7 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 			await d.press(what);
 			return;
 		} catch (error) {
-			if (fatal(error) || Date.now() > end || !/: (busy|disabled|missing)$|no longer marked/.test(message(error))) throw error;
+			if (fatal(error) || Date.now() > end || !/: (busy|disabled|missing)$|no longer marked/.test(messageOf(error))) throw error;
 		}
 	}
 }
@@ -159,10 +166,10 @@ async function openedTab(
 		const now = await path(page).catch(() => undefined);
 		if (pressedAt !== undefined && now !== undefined && now !== pressedAt)
 			throw Error(
-				`No tab opened: the page itself went to ${now} (it was at ${pressedAt}), so the page that opened it is gone and nothing can hand it back what is done there (${message(error)})`,
+				`No tab opened: the page itself went to ${now} (it was at ${pressedAt}), so the page that opened it is gone and nothing can hand it back what is done there (${messageOf(error)})`,
 				{ cause: error }
 			);
-		throw Error(`${message(error)}${here ? `, and the page did not go to ${written(here)} either` : ''}`, { cause: error });
+		throw Error(`${messageOf(error)}${here ? `, and the page did not go to ${written(here)} either` : ''}`, { cause: error });
 	}
 }
 
@@ -272,7 +279,7 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 			}
 		} catch (error) {
 			if (fatal(error)) throw error;
-			throw Error(`Step "${what}": ${message(error)}`, { cause: error });
+			throw Error(`Step "${what}": ${messageOf(error)}`, { cause: error });
 		}
 	}
 }
@@ -285,6 +292,8 @@ interface VisitOptions {
 	timeout?: number;
 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
 	redirect?: boolean;
+	/** Where the page may land by design instead (config/pages.ts' LANDS by default). */
+	lands?: string;
 }
 
 /**
@@ -299,8 +308,9 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	await d.open(site.url(build, route));
 	await shown(d, route, options.timeout);
 	const wanted = new URL(site.url(build, route)).pathname;
+	const lands = options.lands ?? LANDS[route];
 	const at = await path(d);
-	if (!options.redirect && at !== wanted && !(route === 'settings' && at === '/settings/appearance')) throw Error(`${route}: redirected to ${at}`);
+	if (!options.redirect && at !== wanted && at !== lands) throw Error(`${route}: redirected to ${at}`);
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route);
 	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
@@ -371,86 +381,6 @@ export async function settled(d: Device) {
 	);
 }
 
-// ---- Desktop window sizes -------------------------------------------------------------------------
-
-export type Box = readonly [width: number, height: number];
-export const PHONE: Box = [390, 844];
-export const LANDSCAPE: Box = [844, 390];
-const TABLET: Box = [820, 1180];
-/** A tablet as a real window can show it: a screen is rarely 1180 tall. */
-export const SHORT_TABLET: Box = [820, 900];
-export const DESKTOP: Box = [1280, 800];
-
-/** Whether a box fits what the device's windows can be. */
-export function fits(d: Device, box: Box) {
-	return !!d.window && box[0] >= d.window.min.width && box[1] >= d.window.min.height;
-}
-
-/**
- * The window sizes a desktop gives every page: a phone, both ways, a tablet and a desktop where sizes
- * are emulated; the tablet and desktop where they are real windows (Safari). Phones and tablets have
- * their screen configuration: one `undefined`, as they are.
- */
-export function boxes(d: Device): (Box | undefined)[] {
-	if (!d.window || d.info.platform !== 'desktop') return [undefined];
-	const all = d.window.emulated ? [PHONE, LANDSCAPE, TABLET, DESKTOP] : [SHORT_TABLET, DESKTOP];
-	const fit = all.filter((box) => fits(d, box));
-	return fit.length ? fit : [undefined];
-}
-
-export const named = (box: Box | undefined) => (box ? `${box[0]}x${box[1]}` : 'its screen');
-
-/** Gives the page's viewport a size and waits until the page lays out at it. */
-export async function resize(d: Device, box: Box, devicePixelRatio?: number) {
-	if (!d.window) skip(`${d.info.browser} on ${d.info.system} has no window to size`);
-	await d.window.resize(box[0], box[1], devicePixelRatio);
-	if (!d.window.emulated) return;
-	await until(() => d.call('viewport', [], { again: true }), (v) => v.innerWidth === box[0], `the page to be ${box[0]} wide`, 10_000);
-}
-
-// ---- Settings ----------------------------------------------------------------------------------------
-
-/**
- * Applies settings. A device with no settings at all skips; one that cannot be set to a value throws
- * `Unsupported`, which `scenario()` turns into a skip with its reason.
- */
-export async function apply(d: Device, settings: Partial<Settings>) {
-	if (!d.apply) skip(`${d.info.browser} on ${d.info.system} cannot be set to ${Object.keys(settings).join(', ')}`);
-	await d.apply(settings);
-}
-
-/** Where the app keeps its theme; the one preference `forget()` keeps. */
-const THEME_KEY = 'mybicocca:theme';
-/** The app's own default (lib/ui/theme.svelte.ts): the system's scheme, the university's palette. */
-const DEFAULT_THEME = JSON.stringify({ mode: 'system', palette: 'bicocca' });
-
-/**
- * Puts the app's theme back to its default on both builds when the scenario ends: for scenarios that
- * store one, or whose steps choose one in the app. No reset does it (forget() keeps the theme), so
- * without this a dark theme would leak into every later area.
- */
-export function restoreThemeAfter() {
-	undo(async (d, site) => {
-		for (const build of ['demo', 'prod'] as const) {
-			await d.open(site.url(build, '__ci/blank'));
-			await d.call('store', [THEME_KEY, DEFAULT_THEME]);
-		}
-		await d.open(site.url('demo', '__ci/blank'));
-	});
-}
-
-/** Stores the app's theme on a build, as the student's choice, until the scenario ends. */
-export async function storeTheme(d: Device, site: Site, mode: 'light' | 'dark', build: 'demo' | 'prod' = 'demo') {
-	restoreThemeAfter();
-	await d.open(site.url(build, '__ci/blank'));
-	if (!(await d.call('store', [THEME_KEY, JSON.stringify({ mode, palette: 'bicocca' })]))) throw Error('The theme could not be stored: storage is blocked');
-}
-
-/** Whether a flow's steps choose a theme in the app. */
-export const choosesTheme = (steps: readonly Step[]) => steps.some((s) => 'css' in s && /theme/.test(s.css));
-
-// ---- axe ----------------------------------------------------------------------------------------------
-
 /**
  * Runs axe on the page (src/page/axe.ts: WCAG 2.0 to 2.2 at A and AA, target size; low contrast the
  * design chose, in the stored list, comes back as listed). Returns the findings that fail: critical and
@@ -470,145 +400,3 @@ export async function axeFailures(d: Device, t: TestContext, where: string): Pro
 	return fails;
 }
 
-// ---- The dialog most scenarios open -----------------------------------------------------------------
-
-export const DIALOG = 'dialog[open]';
-export const PIN = {
-	dialog: DIALOG,
-	field: DIALOG + ' input[data-autofocus]',
-	submit: DIALOG + ' footer button[type="submit"]',
-	cancel: DIALOG + ' footer button:first-child',
-	invalid: DIALOG + ' input[aria-invalid="true"]'
-} as const;
-
-export function layerNamed(name: string): Layer {
-	const layer = layers.find((l) => l.name === name);
-	if (!layer) throw Error(`No layer is named ${name}`);
-	return layer;
-}
-
-/** Opens the PIN dialog of the security settings, as a student does, and waits until it is in place. */
-export async function openPin(d: Device, site: Site) {
-	await visit(d, site, 'settings/security');
-	await runSteps(d, layerNamed('pin-create').open);
-	await until(() => d.call('exists', [PIN.field], { again: true }), (e) => e, 'the PIN dialog');
-	await settled(d);
-}
-
-/** Opens a layer as `layers` describes it, filled in if it says so; the keyboard put away after. */
-export async function openLayer(d: Device, site: Site, layer: Layer) {
-	await visit(d, site, layer.route);
-	await runSteps(d, layer.open);
-	await until(() => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
-	if (layer.fill) await runSteps(d, [layer.fill]);
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
-	await settled(d);
-}
-
-/** Why the browser cannot open a layer at all, or nothing. */
-export async function cannotOpen(d: Device, layer: Layer): Promise<string | undefined> {
-	if (layer.needs === 'video') {
-		// Opera for Linux ships without an H.264 decoder and says it plays it all the same.
-		if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
-		if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
-	}
-	if (layer.needs === 'camera' && !(await d.call('hasCamera', [], { again: true }))) return 'There is no camera here';
-	return undefined;
-}
-
-/**
- * Whether a layer is for a configuration's layout: `wide` only where the app shows its desktop layout
- * (a desktop window), `phone` only on the phone layout (a phone, or a desktop at a phone's size).
- */
-export function layerFits(layer: Layer, target: Target, box: Box | undefined): boolean {
-	if (box) return !((layer.wide && box !== DESKTOP) || (layer.phone && box !== PHONE));
-	if (layer.wide) return false;
-	return !(layer.phone && (target.kind === 'ios' || target.kind === 'android') && target.family !== 'phone');
-}
-
-/** Closes the top layer as the device's user would: Escape on a keyboard, its close button by touch. */
-export async function closeLayer(d: Device, layer: Layer) {
-	const open = await d.call('depth', [], { again: true });
-	if (d.key && !d.info.touch) {
-		await d.key('Escape');
-		// The first one empties a search box.
-		if (layer.fill) await d.key('Escape');
-	} else {
-		const closer = await d.call('closer', []);
-		if (!closer) return 'it has no close button to press';
-		await d.press({ css: closer });
-	}
-	await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, `${layer.name} to close`, 8000);
-	return undefined;
-}
-
-/** The route's picture name: `grades-1280x800.png` (publish compares them by this name). */
-export const pictureName = (route: string, size: Box) => route.replace(/[^\w.-]+/g, '_') + '-' + size.join('x') + '.png';
-
-
-/**
- * The PIN dialog as a student uses it on a phone: its buttons clear of the browser's bars (and, with
- * `keyboard`, of the on-screen keyboard over the field), the empty PIN refused, the page back to its
- * height once the keyboard goes, and Cancel closing it. With `keyboard` the phone is turned while the
- * dialog is open, before Cancel.
- */
-export async function useTheDialog(d: Device, site: Site, options: { keyboard?: boolean } = {}) {
-	await openPin(d, site);
-	await inspect(d);
-	if (options.keyboard) {
-		if (!d.keyboard) skip(`${d.info.browser} on ${d.info.system} has no on-screen keyboard`);
-		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
-		await until(() => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
-		await settled(d);
-		await inspect(d, PIN.field);
-	} else if (d.keyboard && (await d.keyboard.shown())) {
-		await d.keyboard.hide();
-		await settled(d);
-	}
-	await inspect(d, PIN.cancel);
-	await inspect(d, PIN.submit);
-	if (await d.call('exists', [PIN.invalid])) throw Error('The empty PIN is refused before it is sent');
-	await d.press({ css: PIN.submit });
-	await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
-	await settled(d);
-	const after = await inspect(d);
-	// A keyboard that left its gap behind shows as a page shorter than before it opened. Firefox enlarges
-	// a small field and leaves the page so: compare at the zoom the page is at.
-	const whole = after.layoutHeight * Math.min(1, after.width / after.layoutWidth);
-	if (options.keyboard && after.height < whole - 60) throw Error(`The page stayed ${after.height}px high after the keyboard closed`);
-	if (options.keyboard && d.orientation) {
-		await d.orientation.set((await d.orientation.get()) === 'portrait' ? 'landscape' : 'portrait');
-		await settled(d);
-	}
-	await d.press({ css: PIN.cancel });
-	await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
-	await inspect(d);
-}
-
-/** The most layout shift a page may have. */
-const MOST_SHIFT = 0.1;
-
-/**
- * Fails when the page's layout shifted more than MOST_SHIFT since `since` (ms since the document
- * started; 0: its whole life) or since the last `layoutShiftReset`; skips where the browser reports no
- * layout shifts. Waits a moment first: late fonts and pictures move things after the content shows.
- */
-export async function layoutShift(d: Device, where: string, since?: number) {
-	await delay(1500);
-	const options = since === undefined ? {} : { since };
-	// The first call starts the measure; web-vitals reports once it has seen the first paint.
-	const shift = await until(
-		() => d.call('layoutShift', [options]),
-		(s) => !s.supported || s.measured,
-		`${where}: web-vitals to measure the layout shifts`,
-		10_000,
-		250
-	);
-	if (!shift.supported) skip(`${d.info.browser} ${d.info.browserVersion} reports no layout shifts`);
-	if (shift.value > MOST_SHIFT)
-		throw Error(
-			`${where}: layout shift ${shift.value.toFixed(3)} > ${MOST_SHIFT} (${shift.shifts} shifts, most by ${shift.largest ?? 'an unnamed element'} at ${shift.at} ms)`
-		);
-	return shift.value;
-}

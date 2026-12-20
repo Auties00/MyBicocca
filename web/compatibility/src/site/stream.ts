@@ -1,5 +1,5 @@
-// A recording made on this machine, so the player is tested without the Internet: the emulators often
-// could not reach the public stream, and then there was no player to test. The demo build plays it
+// A recording made on this machine, so the player is tested without the Internet, which emulators on
+// hosted runners often cannot reach. The demo build plays it
 // when built with `VITE_DEMO_STREAM=/__ci/stream` (the app's
 // lib/demo/fixtures/kaltura/playback.course.ts and features/course/video/stream.svelte.ts); its
 // playlists and segments are answered here.
@@ -7,10 +7,10 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { ffmpegPath } from '../ffmpeg.ts';
 
 /** Where the site serves the recording, and the value the demo build's `VITE_DEMO_STREAM` takes. */
 export const STREAM_PATH = '/__ci/stream';
@@ -60,8 +60,7 @@ export class Recording {
 		const part = `${this.folder}.part-${randomUUID()}`;
 		await mkdir(part, { recursive: true });
 		try {
-			const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string | null;
-			if (!ffmpeg) throw Error('ffmpeg-static has no binary for this system');
+			const ffmpeg = ffmpegPath();
 			// One plain colour: the presses on a phone look for markers of their own colours in its pictures.
 			// The same AAC-LC sound at every quality (the demo's fixture names AAC-LC for each).
 			await run(

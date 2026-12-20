@@ -81,13 +81,13 @@ describe('the check history', () => {
 		assert.equal(puts.length, 2);
 		assert.equal(puts[0].input.IfNoneMatch, '*');
 		assert.ok(puts[1].input.IfMatch, 'the second write is over the version read again');
-		assert.deepEqual((await readHistory(s3.store)).history.runs.map((r) => r.run), ['7']);
+		assert.deepEqual((await readHistory(s3.store)).runs.map((r) => r.run), ['7']);
 	});
 
 	test('gives up after a few lost races', async () => {
 		const s3 = mockedS3();
 		const store = { get: s3.store.get.bind(s3.store), put: async (key: string, body: string | Buffer, options?: object) => (s3.raceOn.add(key), s3.store.put(key, body, options)) };
-		await assert.rejects(updateHistory(store, (h) => h, 3), /changed meanwhile/);
+		await assert.rejects(updateHistory(store, (h) => h), /changed meanwhile/);
 	});
 
 	test('refuses a history that does not follow its schema', async () => {

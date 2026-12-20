@@ -9,7 +9,8 @@ import { promisify } from 'node:util';
 import { type CTRFReport, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
-import { Recorder, callerLocation, ffmetadata, install, webvtt } from './evidence.ts';
+import { ffmetadata, webvtt } from './chapters.ts';
+import { Recorder, install } from './evidence.ts';
 import { classify, fromMachinery } from './kind.ts';
 import { clock, describeScreen, readable, slug } from './names.ts';
 import { github } from './summary.ts';
@@ -216,17 +217,6 @@ describe('the hooks', () => {
 		}
 	});
 
-	test('find where a scenario is written from its stack', () => {
-		const stack = [
-			'Error',
-			'    at scenario (file:///C:/repo/src/suite/context.ts:90:3)',
-			'    at file:///C:/repo/src/suite/pages.test.ts:12:1',
-			'    at ModuleJob.run (node:internal/modules/esm/module_job:271:25)'
-		].join('\n');
-		const found = callerLocation(stack)!;
-		assert.match(found.file, /pages\.test\.ts$/);
-		assert.equal(found.line, 12);
-	});
 });
 
 describe('failure kinds', () => {
@@ -235,7 +225,7 @@ describe('failure kinds', () => {
 		e.stack = `Error: ${message}\n    at Adb.shell (/r/node_modules/appium-adb/build/lib/tools/adb-commands.js:1:1)`;
 		return e;
 	};
-	test('infrastructure when the machinery fails in the ways the old suite saw', () => {
+	test('infrastructure when the machinery fails in a known runner way', () => {
 		for (const message of [
 			'The runner has received a shutdown signal.',
 			'SimMetalHost crashed (EXC_BAD_ACCESS)',

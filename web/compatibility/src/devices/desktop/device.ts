@@ -360,12 +360,12 @@ class Desktop implements DesktopDevice {
 			touch: false
 		};
 
-		const self = this;
+		const owner = this.#owner;
 		this.window = {
 			resize: (width, height, devicePixelRatio) =>
 				this.guard(() => this.resize({ width, height, devicePixelRatio })),
 			get min() {
-				return self.#owner.#min;
+				return owner.#min;
 			},
 			emulated: this.engine !== 'safari'
 		};

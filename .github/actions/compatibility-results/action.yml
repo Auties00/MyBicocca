@@ -1,0 +1,33 @@
+name: Compatibility results
+description: >-
+  Summarises a compatibility target in the job summary and keeps its results as the `report-<id>`
+  artifact the report job reads. Call it with `if: always()`.
+inputs:
+  id:
+    description: The target's id (matrix.id).
+    required: true
+runs:
+  using: composite
+  steps:
+    # Each step repeats always(): a failed target must still be summarised and kept.
+    - name: Summarise the target
+      if: always()
+      uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+      with:
+        report-path: web/compatibility/results/**/ctrf.json
+        title: Web / ${{ inputs.id }}
+        summary-report: true
+        failed-report: true
+        skipped-report: true
+        annotate: false
+        pull-request: false
+        exit-on-no-files: false
+    - name: Save the results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: report-${{ inputs.id }}
+        path: web/compatibility/results/
+        retention-days: 14
+        if-no-files-found: ignore
+        overwrite: true

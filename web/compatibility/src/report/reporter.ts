@@ -28,13 +28,13 @@ import type { TestEvent } from 'node:test/reporters';
 import { validate } from 'ctrf';
 import { type Context, context as currentContext } from '../suite/context.ts';
 import { type Raw, buildReport, save, saveSync } from './build.ts';
-import { type Recorder, errorText, recorderFor, remembered } from './evidence.ts';
+import { remembered } from '../suite/locations.ts';
+import { type Recorder, errorText, recorderFor } from './evidence.ts';
 import { fromMachinery } from './kind.ts';
 import { REPORT_FILE } from './names.ts';
 import { github } from './summary.ts';
+import { messageOf } from '../errors.ts';
 
-export type { Raw };
-export { REPORT_FILE };
 
 export interface ReporterOptions {
 	now?: () => number;
@@ -111,7 +111,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 			try {
 				await save(ready().c, build());
 			} catch (error) {
-				if (!failedWrite) process.stderr.write(`The CTRF report could not be written: ${(error as Error).message}\n`);
+				if (!failedWrite) process.stderr.write(`The CTRF report could not be written: ${messageOf(error)}\n`);
 				failedWrite = true;
 			}
 		};
@@ -122,7 +122,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 				try {
 					saveSync(ready().c, build());
 				} catch (error) {
-					process.stderr.write(`The CTRF report could not be written: ${(error as Error).message}\n`);
+					process.stderr.write(`The CTRF report could not be written: ${messageOf(error)}\n`);
 				}
 			};
 			// At once, in case the process goes before the film is done; then again with the film.
@@ -250,7 +250,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		try {
 			await save(ctx, report);
 		} catch (error) {
-			yield `The CTRF report could not be written: ${(error as Error).message}\n`;
+			yield `The CTRF report could not be written: ${messageOf(error)}\n`;
 		}
 		if (options.github ?? process.env.GITHUB_ACTIONS === 'true') github(report);
 		const s = report.results.summary;

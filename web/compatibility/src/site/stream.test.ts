@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { serveWith } from './index.ts';
+import { serveWith } from './server.ts';
 import { Recording } from './stream.ts';
 import { bundles, makeBuilds } from './testing.ts';
 
@@ -31,9 +31,10 @@ describe('the recorded stream', () => {
 
 	it('is made once: a second recording finds the first', async () => {
 		const again = new Recording(recording.folder, 13);
-		const start = performance.now();
+		const files = () => readdirSync(recording.folder).map((name) => `${name} ${statSync(join(recording.folder, name)).mtimeMs}`);
+		const before = files();
 		await again.ready();
-		assert.ok(performance.now() - start < 500);
+		assert.deepEqual(files(), before, 'nothing written again');
 	});
 
 	it('makes again a folder left without its playlist', async () => {

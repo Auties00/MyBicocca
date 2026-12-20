@@ -25,7 +25,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Target } from '../config/schema.ts';
 import { MAX_RESTARTS, RESTARTS_FILE } from '../suite/context.ts';
-import { configurations, Env, findTarget, resultsFor } from './common.ts';
+import { Env } from '../config/env.ts';
+import { configurations, findTarget, resultsFor } from './common.ts';
+import { firstLine, messageOf } from '../errors.ts';
 
 type Environment = ReturnType<typeof Env.parse>;
 
@@ -40,7 +42,7 @@ interface Provisioned {
 
 /** Provisions the machine through the device module, once per job. */
 async function provision(target: Target, env: Environment, boot: boolean): Promise<Provisioned> {
-	// The process tests' stand-in for the device modules (src/suite/tests/process.test.ts).
+	// The process tests' stand-in for the device modules (src/suite/process.test.ts).
 	if (env.MYBICOCCA_TEST_DEVICES) {
 		const fake = (await import(pathToFileURL(env.MYBICOCCA_TEST_DEVICES).href)) as { provision?(t: Target): Promise<Record<string, string>> };
 		return { env: (await fake.provision?.(target)) ?? {} };
@@ -140,7 +142,7 @@ async function main(): Promise<number> {
 		console.log(`Provisioning ${target.id}`);
 		provisioned = await provision(target, env, values.boot);
 	} catch (error) {
-		failure = (error as Error)?.message?.split('\n')[0] ?? String(error);
+		failure = firstLine(error);
 		process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
 		if (env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
 	}
@@ -162,7 +164,7 @@ async function main(): Promise<number> {
 			left = restartsLeft(results, left);
 		}
 	} finally {
-		await provisioned.cleanup?.().catch((error: Error) => process.stderr.write(`Cleaning up failed: ${error.message}\n`));
+		await provisioned.cleanup?.().catch((error: unknown) => process.stderr.write(`Cleaning up failed: ${messageOf(error)}\n`));
 	}
 	const bad = codes.map((code, i) => (code ? i + 1 : 0)).filter(Boolean);
 	if (stopped) {

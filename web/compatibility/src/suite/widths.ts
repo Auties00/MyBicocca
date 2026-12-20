@@ -1,10 +1,11 @@
 // The width sweep's plan: every page from 320 to 3840 pixels wide, a pixel at a time, in a frame the
 // page's bundle resizes (src/page/sweep.ts). The layout answers to the frame's size as it does to a
 // window's, in any browser, Safari included, and thousands of widths take seconds. The pages are
-// shared among a sweep target's shards; tests/share.test.ts checks every page is swept exactly once
+// shared among a sweep target's shards; share.test.ts checks every page is swept exactly once
 // per browser.
 import { pages } from '../config/pages.ts';
 import type { Bad, Press } from '../page/sweep.ts';
+import { PIN } from './layers.ts';
 
 export const FROM = 320;
 export const TO = 3840;
@@ -12,8 +13,8 @@ export const TO = 3840;
 /** The PIN dialog: its buttons must stay inside the frame at every width. */
 export const PIN_DIALOG: Press = {
 	open: '[name="app-lock"]:not(:checked) + .art',
-	layer: 'dialog[open] input[data-autofocus]',
-	controls: ['dialog[open] footer button:first-child', 'dialog[open] footer button:last-child']
+	layer: PIN.field,
+	controls: [PIN.cancel, PIN.confirm]
 };
 
 interface Job {

@@ -48,8 +48,15 @@ jobs:
     timeout-minutes: 5
     outputs:
       web: ${{ steps.diff.outputs.web }}
-      # The compatibility matrix tests the student app only (the admin app is not tested yet).
+      # The compatibility matrix tests the student app only.
       compat: ${{ steps.diff.outputs.compat }}
+      # The pinned tool versions, from the suite's TypeScript pins. Emitted here, not by `check`, so
+      # the Firefox for iOS build need not wait for the checks.
+      appium: ${{ steps.versions.outputs.appium }}
+      uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      xcuitest: ${{ steps.versions.outputs.xcuitest }}
+      firefox-tag: ${{ steps.versions.outputs.firefox-tag }}
+      firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,16 +69,24 @@ jobs:
         run: |
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
-          if grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)' <<< "$changed"; then
+          # The same paths as `on.push.paths` above.
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'
+          if grep -qE "$paths" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
             echo web=false >> "$GITHUB_OUTPUT"
           fi
-          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE '^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'; then
+          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE "$paths"; then
             echo compat=true >> "$GITHUB_OUTPUT"
           else
             echo compat=false >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: versions
+        working-directory: web/compatibility
+        run: node src/cli/versions.ts
 
   check:
     name: Check, test & build
@@ -95,17 +110,30 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            web/compatibility/package-lock.json
 
-      - name: Check the compatibility suite and write its matrix
+      - name: Install the compatibility suite's dependencies
+        working-directory: web/compatibility
+        run: npm ci
+
+      - name: Type-check the compatibility suite
+        working-directory: web/compatibility
+        run: npm run typecheck
+
+      - name: Compatibility suite unit tests
+        working-directory: web/compatibility
+        run: npm test
+
+      - name: Compatibility suite browser tests
+        working-directory: web/compatibility
+        run: npm run test:browsers
+
+      - name: Write the compatibility matrix
         id: coverage
         working-directory: web/compatibility
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
-          npm run test:browsers
-          node src/config/matrix.ts
+        run: node src/cli/matrix.ts
 
       - name: Install dependencies
         working-directory: web
@@ -196,10 +224,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/firefox
-          key: firefox-ios-firefox-v162.1.1-xcode-27.1-arm64
+          # arm64: firefox.sh builds only that architecture.
+          key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
       - name: Build it
         if: steps.cache.outputs.cache-hit != 'true'
-        run: bash src/devices/ios/firefox.sh firefox-v162.1.1 "$RUNNER_TEMP/firefox" /Applications/Xcode_27.1.app
+        env:
+          TAG: ${{ needs.changes.outputs.firefox-tag }}
+          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
+        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
       - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
       - uses: actions/upload-artifact@v4
         with:
@@ -208,9 +240,9 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # One job per target, in three groups (one per system) so each keeps to its own share of the plan's
-  # concurrent jobs. Each runs `node src/cli/run.ts <target>`, which provisions the machine and runs
-  # every screen configuration; the same command reproduces a target on a laptop.
+  # One job per target, in three groups (one per system) so each keeps to its own share of the
+  # account's concurrent-job limit. Each runs `node src/cli/run.ts <target>`, which provisions the
+  # machine and runs every screen configuration; the same command reproduces a target on a laptop.
   compatibility-linux:
     name: Web / ${{ matrix.id }}
     needs: [changes, check]
@@ -234,57 +266,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      # Only this group runs Android targets: its key also hashes their pins and the browser version
+      # each one pins.
+      - uses: ./.github/actions/compatibility-setup
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-build
-          path: web/apps/consumer/build
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-demo-ci-build
-          path: web/apps/consumer/build-demo-ci
-      - run: npm ci
-      # Pinned browsers, drivers and APKs, checked against their hashes on every use.
-      - uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || matrix.browserVersion || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json', 'web/compatibility/src/devices/android/pins.ts') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || matrix.browserVersion || 'current' }}-
+          pinned-files: |
+            web/compatibility/src/devices/desktop/releases.lock.json
+            web/compatibility/src/devices/android/pins.ts
+          kind: ${{ matrix.kind }}
+          browser: ${{ matrix.browser }}
+          version: ${{ matrix.old || matrix.browserVersion || 'current' }}
       # Android: the emulator runner boots the image the target names; the run happens in its script.
-      - name: Allow the emulator to use KVM
-        if: matrix.kind == 'android'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: The emulator the target needs
         if: matrix.kind == 'android'
         id: emulator
         env:
           TARGET: ${{ toJSON(matrix) }}
         run: node src/devices/android/emulator.ts "$TARGET"
-      - name: Cache Appium
-        if: matrix.kind == 'android'
-        id: appium
-        uses: actions/cache@v4
+      - if: matrix.kind == 'android'
+        uses: ./.github/actions/android-host
         with:
-          path: ~/.appium
-          key: appium-4.1.0-uiautomator2-10.8.7
-      - name: Install Appium
-        if: matrix.kind == 'android'
-        run: |
-          npm install -g appium@4.1.0
-          if [ "${{ steps.appium.outputs.cache-hit }}" != true ]; then appium driver install uiautomator2@10.8.7; fi
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-      - uses: actions/setup-java@v4
-        if: matrix.kind == 'android'
-        with:
-          distribution: temurin
-          java-version: '17'
+          appium: ${{ needs.changes.outputs.appium }}
+          uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       - name: Run the target on its emulator
         if: matrix.kind == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -306,27 +309,10 @@ jobs:
       - name: Run the target
         if: matrix.kind != 'android'
         run: node src/cli/run.ts ${{ matrix.id }}
-      - name: Summarise the target
-        if: always()
-        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+      - if: always()
+        uses: ./.github/actions/compatibility-results
         with:
-          report-path: web/compatibility/results/**/ctrf.json
-          title: Web / ${{ matrix.id }}
-          summary-report: true
-          failed-report: true
-          skipped-report: true
-          annotate: false
-          pull-request: false
-          exit-on-no-files: false
-      - name: Save the results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: report-${{ matrix.id }}
-          path: web/compatibility/results/
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
+          id: ${{ matrix.id }}
 
   compatibility-windows:
     name: Web / ${{ matrix.id }}
@@ -353,48 +339,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/compatibility-setup
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-build
-          path: web/apps/consumer/build
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-demo-ci-build
-          path: web/apps/consumer/build-demo-ci
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-
+          pinned-files: web/compatibility/src/devices/desktop/releases.lock.json
+          kind: ${{ matrix.kind }}
+          browser: ${{ matrix.browser }}
+          version: ${{ matrix.old || 'current' }}
       - name: Run the target
         run: node src/cli/run.ts ${{ matrix.id }}
-      - name: Summarise the target
-        if: always()
-        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+      - if: always()
+        uses: ./.github/actions/compatibility-results
         with:
-          report-path: web/compatibility/results/**/ctrf.json
-          title: Web / ${{ matrix.id }}
-          summary-report: true
-          failed-report: true
-          skipped-report: true
-          annotate: false
-          pull-request: false
-          exit-on-no-files: false
-      - name: Save the results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: report-${{ matrix.id }}
-          path: web/compatibility/results/
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
+          id: ${{ matrix.id }}
 
   compatibility-macos:
     name: Web / ${{ matrix.id }}
@@ -420,31 +376,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/compatibility-setup
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-build
-          path: web/apps/consumer/build
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-demo-ci-build
-          path: web/apps/consumer/build-demo-ci
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/.cache/mybicocca
-          key: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-${{ hashFiles('web/compatibility/src/devices/desktop/releases.lock.json') }}
-          restore-keys: mybicocca-${{ runner.os }}-${{ runner.arch }}-${{ matrix.kind }}-${{ matrix.browser }}-${{ matrix.old || 'current' }}-
+          pinned-files: web/compatibility/src/devices/desktop/releases.lock.json
+          kind: ${{ matrix.kind }}
+          browser: ${{ matrix.browser }}
+          version: ${{ matrix.old || 'current' }}
       - name: Cache Appium
         if: matrix.kind == 'ios'
         uses: actions/cache@v4
         with:
           path: ~/.appium
-          key: appium-4.1.0-xcuitest-13.11.1-${{ matrix.runner }}
+          key: appium-${{ needs.changes.outputs.appium }}-xcuitest-${{ needs.changes.outputs.xcuitest }}-${{ matrix.runner }}
       - name: Firefox for iOS
         if: matrix.kind == 'ios' && matrix.browser == 'firefox'
         continue-on-error: true
@@ -461,27 +404,10 @@ jobs:
           fi
       - name: Run the target
         run: node src/cli/run.ts ${{ matrix.id }}
-      - name: Summarise the target
-        if: always()
-        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+      - if: always()
+        uses: ./.github/actions/compatibility-results
         with:
-          report-path: web/compatibility/results/**/ctrf.json
-          title: Web / ${{ matrix.id }}
-          summary-report: true
-          failed-report: true
-          skipped-report: true
-          annotate: false
-          pull-request: false
-          exit-on-no-files: false
-      - name: Save the results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: report-${{ matrix.id }}
-          path: web/compatibility/results/
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
+          id: ${{ matrix.id }}
 
   # The plan moves Firefox and Samsung Internet on Android from the in-page probe to geckodriver and
   # chromedriver once a prototype proves them (and proves the chromedriver attach for every Chromium
@@ -520,34 +446,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/compatibility-setup
+      - uses: ./.github/actions/android-host
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-build
-          path: web/apps/consumer/build
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-app-demo-ci-build
-          path: web/apps/consumer/build-demo-ci
-      - run: npm ci
-      - name: Allow the emulator to use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Install Appium
-        run: |
-          npm install -g appium@4.1.0
-          appium driver install uiautomator2@10.8.7
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+          appium: ${{ needs.changes.outputs.appium }}
+          uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       - name: Run the prototype on its emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -595,12 +498,6 @@ jobs:
         with:
           pattern: report-*
           path: web/compatibility/reports
-      - name: The run's jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > reports/jobs.json
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -611,9 +508,9 @@ jobs:
           R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            node src/publish/cli.ts reports --reference
+            node src/cli/publish.ts reports --reference
           else
-            node src/publish/cli.ts reports --post
+            node src/cli/publish.ts reports --post
           fi
       - name: Keep visual.json for the gate
         if: always()
@@ -689,11 +586,10 @@ jobs:
             echo "Only the admin app changed: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | {id, name, conclusion, status, html_url, started_at, completed_at}' | jq -s . > jobs.json
-          # The gate decides whether this run is a pull request's (its event, the dispatch's pr input,
-          # or an open pull request whose head is this commit) and then requires visual.json.
-          node src/publish/gate.ts jobs.json --visual visual.json
+          # The gate reads the run's jobs, decides whether this run is a pull request's (its event,
+          # the dispatch's pr input, or an open pull request whose head is this commit) and then
+          # requires visual.json.
+          node src/cli/gate.ts --visual visual.json
 
   preview:
     name: Deploy & verify PR previews

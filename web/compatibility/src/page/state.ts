@@ -1,6 +1,7 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
 import { documents, frames, popped, POPOVERS, reveal, topLayer, within, type Control } from './dom.ts';
+import { THEME_KEY } from './options.ts';
 
 /**
  * What is still on its way, or true once the page has shown its content. The error page may give way
@@ -28,10 +29,10 @@ export const layer = (): 'dialog' | 'popover' | null => topLayer()?.kind ?? null
  */
 export async function forget(): Promise<void> {
 	try {
-		const theme = localStorage.getItem('mybicocca:theme');
+		const theme = localStorage.getItem(THEME_KEY);
 		sessionStorage.clear();
 		localStorage.clear();
-		if (theme) localStorage.setItem('mybicocca:theme', theme);
+		if (theme) localStorage.setItem(THEME_KEY, theme);
 	} catch {
 		// Blocked storage throws: there is nothing in it.
 	}

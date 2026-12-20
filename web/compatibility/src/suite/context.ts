@@ -28,7 +28,7 @@
 // reporter turns diagnostics into the report's notes.
 //
 // How this file does it, where the description above leaves room:
-// - A scenario's own time limit (10 minutes unless it asks for more) starts once the restart it waited
+// - A scenario's own time limit (DEFAULT_TIMEOUT unless it asks for more) starts once the restart it waited
 //   for is over: waiting for an emulator to reboot is not the scenario's time. node:test is given that
 //   limit plus the longest wait as its own, as a backstop. Either limit running out, or node:test
 //   cancelling the test (`t.signal`), gives the scenario up as described: lease abandoned, evidence
@@ -43,19 +43,20 @@
 //   The evidence of a failure is taken before `active` is cleared.
 // - `MYBICOCCA_ONLY` (a regular expression) keeps only the scenarios whose names it matches; starting
 //   the browser always runs.
-// - The suite's files define their scenarios inside `area(...)`. Imported without a context (by
-//   `node --test` over the whole tree, say), they define nothing but one skipped placeholder that says
-//   how the suite is run.
+// - The areas (suite/areas/) define their scenarios inside `area(...)`; imported without a context,
+//   they define nothing.
 // - Scenarios get the context with `device` set to their lease; `device()` gives the same lease to
 //   code that runs inside a scenario.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { Env } from '../cli/common.ts';
+import { Env } from '../config/env.ts';
 import type { Screen, Target } from '../config/schema.ts';
-import { Unsupported, type Device } from '../devices/device.ts';
-import { callerLocation, remember } from '../report/evidence.ts';
+import { Abandoned, Unsupported, type Device } from '../devices/device.ts';
+import { firstLine } from '../errors.ts';
+import { within } from '../time.ts';
+import { callerLocation, remember } from './locations.ts';
 import type { Site } from '../site/contract.ts';
 
 export const MAX_RESTARTS = 3;
@@ -107,15 +108,15 @@ export function context(): Context {
 
 /** The scenario running now: its lease, and what puts back what it changed in the app. */
 type Restore = (d: Device, site: Site) => Promise<void>;
-interface Running_ {
+interface ScenarioScope {
 	lease: Device;
 	undo: Restore[];
 }
-const running = new AsyncLocalStorage<Running_>();
+const scenarioScope = new AsyncLocalStorage<ScenarioScope>();
 
 /** The launched device (inside a scenario, its lease); throws when the browser never started. */
 export function device(): Device {
-	const lease = running.getStore()?.lease;
+	const lease = scenarioScope.getStore()?.lease;
 	if (lease) return lease;
 	const c = context();
 	if (!c.device) throw Error('The browser did not start');
@@ -125,7 +126,7 @@ export function device(): Device {
 export interface ScenarioOptions {
 	/** A reason to skip, decided before the run; runtime reasons use `t.skip`. */
 	skip?: string | false;
-	/** Longer than the default 10 minutes. */
+	/** Longer than DEFAULT_TIMEOUT. */
 	timeout?: number;
 }
 
@@ -170,7 +171,7 @@ export function skip(reason: string): never {
  * browser is restarted; a failure there is noted, not thrown.
  */
 export function undo(restore: Restore) {
-	const scenario = running.getStore();
+	const scenario = scenarioScope.getStore();
 	if (!scenario) throw Error('undo() is called from inside a scenario');
 	scenario.undo.push(restore);
 }
@@ -180,27 +181,11 @@ export class GivenUp extends Error {
 	override name = 'GivenUp';
 }
 
-const firstLine = (error: unknown) =>
-	(error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
-
 /** Whether the error, or one of its causes, says the browser or its driver stopped answering. */
 export function isDeath(error: unknown): boolean {
 	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++)
 		if (e.name === 'DeviceDied') return true;
 	return false;
-}
-
-const isAbandoned = (error: unknown) => error instanceof Error && error.name === 'Abandoned';
-
-/** Rejects after `ms`; the work itself goes on (nothing here can stop it). */
-function within<T>(work: () => Promise<T>, ms: number, what: string): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	return Promise.race([
-		Promise.resolve().then(work),
-		new Promise<never>((_, reject) => {
-			timer = setTimeout(() => reject(Error(`${what} took longer than ${Math.round(ms / 1000)} s`)), ms);
-		})
-	]).finally(() => clearTimeout(timer));
 }
 
 /** Runs a hook so that nothing it does, or how long it takes, reaches the scenario. */
@@ -249,18 +234,9 @@ export function restart(c: Context, why: string, then: Restore[] = []): Promise<
 	return restarting;
 }
 
-let placed = false;
-/** Imported without a context: one skipped test saying how the suite runs, once per process. */
-function placeholder() {
-	if (placed) return;
-	placed = true;
-	test('the compatibility suite', { skip: 'It runs from `node src/cli/run.ts <target-id>`, which provisions its device' }, () => {});
-}
-
 /** Defines an area's scenarios, with the configuration's context; without one, nothing runs. */
 export function area(define: (c: Context) => void) {
 	if (current) define(current);
-	else placeholder();
 }
 
 /** The scenarios `MYBICOCCA_ONLY` keeps (all when unset), read once through the validated environment. */
@@ -302,7 +278,7 @@ function view(c: Context, lease: Device, live: () => boolean): Running {
  */
 export function start(name = 'the browser starts') {
 	const c = current;
-	if (!c) return placeholder();
+	if (!c) return;
 	remember(name, callerLocation());
 	test(name, { timeout: LAUNCH_TIMEOUT + HOOK_TIMEOUT * 3 }, async (t) => {
 		if (c.device) return t.skip('The browser is already started');
@@ -335,7 +311,7 @@ export function scenario(
 	options: ScenarioOptions = {}
 ) {
 	const c = current;
-	if (!c) return placeholder();
+	if (!c) return;
 	if (!wanted(name)) return;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
@@ -359,8 +335,8 @@ export function scenario(
 
 		// What the scenario runs: reset, its own steps, the page's exceptions.
 		let live = true;
-		const record: Running_ = { lease, undo: [] };
-		const body = running.run(record, async () => {
+		const record: ScenarioScope = { lease, undo: [] };
+		const body = scenarioScope.run(record, async () => {
 			c.site.reset();
 			await lease.reset();
 			await begun();
@@ -402,7 +378,7 @@ export function scenario(
 			await quietly(() => hooks.failed(name, error, c), 'failed');
 			const died =
 				isDeath(error) ||
-				(!isAbandoned(error) &&
+				(!(error instanceof Abandoned) &&
 					!(await within(() => real.alive(), ALIVE_TIMEOUT, 'Asking whether the browser lives').catch(() => false)));
 			if (died) restartFor = `${name}: ${firstLine(error)}`;
 			throw error;

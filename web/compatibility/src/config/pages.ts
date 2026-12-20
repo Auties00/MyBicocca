@@ -94,3 +94,9 @@ export const pages: readonly Page[] = z
 		'settings/about',
 		'settings/about/releases'
 	]);
+
+/** Pages the app may send on to another address of its own, by design (by window size): where to. */
+export const LANDS: Readonly<Record<string, string>> = {
+	// Settings opens on its first section.
+	settings: '/settings/appearance'
+};

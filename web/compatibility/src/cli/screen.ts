@@ -27,11 +27,14 @@ import { parseArgs } from 'node:util';
 import type { Screen, Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import { install, finish } from '../report/evidence.ts';
-import { REPORT_FILE, reporter } from '../report/reporter.ts';
+import { REPORT_FILE } from '../report/names.ts';
+import { reporter } from '../report/reporter.ts';
 import type { Site, SiteOptions } from '../site/contract.ts';
-import { serve } from '../site/index.ts';
+import { serve } from '../site/server.ts';
 import { begin, MAX_RESTARTS, saveRestarts, type Context } from '../suite/context.ts';
-import { findTarget, resultsFor, screenOf, ScreenEnv } from './common.ts';
+import { ScreenEnv } from '../config/env.ts';
+import { findTarget, resultsFor, screenOf } from './common.ts';
+import { messageOf } from '../errors.ts';
 
 type Env = ReturnType<typeof ScreenEnv.parse>;
 
@@ -39,7 +42,7 @@ type Env = ReturnType<typeof ScreenEnv.parse>;
 const SUITE = fileURLToPath(new URL('./suite.ts', import.meta.url));
 
 /**
- * A device module standing in for the real ones, for the process tests only (src/suite/tests): it
+ * A device module standing in for the real ones, for the process tests only (src/suite/process.test.ts): it
  * exports `launch(target, screen, site, results)`, and may export `siteOptions(target)`.
  */
 interface TestDevices {
@@ -89,7 +92,7 @@ async function launch(target: Target, screen: Screen | undefined, site: Site, re
 function bounded(work: Promise<unknown>, ms: number, what: string) {
 	let timer: NodeJS.Timeout | undefined;
 	return Promise.race([
-		work.catch((error: unknown) => process.stderr.write(`${what} failed: ${(error as Error)?.message ?? error}\n`)),
+		work.catch((error: unknown) => process.stderr.write(`${what} failed: ${messageOf(error)}\n`)),
 		new Promise<void>((done) => {
 			timer = setTimeout(() => {
 				process.stderr.write(`${what} took longer than ${ms / 1000} s: given up\n`);

@@ -1,0 +1,185 @@
+// The iOS targets: each release's iPhones and iPads in one screen configuration each, Firefox for iOS
+// and the in-app views, and the release below the oldest supported Safari.
+import type { z } from 'zod';
+import { ipadWithoutLayouts, type Screen, type Target } from './schema.ts';
+import { type Runner, seed } from './runners.ts';
+import { lowest } from './support.ts';
+
+type Input = z.input<typeof Target>;
+const raw: Input[] = [];
+
+/** Content size categories as factors of the default: Large, Extra Extra Extra Large, Accessibility Medium. */
+export const IOS_TEXT = [1, 23 / 17, 28 / 17] as const;
+const major = (version: string) => parseInt(version);
+/** Whether version `a` comes before `b` (`15.4` before `15.5`, `9` before `15`). */
+export const below = (a: string, b: string) => {
+	const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+	for (let i = 0; i < Math.max(x.length, y.length); i++)
+		if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+	return false;
+};
+// iOS 27 runtimes come with Xcode 27, on GitHub's hosted `xcode-27` image (runner names "GitHub
+// Actions <n>", as the other hosted images): the macos-26 image has no iOS 27 simulator runtime.
+// Every older iOS runs on macos-26 too: on macOS 15 hosts the simulator's GPU stand-in crashes on the
+// map's WebGL (27 of 29 crash reports), and Apple's old runtime packages install up to Xcode 26.99, so
+// the map is drawn on every iOS (WebGL off on the iPad Pro only). Decided with the user.
+const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27' : 'macos-26');
+
+/**
+ * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
+ * has each position its system offers; theme, orientation and text size come from the id's seed, so
+ * none of them goes with another or with a model.
+ */
+function iosScreen(id: string, bars?: Screen['bars']): Screen {
+	const k = seed(id);
+	return {
+		text: IOS_TEXT[(k >>> 2) % IOS_TEXT.length],
+		dark: ((k >>> 1) & 1) === 1,
+		turned: (k & 1) === 1,
+		...(bars && { bars })
+	};
+}
+
+function ios(
+	target: Omit<Extract<Input, { kind: 'ios' }>, 'runner' | 'id' | 'screen'>,
+	name: string,
+	bars?: Screen['bars']
+) {
+	const id = `ios-${target.version}-${target.family}-${name}`;
+	raw.push({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, bars) });
+}
+
+/**
+ * The last runtime of each major, plus the first and latest of the current and previous majors. Per
+ * version: a compact, a regular and a large iPhone, a regular iPad and an iPad Pro. Device types are
+ * those the runtime knows (a model newer than the runtime is refused).
+ */
+export const IOS: readonly {
+	version: string;
+	phones: readonly [compact: string, regular: string, large: string];
+	tablets: readonly [regular: string, pro: string];
+}[] = [
+	{
+		version: lowest.safari,
+		phones: ['iPhone SE (3rd generation)', 'iPhone 13', 'iPhone 13 Pro Max'],
+		tablets: ['iPad (9th generation)', 'iPad Pro (12.9-inch) (5th generation)']
+	},
+	{
+		version: '16.4',
+		phones: ['iPhone SE (3rd generation)', 'iPhone 14', 'iPhone 14 Pro Max'],
+		tablets: ['iPad (10th generation)', 'iPad Pro (12.9-inch) (6th generation)']
+	},
+	{
+		version: '17.5',
+		phones: ['iPhone SE (3rd generation)', 'iPhone 15', 'iPhone 15 Pro Max'],
+		tablets: ['iPad Air (5th generation)', 'iPad Pro (12.9-inch) (6th generation)']
+	},
+	{
+		version: '18.7',
+		phones: ['iPhone SE (3rd generation)', 'iPhone 16', 'iPhone 16 Pro Max'],
+		tablets: ['iPad (10th generation)', 'iPad Pro 13-inch (M4)']
+	},
+	{
+		version: '26.0',
+		phones: ['iPhone 16e', 'iPhone 17', 'iPhone 17 Pro Max'],
+		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M4)']
+	},
+	{
+		version: '26.6',
+		phones: ['iPhone 17e', 'iPhone 17', 'iPhone 17 Pro Max'],
+		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M5)']
+	},
+	{
+		version: '27.0',
+		phones: ['iPhone 17e', 'iPhone 17', 'iPhone 18 Pro Max'],
+		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M5)']
+	},
+	{
+		version: '27.2',
+		phones: ['iPhone 17e', 'iPhone 17', 'iPhone 18 Pro Max'],
+		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M5)']
+	}
+];
+/**
+ * Just below the oldest supported Safari: the app must show a readable "unsupported" page there.
+ * Provisioning fetches this runtime as it does 15.5's.
+ */
+export const IOS_UNSUPPORTED = '15.4';
+
+for (const { version, phones, tablets } of IOS) {
+	// The tab bar: at the bottom on the compact iPhone, at the top on the large one, and compact
+	// (from iOS 26) or at the bottom on the regular one; on the iPad, separate or compact, except on
+	// iPadOS 26.0 to 26.3, which have no such setting: there the bar is left as Safari has it.
+	phones.forEach((device, i) =>
+		ios(
+			{ kind: 'ios', version, family: 'phone', device },
+			String(i + 1),
+			i === 0 ? 'bottom' : i === 2 ? 'top' : major(version) >= 26 ? 'compact' : 'bottom'
+		)
+	);
+	tablets.forEach((device, i) =>
+		ios(
+			{ kind: 'ios', version, family: 'tablet', device },
+			String(i + 1),
+			ipadWithoutLayouts(version) ? undefined : i === 0 ? 'top' : 'compact'
+		)
+	);
+}
+ios(
+	{ kind: 'ios', version: IOS_UNSUPPORTED, family: 'phone', device: 'iPhone 13' },
+	'unsupported',
+	'bottom'
+);
+const newestIos = IOS[IOS.length - 1];
+const previousIos = IOS.findLast((r) => major(r.version) < major(newestIos.version))!;
+// Firefox for iOS, built on the runner: its toolbar at the bottom and at the top, and on the iPad.
+ios(
+	{
+		kind: 'ios',
+		browser: 'firefox',
+		version: newestIos.version,
+		family: 'phone',
+		device: newestIos.phones[1]
+	},
+	'firefox',
+	'bottom'
+);
+ios(
+	{
+		kind: 'ios',
+		browser: 'firefox',
+		version: previousIos.version,
+		family: 'phone',
+		device: previousIos.phones[2]
+	},
+	'firefox',
+	'top'
+);
+ios(
+	{
+		kind: 'ios',
+		browser: 'firefox',
+		version: newestIos.version,
+		family: 'tablet',
+		device: newestIos.tablets[0]
+	},
+	'firefox',
+	'top'
+);
+// The in-app views, with the oldest and the newest system. They have no bar of their own to move.
+for (const browser of ['sfsafariviewcontroller', 'wkwebview'] as const)
+	for (const release of [IOS[0], newestIos])
+		ios(
+			{
+				kind: 'ios',
+				browser,
+				version: release.version,
+				family: 'phone',
+				device: release.phones[1]
+			},
+			browser
+		);
+
+
+/** The iOS targets, in the order written. */
+export const iosTargets: readonly Input[] = raw;

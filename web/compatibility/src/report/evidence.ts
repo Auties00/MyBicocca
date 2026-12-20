@@ -15,23 +15,16 @@
 //   evidence/<nn>-<name>.html   the page's source (`source()` of the page API, capped by the page)
 // The hooks never throw: gathering evidence must not fail or stop a scenario. Each failure is kept as
 // a note of the scenario instead.
-//
-// Where a scenario is written: node:test places each test where `test()` is called, which is inside
-// `scenario()` in suite/context.ts. `scenario()` should therefore call
-// `remember(name, callerLocation())` when it defines a test; the report then gives the scenario's own
-// file and line (`filePath`, `line`), and leaves them out rather than pointing at suite/context.ts.
-import { execFile } from 'node:child_process';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import * as core from '@actions/core';
 import { type Context, hooks } from '../suite/context.ts';
 import type { Device } from '../devices/device.ts';
 import { saveInitial } from './build.ts';
+import { firstLine } from '../errors.ts';
+import { type Chapter, embed, webvtt } from './chapters.ts';
+import { within } from '../time.ts';
 import { slug } from './names.ts';
-
-const run = promisify(execFile);
 
 /** How long one piece of evidence may take before it is given up on. */
 export const EVIDENCE_TIMEOUT = 30_000;
@@ -75,25 +68,6 @@ export interface RecorderOptions {
 	chapters?: boolean;
 }
 
-/** Races a promise against a timer, so a device that hangs cannot hold the suite. */
-async function within<T>(start: () => Promise<T>, ms: number, what: string): Promise<T> {
-	let timer: NodeJS.Timeout | undefined;
-	try {
-		return await Promise.race([
-			// Called inside: a method that throws before returning a promise is caught too.
-			Promise.resolve().then(start),
-			new Promise<never>((_, reject) => {
-				timer = setTimeout(() => reject(Error(`${what} took longer than ${ms / 1000} s`)), ms);
-			})
-		]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-const reason = (error: unknown) =>
-	(error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
-
 /** The messages of an error and of its causes, as the reporter and the death list keep them. */
 export function errorText(error: unknown): string {
 	const parts: string[] = [];
@@ -107,34 +81,6 @@ export function errorText(error: unknown): string {
 		}
 	}
 	return parts.join('\n');
-}
-
-export interface Location {
-	file: string;
-	line: number;
-	column?: number;
-}
-
-const locations = new Map<string, Location[]>();
-
-/** Records where a scenario is written, for its report entry (see the top of this file). */
-export function remember(name: string, location: Location | undefined) {
-	if (location) locations.set(name, [...(locations.get(name) ?? []), location]);
-}
-
-/** The locations remembered, by scenario name, in the order the scenarios were defined. */
-export const remembered = () => new Map([...locations].map(([name, list]) => [name, [...list]]));
-
-/** The first frame of a stack outside suite/context.ts and this module: where `scenario()` was called. */
-export function callerLocation(stack = new Error().stack ?? ''): Location | undefined {
-	for (const line of stack.split('\n').slice(1)) {
-		const match = line.match(/\(?((?:file:\/\/)?[^\s()]+?):(\d+):(\d+)\)?\s*$/);
-		if (!match) continue;
-		const file = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1];
-		if (/[\\/]suite[\\/]context\.ts$|[\\/]report[\\/]evidence\.ts$/.test(file) || file.startsWith('node:')) continue;
-		return { file, line: Number(match[2]), column: Number(match[3]) };
-	}
-	return undefined;
 }
 
 export class Recorder {
@@ -227,7 +173,7 @@ export class Recorder {
 					entry.film = file;
 					entry.filmAt = 0;
 				} catch (error) {
-					entry.notes.push(`No film: ${reason(error)}`);
+					entry.notes.push(`No film: ${firstLine(error)}`);
 				}
 			} else {
 				const part = this.parts.at(-1);
@@ -240,7 +186,7 @@ export class Recorder {
 						await within(() => device.film!.start(join(c.results, file)), EVIDENCE_TIMEOUT, 'Starting the film');
 						this.parts.push({ file, device, started: this.now() });
 					} catch (error) {
-						entry.notes.push(`No film: ${reason(error)}`);
+						entry.notes.push(`No film: ${firstLine(error)}`);
 					}
 				}
 			}
@@ -270,11 +216,11 @@ export class Recorder {
 			await writeFile(join(c.results, base + '.png'), png);
 			entry.screenshot = base + '.png';
 		} catch (e) {
-			entry.notes.push(`No screenshot: ${reason(e)}`);
+			entry.notes.push(`No screenshot: ${firstLine(e)}`);
 		}
 		try {
 			const url = await within(() => device.call('url', [], { timeout: 10_000 }), EVIDENCE_TIMEOUT, 'The address').catch(
-				(e: unknown) => `unknown (${reason(e)})`
+				(e: unknown) => `unknown (${firstLine(e)})`
 			);
 			const site = c.site;
 			const trace = {
@@ -291,7 +237,7 @@ export class Recorder {
 			await writeFile(join(c.results, base + '.json'), JSON.stringify(trace, null, '\t'));
 			entry.trace = base + '.json';
 		} catch (e) {
-			entry.notes.push(`No trace: ${reason(e)}`);
+			entry.notes.push(`No trace: ${firstLine(e)}`);
 		}
 		try {
 			// The page API's `source()`: the document's HTML, capped by the page.
@@ -303,7 +249,7 @@ export class Recorder {
 			await writeFile(join(c.results, base + '.html'), String(html));
 			entry.source = base + '.html';
 		} catch (e) {
-			entry.notes.push(`No page source: ${reason(e)}`);
+			entry.notes.push(`No page source: ${firstLine(e)}`);
 		}
 	}
 
@@ -314,7 +260,7 @@ export class Recorder {
 			const device = c.device;
 			if (entry.film && entry.part === undefined && device?.film)
 				await within(() => device.film!.stop(), EVIDENCE_TIMEOUT, 'Stopping the film').catch((e: unknown) =>
-					entry.notes.push(`The film may be incomplete: ${reason(e)}`)
+					entry.notes.push(`The film may be incomplete: ${firstLine(e)}`)
 				);
 			entry.ended = this.now();
 		}
@@ -335,14 +281,14 @@ export class Recorder {
 				entry.notes.push(`Popup answered ${when} the scenario: ${name}`);
 			}
 		} catch (e) {
-			entry.notes.push(`Popups could not be checked ${when} the scenario: ${reason(e)}`);
+			entry.notes.push(`Popups could not be checked ${when} the scenario: ${firstLine(e)}`);
 		}
 	}
 
 	private async stop(part: Part) {
 		part.stopped = true;
 		await within(() => part.device.film!.stop(), EVIDENCE_TIMEOUT * 2, 'Stopping the film').catch((e: unknown) => {
-			process.stderr.write(`The film ${part.file} may be incomplete: ${reason(e)}\n`);
+			process.stderr.write(`The film ${part.file} may be incomplete: ${firstLine(e)}\n`);
 		});
 	}
 
@@ -352,7 +298,7 @@ export class Recorder {
 	 */
 	finish(): Promise<void> {
 		this.closing ??= this.close().catch((e: unknown) => {
-			process.stderr.write(`The film's chapters were not written: ${reason(e)}\n`);
+			process.stderr.write(`The film's chapters were not written: ${firstLine(e)}\n`);
 		});
 		return this.closing;
 	}
@@ -389,57 +335,6 @@ export class Recorder {
 	}
 }
 
-export interface Chapter {
-	title: string;
-	start: number;
-	end: number;
-}
-
-const stamp = (ms: number) => {
-	const h = Math.floor(ms / 3_600_000);
-	const m = Math.floor((ms % 3_600_000) / 60_000);
-	const s = Math.floor((ms % 60_000) / 1000);
-	const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-	return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(Math.floor(ms % 1000), 3)}`;
-};
-
-export function webvtt(chapters: Chapter[]) {
-	return (
-		'WEBVTT\n\n' +
-		chapters.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.title.replace(/\n/g, ' ')}\n`).join('\n')
-	);
-}
-
-/** FFMETADATA chapters, which ffmpeg copies into the film without encoding it again. */
-export function ffmetadata(chapters: Chapter[]) {
-	const escape = (text: string) => text.replace(/[=;#\\\n]/g, (c) => '\\' + c);
-	return (
-		';FFMETADATA1\n' +
-		chapters.map((c) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${c.start}\nEND=${c.end}\ntitle=${escape(c.title)}\n`).join('')
-	);
-}
-
-async function embed(results: string, file: string, chapters: Chapter[]) {
-	// A CommonJS module whose export is the path: Node hands it over as `default`.
-	const ffmpeg = (await import('ffmpeg-static')).default as unknown as string | null;
-	if (!ffmpeg) return;
-	const film = join(results, file);
-	const meta = film.replace(/\.mp4$/, '.ffmeta');
-	const out = film.replace(/\.mp4$/, '.chapters.mp4');
-	await writeFile(meta, ffmetadata(chapters));
-	try {
-		await run(
-			ffmpeg,
-			['-y', '-v', 'error', '-i', film, '-i', meta, '-map', '0', '-map_metadata', '1', '-map_chapters', '1', '-codec', 'copy', out],
-			{ timeout: 180_000 }
-		);
-		await rename(out, film);
-	} finally {
-		await rm(meta, { force: true });
-		await rm(out, { force: true });
-	}
-}
-
 let active: Recorder | undefined;
 
 /** The recorder `install` set up for this context, or a fresh one (no hooks ran). */
@@ -455,7 +350,7 @@ const total =
 		try {
 			await hook(...args);
 		} catch (error) {
-			process.stderr.write(`The report's ${what} hook failed: ${reason(error)}\n`);
+			process.stderr.write(`The report's ${what} hook failed: ${firstLine(error)}\n`);
 		}
 	};
 

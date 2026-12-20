@@ -6,9 +6,9 @@
 		"node": ">=24.12"
 	},
 	"scripts": {
-		"typecheck": "tsc -p src && tsc -p src/page && eslint src/page",
-		"test": "node --test \"src/config/**/*.test.ts\" \"src/report/**/*.test.ts\" \"src/publish/**/*.test.ts\" \"src/devices/ios/**/*.test.ts\" \"src/devices/android/**/*.test.ts\" src/devices/native.test.ts \"src/suite/tests/**/*.test.ts\" \"src/cli/**/*.test.ts\"",
-		"test:browsers": "node --test \"src/page/**/*.test.ts\" \"src/site/**/*.test.ts\" \"src/devices/desktop/**/*.test.ts\""
+		"typecheck": "tsc -p src && tsc -p src/page && eslint src",
+		"test": "node --test \"src/**/!(*.browser).test.ts\"",
+		"test:browsers": "node --test \"src/**/*.browser.test.ts\""
 	},
 	"dependencies": {
 		"@actions/core": "3.0.1",
@@ -16,12 +16,12 @@
 		"@aws-sdk/lib-storage": "3.1194.0",
 		"@hono/node-server": "2.1.13",
 		"@puppeteer/browsers": "3.3.3",
-		"@wdio/image-comparison-core": "3.1.0",
 		"appium-adb": "18.0.1",
 		"axe-core": "4.14.1",
 		"birpc": "4.2.0",
 		"chrome-launcher": "1.2.3",
 		"ctrf": "0.6.0",
+		"esbuild": "0.28.2",
 		"ffmpeg-static": "5.3.0",
 		"hono": "5.0.3",
 		"lighthouse": "13.9.1",
@@ -37,7 +37,6 @@
 		"@types/node": "24.19.2",
 		"@types/pngjs": "6.0.5",
 		"@types/ws": "8.18.2",
-		"esbuild": "0.28.2",
 		"eslint": "10.13.0",
 		"eslint-plugin-es-x": "10.1.0",
 		"typescript": "6.0.3",

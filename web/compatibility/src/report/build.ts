@@ -7,9 +7,11 @@ import { join, relative } from 'node:path';
 import { type Attachment, type CTRFReport, type Test, type TestStatus, calculateSummary, generateReportId, generateTestId } from 'ctrf';
 import type { Context } from '../suite/context.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
-import type { Entry, Location, Recorder } from './evidence.ts';
+import { internal, type Location } from '../suite/locations.ts';
+import type { Entry, Recorder } from './evidence.ts';
 import { classify } from './kind.ts';
 import { REPORT_FILE, browserLabel, describeScreen, posix, runnerSystem, targetPlatform, targetSystem } from './names.ts';
+import { messageOf } from '../errors.ts';
 
 /** A test as the events told it, before the hooks' records are joined in. */
 export interface Raw {
@@ -62,9 +64,6 @@ export function match<T extends { name: string }, U>(raws: T[], items: Map<strin
 	return raws.map((raw) => queues.get(raw.name)?.shift());
 }
 
-/** node:test places a scenario where `scenario()` calls `test()`; that place says nothing. */
-const IN_CONTEXT = /[\\/]suite[\\/]context\.ts$/;
-
 export function buildReport(
 	c: Context,
 	recorder: Recorder,
@@ -77,7 +76,7 @@ export function buildReport(
 	const places = match<Raw, Location>(raws, options.locations ?? new Map());
 	const tests: Test[] = raws.map((raw, i) => {
 		const entry = entries[i];
-		const place = places[i] ?? (raw.file && !IN_CONTEXT.test(raw.file) ? { file: raw.file, line: raw.line } : undefined);
+		const place = places[i] ?? (raw.file && !internal(raw.file) ? { file: raw.file, line: raw.line } : undefined);
 		const died = !!entry?.died || raw.errorName === 'DeviceDied';
 		const extra = ScenarioExtra.parse({
 			...(entry?.filmAt !== undefined ? { filmAt: entry.filmAt } : {}),
@@ -188,6 +187,6 @@ export function saveInitial(c: Context, recorder: Recorder) {
 	try {
 		saveSync(c, buildReport(c, recorder, []));
 	} catch (error) {
-		process.stderr.write(`The first CTRF report was not written: ${(error as Error).message}\n`);
+		process.stderr.write(`The first CTRF report was not written: ${messageOf(error)}\n`);
 	}
 }

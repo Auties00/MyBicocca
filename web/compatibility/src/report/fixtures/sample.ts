@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { before, describe, test, type TestContext } from 'node:test';
 import { DeviceDied, type Device } from '../../devices/device.ts';
 import { context, hooks } from '../../suite/context.ts';
-import { callerLocation, remember } from '../evidence.ts';
+import { callerLocation, remember } from '../../suite/locations.ts';
 
 function scenario(name: string, run: (t: TestContext) => Promise<void> | void) {
 	// As suite/context.ts will: where the scenario is written, not where test() is called. Here the

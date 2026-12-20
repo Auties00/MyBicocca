@@ -39,6 +39,7 @@ import { extname } from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { z } from 'zod';
+import { firstLine } from '../errors.ts';
 
 export const ROOT = 'web-compatibility';
 
@@ -197,6 +198,33 @@ export class R2Store {
 	}
 }
 
+/** A stored JSON object, checked against its schema. */
+export const parseJson = <T>(schema: z.ZodType<T>, body: Buffer) => schema.parse(JSON.parse(body.toString('utf8')));
+
+/**
+ * Rewrites an object over the version read. `change` gets what is stored (undefined when nothing is)
+ * and answers with what to return and the new body, or no body to leave the object as it is. When
+ * another writer won meanwhile, the object is read and changed again; a write that keeps losing throws.
+ */
+export async function update<T>(
+	store: Pick<R2Store, 'get' | 'put'>,
+	key: string,
+	change: (stored: Stored | undefined) => Promise<{ value: T; body?: string }>,
+	options: { cacheControl?: string } = {}
+): Promise<T> {
+	for (let attempt = 1; ; attempt++) {
+		const stored = await store.get(key);
+		const { value, body } = await change(stored);
+		if (body === undefined) return value;
+		try {
+			await store.put(key, body, { cacheControl: options.cacheControl, ifMatch: stored?.etag ?? null });
+			return value;
+		} catch (error) {
+			if (!(error instanceof Conflict) || attempt >= 4) throw error;
+		}
+	}
+}
+
 /** A file of the reports folder and the key it goes to. */
 export interface Transfer {
 	key: string;
@@ -215,7 +243,7 @@ export async function uploadAll(store: Pick<R2Store, 'upload'>, files: Transfer[
 					await store.upload(one.key, one.file);
 					done.add(one.key);
 				} catch (error) {
-					failed.push({ key: one.key, error: (error as Error).message.split('\n')[0] });
+					failed.push({ key: one.key, error: firstLine(error) });
 				}
 			}
 		})

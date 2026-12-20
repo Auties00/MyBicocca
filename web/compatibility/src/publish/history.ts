@@ -11,8 +11,10 @@
 //   stored history that is not valid stops the update with an error rather than being replaced.
 import { z } from 'zod';
 import { Durations } from '../config/schema.ts';
-import type { Configuration, Job, JobResult, Scenario } from './load.ts';
-import { Conflict, type R2Store, UNCACHED, keys } from './store.ts';
+import { messageOf } from '../errors.ts';
+import type { Job } from './github.ts';
+import type { Configuration, JobResult, Scenario } from './load.ts';
+import { type R2Store, type Stored, UNCACHED, keys, update } from './store.ts';
 
 /** How many runs of each check and target are kept. */
 export const KEEP = 30;
@@ -130,30 +132,30 @@ export function durations(
 	});
 }
 
-export async function readHistory(store: Pick<R2Store, 'get'>) {
-	const stored = await store.get(keys.history);
-	if (!stored) return { history: empty(), etag: undefined };
-	// A history that cannot be read is an error to look at, never something to write over.
+/** The stored history; a history that cannot be read is an error to look at, never something to write over. */
+function historyOf(stored: Stored | undefined): History {
+	if (!stored) return empty();
 	let parsed;
 	try {
 		parsed = History.safeParse(JSON.parse(stored.body.toString('utf8')));
 	} catch (error) {
-		throw Error(`${keys.history} is not JSON (${(error as Error).message}); it is left as it is`);
+		throw Error(`${keys.history} is not JSON (${messageOf(error)}); it is left as it is`);
 	}
 	if (!parsed.success) throw Error(`${keys.history} does not follow its schema (${parsed.error.issues[0]?.message}); it is left as it is`);
-	return { history: parsed.data, etag: stored.etag };
+	return parsed.data;
 }
 
+export const readHistory = async (store: Pick<R2Store, 'get'>) => historyOf(await store.get(keys.history));
+
 /** Records a run in the stored history, reading again when another run wrote meanwhile. */
-export async function updateHistory(store: Pick<R2Store, 'get' | 'put'>, change: (h: History) => History, attempts = 4) {
-	for (let attempt = 1; ; attempt++) {
-		const { history, etag } = await readHistory(store);
-		const next = change(history);
-		try {
-			await store.put(keys.history, JSON.stringify(next), { cacheControl: UNCACHED, ifMatch: etag ?? null });
-			return next;
-		} catch (error) {
-			if (!(error instanceof Conflict) || attempt >= attempts) throw error;
-		}
-	}
+export async function updateHistory(store: Pick<R2Store, 'get' | 'put'>, change: (h: History) => History) {
+	return update(
+		store,
+		keys.history,
+		async (stored) => {
+			const next = change(historyOf(stored));
+			return { value: next, body: JSON.stringify(next) };
+		},
+		{ cacheControl: UNCACHED }
+	);
 }

@@ -1,6 +1,6 @@
 // What the device layer needs from the page's code. src/page/index.ts exports `api`, an object that
 // satisfies PageCore and adds every check the suite calls, and `PageApi = typeof api`: both are
-// contracts. The bundle (src/page/build.ts) makes `api` into `window.__ci` in every document,
+// contracts. The bundle (src/site/bundle.ts) makes `api` into `window.__ci` in every document,
 // including the suite's own pages; Device.call reaches it by name, so nothing is ever sent as source
 // text and helpers are shared freely. Arguments and results are JSON.
 //

@@ -57,6 +57,14 @@ export class Unsupported extends Error {
 	override name = 'Unsupported';
 }
 
+/**
+ * Thrown by every method of a lease once it has been abandoned (a scenario given up on its time): the
+ * calls it left running end, and none reaches the next scenario's browser.
+ */
+export class Abandoned extends Error {
+	override name = 'Abandoned';
+}
+
 /** A point on the screen in pixels of a `screen` screenshot. */
 export interface Point {
 	x: number;
