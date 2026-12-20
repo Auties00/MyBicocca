@@ -83,8 +83,11 @@ export const Screen = z.object({
 	 * device's reset puts this value back.
 	 */
 	text: z.number().positive(),
-	/** Android display size below the default (smallest width under 320 dp). */
-	displaySize: z.number().optional(),
+	/**
+	 * Android display size below the default: the smallest width, in dp, the larger display size leaves
+	 * (under 320). It takes the place of `density`, which the device derives from it and `size`.
+	 */
+	displaySize: z.number().int().positive().lt(320).optional(),
 	dark: z.boolean(),
 	/** Whether this configuration starts turned to landscape. */
 	turned: z.boolean(),
@@ -174,27 +177,100 @@ export const Target = z.discriminatedUnion('kind', [
 		image: z.enum(['playstore', 'google_apis']),
 		/** The AVD's base profile: `pixel_5`, `pixel_tablet`, `pixel_fold`. */
 		device: z.string(),
-		/** Chrome: the image's own, or the current stable pinned APK. */
+		/**
+		 * Chrome: the image's own, or the current stable pinned APK (on a level the current Chrome no
+		 * longer supports, the last one that does: Chrome 138 on Android 9).
+		 */
 		chrome: z.enum(['image', 'pinned']).optional(),
-		/** A browser APK pinned by version (and hash, in provisioning): oldest and current Samsung, WebView. */
-		browserVersion: z.string().optional(),
+		/**
+		 * A browser APK pinned by version: oldest and current Samsung, WebView, and Firefox per Android
+		 * level. The major release (`16`, `115`); provisioning pins its exact build and hash.
+		 */
+		browserVersion: z.string().regex(/^\d+$/).optional(),
 		/** For Custom Tabs: the browser that provides them. */
 		host: z.enum(['chrome', 'firefox', 'samsung', 'edge']).optional(),
 		/** Its screen configurations, in turn, on the one emulator. */
 		screens: z.array(Screen).min(1).max(3)
 	})
 ]);
-/** Fields that only make sense for some browsers, kept to those. */
+/** Android browsers whose address bar or toolbar can be moved between the top and the bottom. */
+export const MOVABLE_BARS: readonly z.infer<typeof AndroidBrowser>[] = [
+	'chrome',
+	'firefox',
+	'samsung',
+	'edge'
+];
+/** Android browsers installed from an APK pinned by `browserVersion`. */
+export const PINNED_BY_VERSION: readonly z.infer<typeof AndroidBrowser>[] = [
+	'samsung',
+	'webview',
+	'firefox'
+];
+/** Windows display scaling the matrix runs at. */
+export const SCALES: readonly number[] = [1, 1.25, 1.5];
+
+/** Fields that only make sense for some browsers, devices or screens, kept to those. */
 export const CheckedTarget = Target.superRefine((t, ctx) => {
+	const issue = (message: string) =>
+		ctx.addIssue({ code: 'custom', message: `${t.id}: ${message}` });
+	if (t.kind === 'desktop' && !SCALES.includes(t.scale))
+		issue(`display scaling is ${SCALES.join(', ')}, not ${t.scale}`);
+	if (t.kind === 'ios') {
+		const s = t.screen;
+		for (const key of [
+			'size',
+			'density',
+			'navigation',
+			'cutout',
+			'displaySize',
+			'posture'
+		] as const)
+			if (s[key] !== undefined) issue(`\`${key}\` is an Android setting`);
+		if (!s.bars) return;
+		if (t.browser === 'sfsafariviewcontroller' || t.browser === 'wkwebview')
+			issue('an in-app view has no bar to move');
+		else if (t.browser === 'firefox' && s.bars === 'compact')
+			issue("Firefox's toolbar is at the top or the bottom");
+		else if (t.family === 'tablet' && s.bars === 'bottom')
+			issue("the iPad's tab bar is never at the bottom");
+		else if (t.family === 'phone' && s.bars === 'compact' && parseInt(t.version) < 26)
+			issue("the iPhone's compact tab bar comes with iOS 26");
+		return;
+	}
 	if (t.kind !== 'android') return;
-	if (t.host && t.browser !== 'customtabs')
-		ctx.addIssue({ code: 'custom', message: `${t.id}: only Custom Tabs have a host browser` });
-	if (t.browser === 'customtabs' && !t.host)
-		ctx.addIssue({ code: 'custom', message: `${t.id}: Custom Tabs need a host browser` });
-	if (t.chrome && t.browser !== 'chrome')
-		ctx.addIssue({ code: 'custom', message: `${t.id}: only Chrome comes from the image or pinned` });
-	if (t.chrome && t.browserVersion)
-		ctx.addIssue({ code: 'custom', message: `${t.id}: Chrome is pinned by \`chrome\`, not a version` });
+	if (t.host && t.browser !== 'customtabs') issue('only Custom Tabs have a host browser');
+	if (t.browser === 'customtabs' && !t.host) issue('Custom Tabs need a host browser');
+	if (t.chrome && t.browser !== 'chrome') issue('only Chrome comes from the image or pinned');
+	if (t.browser === 'chrome' && !t.chrome) issue('Chrome comes from the image or pinned');
+	if (t.chrome && t.browserVersion) issue('Chrome is pinned by `chrome`, not a version');
+	if (PINNED_BY_VERSION.includes(t.browser) && !t.browserVersion)
+		issue(`${t.browser} needs the version it is pinned at`);
+	if (t.browserVersion && !PINNED_BY_VERSION.includes(t.browser))
+		issue(`${t.browser} is not pinned by version`);
+	for (const s of t.screens) {
+		if (s.density !== undefined && s.displaySize !== undefined)
+			issue('a screen sets a density or a display size, not both');
+		if (t.family === 'foldable' ? !s.posture : s.posture) issue('a posture is for foldables alone');
+		if (!s.bars) continue;
+		if (!MOVABLE_BARS.includes(t.browser) || t.chrome === 'image')
+			issue(`${t.browser}${t.chrome === 'image' ? " (the image's)" : ''} cannot move its bar`);
+		else if (t.family !== 'phone' && s.posture !== 'closed')
+			issue('the bar moves only on a phone-sized screen');
+	}
 });
 export type Target = z.infer<typeof Target>;
 export type TargetOf<K extends Target['kind']> = Extract<Target, { kind: K }>;
+
+/**
+ * `config/durations.json`: how long each target's job last took, which orders the matrix (longest
+ * first) and splits the slots between systems. Written by the publish module from the run's jobs;
+ * a target it does not list gets an estimate by kind.
+ */
+export const Durations = z.object({
+	/** When the durations were measured: the run they come from. */
+	measured: z.iso.datetime(),
+	run: z.url().optional(),
+	/** Minutes per target id. */
+	minutes: z.record(z.string(), z.number().positive())
+});
+export type Durations = z.infer<typeof Durations>;
