@@ -3,9 +3,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"test": "node --test checks.test.ts",
-		"typecheck": "tsc -p . && tsc -p src && tsc -p src/page && eslint src/page",
-		"test:src": "node --test \"src/**/*.test.ts\""
+		"typecheck": "tsc -p src && tsc -p src/page && eslint src/page",
+		"test": "node --test \"src/config/**/*.test.ts\" \"src/report/**/*.test.ts\" \"src/publish/**/*.test.ts\" \"src/devices/ios/**/*.test.ts\" \"src/devices/android/**/*.test.ts\" src/devices/native.test.ts \"src/suite/tests/**/*.test.ts\"",
+		"test:browsers": "node --test \"src/page/**/*.test.ts\" \"src/site/**/*.test.ts\" \"src/devices/desktop/**/*.test.ts\""
 	},
 	"dependencies": {
 		"@actions/core": "3.0.1",
@@ -25,7 +25,6 @@
 		"node-simctl": "10.0.10",
 		"pixelmatch": "8.0.0",
 		"pngjs": "7.0.0",
-		"sirv": "3.0.2",
 		"web-vitals": "6.2.3",
 		"webdriverio": "10.1.0",
 		"ws": "8.23.3",
