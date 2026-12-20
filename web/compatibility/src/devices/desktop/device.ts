@@ -40,6 +40,7 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { CdpTarget } from './cdp.ts';
+import { offeredModes, sizeText, WINDOW, windowNeed } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, type Region } from './film.ts';
 import * as input from './input.ts';
@@ -244,7 +245,7 @@ class Desktop implements DesktopDevice {
 	}
 
 	get usual() {
-		return this.options.window ?? { width: 1280, height: 800 };
+		return this.options.window ?? WINDOW;
 	}
 
 	get scale() {
@@ -591,7 +592,8 @@ class Desktop implements DesktopDevice {
 	/**
 	 * The scaling the target asks for must be what the page sees: the system's scaling is given to the
 	 * browser (`--force-device-scale-factor`, `layout.css.devPixelsPerPx`), and the screen must have
-	 * the resolution provisioning set. Either missing fails the start.
+	 * the resolution provisioning set, and hold the window at that scaling: a window the screen clips
+	 * would test a smaller one. Any of them missing fails the start.
 	 */
 	async checkScreen() {
 		const { ratio, screenWidth, screenHeight } = await metrics(this.live());
@@ -606,6 +608,13 @@ class Desktop implements DesktopDevice {
 			if (Math.abs(w - wanted.width) > 2 || Math.abs(h - wanted.height) > 2)
 				throw Error(
 					`The screen is ${w}×${h}, not the ${wanted.width}×${wanted.height} provisioning set`
+				);
+			// Provisioning sets the largest mode offered when none holds the window (one pixel for the
+			// rounding of the screen's CSS size).
+			const need = windowNeed(this.usual, ratio);
+			if (w < need.width - 1 || h < need.height - 1)
+				throw Error(
+					`The screen, ${w}×${h}, cannot hold a ${sizeText(this.usual)} window at ${Math.round(ratio * 100)}%, which takes ${sizeText(need)}: the display offers ${process.platform === 'win32' ? offeredModes() : `${w}×${h}`}`
 				);
 		}
 		// Built afresh from the base description at each start: a relaunch measures again, it never adds.

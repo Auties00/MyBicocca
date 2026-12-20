@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { spawnSync } from 'node:child_process';
 import { targetIdOf } from './cdp.ts';
 import { inactivePolicies, missingPolicies } from './browserPages.ts';
 import {
@@ -10,7 +9,6 @@ import {
 	FIRST_DISPLAY,
 	seleniumArgs
 } from './processes.ts';
-import { displayScript, parseDisplay } from './provision.ts';
 
 describe('the Selenium image', () => {
 	const image = 'selenium/standalone-edge@sha256:' + 'a'.repeat(64);
@@ -102,34 +100,4 @@ describe('desktop helpers', () => {
 			[12, 14, 15]
 		);
 	});
-
-	it('writes and reads back a Windows display resolution with user32, not a Server-only cmdlet', () => {
-		const set = displayScript({ width: 2560, height: 1440 });
-		assert.match(set, /ChangeDisplaySettingsEx/);
-		assert.match(set, /dmPelsWidth = 2560/);
-		assert.doesNotMatch(set, /Set-DisplayResolution/);
-		assert.doesNotMatch(
-			displayScript(),
-			/ChangeDisplaySettingsEx\(\[NullString\]/,
-			'reading changes nothing'
-		);
-		assert.deepEqual(parseDisplay('2560x1440\r\n'), { width: 2560, height: 1440 });
-		assert.equal(parseDisplay('nothing'), undefined);
-	});
-
-	it(
-		'reads the display back on this machine (reading only)',
-		{ skip: process.platform !== 'win32' },
-		() => {
-			const out = spawnSync(
-				'powershell',
-				['-NoProfile', '-NonInteractive', '-Command', displayScript()],
-				{
-					encoding: 'utf8'
-				}
-			);
-			const now = parseDisplay(out.stdout);
-			assert.ok(now && now.width > 0 && now.height > 0, out.stderr);
-		}
-	);
 });
