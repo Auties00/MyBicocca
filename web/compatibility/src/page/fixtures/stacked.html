@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Stacked</title>
+<style>
+	body { margin: 0; font: 14px sans-serif; }
+	/* A timeline: a scroller under a header that stays put, as the calendar's week. */
+	.scroller { position: relative; height: 260px; overflow: auto; margin-top: 16px; }
+	.head { position: sticky; top: 0; height: 90px; background: #eee; z-index: 10; }
+	.column { position: relative; height: 900px; }
+	.card { position: absolute; display: block; margin: 0; padding: 0; border: 0; text-align: left; background: #def; }
+	.cover { position: absolute; background: #fed; }
+</style>
+</head>
+<body>
+	<div class="scroller">
+		<div class="head">Mon</div>
+		<div class="column">
+			<!-- Stepped by design: each later card 6 px right and, starting with the one before, 20 px lower. -->
+			<button class="card" id="stepped" style="left: 0; top: 300px; width: 200px; height: 150px; z-index: 1">Earlier</button>
+			<button class="card" id="later" style="left: 6px; top: 320px; width: 194px; height: 160px; z-index: 2">Later</button>
+		</div>
+	</div>
+	<div style="position: relative; height: 340px">
+		<!-- Covered whole. -->
+		<button class="card" id="hidden" style="left: 0; top: 0; width: 200px; height: 100px">Hidden</button>
+		<div class="cover" style="left: 0; top: 0; width: 200px; height: 100px"></div>
+		<!-- Only a 6 px sliver left uncovered. -->
+		<button class="card" id="sliver" style="left: 0; top: 150px; width: 200px; height: 150px">Sliver</button>
+		<div class="cover" style="left: 6px; top: 150px; width: 194px; height: 150px"></div>
+	</div>
+</body>
+</html>

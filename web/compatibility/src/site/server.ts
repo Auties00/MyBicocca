@@ -136,6 +136,7 @@ class TestSite implements Site {
 	seedLanguage!: boolean;
 	noWebGL!: boolean;
 	noWindows!: boolean;
+	remoteBrowserDown!: boolean;
 
 	readonly errors: string[] = [];
 	readonly requests: string[] = [];
@@ -237,7 +238,16 @@ class TestSite implements Site {
 	/** Each scenario's settings as it starts: what the options gave, the rest off. */
 	#defaults(): Pick<
 		Site,
-		'network' | 'fixture' | 'now' | 'language' | 'loseStorage' | 'blockStorage' | 'seedLanguage' | 'noWebGL' | 'noWindows'
+		| 'network'
+		| 'fixture'
+		| 'now'
+		| 'language'
+		| 'loseStorage'
+		| 'blockStorage'
+		| 'seedLanguage'
+		| 'noWebGL'
+		| 'noWindows'
+		| 'remoteBrowserDown'
 	> {
 		return {
 			network: 'ok',
@@ -249,7 +259,8 @@ class TestSite implements Site {
 			blockStorage: false,
 			seedLanguage: false,
 			noWebGL: this.#options.noWebGL ?? false,
-			noWindows: false
+			noWindows: false,
+			remoteBrowserDown: false
 		};
 	}
 
@@ -515,7 +526,7 @@ class TestSite implements Site {
 				await next();
 				return undefined;
 			},
-			upgradeWebSocket(() => signIn({ username: USERNAME, password: PASSWORD }))
+			upgradeWebSocket(() => signIn({ username: USERNAME, password: PASSWORD }, { down: this.remoteBrowserDown }))
 		);
 
 		app.use('*', (c, next) => this.#shape(name, c, next));

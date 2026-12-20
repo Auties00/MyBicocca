@@ -3,13 +3,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { DURATIONS_FILE } from './files.ts';
 import { targets } from './matrix.ts';
-import { GROUPS, type Group, RUNNERS, type Runner, SLOTS } from './runners.ts';
+import { GROUPS, type Group, RUNNERS, SLOTS } from './runners.ts';
 import { Durations, type Target } from './schema.ts';
 
 /** Every this many jobs of a group, the shortest left goes next. */
 export const INTERLEAVE = 4;
 
-export const groupOf = (target: Pick<Target, 'runner'>): Group => RUNNERS[target.runner as Runner];
+export const groupOf = (target: Pick<Target, 'runner'>): Group => RUNNERS[target.runner];
 
 /** Minutes a job is expected to take before it has been measured. */
 export function estimate(target: Target): number {

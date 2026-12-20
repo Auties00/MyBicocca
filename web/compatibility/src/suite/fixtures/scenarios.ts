@@ -79,6 +79,7 @@ const site = {
 	blockStorage: false,
 	noWebGL: false,
 	noWindows: false,
+	remoteBrowserDown: false,
 	prod: 1,
 	demo: 2,
 	url: (build: string, route: string) => `http://127.0.0.1/${build}/${route}`,

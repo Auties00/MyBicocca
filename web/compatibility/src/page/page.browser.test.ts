@@ -392,6 +392,17 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('audit'), []);
 		});
 
+		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
+			await open('stacked');
+			const problems = await call('audit');
+			const covered = (label: string) => problems.some((p) => p.startsWith(`Covered: button.card "${label}"`));
+			assert.equal(covered('Earlier'), false, problems.join(' | '));
+			assert.equal(covered('Later'), false, problems.join(' | '));
+			assert.equal(covered('Hidden'), true, problems.join(' | '));
+			assert.equal(covered('Sliver'), true, problems.join(' | '));
+			assert.equal(await call('exists', '.card span'), false, 'no probe left in a card');
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();

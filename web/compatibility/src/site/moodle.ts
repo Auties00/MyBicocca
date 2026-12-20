@@ -91,7 +91,11 @@ button { font: inherit; margin-top: 16px; padding: 12px; border: 0; border-radiu
  * One tab's sign-in, over its socket: the page, what is typed into it, and the verdict when the form
  * is sent (by its button, Enter in a field, or the form itself).
  */
-export function signIn(student: Student): WSEvents {
+/**
+ * The mirrored sign-in page, for one tab's socket. `down`: the remote browser cannot start, and the
+ * socket says so at once, as the relay does when its container does not start.
+ */
+export function signIn(student: Student, options: { down?: boolean } = {}): WSEvents {
 	const names = [student.username, student.username.split('@')[0]];
 	let doc = 0;
 	let shown = page(false);
@@ -147,6 +151,10 @@ export function signIn(student: Student): WSEvents {
 	};
 	return {
 		onOpen: (_event, socket) => {
+			if (options.down) {
+				send(socket, { type: 'error', code: 'browser_unavailable', message: 'Unable to start remote browser container.' });
+				return;
+			}
 			send(socket, { type: 'status', phase: 'navigating' });
 			show(socket, false);
 		},

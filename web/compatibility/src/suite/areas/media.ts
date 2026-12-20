@@ -43,6 +43,7 @@ area((c) => {
 		for (const flow of flows) {
 			try {
 				c.site.noWindows = flow.noWindows ?? false;
+				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				if (!(await d.call('appearance', [])).reducedMotion) throw Error('The page does not see reduced motion');
 				await runSteps(d, flow.steps);
