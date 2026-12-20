@@ -92,7 +92,8 @@
 				addEventListener('resize', fitScreen);
 				// Firefox enlarges a field to type in on so narrow a screen and leaves the page so after: the
 				// rest of the page was a pan away, which a calendar's swipe takes for itself. Once the field
-				// is left, the page goes back to its fitted size, and is free to zoom again.
+				// is left, the page goes back to its fitted size, and is free to zoom again. Only while the
+				// narrow screen's tag is in place: elsewhere a zoom the user chose is theirs to keep.
 				addEventListener(
 					'focusout',
 					function (event) {
@@ -101,6 +102,7 @@
 							return;
 						setTimeout(function () {
 							var fitted = viewport.content;
+							if (fitted === natural) return;
 							var scale = /initial-scale=([\d.]+)/.exec(fitted);
 							var active = document.activeElement;
 							if (!scale || !window.visualViewport || fitted.indexOf('minimum-scale') >= 0) return;

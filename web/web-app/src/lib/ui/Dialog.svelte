@@ -109,23 +109,49 @@
 		dialog.addEventListener('focusin', revealField);
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
-		// Safari 15 turned with the keyboard up pans the page to the field without a viewport event:
-		// while the dialog is open, a visible area that moved unheard is followed all the same.
+		// Safari 15 turned with the keyboard up pans the page to the field without a viewport event: on
+		// WebKit, while a field of the dialog has the focus (the keyboard is up), a visible area that
+		// moved unheard is followed all the same.
 		let seen = '';
-		const watch = setInterval(() => {
+		let watch: ReturnType<typeof setInterval> | undefined;
+		const look = () => {
 			const now = [viewport.offsetLeft, viewport.offsetTop, viewport.width, viewport.height].join();
 			if (now !== seen) {
 				seen = now;
 				update();
 			}
-		}, 250);
+		};
+		const isField = (target: EventTarget | null) =>
+			target instanceof HTMLElement &&
+			target.matches('input, textarea, [contenteditable]') &&
+			dialog.contains(target);
+		const stopWatching = () => {
+			clearInterval(watch);
+			watch = undefined;
+		};
+		const watchField = (event: FocusEvent) => {
+			if (watch === undefined && isField(event.target)) watch = setInterval(look, 250);
+		};
+		const leaveField = (event: FocusEvent) => {
+			if (!isField(event.relatedTarget)) stopWatching();
+		};
+		const webkit = navigator.vendor.startsWith('Apple');
+		if (webkit) {
+			dialog.addEventListener('focusin', watchField);
+			dialog.addEventListener('focusout', leaveField);
+			if (isField(document.activeElement)) watch = setInterval(look, 250);
+		}
 		return () => {
 			resized.disconnect();
 			page.disconnect();
 			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
-			clearInterval(watch);
+			if (webkit) {
+				dialog.removeEventListener('focusin', watchField);
+				dialog.removeEventListener('focusout', leaveField);
+			}
+			stopWatching();
 			release();
 		};
 	}

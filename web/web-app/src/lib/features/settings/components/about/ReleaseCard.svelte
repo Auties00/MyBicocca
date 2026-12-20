@@ -105,12 +105,14 @@
 	}
 
 	/* No narrower than its longest word: on a narrow screen the badge goes below rather than the
-	   name breaking in two. */
+	   name breaking in two. A flex item's automatic minimum is that width, held to its maximum: a
+	   word wider than the card still fits it. */
 	.titles {
 		display: grid;
 		flex: 1;
 		gap: 2px;
-		min-inline-size: min(100%, min-content);
+		min-inline-size: auto;
+		max-inline-size: 100%;
 	}
 
 	.title {

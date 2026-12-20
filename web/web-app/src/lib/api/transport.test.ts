@@ -218,6 +218,34 @@ describe('createFetch', () => {
 		}
 	});
 
+	it("waits to send once more only while the caller's signal lets it, and then leaves it", async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const { fetch } = relay(() => ({ status: 503, body: 'down' }));
+			const send = createFetch({ fetch });
+			const kept = new AbortController();
+			const add = vi.spyOn(kept.signal, 'addEventListener');
+			const remove = vi.spyOn(kept.signal, 'removeEventListener');
+			const read = send('https://s3w.si.unimib.it/e3rest/api/libretto', { signal: kept.signal });
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect((await read).status).toBe(503);
+			const waits = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'abort');
+			expect(waits(add).length).toBeGreaterThan(0);
+			expect(waits(remove)).toHaveLength(waits(add).length);
+
+			const cancelled = new AbortController();
+			const stopped = send('https://s3w.si.unimib.it/e3rest/api/libretto', {
+				signal: cancelled.signal
+			});
+			const outcome = expect(stopped).rejects.toBe('left');
+			await vi.advanceTimersByTimeAsync(10);
+			cancelled.abort('left');
+			await outcome;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('gives up after ten redirects', async () => {
 		const { fetch } = relay(() => ({ status: 302, location: '/loop' }));
 		await expect(createFetch({ fetch })('https://idp-idm.unimib.it/loop')).rejects.toBeInstanceOf(
