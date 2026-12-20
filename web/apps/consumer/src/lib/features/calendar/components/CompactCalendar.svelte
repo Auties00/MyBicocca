@@ -65,16 +65,21 @@
 		}
 	}
 
+	/** The least the agenda sheet takes, and the gap between it and the legend. */
+	const SHEET_MIN = 160;
+	const SHEET_GAP = 16;
+
 	/* The agenda sheet takes the room the month grid leaves, measured from the legend down. */
 	function measureRoom(legend: HTMLElement) {
 		const update = () => {
-			// From the top of the page, as it opens.
-			const room = window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - 16;
-			sheetRoom = Math.max(160, room);
+			// Measured as if scrolled to the top, where the sheet first opens.
+			const room =
+				window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - SHEET_GAP;
+			sheetRoom = Math.max(SHEET_MIN, room);
 			// The page ends with the legend. To scroll the legend clear of a sheet that covers it, the page
 			// must go on below it for the sheet's height and the gap: it then scrolls by just what is
 			// covered.
-			sheetOverlap = room < 160 ? 160 + 16 : 0;
+			sheetOverlap = room < SHEET_MIN ? SHEET_MIN + SHEET_GAP : 0;
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(legend);

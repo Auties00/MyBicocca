@@ -40,8 +40,8 @@
 		compact.current ? 'tabs' : expanded.current && !shell.sidebarCollapsed ? 'sidebar' : 'rail'
 	);
 	/*
-	 * Chrome before 108 and Firefox shrink the page for the keyboard: the tab bar then rose above it
-	 * and covered the form being filled in a strip of a page. While a field has the focus and the
+	 * Chrome before 108 and Firefox shrink the page for the keyboard: the tab bar then rides above it
+	 * and covers the form being filled in a strip of a page. While a field has the focus and the
 	 * page is so much lower than it was at this width, the bar stands aside.
 	 */
 	let typing = $state(false);

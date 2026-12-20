@@ -2,22 +2,25 @@ import type { Container, Declaration, Plugin, Rule } from 'postcss';
 
 /**
  * Fallbacks for browsers a student may still have: Chrome from 91 (Android 12 as it shipped) and
- * Safari from 15.5. They drop what they don't know without a word, which left menus open but
- * invisible and a panel as wide as the map. Written once here, not in each component, and inside
+ * Safari from 15.5. They drop what they don't know without a word: menus open invisibly, a panel
+ * grows as wide as the map. Written once here, not in each component, and inside
  * `@supports`, so current browsers skip them and the minifier doesn't merge them away.
  *
  * - `@layer`: Chrome before 99 ignores the whole block, reset and tokens included;
  * - `@media (width < 600px)`: as `max-width`. The minifier writes `not (min-width: 600px)`, which Safari
- *   before 16.4 and Chrome before 104 never match, so they lost every rule meant for phones;
+ *   before 16.4 and Chrome before 104 never match, so no rule meant for phones applies;
  * - `:popover-open`: the polyfill marks an open popover with a class instead, and Chrome 112 and 113
  *   call the state `:open`;
  * - `overflow: clip`: what a box cuts off would widen the page;
- * - `cqi`, `cqw` and `cqmin`: taken from the window, as if the container were no wider than a phone;
+ * - `cqi`, `cqw` and `cqmin`: taken from the window, as if the container were no wider than a phone
+ *   (`PHONE_CONTAINER_PX`);
  * - `dvh` and its kin: hundredths of the window as the app's `polyfills.ts` measures it. A plain
- *   `vh` counts the space under the address bar, where the end of a page that fits the window was
- *   out of reach;
+ *   `vh` counts the space under the address bar, putting the end of a full-height page out of reach;
  * - `translate`, `rotate` and `scale`: one `transform`.
  */
+/** The widest a container is taken to be where container units are unknown: a phone's. */
+const PHONE_CONTAINER_PX = 420;
+
 export function legacyStyles(): Plugin {
 	return {
 		postcssPlugin: 'legacy-styles',
@@ -55,7 +58,8 @@ export function legacyStyles(): Plugin {
 				}
 				let plain = value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
 					const viewport = unit === 'min' ? 'vmin' : 'vw';
-					return `min(${size}${viewport}, ${Number((Number(size) * 4.2).toFixed(2))}px)`;
+					const px = (Number(size) * PHONE_CONTAINER_PX) / 100;
+					return `min(${size}${viewport}, ${Number(px.toFixed(2))}px)`;
 				});
 				if (plain !== value) {
 					plain = measured(plain);

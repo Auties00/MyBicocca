@@ -4,21 +4,14 @@
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconBrowser from '~icons/ph/browser';
 	import {
-		MOODLE_AUTH_CHANNEL,
 		MOODLE_REMOTE_PATH,
 		openRemoteMoodleLoginPopup,
 		prewarmRemoteMoodleBrowser,
-		type MoodleAuthChannelMessage,
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
-	import {
-		canKeepHandoffs,
-		openHandoff,
-		remoteLoginUrl,
-		routeSignInMessage,
-		takeTokens,
-		type SignInMessageAction
-	} from '../moodleHandoff.ts';
+	import { canKeepHandoffs, openHandoff, takeTokens } from '../moodleHandoffStore.ts';
+	import { listenForSignIn, onReturnToTab } from '../moodleSignInChannel.ts';
+	import { remoteLoginUrl, type SignInMessageAction } from '../moodleSignInProtocol.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -45,7 +38,7 @@
 	const issued = new Set<string>();
 
 	/**
-	 * Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoff.ts`);
+	 * Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoffStore.ts`);
 	 * where nothing can be kept, without one, the tokens then handed to this window alone. With no
 	 * window at all, it says the browser can't.
 	 */
@@ -82,7 +75,6 @@
 	let authError = $state<string | null>(null);
 
 	let activePopup: Window | null = launchedOnOpen;
-	let channel: BroadcastChannel | null = null;
 	let closePollTimer: ReturnType<typeof setInterval> | undefined;
 	let closeGraceTimer: ReturnType<typeof setTimeout> | undefined;
 	let handled = false;
@@ -164,73 +156,51 @@
 			prewarmRemoteMoodleBrowser();
 		}
 
-		const act = (action: SignInMessageAction, replyAck: (state?: string) => void) => {
-			if (action.kind === 'take') {
-				const { state } = action;
-				replyAck(state);
-				void takeTokens(state, Date.now()).then((tokens) => {
-					if (tokens) completeTokens(tokens, () => {});
-				});
-			} else if (action.kind === 'tokens') {
-				completeTokens(action.tokens, () => replyAck());
-			} else if (action.kind === 'error') {
-				handleRemoteError(action.message, () => replyAck(action.state));
+		/* The tokens sealed under a state this flow opened, if they are still there. */
+		const take = (state: string) =>
+			void takeTokens(state, Date.now()).then((tokens) => {
+				if (tokens !== undefined && tokens !== 'failed') completeTokens(tokens, () => {});
+			});
+
+		const act = (action: SignInMessageAction, reply: (state?: string) => void) => {
+			switch (action.kind) {
+				case 'take':
+					reply(action.state);
+					take(action.state);
+					break;
+				case 'tokens':
+					completeTokens(action.tokens, () => reply());
+					break;
+				case 'error':
+					handleRemoteError(action.message, () => reply(action.state));
+					break;
+				case 'ignore':
+					break;
+				default:
+					action satisfies never;
 			}
 		};
-
-		let bc: BroadcastChannel | null = null;
-		if (typeof BroadcastChannel === 'function') {
-			bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
-			channel = bc;
-			bc.onmessage = (event: MessageEvent<unknown>) => {
-				act(routeSignInMessage(event.data, accepts, false), (state) =>
-					bc?.postMessage({ type: 'ack', state } satisfies MoodleAuthChannelMessage)
-				);
-			};
-		}
-
-		const onWindowMessage = (event: MessageEvent<unknown>) => {
-			if (event.origin !== window.location.origin) return;
-			const fromOwnPopup = event.source !== null && event.source === activePopup;
-			act(routeSignInMessage(event.data, accepts, fromOwnPopup), (state) => {
-				try {
-					(event.source as Window | null)?.postMessage(
-						{ type: 'ack', state } satisfies MoodleAuthChannelMessage,
-						window.location.origin
-					);
-				} catch {
-					// Ignore closed source window.
-				}
-			});
-		};
-		window.addEventListener('message', onWindowMessage);
+		const stopListening = listenForSignIn({
+			accepts: (state) => accepts(state),
+			ownPopup: () => activePopup,
+			onAction: act
+		});
 
 		/* A sign-in that found this tab asleep left its tokens sealed: taken on coming back. */
-		const claim = () => {
-			if (handled || document.visibilityState === 'hidden') return;
-			for (const state of issued) {
-				void takeTokens(state, Date.now()).then((tokens) => {
-					if (tokens) completeTokens(tokens, () => {});
-				});
-			}
-		};
-		window.addEventListener('focus', claim);
-		document.addEventListener('visibilitychange', claim);
+		const stopWatching = onReturnToTab(() => {
+			if (handled) return;
+			for (const state of issued) take(state);
+		});
 
 		if (activePopup) watchPopup(activePopup);
 
 		return () => {
-			window.removeEventListener('message', onWindowMessage);
-			window.removeEventListener('focus', claim);
-			document.removeEventListener('visibilitychange', claim);
+			stopListening();
+			stopWatching();
 		};
 	});
 
-	onDestroy(() => {
-		stopWatchingPopup();
-		channel?.close();
-		channel = null;
-	});
+	onDestroy(stopWatchingPopup);
 </script>
 
 <div class="auth-flow">

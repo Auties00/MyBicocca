@@ -1,40 +1,19 @@
-import { v4 as randomUUID } from 'uuid';
 import { describe, expect, it, vi } from 'vitest';
-import { idbGet } from '#lib/data/idb.ts';
-import { vault, type Sealed } from '#lib/data/vault.ts';
 import {
-	MOODLE_HANDOFF_TTL_MS,
-	MOODLE_TOKENS_TTL_MS,
 	acknowledges,
-	canKeepHandoffs,
-	dropHandoff,
 	elearningErrorCode,
-	failureOf,
 	failureAddress,
 	finishSignIn,
-	leaveFailure,
-	leaveTokens,
-	openHandoff,
 	readSignInQuery,
 	remoteLoginUrl,
 	resumePath,
 	routeSignInMessage,
 	safeReturnPath,
-	sweepHandoffs,
-	takeProgress,
-	takeTokens,
 	type SignInDelivery
-} from './moodleHandoff.ts';
-
-/* Node has no IndexedDB: the app's stores run in memory, which here stands for the browser's. */
-vi.mock('#lib/data/idb.ts', async (importOriginal) => ({
-	...(await importOriginal<typeof import('#lib/data/idb.ts')>()),
-	idbVolatile: async () => false
-}));
+} from './moodleSignInProtocol.ts';
 
 const ORIGIN = 'https://mybicocca.example';
 const tokens = { wsToken: 'ws-token', privateToken: 'private-token' };
-const progress = { esse3: { username: 'm.rossi', password: 'secret-password' } };
 
 describe('safeReturnPath', () => {
 	it('keeps the onboarding with its query', () => {
@@ -69,118 +48,6 @@ describe('safeReturnPath', () => {
 			expect(result, String(raw)).toBe('/login');
 			expect(new URL(result, ORIGIN).origin).toBe(ORIGIN);
 		}
-	});
-});
-
-describe('the sealed hand-off', () => {
-	it('seals the progress and the tokens at rest, nothing secret in the clear', async () => {
-		const state = randomUUID();
-		expect(await openHandoff(state, progress, 0)).toBe(true);
-		expect(await leaveTokens(state, tokens, 0)).toBe(true);
-		for (const part of ['progress', 'tokens']) {
-			const sealed = await idbGet<Sealed>('vault', `handoff/${state}/${part}`);
-			expect(sealed?.data).toBeInstanceOf(ArrayBuffer);
-			const bytes = new TextDecoder().decode(sealed?.data);
-			expect(bytes).not.toContain('secret-password');
-			expect(bytes).not.toContain('ws-token');
-		}
-		expect(JSON.stringify(await idbGet('meta', `handoff/${state}`))).not.toMatch(/secret|token"/);
-		await dropHandoff(state);
-	});
-
-	it('gives the progress and the tokens once each', async () => {
-		const state = randomUUID();
-		await openHandoff(state, progress, 0);
-		await leaveTokens(state, tokens, 0);
-		expect(await takeProgress(state, 1)).toEqual(progress);
-		expect(await takeProgress(state, 1)).toBeUndefined();
-		expect(await takeTokens(state, 1)).toEqual(tokens);
-		expect(await takeTokens(state, 1)).toBeUndefined();
-		// Used: no second sign-in leaves tokens under it.
-		expect(await leaveTokens(state, tokens, 2)).toBe(false);
-	});
-
-	it('takes the tokens once when two takes race', async () => {
-		const state = randomUUID();
-		await openHandoff(state, undefined, 0);
-		await leaveTokens(state, tokens, 0);
-		const taken = await Promise.all([
-			takeTokens(state, 1),
-			takeTokens(state, 1),
-			takeTokens(state, 1)
-		]);
-		expect(taken.filter((item) => item !== undefined)).toEqual([tokens]);
-	});
-
-	it('leaves tokens only under a state some tab opened, and only once', async () => {
-		expect(await leaveTokens(randomUUID(), tokens, 0)).toBe(false);
-		const state = randomUUID();
-		await openHandoff(state, undefined, 0);
-		expect(await leaveTokens(state, tokens, 0)).toBe(true);
-		expect(await leaveTokens(state, { ...tokens, wsToken: 'other' }, 0)).toBe(false);
-		expect(await takeTokens(state, 0)).toEqual(tokens);
-	});
-
-	it('lets the tokens and the state expire', async () => {
-		const late = randomUUID();
-		await openHandoff(late, undefined, 0);
-		await leaveTokens(late, tokens, 0);
-		expect(await takeTokens(late, MOODLE_TOKENS_TTL_MS)).toBeUndefined();
-		expect(await idbGet('vault', `handoff/${late}/tokens`)).toBeUndefined();
-
-		const gone = randomUUID();
-		await openHandoff(gone, progress, 0);
-		expect(await leaveTokens(gone, tokens, MOODLE_HANDOFF_TTL_MS)).toBe(false);
-		expect(await takeProgress(gone, MOODLE_HANDOFF_TTL_MS)).toBeUndefined();
-		expect(await idbGet('vault', `handoff/${gone}/progress`)).toBeUndefined();
-	});
-
-	it('sweeps the expired states and what is sealed under unknown ones', async () => {
-		const expired = randomUUID();
-		const live = randomUUID();
-		const orphan = randomUUID();
-		await openHandoff(expired, progress, 0);
-		await openHandoff(live, progress, MOODLE_HANDOFF_TTL_MS);
-		await vault.set(`handoff/${orphan}/tokens`, tokens);
-		await sweepHandoffs(MOODLE_HANDOFF_TTL_MS + 1);
-		expect(await idbGet('meta', `handoff/${expired}`)).toBeUndefined();
-		expect(await idbGet('vault', `handoff/${expired}/progress`)).toBeUndefined();
-		expect(await idbGet('vault', `handoff/${orphan}/tokens`)).toBeUndefined();
-		expect(await takeProgress(live, MOODLE_HANDOFF_TTL_MS + 1)).toEqual(progress);
-	});
-
-	it('seals the progress again when the same state opens another sign-in, never once used', async () => {
-		const state = randomUUID();
-		await openHandoff(state, { step: 1 }, 0);
-		expect(await leaveTokens(state, tokens, 0)).toBe(true);
-		// Opened again before the tokens are taken: they stay, with the progress as it is now.
-		expect(await openHandoff(state, { step: 2 }, 1)).toBe(true);
-		expect(await takeProgress(state, 1)).toEqual({ step: 2 });
-		expect(await takeTokens(state, 1)).toEqual(tokens);
-		expect(await openHandoff(state, { step: 3 }, 2)).toBe(false);
-	});
-
-	it('keeps the failure of a sign-in for the onboarding coming back', async () => {
-		expect(await leaveFailure(randomUUID(), 'signin_failed', 0)).toBe(false);
-		const state = randomUUID();
-		await openHandoff(state, progress, 0);
-		expect(await failureOf(state, 0)).toBeUndefined();
-		expect(await leaveFailure(state, 'signin_failed', 0)).toBe(true);
-		expect(await failureOf(state, 1)).toBe('signin_failed');
-		expect(JSON.stringify(await idbGet('meta', `handoff/${state}`))).toContain('signin_failed');
-		expect(await failureOf(state, MOODLE_HANDOFF_TTL_MS)).toBeUndefined();
-	});
-
-	it('knows whether anything can be kept, once IndexedDB has answered', async () => {
-		canKeepHandoffs();
-		await new Promise((resolve) => setTimeout(resolve));
-		expect(canKeepHandoffs()).toBe(true);
-	});
-
-	it('keeps nothing where IndexedDB is refused', async () => {
-		const idb = await import('#lib/data/idb.ts');
-		vi.spyOn(idb, 'idbVolatile').mockResolvedValueOnce(true);
-		expect(await openHandoff(randomUUID(), progress, 0)).toBe(false);
 	});
 });
 

@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MoodleAuthChannelMessage } from '#lib/api/auth/moodleAuth.ts';
+import { deliverToOpener, listenForSignIn, onReturnToTab } from './moodleSignInChannel.ts';
+
+const ORIGIN = 'https://mybicocca.example';
+
+/** The origin's channel, as every tab of it hears it: what each says, and a way to answer. */
+class FakeChannel {
+	static open: FakeChannel[] = [];
+	readonly said: unknown[] = [];
+	onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+	closed = false;
+	constructor(readonly name: string) {
+		FakeChannel.open.push(this);
+	}
+	postMessage(data: unknown) {
+		this.said.push(data);
+	}
+	close() {
+		this.closed = true;
+	}
+	/** Another tab saying `data`. */
+	hear(data: unknown) {
+		this.onmessage?.(new MessageEvent('message', { data }));
+	}
+}
+
+/** The page's window: messages from other windows, and the one that opened it. */
+function page(
+	opener: { postMessage: (data: unknown, origin: string) => void; closed: boolean } | null
+) {
+	const target = new EventTarget();
+	const win = Object.assign(target, { location: { origin: ORIGIN }, opener });
+	vi.stubGlobal('window', win);
+	return {
+		/** A message from another window (`source`), of `origin`. */
+		message(data: unknown, source: unknown = null, origin = ORIGIN) {
+			const event = new MessageEvent('message', { data, origin });
+			Object.defineProperty(event, 'source', { value: source });
+			target.dispatchEvent(event);
+		}
+	};
+}
+
+const ready: MoodleAuthChannelMessage = { type: 'ready', state: 'abc' };
+const answers = (message: MoodleAuthChannelMessage) =>
+	message.type === 'ack' && message.state === 'abc';
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	FakeChannel.open = [];
+	vi.stubGlobal('BroadcastChannel', FakeChannel);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+describe('deliverToOpener', () => {
+	it('says it on the channel and to the opener, once more after a moment, until answered', async () => {
+		const opener = { postMessage: vi.fn(), closed: false };
+		page(opener);
+		const delivered = deliverToOpener(ready, answers, { timeoutMs: 1_500 });
+		const [channel] = FakeChannel.open;
+		expect(channel.said).toEqual([ready]);
+		expect(opener.postMessage).toHaveBeenCalledWith(ready, ORIGIN);
+
+		await vi.advanceTimersByTimeAsync(150);
+		expect(channel.said).toEqual([ready, ready]);
+		channel.hear({ type: 'ack', state: 'other' });
+		channel.hear({ type: 'ack', state: 'abc' });
+		expect(await delivered).toBe(true);
+		expect(channel.closed).toBe(true);
+	});
+
+	it('takes the answer from the opener too, only from its own origin', async () => {
+		const window = page({ postMessage: vi.fn(), closed: false });
+		const delivered = deliverToOpener(ready, answers, { timeoutMs: 1_500 });
+		window.message({ type: 'ack', state: 'abc' }, null, 'https://evil.example');
+		await vi.advanceTimersByTimeAsync(100);
+		window.message({ type: 'ack', state: 'abc' });
+		expect(await delivered).toBe(true);
+	});
+
+	it('gives up when nobody answers in time, and an answer after it changes nothing', async () => {
+		page(null);
+		const delivered = deliverToOpener(ready, answers, { timeoutMs: 1_500 });
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(await delivered).toBe(false);
+		const [channel] = FakeChannel.open;
+		expect(channel.closed).toBe(true);
+		channel.hear({ type: 'ack', state: 'abc' });
+		expect(channel.said).toHaveLength(2);
+	});
+
+	it('says what is for the opener alone never on the channel', async () => {
+		const opener = { postMessage: vi.fn(), closed: false };
+		page(opener);
+		const tokens: MoodleAuthChannelMessage = {
+			type: 'tokens',
+			tokens: { wsToken: 'ws', privateToken: null }
+		};
+		const delivered = deliverToOpener(tokens, (message) => message.type === 'ack', {
+			timeoutMs: 1_500,
+			openerOnly: true
+		});
+		expect(FakeChannel.open).toEqual([]);
+		expect(opener.postMessage).toHaveBeenCalledWith(tokens, ORIGIN);
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(await delivered).toBe(false);
+	});
+
+	it('stops waiting as the page goes', async () => {
+		page(null);
+		const leaving = new AbortController();
+		const delivered = deliverToOpener(ready, answers, { timeoutMs: 1_500, signal: leaving.signal });
+		leaving.abort();
+		expect(await delivered).toBe(false);
+	});
+});
+
+describe('listenForSignIn', () => {
+	it('acts on what it hears and answers the sign-in that sent it', () => {
+		const window = page(null);
+		const popup = { postMessage: vi.fn() };
+		const onAction = vi.fn((_action: unknown, reply: (state?: string) => void) => reply('abc'));
+		const stop = listenForSignIn({
+			accepts: (state) => state === 'abc',
+			ownPopup: () => popup as unknown as Window,
+			onAction
+		});
+		const [channel] = FakeChannel.open;
+
+		channel.hear({ type: 'ready', state: 'abc' });
+		expect(onAction).toHaveBeenLastCalledWith({ kind: 'take', state: 'abc' }, expect.any(Function));
+		expect(channel.said).toEqual([{ type: 'ack', state: 'abc' }]);
+
+		const tokens = { wsToken: 'ws', privateToken: null };
+		window.message({ type: 'tokens', tokens }, popup);
+		expect(onAction).toHaveBeenLastCalledWith({ kind: 'tokens', tokens }, expect.any(Function));
+		expect(popup.postMessage).toHaveBeenCalledWith({ type: 'ack', state: 'abc' }, ORIGIN);
+
+		window.message({ type: 'tokens', tokens }, { postMessage: vi.fn() });
+		expect(onAction).toHaveBeenLastCalledWith({ kind: 'ignore' }, expect.any(Function));
+
+		const heard = onAction.mock.calls.length;
+		window.message({ type: 'ready', state: 'abc' }, popup, 'https://evil.example');
+		expect(onAction).toHaveBeenCalledTimes(heard);
+
+		stop();
+		expect(channel.closed).toBe(true);
+		window.message({ type: 'ready', state: 'abc' }, popup);
+		expect(onAction).toHaveBeenCalledTimes(heard);
+	});
+});
+
+describe('onReturnToTab', () => {
+	it('calls back on focus, on becoming visible, and from the back-forward cache', () => {
+		page(null);
+		const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+		vi.stubGlobal('document', doc);
+		const back = vi.fn();
+		const stop = onReturnToTab(back);
+
+		window.dispatchEvent(new Event('focus'));
+		doc.dispatchEvent(new Event('visibilitychange'));
+		const shown = Object.assign(new Event('pageshow'), { persisted: true });
+		window.dispatchEvent(shown);
+		expect(back.mock.calls).toEqual([[false], [false], [true]]);
+
+		doc.visibilityState = 'hidden';
+		doc.dispatchEvent(new Event('visibilitychange'));
+		stop();
+		window.dispatchEvent(new Event('focus'));
+		expect(back).toHaveBeenCalledTimes(3);
+	});
+});

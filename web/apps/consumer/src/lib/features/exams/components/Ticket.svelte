@@ -118,7 +118,7 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000);
-		/* The bottom layer adds: Safari 15 intersects it with nothing too, and draws no ticket. */
+		/* `add` on the last layer, for Safari 15: see Pass.svelte. */
 		mask-composite: intersect, add;
 	}
 
@@ -129,7 +129,7 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000);
-		/* The bottom layer adds: Safari 15 intersects it with nothing too, and draws no ticket. */
+		/* `add` on the last layer, for Safari 15: see Pass.svelte. */
 		mask-composite: intersect, add;
 	}
 

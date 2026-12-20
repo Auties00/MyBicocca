@@ -1,4 +1,4 @@
-import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY } from './moodleHandoff.ts';
+import { MOODLE_ERROR_QUERY, MOODLE_RESUME_QUERY } from './moodleSignInProtocol.ts';
 import type { OnboardingStep } from './onboarding.svelte.ts';
 
 /** The query parameter that names the step on screen, so each step has its own address. */

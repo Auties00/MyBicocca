@@ -785,8 +785,8 @@
 		}
 	}
 
-	/* A phone on its side: the stage is wide but barely 210 px tall, and full-size buttons ran into the
-	   scrub bar. The transport and the bar take their phone sizes. */
+	/* A phone on its side: the stage is wide but barely 210 px tall, and full-size buttons would overlap
+	   the scrub bar. The transport and the bar take their phone sizes. */
 	@media (max-height: 500px) {
 		.stage:not(.fullscreen) .big {
 			inline-size: 56px;

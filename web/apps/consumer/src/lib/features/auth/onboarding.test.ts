@@ -9,7 +9,7 @@ import {
 	openHandoff,
 	takeProgress,
 	takeTokens
-} from './moodleHandoff.ts';
+} from './moodleHandoffStore.ts';
 import { stepHref } from './stepHref.ts';
 import {
 	ADD_ACCOUNT_STEPS,
@@ -292,9 +292,6 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		};
 	}
 
-	/** Lets the sealing and the IndexedDB writes settle. */
-	const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
 	/** The states with something kept under them. */
 	const keptStates = async () =>
 		(await idbEntries('meta', 'handoff/')).map(([key]) => key.slice('handoff/'.length));
@@ -314,10 +311,16 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		const browser = tab(popup);
 		const flow = atElearning();
 		const leave = vi.fn<(back: string) => Promise<void>>(async () => {});
-		flow.leaveForSignIn = leave;
+		flow.moodle.leaveForSignIn = leave;
 		flow.openMoodleAuth();
-		await settle();
-		return { browser, flow, leave, ...opened(browser.open.mock.calls[0][0]) };
+		const sent = opened(browser.open.mock.calls[0][0]);
+		/* What the click starts: this tab going to the sign-in, the failure, or the state kept. */
+		await vi.waitFor(async () => {
+			if (popup === null)
+				expect(browser.assign.mock.calls.length + (flow.elearningError ? 1 : 0)).toBe(1);
+			else if (sent.state !== '') expect(await keptStates()).toContain(sent.state);
+		});
+		return { browser, flow, leave, ...sent };
 	}
 
 	afterEach(() => {
@@ -331,16 +334,15 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		const flow = atElearning();
 		flow.jumpTo('courses');
 		flow.jumpTo('elearning');
-		await settle();
 		expect(await keptStates()).toEqual(before);
 
 		flow.openMoodleAuth();
 		flow.jumpTo('courses');
 		flow.jumpTo('elearning');
 		flow.openMoodleAuth();
-		await settle();
-		const added = (await keptStates()).filter((state) => !before.includes(state));
-		expect(added).toHaveLength(1);
+		await vi.waitFor(async () =>
+			expect((await keptStates()).filter((state) => !before.includes(state))).toHaveLength(1)
+		);
 	});
 
 	it('opens the sign-in at once under the state, bound to this onboarding', async () => {
@@ -349,8 +351,8 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(back).toBe(`/login?step=elearning&moodle_state=${state}`);
 		expect(same).toBeNull();
 		expect(browser.assign).not.toHaveBeenCalled();
-		expect(flow.opensMoodle(state)).toBe(true);
-		expect(flow.opensMoodle('another')).toBe(false);
+		expect(flow.moodle.opens(state)).toBe(true);
+		expect(flow.moodle.opens('another')).toBe(false);
 	});
 
 	it('goes to the sign-in in this tab when no tab opens, the history put back first', async () => {
@@ -358,7 +360,7 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(leave).toHaveBeenCalledWith(back);
 		// Shown again as it left (the back-forward cache), this page reloads rather than take the
 		// tokens: the new page goes on from the address.
-		expect(flow.wentToSignIn).toBe(true);
+		expect(flow.moodle.leaving).toBe(true);
 		await leaveTokens(state, tokens, Date.now());
 		expect(await flow.claimMoodleTokens()).toBe(false);
 		expect(await takeTokens(state, Date.now())).toEqual(tokens);
@@ -367,7 +369,7 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 	});
 
 	it('opens the sign-in without a state where nothing can be kept, or says the browser cannot', async () => {
-		const handoff = await import('./moodleHandoff.ts');
+		const handoff = await import('./moodleHandoffStore.ts');
 		vi.spyOn(handoff, 'canKeepHandoffs').mockReturnValue(false);
 		const { browser, flow } = await launched({} as Window);
 		expect(new URL(browser.open.mock.calls[0][0]).search).toBe('');
@@ -376,14 +378,13 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		const none = tab(null);
 		const alone = atElearning();
 		alone.openMoodleAuth();
-		await settle();
 		expect(none.assign).not.toHaveBeenCalled();
 		expect(alone.elearningError).toBe('no_window');
 		expect(alone.moodleModalOpen).toBe(true);
 	});
 
 	it('says the browser cannot when no tab opens and the state cannot be kept', async () => {
-		const handoff = await import('./moodleHandoff.ts');
+		const handoff = await import('./moodleHandoffStore.ts');
 		vi.spyOn(handoff, 'openHandoff').mockResolvedValue(false);
 		const { browser, flow, leave } = await launched(null);
 		expect(leave).not.toHaveBeenCalled();
@@ -486,21 +487,18 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 
 	it('forgets the progress as the page goes, unless it goes to the sign-in', async () => {
 		const leaving = await launched(null);
-		leaving.flow.leavingPage();
-		await settle();
+		leaving.flow.moodle.leavingPage();
 		expect(await keptStates()).toContain(leaving.state);
 
 		const now = Date.now();
 		const popup = await launched({} as Window);
 		vi.spyOn(Date, 'now').mockReturnValue(now);
-		popup.flow.leavingPage();
-		await settle();
+		popup.flow.moodle.leavingPage();
 		expect(await keptStates()).toContain(popup.state);
 
 		vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
-		popup.flow.leavingPage();
-		await settle();
-		expect(await keptStates()).not.toContain(popup.state);
+		popup.flow.moodle.leavingPage();
+		await vi.waitFor(async () => expect(await keptStates()).not.toContain(popup.state));
 	});
 });
 

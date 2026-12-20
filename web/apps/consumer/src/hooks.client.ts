@@ -5,7 +5,7 @@ import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
-import { sweepHandoffs } from '#lib/features/auth/moodleHandoff.ts';
+import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 

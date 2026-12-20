@@ -514,8 +514,8 @@
 }
 
 /*
- * Before colour mixing (Chrome 111, Safari 16.2) no shadow drew, nor the hairline ring each starts
- * with: there the shadows are a plain dark.
+ * Without color-mix() (before Chrome 111, Safari 16.2) the shadows and their hairline ring do not
+ * draw: there the shadows are a plain dark.
  */
 @supports not (color: color-mix(in oklch, red, red)) {
 	:root,

@@ -22,12 +22,6 @@ describe.each([
 		expect(await inflateRaw(compressed)).toEqual(text);
 	});
 
-	it('reads what the other one wrote', async () => {
-		const compressed = await deflateRaw(text);
-		stubbed();
-		expect(await inflateRaw(compressed)).toEqual(text);
-	});
-
 	it('stops past its limit', async () => {
 		const compressed = await deflateRaw(text);
 		stubbed();
@@ -37,5 +31,27 @@ describe.each([
 	it('refuses bytes that are not raw DEFLATE', async () => {
 		stubbed();
 		await expect(inflateRaw(new Uint8Array([0xff, 0xff, 0xff, 0xff]))).rejects.toThrow();
+	});
+});
+
+describe('raw DEFLATE between the browser and the fallback', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const withoutStreams = () => {
+		vi.stubGlobal('CompressionStream', undefined);
+		vi.stubGlobal('DecompressionStream', undefined);
+	};
+
+	it('reads with the fallback what the browser wrote', async () => {
+		const compressed = await deflateRaw(text);
+		withoutStreams();
+		expect(await inflateRaw(compressed)).toEqual(text);
+	});
+
+	it('reads with the browser what the fallback wrote', async () => {
+		withoutStreams();
+		const compressed = await deflateRaw(text);
+		vi.unstubAllGlobals();
+		expect(await inflateRaw(compressed)).toEqual(text);
 	});
 });
