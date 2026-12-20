@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, test } from 'node:test';
+import { Target } from '../config/schema.ts';
+import { holds, judge, main, verdict } from './gate.ts';
+import { MARKER } from './github.ts';
+import type { Job } from './load.ts';
+import { pageMarker, runMarker } from './visual.ts';
+import { mockedGitHub } from './fixtures/mocks.ts';
+
+const desktop = (id: string, more: Record<string, unknown> = {}) => Target.parse({ kind: 'desktop', id, runner: 'ubuntu-24.04', browser: 'chrome', pictures: false, ...more });
+const quarantine = (expires: string) => ({ reason: 'Edge crashes on the hosted image', issue: 'https://github.com/o/r/issues/1', expires });
+const job = (id: string, conclusion: string | null, status = 'completed'): Job => ({ name: `Web / ${id}`, conclusion, status });
+
+describe('the gate’s targets', () => {
+	test('passes when every target succeeded', () => {
+		assert.equal(judge([desktop('a'), desktop('b')], [job('a', 'success'), job('b', 'success')], '2026-12-20').passed, true);
+	});
+
+	test('fails on a failed, cancelled or missing target', () => {
+		for (const jobs of [[job('a', 'failure')], [job('a', 'cancelled')], [job('a', 'timed_out')], []])
+			assert.equal(judge([desktop('a')], jobs, '2026-12-20').passed, false, JSON.stringify(jobs));
+		assert.equal(judge([desktop('a')], [], '2026-12-20').verdicts[0].conclusion, 'missing');
+		assert.equal(judge([desktop('a')], [job('a', null, 'in_progress')], '2026-12-20').verdicts[0].conclusion, 'in_progress');
+	});
+
+	test('names a system group with no job at all', () => {
+		const windows = desktop('w', { runner: 'windows-2025' });
+		const result = judge([desktop('a'), windows], [job('a', 'success')], '2026-12-20');
+		assert.equal(result.passed, false);
+		assert.deepEqual(result.missingGroups, ['windows']);
+	});
+
+	test('ignores report-only targets', () => {
+		const result = judge([desktop('beta', { reportOnly: true })], [job('beta', 'failure')], '2026-12-20');
+		assert.equal(result.passed, true);
+		assert.equal(result.verdicts[0].outcome, 'report-only');
+	});
+
+	test('ignores a quarantined target through its expiry day, by config’s rule, and fails after', () => {
+		const target = desktop('edge', { quarantine: quarantine('2026-12-20') });
+		assert.ok(holds(target, '2026-12-20'));
+		assert.equal(judge([target], [job('edge', 'failure')], '2026-12-19').passed, true);
+		assert.equal(judge([target], [job('edge', 'failure')], '2026-12-20').passed, true);
+		const after = judge([target], [job('edge', 'failure')], '2026-12-21');
+		assert.equal(after.passed, false);
+		assert.equal(after.verdicts[0].outcome, 'expired');
+		assert.match(after.verdicts[0].message, /expired on 2026-12-20/);
+		assert.equal(verdict(target, 'success', '2027-02-01').outcome, 'passed');
+	});
+
+	test('only looks at the matrix’s jobs, and never passes an empty matrix', () => {
+		assert.equal(judge([desktop('a')], [job('a', 'success'), job('other', 'failure'), { name: 'Build', conclusion: 'failure' }], '2026-12-20').passed, true);
+		assert.equal(judge([], [], '2026-12-20').passed, false);
+	});
+});
+
+describe('the gate’s visual approval', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+	afterEach(() => {
+		process.exitCode = 0;
+	});
+	const files = (visual?: unknown) => {
+		writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('a', 'success')]));
+		writeFileSync(join(dir, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: 'head1', repo: { full_name: 'o/r' } }, base: { sha: 'b' } } }));
+		rmSync(join(dir, 'visual.json'), { force: true });
+		if (visual) writeFileSync(join(dir, 'visual.json'), JSON.stringify(visual));
+		return [join(dir, 'jobs.json'), '--visual', join(dir, 'visual.json')];
+	};
+	const env = { GITHUB_EVENT_PATH: join(dir, 'event.json'), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 't' };
+	const page = (name: string) => ({ page: name, worst: 0.1, targets: 1, pictures: [] });
+	const visual = { run: '9/1', compared: 2, unmatched: 0, pages: [page('home'), page('grades')] };
+	const body = (ticks: Record<string, boolean>, run = '9/1') =>
+		[MARKER, ...Object.entries(ticks).map(([p, t]) => `- [${t ? 'x' : ' '}] **${p}** ${pageMarker(p)}`), runMarker(run, 'head1', Object.keys(ticks).length)].join('\n');
+	const bot = { login: 'github-actions[bot]', type: 'Bot' };
+	const gh = (...comments: { body: string; user: { login: string; type: string } }[]) =>
+		mockedGitHub({ '/repos/o/r/issues/7/comments': comments.map((c, i) => ({ id: i + 1, ...c })) }).fetcher;
+	const run = (args: string[], fetcher: typeof fetch) => main(args, { targets: [desktop('a')], env, fetcher, today: '2026-12-20' });
+
+	test('passes only when every changed page is ticked in the bot’s comment of the same run', async () => {
+		assert.equal((await run(files(visual), gh({ body: body({ home: true, grades: false }), user: bot }))).ok, false);
+		assert.equal((await run(files(visual), gh({ body: body({ home: true, grades: true }), user: bot }))).ok, true);
+		assert.equal((await run(files(visual), gh({ body: body({ home: true, grades: true }, '8/1'), user: bot }))).ok, false, 'another run’s comment');
+	});
+
+	test('ignores every comment but the bot’s', async () => {
+		const forged = { body: body({ home: true, grades: true }), user: { login: 'someone', type: 'User' } };
+		const lookalike = { body: body({ home: true, grades: true }), user: { login: 'github-actions[bot]', type: 'User' } };
+		const result = await run(files(visual), gh({ body: body({ home: false, grades: false }), user: bot }, forged, lookalike));
+		assert.equal(result.ok, false);
+		assert.match(result.problems[0], /2 of 2 changed pages are not approved/);
+	});
+
+	test('fails without visual.json, or when the comparison failed', async () => {
+		assert.equal((await run(files(), gh())).ok, false);
+		const failed = await run(files({ compared: 0, unmatched: 0, pages: [], error: 'R2 answered 500' }), gh());
+		assert.equal(failed.ok, false);
+		assert.match(failed.problems[0], /R2 answered 500/);
+	});
+
+	test('passes, saying why, only when there is nothing to compare by design', async () => {
+		assert.equal((await run(files({ compared: 0, unmatched: 0, pages: [], skipped: 'no target takes pictures' }), gh())).ok, true);
+		const fork = await run(files({ compared: 0, unmatched: 0, pages: [], error: 'pictures were not compared: a fork’s pull request has no access to R2; a maintainer must run the comparison' }), gh());
+		assert.equal(fork.ok, false);
+		assert.equal((await run(files({ run: '9/1', compared: 4, unmatched: 0, pages: [] }), gh())).ok, true);
+	});
+
+	test('fails when a pull request’s event cannot be read', async () => {
+		const args = files({ ...visual, pages: [] });
+		writeFileSync(join(dir, 'event.json'), '{ not json');
+		const result = await main(args, { targets: [desktop('a')], env: { ...env, GITHUB_EVENT_NAME: 'pull_request' }, fetcher: gh(), today: '2026-12-20' });
+		assert.equal(result.ok, false);
+		assert.match(result.problems[0], /event could not be read/);
+	});
+
+	test('cleans up', () => rmSync(dir, { recursive: true, force: true }));
+});
