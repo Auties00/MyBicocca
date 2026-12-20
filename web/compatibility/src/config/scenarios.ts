@@ -271,6 +271,23 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 /** What must work from one end to the other. The demo keeps what they change until it reloads. */
 export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
+		// The PIN is asked one field at a time, so that no browser takes the dialog for a new account's
+		// password and covers it with a strong password offer (Safari did, with PIN and confirmation
+		// side by side): the same field comes back for the confirmation.
+		name: 'app-lock-pin',
+		route: 'settings/security',
+		steps: [
+			press('[name=app-lock]:not(:checked) + .art'),
+			fill(DIALOG + ' input[data-autofocus]', '2468'),
+			primary,
+			see(DIALOG + ' input[data-autofocus]'),
+			fill(DIALOG + ' input[data-autofocus]', '2468'),
+			primary,
+			gone(DIALOG),
+			see('[name=app-lock]:checked + .art')
+		]
+	},
+	{
 		// The only ones on the production build: the demo signs itself in.
 		name: 'sign-in-refused',
 		prod: true,

@@ -80,6 +80,7 @@
 	"settings_pin_current": "Current PIN",
 	"settings_pin_new": "New PIN",
 	"settings_pin_confirm": "Confirm the PIN",
+	"settings_pin_next": "Next",
 	"settings_pin_rules": "{min} to {max} digits.",
 	"settings_pin_required": "Enter the PIN.",
 	"settings_pin_invalid": "The PIN must have {min} to {max} digits.",

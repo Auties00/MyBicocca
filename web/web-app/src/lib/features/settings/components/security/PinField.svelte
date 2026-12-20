@@ -4,19 +4,6 @@
 	import TextField from '#lib/ui/TextField.svelte';
 	import { PIN_MAX } from '../../lock/pin.ts';
 
-	/*
-	 * Two password fields, the PIN and its confirmation, read to Safari as a new account: it covered the
-	 * dialog offering a strong password, and the keyboard never came (it ignores one-time-code on a
-	 * password). On WebKit alone (Safari, and every browser on iOS) the PIN is a text field masked like
-	 * one, which its password manager leaves alone. Everywhere else it stays a password field, which
-	 * screen readers announce as one and never read out.
-	 */
-	const masked =
-		typeof navigator !== 'undefined' &&
-		navigator.vendor.startsWith('Apple') &&
-		typeof CSS !== 'undefined' &&
-		CSS.supports('-webkit-text-security', 'disc');
-
 	interface Props {
 		label: string;
 		value: string;
@@ -39,8 +26,8 @@
 
 <!--
 	Digits only, hidden as typed, and kept out of the browser's password manager: Chrome ignores
-	autocomplete="off" on a password but never saves or suggests one marked one-time-code. The masked
-	text field is off instead, so that no code from a message is offered for it.
+	autocomplete="off" on a password but never saves or suggests one marked one-time-code. Safari
+	leaves alone a form with this one password field (see pinSteps.ts).
 -->
 <TextField
 	{label}
@@ -49,12 +36,11 @@
 	{description}
 	{error}
 	icon={IconLockKey}
-	type={masked ? 'text' : 'password'}
-	style={masked ? '-webkit-text-security: disc' : undefined}
+	type="password"
 	inputmode="numeric"
 	pattern="[0-9]*"
 	maxlength={PIN_MAX}
-	autocomplete={masked ? 'off' : 'one-time-code'}
+	autocomplete="one-time-code"
 	data-1p-ignore
 	data-lpignore="true"
 	spellcheck={false}
