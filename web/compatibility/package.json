@@ -4,20 +4,34 @@
 	"type": "module",
 	"scripts": {
 		"test": "node --test checks.test.ts",
-		"typecheck": "tsc -p ."
+		"typecheck": "tsc -p . && tsc -p src && tsc -p src/page",
+		"test:src": "node --test \"src/**/*.test.ts\""
 	},
 	"dependencies": {
+		"@actions/core": "3.0.1",
+		"@aws-sdk/client-s3": "3.1194.0",
+		"@aws-sdk/lib-storage": "3.1194.0",
+		"@puppeteer/browsers": "3.3.3",
+		"appium-adb": "18.0.1",
 		"axe-core": "4.14.1",
+		"birpc": "4.2.0",
 		"ffmpeg-static": "5.3.0",
+		"node-simctl": "10.0.10",
+		"pixelmatch": "8.0.0",
 		"pngjs": "7.0.0",
 		"sirv": "3.0.2",
 		"webdriverio": "10.1.0",
-		"ws": "8.23.3"
+		"ws": "8.23.3",
+		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@types/node": "24.19.2",
 		"@types/pngjs": "6.0.5",
 		"@types/ws": "8.18.2",
-		"typescript": "6.0.3"
+		"esbuild": "0.28.2",
+		"eslint": "10.13.0",
+		"eslint-plugin-es-x": "10.1.0",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.72.1"
 	}
 }

@@ -1,0 +1,9 @@
+{
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"lib": ["es2021", "dom", "dom.iterable"],
+		"types": []
+	},
+	"include": ["./**/*.ts"],
+	"exclude": ["./build.ts", "./**/*.test.ts"]
+}
