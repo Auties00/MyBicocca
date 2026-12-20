@@ -8,6 +8,9 @@ data class TemplateFieldDef(
     val afterWalk: Boolean = false,
 )
 
+/** R1: floor 1 corridor, R2: floor 2 corridor, R12: from one to the other by the main staircase; r is the reverse. */
+private val WALK_ROUTES = listOf("R1", "R1r", "R1u", "R2", "R2r", "R12", "R12r")
+
 private val WALK_RECORDING_MODES = listOf("guided", "follower", "marker_only")
 private val STAND_RECORDING_MODES = listOf("free")
 
@@ -84,7 +87,7 @@ enum class ExperimentTemplate(
         defaultRecordingMode = "guided",
         allowedRecordingModes = WALK_RECORDING_MODES,
         fields = listOf(
-            TemplateFieldDef("route", "Route", "R1", listOf("R1", "R1r", "R1u")),
+            TemplateFieldDef("route", "Route", "R1", WALK_ROUTES),
             TemplateFieldDef("dir", "Direction", "out", listOf("out", "back")),
             TemplateFieldDef("pace", "Pace", "normal", listOf("slow", "normal", "fast")),
             TemplateFieldDef(
@@ -103,7 +106,7 @@ enum class ExperimentTemplate(
         defaultRecordingMode = "guided",
         allowedRecordingModes = WALK_RECORDING_MODES,
         fields = listOf(
-            TemplateFieldDef("route", "Route", "R1", listOf("R1", "R1r", "R1u")),
+            TemplateFieldDef("route", "Route", "R1", WALK_ROUTES),
             TemplateFieldDef("dir", "Direction", "out", listOf("out", "back")),
             TemplateFieldDef("pace", "Pace", "normal", listOf("slow", "normal", "fast")),
             TemplateFieldDef(
@@ -163,7 +166,7 @@ enum class ExperimentTemplate(
         defaultRecordingMode = "guided",
         allowedRecordingModes = WALK_RECORDING_MODES,
         fields = listOf(
-            TemplateFieldDef("route", "Route", "R1", listOf("R1", "R1r", "R1u")),
+            TemplateFieldDef("route", "Route", "R1", WALK_ROUTES),
             TemplateFieldDef("dir", "Direction", "out", listOf("out", "back")),
             TemplateFieldDef("pace", "Pace", "normal", listOf("slow", "normal", "fast")),
             TemplateFieldDef(
@@ -188,10 +191,18 @@ enum class ExperimentTemplate(
 }
 
 object RouteCheckpoints {
+    // Floor 1's corridor from CP4, up the main staircase (bottom, two corner landings, top), and back
+    // along floor 2 to the cross above CP4.
+    private val UP_TO_FLOOR_2 = (4..10).map { "CP$it" } + listOf("SA", "SB", "SC", "SD") + (10 downTo 4).map { "Q$it" }
+
     private val KNOWN_ROUTES: Map<String, List<String>> = mapOf(
         "R1" to (0..8).map { "CP$it" },
         "R1r" to (8 downTo 0).map { "CP$it" },
         "R1u" to listOf("CP0", "CP1", "CP2", "CP3", "T1", "CP3", "CP2", "CP1", "CP0"),
+        "R2" to (0..10).map { "Q$it" },
+        "R2r" to (10 downTo 0).map { "Q$it" },
+        "R12" to UP_TO_FLOOR_2,
+        "R12r" to UP_TO_FLOOR_2.reversed(),
         "R1L" to listOf("CP0L", "CP4L", "CP8L"),
         "R1Lr" to listOf("CP8L", "CP4L", "CP0L"),
         "R1R" to listOf("CP0R", "CP4R", "CP8R"),

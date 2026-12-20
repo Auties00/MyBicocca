@@ -153,7 +153,13 @@ class TestIdTest {
         assertEquals("CP3", RouteCheckpoints.labelAt("R1u", 5))
         assertEquals("ST0", RouteCheckpoints.labelAt("S1", 0))
         assertEquals("LF0", RouteCheckpoints.labelAt("L1", 0))
-        assertEquals("CP0", RouteCheckpoints.labelAt("R2", 0))
+        assertEquals("CP0", RouteCheckpoints.labelAt("R9", 0))
+        assertEquals((0..10).map { "Q$it" }, RouteCheckpoints.sequenceFor("R2"))
+        assertEquals(
+            "CP4 CP5 CP6 CP7 CP8 CP9 CP10 SA SB SC SD Q10 Q9 Q8 Q7 Q6 Q5 Q4",
+            RouteCheckpoints.sequenceFor("R12").joinToString(" "),
+        )
+        assertEquals(RouteCheckpoints.sequenceFor("R12").reversed(), RouteCheckpoints.sequenceFor("R12r"))
         assertEquals("CP9", RouteCheckpoints.labelAt("R1", 9))
     }
 
@@ -162,7 +168,7 @@ class TestIdTest {
         assertEquals(false, RouteCheckpoints.isComplete("R1", 8))
         assertEquals(true, RouteCheckpoints.isComplete("R1", 9))
         assertEquals(true, RouteCheckpoints.isComplete("S1", 3))
-        assertEquals(false, RouteCheckpoints.isComplete("R2", 50))
+        assertEquals(false, RouteCheckpoints.isComplete("R9", 50))
         assertEquals(false, RouteCheckpoints.isComplete("still", 0))
     }
 
