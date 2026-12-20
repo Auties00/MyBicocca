@@ -156,8 +156,10 @@ export const below = (a: string, b: string) => {
 };
 // iOS 27 runtimes come with Xcode 27, on GitHub's hosted `xcode-27` image (runner names "GitHub
 // Actions <n>", as the other hosted images): the macos-26 image has no iOS 27 simulator runtime.
-const iosRunner = (version: string): Runner =>
-	major(version) >= 27 ? 'xcode-27' : major(version) >= 26 ? 'macos-26' : 'macos-15';
+// Every older iOS runs on macos-26 too: on macOS 15 hosts the simulator's GPU stand-in crashes on the
+// map's WebGL (27 of 29 crash reports), and Apple's old runtime packages install up to Xcode 26.99, so
+// the map is drawn on every iOS (WebGL off on the iPad Pro only). Decided with the user.
+const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27' : 'macos-26');
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
