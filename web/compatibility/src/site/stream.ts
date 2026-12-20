@@ -1,7 +1,8 @@
 // A recording made on this machine, so the player is tested without the Internet: the emulators often
 // could not reach the public stream, and then there was no player to test. The demo build plays it
-// when built with `VITE_DEMO_STREAM=/__ci/stream` (web-app lib/demo/fixtures/kaltura/playback.course.ts
-// and features/course/video/stream.svelte.ts); its playlists and segments are answered here.
+// when built with `VITE_DEMO_STREAM=/__ci/stream` (the app's
+// lib/demo/fixtures/kaltura/playback.course.ts and features/course/video/stream.svelte.ts); its
+// playlists and segments are answered here.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';

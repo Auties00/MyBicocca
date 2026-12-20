@@ -79,12 +79,12 @@ export const it = {
 				id: 'exams' as const,
 				title1: 'Esami',
 				title2: 'e segreteria',
-				lead: 'L’intera segreteria Esse3 organizzata in modo pulito: prenotazione appelli, esiti, tasse, ISEE e certificati firmati senza menu nascosti.',
+				lead: 'L’intera segreteria Esse3 organizzata in modo pulito: prenotazione appelli, esiti, tasse, ISEE e piano di studi senza menu nascosti.',
 				alt: 'Sezione Esami e Segreteria Esse3 in MyBicocca',
 				details: [
 					{ title: 'Appelli e voti', body: 'Prenota gli esami, controlla la posizione in lista e accetta o rifiuta i voti.' },
 					{ title: 'Tasse e scadenze', body: 'Visualizza rate pagate, importi in scadenza e stato della dichiarazione ISEE.' },
-					{ title: 'Certificati PDF', body: 'Scarica autocertificazioni di iscrizione ed esami sostenuti pronti all’uso.' }
+					{ title: 'Piano di studi e iscrizioni', body: 'Consulta il tuo piano di studi, le iscrizioni annuali e i titoli conseguiti in un tocco.' }
 				]
 			},
 			{

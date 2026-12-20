@@ -1,7 +1,7 @@
 // The university, for the production build, which reaches it through the relay on its own address
 // (`/relay/<host><path>`). Nothing leaves this machine.
 //
-// The data is the demo's own: the demo build's fixtures (web/web-app/src/lib/demo/fixtures) for
+// The data is the demo's own: the demo build's fixtures (the app's src/lib/demo/fixtures) for
 // Esse3 and the timetable (EasyStaff, Planning) are loaded from the web app's source and answer
 // here as they answer in the demo, so `normal` is the demo's data and the fixtures `empty`, `huge`
 // and `long-names` are made exactly as the demo build makes them (lib/demo/ciFixture.ts). What the

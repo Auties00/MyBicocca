@@ -32,16 +32,11 @@ async function ask(
 
 describe('the university stand-in', () => {
 	it('loads the demo’s fixtures, all but those Node cannot load', () => {
-		// Certificates (a parameter property in the demo's tokens), exam results and room bookings (the
-		// data API's generated client): their endpoints answer 404 here. A change in the list is seen.
+		// Exam results and room bookings (the data API's generated client): their endpoints answer 404
+		// here. A change in the list is seen.
 		assert.deepEqual(
 			university.missing.map((m) => m.split(':')[0]),
-			[
-				'esse3/certificates.ts',
-				'esse3/examsCalendar.results.ts',
-				'planning/availability.ts',
-				'planning/reservations.ts'
-			]
+			['esse3/examsCalendar.results.ts', 'planning/availability.ts', 'planning/reservations.ts']
 		);
 	});
 

@@ -1,5 +1,5 @@
 // Which older desktop releases the matrix tests, picked by rule rather than by hand, from the browser
-// support the web app declares (web/web-app/browser-support.json, which Vite's build.target reads) and a
+// support the web app declares (its browser-support.json, which Vite's build.target reads) and a
 // checked-in StatCounter snapshot of Italian desktop traffic (statcounter.json):
 //   lowest   the oldest release the app supports, or the oldest a driver still exists for;
 //   frozen   every last release a system was left on (Windows 7 and 8.1, old macOS, Firefox ESR);

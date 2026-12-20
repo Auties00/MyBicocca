@@ -21,7 +21,6 @@ data class AffluencesDeviceAuth(
     val apiKey: String
 ) : AffluencesAuth {
     override val headers: Map<String, String> get() = mapOf(
-        "x-app-version" to "202605190",
         "x-device-type" to "android",
         "x-service-name" to "mobile_app",
         "user-identifier" to "${apiKey}"
@@ -34,7 +33,6 @@ data class AffluencesAccountAuth(
     val authToken: String
 ) : AffluencesAuth {
     override val headers: Map<String, String> get() = mapOf(
-        "x-app-version" to "202605190",
         "x-device-type" to "android",
         "x-service-name" to "mobile_app",
         "user-identifier" to "${apiKey}",

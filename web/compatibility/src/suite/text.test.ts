@@ -74,7 +74,7 @@ area(() => {
 			await auditAll(d, c.site, `${fontSize}px text`);
 		});
 
-	// The app's type scale (web-app lib/styles/tokens.css) sets all text below the titles at 1rem
+	// The app's type scale (web/packages/styles tokens.css) sets all text below the titles at 1rem
 	// (16px) or less: the security page's first paragraph is below both minimums, so it must grow, by
 	// a good part of minimum/16 (its line height is relative; it may also wrap onto more lines).
 	for (const minimumFontSize of [20, 24])

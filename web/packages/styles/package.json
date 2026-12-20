@@ -1,0 +1,19 @@
+{
+	"name": "@mybicocca/styles",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./src/index.d.ts",
+			"default": "./src/index.css"
+		},
+		"./tokens.css": "./src/tokens.css",
+		"./base.css": "./src/base.css",
+		"./fonts.css": "./src/fonts.css",
+		"./legacyStyles": "./src/legacyStyles.ts"
+	},
+	"sideEffects": [
+		"./src/*.css"
+	]
+}

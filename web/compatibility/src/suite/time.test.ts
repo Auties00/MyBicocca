@@ -1,5 +1,5 @@
 // Time zones and daylight saving. The app keeps the university's time: its calendar's "today" and its
-// now-line are Rome's wall clock (web-app lib/features/calendar/clock.svelte.ts), whatever zone the
+// now-line are Rome's wall clock (the app's lib/features/calendar/clock.svelte.ts), whatever zone the
 // device is in. So the device is set to Rome, New York and Tokyo in turn (`apply({ timeZone })`), the
 // demo's clock (`site.now`) to moments where the zones disagree about the date, and the week must mark
 // Rome's day as today, the now-line read Rome's time, and the pages lay out:

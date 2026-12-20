@@ -1165,44 +1165,6 @@ The qualifications on your record, such as your high school diploma, with grade,
 </tr>
 </table>
 
-<table>
-<tr>
-<td><strong>Web (Desktop)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/desktop/light/Screenshot_Documents.png" width="180" alt="Documents (Web desktop, light theme)" /><img src="web/web-app/tools/screenshots/en/desktop/dark/Screenshot_Documents.png" width="180" alt="Documents (Web desktop, dark theme)" /></td>
-<td rowspan="7">
-
-#### Certificates
-
-Digitally signed self‑certifications, such as enrolment with exams or the tuition you paid each year, downloaded as PDFs.
-
-</td>
-</tr>
-<tr>
-<td><strong>Web (Phone)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/mobile/light/Screenshot_Documents.png" width="125" alt="Documents (Web phone, light theme)" /><img src="web/web-app/tools/screenshots/en/mobile/dark/Screenshot_Documents.png" width="125" alt="Documents (Web phone, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Web (Tablet)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/tablet/light/Screenshot_Documents.png" width="145" alt="Documents (Web tablet, light theme)" /><img src="web/web-app/tools/screenshots/en/tablet/dark/Screenshot_Documents.png" width="145" alt="Documents (Web tablet, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Android (Phone)</strong></td>
-<td><img src="android/tools/screenshots/en/light/Screenshot_Documents.png" width="125" alt="Documents (Android phone, light theme)" /><img src="android/tools/screenshots/en/dark/Screenshot_Documents.png" width="125" alt="Documents (Android phone, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Android (Tablet)</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-<tr>
-<td><strong>iOS</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-<tr>
-<td><strong>iPadOS</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-</table>
-
 ### Payments
 
 <table>

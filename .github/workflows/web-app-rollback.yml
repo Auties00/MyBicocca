@@ -38,14 +38,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Roll back Cloudflare Worker
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -59,11 +59,11 @@ jobs:
           fi
 
       - name: Verify production origin
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: node scripts/smoke.ts https://web.mybicocca.it
 
       - name: Record active deployments
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

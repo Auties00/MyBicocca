@@ -95,7 +95,7 @@ export interface Builds {
 }
 
 /**
- * The builds the site serves: web/web-app/build and build-demo, or the folders `MYBICOCCA_PROD_BUILD`
+ * The builds the site serves: the web app's build and build-demo, or the folders `MYBICOCCA_PROD_BUILD`
  * and `MYBICOCCA_DEMO_BUILD` name (relative to the working folder). CI points the demo at its own
  * build made with `VITE_DEMO_STREAM=/__ci/stream`, so the public demo preview keeps the open stream.
  */
@@ -266,7 +266,7 @@ class Build {
 
 	async load() {
 		const shell = await readFile(join(this.#given, 'index.html'), 'utf8').catch(() => {
-			throw Error(`No ${this.name} build at ${this.#given}: build web/web-app first`);
+			throw Error(`No ${this.name} build at ${this.#given}: build the web app first`);
 		});
 		const worker = await readFile(join(this.#given, 'service-worker.js'), 'utf8').catch(
 			() => undefined
@@ -772,7 +772,7 @@ class TestSite implements Site {
 	}
 }
 
-/** Serves both builds of the app (web/web-app/build and build-demo) on loopback ports. */
+/** Serves both builds of the app (its build and build-demo) on loopback ports. */
 export function serve(options: SiteOptions = {}): Promise<Site> {
 	return TestSite.open(options, {});
 }

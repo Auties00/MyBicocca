@@ -1,16 +1,16 @@
 // On an iOS older than the oldest supported Safari (15.4, below 15.5), the app must tell the student, in
 // its own words, that the browser is not supported, rather than show a blank or broken page. Its words
-// are its catalogue's (web-app/messages/it): the messages whose key names an unsupported browser. The
+// are its catalogue's (messages/it): the messages whose key names an unsupported browser. The
 // notice must show one of them, visibly, on both builds, and lay out. Only the target made for it runs
 // this.
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { appPath } from '../config/app.ts';
 import { below } from '../config/matrix.ts';
 import { lowest } from '../config/support.ts';
 import { area, scenario } from './context.ts';
 import { audit, until } from './steps.ts';
 
-const CATALOGUE = fileURLToPath(new URL('../../../web-app/messages/it/', import.meta.url));
+const CATALOGUE = appPath('messages/it/');
 /** Keys of the notice: `unsupported_*`, `app_unsupported*`, `browser_unsupported*`, `*_unsupported_browser*`. */
 const NOTICE_KEY = /^(app_)?unsupported(_|$)|^browser_unsupported|unsupported_browser/;
 
@@ -41,7 +41,7 @@ area((c) => {
 		const texts = noticeTexts();
 		if (!texts.length)
 			throw Error(
-				`The app's catalogue (web-app/messages/it) has no message for an unsupported browser (a key matching ${NOTICE_KEY}): it has no such notice to show`
+				`The app's catalogue (messages/it) has no message for an unsupported browser (a key matching ${NOTICE_KEY}): it has no such notice to show`
 			);
 		for (const build of ['prod', 'demo'] as const) {
 			await d.open(c.site.url(build, build === 'prod' ? 'login' : 'services'));

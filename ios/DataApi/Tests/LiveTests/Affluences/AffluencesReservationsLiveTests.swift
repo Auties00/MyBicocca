@@ -109,7 +109,7 @@ final class AffluencesReservationsLiveTests: XCTestCase {
 
     func test_getResourceStatus1() async throws {
         try await liveCase(AffluencesLive.api, "Reservations.getResourceStatus#1") { live in
-            let resourceId = try live.choose("resourceId", [try await AffluencesLive.reservationsGetAvailableResources(live)].flatMap { $0 }.compactMap { $0.resourceId })
+            let resourceId = try live.choose("resourceId", [try await AffluencesLive.reservationsGetResourceEmailPolicy(live)].compactMap { $0.filters }.flatMap { $0 }.compactMap { $0.resourceId })
             let result = try await live.call("{\"k\":\"record\",\"n\":\"AffluencesResourceStatus\"}") { try await live.api.reservations.getResourceStatus(resourceId: resourceId) }
             live.fingerprint { f in AffluencesLive.writeAffluencesResourceStatus(f, result) }
         }

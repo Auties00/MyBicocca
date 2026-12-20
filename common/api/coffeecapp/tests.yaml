@@ -1,0 +1,66 @@
+# Live tests for CoffeecApp (oauth.bitx.com / api.bitx.com).
+# All CoffeecApp operations require a real account, a reCAPTCHA token, or a physical vending machine.
+limits:
+  requestsPerSecond: 2
+  maxRequests: 50
+operations:
+  Oauth.signIn:
+    skip: "Requires registered CoffeecApp phone and password."
+  Oauth.signUp:
+    skip: "Irreversible: registers a new CoffeecApp account and requires a reCAPTCHA Enterprise token."
+  Oauth.exchangeCode:
+    skip: "Requires a fresh PKCE authorization code from Oauth.signIn."
+  Oauth.refreshToken:
+    skip: "Requires a valid OAuth refresh token."
+  Oauth.revokeToken:
+    skip: "Requires a Bearer token and invalidates the active session."
+  Oauth.resetPassword:
+    skip: "Irreversible: triggers SMS or email delivery and requires a reCAPTCHA Enterprise token."
+  Users.getUserInfo:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Users.updateProfile:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Users.changePassword:
+    skip: "Irreversible: changes the account password."
+  Users.changeEmail:
+    skip: "Irreversible: updates the account email and requires a reCAPTCHA Enterprise token."
+  Users.getEmailStatus:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Users.resendEmailVerification:
+    skip: "Irreversible: sends a verification email."
+  Users.changePhone:
+    skip: "Irreversible: updates the account phone number and requires a reCAPTCHA Enterprise token."
+  Users.resendPhoneVerification:
+    skip: "Irreversible: sends a verification SMS."
+  Users.verifyPhoneCode:
+    skip: "Irreversible: consumes an SMS verification code."
+  Users.deleteAccount:
+    skip: "Irreversible: permanently deletes the CoffeecApp account."
+  Tags.getTags:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Tags.addTag:
+    skip: "Requires an authenticated CoffeecApp Bearer token, uid, and registered BitX NFC tag UID."
+  Tags.removeTag:
+    skip: "Requires an authenticated CoffeecApp Bearer token and linked NFC tag."
+  Payments.initAddCard:
+    skip: "Irreversible: creates a hosted PCI card registration session."
+  Payments.removeCard:
+    skip: "Irreversible: deletes a saved payment card."
+  Payments.rechargeWithCard:
+    skip: "Irreversible: charges a saved payment card."
+  Payments.confirmCardRecharge:
+    skip: "Irreversible: confirms a pending 3DS card charge."
+  Payments.getPaymentSystems:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Dispensers.getStickerInfo:
+    skip: "Requires an authenticated CoffeecApp Bearer token and uid."
+  Dispensers.openTransaction:
+    skip: "Requires an authenticated CoffeecApp Bearer token and an online vending machine."
+  Dispensers.getTransactionStatus:
+    skip: "Requires an active vending-machine transaction id."
+  Dispensers.closeTransaction:
+    skip: "Requires an active vending-machine transaction id."
+  Dispensers.selectProducts:
+    skip: "Irreversible: dispenses a product on a vending machine."
+  Dispensers.recordOfflineTransaction:
+    skip: "Irreversible: debits the wallet for an offline BLE vend."
