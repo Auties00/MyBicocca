@@ -485,6 +485,28 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(complete).toHaveBeenCalledWith(tokens);
 	});
 
+	it('says the sign-in failed when the tokens it sealed cannot be read, woken or loaded again', async () => {
+		const handoff = await import('./moodleHandoffStore.ts');
+		const awake = await launched({} as Window);
+		const resumed = await launched(null);
+		await leaveTokens(awake.state, tokens, Date.now());
+		await leaveTokens(resumed.state, tokens, Date.now());
+		vi.spyOn(handoff, 'takeTokens').mockResolvedValue('failed');
+
+		const complete = vi.spyOn(awake.flow, 'completeElearning');
+		expect(await awake.flow.claimMoodleTokens()).toBe(false);
+		expect(awake.flow.elearningError).toBe('signin_failed');
+		expect(awake.flow.moodleModalOpen).toBe(true);
+		expect(awake.flow.moodle.opens(awake.state)).toBe(false);
+		expect(complete).not.toHaveBeenCalled();
+
+		const flow = new OnboardingController('add_account');
+		expect(await flow.resumeMoodle(resumed.state)).toBe('failed');
+		expect(flow.step).toBe('elearning');
+		expect(flow.elearningError).toBe('signin_failed');
+		expect(flow.moodleModalOpen).toBe(true);
+	});
+
 	it('forgets the progress as the page goes, unless it goes to the sign-in', async () => {
 		const leaving = await launched(null);
 		leaving.flow.moodle.leavingPage();

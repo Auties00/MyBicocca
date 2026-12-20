@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoodleAuthChannelMessage } from '#lib/api/auth/moodleAuth.ts';
 import { deliverToOpener, listenForSignIn, onReturnToTab } from './moodleSignInChannel.ts';
+import { acknowledges, finishSignIn } from './moodleSignInProtocol.ts';
 
 const ORIGIN = 'https://mybicocca.example';
 
@@ -121,10 +122,10 @@ describe('deliverToOpener', () => {
 });
 
 describe('listenForSignIn', () => {
-	it('acts on what it hears and answers the sign-in that sent it', () => {
+	it('acts on what it hears and answers the sign-in that sent it, naming its state', () => {
 		const window = page(null);
 		const popup = { postMessage: vi.fn() };
-		const onAction = vi.fn((_action: unknown, reply: (state?: string) => void) => reply('abc'));
+		const onAction = vi.fn((_action: unknown, reply: () => void) => reply());
 		const stop = listenForSignIn({
 			accepts: (state) => state === 'abc',
 			ownPopup: () => popup as unknown as Window,
@@ -139,7 +140,10 @@ describe('listenForSignIn', () => {
 		const tokens = { wsToken: 'ws', privateToken: null };
 		window.message({ type: 'tokens', tokens }, popup);
 		expect(onAction).toHaveBeenLastCalledWith({ kind: 'tokens', tokens }, expect.any(Function));
-		expect(popup.postMessage).toHaveBeenCalledWith({ type: 'ack', state: 'abc' }, ORIGIN);
+		expect(popup.postMessage).toHaveBeenLastCalledWith({ type: 'ack', state: undefined }, ORIGIN);
+
+		window.message({ type: 'tokens', tokens, state: 'abc' }, popup);
+		expect(popup.postMessage).toHaveBeenLastCalledWith({ type: 'ack', state: 'abc' }, ORIGIN);
 
 		window.message({ type: 'tokens', tokens }, { postMessage: vi.fn() });
 		expect(onAction).toHaveBeenLastCalledWith({ kind: 'ignore' }, expect.any(Function));
@@ -152,6 +156,51 @@ describe('listenForSignIn', () => {
 		expect(channel.closed).toBe(true);
 		window.message({ type: 'ready', state: 'abc' }, popup);
 		expect(onAction).toHaveBeenCalledTimes(heard);
+	});
+});
+
+describe('the tokens handed to the opener', () => {
+	it('close a sign-in opened with a state once the opener takes them', async () => {
+		/* The sign-in and the tab that opened it, each posting to the other as browsers do: later. */
+		const tokens = { wsToken: 'ws', privateToken: null };
+		const popup = {
+			postMessage: (data: unknown) => queueMicrotask(() => window.message(data, opener))
+		};
+		const opener = {
+			closed: false,
+			postMessage: (data: unknown) => queueMicrotask(() => window.message(data, popup))
+		};
+		const window = page(opener);
+		const taken = vi.fn();
+		const stop = listenForSignIn({
+			accepts: (state) => state === 'abc',
+			ownPopup: () => popup as unknown as Window,
+			onAction: (action, reply) => {
+				if (action.kind !== 'tokens') return;
+				taken(action.tokens);
+				reply();
+			}
+		});
+
+		/* The state expired, or another sign-in under it used it: nothing could be sealed. */
+		const outcome = finishSignIn(
+			tokens,
+			{ state: 'abc', returnPath: null, sameTab: false },
+			{
+				leave: async () => false,
+				acknowledged: async () => false,
+				toOpener: (sealed, state, ms) =>
+					deliverToOpener(
+						{ type: 'tokens', tokens: sealed, ...(state ? { state } : {}) },
+						(message) => message.type === 'ack' && acknowledges('abc', message),
+						{ timeoutMs: ms, openerOnly: true }
+					)
+			}
+		);
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(await outcome).toEqual({ kind: 'close' });
+		expect(taken).toHaveBeenCalledWith(tokens);
+		stop();
 	});
 });
 

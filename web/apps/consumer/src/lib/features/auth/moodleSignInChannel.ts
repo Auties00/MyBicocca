@@ -74,7 +74,15 @@ export interface SignInListener {
 	/** The window this tab opened the sign-in in, if any: only it is heard without a state. */
 	ownPopup: () => Window | null;
 	/** What to do with a message, and how to answer the sign-in that sent it. */
-	onAction: (action: SignInMessageAction, reply: (state?: string) => void) => void;
+	onAction: (action: SignInMessageAction, reply: () => void) => void;
+}
+
+/*
+ * The answer names the state the message came with: the sign-in takes no other, so an answer can't
+ * be meant for it unless it says its state back.
+ */
+function answerTo(action: SignInMessageAction): MoodleAuthChannelMessage {
+	return { type: 'ack', state: action.kind === 'ignore' ? undefined : action.state };
 }
 
 /** Hears the sign-ins on the channel and from their windows, until the returned function is called. */
@@ -83,19 +91,20 @@ export function listenForSignIn({ accepts, ownPopup, onAction }: SignInListener)
 	let channel: BroadcastChannel | undefined;
 	if (typeof BroadcastChannel === 'function') {
 		const opened = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
-		opened.onmessage = (event: MessageEvent<unknown>) =>
-			onAction(routeSignInMessage(event.data, accepts, false), (state) =>
-				opened.postMessage({ type: 'ack', state } satisfies MoodleAuthChannelMessage)
-			);
+		opened.onmessage = (event: MessageEvent<unknown>) => {
+			const action = routeSignInMessage(event.data, accepts, false);
+			onAction(action, () => opened.postMessage(answerTo(action)));
+		};
 		channel = opened;
 	}
 	const onWindowMessage = (event: MessageEvent<unknown>) => {
 		if (event.origin !== origin) return;
 		const source = event.source as Window | null;
 		const fromOwnPopup = source !== null && source === ownPopup();
-		onAction(routeSignInMessage(event.data, accepts, fromOwnPopup), (state) => {
+		const action = routeSignInMessage(event.data, accepts, fromOwnPopup);
+		onAction(action, () => {
 			try {
-				source?.postMessage({ type: 'ack', state } satisfies MoodleAuthChannelMessage, origin);
+				source?.postMessage(answerTo(action), origin);
 			} catch {
 				// The sign-in's window is gone.
 			}

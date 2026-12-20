@@ -199,21 +199,19 @@
 	const elearningErrorCopy = $derived.by(() => {
 		switch (flow.elearningError) {
 			case null:
-			case '':
 			case 'unknown':
 			case 'bad_credentials':
 			case 'already_signed_in':
+			case 'signin_failed':
 				return m.onboarding_error_elearning_unknown();
 			case 'timeout':
 				return m.auth_error_timeout();
 			case 'no_connection':
 				return m.common_error_offline();
-			case 'signin_failed':
-				return m.onboarding_error_elearning_unknown();
 			case 'no_window':
 				return m.onboarding_error_elearning_no_window();
 			default:
-				return flow.elearningError;
+				return flow.elearningError satisfies never;
 		}
 	});
 </script>
@@ -367,11 +365,7 @@
 				onauthenticated={async (tokens) => {
 					await flow.completeElearning(tokens);
 				}}
-				onerror={(message) => {
-					flow.moodlePopup = null;
-					flow.moodle.forget();
-					flow.elearningError = message;
-				}}
+				onerror={(code) => flow.failMoodle(code)}
 			/>
 		{/if}
 	{/if}
