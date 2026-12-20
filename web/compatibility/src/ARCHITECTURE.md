@@ -156,7 +156,7 @@ running until every target has moved over, and then it is deleted.
   - It sorts failures by kind (product, infrastructure, unknown).
 - `publish/`
   - It reads every job's CTRF, and the old engine's `report.json` through `legacy.ts` while both
-    engines run. `parity.ts` compares the verdicts of `both` targets.
+    engines run. `parity.ts` compares a hand-started run's verdicts with the normal run's (see Migration).
   - The PR comment is small: a headline, one table per platform (one row per job when the devices
     don't fit), the top problems with films, and links to the job summary and an HTML report on R2.
     It is posted with `marocchino/sticky-pull-request-comment`, pinned by SHA.

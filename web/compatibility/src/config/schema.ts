@@ -193,5 +193,17 @@ export const Target = z.discriminatedUnion('kind', [
 		screens: z.array(Screen).min(1).max(3)
 	})
 ]);
+/** Fields that only make sense for some browsers, kept to those. */
+export const CheckedTarget = Target.superRefine((t, ctx) => {
+	if (t.kind !== 'android') return;
+	if (t.host && t.browser !== 'customtabs')
+		ctx.addIssue({ code: 'custom', message: `${t.id}: only Custom Tabs have a host browser` });
+	if (t.browser === 'customtabs' && !t.host)
+		ctx.addIssue({ code: 'custom', message: `${t.id}: Custom Tabs need a host browser` });
+	if (t.chrome && t.browser !== 'chrome')
+		ctx.addIssue({ code: 'custom', message: `${t.id}: only Chrome comes from the image or pinned` });
+	if (t.chrome && t.browserVersion)
+		ctx.addIssue({ code: 'custom', message: `${t.id}: Chrome is pinned by \`chrome\`, not a version` });
+});
 export type Target = z.infer<typeof Target>;
 export type TargetOf<K extends Target['kind']> = Extract<Target, { kind: K }>;

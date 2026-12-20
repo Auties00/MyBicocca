@@ -20,8 +20,10 @@
 //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
 //   With none left, the remaining scenarios are skipped as "the browser keeps dying". A check is
 //   never run twice.
-// - on timeout: node:test gives up on a test without stopping it, so `scenario` races the run
-//   against `t.signal`, and the device is restarted when it fires; the next scenario waits for that.
+// - on timeout: node:test gives up on a test without stopping its code. Each scenario therefore runs
+//   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
+//   through it throws), the browser is restarted (ending the old session, which counts against the
+//   job's restarts), and the next scenario waits for that restart.
 // Runtime skips and notes use node:test's own `t.skip(reason)` and `t.diagnostic(note)`; the
 // reporter turns diagnostics into the report's notes.
 import { test, type TestContext } from 'node:test';
@@ -46,7 +48,10 @@ export interface Context {
 	active?: Device;
 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
 	stopped?: string;
-	/** Restarts the job still allows, across its configurations. */
+	/**
+	 * Restarts the job still allows, across its configurations. The parent passes it in
+	 * `MYBICOCCA_RESTARTS_LEFT`; the child writes what is left to `restarts-left` in its results.
+	 */
 	restartsLeft: number;
 	/** A restart in progress, which the next scenario waits for. */
 	restarting?: Promise<void>;

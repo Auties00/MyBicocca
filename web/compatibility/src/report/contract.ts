@@ -7,13 +7,14 @@
 // While both engines run, `publish` also reads the old engine's `report.json` through an adapter
 // (publish/legacy.ts) into the same rows; that adapter goes with the old suite.
 import { z } from 'zod';
+import { AndroidBrowser, DesktopBrowser, IosBrowser, OtherBrowser } from '../config/schema.ts';
 
 /** `results.environment.extra` of a configuration's CTRF report. */
 export const DeviceExtra = z.object({
 	target: z.string(),
 	platform: z.enum(['desktop', 'ios', 'android']),
 	device: z.string(),
-	browser: z.string(),
+	browser: z.union([DesktopBrowser, OtherBrowser, AndroidBrowser, IosBrowser]),
 	browserVersion: z.string(),
 	/** The engine a browser is built on, when not its own (`Chromium 138`). */
 	basedOn: z.string().optional(),

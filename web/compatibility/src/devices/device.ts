@@ -6,8 +6,10 @@
 // Rules for every implementation:
 // - Native first: presses, typing and swipes go through the device's own input where it has one
 //   (XCUITest, UiAutomator2, WebDriver actions), never by dispatching events in the page.
-// - A press on a phone is proven: the marker pixels the page paints are found in a screenshot inside
-//   the predicted box before the tap, and are gone after it (devices/native.ts).
+// - A press on a phone is proven: the marker pixels the page paints are found in a screenshot (looked
+//   for first inside the predicted box) before the tap, and are gone after it (devices/native.ts).
+// - After `abandon()`, every method of this object throws: a scenario that timed out keeps running in
+//   the background, and must not touch the browser the next scenario uses.
 // - Nothing here repeats a check. `restart` brings a dead browser back, rebooting the emulator or
 //   simulator when its graphics went with it; the suite then carries on with the next scenario.
 // - What a device cannot do is absent (an optional member left undefined), so the suite skips with a
@@ -87,7 +89,9 @@ export type WindowMode =
 	| 'slide-over'
 	| 'stage-manager'
 	| 'freeform'
-	| 'desktop-windowing';
+	| 'desktop-windowing'
+	/** iPadOS 26 and later: apps in freely sized windows. */
+	| 'ipados-windows';
 
 export interface Device {
 	readonly info: DeviceInfo;
@@ -127,10 +131,18 @@ export interface Device {
 	/** Applies settings; a browser that reads one only at launch is relaunched on the same page. */
 	apply?: (settings: Partial<Settings>) => Promise<void>;
 	/**
-	 * Before each scenario: back to the screen configuration's settings, portrait or as configured,
-	 * keyboard hidden, no CPU slowdown, the window's usual size and mode, on a blank page.
+	 * Before each scenario: every Settings value back to the screen configuration's (colour scheme,
+	 * motion, forced colours, time zone, text, zoom, pointer, desktop site), orientation and posture as
+	 * configured, keyboard hidden, no CPU slowdown, the window's usual size and mode, any installed app
+	 * closed, on a blank page.
 	 */
 	reset(): Promise<void>;
+	/**
+	 * Returns a copy of this device for one scenario: when the scenario times out, `scenario` calls
+	 * its `abandon()`, after which every call made through that copy throws, so code still running
+	 * from the abandoned scenario cannot reach the browser the next scenario uses.
+	 */
+	lease(): Device & { abandon(): void };
 	/** Whether the browser still answers. */
 	alive(): Promise<boolean>;
 	/**
