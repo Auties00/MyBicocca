@@ -19,7 +19,7 @@ import type { SiteOptions } from '../../site/contract.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { retry, run, simctl, until, xcrun } from './shell.ts';
+import { run, simctl, until, xcrun } from './shell.ts';
 import {
 	APPS,
 	CAMERA_DENIED_SQL,
@@ -40,7 +40,6 @@ import {
 	runtimeId,
 	runtimeSource,
 	screenCommands,
-	xcodeFor,
 	type IosTarget
 } from './versions.ts';
 
@@ -94,8 +93,14 @@ export function siteOptions(target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
 	return { noWebGL: noWebGL(target.device, Number(release().split('.')[0])) };
 }
 
+/**
+ * Every iOS version builds WDA and runs with the image's default Xcode: macos-26 ships only Xcode 26.x
+ * (actions/runner-images' macos-26-arm64 Readme), which installs Apple's runtimes back to 15.4 (their
+ * index's maxXcodeVersion 26.99.0, iOS 16.4's disk image included). The old suite switched iOS 16.4
+ * to Xcode 16.2 because WDA built with Xcode 16.4 failed to attach on macOS 15 runners; neither Xcode
+ * is on these runners, and a WDA that does not attach fails the session loudly.
+ */
 export async function provision(target: IosTarget): Promise<Provisioned> {
-	await selectXcode(target.version);
 	console.log(await run('xcodebuild', ['-version']));
 	await installAppium();
 	await ensureRuntime(target.version);
@@ -107,19 +112,6 @@ export async function provision(target: IosTarget): Promise<Provisioned> {
 	const version = await runtimeVersion(target.version);
 	await configure(udid, target);
 	return { udid, version, wda };
-}
-
-/** Xcode 16.2 for iOS 16.4, whose actool needs the 18.2 platform to compile WDA's icons. */
-async function selectXcode(version: string) {
-	const xcode = xcodeFor(version);
-	if (!xcode) return;
-	if (!existsSync(xcode.app)) throw Error(`iOS ${version} needs ${xcode.app} (WDA built with newer Xcodes fails to attach), which this runner does not have`);
-	await run('sudo', ['xcode-select', '--switch', `${xcode.app}/Contents/Developer`]);
-	// CoreSimulator restarts after the switch and refuses connections for a moment.
-	await retry(5, 20000, async () => {
-		await xcrun(['simctl', 'list', 'runtimes']).catch(() => '');
-		await run('xcodebuild', ['-downloadPlatform', 'iOS', '-buildVersion', xcode.platform], { timeout: 40 * 60000, stream: true });
-	});
 }
 
 /** Appium and the XCUITest driver at their pins. */

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
 	barEdge,
 	barsPlan,
+	barsProvenUpright,
 	cameraSchemaOk,
 	capsuleLayout,
 	defaultsEqual,
@@ -17,7 +18,6 @@ import {
 	runtimeSource,
 	screenCommands,
 	windowModes,
-	xcodeFor,
 	type IosTarget
 } from './versions.ts';
 import { dividerDrag, noStageManager } from './ui.ts';
@@ -49,12 +49,6 @@ test('iOS 15.4 and 15.5 come from Apple’s packages, pinned with their size; th
 	}
 	assert.equal(runtimeSource('15.2').kind, 'xcodebuild');
 	assert.deepEqual(runtimeSource('26.0'), { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', '26.0'] });
-});
-
-test('only iOS 16.4 switches Xcode', () => {
-	assert.deepEqual(xcodeFor('16.4'), { app: '/Applications/Xcode_16.2.app', platform: '18.2' });
-	assert.equal(xcodeFor('16.0'), undefined);
-	assert.equal(xcodeFor('18.7'), undefined);
 });
 
 test('the text factor picks the nearest content size', () => {
@@ -157,6 +151,10 @@ test('bar positions per browser, device and version, and those that do not exist
 	assert.ok('unsupported' in barsPlan({ ...phone, browser: 'wkwebview' }, '27.2', 'top'));
 	assert.equal(barEdge('compact'), 'bottom');
 	assert.equal(barEdge('top'), 'top');
+	// Phones prove the address bar upright (landscape puts it at the top); the iPad's is at the top either way.
+	assert.equal(barsProvenUpright(phone), true);
+	assert.equal(barsProvenUpright(pad), false);
+	assert.equal(barsProvenUpright({ family: 'tablet', device: 'iPad (9th generation)' }), false);
 });
 
 test('what defaults read prints is compared with what was written', () => {
