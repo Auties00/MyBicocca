@@ -8,7 +8,7 @@
 	"scripts": {
 		"typecheck": "tsc -p src && tsc -p src/page && eslint src",
 		"test": "node --test \"src/**/!(*.browser).test.ts\"",
-		"test:browsers": "node --test \"src/**/*.browser.test.ts\""
+		"test:browsers": "node --test --test-force-exit \"src/**/*.browser.test.ts\""
 	},
 	"dependencies": {
 		"@actions/core": "3.0.1",
