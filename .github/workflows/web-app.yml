@@ -196,7 +196,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/firefox
-          key: firefox-ios-firefox-v162.1.1-xcode-27.1
+          key: firefox-ios-firefox-v162.1.1-xcode-27.1-arm64
       - name: Build it
         if: steps.cache.outputs.cache-hit != 'true'
         run: bash src/devices/ios/firefox.sh firefox-v162.1.1 "$RUNNER_TEMP/firefox" /Applications/Xcode_27.1.app

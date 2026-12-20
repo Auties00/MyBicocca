@@ -5,7 +5,6 @@ browsers (current, Beta, older releases picked by rule, Brave, Vivaldi, Opera), 
 (Chrome, Firefox, Samsung Internet, Edge, Opera, Custom Tabs, WebView) and iOS simulators (Safari,
 Firefox, SFSafariViewController, WKWebView), at the screen configurations the matrix spreads over them.
 
-How it is built, and the rules every part follows: [src/ARCHITECTURE.md](src/ARCHITECTURE.md).
 
 ## Running a target
 
