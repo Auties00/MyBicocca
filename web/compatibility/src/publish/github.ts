@@ -127,6 +127,39 @@ export async function findSticky(gh: GitHub, pr: number, marker: string) {
 /** The body of the bot's sticky comment. */
 export const stickyComment = async (gh: GitHub, pr: number, marker: string) => (await findSticky(gh, pr, marker))?.body;
 
+/**
+ * The open pull request whose head is this commit (the newest, when several are), or undefined when
+ * the commit heads none: then, and only then, a run at it is not a pull request's run.
+ */
+export async function pullRequestAt(gh: GitHub, sha: string): Promise<PullRequest | undefined> {
+	const list = await gh.get(`/repos/${gh.repository}/commits/${sha}/pulls?per_page=100`, z.array(PullRequest.extend({ state: z.string() })));
+	return list.filter((p) => p.state === 'open' && p.head.sha === sha).sort((a, b) => b.number - a.number)[0];
+}
+
+/**
+ * The pull request a run is for: its own event's; a dispatched run's `pr` input, checked to be at the
+ * run's commit; or else the open pull request whose head is the run's commit. `error` when that
+ * cannot be told (no token, the API failing, a named pull request that moved on): fail closed.
+ */
+export async function resolvePullRequest(
+	gh: GitHub | undefined,
+	event: PullRequestEvent,
+	eventName: string | undefined,
+	sha: string | undefined
+): Promise<{ pr?: PullRequest; named?: number; error?: string }> {
+	if (event.pull_request) return { pr: event.pull_request };
+	const named = prNumber(event, eventName);
+	try {
+		if (named !== undefined) return { pr: await dispatchedPullRequest(gh, named, sha), named };
+		if (!sha || event.issue) return {};
+		if (!gh) return { error: 'no GitHub token to tell whether the commit heads a pull request' };
+		const found = await pullRequestAt(gh, sha);
+		return found ? { pr: found } : {};
+	} catch (error) {
+		return { named, error: (error as Error).message };
+	}
+}
+
 /** Whether `later` comes after `earlier` in history (or is the same commit). */
 export async function after(gh: GitHub, earlier: string, later: string) {
 	const compare = await gh.get(`/repos/${gh.repository}/compare/${earlier}...${later}`, z.object({ status: z.string() }));

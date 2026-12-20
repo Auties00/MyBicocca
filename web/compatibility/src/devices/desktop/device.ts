@@ -456,7 +456,7 @@ class Desktop implements DesktopDevice {
 		return {
 			browser: t.browser as DesktopName,
 			major: installed.major,
-			channel: t.kind === 'desktop' ? t.channel : 'stable',
+			channel: t.kind === 'desktop' && t.channel === 'beta' ? 'beta' : 'stable',
 			binary: installed.binary,
 			driver: installed.driver ?? this.runnerDriver(),
 			...(this.engine === 'firefox' && { geckodriver: this.geckodriverVersion() }),
@@ -595,8 +595,7 @@ class Desktop implements DesktopDevice {
 
 	async startOnce(id: number) {
 		const installed = this.options.installed ?? {};
-		const preview = this.target.kind === 'desktop' && this.target.channel === 'technology-preview';
-		if (this.engine === 'safari') await killSafari(preview);
+		if (this.engine === 'safari') await killSafari();
 		const caps = capabilities(this.plan());
 		if (installed.image)
 			this.#driver = await startSelenium(
@@ -604,7 +603,7 @@ class Desktop implements DesktopDevice {
 				!!this.options.headless,
 				this.#profilesRoot
 			);
-		if (this.engine === 'safari') this.#driver = await startSafaridriver(preview);
+		if (this.engine === 'safari') this.#driver = await startSafaridriver();
 		const results = this.options.results && resolve(this.options.results);
 		if (results) mkdirSync(results, { recursive: true });
 		killDriversOnExit();
@@ -706,10 +705,7 @@ class Desktop implements DesktopDevice {
 			if (this.#profile && !this.options.installed?.image)
 				for (const leftover of processesWith(this.#profile)) killTree(leftover.pid);
 		}
-		if (this.engine === 'safari')
-			await killSafari(
-				this.target.kind === 'desktop' && this.target.channel === 'technology-preview'
-			);
+		if (this.engine === 'safari') await killSafari();
 		await this.#driver?.stop();
 		this.#driver = undefined;
 	}

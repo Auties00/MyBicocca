@@ -8,7 +8,7 @@ import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
 import type { Device } from '../device.ts';
 import { findMarkers } from '../native.ts';
-import { inputText, quote } from './adb.ts';
+import { inputText, installArgs, quote } from './adb.ts';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -243,4 +243,12 @@ test('flags left unread, for the suite\'s own check (not run at launch)', async 
 	assert.deepEqual(await unreadFlags(device(`Command Line ${all.join(' ')}`), target), []);
 	assert.deepEqual(await unreadFlags(device('Command Line --no-first-run'), target), all.filter((f) => f !== '--no-first-run'));
 	await assert.rejects(unreadFlags({} as Device, target), /cannot be read/);
+});
+
+test('every install path passes --no-streaming and allows downgrades', () => {
+	assert.deepEqual(installArgs(['/c/chrome.apk']), ['install', '--no-streaming', '-r', '-d', '/c/chrome.apk']);
+	assert.deepEqual(installArgs(['/c/base.apk', '/c/split_config.x86_64.apk']), [
+		'install-multiple', '--no-streaming', '-r', '-d', '/c/base.apk', '/c/split_config.x86_64.apk'
+	]);
+	assert.throws(() => installArgs([]), /Nothing to install/);
 });

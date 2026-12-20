@@ -16,9 +16,11 @@
 //
 // Usage: node src/publish/gate.ts <jobs.json> [--visual <visual.json>]
 //   jobs.json  the run's jobs (`gh api --paginate .../jobs --jq '.jobs[]' | jq -s .`)
-// A `workflow_dispatch` run naming a pull request (`inputs.pr`, as for the screenshot bot's commits)
-// is judged as that pull request's run, once the API shows the pull request is at the run's commit
-// (GITHUB_SHA); otherwise it fails.
+// The gate decides by itself whether the run is a pull request's: a `pull_request` event; a
+// `workflow_dispatch` run naming one (`inputs.pr`, as for the screenshot bot's commits), checked to be
+// at the run's commit (GITHUB_SHA); or any other run whose commit is the head of an open pull request
+// (the newest, when several). Only then is visual.json required; for every other run it is ignored,
+// there or not. When GitHub cannot tell, the gate fails.
 //
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
 // event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY and GH_TOKEN (to read the bot's comment;
@@ -29,7 +31,7 @@ import { parseArgs } from 'node:util';
 import * as core from '@actions/core';
 import { GROUPS, expired, groupOf, targets as matrixTargets } from '../config/matrix.ts';
 import type { Target } from '../config/schema.ts';
-import { MARKER, PullRequestEvent, dispatchedPullRequest, forPullRequest, gitHub, prNumber, stickyComment } from './github.ts';
+import { MARKER, PullRequestEvent, forPullRequest, gitHub, resolvePullRequest, stickyComment } from './github.ts';
 import { JOB_PREFIX, type Job, Jobs, readJson } from './load.ts';
 import { Appearance, approval } from './visual.ts';
 
@@ -107,24 +109,23 @@ export async function main(args: string[], options: GateOptions = {}) {
 	} catch {
 		event = undefined;
 	}
-	const pr = event ? prNumber(event, env.GITHUB_EVENT_NAME) : undefined;
+	// Whether this run is a pull request's: its event, a dispatched run's `pr` input (checked to be at
+	// the run's commit), or an open pull request whose head is the run's commit. Only then is
+	// visual.json required; for any other run it is ignored, there or not.
+	const gh = gitHub(env, options.fetcher);
 	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '') || forPullRequest(event, env.GITHUB_EVENT_NAME);
-	// A dispatched run counts for its pull request only at the pull request's head.
-	let dispatchError: string | undefined;
-	if (pr !== undefined && !event?.pull_request && env.GITHUB_EVENT_NAME === 'workflow_dispatch')
-		await dispatchedPullRequest(gitHub(env, options.fetcher), pr, env.GITHUB_SHA).catch((error: unknown) => {
-			dispatchError = (error as Error).message;
-		});
+	// A pull_request run whose event cannot be read fails below; any other run is looked up by its commit.
+	const resolved = event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
+	const pr = resolved.pr?.number;
 	let visual = 'not a pull request';
-	if (pullRequestRun && pr === undefined) {
+	if (resolved.error) {
+		visual = 'whether this is a pull request’s run could not be told';
+		problems.push(`${resolved.named !== undefined ? `Pull request #${resolved.named} could not be used` : 'The pull request could not be told'}: ${resolved.error}`);
+	} else if (pullRequestRun && pr === undefined) {
 		visual = 'the pull request event could not be read';
 		problems.push('The pull request event could not be read: the changed pages cannot be checked');
-	} else if (dispatchError) {
-		visual = `pull request #${pr} could not be used`;
-		problems.push(`Pull request #${pr} could not be used: ${dispatchError}`);
 	} else if (pr !== undefined) {
 		const seen = values.visual && existsSync(values.visual) ? readJson(values.visual, Appearance, 'visual.json') : undefined;
-		const gh = gitHub(env, options.fetcher);
 		const needsComment = !!seen && !seen.error && !seen.skipped && seen.pages.length > 0;
 		if (needsComment && !gh) problems.push('No GitHub token: the approvals in the bot’s comment cannot be read');
 		else {
