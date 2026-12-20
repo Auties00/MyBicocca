@@ -13,9 +13,13 @@
 /** Which document this is: its time origin is its own, and comes back with it from the back-forward cache. */
 export const ORIGIN = 'return performance.timeOrigin';
 
-/** `[innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]`. */
+/**
+ * `[innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]`, and the screen less
+ * the taskbar, Dock or menu bar: `screen.availWidth`, `availHeight`, `availLeft`, `availTop` (the
+ * last two Chromium's, Firefox's and WebKit's own: 0 where missing).
+ */
 const METRICS =
-	'return [innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]';
+	'return [innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height, screen.availWidth, screen.availHeight, screen.availLeft || 0, screen.availTop || 0]';
 
 /**
  * The call itself, after `name`, `args` and `timeout` are declared: `work` settles with
@@ -145,8 +149,9 @@ export function keyCode(key: string): string {
 
 /** What METRICS reads, by name. */
 export async function metrics(session: WebdriverIO.Browser) {
-	const [width, height, ratio, screenWidth, screenHeight] = (await session.executeScript(METRICS, [])) as number[];
-	return { width, height, ratio, screenWidth, screenHeight };
+	const [width, height, ratio, screenWidth, screenHeight, availWidth, availHeight, availLeft, availTop] =
+		(await session.executeScript(METRICS, [])) as number[];
+	return { width, height, ratio, screenWidth, screenHeight, availWidth, availHeight, availLeft, availTop };
 }
 
 /** The id in a WebDriver element reference. */

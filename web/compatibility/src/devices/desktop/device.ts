@@ -40,7 +40,7 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { CdpTarget } from './cdp.ts';
-import { offeredModes, sizeText, WINDOW, windowNeed } from './display.ts';
+import { frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, type Region } from './film.ts';
 import * as input from './input.ts';
@@ -592,33 +592,61 @@ class Desktop implements DesktopDevice {
 	/**
 	 * The scaling the target asks for must be what the page sees: the system's scaling is given to the
 	 * browser (`--force-device-scale-factor`, `layout.css.devPixelsPerPx`), and the screen must have
-	 * the resolution provisioning set, and hold the window at that scaling: a window the screen clips
-	 * would test a smaller one. Any of them missing fails the start.
+	 * the resolution provisioning set, and hold, besides the taskbar and at that scaling, the window
+	 * and the window of each viewport drawn on the screen below the browser's bars as measured: a
+	 * window the screen clips would test a smaller one, and a viewport it clips hides the controls the
+	 * suite must find on the screen. Any of them missing fails the start, where the screen was sized
+	 * for the run (a Windows runner's display, Linux's virtual screen). It also notes the screen's
+	 * room, which windows grow into for viewports larger than their page (settings.ts).
 	 */
 	async checkScreen() {
-		const { ratio, screenWidth, screenHeight } = await metrics(this.live());
+		const m = await metrics(this.live());
+		const ratio = m.ratio;
 		// A target at 100% takes the screen's own ratio (a Retina Mac's 2), recorded below.
 		if (this.scale !== 1 && Math.abs(ratio - this.scale) > 0.01)
 			throw Error(
 				`The page sees a pixel ratio of ${ratio}, not the ${this.scale} the target asks for`
 			);
+		// Chromium scaled by a factor the system does not have divides the screen's size by it twice
+		// (Edge at 125% on Windows at 100%: 1638×921 for 2560×1440), and what the taskbar leaves of it
+		// once, as it should: a screen smaller than that is one divided twice.
+		const twice = m.screenWidth < m.availWidth - 1 ? ratio : 1;
+		const screen = {
+			width: Math.round(m.screenWidth * twice),
+			height: Math.round(m.screenHeight * twice)
+		};
+		const room = {
+			x: Math.ceil(m.availLeft),
+			y: Math.ceil(m.availTop),
+			width: Math.floor(m.availWidth),
+			height: Math.floor(m.availHeight)
+		};
+		this.#settings.room = this.options.headless ? undefined : room;
+		const pixels = (s: { width: number; height: number }) => ({
+			width: Math.round(s.width * ratio),
+			height: Math.round(s.height * ratio)
+		});
+		const [screenPixels, roomPixels] = [pixels(screen), pixels(room)];
 		const wanted = this.options.installed?.screen;
 		if (wanted && !this.options.headless) {
-			const [w, h] = [Math.round(screenWidth * ratio), Math.round(screenHeight * ratio)];
+			const { width: w, height: h } = screenPixels;
 			if (Math.abs(w - wanted.width) > 2 || Math.abs(h - wanted.height) > 2)
 				throw Error(
 					`The screen is ${w}×${h}, not the ${wanted.width}×${wanted.height} provisioning set`
 				);
-			// Provisioning sets the largest mode offered when none holds the window (one pixel for the
+		}
+		if (!this.options.headless && (wanted || ownsScreen())) {
+			// Provisioning sets the largest mode offered when none holds them all (two pixels for the
 			// rounding of the screen's CSS size).
-			const need = windowNeed(this.usual, ratio);
-			if (w < need.width - 1 || h < need.height - 1)
+			const bars = this.#bars;
+			const missing = unheld(screenNeeds(this.usual, frameOf(bars), ratio), roomPixels, 2);
+			if (missing.length)
 				throw Error(
-					`The screen, ${w}×${h}, cannot hold a ${sizeText(this.usual)} window at ${Math.round(ratio * 100)}%, which takes ${sizeText(need)}: the display offers ${process.platform === 'win32' ? offeredModes() : `${w}×${h}`}`
+					`The screen, ${sizeText(screenPixels)} (${sizeText(roomPixels)} besides the taskbar), cannot hold at ${Math.round(ratio * 100)}%, below the browser's bars (${bars.left} and ${bars.top} CSS pixels at the side and top): ${missing.join('; ')}. The display offers ${process.platform === 'win32' ? offeredModes() : sizeText(screenPixels)}`
 				);
 		}
 		// Built afresh from the base description at each start: a relaunch measures again, it never adds.
-		this.info.screen = `${this.#screenBase}, screen ${screenWidth}×${screenHeight} at ${ratio}`;
+		this.info.screen = `${this.#screenBase}, screen ${screen.width}×${screen.height} at ${ratio}`;
 	}
 
 	/** Fails unless the browser shows provisioning's policies active. Opera reads none (known). */
