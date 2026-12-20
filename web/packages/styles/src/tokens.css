@@ -142,11 +142,24 @@
 		--violet-container: light-dark(oklch(95.5% 0.035 295), oklch(27% 0.055 295));
 		--on-violet-container: light-dark(oklch(36% 0.11 295), oklch(90% 0.06 295));
 
-		/* The university's crimson for the logo and wordmark, whatever the palette (as on Android). */
-		--brand: light-dark(oklch(44.5% 0.171 14.4), oklch(56% 0.2 14.4));
-		--brand-deep: light-dark(oklch(30% 0.12 4.5), oklch(38% 0.13 6));
-		/* The crimson as text: lifted in dark mode to reach 4.5:1. */
-		--brand-text: light-dark(oklch(44.5% 0.171 14.4), oklch(70% 0.16 14.4));
+		/*
+		 * The logo and wordmark, in the palette's colour: the sRGB solid of its ramp (step 9 without
+		 * the wide-gamut boost), so the default palette keeps the university's crimson exactly. The
+		 * mark stays 3:1 on the backgrounds in every palette; its cut is deeper, its hue turned a little.
+		 */
+		--brand: light-dark(
+			oklch(44.5% calc(0.171 * var(--p-chroma)) var(--hue)),
+			oklch(var(--p-solid-dark-l) calc(0.2 * var(--p-chroma)) var(--hue))
+		);
+		--brand-deep: light-dark(
+			oklch(30% calc(0.12 * var(--p-chroma)) calc(var(--hue) - 9.9)),
+			oklch(38% calc(0.13 * var(--p-chroma)) calc(var(--hue) - 8.4))
+		);
+		/* The brand as text: lifted in dark mode to reach 4.5:1. */
+		--brand-text: light-dark(
+			oklch(44.5% calc(0.171 * var(--p-chroma)) var(--hue)),
+			oklch(70% calc(0.16 * var(--p-chroma)) var(--hue))
+		);
 
 		/* Offline band: fixed hues so it reads the same in every palette. */
 		--band-offline: light-dark(oklch(48% 0.15 38), oklch(42% 0.13 38));
