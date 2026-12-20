@@ -79,15 +79,16 @@
 			leave: (state, sealed) => leaveTokens(state, sealed, Date.now()),
 			acknowledged: (state, ms) => tell({ type: 'ready', state }, ms),
 			/* No state kept: the tokens go to the window that opened this one, never the channel. */
-			toOpener: (sealed, ms) => tell({ type: 'tokens', tokens: sealed }, ms, true)
+			toOpener: (sealed, state, ms) =>
+				tell({ type: 'tokens', tokens: sealed, ...(state ? { state } : {}) }, ms, true)
 		}).then(apply);
 	}
 
-	function handleError(message: string): void {
+	function handleError(): void {
 		phase = 'closing';
 		/*
-		 * Back to the onboarding it came from, which puts its progress back and shows the failure: by
-		 * a code, never this text, which an address could carry from anyone.
+		 * Told, and shown back on the onboarding it came from (which puts its progress back), by a
+		 * code, never the sign-in's text: an address or a message could carry text from anyone.
 		 */
 		const failed = failureAddress(handoff, onboardingPath, 'signin_failed');
 		const { state } = handoff;
@@ -97,12 +98,13 @@
 			);
 			return;
 		}
-		void tell({ type: 'error', message, ...(state ? { state } : {}) }, FAILURE_ANSWER_MS).then(
-			() => {
-				window.close();
-				graceTimer = setTimeout(() => window.location.replace(failed), FAILURE_CLOSE_GRACE_MS);
-			}
-		);
+		void tell(
+			{ type: 'error', code: 'signin_failed', ...(state ? { state } : {}) },
+			FAILURE_ANSWER_MS
+		).then(() => {
+			window.close();
+			graceTimer = setTimeout(() => window.location.replace(failed), FAILURE_CLOSE_GRACE_MS);
+		});
 	}
 
 	onDestroy(() => {

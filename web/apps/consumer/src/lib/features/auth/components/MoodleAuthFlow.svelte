@@ -7,6 +7,7 @@
 		MOODLE_REMOTE_PATH,
 		openRemoteMoodleLoginPopup,
 		prewarmRemoteMoodleBrowser,
+		type ElearningErrorCode,
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
 	import { canKeepHandoffs, openHandoff, takeTokens } from '../moodleHandoffStore.ts';
@@ -20,8 +21,8 @@
 	interface Props {
 		/** Called once Moodle mobile tokens arrive from the remote sign-in tab. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
-		/** Optional callback when the remote sign-in tab closes due to an error. */
-		onerror?: (message: string) => void;
+		/** Called, by its code, when the sign-in fails or its tokens can't be taken. */
+		onerror?: (code: ElearningErrorCode | 'unknown') => void;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
 		/** Opens the sign-in again; by default under a state of this flow's own. */
@@ -54,7 +55,7 @@
 			void openHandoff(state, undefined, Date.now());
 		}
 		if (popup === null) {
-			authError = m.onboarding_error_elearning_no_window();
+			authError = 'no_window';
 			stage = 'ready';
 		}
 		return popup;
@@ -72,12 +73,14 @@
 
 	let stage = $state<'ready' | 'waiting'>(launchedOnOpen ? 'waiting' : 'ready');
 	let popupClosedEarly = $state(false);
-	let authError = $state<string | null>(null);
+	let authError = $state<ElearningErrorCode | 'unknown' | null>(null);
 
 	let activePopup: Window | null = launchedOnOpen;
 	let closePollTimer: ReturnType<typeof setInterval> | undefined;
 	let closeGraceTimer: ReturnType<typeof setTimeout> | undefined;
 	let handled = false;
+	/* This tab has the sign-in: a sign-in tab asking again is answered, so it never says it was lost. */
+	let delivered = false;
 
 	function stopWatchingPopup(): void {
 		clearInterval(closePollTimer);
@@ -118,8 +121,12 @@
 	}
 
 	function completeTokens(tokens: MoodleTokens, replyAck: () => void): void {
-		if (handled) return;
+		if (handled) {
+			if (delivered) replyAck();
+			return;
+		}
 		handled = true;
+		delivered = true;
 		stopWatchingPopup();
 		replyAck();
 		try {
@@ -130,7 +137,7 @@
 		void onauthenticated(tokens);
 	}
 
-	function handleRemoteError(message: string, replyAck: () => void): void {
+	function handleRemoteError(code: ElearningErrorCode | 'unknown', replyAck: () => void): void {
 		if (handled) return;
 		stopWatchingPopup();
 		replyAck();
@@ -143,9 +150,9 @@
 		popupClosedEarly = false;
 		if (onerror) {
 			handled = true;
-			onerror(message);
+			onerror(code);
 		} else {
-			authError = message;
+			authError = code;
 			stage = 'ready';
 		}
 	}
@@ -156,23 +163,29 @@
 			prewarmRemoteMoodleBrowser();
 		}
 
-		/* The tokens sealed under a state this flow opened, if they are still there. */
-		const take = (state: string) =>
+		/*
+		 * The tokens sealed under a state this flow opened, if they are still there. The sign-in is
+		 * answered only once they are taken: it closes on the answer, as if delivered, and without
+		 * one it goes back to the onboarding or says they were not. A read that fails is the
+		 * sign-in failing, here as much as anywhere: its tab is closed, not left to say it worked.
+		 */
+		const take = (state: string, reply = () => {}) =>
 			void takeTokens(state, Date.now()).then((tokens) => {
-				if (tokens !== undefined && tokens !== 'failed') completeTokens(tokens, () => {});
+				if (tokens === 'failed') handleRemoteError('signin_failed', () => {});
+				else if (tokens !== undefined) completeTokens(tokens, reply);
+				else if (delivered) reply();
 			});
 
-		const act = (action: SignInMessageAction, reply: (state?: string) => void) => {
+		const act = (action: SignInMessageAction, reply: () => void) => {
 			switch (action.kind) {
 				case 'take':
-					reply(action.state);
-					take(action.state);
+					take(action.state, reply);
 					break;
 				case 'tokens':
-					completeTokens(action.tokens, () => reply());
+					completeTokens(action.tokens, reply);
 					break;
 				case 'error':
-					handleRemoteError(action.message, () => reply(action.state));
+					handleRemoteError(action.code, reply);
 					break;
 				case 'ignore':
 					break;
@@ -227,7 +240,13 @@
 		</div>
 
 		{#if authError}
-			<Banner tone="danger" role="alert" message={authError} />
+			<Banner
+				tone="danger"
+				role="alert"
+				message={authError === 'no_window'
+					? m.onboarding_error_elearning_no_window()
+					: m.onboarding_error_elearning_unknown()}
+			/>
 		{/if}
 
 		<div class="actions">

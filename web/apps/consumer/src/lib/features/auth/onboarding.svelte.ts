@@ -3,7 +3,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { v4 as randomUUID } from 'uuid';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
-import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import type { ElearningErrorCode, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
@@ -207,7 +207,7 @@ export class OnboardingController {
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
-	elearningError = $state<string | null>(null);
+	elearningError = $state<SignInFailure | ElearningErrorCode | null>(null);
 	verifiedElearning = $state.raw<VerifiedElearningSession | null>(null);
 
 	// Affluences staged state
@@ -460,7 +460,6 @@ export class OnboardingController {
 		if (idx === -1) return;
 		this.direction = idx >= this.stepIndex ? 1 : -1;
 		this.stepIndex = idx;
-		this.#leftStep();
 		if (target === 'theme') this.themeStage = this.direction === 1 ? 'palette' : 'brightness';
 		this.#entered();
 	}
@@ -718,6 +717,15 @@ export class OnboardingController {
 		this.moodleModalOpen = true;
 	}
 
+	/** A sign-in that failed, or whose tokens could not be taken: its states forgotten, said by code. */
+	failMoodle(code: ElearningErrorCode | 'unknown'): void {
+		this.moodlePopup = null;
+		this.moodle.forget();
+		this.elearningStatus = 'idle';
+		this.elearningError = code;
+		this.moodleModalOpen = true;
+	}
+
 	/** No window for the sign-in, and nothing kept for this tab to go there itself: said plainly. */
 	#noWindow(): void {
 		this.moodlePopup = null;
@@ -793,6 +801,10 @@ export class OnboardingController {
 		if (this.elearningStatus === 'connected' || this.elearningStatus === 'loading') return false;
 		const tokens = await this.moodle.claim();
 		if (tokens === undefined) return false;
+		if (tokens === 'failed') {
+			this.failMoodle('signin_failed');
+			return false;
+		}
 		this.moodleModalOpen = true;
 		void this.completeElearning(tokens);
 		return true;

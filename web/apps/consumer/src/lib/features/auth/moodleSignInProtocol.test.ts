@@ -142,11 +142,12 @@ describe('finishSignIn', () => {
 		});
 		expect(stateless.leave).not.toHaveBeenCalled();
 		expect(stateless.acknowledged).not.toHaveBeenCalled();
-		expect(stateless.toOpener).toHaveBeenCalledWith(tokens, 1_500);
+		expect(stateless.toOpener).toHaveBeenCalledWith(tokens, null, 1_500);
 
 		const unsealed = delivery(false, true, true);
 		expect(await finishSignIn(tokens, handoff, unsealed)).toEqual({ kind: 'close' });
 		expect(unsealed.acknowledged).not.toHaveBeenCalled();
+		expect(unsealed.toOpener).toHaveBeenCalledWith(tokens, 'abc', 1_500);
 	});
 
 	it('says it could not deliver when nobody took the tokens', async () => {
@@ -173,30 +174,46 @@ describe('the messages of a sign-in', () => {
 		expect(routeSignInMessage({ type: 'ready' }, mine, true)).toEqual({ kind: 'ignore' });
 	});
 
-	it('takes tokens without a state only from the window this tab opened', () => {
+	it('takes tokens in a message only from the window this tab opened, under its own state', () => {
 		const message = { type: 'tokens', tokens };
 		expect(routeSignInMessage(message, mine, false)).toEqual({ kind: 'ignore' });
 		expect(routeSignInMessage(message, mine, true)).toEqual({ kind: 'tokens', tokens });
 		expect(routeSignInMessage({ ...message, state: 'mine' }, mine, true)).toEqual({
+			kind: 'tokens',
+			tokens,
+			state: 'mine'
+		});
+		expect(routeSignInMessage({ ...message, state: 'mine' }, mine, false)).toEqual({
+			kind: 'ignore'
+		});
+		expect(routeSignInMessage({ ...message, state: 'other' }, mine, true)).toEqual({
 			kind: 'ignore'
 		});
 	});
 
-	it('takes a failure for its own state, or from its own window', () => {
-		expect(routeSignInMessage({ type: 'error', message: 'x', state: 'mine' }, mine, false)).toEqual(
-			{ kind: 'error', message: 'x', state: 'mine' }
-		);
-		expect(routeSignInMessage({ type: 'error', message: 'x', state: 'other' }, mine, true)).toEqual(
-			{ kind: 'ignore' }
-		);
-		expect(routeSignInMessage({ type: 'error', message: 'x' }, mine, false)).toEqual({
+	it('takes a failure for its own state, or from its own window, only ever as a code', () => {
+		const failed = { type: 'error', code: 'signin_failed' };
+		expect(routeSignInMessage({ ...failed, state: 'mine' }, mine, false)).toEqual({
+			kind: 'error',
+			code: 'signin_failed',
+			state: 'mine'
+		});
+		expect(routeSignInMessage({ ...failed, state: 'other' }, mine, true)).toEqual({
 			kind: 'ignore'
 		});
-		expect(routeSignInMessage({ type: 'error', message: 'x' }, mine, true)).toEqual({
+		expect(routeSignInMessage(failed, mine, false)).toEqual({ kind: 'ignore' });
+		expect(routeSignInMessage(failed, mine, true)).toEqual({
 			kind: 'error',
-			message: 'x',
+			code: 'signin_failed',
 			state: undefined
 		});
+		for (const told of [{ code: 'Call +39 02 … to unlock your account' }, { message: 'x' }]) {
+			expect(routeSignInMessage({ type: 'error', ...told }, mine, true)).toEqual({
+				kind: 'error',
+				code: 'unknown',
+				state: undefined
+			});
+		}
 	});
 
 	it('ignores answers and anything else', () => {

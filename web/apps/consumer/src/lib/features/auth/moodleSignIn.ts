@@ -148,22 +148,25 @@ export class MoodleSignIn<P> {
 		}
 		const tokens = error === null ? await takeTokens(state, now) : undefined;
 		void dropHandoff(state);
-		if (tokens === 'failed') return { progress, error: 'unknown' };
+		if (tokens === 'failed') return { progress, error: 'signin_failed' };
 		return { progress, tokens, error };
 	}
 
 	/**
 	 * The tokens a sign-in sealed for a state this tab opened: woken by the sign-in, or on coming
 	 * back to the tab. Once only, whichever comes first; never on a page that went to the sign-in
-	 * itself (the page it comes back to takes them).
+	 * itself (the page it comes back to takes them). `failed` when none were taken and some could
+	 * not be read.
 	 */
-	async claim(): Promise<MoodleTokens | undefined> {
+	async claim(): Promise<MoodleTokens | 'failed' | undefined> {
 		if (this.#leaving) return undefined;
+		let failed = false;
 		for (const state of [...this.#states]) {
 			const tokens = await takeTokens(state, Date.now());
-			if (tokens !== undefined && tokens !== 'failed') return tokens;
+			if (tokens === 'failed') failed = true;
+			else if (tokens !== undefined) return tokens;
 		}
-		return undefined;
+		return failed ? 'failed' : undefined;
 	}
 
 	/** Forgets the states of this tab's sign-ins and the progress sealed under them. */

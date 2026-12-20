@@ -1,4 +1,11 @@
-import { isMoodleTokens, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import {
+	ELEARNING_ERROR_CODES,
+	isMoodleTokens,
+	type ElearningErrorCode,
+	type MoodleTokens
+} from '#lib/api/auth/moodleAuth.ts';
+
+export type { ElearningErrorCode };
 
 /*
  * How the E-Learning sign-in and the tab waiting for it find each other (see
@@ -16,15 +23,8 @@ export const MOODLE_RESUME_QUERY = 'moodle_state';
 /** The onboarding address's query carrying the sign-in's failure, as a code (never text to show). */
 export const MOODLE_ERROR_QUERY = 'elearning_error';
 
-/**
- * Why a sign-in came back without tokens, as the onboarding's address or the kept state says it:
- * the sign-in failed, or this browser opened no page for it. Each shows a message of its own.
- */
-const ERROR_CODES = ['signin_failed', 'no_window'] as const;
-export type ElearningErrorCode = (typeof ERROR_CODES)[number];
-
 function isErrorCode(raw: string): raw is ElearningErrorCode {
-	return (ERROR_CODES as readonly string[]).includes(raw);
+	return (ELEARNING_ERROR_CODES as readonly string[]).includes(raw);
 }
 
 /** The code an address carries, if any: anything not one of them is an unknown failure. */
@@ -125,9 +125,10 @@ export interface SignInDelivery {
 	acknowledged: (state: string, ms: number) => Promise<boolean>;
 	/**
 	 * Hands the tokens to the window that opened this one, and to it alone (where no state could be
-	 * kept): whether it answers within `ms`.
+	 * kept), with the state it was opened under if any, for the answer to name: whether it answers
+	 * within `ms`.
 	 */
-	toOpener: (tokens: MoodleTokens, ms: number) => Promise<boolean>;
+	toOpener: (tokens: MoodleTokens, state: string | null, ms: number) => Promise<boolean>;
 }
 
 /**
@@ -143,7 +144,7 @@ export async function finishSignIn(
 ): Promise<SignInOutcome> {
 	const { state, returnPath, sameTab } = handoff;
 	if (state === null || !(await delivery.leave(state, tokens))) {
-		const answered = await delivery.toOpener(tokens, MOODLE_ACK_TIMEOUT_MS);
+		const answered = await delivery.toOpener(tokens, state, MOODLE_ACK_TIMEOUT_MS);
 		return answered ? { kind: 'close' } : { kind: 'no_opener' };
 	}
 	if (sameTab && returnPath !== null) return { kind: 'back', to: returnPath };
@@ -170,14 +171,15 @@ export function failureAddress(
 /** What a tab waiting for a sign-in does with a message from one. */
 export type SignInMessageAction =
 	| { kind: 'take'; state: string }
-	| { kind: 'tokens'; tokens: MoodleTokens }
-	| { kind: 'error'; message: string; state?: string }
+	| { kind: 'tokens'; tokens: MoodleTokens; state?: string }
+	| { kind: 'error'; code: ElearningErrorCode | 'unknown'; state?: string }
 	| { kind: 'ignore' };
 
 /**
  * Sorts a sign-in's message: a sign-in under a state wakes only the tab holding it (`accepts`),
- * which then takes the sealed tokens; one opened without a state is taken only from the window
- * this tab opened (`fromOwnPopup`), never from the channel any tab hears.
+ * which then takes the sealed tokens. Tokens handed over in the message are taken only from the
+ * window this tab opened (`fromOwnPopup`), never from the channel any tab hears, and under a state
+ * only if this tab holds it. A failure is only ever a code: text from another page is never shown.
  */
 export function routeSignInMessage(
 	message: unknown,
@@ -185,19 +187,21 @@ export function routeSignInMessage(
 	fromOwnPopup: boolean
 ): SignInMessageAction {
 	if (typeof message !== 'object' || message === null) return { kind: 'ignore' };
-	const msg = message as { type?: unknown; state?: unknown; tokens?: unknown; message?: unknown };
+	const msg = message as { type?: unknown; state?: unknown; tokens?: unknown; code?: unknown };
 	const state = typeof msg.state === 'string' && msg.state !== '' ? msg.state : undefined;
 	if (msg.type === 'ready') {
 		return state !== undefined && accepts(state) ? { kind: 'take', state } : { kind: 'ignore' };
 	}
 	if (msg.type === 'tokens') {
-		return fromOwnPopup && state === undefined && isMoodleTokens(msg.tokens)
-			? { kind: 'tokens', tokens: msg.tokens }
+		const ours = fromOwnPopup && (state === undefined || accepts(state));
+		return ours && isMoodleTokens(msg.tokens)
+			? { kind: 'tokens', tokens: msg.tokens, state }
 			: { kind: 'ignore' };
 	}
-	if (msg.type === 'error' && typeof msg.message === 'string') {
+	if (msg.type === 'error') {
 		const ours = state === undefined ? fromOwnPopup : accepts(state);
-		return ours ? { kind: 'error', message: msg.message, state } : { kind: 'ignore' };
+		const code = typeof msg.code === 'string' && isErrorCode(msg.code) ? msg.code : 'unknown';
+		return ours ? { kind: 'error', code, state } : { kind: 'ignore' };
 	}
 	return { kind: 'ignore' };
 }

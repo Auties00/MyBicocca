@@ -26,15 +26,23 @@ export function isMoodleTokens(value: unknown): value is MoodleTokens {
 }
 
 /**
+ * Why a sign-in came back without tokens: the sign-in failed, or this browser opened no page for it.
+ * Only ever a code, wherever it travels (an address, the kept state, a message): each tab words it.
+ */
+export const ELEARNING_ERROR_CODES = ['signin_failed', 'no_window'] as const;
+export type ElearningErrorCode = (typeof ELEARNING_ERROR_CODES)[number];
+
+/**
  * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the sign-in
  * was opened with (see `moodleHandoffStore.ts`): `ready` only wakes the tab holding it, which takes the
- * sealed tokens and answers (`ack`) naming it. `tokens` is a sign-in opened without a state, taken
- * only by the tab that opened it.
+ * sealed tokens and answers (`ack`) naming it. `tokens` is handed to the window that opened the
+ * sign-in alone, where none could be sealed under its state (or it has none), and is answered naming
+ * the state it came with. An `error` names its failure by code.
  */
 export type MoodleAuthChannelMessage =
 	| { type: 'ready'; state: string }
-	| { type: 'tokens'; tokens: MoodleTokens }
-	| { type: 'error'; message: string; state?: string }
+	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
+	| { type: 'error'; code: ElearningErrorCode; state?: string }
 	| { type: 'ack'; state?: string };
 
 const PREWARM_THROTTLE_MS = 25_000;
