@@ -120,24 +120,49 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 }
 
 /**
- * Follows the tab the last press opened (`page.opened`). A device that cannot is skipped here, with
- * `Unsupported`; one that can but finds no tab fails, saying what the page did instead: an in-app
- * browser that loads the address in place of the page has lost the page waiting for what the tab
- * hands back. `pressedAt` is where the page was before that press.
+ * Follows the tab the last press opened (`page.opened`), or, with `here`, the page going to that
+ * address itself (an in-app browser, where no second window opens): then `in place`, and the page is
+ * where the steps go on. A device that cannot follow a tab, whose page stayed, is skipped here with
+ * `Unsupported`. Otherwise one that finds no tab fails, saying what the page did instead: gone to an
+ * address it was not to go to, the page waiting for what the tab hands back is lost. `pressedAt` is
+ * where the page was before that press.
  */
-async function openedTab(page: Device, pressedAt: string | undefined): Promise<Device> {
-	if (!page.opened) throw new Unsupported(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
+/** A path pattern as it was written, for a message (`RegExp.source` escapes its slashes). */
+const written = (pattern: RegExp) => pattern.source.replaceAll('\\/', '/');
+
+async function openedTab(
+	page: Device,
+	pressedAt: string | undefined,
+	here: RegExp | undefined
+): Promise<{ tab: Device } | 'in place'> {
+	const wentHere = async (wait: number) => {
+		if (!here) return false;
+		return until(() => path(page), (p) => here.test(p), `the page to go to ${written(here)}`, wait).then(
+			() => true,
+			(error: unknown) => {
+				if (fatal(error)) throw error;
+				return false;
+			}
+		);
+	};
+	// Already there: no window to look for (a device would wait its while for one).
+	if (here && here.test(await path(page))) return 'in place';
+	if (!page.opened) {
+		if (await wentHere(5000)) return 'in place';
+		throw new Unsupported(`${page.info.browser} on ${page.info.system} cannot follow a tab the page opens`);
+	}
 	try {
-		return await page.opened();
+		return { tab: await page.opened() };
 	} catch (error) {
 		if (fatal(error)) throw error;
+		if (await wentHere(5000)) return 'in place';
 		const now = await path(page).catch(() => undefined);
 		if (pressedAt !== undefined && now !== undefined && now !== pressedAt)
 			throw Error(
 				`No tab opened: the page itself went to ${now} (it was at ${pressedAt}), so the page that opened it is gone and nothing can hand it back what is done there (${message(error)})`,
 				{ cause: error }
 			);
-		throw error;
+		throw Error(`${message(error)}${here ? `, and the page did not go to ${written(here)} either` : ''}`, { cause: error });
 	}
 }
 
@@ -151,6 +176,8 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 	const c = maybeContext();
 	const active = c?.active;
 	let pressedAt: string | undefined;
+	/** Where the page went itself in place of opening a tab, until it comes back (`tab page`). */
+	let away: { from: string; to: RegExp } | undefined;
 	for (const [i, step] of steps.entries()) {
 		const what = describeStep(step);
 		try {
@@ -204,7 +231,28 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					await d.reload();
 					break;
 				case 'tab':
-					d = step.to === 'page' ? page : await openedTab(page, pressedAt);
+					if (step.to === 'page') {
+						d = page;
+						// Signed in in place: the page must come back to where it was pressed, by itself.
+						if (away) {
+							const { from, to } = away;
+							away = undefined;
+							await until(
+								() => path(page),
+								(p) => p === from && !to.test(p),
+								`the page to come back to ${from} from ${written(to)}`,
+								step.timeout ?? 30_000
+							);
+						}
+					} else {
+						const here = step.here === undefined ? undefined : new RegExp(step.here);
+						const followed = await openedTab(page, pressedAt, here);
+						if (followed === 'in place') {
+							if (pressedAt === undefined) throw Error('No press came before, to know where the page must come back to');
+							away = { from: pressedAt, to: here! };
+							d = page;
+						} else d = followed.tab;
+					}
 					if (c) c.active = d === page ? active : d;
 					break;
 			}

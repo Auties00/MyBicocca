@@ -3,7 +3,11 @@ import { SvelteSet } from 'svelte/reactivity';
 import { v4 as randomUUID } from 'uuid';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
-import { openRemoteMoodleLoginPopup, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import {
+	MOODLE_REMOTE_PATH,
+	openRemoteMoodleLoginPopup,
+	type MoodleTokens
+} from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
@@ -38,6 +42,17 @@ import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
 import { toIsoDate } from '#lib/format/days.ts';
+import {
+	dropProgress,
+	peekProgress,
+	remoteLoginUrl,
+	resumePath,
+	saveProgress,
+	savedStates,
+	sweep,
+	takeTokens,
+	type HandoffStorage
+} from './moodleHandoff.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -95,6 +110,34 @@ export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
 	'friends',
 	'optional_services'
 ];
+
+/**
+ * What the onboarding keeps over the E-Learning sign-in, for a tab that loads it again (see
+ * `moodleHandoff.ts`): the Esse3 sign-in, the careers and the courses picked, the years on screen.
+ */
+export interface MoodleResumeProgress {
+	mode: OnboardingMode;
+	accountId: string;
+	esse3Email: string;
+	esse3Remember: boolean;
+	esse3: VerifiedEsse3Session;
+	picked: number[];
+	coursesCareerId: number | null;
+	courseYears: Record<number, number>;
+	/** Each picked career's selection, and the years of it that were read. */
+	courses: Record<number, { selection: SavedCourse[]; years: number[] }>;
+}
+
+/** Where the progress (this tab's) and the tokens (every tab's) are kept; none outside a browser. */
+function handoffStorages(): { progress: HandoffStorage; tokens: HandoffStorage } | undefined {
+	try {
+		return typeof window === 'undefined'
+			? undefined
+			: { progress: window.sessionStorage, tokens: window.localStorage };
+	} catch {
+		return undefined;
+	}
+}
 
 /** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
 export interface StagedCalendar {
@@ -229,6 +272,8 @@ export class OnboardingController {
 	moodleModalOpen = $state(false);
 	/** Popup launched synchronously on user click when local protocol login is already confirmed. */
 	moodlePopup: Window | null = null;
+	/** The one-time states of the E-Learning sign-ins this onboarding opened, the progress saved under each. */
+	readonly #moodleStates = new Set<string>();
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
@@ -569,9 +614,10 @@ export class OnboardingController {
 		this.sharedCalendars = this.sharedCalendars.filter((item) => item.fragment !== fragment);
 	}
 
-	/** Forgets what a sign-in never committed left in the cache. */
+	/** Forgets what a sign-in never committed left in the cache, and the progress kept for the sign-in. */
 	dispose(): void {
 		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
+		this.#forgetMoodleProgress();
 	}
 
 	async submitEsse3(): Promise<boolean> {
@@ -663,8 +709,134 @@ export class OnboardingController {
 			);
 			return;
 		}
-		this.moodlePopup = openRemoteMoodleLoginPopup();
+		this.moodlePopup = this.launchMoodle();
 		this.moodleModalOpen = true;
+	}
+
+	/**
+	 * Opens the E-Learning sign-in under a new one-time state, the progress saved under it first so
+	 * that the tab the sign-in comes back to can go on from here. Where no tab opens, this one goes
+	 * to the sign-in (see `openRemoteMoodleLoginPopup`).
+	 */
+	launchMoodle(): Window | null {
+		const storages = handoffStorages();
+		if (storages === undefined) return openRemoteMoodleLoginPopup();
+		const progress = this.moodleProgress();
+		const state = randomUUID();
+		const now = Date.now();
+		sweep(storages.progress, now);
+		sweep(storages.tokens, now);
+		if (progress === undefined || !saveProgress(storages.progress, state, progress, now)) {
+			return openRemoteMoodleLoginPopup();
+		}
+		this.#moodleStates.add(state);
+		const origin = window.location.origin;
+		return openRemoteMoodleLoginPopup(
+			origin,
+			remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state, resumePath(window.location, state))
+		);
+	}
+
+	/** Whether a sign-in's message is for this onboarding: one it opened, or one opened without a state. */
+	opensMoodle(state: string | undefined): boolean {
+		return state === undefined || this.#moodleStates.has(state);
+	}
+
+	/** What a tab loading the onboarding again needs to go on from the E-Learning step. */
+	moodleProgress(): MoodleResumeProgress | undefined {
+		const esse3 = this.verifiedEsse3;
+		if (esse3 === null) return undefined;
+		return {
+			mode: this.mode,
+			accountId: this.#accountId,
+			esse3Email: this.esse3Email,
+			esse3Remember: this.esse3Remember,
+			esse3,
+			picked: [...this.#picked],
+			coursesCareerId: this.coursesCareerId,
+			courseYears: { ...this.courseYears },
+			courses: Object.fromEntries(
+				this.pickedCareers.map((career) => {
+					const courses = this.coursesOf(career.id);
+					return [
+						career.id,
+						{ selection: courses.selection, years: [...courses.loadedYears] }
+					] as const;
+				})
+			)
+		};
+	}
+
+	/**
+	 * Goes on from where a sign-in left this tab: when tokens were left under a state whose progress
+	 * this tab kept (`state`, from the address, or any it kept), it takes both, puts the onboarding
+	 * back as it was and finishes the E-Learning step with them, as when the channel brings them.
+	 * Each is taken once: loading again with nothing left is an onboarding like any other.
+	 */
+	resumeMoodle(state?: string | null): boolean {
+		const storages = handoffStorages();
+		if (storages === undefined) return false;
+		const now = Date.now();
+		sweep(storages.progress, now);
+		sweep(storages.tokens, now);
+		for (const candidate of state ? [state] : savedStates(storages.progress, now)) {
+			const progress = peekProgress<MoodleResumeProgress>(storages.progress, candidate, now);
+			if (progress?.mode !== this.mode) continue;
+			const tokens = takeTokens(storages.tokens, candidate, now);
+			if (tokens === undefined) continue;
+			dropProgress(storages.progress, candidate);
+			this.#restoreProgress(progress);
+			this.moodleModalOpen = true;
+			void this.completeElearning(tokens);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Takes the tokens a sign-in left for a state this onboarding opened, when the sign-in found
+	 * nobody to answer it (this tab asleep): on coming back to the tab, or as they are left.
+	 */
+	claimMoodleTokens(): boolean {
+		const storages = handoffStorages();
+		if (storages === undefined || this.#moodleStates.size === 0) return false;
+		const now = Date.now();
+		for (const state of this.#moodleStates) {
+			const tokens = takeTokens(storages.tokens, state, now);
+			if (tokens === undefined) continue;
+			if (this.elearningStatus === 'connected' || this.elearningStatus === 'loading') return false;
+			this.moodleModalOpen = true;
+			void this.completeElearning(tokens);
+			return true;
+		}
+		return false;
+	}
+
+	#restoreProgress(progress: MoodleResumeProgress): void {
+		this.#accountId = progress.accountId;
+		this.esse3Email = progress.esse3Email;
+		this.esse3Remember = progress.esse3Remember;
+		this.#picked.clear();
+		for (const id of progress.picked) this.#picked.add(id);
+		this.useEsse3(progress.esse3);
+		this.esse3Status = 'connected';
+		if (progress.coursesCareerId !== null && this.#picked.has(progress.coursesCareerId)) {
+			this.coursesCareerId = progress.coursesCareerId;
+		}
+		this.courseYears = { ...progress.courseYears };
+		for (const [id, { selection, years }] of Object.entries(progress.courses)) {
+			this.coursesOf(Number(id)).restore(selection, years);
+		}
+		this.jumpTo('elearning');
+	}
+
+	/** Drops the progress kept for this onboarding's sign-ins: it holds the Esse3 password. */
+	#forgetMoodleProgress(): void {
+		const storages = handoffStorages();
+		if (storages !== undefined) {
+			for (const state of this.#moodleStates) dropProgress(storages.progress, state);
+		}
+		this.#moodleStates.clear();
 	}
 
 	async completeElearning(tokens: MoodleTokens): Promise<boolean> {
@@ -679,6 +851,7 @@ export class OnboardingController {
 		}
 		this.verifiedElearning = result.session;
 		this.elearningStatus = 'connected';
+		this.#forgetMoodleProgress();
 		this.moodleModalOpen = false;
 		if (this.step === 'elearning') this.next();
 		return true;

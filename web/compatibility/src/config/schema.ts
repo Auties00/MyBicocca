@@ -29,8 +29,18 @@ export const Step = z.discriminatedUnion('do', [
 	/**
 	 * Where the steps after it happen: `opened`, the tab the page opened last (a sign-in in a tab of
 	 * its own); `page`, the page's own tab again.
+	 *
+	 * `here` (with `opened`): the address (a pattern of its path) the page goes to itself where no
+	 * second window can open, as an in-app browser's page does: then the steps go on in the page, and
+	 * the next `tab page` waits for the page to come back to the address it was pressed on. One of the
+	 * two must happen; `timeout` bounds that wait for the page to come back.
 	 */
-	z.object({ do: z.literal('tab'), to: z.enum(['opened', 'page']) })
+	z.object({
+		do: z.literal('tab'),
+		to: z.enum(['opened', 'page']),
+		here: z.string().optional(),
+		timeout: z.number().optional()
+	})
 ]);
 export type Step = z.infer<typeof Step>;
 

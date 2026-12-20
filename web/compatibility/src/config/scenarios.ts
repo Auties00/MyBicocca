@@ -20,6 +20,11 @@ const see = (css: string, text?: string): Step => ({ do: 'see', css, text });
 const gone = (css: string): Step => ({ do: 'gone', css });
 const at = (path: string): Step => ({ do: 'at', path });
 const tab = (to: 'opened' | 'page'): Step => ({ do: 'tab', to });
+/**
+ * E-Learning's sign-in: in the tab it opens, or, where no second window can open (an in-app browser),
+ * in the page itself at the sign-in's address, which comes back to the onboarding once signed in.
+ */
+const toSignIn: Step = { do: 'tab', to: 'opened', here: '^/login/moodle-remote$' };
 /** The onboarding's dock: its main control, or its "later". */
 const next = (text: string) => press('main button', text);
 const title = (text: string) => see('main h1', text);
@@ -524,10 +529,12 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press(DIALOG + ' form button[type=submit]'),
 			...toElearning,
 			next('Accedi con UniMiB'),
-			tab('opened'),
+			toSignIn,
 			fill('input[name=j_username]', USERNAME),
 			fill('input[name=j_password]', PASSWORD),
 			press('button', 'Accedi'),
+			// Back in the onboarding (the tab closed, or the page came back), E-Learning signed in: its
+			// courses' step shows only once it is (toMensa's first title).
 			tab('page'),
 			...toProtection,
 			next('Non ora'),

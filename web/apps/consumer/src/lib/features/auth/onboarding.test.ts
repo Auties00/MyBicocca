@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Career } from '#lib/data/account.ts';
 import type { VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
+import { memoryStorage } from '#lib/testing/storage.ts';
+import { leaveTokens, savedStates } from './moodleHandoff.ts';
 import {
 	ADD_ACCOUNT_STEPS,
 	FIRST_LAUNCH_STEPS,
@@ -244,5 +246,128 @@ describe('OnboardingController', () => {
 		flow.skipProtection();
 		expect(flow.step).toBe('complete');
 		expect(flow.protectionEnabled).toBe(false);
+	});
+});
+
+describe('the E-Learning sign-in coming back to the onboarding', () => {
+	const ORIGIN = 'https://mybicocca.example';
+	const tokens = { wsToken: 'ws', privateToken: null };
+
+	/** A browser tab: its storages, its address, and what `window.open` gives. */
+	function tab(opened: Window | null, local = memoryStorage()) {
+		const open = vi.fn<(url: string) => Window | null>(() => opened);
+		const assign = vi.fn<(url: string) => void>();
+		const session = memoryStorage();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response())
+		);
+		vi.stubGlobal('window', {
+			open,
+			sessionStorage: session,
+			localStorage: local,
+			location: { origin: ORIGIN, pathname: '/login', search: '?step=elearning', assign }
+		});
+		return { open, assign, session, local };
+	}
+
+	/** The state and return path the sign-in was opened with. */
+	function opened(url: string) {
+		const query = new URL(url).searchParams;
+		return { state: query.get('state') ?? '', back: query.get('return') ?? '' };
+	}
+
+	function atElearning() {
+		const flow = new OnboardingController('add_account');
+		vi.spyOn(flow, 'loadCourses').mockResolvedValue();
+		flow.useEsse3(signedIn([bachelor, ended]));
+		flow.pickCareer(3, true);
+		flow.showCourses(3);
+		flow.jumpTo('elearning');
+		return flow;
+	}
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('opens the sign-in with a one-time state, its progress saved under it', () => {
+		const browser = tab({} as Window);
+		const flow = atElearning();
+		flow.openMoodleAuth();
+
+		expect(browser.open).toHaveBeenCalledTimes(1);
+		const { state, back } = opened(browser.open.mock.calls[0][0]);
+		expect(state).not.toBe('');
+		expect(back).toBe(`/login?step=elearning&moodle_state=${state}`);
+		expect(browser.assign).not.toHaveBeenCalled();
+		expect(savedStates(browser.session, Date.now())).toEqual([state]);
+		expect(flow.opensMoodle(state)).toBe(true);
+		expect(flow.opensMoodle('another')).toBe(false);
+		expect(flow.opensMoodle(undefined)).toBe(true);
+	});
+
+	it('goes to the sign-in in this tab when no tab opens', () => {
+		const browser = tab(null);
+		atElearning().openMoodleAuth();
+		expect(browser.assign).toHaveBeenCalledWith(browser.open.mock.calls[0][0]);
+	});
+
+	it('goes on from the e-learning step where the sign-in left its tokens, once', () => {
+		const browser = tab(null);
+		atElearning().openMoodleAuth();
+		const { state } = opened(browser.open.mock.calls[0][0]);
+		leaveTokens(browser.local, state, tokens, Date.now());
+
+		// The page loads again, in the same tab: a new onboarding.
+		const flow = new OnboardingController('add_account');
+		const complete = vi.spyOn(flow, 'completeElearning').mockResolvedValue(true);
+		expect(flow.resumeMoodle(state)).toBe(true);
+		expect(flow.step).toBe('elearning');
+		expect(flow.esse3Status).toBe('connected');
+		expect(flow.pickedCareers.map(({ id }) => id)).toEqual([1, 3]);
+		expect(flow.coursesCareerId).toBe(3);
+		expect(flow.moodleModalOpen).toBe(true);
+		expect(complete).toHaveBeenCalledWith(tokens);
+		expect(browser.session.size).toBe(0);
+		expect(browser.local.size).toBe(0);
+
+		// Loaded again with nothing left: an onboarding like any other.
+		const again = new OnboardingController('add_account');
+		expect(again.resumeMoodle(state)).toBe(false);
+		expect(again.step).toBe('esse3');
+	});
+
+	it('waits for the tokens, and never resumes another kind of onboarding', () => {
+		const browser = tab(null);
+		atElearning().openMoodleAuth();
+		const { state } = opened(browser.open.mock.calls[0][0]);
+
+		expect(new OnboardingController('add_account').resumeMoodle(state)).toBe(false);
+		leaveTokens(browser.local, state, tokens, Date.now());
+		expect(new OnboardingController('first_launch').resumeMoodle()).toBe(false);
+		expect(browser.local.size).toBe(1);
+		const flow = new OnboardingController('add_account');
+		vi.spyOn(flow, 'completeElearning').mockResolvedValue(true);
+		// Without a state in the address, the one this tab kept.
+		expect(flow.resumeMoodle()).toBe(true);
+	});
+
+	it('takes the tokens left while the tab slept, for a sign-in it opened', () => {
+		const browser = tab({} as Window);
+		const flow = atElearning();
+		const complete = vi.spyOn(flow, 'completeElearning').mockResolvedValue(true);
+		flow.openMoodleAuth();
+		expect(flow.claimMoodleTokens()).toBe(false);
+
+		leaveTokens(browser.local, 'someone-else', tokens, Date.now());
+		expect(flow.claimMoodleTokens()).toBe(false);
+
+		const { state } = opened(browser.open.mock.calls[0][0]);
+		leaveTokens(browser.local, state, tokens, Date.now());
+		expect(flow.claimMoodleTokens()).toBe(true);
+		expect(complete).toHaveBeenCalledWith(tokens);
+		expect(flow.claimMoodleTokens()).toBe(false);
 	});
 });

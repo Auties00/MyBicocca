@@ -25,8 +25,14 @@ export interface MoodleTokens {
 	privateToken: string | null;
 }
 
+/**
+ * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the
+ * onboarding opened the sign-in with: the answer (`ack`) names it, so only that onboarding answers.
+ */
 export type MoodleAuthChannelMessage =
-	{ type: 'tokens'; tokens: MoodleTokens } | { type: 'error'; message: string } | { type: 'ack' };
+	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
+	| { type: 'error'; message: string; state?: string }
+	| { type: 'ack'; state?: string };
 
 /** Generates a cryptographically random 128-bit hex passport for Moodle's `launch.php`. */
 export function generateMoodlePassport(): string {
@@ -201,11 +207,15 @@ export function prewarmRemoteMoodleBrowser(origin?: string): void {
 
 /**
  * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a new browser
- * tab. Call synchronously inside a click handler to avoid popup blockers.
+ * tab. Call synchronously inside a click handler to avoid popup blockers. With `url`, that address
+ * (the sign-in with its state and return path); where no tab opens (an in-app browser), this tab
+ * goes there instead.
  */
-export function openRemoteMoodleLoginPopup(origin?: string): Window | null {
+export function openRemoteMoodleLoginPopup(origin?: string, url?: string): Window | null {
 	if (typeof window === 'undefined') return null;
 	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
-	return window.open(`${base}${MOODLE_REMOTE_PATH}`, '_blank');
+	const popup = window.open(url ?? `${base}${MOODLE_REMOTE_PATH}`, '_blank');
+	if (popup === null && url !== undefined) window.location.assign(url);
+	return popup;
 }

@@ -62,6 +62,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
+	import { MOODLE_RESUME_QUERY } from '../moodleHandoff.ts';
 	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
@@ -76,6 +77,12 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
+
+	/*
+	 * Back from an E-Learning sign-in that found no tab to hand its tokens to (an in-app browser
+	 * without a second tab): the onboarding goes on from where it was, before its address is synced.
+	 */
+	flow.resumeMoodle(new URL(window.location.href).searchParams.get(MOODLE_RESUME_QUERY));
 
 	/*
 	 * Each year of the courses and of the e-learning courses is a page of its step with its own
@@ -202,6 +209,27 @@
 	});
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
+
+	/*
+	 * The address drops the state it came back for, so Back and a reload are an ordinary onboarding.
+	 * Tokens a sign-in left while this tab slept are taken on coming back to it, or as they are left.
+	 */
+	onMount(() => {
+		const url = new URL(window.location.href);
+		if (url.searchParams.has(MOODLE_RESUME_QUERY)) {
+			url.searchParams.delete(MOODLE_RESUME_QUERY);
+			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+		}
+		const claim = () => flow.claimMoodleTokens();
+		window.addEventListener('focus', claim);
+		window.addEventListener('pageshow', claim);
+		window.addEventListener('storage', claim);
+		return () => {
+			window.removeEventListener('focus', claim);
+			window.removeEventListener('pageshow', claim);
+			window.removeEventListener('storage', claim);
+		};
+	});
 
 	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
 	onMount(() => {
