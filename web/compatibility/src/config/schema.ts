@@ -269,6 +269,23 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 	}
 });
 export type Target = z.infer<typeof Target>;
+
+/**
+ * Where the target's browser lets its address or tab bar sit on a screen, by the rules CheckedTarget
+ * holds the matrix to (src/suite/tests/positions.test.ts checks that they agree): none where the bar
+ * does not move there. On Android only phone-sized screens (a phone, a foldable closed) move it.
+ */
+export function barPositions(t: Target, screen: Screen): readonly NonNullable<Screen['bars']>[] {
+	if (t.kind === 'android') {
+		if (!MOVABLE_BARS.includes(t.browser) || t.chrome === 'image') return [];
+		return t.family === 'phone' || screen.posture === 'closed' ? ['top', 'bottom'] : [];
+	}
+	if (t.kind !== 'ios') return [];
+	if (t.browser === 'sfsafariviewcontroller' || t.browser === 'wkwebview') return [];
+	if (t.browser === 'firefox') return t.family === 'tablet' ? ['top'] : ['top', 'bottom'];
+	if (t.family === 'tablet') return ipadWithoutLayouts(t.version) ? [] : ['top', 'compact'];
+	return parseInt(t.version) >= 26 ? ['top', 'bottom', 'compact'] : ['top', 'bottom'];
+}
 export type TargetOf<K extends Target['kind']> = Extract<Target, { kind: K }>;
 
 /**

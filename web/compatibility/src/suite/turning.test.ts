@@ -1,0 +1,150 @@
+// Turning the device: the dialog comes back exactly as it was after turning twice (its parts to the
+// hundredth of a pixel, and the picture), a tablet turned on several pages keeps its layout, turning
+// while typing keeps the field in sight, and swiping behind a dialog (bars folding or coming back)
+// never takes its buttons away. Desktops turn by swapping the window's sides.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { Device } from '../devices/device.ts';
+import { restored } from '../publish/pixels.ts';
+import { area, scenario, skip } from './context.ts';
+import { audit, fits, inspect, openPin, PHONE, PIN, resize, settled, until, visit, type Box } from './steps.ts';
+
+/** Turns the device, or swaps a window's sides; returns how to turn it back. */
+async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
+	if (d.orientation) await d.orientation.set(to);
+	else {
+		if (!d.window?.emulated || !fits(d, phone)) skip(`${d.info.browser} on ${d.info.system} can neither turn nor be as narrow as a phone`);
+		await resize(d, to === 'portrait' ? phone : [phone[1], phone[0]]);
+	}
+	await settled(d);
+}
+
+/**
+ * A still picture of the dialog: once its parts hold still, and once the picture is as wide as the page
+ * at its pixel ratio (a window or screen can lag behind what the page already knows of a turn).
+ */
+async function still(d: Device): Promise<[Buffer, string]> {
+	let last: string | undefined;
+	await until(
+		async () => {
+			const now = await d.call('dialogPlaces', []);
+			const same = now === last;
+			last = now;
+			if (!same) await delay(300);
+			return same;
+		},
+		(same) => same,
+		'a still dialog',
+		30_000
+	);
+	const { innerWidth, devicePixelRatio } = await d.call('viewport', []);
+	const wide = Math.round(innerWidth * devicePixelRatio);
+	const picture = await until(
+		() => d.screenshot('viewport'),
+		(png) => Math.abs(png.readUInt32BE(16) - wide) <= 1,
+		`a picture as wide as the page (${wide} pixels)`,
+		20_000,
+		300
+	);
+	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
+	return [picture, last!];
+}
+
+area(() => {
+	scenario('dialog after turning twice', async (_t, c) => {
+		const d = c.device;
+		await turn(d, 'portrait');
+		await openPin(d, c.site);
+		await d.call('blur', []);
+		if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+		await delay(500);
+		const [before, placed] = await still(d);
+		await turn(d, 'landscape');
+		await inspect(d, PIN.submit);
+		await turn(d, 'portrait');
+		await delay(500);
+		const [after, moved] = await still(d);
+		if (moved !== placed) throw Error(`The dialog moved: ${placed} became ${moved}`);
+		// pixelmatch (publish/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
+		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
+		// of the dialog, whose places are compared to the hundredth of a pixel above.
+		const same = restored(before, after);
+		if (!same.same) {
+			await mkdir(join(c.results, 'turning'), { recursive: true });
+			await writeFile(join(c.results, 'turning', 'before.png'), before);
+			await writeFile(join(c.results, 'turning', 'after.png'), after);
+			if (same.picture) await writeFile(join(c.results, 'turning', 'difference.png'), same.picture);
+			throw Error(
+				same.otherSize
+					? 'The page came back at another size'
+					: `The page did not return to its first appearance: ${(same.share * 100).toFixed(2)}% of it changed (turning/difference.png)`
+			);
+		}
+	});
+
+	scenario('turning a tablet on every page', async (_t, c) => {
+		const d = c.device;
+		const tablet = (c.target.kind === 'ios' || c.target.kind === 'android') && c.target.family !== 'phone';
+		if (d.orientation && !tablet) skip('A phone: its pages are turned in its screen configurations');
+		// Chrome 120 and 124 crashed on this jump: one resize crosses 1024 px and splits the page.
+		const problems: string[] = [];
+		for (const route of ['services', 'services/fees', 'settings/security', 'elearning', 'map']) {
+			await turn(d, 'portrait', [800, 1120]);
+			await visit(d, c.site, route);
+			await turn(d, 'landscape', [640, 1210]);
+			await audit(d, route).catch((e: Error) => problems.push(e.message));
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
+	scenario('turning while typing', async (_t, c) => {
+		const d = c.device;
+		if (!d.orientation || !d.keyboard) skip('Only phones and tablets turn with an on-screen keyboard up');
+		await d.orientation.set('portrait');
+		await openPin(d, c.site);
+		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
+		await until(() => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
+		for (const to of ['landscape', 'portrait'] as const) {
+			await d.orientation.set(to);
+			await settled(d);
+			if (!(await d.keyboard.shown())) continue;
+			// What is typed must show; some keyboards leave hardly more than the field's own height.
+			const { height } = await d.call('inspect', []);
+			if (height >= 60) await inspect(d, PIN.field);
+			else if (height >= 36 && !(await d.call('reachable', [PIN.field]))) throw Error(`The field is hidden in the ${height}px left`);
+		}
+		await d.keyboard.hide();
+		await settled(d);
+		await inspect(d, PIN.submit);
+		await d.press({ css: PIN.cancel });
+		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
+	});
+
+	scenario('swiping behind a dialog', async (_t, c) => {
+		const d = c.device;
+		if (!d.info.touch) skip('A mouse does not swipe the page behind a dialog');
+		await openPin(d, c.site);
+		if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+		await settled(d);
+		const png = await d.screenshot('screen');
+		const width = png.readUInt32BE(16);
+		const height = png.readUInt32BE(20);
+		const x = Math.round(width / 2);
+		for (const [from, to] of [
+			[0.68, 0.3],
+			[0.3, 0.68]
+		]) {
+			// Up, then down, through the middle of the screen as the old suite swiped: over the dialog
+			// itself, which hands a drag it does not scroll to the page and the browser's bars behind it.
+			await d.swipe({ x, y: Math.round(height * from) }, { x, y: Math.round(height * to) }, 380);
+			await settled(d);
+			// Browser bars that fold or return behind the dialog must not take its buttons away.
+			await inspect(d, PIN.submit);
+			await inspect(d, PIN.cancel);
+		}
+		await d.press({ css: PIN.cancel });
+		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
+	});
+
+});

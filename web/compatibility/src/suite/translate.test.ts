@@ -1,0 +1,36 @@
+// A translation stand-in: the page's text rewritten as a browser's translator does (each text node
+// wrapped in <font> and made longer), on pages and with the dialog open. The app must not break when
+// its text nodes are taken away, must keep working through a navigation, and must still lay out.
+import { area, scenario } from './context.ts';
+import { audit, layerNamed, PIN, runSteps, shown, until, visit } from './steps.ts';
+
+area(() => {
+	for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'services/exams'])
+		scenario(`translated ${route}`, async (_t, c) => {
+			const d = c.device;
+			await visit(d, c.site, route);
+			const rewritten = await d.call('translate', [{ stretch: 1.4, language: 'de' }]);
+			if (!rewritten) throw Error('The stand-in found no text to translate');
+			await shown(d, `${route} translated`);
+			await audit(d, `${route} translated`);
+			// Through the app to another page: Svelte must not trip over the replaced nodes.
+			const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current]), nav a[data-shell-destination]:not([aria-current])';
+			if (await d.call('exists', [nav])) {
+				const destination = await d.call('destination', [nav]);
+				await d.press({ css: nav });
+				await until(async () => new URL(await d.call('url', [], { again: true })).pathname, (p) => p === destination, `the app to reach ${destination}`, 30_000);
+				await shown(d, `${destination} after translating`);
+			}
+		});
+
+	scenario('translated dialog', async (_t, c) => {
+		const d = c.device;
+		await visit(d, c.site, 'settings/security');
+		await d.call('translate', [{ stretch: 1.4, language: 'de' }]);
+		await runSteps(d, layerNamed('pin-create').open);
+		await until(() => d.call('exists', [PIN.submit], { again: true }), (e) => e, 'the dialog');
+		await audit(d, 'the translated dialog');
+		await d.press({ css: PIN.cancel });
+		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
+	});
+});

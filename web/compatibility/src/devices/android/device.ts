@@ -23,6 +23,7 @@ import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import {
 	DeviceDied,
+	Unsupported,
 	type CallOptions,
 	type Device,
 	type DeviceInfo,
@@ -674,7 +675,7 @@ export class AndroidDevice implements Device {
 
 	readonly apply = async (settings: Partial<Settings>): Promise<void> => {
 		const missing = unsupported(settings);
-		if (missing.length) throw Error(`Android cannot set ${missing.join(', ')}`);
+		if (missing.length) throw new Unsupported(`Android cannot set ${missing.join(', ')}`);
 		const e = this.#e;
 		const s = this.#state;
 		if (settings.colorScheme && settings.colorScheme !== s.colorScheme) {
@@ -1028,7 +1029,7 @@ export class AndroidDevice implements Device {
 	 * Edge through its settings. A position that is not reached fails.
 	 */
 	async #placeBars(where: 'top' | 'bottom' | 'compact'): Promise<void> {
-		if (where === 'compact') throw Error(`${this.info.browser} has no compact bar`);
+		if (where === 'compact') throw new Unsupported(`${this.info.browser} has no compact bar`);
 		const app = this.#app!;
 		if ((await this.#barAt()) === where) {
 			this.#placed = where;
@@ -1069,7 +1070,7 @@ export class AndroidDevice implements Device {
 			await this.#step('(?i)^(address bar( position)?|toolbar( position)?|address bar location|posizione barra degli indirizzi)$', 'in its settings');
 			await this.#step(option, 'for the address bar');
 			await back(3);
-		} else throw Error(`${app.label}'s bar does not move`);
+		} else throw new Unsupported(`${app.label}'s bar does not move`);
 		await this.#sleep(1000);
 		const now = await this.#barAt();
 		if (now !== where) throw Error(`${this.info.browser}'s bar is at the ${now ?? 'unknown place'}, not the ${where}`);
@@ -1138,7 +1139,7 @@ export class AndroidDevice implements Device {
 	}
 
 	async #setWindow(mode: WindowMode): Promise<void> {
-		if (!this.#setup.modes.includes(mode)) throw Error(`${mode} is not offered on ${this.info.system}`);
+		if (!this.#setup.modes.includes(mode)) throw new Unsupported(`${mode} is not offered on ${this.info.system}`);
 		const e = this.#e;
 		if (mode === 'full') {
 			if (this.#window === 'full') return;
