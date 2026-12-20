@@ -17,11 +17,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
-import { Abandoned, checkLease, guarded, lease } from './lease.ts';
+import { Abandoned, checkLease, guarded, lease, sameLease } from './lease.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { BROWSER_PAGE_TEXT, orientationOf, unsupported } from './device.ts';
+import { BROWSER_PAGE_TEXT, ONE_WINDOW, orientationOf, unsupported } from './device.ts';
 import { CheckedTarget } from '../../config/schema.ts';
 import { unreadFlags } from './index.ts';
+import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
+import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, type AndroidTarget } from './browsers.ts';
 import { staticLibraries } from './provision.ts';
 
@@ -251,4 +253,133 @@ test('every install path passes --no-streaming and allows downgrades', () => {
 		'install-multiple', '--no-streaming', '-r', '-d', '/c/base.apk', '/c/split_config.x86_64.apk'
 	]);
 	assert.throws(() => installArgs([]), /Nothing to install/);
+});
+
+test("a tab a leased device opened runs in its own context and stops with the scenario's lease", async () => {
+	const { AsyncLocalStorage } = await import('node:async_hooks');
+	const tab = new AsyncLocalStorage<string>();
+	let lastTab: string | undefined;
+	let child: Device | undefined;
+	const device = {
+		info: {},
+		press: async () => void (lastTab = tab.getStore()),
+		opened: async () => (child = sameLease(device, (work) => tab.run('tab-2', work)))
+	} as unknown as Device;
+	const copy = lease(device);
+	await copy.opened!();
+	await child!.press({ css: 'a' });
+	assert.equal(lastTab, 'tab-2', 'the new tab\'s calls run in its context');
+	await copy.press({ css: 'a' });
+	assert.equal(lastTab, undefined, 'the device\'s own calls do not');
+	copy.abandon();
+	await assert.rejects(child!.press({ css: 'a' }), Abandoned);
+});
+
+test('the WebView test app says it cannot open a second window', () => {
+	assert.match(ONE_WINDOW, /cannot open a second window: multiple windows are not enabled/);
+});
+
+/** A probe with documents that come and go, as site/probe.ts keeps them; calls answer with the document's id. */
+function fakeProbe() {
+	let live: { id: string; url: string; connectedAt: number }[] = [];
+	let generation = 0;
+	// Wall-clock times, as the site stamps them (the channel compares them with Date.now()).
+	let clock = Date.now();
+	const asked: (string | undefined)[] = [];
+	const probe = {
+		get generation() {
+			return generation;
+		},
+		get newest() {
+			return live.at(-1)?.id;
+		},
+		documents: () => [...live],
+		next: async () => {},
+		call: async (_name: string, _args: unknown[], _timeout?: number, doc?: string) => {
+			asked.push(doc);
+			if (doc && !live.some((d) => d.id === doc)) throw new ProbeError('left', 'unloaded');
+			return doc;
+		}
+	} as unknown as Probe;
+	return {
+		probe,
+		asked,
+		connect(id: string) {
+			clock = Math.max(clock + 1, Date.now());
+			live.push({ id, url: `http://127.0.0.1/${id}`, connectedAt: clock });
+			generation++;
+		},
+		leave(id: string) {
+			live = live.filter((d) => d.id !== id);
+		},
+		now: () => clock
+	};
+}
+
+test('probe devices are bound to their documents: the opener keeps its own while a tab is open and after', async () => {
+	const site = fakeProbe();
+	const claims = new Claims();
+	const running = async () => true;
+	site.connect('A');
+	const main = new ProbeChannel(site.probe, running, claims);
+	assert.equal(main.resolve(), 'A');
+	// A press opens a tab: its document is the one after the action that nobody holds.
+	const action = Date.now();
+	site.connect('B');
+	assert.equal(openedDocument(site.probe.documents(), claims, action), 'B');
+	const tab = new ProbeChannel(site.probe, running, claims, 'B');
+	assert.equal(await main.call('url', []), 'A', 'the opener answers while the tab is open');
+	assert.equal(await tab.call('url', []), 'B');
+	// The tab closes: the opener is still there.
+	site.leave('B');
+	tab.release();
+	assert.equal(await main.call('url', []), 'A');
+	// The opener's own tab navigates: it moves to the next document there, never to another tab's.
+	site.connect('C');
+	const tab2 = new ProbeChannel(site.probe, running, claims, 'C');
+	site.leave('A');
+	site.connect('D');
+	assert.equal(await main.call('url', [], { again: true }), 'D');
+	assert.equal(await tab2.call('url', []), 'C');
+	assert.ok(site.asked.every((doc) => doc !== undefined), 'every call names its document');
+});
+
+test('a call across its own document leaving throws, unless it asks the next one', async () => {
+	const site = fakeProbe();
+	const claims = new Claims();
+	site.connect('A');
+	const main = new ProbeChannel(site.probe, async () => true, claims, 'A');
+	const realCall = site.probe.call;
+	let first = true;
+	(site.probe as { call: Probe['call'] }).call = (async (...args: Parameters<Probe['call']>) => {
+		if (first) {
+			first = false;
+			site.leave('A');
+			site.connect('B');
+			throw new ProbeError('left', 'unloaded');
+		}
+		return realCall(...args);
+	}) as Probe['call'];
+	await assert.rejects(main.call('url', []), /unloaded during url/);
+	first = true;
+	site.connect('C');
+	assert.equal(await main.call('url', [], { again: true }), 'C');
+});
+
+test('which document is a tab the page opened, and which took a tab\'s place', () => {
+	const claims = new Claims();
+	claims.take('A');
+	const live = [
+		{ id: 'A', connectedAt: 1000 },
+		{ id: 'B', connectedAt: 5000 },
+		{ id: 'C', connectedAt: 6000 }
+	];
+	assert.throws(() => openedDocument(live, claims, 4500), /2 new documents appeared/);
+	assert.equal(openedDocument(live.slice(0, 2), claims, 4500), 'B');
+	assert.equal(openedDocument(live.slice(0, 2), claims, 9000), undefined, 'nothing after the action');
+	claims.take('B');
+	assert.equal(successor(live, claims, 5500), 'C');
+	assert.equal(successor(live.slice(0, 2), claims, 5500), undefined);
+	claims.keepOnly('A');
+	assert.ok(!claims.has('B') && claims.has('A'));
 });

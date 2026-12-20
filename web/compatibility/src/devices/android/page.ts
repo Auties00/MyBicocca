@@ -154,25 +154,94 @@ export class WebDriverChannel implements PageChannel {
 	}
 }
 
+/**
+ * The documents bound to devices of one browser: a document is one device's, and a new document
+ * nobody holds is either the next one in a device's own tab, or a tab the page opened.
+ */
+export class Claims {
+	readonly #held = new Set<string>();
+	has(doc: string) {
+		return this.#held.has(doc);
+	}
+	take(doc: string) {
+		this.#held.add(doc);
+	}
+	release(doc: string) {
+		this.#held.delete(doc);
+	}
+	/** Lets every document go but one (between scenarios, when the opened tabs are closed). */
+	keepOnly(doc: string | undefined) {
+		for (const held of [...this.#held]) if (held !== doc) this.#held.delete(held);
+	}
+}
+
+/**
+ * The probe, bound to one document: every call names it (`doc`). When the document leaves (its tab
+ * navigates), the channel moves to the document that appeared after it that no other device holds:
+ * the next document in the same tab. A tab the page opened gets a channel of its own (`opened`).
+ */
 export class ProbeChannel implements PageChannel {
 	readonly kind = 'probe';
 
 	readonly probe: Probe;
 	/** Whether the browser's process still runs: a silent probe may mean it died. */
 	readonly running: () => Promise<boolean>;
+	readonly claims: Claims;
+	#doc?: string;
+	/** When the bound document was last seen live: its successor connected after that. */
+	#seen = 0;
 
-	constructor(probe: Probe, running: () => Promise<boolean>) {
+	constructor(probe: Probe, running: () => Promise<boolean>, claims: Claims, doc?: string) {
 		this.probe = probe;
 		this.running = running;
+		this.claims = claims;
+		if (doc) this.#bind(doc);
+	}
+
+	/** The document this channel is bound to, if any. */
+	get doc(): string | undefined {
+		return this.#doc;
+	}
+
+	#bind(doc: string) {
+		if (this.#doc) this.claims.release(this.#doc);
+		this.claims.take(doc);
+		this.#doc = doc;
+		this.#seen = Date.now();
+	}
+
+	/** Lets the document go (a closed tab), so a later document is free for others. */
+	release() {
+		if (this.#doc) this.claims.release(this.#doc);
+		this.#doc = undefined;
+	}
+
+	/**
+	 * The bound document if it is still live; else the one that took its place in its tab: the newest
+	 * document no device holds that connected after the bound one was last seen. Undefined when none
+	 * has connected yet.
+	 */
+	resolve(): string | undefined {
+		const live = this.probe.documents();
+		if (this.#doc && live.some((d) => d.id === this.#doc)) {
+			this.#seen = Date.now();
+			return this.#doc;
+		}
+		const next = successor(live, this.claims, this.#doc ? this.#seen : 0);
+		if (next) this.#bind(next);
+		return next;
 	}
 
 	async call(name: keyof PageApi, args: unknown[], options: CallOptions = {}): Promise<unknown> {
 		const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 		const end = Date.now() + timeout;
 		for (;;) {
+			// Between calls the tab may have moved on to its next document: that one is asked.
+			const doc = this.resolve();
 			const generation = this.probe.generation;
 			try {
-				return await this.probe.call(name, args as never, Math.max(1000, end - Date.now()));
+				if (!doc) throw new ProbeError('No document of this tab is connected', 'silent');
+				return await this.probe.call(name, args as never, Math.max(1000, end - Date.now()), doc);
 			} catch (error) {
 				if (!(error instanceof ProbeError)) throw error;
 				if (error.kind === 'timeout') throw Error(`The page's ${String(name)} did not answer within ${timeout} ms`);
@@ -180,36 +249,53 @@ export class ProbeChannel implements PageChannel {
 					throw Error(`The document unloaded during ${String(name)}`, { cause: error });
 				if (Date.now() > end || !(await this.running()))
 					throw (await this.running())
-						? Error(`No document answered ${String(name)} within ${timeout} ms (${error.kind})`)
+						? Error(`No document of this tab answered ${String(name)} within ${timeout} ms (${error.kind})`)
 						: new DeviceDied(`The browser stopped running during ${String(name)}`);
-				await this.probe.next(generation, Math.max(1000, end - Date.now())).catch(() => {});
+				await this.probe.next(generation, Math.min(2000, Math.max(250, end - Date.now()))).catch(() => {});
 			}
 		}
 	}
 
 	async document(): Promise<string> {
-		return String(this.probe.generation);
+		return this.resolve() ?? 'none';
 	}
 
+	/** Resolves once this tab shows a document other than `after`. */
 	async next(after: string, timeout = 45_000): Promise<void> {
-		await this.probe.next(Number(after), timeout);
+		const end = Date.now() + timeout;
+		for (;;) {
+			const now = this.resolve();
+			if (now && now !== after) return;
+			if (Date.now() > end) throw Error(`No new document in this tab within ${timeout} ms`);
+			await this.probe.next(this.probe.generation, Math.min(1000, Math.max(100, end - Date.now()))).catch(() => {});
+		}
 	}
 
 	async alive(): Promise<boolean> {
 		if (!(await this.running())) return false;
 		try {
-			await this.probe.call('url', [] as never, 15_000);
+			await this.call('url', [], { again: true, timeout: 20_000 });
 			return true;
-		} catch (error) {
-			// Between documents the probe is silent for a moment: the next one decides.
-			if (error instanceof ProbeError && error.kind !== 'timeout') {
-				await this.probe.next(this.probe.generation, 20_000).catch(() => {});
-				return this.probe.call('url', [] as never, 10_000).then(
-					() => true,
-					() => false
-				);
-			}
+		} catch {
 			return false;
 		}
 	}
+}
+
+/**
+ * The document that took a left one's place in its tab: the newest one no device holds that
+ * connected after `since` (when the left one was last seen live).
+ */
+export function successor(live: { id: string; connectedAt: number }[], claims: Claims, since: number): string | undefined {
+	return live.filter((d) => !claims.has(d.id) && d.connectedAt >= since - 1000).at(-1)?.id;
+}
+
+/**
+ * The document of a tab an action opened: the one that connected after the action that no device
+ * holds. Undefined while there is none; throws when two did.
+ */
+export function openedDocument(live: { id: string; connectedAt: number }[], claims: Claims, since: number): string | undefined {
+	const fresh = live.filter((d) => !claims.has(d.id) && d.connectedAt >= since - 1000);
+	if (fresh.length > 1) throw Error(`${fresh.length} new documents appeared, not one: ${fresh.map((d) => d.id).join(', ')}`);
+	return fresh[0]?.id;
 }
