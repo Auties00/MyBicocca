@@ -33,11 +33,17 @@ export async function loadMaster(scope: SessionScope, entryId: string): Promise<
 }
 
 /**
- * Where a native player that refuses the blob goes instead. The demo's recordings all play an open
- * test stream (lib/demo/fixtures/kaltura/playback.course.ts), which Kaltura knows nothing of.
+ * Where a native player that refuses the blob goes instead. The demo's recordings all play one stream
+ * (lib/demo/fixtures/kaltura/playback.course.ts: the open test stream, or `VITE_DEMO_STREAM`), which
+ * Kaltura knows nothing of.
  */
 function fallbackUrl(entryId: string): string {
-	return __DEMO__ ? 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' : hlsUrl(entryId);
+	if (!__DEMO__) return hlsUrl(entryId);
+	const named = import.meta.env.VITE_DEMO_STREAM;
+	const stream = named
+		? new URL(named, location.href).href.replace(/\/$/, '')
+		: 'https://test-streams.mux.dev/x36xhzz';
+	return `${stream}/x36xhzz.m3u8`;
 }
 
 /** The browser plays HLS neither natively nor through Media Source Extensions. */
