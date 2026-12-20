@@ -3,8 +3,9 @@
 // - it came from the machinery: the error, or one of its causes, is a DeviceDied or was thrown in the
 //   device layer or a driver library (WebdriverIO, Appium, appium-adb, node-simctl), never by a check
 //   about the page; and
-// - it matches a known hosted-runner failure: the hosted Mac lost, runners shutting down, the iOS simulator's GPU stand-in crashing (SimMetalHost on a paravirtual GPU), adb
-//   losing the emulator, a driver no longer answering or its session gone.
+// - it matches a known hosted-runner failure: the hosted Mac lost, runners shutting down, the iOS
+//   simulator's GPU stand-in crashing (SimMetalHost on a paravirtual GPU), adb losing the emulator,
+//   a driver no longer answering or its session gone.
 // So a network scenario whose check reports `ECONNREFUSED` stays the product's. A browser that died
 // without those signs is `unknown` (a page can kill a browser), and so are timeouts and scenarios
 // cancelled before they ended. Every other failure is the product's: a check found something wrong.

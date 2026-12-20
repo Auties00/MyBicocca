@@ -1,5 +1,5 @@
-// The pictures of the pages against main's, with pixelmatch: the pictures were taken by the suite, on
-// the devices, and are compared here.
+// The pictures of the pages against main's, with @wdio/image-comparison-core (its pixelmatch engine,
+// standalone: the pictures were taken by the suite, on the devices, and are compared here).
 //
 // Pictures. The suite leaves a configuration's pictures in `pictures/` next to its CTRF report, as
 // PNG files named after the page and size (`grades-1280x800.png`). A picture's key is
@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import pixelmatch from 'pixelmatch';
+import compareImages from '@wdio/image-comparison-core/dist/pixelmatch/compareImages.js';
 import { PNG } from 'pngjs';
 import { z } from 'zod';
 import { firstLine, messageOf } from '../errors.ts';
@@ -76,18 +76,17 @@ export function pictures(root: string, jobs: JobResult[]): Picture[] {
  * How different two pictures are; another size counts as entirely different. Anti-aliased pixels do
  * not count, since text is never drawn twice in exactly the same way.
  */
-export function difference(before: Buffer, after: Buffer) {
+export async function difference(before: Buffer, after: Buffer) {
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return { share: 1, otherSize: true as const };
-	const out = new PNG({ width: a.width, height: a.height });
-	// 0.13 lets each channel drift by about 32 of 255: colour noise between renderers, not a change.
-	const changed = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold: 0.13, includeAA: false });
-	return { share: changed / (a.width * a.height || 1), otherSize: false as const, diff: () => PNG.sync.write(out) };
+	// The package has no exports map: its comparison is reached by its path, at the exact pinned version.
+	const result = await compareImages(before, after, { ignore: ['antialiasing'] });
+	return { share: result.rawMisMatchPercentage / 100, otherSize: false as const, diff: () => result.getBuffer() };
 }
 
 /** Whether two pictures look the same, by the diff's own threshold. */
-export const alike = (a: Buffer, b: Buffer) => difference(a, b).share < NOTICEABLE;
+export const alike = async (a: Buffer, b: Buffer) => (await difference(a, b)).share < NOTICEABLE;
 
 /** Groups changed pictures by page, the pages most changed first. */
 export function byPage(changed: (Change & { target?: string })[]): ChangedPage[] {
@@ -119,13 +118,13 @@ export async function compare(root: string, found: Picture[], baseline: (key: st
 			continue;
 		}
 		compared++;
-		const result = difference(before, readFileSync(join(root, picture.path)));
+		const result = await difference(before, readFileSync(join(root, picture.path)));
 		if (result.share < NOTICEABLE) continue;
 		const change: Change = { key: picture.key, hash: picture.hash, path: picture.path, share: result.share, otherSize: result.otherSize };
 		if (!result.otherSize) {
 			change.diff = `visual/${picture.key.replace(/\.png$/i, '')}.diff.png`;
 			await mkdir(dirname(join(root, change.diff)), { recursive: true });
-			await writeFile(join(root, change.diff), result.diff());
+			await writeFile(join(root, change.diff), await result.diff());
 		}
 		changed.push(change);
 	}

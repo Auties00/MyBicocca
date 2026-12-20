@@ -28,10 +28,10 @@ const copy = () => {
 const HOME = 'ubuntu-24.04-chrome/run/home-1280x800.png';
 
 describe('the comparison with main', () => {
-	test('measures the share of pixels that differ', () => {
-		assert.equal(difference(png(20, 20), png(20, 20)).share, 0);
-		assert.equal(difference(png(20, 20), png(20, 20, 20)).share, 20 / 400);
-		assert.equal(difference(png(20, 20), png(10, 20)).otherSize, true);
+	test('measures the share of pixels that differ', async () => {
+		assert.equal((await difference(png(20, 20), png(20, 20))).share, 0);
+		assert.equal((await difference(png(20, 20), png(20, 20, 20))).share, 20 / 400);
+		assert.equal((await difference(png(20, 20), png(10, 20))).otherSize, true);
 	});
 
 	test('names each picture’s page without its size, and groups pages across targets and sizes', () => {

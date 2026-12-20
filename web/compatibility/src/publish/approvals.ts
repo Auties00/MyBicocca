@@ -144,7 +144,7 @@ export async function carryApprovals(input: {
 					if (!was) same = false;
 					else if (was.hash !== change.hash) {
 						const object = await store.get(was.object);
-						same = !!object && alike(object.body, readFileSync(join(root, change.path)));
+						same = !!object && (await alike(object.body, readFileSync(join(root, change.path))));
 					}
 					if (!same) break;
 				}

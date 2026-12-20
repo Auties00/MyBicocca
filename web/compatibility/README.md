@@ -5,7 +5,6 @@ browsers (current, Beta, older releases picked by rule, Brave, Vivaldi, Opera), 
 (Chrome, Firefox, Samsung Internet, Edge, Opera, Custom Tabs, WebView) and iOS simulators (Safari,
 Firefox, SFSafariViewController, WKWebView), at the screen configurations the matrix spreads over them.
 
-
 ## Running a target
 
 ```bash

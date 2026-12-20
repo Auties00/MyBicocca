@@ -3,21 +3,24 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { UIAUTOMATOR2 } from '../config/pins.ts';
-import { PINS } from '../devices/ios/versions.ts';
 import { versionLines } from './versions.ts';
 
-test('one line per pin, from the TypeScript pins', () => {
-	assert.equal(
-		versionLines(),
-		`appium=${PINS.appium}\n` +
-			`uiautomator2=${UIAUTOMATOR2}\n` +
-			`xcuitest=${PINS.xcuitest}\n` +
-			`firefox-tag=${PINS.firefox}\n` +
-			`firefox-xcode=${PINS.firefoxXcode}\n`
-	);
+test('it loads before `npm ci`: nothing it runs imports a package', () => {
+	// The change check runs it on a bare checkout; a package import there fails every pull request.
+	const seen = new Set<string>();
+	const visit = (file: string) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		const source = readFileSync(file, 'utf8');
+		for (const [, specifier] of source.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'"]*?from\s+)?['"]([^'"]+)['"]/gm)) {
+			if (specifier.startsWith('.')) visit(fileURLToPath(new URL(specifier, pathToFileURL(file))));
+			else assert.ok(specifier.startsWith('node:'), `${file} imports ${specifier}`);
+		}
+	};
+	visit(fileURLToPath(new URL('./versions.ts', import.meta.url)));
+	assert.ok(seen.size > 1);
 });
 
 test('run directly, it appends the lines to $GITHUB_OUTPUT and prints them', () => {
