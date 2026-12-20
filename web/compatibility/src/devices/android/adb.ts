@@ -1,15 +1,38 @@
-// The emulator through adb. appium-adb finds the adb binary of the SDK (and the device's API level);
-// every command then runs through `execFile` here, with a time limit and SIGKILL when it is passed:
-// a frozen emulator never answers, and one command without a limit would hold the job until GitHub
-// ends it. appium-adb's own calls end a late command with SIGTERM, which a wedged adb can ignore, and
-// its screenshot has no limit at all. No command blocks the event loop: this process also serves the
-// page to the emulator through `adb reverse`, over the same adb connection.
+// The emulator through appium-adb 18: readiness, ports, rotation, typing and keys, installs and
+// shell commands use its methods, each with its own time limit and, around it, a hard limit here (a
+// frozen emulator never answers, and one command without a limit would hold the job until GitHub
+// ends it). Hand-written, where appium-adb has no equivalent that fits:
+// - the screenshot: appium-adb's `takeScreenshot` has no time limit, so `exec-out screencap` runs
+//   here with one, killed with SIGKILL;
+// - `adb reboot`: appium-adb's `reboot` restarts the framework as root, which Play Store images refuse;
+// - readiness beyond boot (SystemUI stable across checks, a provisioned device), after appium-adb's
+//   `waitForEmulatorReady`;
+// - taps and swipes, which are `input` shell commands through appium-adb's `shell`;
+// - processes.log, which filters `logcat -b all` (through appium-adb's `adbExec`).
+// No command blocks the event loop: this process also serves the page to the emulator through
+// `adb reverse`, over the same adb connection.
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
+
+/** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
+async function bounded<T>(what: string, ms: number, work: Promise<T>): Promise<T> {
+	let timer: NodeJS.Timeout | undefined;
+	work.catch(() => {});
+	try {
+		return await Promise.race([
+			work,
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(Error(`${what}: no answer within ${ms} ms`)), ms + 10_000);
+			})
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /** Quotes one argument for the device's shell, which re-reads what `adb shell` passes it. */
 export function quote(arg: string): string {
@@ -27,71 +50,81 @@ export const PROCESS_EVENTS = /am_(kill|proc_died|crash|anr)|Force stopping|lowm
 
 export class Emulator {
 	readonly serial: string;
-	readonly #adb: string;
+	/** appium-adb's client for this emulator. */
+	readonly adb: ADB;
 	#api?: number;
 
-	private constructor(adb: string, serial: string) {
-		this.#adb = adb;
+	private constructor(adb: ADB, serial: string) {
+		this.adb = adb;
 		this.serial = serial;
 	}
 
 	/** The emulator ANDROID_SERIAL names, or the only one attached. */
 	static async connect(serial = process.env.ANDROID_SERIAL): Promise<Emulator> {
-		const adb = (await ADB.createADB({ adbExecTimeout: 90_000, suppressKillServer: true })).executable.path;
-		if (serial) return new Emulator(adb, serial);
-		const end = Date.now() + 120_000;
-		for (;;) {
-			const list = String(await run(adb, ['devices'], 30_000));
-			const emulators = [...list.matchAll(/^(emulator-\d+)\s+device$/gm)].map((m) => m[1]);
-			if (emulators.length === 1) return new Emulator(adb, emulators[0]);
-			if (emulators.length > 1) throw Error(`Set ANDROID_SERIAL: ${emulators.length} emulators attached (${emulators.join(', ')})`);
-			if (Date.now() > end) throw Error(`No emulator attached:\n${list}`);
-			await delay(2000);
+		const adb = await bounded('Starting adb', 120_000, ADB.createADB({ adbExecTimeout: 90_000, suppressKillServer: true }));
+		let id = serial;
+		if (!id) {
+			const devices = await bounded('Listing devices', 120_000, adb.getDevicesWithRetry(120_000));
+			const emulators = devices.filter((d) => d.udid.startsWith('emulator-') && d.state === 'device');
+			if (emulators.length !== 1)
+				throw Error(`Set ANDROID_SERIAL: ${emulators.length} emulators attached (${devices.map((d) => d.udid).join(', ')})`);
+			id = emulators[0].udid;
 		}
+		adb.setDeviceId(id);
+		return new Emulator(adb, id);
 	}
 
-	/** `adb -s <serial> …`, killed after `timeout` ms. */
+	/** `adb -s <serial> …` through appium-adb. */
 	exec(args: string[], timeout = 90_000): Promise<string> {
-		return run(this.#adb, ['-s', this.serial, ...args], timeout).then(String);
+		return bounded(`adb ${args.join(' ')}`, timeout, this.adb.adbExec(args, { timeout }));
 	}
 
-	/** Runs a command on the device; each argument is quoted, so it reaches the command as it is. */
+	/** Runs a command on the device; appium-adb quotes each argument, so it reaches the command as it is. */
 	sh(args: string[], timeout = 90_000): Promise<string> {
-		return this.exec(['shell', ...args.map(quote)], timeout);
+		return bounded(`adb shell ${args.join(' ')}`, timeout, this.adb.shell(args, { timeout }));
 	}
 
 	/** A constant shell expression (a redirection, a pipe). Never pass data from outside into it. */
 	expr(expression: string, timeout = 90_000): Promise<string> {
-		return this.exec(['shell', expression], timeout);
+		return bounded(`adb shell ${expression}`, timeout, this.adb.shell(expression, { timeout, quoteArgs: false }));
 	}
 
-	/** `adb emu …`: the emulator console (fold, sensors). An answer starting with KO is an error. */
+	/** The emulator console (fold, sensors), through appium-adb. An answer starting with KO is an error. */
 	async emu(...args: string[]): Promise<string> {
-		const answer = await this.exec(['emu', ...args], 30_000);
-		if (/^KO\b/m.test(answer)) throw Error(`adb emu ${args.join(' ')}: ${answer.trim()}`);
+		const answer = await bounded(`emu ${args.join(' ')}`, 30_000, this.adb.execEmuConsoleCommand(args, { execTimeout: 30_000 }));
+		if (/^KO\b/m.test(answer)) throw Error(`emu ${args.join(' ')}: ${answer.trim()}`);
 		return answer;
 	}
 
 	async api(): Promise<number> {
-		this.#api ??= Number.parseInt((await this.sh(['getprop', 'ro.build.version.sdk'], 15_000)).trim(), 10);
+		this.#api ??= await bounded('API level', 30_000, this.adb.getApiLevel());
 		return this.#api;
 	}
 
 	async setting(namespace: 'system' | 'secure' | 'global', key: string, value: string | number) {
-		await this.sh(['settings', 'put', namespace, key, String(value)]);
+		await bounded(`settings put ${key}`, 30_000, this.adb.setSetting(namespace, key, value));
 	}
 
 	async getSetting(namespace: 'system' | 'secure' | 'global', key: string): Promise<string> {
-		return (await this.sh(['settings', 'get', namespace, key])).trim();
+		return (await bounded(`settings get ${key}`, 30_000, this.adb.getSetting(namespace, key))).trim();
 	}
 
-	/** PNG of the whole screen, as the student sees it, in the current rotation. */
+	/**
+	 * PNG of the whole screen, as the student sees it, in the current rotation. Hand-written:
+	 * appium-adb's `takeScreenshot` has no time limit.
+	 */
 	async screenshot(): Promise<Buffer> {
-		const png = (await run(this.#adb, ['-s', this.serial, 'exec-out', 'screencap', '-p'], 60_000, true)) as Buffer;
+		const png = await screencap(this.adb.executable.path, this.serial, 60_000);
 		if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47) throw Error(`screencap gave no PNG (${png.length} bytes)`);
 		return png;
 	}
 
+	/** The screen's rotation (0–3, quarter turns from the natural orientation), from appium-adb. */
+	async rotation(): Promise<number> {
+		const rotation = await bounded('Screen orientation', 30_000, this.adb.getScreenOrientation());
+		if (rotation === null) throw Error('The screen orientation cannot be read');
+		return rotation;
+	}
 	/** The crash buffer, for the logs of a failed step. */
 	async crashes(lines = 100): Promise<string> {
 		return this.exec(['logcat', '-b', 'crash', '-d', '-t', String(lines)], 30_000).catch((e: Error) => 'No crash buffer: ' + e.message);
@@ -120,6 +153,7 @@ export class Emulator {
 	 */
 	async ready(timeout = 300_000): Promise<void> {
 		const end = Date.now() + timeout;
+		await bounded('Waiting for the emulator', timeout, this.adb.waitForEmulatorReady(timeout));
 		let consecutive = 0,
 			last = '';
 		while (Date.now() < end) {
@@ -158,7 +192,7 @@ export class Emulator {
 	/** Restarts the emulator and waits until it is usable again; port reversals are gone after it. */
 	async reboot(): Promise<void> {
 		await this.exec(['reboot'], 60_000).catch(() => {});
-		await this.exec(['wait-for-device'], 400_000);
+		await bounded('Waiting for the device', 400_000, this.adb.waitForDevice(400));
 		const end = Date.now() + 400_000;
 		while (!(await this.alive())) {
 			if (Date.now() > end) throw Error('The emulator did not boot again.\n' + (await this.crashes()));
@@ -174,16 +208,16 @@ export class Emulator {
 
 	/** Makes the host's ports reachable from the device at the same numbers (the site, the probe). */
 	async reverse(ports: number[]) {
-		for (const port of ports) await this.exec(['reverse', `tcp:${port}`, `tcp:${port}`], 30_000);
+		for (const port of ports) await bounded(`reverse ${port}`, 30_000, this.adb.reversePort(port, port));
 	}
 
 	/** Forwards a host port to an abstract socket on the device (a DevTools socket). */
 	async forward(port: number, socket: string) {
-		await this.exec(['forward', `tcp:${port}`, `localabstract:${socket}`], 30_000);
+		await bounded(`forward ${port}`, 30_000, this.adb.forwardAbstractPort(port, socket));
 	}
 
 	async unforward(port: number) {
-		await this.exec(['forward', '--remove', `tcp:${port}`], 30_000).catch(() => {});
+		await bounded(`forward --remove ${port}`, 30_000, this.adb.removePortForward(port)).catch(() => {});
 	}
 
 	async pidof(pkg: string): Promise<string> {
@@ -195,9 +229,10 @@ export class Emulator {
 		await this.retry(
 			`Installing ${paths.join(', ')}`,
 			async () => {
-				const args = paths.length === 1 ? ['install', '--no-streaming', '-r', '-d', paths[0]] : ['install-multiple', '--no-streaming', '-r', '-d', ...paths];
-				const answer = await this.exec(args, 400_000);
-				if (!/\bSuccess\b/.test(answer)) throw Error(answer.trim());
+				// A pinned build may be older than the image's own copy: downgrades are allowed.
+				if (paths.length === 1)
+					await bounded('install', 400_000, this.adb.install(paths[0], { timeout: 400_000, replace: true, allowDowngrade: true }));
+				else await bounded('install-multiple', 400_000, this.adb.installMultipleApks(paths, { timeout: 400_000 }));
 			},
 			3
 		);
@@ -209,7 +244,7 @@ export class Emulator {
 		try {
 			const file = join(dir, 'file');
 			await writeFile(file, text);
-			await this.exec(['push', file, path], 120_000);
+			await bounded(`push ${path}`, 120_000, this.adb.push(file, path, { timeout: 120_000 }));
 			await this.sh(['chmod', '644', path]);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -222,13 +257,14 @@ export class Emulator {
 	 */
 	async type(text: string, pause = 60) {
 		for (const char of text) {
-			await this.sh(['input', 'text', inputText(char)]);
+			inputText(char);
+			await bounded('input text', 30_000, this.adb.inputText(char));
 			await delay(pause);
 		}
 	}
 
 	async keyevent(code: number) {
-		await this.sh(['input', 'keyevent', String(code)]);
+		await bounded(`keyevent ${code}`, 30_000, this.adb.keyevent(code));
 	}
 
 	async tap(x: number, y: number) {
@@ -241,22 +277,21 @@ export class Emulator {
 
 	/** Whether the on-screen keyboard is up. */
 	async keyboardShown(): Promise<boolean> {
-		return /mInputShown=true|isInputViewShown=true/.test(await this.sh(['dumpsys', 'input_method'], 30_000));
+		return (await bounded('Keyboard state', 30_000, this.adb.isSoftKeyboardPresent())).isKeyboardShown;
 	}
 }
 
-/** One adb command, killed with SIGKILL after `timeout` ms. */
-function run(file: string, args: string[], timeout: number, binary = false): Promise<string | Buffer> {
+/** `adb exec-out screencap -p`, killed with SIGKILL after `timeout` ms. */
+function screencap(adb: string, serial: string, timeout: number): Promise<Buffer> {
 	return new Promise((done, fail) => {
 		execFile(
-			file,
-			args,
-			{ timeout, killSignal: 'SIGKILL', maxBuffer: 128 * 1024 * 1024, encoding: binary ? 'buffer' : 'utf8', windowsHide: true },
+			adb,
+			['-s', serial, 'exec-out', 'screencap', '-p'],
+			{ timeout, killSignal: 'SIGKILL', maxBuffer: 128 * 1024 * 1024, encoding: 'buffer', windowsHide: true },
 			(error, stdout, stderr) => {
 				if (!error) return done(stdout);
 				const killed = (error as NodeJS.ErrnoException & { killed?: boolean }).killed;
-				const why = killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0];
-				fail(Error(`adb ${args.join(' ')}: ${why}${stderr ? ' ' + String(stderr).trim().slice(0, 500) : ''}`, { cause: error }));
+				fail(Error(`screencap: ${killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0]} ${String(stderr).trim().slice(0, 300)}`, { cause: error }));
 			}
 		);
 	});

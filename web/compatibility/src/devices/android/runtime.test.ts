@@ -19,7 +19,10 @@ import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
 import { Abandoned, checkLease, guarded, lease } from './lease.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { unsupported } from './device.ts';
+import { BROWSER_PAGE_TEXT, orientationOf, unsupported } from './device.ts';
+import { CheckedTarget } from '../../config/schema.ts';
+import { unreadFlags } from './index.ts';
+import { chromiumFlags, type AndroidTarget } from './browsers.ts';
 import { staticLibraries } from './provision.ts';
 
 after(stopMarkers);
@@ -214,4 +217,30 @@ test('a film recorded in parts (a restart in the middle) is joined into the one 
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("orientation from appium-adb's rotation, turned from the display's natural shape", () => {
+	const phone = { width: 1080, height: 2340 },
+		tablet = { width: 2560, height: 1600 };
+	assert.equal(orientationOf(0, phone), 'portrait');
+	assert.equal(orientationOf(1, phone), 'landscape');
+	assert.equal(orientationOf(3, phone), 'landscape');
+	assert.equal(orientationOf(0, tablet), 'landscape');
+	assert.equal(orientationOf(1, tablet), 'portrait');
+});
+
+test("the browser's-own-page script is one parseable constant", () => {
+	assert.doesNotThrow(() => new Function(BROWSER_PAGE_TEXT));
+});
+
+test('flags left unread, for the suite\'s own check (not run at launch)', async () => {
+	const target = CheckedTarget.parse({
+		kind: 'android', runner: 'ubuntu-latest', id: 'android-test', browser: 'chrome', chrome: 'pinned', api: '35',
+		family: 'phone', image: 'playstore', device: 'pixel_5', screens: [{ text: 1, dark: false, turned: false }]
+	}) as AndroidTarget;
+	const all = chromiumFlags('chrome');
+	const device = (text: string) => ({ inspect: async () => text }) as unknown as Device;
+	assert.deepEqual(await unreadFlags(device(`Command Line ${all.join(' ')}`), target), []);
+	assert.deepEqual(await unreadFlags(device('Command Line --no-first-run'), target), all.filter((f) => f !== '--no-first-run'));
+	await assert.rejects(unreadFlags({} as Device, target), /cannot be read/);
 });

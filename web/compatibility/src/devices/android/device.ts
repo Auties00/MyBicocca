@@ -142,6 +142,8 @@ export class AndroidDevice implements Device {
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
+	/** Whether Firefox's automatic font sizing was checked to be on. */
+	#automaticFonts = false;
 
 	constructor(setup: AndroidSetup) {
 		this.#setup = setup;
@@ -324,6 +326,8 @@ export class AndroidDevice implements Device {
 		if ((await this.#orientation()) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
 		if (this.posture) await this.#fold(screen.posture ?? 'open');
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
+		// Firefox's automatic font sizing and Samsung Internet's own text size, as the configuration's.
+		if (this.#app?.name === 'firefox' || this.#app?.name === 'samsung') await this.#textSize(screen.text);
 	}
 
 	/** The browser's user agent, where a WebDriver session reaches the page. */
@@ -694,15 +698,67 @@ export class AndroidDevice implements Device {
 			s.timeZone = settings.timeZone;
 		}
 		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
-			await e.setting('system', 'font_scale', settings.textScale);
+			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
-			await this.#sleep(1000);
 		}
 		if (settings.desktopSite !== undefined && settings.desktopSite !== s.desktopSite) {
 			await this.#desktopSite(settings.desktopSite);
 			s.desktopSite = settings.desktopSite;
 		}
 	};
+
+	/**
+	 * Text size, as each browser takes it:
+	 * - Chrome, Edge, Opera and the WebView scale text by the system font size (their own text
+	 *   scaling follows it unless changed in their settings, which provisioning never does): the
+	 *   system's `font_scale` is their text size.
+	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
+	 *   accessibility settings and turned on if off.
+	 * - Samsung Internet has a text size of its own (Settings › Accessibility › Text size), set to the
+	 *   same percentage and read back from its label.
+	 */
+	async #textSize(scale: number): Promise<void> {
+		await this.#e.setting('system', 'font_scale', scale);
+		await this.#sleep(1000);
+		const app = this.#app?.name;
+		if (app === 'firefox' && !this.#automaticFonts) {
+			await this.#menu('(?i)^(settings|impostazioni)$');
+			await this.#step('(?i)^(accessibility|accessibilità)$', 'in its settings');
+			const nodes = await this.#tree();
+			const item = controls(nodes, /^(automatic font sizing|ridimensionamento automatico dei caratteri)$/i)[0];
+			const on = item && checkedState(nodes, item);
+			if (!item || on === null) throw Error("Firefox's accessibility settings do not say whether automatic font sizing is on");
+			if (!on) await this.#e.tap(middle(item.bounds).x, middle(item.bounds).y);
+			for (let i = 0; i < 2; i++) await this.#e.keyevent(BACK);
+			this.#automaticFonts = true;
+		}
+		if (app === 'samsung' && this.#setup.target.browser !== 'customtabs') await this.#samsungTextSize(Math.round(scale * 100));
+	}
+
+	/** Samsung Internet's own text size slider, moved a step at a time until its label says `percent`%. */
+	async #samsungTextSize(percent: number): Promise<void> {
+		await this.#menu('(?i)^(settings|impostazioni)$');
+		await this.#step('(?i)^(accessibility|accessibilità)$', 'in its settings');
+		const label = async () => {
+			const nodes = await this.#tree();
+			const shown = nodes.find((n) => !n.inPage && /^\d+\s?%$/.test(n.text.trim()));
+			const bar = nodes.find((n) => !n.inPage && /SeekBar/.test(n.cls));
+			return { value: shown ? Number.parseInt(shown.text, 10) : NaN, bar };
+		};
+		let now = await label();
+		if (!now.bar || Number.isNaN(now.value)) throw Error("Samsung Internet's accessibility settings show no text size slider");
+		// The slider takes the arrow keys once it has the focus: a tap at its thumb's end gives it.
+		const end = now.bar.bounds;
+		await this.#e.tap(now.value >= percent ? end.left + 8 : end.right - 8, middle(end).y);
+		for (let i = 0; i < 60; i++) {
+			now = await label();
+			if (now.value === percent) break;
+			await this.#e.keyevent(now.value < percent ? 22 : 21);
+			await this.#sleep(150);
+		}
+		for (let i = 0; i < 2; i++) await this.#e.keyevent(BACK);
+		if (now.value !== percent) throw Error(`Samsung Internet's text size stayed at ${now.value}%, not ${percent}%`);
+	}
 
 	/** Waits until the page sees a system setting (the browser passes it on a moment later). */
 	async #reaches(what: string, test: (appearance: Awaited<ReturnType<PageApi['appearance']>>) => boolean) {
@@ -824,9 +880,9 @@ export class AndroidDevice implements Device {
 		return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 	}
 
+	/** From the screen's rotation (appium-adb), turned from the display's natural orientation. */
 	async #orientation(): Promise<'portrait' | 'landscape'> {
-		const { width, height } = await this.#display();
-		return width > height ? 'landscape' : 'portrait';
+		return orientationOf(await this.#e.rotation(), this.#setup.physical);
 	}
 
 	/** Turns the screen; checked on the screenshot, and asked again once if the emulator let it go by. */
@@ -839,7 +895,10 @@ export class AndroidDevice implements Device {
 			if (attempt > 1) await this.#e.sh(['wm', 'user-rotation', 'lock', rotation]).catch(() => {});
 			const end = Date.now() + (attempt === 1 ? 15_000 : 30_000);
 			while (Date.now() < end) {
-				if ((await this.#orientation()) === (landscape ? 'landscape' : 'portrait')) {
+				// The rotation says the system turned; the screenshot, that the screen shows it.
+				const want = landscape ? 'landscape' : 'portrait';
+				const shown = await this.#display();
+				if ((await this.#orientation()) === want && (shown.width > shown.height ? 'landscape' : 'portrait') === want) {
 					this.#turned = landscape;
 					// The page answers the turn over several frames.
 					await this.#sleep(1200);
@@ -1112,18 +1171,12 @@ export class AndroidDevice implements Device {
 
 	/** The text of one of the browser's own pages, shadow roots included; the tab goes back after. */
 	async #inspect(url: string): Promise<string> {
+		if (!/^(chrome|edge|internet|about):/.test(url)) throw Error(`inspect reads the browser's own pages only, not ${url}`);
 		const back = await this.#web((b) => b.getUrl());
 		try {
 			await this.#web((b) => b.url(url));
 			await this.#sleep(1500);
-			return await this.#web(
-				(b) =>
-					b.execute(
-						'function t(n){var s="";if(n.shadowRoot)s+=t(n.shadowRoot);for(var c=n.firstChild;c;c=c.nextSibling){' +
-							'if(c.nodeType===3)s+=c.nodeValue;else if(c.nodeType===1&&c.tagName!=="STYLE"&&c.tagName!=="SCRIPT")s+=t(c)+"\\n";}return s;}' +
-							'return t(document.documentElement).replace(/\\n\\s*\\n+/g,"\\n");'
-					) as Promise<string>
-			);
+			return await this.#web((b) => b.execute(BROWSER_PAGE_TEXT) as Promise<string>);
 		} finally {
 			await this.#web((b) => b.url(back)).catch(() => {});
 		}
@@ -1229,6 +1282,23 @@ export class AndroidDevice implements Device {
 			await joinFilms(film.parts, film.file);
 		}
 	}
+}
+
+/**
+ * The text of one of the browser's own pages (`chrome://version`, `chrome://policy`), shadow roots
+ * included. Those pages carry no page bundle, so this one fixed script reads them; it is sent to the
+ * browser's own pages only (`#inspect` refuses any other address), never to the app's, which are
+ * reached through `window.__ci` alone.
+ */
+export const BROWSER_PAGE_TEXT =
+	'function t(n){var s="";if(n.shadowRoot)s+=t(n.shadowRoot);for(var c=n.firstChild;c;c=c.nextSibling){' +
+	'if(c.nodeType===3)s+=c.nodeValue;else if(c.nodeType===1&&c.tagName!=="STYLE"&&c.tagName!=="SCRIPT")s+=t(c)+"\\n";}return s;}' +
+	'return t(document.documentElement).replace(/\\n\\s*\\n+/g,"\\n");';
+
+/** Portrait or landscape, from quarter turns away from the display's natural orientation. */
+export function orientationOf(rotation: number, natural: Physical): 'portrait' | 'landscape' {
+	const naturallyWide = natural.width > natural.height;
+	return (rotation % 2 === 1) !== naturallyWide ? 'landscape' : 'portrait';
 }
 
 /** Applies what the emulator itself holds for a screen configuration (again after a reboot). */
