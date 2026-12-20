@@ -10,13 +10,18 @@
 // not start is a failed scenario in a written report, and the rest are skipped with that reason.
 //
 // A scenario is a node:test test wrapped by `scenario`, which does for every one:
-// - before: the site's `reset` (network ok, normal fixture, errors cleared), a film chapter, and
-//   any popup still over the page answered;
+// - before: waits for any restart still running, then the site's and the device's `reset` (network,
+//   fixture, clock, settings, orientation, keyboard, CPU, window, blank page), a film chapter, and any
+//   popup still over the page answered;
 // - after: exceptions the page threw or logged fail the scenario ("Exceptions: ...");
 // - on failure: a screenshot, the page's trace and source, swallowed if they fail themselves;
 // - when the browser died (DeviceDied, or `alive()` false after any failure): the scenario fails and
-//   the device is restarted, at most MAX_RESTARTS times; after that the remaining scenarios are
-//   skipped as "the browser keeps dying". A check is never run twice.
+//   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
+//   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
+//   With none left, the remaining scenarios are skipped as "the browser keeps dying". A check is
+//   never run twice.
+// - on timeout: node:test gives up on a test without stopping it, so `scenario` races the run
+//   against `t.signal`, and the device is restarted when it fires; the next scenario waits for that.
 // Runtime skips and notes use node:test's own `t.skip(reason)` and `t.diagnostic(note)`; the
 // reporter turns diagnostics into the report's notes.
 import { test, type TestContext } from 'node:test';
@@ -41,7 +46,10 @@ export interface Context {
 	active?: Device;
 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
 	stopped?: string;
-	restarts: number;
+	/** Restarts the job still allows, across its configurations. */
+	restartsLeft: number;
+	/** A restart in progress, which the next scenario waits for. */
+	restarting?: Promise<void>;
 	/** Popups still answered over the page, named once at the end. */
 	unprevented: Set<string>;
 }

@@ -8,22 +8,29 @@
 //   (XCUITest, UiAutomator2, WebDriver actions), never by dispatching events in the page.
 // - A press on a phone is proven: the marker pixels the page paints are found in a screenshot inside
 //   the predicted box before the tap, and are gone after it (devices/native.ts).
-// - Nothing here retries a check. `restart` brings a dead browser back, rebooting the emulator or
+// - Nothing here repeats a check. `restart` brings a dead browser back, rebooting the emulator or
 //   simulator when its graphics went with it; the suite then carries on with the next scenario.
 // - What a device cannot do is absent (an optional member left undefined), so the suite skips with a
 //   reason instead of failing.
 // - Popups are prevented while provisioning; `popups.answer` is only the fallback.
+import type { z } from 'zod';
+import type { AndroidBrowser, DesktopBrowser, IosBrowser, OtherBrowser } from '../config/schema.ts';
 import type { PageApi } from '../page/index.ts';
+
+export type Browser =
+	| z.infer<typeof DesktopBrowser>
+	| z.infer<typeof OtherBrowser>
+	| z.infer<typeof AndroidBrowser>
+	| z.infer<typeof IosBrowser>;
 
 /** Who and what the run is about, for the report and the comment. */
 export interface DeviceInfo {
 	platform: 'desktop' | 'ios' | 'android';
-	/** `chrome`, `msedge`, `firefox`, `safari`, `samsung`, `edge`, `opera`, `brave`, `vivaldi`, `customtabs`, `webview`, `sfsafariviewcontroller`, `wkwebview`. */
-	browser: string;
+	browser: Browser;
 	/** The browser's own version, as it reports it. */
 	browserVersion: string;
-	/** For browsers built on another's engine: the engine and its version (`Chromium 138`). */
-	engine?: string;
+	/** For browsers built on another's engine: that engine and its version (`Chromium 138`). */
+	basedOn?: string;
 	/** The system and its version: `iOS 18.5`, `Android 15 (API 35)`, `Windows Server 2025`, `macOS 15`. */
 	system: string;
 	/** The device: `iPhone 16 Pro`, `Pixel 5`, or the runner for desktops. */
@@ -65,7 +72,22 @@ export interface Settings {
 export interface CallOptions {
 	/** How long the call may take; the default is 30 s. The width sweep needs minutes. */
 	timeout?: number;
+	/**
+	 * Whether to ask the next document when this one unloads during the call. Only for reads with no
+	 * side effects (where is the layer, what does the page say); otherwise an unload throws.
+	 */
+	again?: boolean;
 }
+
+/** How a tablet or desktop system shows the browser's window. */
+export type WindowMode =
+	| 'full'
+	| 'split-half'
+	| 'split-third'
+	| 'slide-over'
+	| 'stage-manager'
+	| 'freeform'
+	| 'desktop-windowing';
 
 export interface Device {
 	readonly info: DeviceInfo;
@@ -76,9 +98,9 @@ export interface Device {
 	forward(): Promise<void>;
 	reload(): Promise<void>;
 	/**
-	 * Calls a function of the page's bundle (`window.__ci`). Arguments and results are JSON. When
-	 * the document unloads during the call, the call is made again in the next document, until the
-	 * timeout; a browser that stopped answering throws DeviceDied.
+	 * Calls a function of the page's bundle (`window.__ci`). Arguments and results are JSON. A
+	 * document that unloads during the call throws, unless `again` asks the next one; a browser that
+	 * stopped answering throws DeviceDied.
 	 */
 	call<K extends keyof PageApi>(
 		name: K,
@@ -104,9 +126,18 @@ export interface Device {
 
 	/** Applies settings; a browser that reads one only at launch is relaunched on the same page. */
 	apply?: (settings: Partial<Settings>) => Promise<void>;
+	/**
+	 * Before each scenario: back to the screen configuration's settings, portrait or as configured,
+	 * keyboard hidden, no CPU slowdown, the window's usual size and mode, on a blank page.
+	 */
+	reset(): Promise<void>;
 	/** Whether the browser still answers. */
 	alive(): Promise<boolean>;
-	/** Brings a dead browser back on a blank page, rebooting the device itself when needed. */
+	/**
+	 * Brings a dead browser back on a blank page, rebooting the emulator or simulator when its
+	 * graphics went with it, and then applying again everything provisioning set: the screen
+	 * configuration, policies, defaults and bar position.
+	 */
 	restart(): Promise<void>;
 	/** Ends the browser and starts it fresh at an address (an offline start, a cold launch). */
 	reopen(url: string): Promise<void>;
@@ -153,6 +184,13 @@ export interface Device {
 	popups?: {
 		answer(): Promise<string[]>;
 		windows(): Promise<string[]>;
+	};
+	/** The text of one of the browser's own pages (`chrome://policy`, `chrome://version`). */
+	inspect?: (url: string) => Promise<string>;
+	/** Tablets and desktops: how the browser's window is shown. */
+	windowing?: {
+		readonly modes: readonly WindowMode[];
+		set(mode: WindowMode): Promise<void>;
 	};
 	/** Slows the CPU by a factor (CDP on Chromium). */
 	cpu?: (slowdown: number) => Promise<void>;

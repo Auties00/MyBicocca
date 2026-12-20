@@ -46,8 +46,8 @@ running until every target has moved over, and then it is deleted.
   - Each run checks once that the policies took effect (`chrome://policy`), and that the browser
     reads its flags (`chrome://version`, after `am set-debug-app`).
 - **Native input on phones.** A press counts as proven when its marker pixels are found in a
-  screenshot, inside the predicted box (`mobile: viewportElementRect` on Android, calibration on
-  iOS).
+  screenshot. The search looks first inside the predicted box (`mobile: viewportElementRect` on
+  Android, calibration on iOS), and the markers decide where to tap.
 - **A maintained library wherever one exists.** Code stays custom only where the plan gives the
   reason: the layout audit, the server's injections, ffmpeg films with chapters, and axe injected
   directly.
@@ -101,14 +101,17 @@ running until every target has moved over, and then it is deleted.
       chromedriver.
     - Firefox runs through geckodriver with `androidPackage`, but only after a prototype proves it
       on 115 and 122. Use geckodriver 0.35 below Firefox 128 and 0.37 from it on.
-    - Until then Samsung and Firefox keep the probe.
+    - Until then Samsung and Firefox keep the probe. Once they are proven, the probe goes.
     - The in-app test apps: Custom Tabs, and a pinned WebView.
     - TestDPC policies, adb settings and `am set-debug-app`.
     - Films come from Appium's recorder, per scenario.
   - `ios/`: `node-simctl` and the XCUITest session.
     - Pages are driven through Appium's Safari web context, with a long `webviewConnectTimeout`.
-      This is the plan's rule: the experiments showed cold starts are reliable. The probe stays as
-      the fallback.
+      The probe is not used on iOS. This is the plan's rule ("if cold starts are reliable, iOS moves
+      to standard WebDriver"), backed by the experiments:
+      - cold starts worked 3 times out of 3 on iOS 15.5 (30–50 s) and on 27.2 (99–369 s), with a
+        long timeout;
+      - 20 minutes of soaks saw no inspector disconnects.
     - Simulator defaults turn the popups off (WebUI AutoFillPasswords; the keyboard's
       introduction). The camera is denied in PerSitePreferences.db, and location through
       `simctl privacy`.
@@ -118,7 +121,9 @@ running until every target has moved over, and then it is deleted.
     - Home Screen web apps on iOS 26 and later.
     - Films come from `simctl io recordVideo`.
   - `native.ts`: the marker search shared by Android and iOS.
-- `suite/`: node:test files, one per area, each scenario through `scenario()`. The areas:
+- `suite/`: node:test files, one per area, each scenario through `scenario()`. A job has one iOS
+  simulator with one screen configuration, or one Android emulator with up to three, each
+  configuration in its own process. The areas:
   - `start` (the browser starts);
   - pages and layers at every configuration, with the bars folded natively before each audit;
   - flows, with back, forward and reload;
@@ -136,8 +141,14 @@ running until every target has moved over, and then it is deleted.
   - time zones and DST: 23:50 and 00:10 in Rome, 29 March and 25 October, New York, Tokyo;
   - error and empty states and fixtures;
   - axe; layout shift; paint failures; visual diffs against main's approved baselines (a gate);
-  - CPU throttling, and Lighthouse on 5 routes;
-  - print, PDF, the installed app window or Home Screen web app, English dark, and the width sweep.
+  - CPU throttling, and Lighthouse on 5 routes (the `lighthouse` package, added by the suite
+    module);
+  - print, PDF, the installed app window or Home Screen web app, and the width sweep;
+  - English UI on all pages, and English dark;
+  - warm visits;
+  - hover-only controls on touch;
+  - a translation stand-in (the page's text rewritten as a translator would);
+  - on iOS before 15.5, a readable "unsupported" page.
 - `report/`: a node:test reporter.
   - It writes a CTRF report per configuration with npm `ctrf`, plus screenshots, the page trace
     and film chapters.
@@ -162,6 +173,7 @@ running until every target has moved over, and then it is deleted.
   - The same command reproduces any target locally. CI-only steps (the emulator runner, policies)
     are scripts it calls.
 - CI around it:
+  - the comment and films come only from runs that were not cancelled (done in Phase 0);
   - caches for Appium, WDA, AVD system images and browsers;
   - artifacts kept 14 days;
   - the report only for the PR's head;
@@ -181,13 +193,13 @@ running until every target has moved over, and then it is deleted.
 - `report` and `publish` replace `report.ts`, `publish.ts`, `visual.ts` and `gate.ts`.
 
 ## Migration
-- Each target has an `engine`.
-  - The workflow runs `run.sh` for `legacy` and `node src/cli/run.ts` for `ts`.
-  - `both` runs the target twice on the same commit, the new run as `<id>-ts`, and `parity.ts`
-    compares their verdicts.
-- A batch moves to `ts` only when the verdicts match, or when every difference is explained (a
-  check the old suite lacked, or a known bug of the old suite).
-- Desktop goes first: it can be checked locally, and every later batch reuses its suite. Android
-  and iOS follow.
-- When every target is `ts`, the old files go, and with them `publish/legacy.ts` and the `both`
-  engine.
+- Each target has an `engine`, `legacy` or `ts`. The workflow runs `run.sh` for `legacy` and
+  `node src/cli/run.ts` for `ts`.
+- To move a batch, the workflow is started by hand on the same commit, with that batch switched to
+  `ts` (input `ts`, a list of target ids or kinds). `publish/parity.ts` compares that run's verdicts
+  with the normal run's.
+- The batch moves only when the verdicts match, or when every difference is explained (a check the
+  old suite lacked, or a known bug of the old suite).
+- Desktop goes first: it can be checked locally, and every later batch reuses its suite. Android and
+  iOS follow.
+- When every target is `ts`, the old files go, and with them `publish/legacy.ts` and `sirv`.

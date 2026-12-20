@@ -4,7 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"test": "node --test checks.test.ts",
-		"typecheck": "tsc -p . && tsc -p src && tsc -p src/page",
+		"typecheck": "tsc -p . && tsc -p src && tsc -p src/page && eslint src/page",
 		"test:src": "node --test \"src/**/*.test.ts\""
 	},
 	"dependencies": {
