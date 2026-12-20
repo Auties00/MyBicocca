@@ -64,3 +64,28 @@ export function guarded<T extends object>(target: T): T {
 		}
 	});
 }
+
+/**
+ * A view of a device whose every call runs under the lease running now (if any) and in `context`:
+ * a tab a leased device opened belongs to the same scenario, and stops with it.
+ */
+export function sameLease<T extends object>(target: T, enter: <R>(work: () => R) => R = (work) => work()): T {
+	const token = running.getStore();
+	const wrap = <O extends object>(object: O, path: string): O =>
+		new Proxy(object, {
+			get(o, key, receiver) {
+				const value = Reflect.get(o, key, receiver);
+				if (typeof key === 'symbol' || key === 'info') return value;
+				if (typeof value === 'function')
+					return (...args: unknown[]) => {
+						if (token?.abandoned)
+							return Promise.reject(new Abandoned(`${path}${String(key)}: this scenario was abandoned after its time ran out`));
+						const call = () => enter(() => (value as (...a: unknown[]) => unknown).apply(o, args));
+						return token ? running.run(token, call) : call();
+					};
+				if (value && typeof value === 'object' && !Buffer.isBuffer(value)) return wrap(value, `${path}${String(key)}.`);
+				return value;
+			}
+		});
+	return wrap(target, '');
+}

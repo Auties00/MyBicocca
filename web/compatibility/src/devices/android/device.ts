@@ -36,10 +36,11 @@ import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, geckodriverFor, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import { appiumCapabilities, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
 import { APPIUM, chromedriverDir, ensureAppium, startGeckodriver } from './drivers.ts';
-import { checkLease, guarded, lease } from './lease.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { joinFilms, partOf } from './films.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { classify, isDead, ProbeChannel, Timeout, WebDriverChannel, within, type PageChannel } from './page.ts';
+import { Claims, classify, isDead, openedDocument, ProbeChannel, Timeout, WebDriverChannel, within, type PageChannel } from './page.ts';
 import { HOME_TIME_ZONE, applyDeviceSettings, setTimeZone } from './provision.ts';
 import { NAVBAR_OVERLAYS_FROM_API, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Physical } from './screen.ts';
 import {
@@ -78,6 +79,19 @@ const BACK = 4;
 const PASTE = 279;
 const MOVE_END = 123;
 const DEL = 67;
+
+/**
+ * The tab the current call drives, for a device `opened` returned: its window handle (WebDriver) or
+ * its probe channel, bound to its document. None for the device's own tab.
+ */
+const tabs = new AsyncLocalStorage<{ handle?: string; channel?: PageChannel }>();
+
+/**
+ * Why the WebView test app has no `opened`: its WebView does not enable multiple windows (as most
+ * apps' do not), so `window.open` loads the address in the same view and the opener is gone.
+ */
+export const ONE_WINDOW =
+	'The WebView test app cannot open a second window: multiple windows are not enabled in its WebView, so window.open loads the address in the same view and the opener is gone';
 
 /** What the device was started with: the matrix's target, one screen configuration, the site. */
 export interface AndroidSetup {
@@ -119,6 +133,7 @@ export class AndroidDevice implements Device {
 	readonly inspect: Device['inspect'];
 	readonly windowing: Device['windowing'];
 	readonly film: NonNullable<Device['film']>;
+	readonly opened: NonNullable<Device['opened']>;
 
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
@@ -142,6 +157,16 @@ export class AndroidDevice implements Device {
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
+	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
+	#mainHandle?: string;
+	#currentHandle?: string;
+	#startHandles = new Set<string>();
+	/** Every tab known not to be a new one: those at start and those `opened` already returned. */
+	#known = new Set<string>();
+	/** The probe: the documents bound to this browser's devices (this one's, and its opened tabs'). */
+	readonly #claims = new Claims();
+	/** When the last action that may open a tab began (a press, a key, a navigation). */
+	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
 	#automaticFonts = false;
 
@@ -159,6 +184,7 @@ export class AndroidDevice implements Device {
 		this.#placed = setup.screen.bars;
 
 		this.key = async (key: string) => {
+			this.#actionAt = Date.now();
 			const code = KEYCODES[key];
 			if (code) await this.#e.keyevent(code);
 			else if ([...key].length === 1) await this.#typeText(key);
@@ -182,6 +208,7 @@ export class AndroidDevice implements Device {
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#startFilm(file), stop: () => this.#stopFilm() };
+		this.opened = () => this.#opened();
 	}
 
 	#defaults(): Settings {
@@ -234,17 +261,27 @@ export class AndroidDevice implements Device {
 		const gecko = this.#gecko;
 		const session = this.#session;
 		const epoch = this.#epoch;
+		const want = tabs.getStore()?.handle ?? this.#mainHandle;
 		return this.#exclusive(async () => {
-			if (gecko) return work(gecko.browser);
-			if (!session) throw new DeviceDied('The Appium session is gone');
-			if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
-			if (!this.#inWeb) {
-				await session.switchAppiumContext(this.#webContext);
-				// A switch that finishes after the session was replaced says nothing about the new one.
-				if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-				this.#inWeb = true;
+			let browser: WebdriverIO.Browser;
+			if (gecko) browser = gecko.browser;
+			else {
+				if (!session) throw new DeviceDied('The Appium session is gone');
+				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
+				if (!this.#inWeb) {
+					await session.switchAppiumContext(this.#webContext);
+					// A switch that finishes after the session was replaced says nothing about the new one.
+					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
+					this.#inWeb = true;
+				}
+				browser = session;
 			}
-			return work(session);
+			// The tab this call is for: switching brings it to the front, where native input reaches it.
+			if (want && want !== this.#currentHandle) {
+				await browser.switchToWindow(want);
+				if (epoch === this.#epoch) this.#currentHandle = want;
+			}
+			return work(browser);
 		}, limit);
 	};
 
@@ -362,6 +399,7 @@ export class AndroidDevice implements Device {
 			this.#page = channel;
 			await this.#web((b) => b.url(url));
 			await channel.ready();
+			await this.#adoptWindows();
 			return;
 		}
 		if (driving === 'probe') {
@@ -369,10 +407,14 @@ export class AndroidDevice implements Device {
 			const generation = site.probe.generation;
 			await this.#e.sh(this.#intent(url, true), 120_000);
 			await this.#newSession();
-			this.#page = new ProbeChannel(site.probe, () => this.#running());
+			this.#claims.keepOnly(undefined);
+			const channel = new ProbeChannel(site.probe, () => this.#running(), this.#claims);
+			this.#page = channel;
 			await site.probe.next(generation, 90_000).catch((error: Error) => {
 				throw new DeviceDied(`${this.info.browser} opened no page that the probe could reach: ${error.message}`);
 			});
+			// This device's own document: the newest, which the start just loaded.
+			if (!channel.resolve()) throw new DeviceDied(`${this.info.browser}'s page is not connected to the probe`);
 			return;
 		}
 		await this.#e.sh(this.#intent(url, true), 120_000);
@@ -397,7 +439,91 @@ export class AndroidDevice implements Device {
 		const channel = new WebDriverChannel(this.#web);
 		this.#page = channel;
 		if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
+		await this.#adoptWindows();
 		await channel.ready();
+	}
+
+	/** The tab the driver is on is this device's own; every tab there now is not a new one. */
+	async #adoptWindows() {
+		const [handle, all] = await this.#web(async (b) => [await b.getWindowHandle(), await b.getWindowHandles()] as const);
+		this.#mainHandle = this.#currentHandle = handle;
+		this.#startHandles = new Set(all);
+		this.#known = new Set(all);
+	}
+
+	/**
+	 * The tab the last action opened, as a device of its own once its document is interactive: the
+	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
+	 * tab (brought to the front, so native input reaches it) under the same lease.
+	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome or Edge, whose new tab opens
+	 *   in the host browser): window handles.
+	 * - The probe: the document that connected after the action and that no device holds; the new
+	 *   device is bound to it, and this one keeps its own, so both stay drivable while the tab is open
+	 *   and after it closes.
+	 * - The WebView test app: it cannot open a second window (ONE_WINDOW).
+	 */
+	async #opened(): Promise<Device> {
+		if (this.#setup.target.browser === 'webview') throw Error(ONE_WINDOW);
+		const page = this.#channel();
+		const end = Date.now() + 30_000;
+		if (page instanceof WebDriverChannel) {
+			let fresh: string[];
+			for (;;) {
+				const all = await this.#web((b) => b.getWindowHandles());
+				fresh = all.filter((h) => !this.#known.has(h));
+				if (fresh.length) break;
+				if (Date.now() > end) throw Error(`No new tab opened in ${this.info.browser} (${all.length} tabs, none new)`);
+				await this.#sleep(300);
+			}
+			if (fresh.length > 1) throw Error(`${fresh.length} new tabs opened in ${this.info.browser}, not one`);
+			const handle = fresh[0];
+			this.#known.add(handle);
+			await tabs.run({ handle }, () => page.ready());
+			return sameLease(this as Device, (work) => tabs.run({ handle }, work));
+		}
+		// The probe: the document that connected after the action and that no device holds (the opener
+		// keeps its own), bound to a device of its own; the opener stays drivable all along.
+		if (!(page instanceof ProbeChannel)) throw Error(`${this.info.browser} has no way to reach a second tab`);
+		const since = this.#actionAt;
+		let doc: string | undefined;
+		for (;;) {
+			page.resolve();
+			doc = openedDocument(page.probe.documents(), this.#claims, since);
+			if (doc) break;
+			if (Date.now() > end) throw Error(`No new tab's document connected in ${this.info.browser}`);
+			await this.#sleep(300);
+		}
+		const child = new ProbeChannel(page.probe, () => this.#running(), this.#claims, doc);
+		await child.call('url', [], { again: true, timeout: 30_000 });
+		return sameLease(this as Device, (work) => tabs.run({ channel: child }, work));
+	}
+
+	/** Closes the tabs the scenario opened (between scenarios), back on this device's own. */
+	async #closeOpened() {
+		const page = this.#page;
+		if (page instanceof WebDriverChannel && this.#mainHandle) {
+			const main = this.#mainHandle;
+			const extra = (await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h));
+			for (const handle of extra)
+				await tabs.run({ handle }, () => this.#web((b) => b.closeWindow())).catch((error) => {
+					if (isDead(error)) throw error;
+				});
+			this.#currentHandle = undefined;
+			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
+			this.#known = new Set(this.#startHandles);
+			return;
+		}
+		if (page instanceof ProbeChannel) {
+			// The newest tab is in front: back closes a tab opened with no history of its own.
+			const own = page.resolve();
+			for (let i = 0; i < 5 && page.probe.documents().some((d) => d.id !== own); i++) {
+				await this.#e.keyevent(BACK);
+				await this.#sleep(700);
+			}
+			const left = page.probe.documents().filter((d) => d.id !== page.resolve());
+			if (left.length) console.warn(`${left.length} tabs opened by the scenario stayed open: ${left.map((d) => d.url).join(', ')}`);
+			this.#claims.keepOnly(page.doc);
+	}
 	}
 
 	/** A new UiAutomator2 session, for a new epoch: commands queued for the old one never run. */
@@ -449,6 +575,7 @@ export class AndroidDevice implements Device {
 		this.#session = undefined;
 		this.#webContext = null;
 		this.#inWeb = false;
+		this.#mainHandle = this.#currentHandle = undefined;
 		this.#page = undefined;
 		if (gecko) {
 			await within(30_000, 'Ending geckodriver', gecko.browser.deleteSession()).catch(() => {});
@@ -457,7 +584,10 @@ export class AndroidDevice implements Device {
 		if (session) await within(30_000, 'Ending the Appium session', session.deleteSession()).catch(() => {});
 	}
 
+	/** The page channel of the tab the call is for: an opened tab's, or this device's own. */
 	#channel(): PageChannel {
+		const tab = tabs.getStore()?.channel;
+		if (tab) return tab;
 		if (!this.#page) throw new DeviceDied('The browser is not running');
 		return this.#page;
 	}
@@ -465,6 +595,7 @@ export class AndroidDevice implements Device {
 	// ----- Pages ----------------------------------------------------------------------------------
 
 	async open(url: string): Promise<void> {
+		this.#actionAt = Date.now();
 		const page = this.#channel();
 		if (page instanceof WebDriverChannel) {
 			await this.#web((b) => b.url(url)).catch((error) => {
@@ -481,7 +612,8 @@ export class AndroidDevice implements Device {
 			() => false
 		);
 		if (connected) await page.call('go', [url], { timeout: 10_000 }).catch(() => {});
-		else await this.#e.sh(this.#intent(url, false), 120_000);
+		else if (!tabs.getStore()) await this.#e.sh(this.#intent(url, false), 120_000);
+		else throw Error(`Opening ${url}: the opened tab's document is gone`);
 		await page.next(before, 60_000).catch(async (error: Error) => {
 			if (!(await this.#running())) throw new DeviceDied(`The browser stopped while opening ${url}`);
 			throw Error(`Opening ${url}: ${error.message}`);
@@ -529,6 +661,8 @@ export class AndroidDevice implements Device {
 
 	async call<K extends keyof PageApi>(name: K, args: Parameters<PageApi[K]>, options?: CallOptions): Promise<Awaited<ReturnType<PageApi[K]>>> {
 		checkLease(`Calling ${String(name)}`);
+		// What the page does itself may open a tab too.
+		if (name === 'click' || name === 'go') this.#actionAt = Date.now();
 		const value = (await this.#channel().call(name, args, options)) as Awaited<ReturnType<PageApi[K]>>;
 		checkLease(`Calling ${String(name)}`);
 		return value;
@@ -621,6 +755,7 @@ export class AndroidDevice implements Device {
 
 	async press(what: { css: string; text?: string }): Promise<void> {
 		const at = await this.#prove(what);
+		this.#actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
 	}
 
@@ -663,6 +798,7 @@ export class AndroidDevice implements Device {
 	}
 
 	async swipe(from: Point, to: Point, ms = 300): Promise<void> {
+		this.#actionAt = Date.now();
 		await this.#e.swipe(from.x, from.y, to.x, to.y, ms);
 	}
 
@@ -776,6 +912,7 @@ export class AndroidDevice implements Device {
 		await this.#e.clearLogs();
 		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
 		if (this.#window !== 'full') await this.#setWindow('full');
+		await this.#closeOpened();
 		// The blank page first: it carries the page bundle, which the settings are checked through.
 		await this.open(this.#blank());
 		await this.apply(this.#defaults());
