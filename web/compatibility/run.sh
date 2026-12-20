@@ -129,7 +129,7 @@ policies() {
   macOS)
    local domain
    for domain in com.google.Chrome com.microsoft.Edge; do
-    jq -r 'to_entries[] | "\(.key) \(.value | type) \(.value)"' <<< "$chromium" | while read -r key type value; do
+    jq -r 'to_entries[] | "\(.key) \(.value | type) \(.value)"' <<< "$chromium" | tr -d '\r' | while read -r key type value; do
      case "$type" in boolean) flag=-bool;; *) flag=-int;; esac
      sudo defaults write "/Library/Managed Preferences/$domain" "$key" "$flag" "$value"
     done
@@ -143,7 +143,7 @@ policies() {
   Windows)
    local key
    for key in 'HKLM\SOFTWARE\Policies\Google\Chrome' 'HKLM\SOFTWARE\Policies\Microsoft\Edge'; do
-    jq -r 'to_entries[] | "\(.key) \(if .value == true then 1 elif .value == false then 0 else .value end)"' <<< "$chromium" | while read -r name value; do
+    jq -r 'to_entries[] | "\(.key) \(if .value == true then 1 elif .value == false then 0 else .value end)"' <<< "$chromium" | tr -d '\r' | while read -r name value; do
      MSYS_NO_PATHCONV=1 reg add "$key" /v "$name" /t REG_DWORD /d "$value" /f >/dev/null
     done
    done
