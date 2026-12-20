@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { gitHub, MARKER } from './github.ts';
 import { postComment } from './post.ts';
+import { z } from 'zod';
 
 function api(comments: { id: number; body: string; user: { login: string; type: string } }[]) {
 	const writes: [string, string][] = [];
@@ -36,5 +37,25 @@ describe('posting the comment', () => {
 		const { gh } = api([]);
 		await assert.rejects(postComment(gh, 7, 'body'), /no marker/);
 		await assert.rejects(postComment(gh, 7, MARKER + 'x'.repeat(70_000)), /GitHub takes 65536/);
+	});
+});
+
+describe('reading from GitHub', () => {
+	test('tries a read again on 5xx and 429, then gives up', async () => {
+		const answers = [503, 429, 200];
+		let asked = 0;
+		const flaky = (async () => {
+			const status = answers[asked++] ?? 200;
+			return new Response(status === 200 ? '[]' : '', { status });
+		}) as typeof fetch;
+		const gh = gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, flaky, [0, 0, 0])!;
+		assert.deepEqual(await gh.get('/x', z.array(z.unknown())), []);
+		assert.equal(asked, 3);
+		const down = gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, (async () => new Response('', { status: 502 })) as typeof fetch, [0, 0])!;
+		await assert.rejects(down.get('/x', z.unknown()), /GitHub answered 502/);
+		let notFound = 0;
+		const missing = gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, (async () => (notFound++, new Response('', { status: 404 }))) as typeof fetch, [0, 0])!;
+		await assert.rejects(missing.get('/x', z.unknown()), /404/);
+		assert.equal(notFound, 1, 'a 404 is an answer, not a hiccup');
 	});
 });

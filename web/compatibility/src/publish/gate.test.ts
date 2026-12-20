@@ -158,5 +158,20 @@ describe('the gate’s visual approval', () => {
 		assert.match(unknown.problems[0], /The pull request could not be told/);
 	});
 
+	test('never looks up a push to the default branch, so the API cannot turn main red', async () => {
+		writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('a', 'success')]));
+		writeFileSync(join(dir, 'event.json'), JSON.stringify({ ref: 'refs/heads/main', repository: { full_name: 'o/r', default_branch: 'main' } }));
+		let asked = 0;
+		const down = (async () => (asked++, new Response('', { status: 503 }))) as typeof fetch;
+		const result = await main([join(dir, 'jobs.json'), '--visual', join(dir, 'missing.json')], {
+			targets: [desktop('a')],
+			env: { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: 'm1' },
+			fetcher: down,
+			today: '2026-12-20'
+		});
+		assert.equal(result.ok, true);
+		assert.equal(asked, 0);
+	});
+
 	test('cleans up', () => rmSync(dir, { recursive: true, force: true }));
 });

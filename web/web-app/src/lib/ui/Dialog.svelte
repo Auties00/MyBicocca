@@ -26,6 +26,8 @@
 		 * post, an Enrol button replaced by a link) and focus would fall to the page.
 		 */
 		returnFocus?: () => HTMLElement | null | undefined;
+		/** Base of its ids: the title is `{id}-title`, the description `{id}-description`. */
+		id?: string;
 	}
 
 	let {
@@ -39,10 +41,12 @@
 		role = 'dialog',
 		onclose,
 		onclosed,
-		returnFocus
+		returnFocus,
+		id: givenId
 	}: Props = $props();
 
-	const id = $props.id();
+	const generated = $props.id();
+	const id = $derived(givenId ?? generated);
 
 	/** Less than this above the keyboard has no room for a field and for actions that stay in place. */
 	const TINY = 140;

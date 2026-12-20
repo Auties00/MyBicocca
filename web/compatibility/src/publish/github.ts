@@ -28,8 +28,14 @@ export interface GitHub {
 	post(path: string, body?: unknown, method?: 'POST' | 'PATCH'): Promise<{ status: number; text: string }>;
 }
 
-/** The API client, or undefined without a token and a repository. */
-export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): GitHub | undefined {
+/** Waits between tries of a read GitHub answered with 5xx or 429. */
+export const BACKOFF = [500, 1500, 4000];
+
+/**
+ * The API client, or undefined without a token and a repository. A read answered with 5xx or 429 is
+ * tried again after each of `backoff`'s delays (and Retry-After, when given) before it fails.
+ */
+export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch, backoff: readonly number[] = BACKOFF): GitHub | undefined {
 	const token = env.GH_TOKEN || env.GITHUB_TOKEN;
 	const repository = env.GITHUB_REPOSITORY;
 	if (!token || !repository) return undefined;
@@ -38,9 +44,14 @@ export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): G
 	return {
 		repository,
 		async get(path, schema) {
-			const answer = await fetcher(`${api}${path}`, { headers });
-			if (!answer.ok) throw Error(`GitHub answered ${answer.status} to ${path}`);
-			return schema.parse(await answer.json());
+			for (let attempt = 0; ; attempt++) {
+				const answer = await fetcher(`${api}${path}`, { headers });
+				if (answer.ok) return schema.parse(await answer.json());
+				const passing = answer.status === 429 || answer.status >= 500;
+				if (!passing || attempt >= backoff.length) throw Error(`GitHub answered ${answer.status} to ${path}`);
+				const after = Number(answer.headers.get('retry-after'));
+				await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 30_000) : backoff[attempt]));
+			}
 		},
 		async post(path, body, method = 'POST') {
 			const answer = await fetcher(`${api}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -51,7 +62,8 @@ export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): G
 
 /** The pull request a run is for: from a `pull_request` event, or an `issue_comment` on one. */
 export const PullRequestEvent = z.object({
-	repository: z.object({ full_name: z.string() }).optional(),
+	repository: z.object({ full_name: z.string(), default_branch: z.string().optional() }).optional(),
+	ref: z.string().optional(),
 	pull_request: z
 		.object({
 			number: z.number(),

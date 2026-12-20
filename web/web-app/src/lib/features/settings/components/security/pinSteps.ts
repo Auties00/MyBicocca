@@ -55,3 +55,12 @@ export function returnTo(mode: PinDialogMode, index: number, entries: PinEntries
 	for (const step of STEPS[mode].slice(index)) entries[step] = '';
 	return index;
 }
+
+/** Where the step at `index` stands, for the dialog to say ("Step 2 of 3"); nothing for a lone step. */
+export function pinProgress(
+	mode: PinDialogMode,
+	index: number
+): { step: number; count: number } | undefined {
+	const count = STEPS[mode].length;
+	return count > 1 ? { step: index + 1, count } : undefined;
+}

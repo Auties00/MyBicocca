@@ -20,7 +20,8 @@
 // `workflow_dispatch` run naming one (`inputs.pr`, as for the screenshot bot's commits), checked to be
 // at the run's commit (GITHUB_SHA); or any other run whose commit is the head of an open pull request
 // (the newest, when several). Only then is visual.json required; for every other run it is ignored,
-// there or not. When GitHub cannot tell, the gate fails.
+// there or not. A push to the default branch is never looked up. When GitHub cannot tell (after its
+// reads are retried on 5xx and 429), the gate fails.
 //
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
 // event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY and GH_TOKEN (to read the bot's comment;
@@ -115,7 +116,9 @@ export async function main(args: string[], options: GateOptions = {}) {
 	const gh = gitHub(env, options.fetcher);
 	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '') || forPullRequest(event, env.GITHUB_EVENT_NAME);
 	// A pull_request run whose event cannot be read fails below; any other run is looked up by its commit.
-	const resolved = event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
+	// A push to the default branch is main's run: no lookup, so an API hiccup cannot turn main red.
+	const toDefault = env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === `refs/heads/${event?.repository?.default_branch ?? 'main'}`;
+	const resolved = toDefault ? {} : event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
 	const pr = resolved.pr?.number;
 	let visual = 'not a pull request';
 	if (resolved.error) {
