@@ -167,7 +167,7 @@ export class PageCalls {
 				return reply.result?.value;
 			};
 			// The document the call is meant for, unless any will do.
-			const expected = again ? null : ((await evaluate(ORIGIN, [], 10_000)) as number);
+			const expected = again ? null : ((await evaluate(ORIGIN, [], 10_000)) as string);
 			checkpoint();
 			return (await evaluate(CALL, [name, args, expected, timeout], timeout + 30_000)) as Answer;
 		}
@@ -216,7 +216,7 @@ export class PageCalls {
 		const id = `ci${++this.#jobs}`;
 		await this.#setScriptTimeout(s, 30_000);
 		const started = (await s.executeScript(START, [name, args as object, timeout, id])) as
-			{ started: true; origin: number } | Answer;
+			{ started: true; origin: string } | Answer;
 		if (!('started' in started)) return started;
 		const deadline = Date.now() + timeout + 30_000;
 		for (;;) {

@@ -694,14 +694,14 @@ class Desktop implements DesktopDevice {
 			this.#calls.navigated();
 			const s = await this.on();
 			if (this.engine === 'chromium') return void (await s.refresh());
-			const left = (await s.executeScript(RELOAD, [])) as number;
+			const left = (await s.executeScript(RELOAD, [])) as string;
 			for (const until = Date.now() + 60_000; ;) {
 				checkpoint();
 				await delay(100);
 				const now = (await s.executeScript(DOCUMENT, []).catch((error: unknown) => {
 					if (isDead(error)) throw error;
 					return undefined;
-				})) as [number, string] | undefined;
+				})) as [string, string] | undefined;
 				if (now && now[0] !== left && now[1] !== 'loading') return;
 				if (Date.now() > until) throw Error('The page did not come back from its reload in 60 s');
 			}

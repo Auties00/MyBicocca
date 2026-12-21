@@ -10,8 +10,14 @@
 //   METRICS      the window's sizes, pixel ratio and screen (scaling checks, Safari's windows)
 //   FIREFOX_FRAME  Firefox before 128 sizes its page's frame in its chrome context
 
-/** Which document this is: its time origin is its own, and comes back with it from the back-forward cache. */
-export const ORIGIN = 'return performance.timeOrigin';
+/**
+ * Which document this is: an id it keeps on its window, which comes back with it from the
+ * back-forward cache. Not performance.timeOrigin: WebKit computes that again on every read, from the
+ * wall clock and rounded to a millisecond, so a call long enough to see the clock move or the rounding
+ * jitter took its own document for another (Safari's widths sweeps, on CI).
+ */
+const DOC = '(window.__ciDoc || (window.__ciDoc = Math.random().toString(36).slice(2) + Date.now().toString(36)))';
+export const ORIGIN = `return ${DOC}`;
 
 /**
  * `[innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height]`, and the screen less
@@ -61,10 +67,10 @@ var work = new Promise(function (resolve, reject) {
 
 /**
  * `(name, args, expected, timeout)`: `{ value }`, `{ missing }` when the document has no bundle, or
- * `{ moved }` when it is not the document of time origin `expected` (null: any).
+ * `{ moved }` when it is not the document `expected` (ORIGIN's id; null: any).
  */
 export const CALL = `var name = arguments[0], args = arguments[1], expected = arguments[2], timeout = arguments[3];
-if (expected !== null && performance.timeOrigin !== expected) return { moved: true };
+if (expected !== null && ${DOC} !== expected) return { moved: true };
 ${RUNNER}
 return work;`;
 
@@ -83,11 +89,11 @@ work.then(
 		job.error = String((error && error.message) || error);
 	}
 );
-return { started: true, origin: performance.timeOrigin };`;
+return { started: true, origin: ${DOC} };`;
 
 /** `(id, origin)`: `{ pending }`, `{ value }`, `{ error }`, or `{ moved }` once that document is gone. */
 export const POLL = `var id = arguments[0], origin = arguments[1];
-if (performance.timeOrigin !== origin) return { moved: true };
+if (${DOC} !== origin) return { moved: true };
 var job = (window.__ciJobs || {})[id];
 if (!job) return { moved: true };
 if (!job.done) return { pending: true };
@@ -100,11 +106,10 @@ export const ABORT = 'if (window.__ciAbort) window.__ciAbort(); return null;';
  * Reloads as a student does, through the page (the service worker answers, as for the reload
  * button), once the script has returned; answers the time origin of the document it leaves.
  */
-export const RELOAD =
-	'setTimeout(function () { location.reload(); }, 0); return performance.timeOrigin;';
+export const RELOAD = `setTimeout(function () { location.reload(); }, 0); return ${DOC};`;
 
-/** `[timeOrigin, readyState]` of the document now in the window. */
-export const DOCUMENT = 'return [performance.timeOrigin, document.readyState];';
+/** `[id, readyState]` of the document now in the window (ORIGIN's id). */
+export const DOCUMENT = `return [${DOC}, document.readyState];`;
 
 /** `[readyState, href]` of the document in a window: a new tab's first page, once it is interactive. */
 export const PLACE = 'return [document.readyState, location.href];';
