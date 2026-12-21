@@ -1,7 +1,7 @@
 // The layers that open over a page (config/scenarios.ts' layers), and the PIN dialog most scenarios
 // open: how a student opens, uses and closes them.
 import { DIALOG, layers } from '../config/scenarios.ts';
-import type { Layer, Target } from '../config/schema.ts';
+import type { Flow, Layer, Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
@@ -42,14 +42,20 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await settled(d);
 }
 
-/** Why the browser cannot open a layer at all (or carry out a flow's steps), or nothing. */
-export async function cannotOpen(d: Device, layer: Pick<Layer, 'needs'>): Promise<string | undefined> {
+/**
+ * Why the browser cannot open a layer at all, or carry out a flow's steps as they are written (a flow
+ * for the page with no camera where it has one, its twin for the camera elsewhere), or nothing.
+ */
+export async function cannotOpen(d: Device, layer: { needs?: Layer['needs'] | Flow['needs'] }): Promise<string | undefined> {
 	if (layer.needs === 'video') {
 		// Opera for Linux ships without an H.264 decoder and says it plays it all the same.
 		if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
 		if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
 	}
-	if (layer.needs === 'camera' && !(await d.call('hasCamera', [], { again: true }))) return 'There is no camera here';
+	if (layer.needs === 'camera' && !(await d.call('hasCamera', [], { again: true })))
+		return 'There is no camera here: the page offers no scanner';
+	if (layer.needs === 'no-camera' && (await d.call('hasCamera', [], { again: true })))
+		return 'There is a camera here: the page opens its scanner first, which the flow for the camera takes';
 	return undefined;
 }
 

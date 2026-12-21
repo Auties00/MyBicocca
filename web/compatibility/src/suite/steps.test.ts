@@ -3,13 +3,15 @@
 // a device with no `opened` is skipped (Unsupported) at that step and no earlier; one that finds no
 // tab fails, saying so, and says the page is lost when the page went to the address itself (an in-app
 // browser) unless the step names that address (`here`): then the steps go on in the page, which must
-// come back. Also: a press waits out a control that turns busy before it, and `gone` looks in the page.
+// come back. Also: a press waits out a control that turns busy before it, and `gone` looks in the page;
+// and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
-import { runSteps } from './steps.ts';
+import type { Site } from '../site/contract.ts';
+import { arrived, runSteps } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -229,5 +231,40 @@ describe('gone', () => {
 			{ css: 'dialog[open]', within: 'page' },
 			{ css: '.error', within: 'iframe' }
 		]);
+	});
+});
+
+describe('arrived', () => {
+	const site = { url: (_build: string, route: string) => 'http://127.0.0.1/' + route } as unknown as Site;
+	/** A page `width` px wide at `urls`, one after the other as it is asked, the last kept. */
+	const at = (width: number, ...urls: string[]) =>
+		({
+			info: { browser: 'page', system: 'Test' },
+			call: async (fn: string) => {
+				if (fn === 'viewport') return { innerWidth: width };
+				if (fn === 'url') return 'http://127.0.0.1' + (urls.length > 1 ? urls.shift()! : urls[0]);
+				throw Error(`no ${fn}`);
+			}
+		}) as unknown as Device;
+
+	it('takes a course beside the list from 1280 px only with the course open, waiting for it to go on', async () => {
+		await arrived(at(1280, '/profile/exams/25001', '/profile/exams?course=25001'), site, 'profile/exams/25001');
+		await assert.rejects(
+			arrived(at(1280, '/profile/exams'), site, 'profile/exams/25001', { timeout: 400 }),
+			/profile\/exams\?course=25001, where it goes on to at 1280 px wide \(last: \/profile\/exams\)/
+		);
+	});
+
+	it('keeps a course a page of its own on a phone, and any other page at its own path', async () => {
+		await arrived(at(390, '/profile/exams/25001'), site, 'profile/exams/25001');
+		await assert.rejects(arrived(at(390, '/profile/exams?course=25001'), site, 'profile/exams/25001'), /redirected to \/profile\/exams\?course=25001/);
+		await assert.rejects(arrived(at(1280, '/calendar'), site, 'profile/exams'), /redirected to \/calendar, not at \/profile\/exams$/);
+		await arrived(at(1280, '/profile/exams?view=credits'), site, 'profile/exams?view=credits');
+	});
+
+	it('lets a page its layout sends on by its own measure be at either address in between', async () => {
+		await arrived(at(1024, '/settings'), site, 'settings');
+		await arrived(at(1024, '/settings/appearance'), site, 'settings');
+		await assert.rejects(arrived(at(820, '/settings/appearance'), site, 'settings'), /redirected/);
 	});
 });

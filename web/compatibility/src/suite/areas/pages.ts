@@ -9,7 +9,7 @@ import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { boxes, named, resize } from '../boxes.ts';
-import { audit, path, shown, sought, until, visit } from '../steps.ts';
+import { arrived, audit, shown, sought, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
 
@@ -28,13 +28,13 @@ function profileTitle(route: string): string | undefined {
 
 /**
  * The Profile, as a page or as the pane over the calendar: loaded beside the rail it goes by the
- * calendar and comes back to its own address with the pane open. Its address must stay, and the
- * Profile itself show: its body (`.profile`, the app's ProfileBody) in the page or the pane, under
- * the heading its address has.
+ * calendar and comes back to its own address with the pane open. Its address must stay (or be the one
+ * it goes on to at its width: a course beside the list), and the Profile itself show: its body
+ * (`.profile`, the app's ProfileBody) in the page or the pane, under the heading its address has.
  */
 async function profileShown(d: Device, site: Site, route: string) {
-	const wanted = new URL(site.url('demo', route)).pathname;
-	await until(() => path(d), (p) => p === wanted, `the Profile at ${wanted}, as a page or a pane`);
+	// As a page or a pane; a course beside the list from 1280 px (config/pages.ts' LANDS).
+	await arrived(d, site, route, { wait: true });
 	await shown(d, route);
 	const where = await until(
 		async () =>

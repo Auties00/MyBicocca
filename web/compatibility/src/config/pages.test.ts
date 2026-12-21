@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { appPath } from './app.ts';
-import { pages } from './pages.ts';
+import { landing, LANDS, pages } from './pages.ts';
 import { flows, layers } from './scenarios.ts';
 
 const APP = appPath('src/');
@@ -105,6 +105,19 @@ test("flows use the browser's back, forward and reload, each followed by a check
 	}
 });
 
+test('a flow for a browser with a camera, or without one, has its twin for the other', () => {
+	const other = { camera: 'no-camera', 'no-camera': 'camera' } as const;
+	const either = flows.filter((flow) => flow.needs);
+	assert.ok(either.some((flow) => flow.needs === 'no-camera'), 'the dispenser runs where there is no camera');
+	for (const flow of either) {
+		const twin = flows.find(
+			(f) => f.needs === other[flow.needs!] && f.route === flow.route && (f.name.startsWith(flow.name) || flow.name.startsWith(f.name))
+		);
+		assert.ok(twin, `${flow.name} (${flow.needs}) has no twin for ${other[flow.needs!]}`);
+		assert.deepEqual(twin.steps.slice(-4), flow.steps.slice(-4), `${flow.name} and ${twin.name} end the same`);
+	}
+});
+
 test('every flow ends by checking where it is or what it shows', () => {
 	for (const flow of flows) {
 		const last = flow.steps.at(-1);
@@ -118,4 +131,22 @@ test('a page, layer or flow that breaks the schema fails when it is read', async
 	assert.throws(() =>
 		Layer.parse({ name: 'x', uses: [], route: 'services', open: [{ do: 'tap' }] })
 	);
+});
+
+test('a page that goes on by design does so at the widths it says, to the address with its query', () => {
+	// The course beside the list: open, from 1280 px; narrower a page of its own, never the plain list.
+	assert.deepEqual(landing('profile/exams/25001', 1280), { to: '/profile/exams?course=25001', must: true });
+	assert.deepEqual(landing('profile/exams/25001', 1279), { must: false });
+	assert.deepEqual(landing('profile/exams/25001', 390), { must: false });
+	// Settings: always from 1280 px, by its layout's own measure from 960, never narrower.
+	assert.deepEqual(landing('settings', 1440), { to: '/settings/appearance', must: true });
+	assert.deepEqual(landing('settings', 1024), { to: '/settings/appearance', must: false });
+	assert.deepEqual(landing('settings', 820), { must: false });
+	// Any other page stays where it is.
+	assert.deepEqual(landing('profile/exams', 1280), { must: false });
+	for (const [route, lands] of Object.entries(LANDS)) {
+		assert.ok(pages.includes(route), `${route} is a listed page`);
+		assert.ok(lands.at.startsWith('/'), `${route}: ${lands.at} is an address of the site`);
+		assert.ok((lands.mayFrom ?? lands.from) <= lands.from, route);
+	}
 });

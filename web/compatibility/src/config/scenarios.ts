@@ -120,6 +120,19 @@ const coffeecApp = [
 ];
 /** CoffeecApp's wallet: its balance as the page writes it. */
 const balance = (euros: string) => see('main #balance .balance', euros);
+/**
+ * At an online machine, from the dispenser dialog's code field: the demo's machine by its code, the
+ * session open, the vend and the session's end, and the vend (€0.30) taken from the balance.
+ */
+const dispense = [
+	fill(DIALOG + ' input', 'DEMO-01'),
+	press(DIALOG + ' footer button', 'Collegati'),
+	see(DIALOG + ' .lead', 'Collegato'),
+	see(DIALOG + ' .lead', 'Sessione terminata'),
+	press(DIALOG + ' footer button', 'Fatto'),
+	gone(DIALOG),
+	balance('2,55 €')
+];
 const startAssignment = [
 	press('main button', 'Inizia il compito'),
 	confirm,
@@ -650,24 +663,21 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// An online machine by the code under its QR, typed: the dialog opens on the camera where there
-		// is one, which gives way to the field. The session opens, the machine vends and ends it (the
-		// demo's after three polls), and the vend is taken from the balance.
+		// An online machine by the code under its QR, typed: with no camera (every browser the suite
+		// drives but one with a camera) the dialog opens on the code's field. The session opens, the
+		// machine vends and ends it (the demo's after three polls), and the vend is taken from the
+		// balance.
 		name: 'coffeecapp-dispenser',
 		route: 'services/coffeecapp',
+		needs: 'no-camera',
+		steps: [...coffeecApp, press('main #balance button', 'Usa un distributore'), ...dispense]
+	},
+	{
+		// The same where there is a camera: the dialog opens on the scanner, which gives way to the field.
+		name: 'coffeecapp-dispenser-scanner',
+		route: 'services/coffeecapp',
 		needs: 'camera',
-		steps: [
-			...coffeecApp,
-			press('main #balance button', 'Usa un distributore'),
-			press('button', 'Scrivi il codice'),
-			fill(DIALOG + ' input', 'DEMO-01'),
-			press(DIALOG + ' footer button', 'Collegati'),
-			see(DIALOG + ' .lead', 'Collegato'),
-			see(DIALOG + ' .lead', 'Sessione terminata'),
-			press(DIALOG + ' footer button', 'Fatto'),
-			gone(DIALOG),
-			balance('2,55 €')
-		]
+		steps: [...coffeecApp, press('main #balance button', 'Usa un distributore'), press('button', 'Scrivi il codice'), ...dispense]
 	},
 	{
 		// The fields start empty, as a fill needs (the profile's start filled in: its layer is checked).

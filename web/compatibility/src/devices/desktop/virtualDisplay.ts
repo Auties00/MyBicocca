@@ -7,7 +7,8 @@
 // -5 or -2), and `DisplaySwitch /external` (it keeps the Hyper-V display). Windows also picks a
 // scaling of its own for a new display (125% at 2560×1600), so the target's is always set.
 //
-// Changes the machine: provision.ts calls it only with `system: true`, on CI runners.
+// Changes the machine: provision.ts calls it only with `system: true`, on CI runners, and only for a
+// target the hosted display does not serve (display.ts needsVirtual: a scaled one, or one no mode holds).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

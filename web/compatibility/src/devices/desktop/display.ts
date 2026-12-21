@@ -383,6 +383,28 @@ export function reservedOf(display: Display): Size {
 	};
 }
 
+/**
+ * The hosted display's mode for a target at `scale`: the smallest it offers that holds every need
+ * besides its taskbar (chooseMode), with the needs and the taskbar, for the log and the message of a
+ * screen that does not hold them.
+ */
+export function hostedMode(display: Display, scale: number): { mode: Size; fits: boolean; needs: Need[]; reserved: Size } {
+	// The taskbar keeps its pixels whatever the mode: the browser is scaled, the system is not.
+	const reserved = reservedOf(display);
+	const needs = screenNeeds(WINDOW, FRAME, scale, reserved);
+	return { ...chooseMode(display.offered, screenNeed(needs)), needs, reserved };
+}
+
+/**
+ * Whether a Windows runner whose hosted display is `display` needs the virtual display for a target
+ * at `scale`. Windows stays at 100% on the hosted display, so a scaled target always does (it is to
+ * see Windows at its own scaling); a target at 100% only where none of the hosted display's modes
+ * holds it.
+ */
+export function needsVirtual(display: Display, scale: number): boolean {
+	return scale !== 1 || !hostedMode(display, scale).fits;
+}
+
 /** Runs a display script: reading only, unless a size is given. */
 export function readDisplay(size?: Size): Display {
 	const done = spawnSync(

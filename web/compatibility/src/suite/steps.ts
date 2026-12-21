@@ -7,7 +7,7 @@
 // Waits poll. A poll keeps going through a document that unloads or a call that fails for a moment
 // (the next reading decides), but never through a dead browser, an abandoned lease or a skip.
 import { setTimeout as delay } from 'node:timers/promises';
-import { LANDS } from '../config/pages.ts';
+import { landing } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
@@ -292,14 +292,13 @@ interface VisitOptions {
 	timeout?: number;
 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
 	redirect?: boolean;
-	/** Where the page may land by design instead (config/pages.ts' LANDS by default). */
-	lands?: string;
 }
 
 /**
  * Opens a page as a student arriving at it, with nothing remembered from another scenario: the blank
  * page of the same build first, its storage forgotten, then the page, until it shows its content. A
- * redirect fails, and so does an error or alert on a demo page (it has every answer it needs).
+ * redirect fails, but where the page goes on by design at its width (config/pages.ts' LANDS, which
+ * `arrived` checks); so does an error or alert on a demo page (it has every answer it needs).
  */
 export async function visit(d: Device, site: Site, route: string, options: VisitOptions = {}) {
 	const build = options.build ?? 'demo';
@@ -307,13 +306,35 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	await d.call('forget', []);
 	await d.open(site.url(build, route));
 	await shown(d, route, options.timeout);
-	const wanted = new URL(site.url(build, route)).pathname;
-	const lands = options.lands ?? LANDS[route];
-	const at = await path(d);
-	if (!options.redirect && at !== wanted && at !== lands) throw Error(`${route}: redirected to ${at}`);
+	if (!options.redirect) await arrived(d, site, route, { build });
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route);
 	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+}
+
+/**
+ * Checks that the page is where it is to be at the viewport's width: at its own address (by path), or
+ * where config/pages.ts' LANDS says it goes on to there (by path and query: the course still the one
+ * open beside the list). Where it must go on, that is waited for; with `wait`, any right address is
+ * (the Profile beside the rail goes by the calendar and comes back); otherwise anywhere else fails at
+ * once.
+ */
+export async function arrived(d: Device, site: Site, route: string, options: { build?: 'prod' | 'demo'; wait?: boolean; timeout?: number } = {}) {
+	const own = new URL(site.url(options.build ?? 'demo', route)).pathname;
+	const width = (await d.call('viewport', [], { again: true })).innerWidth;
+	const { to, must } = landing(route, width);
+	const right = (at: string) => (must ? at === to : at === to || new URL(at, 'http://x').pathname === own);
+	const at = await address(d);
+	if (right(at)) return;
+	const where = must ? `${to}, where it goes on to at ${width} px wide` : to ? `${own}, or ${to} where it goes on to at ${width} px wide` : own;
+	if (!must && !options.wait) throw Error(`${route}: redirected to ${at}, not at ${where}`);
+	await until(() => address(d), right, `${route} at ${where}`, options.timeout ?? 20_000);
+}
+
+/** The page's address: its path and query. */
+async function address(d: Device): Promise<string> {
+	const url = new URL(await d.call('url', [], { again: true }));
+	return url.pathname + url.search;
 }
 
 /** Waits until the page shows its content (no skeletons, the map ready). */
@@ -385,11 +406,14 @@ export async function settled(d: Device) {
  * Runs axe on the page (src/page/axe.ts: WCAG 2.0 to 2.2 at A and AA, target size; low contrast the
  * design chose, in the stored list, comes back as listed). Returns the findings that fail: critical and
  * serious ones, except `aria-hidden-focus` where the browser has no `inert` (what it hides stays in the
- * keyboard's way: known, and minor). The others, and the listed ones, become the scenario's notes.
+ * keyboard's way: known, and minor). The others, and the listed ones, become the scenario's notes, as
+ * does what was still moving when axe ran.
  */
 export async function axeFailures(d: Device, t: TestContext, where: string): Promise<string[]> {
 	const found = await d.call('axe', [], { timeout: 120_000 });
 	const fails: string[] = [];
+	// Measured mid-way: a colour may be one the page does not rest at.
+	if (found.unsettled) t.diagnostic(`${where}: axe ran with the page ${found.unsettled}`);
 	for (const issue of found.violations) {
 		const line = `${where}: ${issue.rule} (${issue.impact ?? 'no impact'}) ${issue.nodes.map((n) => n.target).join(', ')}`;
 		const serious = issue.impact === 'critical' || issue.impact === 'serious';

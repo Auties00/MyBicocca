@@ -521,11 +521,16 @@ for (const browserName of browsers)
 			assert.ok(english.italian.some((w) => w.startsWith('"Prenota" in button')), english.italian.join(' | '));
 			// University data in Italian, and a string marked translate=no, are not the interface's.
 			assert.ok(!english.italian.some((w) => /Analisi|ottobre|lunedì|Annulla/.test(w)), english.italian.join(' | '));
-			// Nor is content marked with a language: only the app's word back in the page's language
-			// inside it is, besides the button.
+			// Nor is content marked with another language (Italian, or one the app does not know); what
+			// is marked with the page's own, by its primary subtag in any case, is looked at like the rest.
 			assert.deepEqual(
 				english.italian.filter((w) => w.startsWith('"Prenota"')).sort(),
-				['"Prenota" in button "Prenota"', '"Prenota" in span.reinstated "Prenota"'],
+				[
+					'"Prenota" in button "Prenota"',
+					'"Prenota" in p.notes "Prenota"',
+					'"Prenota" in p.regional "Prenota"',
+					'"Prenota" in span.reinstated "Prenota"'
+				],
 				english.italian.join(' | ')
 			);
 			// A title piece the page shows as content is content; the rest of the title is looked at.
@@ -594,6 +599,32 @@ for (const browserName of browsers)
 			assert.ok(waited >= 300 && waited < 2500, `waited ${waited} ms`);
 			const running = await browser.execute(() => document.getAnimations().filter((a) => a.playState === 'running').length);
 			assert.equal(running, 1, 'only the endless one runs on');
+		});
+
+		test('still names what is moving when its time runs out, and catches a transition started a frame late', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				document.getElementById('opener')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 5000 });
+			});
+			const started = Date.now();
+			const late = await call('still', 300);
+			assert.ok(Date.now() - started < 2000, 'not waited out');
+			assert.equal(typeof late, 'string');
+			assert.match(late as string, /^still moving after 300 ms: an animation on button/);
+			await browser.execute(() => document.getAnimations().forEach((a) => a.cancel()));
+			// A transition the next frame starts: two frames go by before the page is looked at.
+			const result = await browser.execute(async () => {
+				const opener = document.getElementById('opener')!;
+				opener.style.transition = 'opacity 400ms';
+				// Its style as it is now, so that the change in the next frame transitions from it.
+				void getComputedStyle(opener).opacity;
+				requestAnimationFrame(() => (opener.style.opacity = '0.5'));
+				const start = performance.now();
+				const rest = await (window as unknown as { __ci: PageApi }).__ci.still();
+				const waited = performance.now() - start;
+				return rest === true && waited >= 300 ? true : `${String(rest)} after ${Math.round(waited)} ms`;
+			});
+			assert.equal(result, true);
 		});
 
 		test('axe measures rows content-visibility skips at their real size, and leaves them as they were', async () => {

@@ -17,16 +17,14 @@ import { Unsupported } from '../device.ts';
 import { policySteps, writePolicies, type System } from './policies.ts';
 import {
 	changeMeaning,
-	chooseMode,
 	FRAME,
+	hostedMode,
+	needsVirtual,
 	readDisplay,
-	reservedOf,
-	screenNeed,
-	screenNeeds,
 	sizesText,
 	sizeText,
 	unheld,
-	WINDOW,
+	type Display,
 	type Size
 } from './display.ts';
 import { ensureScreen, killTree, stopScreen } from './processes.ts';
@@ -41,37 +39,40 @@ import {
 /**
  * Gives a Windows runner a screen that holds, at the target's scaling and besides the taskbar, the
  * target's window and the window of each viewport the suite proves drawn on the screen (display.ts
- * ON_SCREEN), the browser's frame and bars allowed for (FRAME). The hosted display offers 1920×1080
- * at most, too small for a scaled target: a virtual display takes its place, with Windows at the
- * target's scaling (virtualDisplay.ts). Where its driver cannot be installed or its display does not
- * come, the hosted display is used as before, and why is logged.
+ * ON_SCREEN), the browser's frame and bars allowed for (FRAME). The hosted display is read first: a
+ * target at 100% that one of its modes holds is given that mode, and no driver is installed. The
+ * hosted display offers 1920×1080 at most, too small for a scaled target, and keeps Windows at 100%:
+ * otherwise a virtual display takes its place, with Windows at the target's scaling
+ * (virtualDisplay.ts). Where its driver cannot be installed or its display does not come, the hosted
+ * display is used as before, and why is logged.
  */
 async function windowsScreen(
 	scale: number,
 	cacheDir: string
 ): Promise<Pick<Installed, 'screen' | 'scaling'>> {
+	const hosted = readDisplay();
+	if (!needsVirtual(hosted, scale)) {
+		console.log(`The hosted display holds a target at ${Math.round(scale * 100)}%: no virtual display`);
+		return { screen: hostedScreen(hosted, scale) };
+	}
 	try {
 		return await virtualScreen(scale, cacheDir);
 	} catch (error) {
 		if (!(error instanceof NoVirtualDisplay)) throw error;
 		console.warn(`No virtual display, the hosted one is used: ${error.message}`);
-		return { screen: hostedScreen(scale) };
+		return { screen: hostedScreen(readDisplay(), scale) };
 	}
 }
 
 /**
- * Sets the hosted display (the images start at 1024×768) to the smallest mode it offers that holds
- * the screen's needs, and reads it back. Where none does it sets the largest: the configuration then
+ * Sets the hosted display (the images start at 1024×768), as `before` read it, to the smallest
+ * mode it offers that holds the screen's needs, and reads it back. Where none does it sets the largest: the configuration then
  * fails at start (Desktop.checkScreen), naming what does not fit and the modes offered, and
  * provisioning goes on. A mode that does not take fails provisioning. Windows stays at 100%: the
  * browser alone is scaled.
  */
-function hostedScreen(scale: number): Size {
-	const before = readDisplay();
-	// The taskbar keeps its pixels whatever the mode: the browser is scaled, the system is not.
-	const reserved = reservedOf(before);
-	const needs = screenNeeds(WINDOW, FRAME, scale, reserved);
-	const { mode, fits } = chooseMode(before.offered, screenNeed(needs));
+function hostedScreen(before: Display, scale: number): Size {
+	const { mode, fits, needs, reserved } = hostedMode(before, scale);
 	const taken = needs.map((n) => `${n.what} takes ${sizeText(n.size)}`).join(', ');
 	console.log(
 		`The display offers ${sizesText(before.offered)} and is at ${sizeText(before.current)}, the taskbar keeping ${sizeText(reserved)} of it; at ${Math.round(scale * 100)}%, with the taskbar and ${sizeText(FRAME)} allowed for the browser's frame and bars, ${taken}: ${

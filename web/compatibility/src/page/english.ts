@@ -3,9 +3,10 @@
 // (strings.ts), fetched from the site when the check runs. What the app shows that is not its own
 // (Esse3's descriptions, a teacher's text, a desk's name) can hold the same words ("Ordinamento",
 // "studenti"): the app marks it, with a language of its own (`lang="it"`, `lang=""` for one it does not
-// know, `lang="en"` for notes written in English) or `translate="no"`, and marked text is not the
-// interface's. Italian left unmarked fails either way: an interface string untranslated, or content
-// whose language the page does not declare (WCAG 3.1.2).
+// know) or `translate="no"`, and text so marked is not the interface's. Text marked with the page's
+// own language (notes written in English, `lang="en-GB"` as much as `lang="en"`) is in it, and is
+// looked at like the rest. Italian left unmarked fails either way: an interface string untranslated,
+// or content whose language the page does not declare (WCAG 3.1.2).
 import { describe, message, shown } from './dom.ts';
 import { UI_STRINGS_PATH } from './options.ts';
 
@@ -33,12 +34,15 @@ function strings() {
 	return loading;
 }
 
+/** A language tag's primary subtag, as tags compare (`EN-gb` is `en`). */
+const primary = (tag: string | null) => (tag ?? '').trim().split('-')[0].toLowerCase();
+
 /**
  * Where text is not the interface's: marked untranslatable, a map's labels, or content the app gives
- * a language with `lang` below the root (the interface takes the page's own). The nearest `lang`
- * decides: content in another language, or content the app says is in the page's language at the
- * top (release notes written in English); but the page's language again inside other content is the
- * interface's own words there (a grade's label in a teacher's text), and they are looked at.
+ * a language other than the page's with `lang` below the root (`lang=""`: one it does not know).
+ * The nearest `lang` decides, by primary subtag and in any case: content marked with the page's own
+ * language (release notes written in English, the interface's own word inside a teacher's text) is
+ * looked at.
  */
 function skipped(e: Element) {
 	if (e.closest('script,style,noscript,template,[translate="no"],.notranslate,.maplibregl-map'))
@@ -46,9 +50,8 @@ function skipped(e: Element) {
 	const root = document.documentElement;
 	const marked = e.closest('[lang]');
 	if (!marked || marked === root) return false;
-	if (marked.getAttribute('lang') !== root.getAttribute('lang')) return true;
-	const outer = marked.parentElement?.closest('[lang]');
-	return !outer || outer === root;
+	const lang = primary(marked.getAttribute('lang'));
+	return !lang || lang !== primary(root.getAttribute('lang'));
 }
 
 const words = (text: string) => text.replace(/\s+/g, ' ').trim();

@@ -228,15 +228,17 @@ function renderSkipped(root: ParentNode): () => void {
  * Runs axe on the page, or within `scope` (with `list` in place of the stored list: tests), once what animates has come to rest (a page fading in
  * after a resize is measured mid-fade otherwise: its colours are not yet the ones it settles on), with
  * what `content-visibility` skips rendered. `violations` holds every finding not on the stored list;
- * `listed` the ones that are. `dark` says whether the dark theme was shown, and `inert` whether the
- * browser knows `inert` (before it, what is hidden with it stays in the keyboard's way).
+ * `listed` the ones that are. `dark` says whether the dark theme was shown, `inert` whether the
+ * browser knows `inert` (before it, what is hidden with it stays in the keyboard's way), and
+ * `unsettled` what was still moving when axe ran, if anything was.
  */
 export async function axe(scope?: string, list: readonly Allowed[] = allowList.entries as Allowed[]) {
 	const { engine, changes } = await load();
 	const context: ElementContext = scope ? scope : document;
 	const restore = renderSkipped((scope && document.querySelector(scope)) || document);
-	// After the rendering: what starts animating as it first renders comes to rest too.
-	await still();
+	// After the rendering: what starts animating as it first renders comes to rest too. What never
+	// did is said with the result: its colours may be measured mid-way.
+	const rest = await still();
 	const lent = lend(changes);
 	let results: AxeResults;
 	put(lent, 'after');
@@ -266,6 +268,7 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 	return {
 		dark: shown === 'dark',
 		inert: 'inert' in HTMLElement.prototype,
+		unsettled: rest === true ? undefined : rest,
 		violations,
 		listed: allowed
 	};

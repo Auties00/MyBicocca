@@ -33,12 +33,15 @@ export const frames = (count = 2, limit = 1000) =>
 
 /**
  * Resolves once no animation or transition that ends is running (a page fading in after a resize, a
- * button easing to its colour), true then, or false after `limit` ms: what is measured after it is
- * what a person sees at rest. Endless ones (a spinner) never come to rest and are not waited for; a
- * browser without `getAnimations` has nothing to wait for.
+ * button easing to its colour): true then, or after `limit` ms what still runs, named, for the caller
+ * to report. What is measured after it is what a person sees at rest. Two frames go by first, so that a
+ * transition the last change starts a frame later is running when it is looked for. Endless ones (a
+ * spinner) never come to rest and are not waited for; a browser without `getAnimations` has nothing to
+ * wait for.
  */
-export async function still(limit = 3000): Promise<boolean> {
+export async function still(limit = 3000): Promise<true | string> {
 	const end = Date.now() + limit;
+	await frames(2);
 	for (;;) {
 		let running: Animation[];
 		try {
@@ -48,11 +51,19 @@ export async function still(limit = 3000): Promise<boolean> {
 		}
 		if (!running.length) return true;
 		const left = end - Date.now();
-		if (left <= 0) return false;
+		if (left <= 0) return `still moving after ${limit} ms: ${running.slice(0, 5).map(animationName).join(', ')}${running.length > 5 ? ` and ${running.length - 5} more` : ''}`;
 		await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => undefined))), pause(left)]);
 		// What a finished animation leaves (its fill, the next transition it starts) is laid out first.
 		await frames(1);
 	}
+}
+
+/** An animation as a note names it: what animates (a CSS animation's name, a transition's property) and on what. */
+function animationName(a: Animation) {
+	const css = a as Animation & { animationName?: string; transitionProperty?: string };
+	const what = css.animationName ? `animation ${css.animationName}` : css.transitionProperty ? `transition of ${css.transitionProperty}` : 'an animation';
+	const target = (a.effect as KeyframeEffect | null)?.target;
+	return target ? `${what} on ${describe(target)}` : what;
 }
 
 /** Whether an animation has an end: not repeated forever, not on a scroll timeline. */
