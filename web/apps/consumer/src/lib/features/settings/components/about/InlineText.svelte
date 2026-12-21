@@ -18,15 +18,16 @@
 	});
 </script>
 
+<!-- Words of another language than the notes' (a career's Italian name) carry it: `lang`. -->
 {#each segments as segment, index (index)}
 	{#if segment.br}<br />{:else if segment.href}<a
 			class={['link', styles(segment)]}
+			lang={segment.lang}
 			href={segment.href}
 			rel="external noopener noreferrer"
 			target="_blank">{segment.text}</a
-		>{:else if segment.code}<code class={styles(segment)}>{segment.text}</code>{:else}<span
-			class={styles(segment)}>{segment.text}</span
-		>{/if}
+		>{:else if segment.code}<code class={styles(segment)} lang={segment.lang}>{segment.text}</code
+		>{:else}<span class={styles(segment)} lang={segment.lang}>{segment.text}</span>{/if}
 {/each}
 
 <style>

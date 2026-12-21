@@ -2,7 +2,14 @@
 // for information about these interfaces
 declare global {
 	namespace App {
-		// interface Error {}
+		interface Error {
+			message: string;
+			/**
+			 * The page's code did not load (the network failed it): not a fault of the app, and the
+			 * error page offers to load it again.
+			 */
+			codeNotLoaded?: boolean;
+		}
 		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}

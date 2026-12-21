@@ -33,10 +33,19 @@ export const policies = {
 	none: { staleMs: 0 }
 } satisfies Record<string, QueryPolicy | ((minutes: number) => QueryPolicy)>;
 
+/** Whether there is an IndexedDB to keep entries in: where storage is blocked, its global can throw. */
+function hasIndexedDb(): boolean {
+	try {
+		return typeof indexedDB !== 'undefined';
+	} catch {
+		return false;
+	}
+}
+
 /** The app's query cache; `query`, `mutate` and the helpers below are what components use. */
 export const cache = new QueryCache({
 	toError: toDataError,
-	persistence: typeof indexedDB === 'undefined' ? undefined : idbPersistence,
+	persistence: hasIndexedDb() ? idbPersistence : undefined,
 	onSettle: onQuerySettle
 });
 

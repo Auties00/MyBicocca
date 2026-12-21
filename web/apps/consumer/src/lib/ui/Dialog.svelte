@@ -221,11 +221,17 @@
 		max-block-size: min(var(--visible-height) - 32px, 760px);
 	}
 
+	/*
+	 * Kept on a layer of its own once open, as it was while it faded in: centred at a fraction of a
+	 * pixel, a dialog painted with the page once the transition ended, then again after a resize
+	 * (a phone turned and back), drew its lower edge and buttons a pixel off from where it began.
+	 */
 	.dialog[open] {
 		display: flex;
 		flex-direction: column;
 		opacity: 1;
 		transform: none;
+		will-change: transform;
 		transition-duration: var(--dur-base);
 		transition-timing-function: var(--ease-out-expo);
 	}

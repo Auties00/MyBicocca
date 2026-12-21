@@ -16,6 +16,7 @@
 		oddHourAlpha,
 		openingMinute,
 		pinchScroll,
+		STACK_STEP,
 		stackBoxes,
 		type CardBox,
 		type Placement,
@@ -54,6 +55,8 @@
 		label: string;
 		onopen: (event: CalendarEvent, card: HTMLElement) => void;
 		onpage?: (delta: -1 | 1) => void;
+		/** A stack's "+N", where a week's column has no room for all its cards: open that day. */
+		onmore?: (day: IsoDate) => void;
 		/** While swiping: how far, in pages, toward the next (positive) or previous one. */
 		ondrag?: (fraction: number) => void;
 	}
@@ -75,6 +78,7 @@
 		label,
 		onopen,
 		onpage,
+		onmore,
 		ondrag
 	}: Props = $props();
 
@@ -443,8 +447,11 @@
 			step > 1 && placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
 		if (stepped) {
 			/* Overlapping cards too narrow for lanes are drawn one over the other (see stackBoxes). */
-			const { top, height } = stack;
-			const stepOffset = Math.min(placed.lane * 6, Math.max(0, columnWidth - 34));
+			const { top, height, hidden, more } = stack;
+			const stepOffset = Math.min(
+				stack.indent ?? placed.lane * STACK_STEP,
+				Math.max(0, columnWidth - 34)
+			);
 			const start = leadInset + stepOffset;
 			const width = Math.max(6, columnWidth - start - inset);
 			return {
@@ -456,7 +463,9 @@
 				heightPx: height,
 				stacked: placed.lane > 0 || itemIndex > 0,
 				zIndex: 1 + itemIndex,
-				density: cardDensity(width, height, cardText(placed.item))
+				density: cardDensity(width, height, cardText(placed.item)),
+				hidden: hidden === true,
+				more
 			};
 		}
 		const { top, height } = cardBox(placed, span.start, minutePx);
@@ -471,9 +480,15 @@
 			heightPx: height,
 			stacked: false,
 			zIndex: undefined,
-			density: cardDensity(width, height, cardText(placed.item))
+			density: cardDensity(width, height, cardText(placed.item)),
+			hidden: false,
+			more: undefined
 		};
 	}
+
+	/* What a stepped card may move right in a column this wide: the cards past it become "+N". */
+	const stackRoom = (columnWidth: number) =>
+		columnWidth > 0 ? Math.max(0, columnWidth - 34) : Number.POSITIVE_INFINITY;
 
 	/*
 	 * Plausible blocks for the skeleton, the same on every visit, in minutes after the top of the
@@ -585,7 +600,12 @@
 												{/if}
 											{:else}
 												{@const dayItems = layouts.get(day) ?? []}
-												{@const stacks = stackBoxes(dayItems, span.start, minutePx)}
+												{@const stacks = stackBoxes(
+													dayItems,
+													span.start,
+													minutePx,
+													stackRoom(grid?.widths[index] ?? 0)
+												)}
 												{#each dayItems as placed, itemIndex (placed.item.id)}
 													{@const geometry = frame(
 														placed,
@@ -593,22 +613,39 @@
 														stacks[itemIndex],
 														itemIndex
 													)}
-													<EventCard
-														event={placed.item}
-														density={geometry.density}
-														inProgress={isInProgress(placed.item, now.date, now.minutes)}
-														selected={placed.item.id === selectedId}
-														{colors}
-														widthPx={geometry.widthPx}
-														heightPx={geometry.heightPx}
-														top={geometry.top}
-														height={geometry.height}
-														left={geometry.left}
-														width={geometry.width}
-														stacked={geometry.stacked}
-														zIndex={geometry.zIndex}
-														{onopen}
-													/>
+													{#if geometry.more}
+														<!-- The stack's last place: the cards with no room left, counted. -->
+														<button
+															type="button"
+															class="more"
+															style:top={geometry.top}
+															style:height={geometry.height}
+															style:left={geometry.left}
+															style:width={geometry.width}
+															style:z-index={geometry.zIndex}
+															aria-label={m.calendar_more_events_label({ count: geometry.more })}
+															onclick={() => onmore?.(day)}
+														>
+															{m.calendar_more_events({ count: geometry.more })}
+														</button>
+													{:else if !geometry.hidden}
+														<EventCard
+															event={placed.item}
+															density={geometry.density}
+															inProgress={isInProgress(placed.item, now.date, now.minutes)}
+															selected={placed.item.id === selectedId}
+															{colors}
+															widthPx={geometry.widthPx}
+															heightPx={geometry.heightPx}
+															top={geometry.top}
+															height={geometry.height}
+															left={geometry.left}
+															width={geometry.width}
+															stacked={geometry.stacked}
+															zIndex={geometry.zIndex}
+															{onopen}
+														/>
+													{/if}
 												{/each}
 											{/if}
 										</div>
@@ -894,5 +931,37 @@
 		.track.settling {
 			transition-duration: 120ms;
 		}
+	}
+
+	/* A stack's "+N": a card of the page's own surface, over the cards it stands for. */
+	.more {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		min-inline-size: 6px;
+		padding-inline: 2px;
+		border-radius: 6px;
+		background: var(--surface-raised);
+		box-shadow:
+			inset 0 0 0 1px var(--border),
+			0 2px 8px oklch(0 0 0 / 0.35);
+		color: var(--text);
+		font: 600 0.75rem / 1 var(--font-ui);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: pointer;
+		touch-action: pan-y;
+	}
+
+	@media (hover: hover) {
+		.more:hover {
+			background: color-mix(in oklch, var(--surface-raised), var(--text) 6%);
+		}
+	}
+
+	.more:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+		z-index: 30;
 	}
 </style>

@@ -3,11 +3,12 @@ import '#lib/features/settings/languageStrategy.ts';
 import '#lib/polyfills.ts';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';
-import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
+import { installPreloadRecovery, isCodeLoadError } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /**
  * Starts reading the stored accounts (and loading the SDK for the active one) as the app boots. It
@@ -34,10 +35,16 @@ export const init: ClientInit = async () => {
 /**
  * An error SvelteKit caught in a load or while rendering. One nothing expected (not an `error()`
  * the app threw, nor SvelteKit's own such as a 404) is reported by its class and stack, never its
- * message; all are then shown as SvelteKit's error page does.
+ * message; all are then shown by the error page (routes/+error.svelte).
+ *
+ * A page whose code did not arrive (a train's tunnel, a flaky network, a preload cut short by
+ * leaving the page) is no fault of the app: it is neither logged nor reported, and the error page
+ * offers to load it again. SvelteKit asks here for its hover and tap preloads too, which fail quietly.
  */
 export const handleError: HandleClientError = (caught) => {
 	if (caught.kind !== 'unknown') return;
+	if (isCodeLoadError(caught.error))
+		return { message: m.common_error_network(), codeNotLoaded: true };
 	// Kit logs it only without this hook, and the page says no more than "500".
 	console.error(caught.error);
 	reportCaughtByKit(caught.error);

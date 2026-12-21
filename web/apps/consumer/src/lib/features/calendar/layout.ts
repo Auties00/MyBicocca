@@ -112,10 +112,22 @@ export function layoutDay<T extends TimeSpan>(events: readonly T[]): Placement<T
 /** The least of a stacked card left in sight, and its least height: the smallest target to tap. */
 const STACK_REVEAL = 24;
 
+/** A stacked card's step to the right: each lane's, unless it must leave more (`CardBox.indent`). */
+export const STACK_STEP = 6;
+
 /** Where a card is drawn in its day column, in px from the top of the window. */
 export interface CardBox {
 	top: number;
 	height: number;
+	/**
+	 * Stacked only: how far right of the column's lead the card starts, where it cannot leave the
+	 * top of a card under it in sight (both too short) and leaves a strip of its side instead.
+	 */
+	indent?: number;
+	/** Stacked only: not drawn, for want of room; the "+N" in its stack's last place counts it. */
+	hidden?: boolean;
+	/** Stacked only: drawn as "+N" in place of the card, for it and the `more - 1` hidden after it. */
+	more?: number;
 }
 
 /** A card's box from its padded minutes: a pixel's gap above it and below it. */
@@ -135,22 +147,51 @@ export function cardBox(placed: TimeSpan, origin: number, minutePx: number): Car
  * would otherwise leave a third, starting a little later, all but covering the second. A card is
  * nudged down by shortening it, its end staying where its time ends, and is never shorter than
  * that much.
+ *
+ * A card too short for that (a stack deeper than its time is tall) starts {@link STACK_REVEAL} right
+ * of each card whose top it still covers instead, past the lane's own step, so a strip of that
+ * card's side stays in sight, all down its height. Its time is never misdrawn to make room. Past
+ * `maxIndent`, where the column has no strip left to give, the cards are not drawn: the last one
+ * drawn of their stack becomes "+N" (`more`), which opens the day, as a month's day does.
  */
 export function stackBoxes(
-	placements: readonly TimeSpan[],
+	placements: readonly (TimeSpan & { lane?: number })[],
 	origin: number,
-	minutePx: number
+	minutePx: number,
+	maxIndent = Number.POSITIVE_INFINITY
 ): CardBox[] {
 	const boxes: CardBox[] = [];
+	/* How far right each card starts: its lane's step, or its indent. */
+	const lead = (index: number) => boxes[index].indent ?? (placements[index].lane ?? 0) * STACK_STEP;
+	/* The drawn cards before `index` that it overlaps, as layoutDay orders them. */
+	const under = (index: number) =>
+		boxes
+			.map((_, before) => before)
+			.filter(
+				(before) => !boxes[before].hidden && placements[before].end > placements[index].start
+			);
 	placements.forEach((placed, index) => {
 		const box = cardBox(placed, origin, minutePx);
+		const covered = under(index);
 		let floor = box.top;
-		for (let before = 0; before < index; before++) {
-			if (placements[before].end > placed.start)
-				floor = Math.max(floor, boxes[before].top + STACK_REVEAL);
-		}
+		for (const before of covered) floor = Math.max(floor, boxes[before].top + STACK_REVEAL);
 		const nudge = Math.min(floor - box.top, Math.max(0, box.height - STACK_REVEAL));
-		boxes.push({ top: box.top + nudge, height: Math.max(STACK_REVEAL, box.height - nudge) });
+		const top = box.top + nudge;
+		const stacked: CardBox = { top, height: Math.max(STACK_REVEAL, box.height - nudge) };
+		let indent: number | undefined;
+		for (const before of covered) {
+			if (top < boxes[before].top + STACK_REVEAL)
+				indent = Math.max(indent ?? 0, lead(before) + STACK_REVEAL);
+		}
+		if (indent !== undefined && indent > maxIndent && covered.length > 0) {
+			// No strip left: the last card drawn of the stack counts this one in its "+N".
+			const last = boxes[covered[covered.length - 1]];
+			last.more = (last.more ?? 1) + 1;
+			stacked.hidden = true;
+		} else if (indent !== undefined && indent > (placed.lane ?? 0) * STACK_STEP) {
+			stacked.indent = indent;
+		}
+		boxes.push(stacked);
 	});
 	return boxes;
 }
