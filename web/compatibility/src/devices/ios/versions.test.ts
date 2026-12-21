@@ -48,7 +48,12 @@ test('iOS 15.4 and 15.5 come from Apple’s packages, pinned with their size; th
 		assert.ok(source.kind === 'package' && source.url.startsWith('https://') && source.size > 0, version);
 	}
 	assert.equal(runtimeSource('15.2').kind, 'xcodebuild');
-	assert.deepEqual(runtimeSource('26.0'), { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', '26.0'] });
+	assert.deepEqual(runtimeSource('17.5'), { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', '17.5'] });
+	// From 26 Apple lists a universal and an arm64 runtime: the variant is named.
+	assert.deepEqual(runtimeSource('26.0'), {
+		kind: 'xcodebuild',
+		args: ['-downloadPlatform', 'iOS', '-buildVersion', '26.0', '-architectureVariant', 'arm64']
+	});
 });
 
 test('the text factor picks the nearest content size', () => {
@@ -98,11 +103,15 @@ test('the screen in words', () => {
 	assert.equal(describeScreen(pad, { ...phone.screen, bars: 'bottom' }), 'content size large, text 100%, light');
 });
 
-test('WebGL is off on the iPad Pro and on macOS 15 hosts', () => {
-	assert.equal(noWebGL('iPad Pro 13-inch (M4)', 25), true);
-	assert.equal(noWebGL('iPhone 16', 24), true);
-	assert.equal(noWebGL('iPhone 16', 25), false);
-	assert.equal(noWebGL('iPad Air 11-inch (M3)', 25), false);
+test('WebGL is off on the iPad Pro, on macOS 15 hosts and on runtimes before iOS 18', () => {
+	assert.equal(noWebGL('iPad Pro 13-inch (M4)', 25, '26.0'), true);
+	assert.equal(noWebGL('iPhone 16', 24, '18.6'), true);
+	assert.equal(noWebGL('iPhone 16', 25, '18.6'), false);
+	assert.equal(noWebGL('iPad Air 11-inch (M3)', 25, '26.0'), false);
+	for (const version of ['15.5', '16.4', '17.5']) {
+		assert.equal(noWebGL('iPhone 13', 25, version), true, version);
+		assert.equal(noWebGL('iPad (9th generation)', 25, version), true, version);
+	}
 });
 
 test('window modes per iPadOS version and iPad: Stage Manager only where the iPad has it', () => {

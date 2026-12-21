@@ -85,11 +85,12 @@ area(() => {
 					await delay(400);
 				}
 			}
-			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows (the
-			// emulators draw in software, and the iPad Pro simulator has WebGL off).
-			if (route.split(/[/?]/)[0] === 'map' && !c.site.noWebGL) {
+			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows: the
+			// emulators draw in software, and the iOS simulators where WebGL brings down the GPU stand-in
+			// run with it off (devices/ios/versions.ts noWebGL), where the fallback is all there is.
+			if (route.split(/[/?]/)[0] === 'map') {
 				const map = await d.call('map', [], { again: true });
-				if (map.webgl2)
+				if (map.webgl2 && !c.site.noWebGL)
 					await until(() => d.call('map', [], { again: true }), (m) => m.drawn, 'the map to draw', 20_000).catch((e: unknown) =>
 						problems.push(messageOf(e))
 					);

@@ -64,14 +64,21 @@ export const PACKAGES: Record<string, { url: string; size: number }> = {
 /** The index's hostRequirements for those packages: maxXcodeVersion 26.99.0. */
 export const PACKAGE_MAX_XCODE = 26;
 
-/** How the runtime gets onto the runner when it is missing. */
+/**
+ * How the runtime gets onto the runner when it is missing. From iOS 26 Apple's index lists each
+ * runtime twice, universal and arm64 (`architectures`), and Xcode 26's `-downloadPlatform` finds
+ * none of them by version alone ("iOS 26.0 is not available for download", run 50716138970; Apple
+ * Developer Forums thread 812146): the variant is named, arm64, the runners' own. Older runtimes are
+ * listed once and are found by version (16.4 and 17.5 downloaded so with Xcode 26.6).
+ */
 type RuntimeSource = { kind: 'package'; url: string; size: number } | { kind: 'xcodebuild'; args: string[] };
 
 export function runtimeSource(version: string): RuntimeSource {
 	const { major, minor } = parseVersion(version);
 	const pkg = PACKAGES[`${major}.${minor}`];
 	if (pkg) return { kind: 'package', ...pkg };
-	return { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', `${major}.${minor}`] };
+	const args = ['-downloadPlatform', 'iOS', '-buildVersion', `${major}.${minor}`];
+	return { kind: 'xcodebuild', args: major >= 26 ? [...args, '-architectureVariant', 'arm64'] : args };
 }
 
 /** UIContentSizeCategory names as `simctl ui content_size` takes them, with their body text size. */
@@ -243,12 +250,20 @@ export function describeScreen(target: IosTarget, screen: Screen) {
 }
 
 /**
- * Whether the map draws no WebGL here. The iPad Pro's large canvas brings down the hosted Mac's
- * stand-in for the GPU (SimMetalHost on a paravirtual GPU), Safari with it; on macOS 15 hosts
- * (Darwin 24) every simulator loses it on the map's WebGL 2 uniform blocks.
+ * Whether the map draws no WebGL here. The map's WebGL brings down the hosted Mac's stand-in for
+ * the GPU (SimMetalHost on a paravirtual GPU), and Safari's GPU and web content processes with it;
+ * the page then never answers, and the scenario is given up after 15 minutes:
+ * - the iPad Pro's large canvas, on any host;
+ * - every simulator on macOS 15 hosts (Darwin 24), on the map's WebGL 2 uniform blocks;
+ * - runtimes before iOS 18 on macOS 26 hosts (26.7.3, Darwin 25): iOS 15.5 (iPhones and the 9th
+ *   generation iPad) and 17.5 (iPhones), every map page in runs 50716138970 and 50828125237, with
+ *   SimMetalHost aborting in AppleParavirtGPUMetal while it decodes argument buffers, or faulting
+ *   in MTLSimImplementation (one in its `_DEPRECATED` path, kept for older guests). Only the map's
+ *   pages left crash reports, and the iPad Pro with WebGL off drew every map page in 11 s there.
+ *   iOS 16.4 had not reached the map; it is between the two.
  */
-export function noWebGL(device: string, darwinMajor: number) {
-	return device.startsWith('iPad Pro') || darwinMajor < 25;
+export function noWebGL(device: string, darwinMajor: number, version: string) {
+	return device.startsWith('iPad Pro') || darwinMajor < 25 || parseVersion(version).major < 18;
 }
 
 /**

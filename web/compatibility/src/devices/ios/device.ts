@@ -60,6 +60,7 @@ import {
 	cameraIsDenied,
 	clearSafariTabs,
 	collectCrashes,
+	collectWdaFailure,
 	provisioned,
 	reboot,
 	type Provisioned
@@ -177,15 +178,25 @@ export class Core {
 		this.context = undefined;
 		this.owner = undefined;
 		this.mappings.clear();
-		this.browser = await remote({
-			hostname: '127.0.0.1',
-			port: this.appium.port,
-			path: '/',
-			capabilities: capabilities(this.target, { udid: this.sim.udid, version: this.sim.version, wda: this.sim.wda, blank: this.blank }) as WebdriverIO.Capabilities,
-			connectionRetryCount: 0,
-			connectionRetryTimeout: 20 * 60000,
-			logLevel: 'warn'
-		});
+		const started = new Date();
+		try {
+			this.browser = await remote({
+				hostname: '127.0.0.1',
+				port: this.appium.port,
+				path: '/',
+				capabilities: capabilities(this.target, { udid: this.sim.udid, version: this.sim.version, wda: this.sim.wda, blank: this.blank }) as WebdriverIO.Capabilities,
+				connectionRetryCount: 0,
+				connectionRetryTimeout: 20 * 60000,
+				logLevel: 'warn'
+			});
+		} catch (error) {
+			// A session that WDA never answered (xcodebuild's failure, or the client giving up on it first).
+			if (/WebDriverAgent|xcodebuild|UND_ERR_SOCKET/.test(messageOf(error)))
+				await collectWdaFailure(this.sim.udid, this.sim.wda, this.results, started).catch((e: unknown) =>
+					console.log(`The evidence of WDA's failure was not collected: ${messageOf(e)}`)
+				);
+			throw error;
+		}
 		await this.browser.setTimeouts(0, 120000, 30000);
 	}
 }
