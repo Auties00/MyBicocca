@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, javaPattern, middle, named, scrollables, shownNames, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, javaPattern, middle, named, scrollables, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -65,9 +65,10 @@ const SCROLLS = 12;
 
 /**
  * An item of the browser's own UI, on the screen or not yet: each of its scrolling lists,
- * largest first, scrolled down until the item shows or the list ends. Firefox's menu (Firefox 162: a
- * Compose LazyColumn in a bottom sheet) composes only the rows it shows, so Settings, below the
- * library and account rows, is in no dump until scrolled to. UiAutomator's own
+ * largest first, scrolled down until the item shows or the list stops moving. Firefox's menu
+ * (Firefox 162: a `verticalScroll` Column in a bottom sheet, its sections page controls, tools with
+ * More, library, then account and Settings) shows only the rows on screen in a dump, so Settings is in
+ * none until scrolled to on a short screen or in landscape. UiAutomator's own
  * `new UiScrollable(new UiSelector().scrollable(true))` scrolls only the first scrollable node, which
  * need not be that list (the sheet's drag handle is a scroll container of its own), and found nothing
  * in Firefox 162's menu in CI. Only down: an upward swipe at the top of a bottom sheet drags it closed.
@@ -77,24 +78,35 @@ async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefine
 	const there = named(nodes, label)[0];
 	if (there) return there;
 	for (const list of scrollables(nodes).slice(0, 3)) {
-		const { left, top, right, bottom } = list.bounds;
 		for (let i = 0; i < SCROLLS; i++) {
-			const more = await ui
-				.mobile<boolean>('scrollGesture', { left, top, width: right - left, height: bottom - top, direction: 'down', percent: 0.7 })
-				.catch((error) => {
-					if (isDead(error)) throw error;
-					return false;
-				});
+			// What the gesture says of the list's end is not read: Compose's lists send UiAutomator no
+			// scroll event it counts, so it answers "no more" after the first swipe of a list that has more.
+			await ui.mobile<boolean>('scrollGesture', { ...swipeArea(list.bounds), direction: 'down', percent: 1 }).catch((error) => {
+				if (isDead(error)) throw error;
+				return false;
+			});
 			await ui.sleep(500);
 			const after = await ui.tree();
 			const found = named(after, label)[0];
 			if (found) return found;
 			const moved = shownNames(after, 200).join('\n') !== shownNames(nodes, 200).join('\n');
 			nodes = after;
-			if (!more || !moved) break;
+			if (!moved) break;
 		}
 	}
 	return undefined;
+}
+
+/**
+ * The middle of a list, where a scroll swipes: `scrollGesture` given an area starts its swipe at the
+ * area's very bottom edge, and a bottom sheet's list ends on the navigation bar, so a swipe from there
+ * landed on the bar's buttons (the list never moved) or, with gesture navigation, went home or to the
+ * recent apps (the menu closed) in CI. A fifth off the top and the bottom keeps it on the list itself.
+ */
+export function swipeArea(b: Bounds): { left: number; top: number; width: number; height: number } {
+	const height = b.bottom - b.top;
+	const inset = Math.round(height / 5);
+	return { left: b.left, top: b.top + inset, width: b.right - b.left, height: height - 2 * inset };
 }
 
 /** What the browser shows instead, for the error of an item not found. */

@@ -76,10 +76,14 @@ export function pickContext(contexts: string[], plan: SessionPlan): string | nul
 /**
  * The DevTools socket a running Chromium browser listens on, from `/proc/net/unix` (`@name`), for a
  * browser the table has none for. WebViews' sockets (`webview_devtools_remote_<pid>`) and Chrome's are
- * not the browser's own unless it is Chrome.
+ * not the browser's own unless it is Chrome. Chromium names its socket `<prefix>_devtools_remote`;
+ * Opera's has been written both so and as `com.opera.browser.devtools`, so a name the browser's own
+ * prefix starts counts with `devtools` anywhere in it. Tethering sockets are not DevTools servers.
  */
 export function socketFrom(procNetUnix: string, own: string[] = []): string | undefined {
-	const names = [...procNetUnix.matchAll(/@([\w.]+_devtools_remote[\w.]*)/g)].map((m) => m[1]);
+	const names = [...procNetUnix.matchAll(/@([\w.]*devtools[\w.]*)/g)]
+		.map((m) => m[1])
+		.filter((n) => !n.includes('tethering') && (n.includes('_devtools_remote') || own.some((o) => n.startsWith(o))));
 	const unique = [...new Set(names)];
 	return (
 		unique.find((n) => own.some((o) => n.startsWith(o))) ??

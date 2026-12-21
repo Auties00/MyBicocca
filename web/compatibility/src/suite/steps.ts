@@ -337,6 +337,16 @@ async function address(d: Device): Promise<string> {
 	return url.pathname + url.search;
 }
 
+/** Waits until a service worker controls the page; says what became of it when none does. */
+export async function controlled(d: Device, site: Site) {
+	await until(() => d.call('controlled', [], { again: true }), (yes) => yes, 'the service worker to control the page', 90_000, 500).catch(
+		async (error: unknown) => {
+			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
+			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; worker said ${site.worker.slice(-8).join(', ')}`);
+		}
+	);
+}
+
 /** Waits until the page shows its content (no skeletons, the map ready). */
 export async function shown(d: Device, what: string, timeout = 45_000) {
 	await until(() => d.call('pending', [], { again: true, timeout: 15_000 }), (state) => state === true, what, timeout, 250);

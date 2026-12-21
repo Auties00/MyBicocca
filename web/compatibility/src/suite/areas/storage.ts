@@ -3,21 +3,10 @@
 // browser that refuses it does; the service worker's update across a redeploy; and the sign-in page
 // opening offline after a warm visit, from the worker's cache.
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
-import { audit, shown, until, visit } from '../steps.ts';
+import { audit, controlled, shown, until, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-
-/** Waits until a service worker controls the page; says what became of it when none does. */
-async function controlled(d: Device, site: Site) {
-	await until(() => d.call('controlled', [], { again: true }), (yes) => yes, 'the service worker to control the page', 90_000, 500).catch(
-		async (error: unknown) => {
-			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
-			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; worker said ${site.worker.slice(-8).join(', ')}`);
-		}
-	);
-}
 
 /** Waits until the university stand-in has had no question for a while: the page has all its code. */
 async function quiet(site: Site) {

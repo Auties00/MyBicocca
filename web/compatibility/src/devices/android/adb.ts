@@ -1,4 +1,4 @@
-// The emulator through appium-adb 18: readiness, ports, rotation, typing and keys, and shell
+// The emulator through appium-adb 18: readiness, ports, typing and keys, and shell
 // commands use its methods, each with its own time limit and, around it, a hard limit here (a
 // frozen emulator never answers, and one command without a limit would hold the job until GitHub
 // ends it). Hand-written, where appium-adb has no equivalent that fits:
@@ -8,6 +8,8 @@
 // - readiness beyond boot (SystemUI stable across checks, a provisioned device), after appium-adb's
 //   `waitForEmulatorReady`;
 // - taps and swipes, which are `input` shell commands through appium-adb's `shell`;
+// - the rotation, from `dumpsys display`: appium-adb's `getScreenOrientation` reads `dumpsys input`,
+//   wrong or empty from API 30 on (see `rotation`);
 // - installs: appium-adb's install methods cannot pass `--no-streaming` (see `installArgs`);
 // - processes.log, which filters `logcat -b all` (through appium-adb's `adbExec`).
 // No command blocks the event loop: this process also serves the page to the emulator through
@@ -20,6 +22,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
+import { displayRotation } from './ui.ts';
 
 /** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
 const bounded = <T>(what: string, ms: number, work: () => Promise<T>) => within(work, ms + 10_000, what);
@@ -121,10 +124,15 @@ export class Emulator {
 		return png;
 	}
 
-	/** The screen's rotation (0–3, quarter turns from the natural orientation), from appium-adb. */
+	/**
+	 * The default display's rotation (0–3, quarter turns from the natural orientation), from
+	 * `dumpsys display` (ui.ts `displayRotation`). Hand-written: appium-adb's `getScreenOrientation`
+	 * reads the first `SurfaceOrientation` of `dumpsys input`, which Android 13 no longer writes and
+	 * which on the API 30–32 emulators belongs to another touch device than the screen's.
+	 */
 	async rotation(): Promise<number> {
-		const rotation = await bounded('Screen orientation', 30_000, () => this.adb.getScreenOrientation());
-		if (rotation === null) throw Error('The screen orientation cannot be read');
+		const rotation = displayRotation(await this.sh(['dumpsys', 'display'], 30_000));
+		if (rotation === null) throw Error('The screen orientation cannot be read: `dumpsys display` shows no rotation for display 0');
 		return rotation;
 	}
 	/** The crash buffer, for the logs of a failed step. */
