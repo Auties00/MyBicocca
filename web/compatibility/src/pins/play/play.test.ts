@@ -11,41 +11,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEVICE_PROFILES, StableTrackError, buildFdfeHeaders, cookieHeader, fetchStableVersion, parseDispenserResponse } from './client.ts';
-import { parseCookie, parseDelivery, parseDetails, parseDetailsTrack } from './fdfe.ts';
+import { create, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
+import { parseDelivery, parseDetails, parseDetailsTrack, sha256Hex } from './fdfe.ts';
+import { AndroidAppDeliveryDataSchema, AppDetailsSchema, ResponseWrapperSchema } from './gen/googleplay_pb.ts';
 import type { PlayNetwork } from './network.ts';
 import { Play } from './release.ts';
 
-function varint(value: number | bigint): Buffer {
-	let v = BigInt(value);
-	if (v < 0n) v = BigInt.asUintN(64, v);
-	const out: number[] = [];
-	do {
-		let byte = Number(v & 0x7fn);
-		v >>= 7n;
-		if (v !== 0n) byte |= 0x80;
-		out.push(byte);
-	} while (v !== 0n);
-	return Buffer.from(out);
-}
-
-/** Protobuf encoders: a length-delimited field (bytes, string or message) and a varint field. */
-const pb = {
-	bytes(field: number, value: Buffer | string): Buffer {
-		const data = typeof value === 'string' ? Buffer.from(value, 'utf8') : value;
-		return Buffer.concat([varint((field << 3) | 2), varint(data.length), data]);
-	},
-	varint(field: number, value: number | bigint): Buffer {
-		return Buffer.concat([varint(field << 3), varint(value)]);
-	},
-	message(...fields: Buffer[]): Buffer {
-		return Buffer.concat(fields);
-	},
-	raw: varint
-};
-
-const wrap = (payloadField: number, response: Buffer) => pb.message(pb.bytes(1, pb.message(pb.bytes(payloadField, response))));
-const details = (...appDetails: Buffer[]) =>
-	wrap(2, pb.message(pb.bytes(4, pb.message(pb.bytes(13, pb.message(...appDetails.map((a) => pb.bytes(1, a))))))));
+/** FDFE answers, encoded with the generated messages. */
+const details = (app: MessageInitShape<typeof AppDetailsSchema>) =>
+	Buffer.from(toBinary(ResponseWrapperSchema, create(ResponseWrapperSchema, { payload: { detailsResponse: { docV2: { details: { appDetails: app } } } } })));
+const delivery = (data: MessageInitShape<typeof AndroidAppDeliveryDataSchema>) =>
+	Buffer.from(toBinary(ResponseWrapperSchema, create(ResponseWrapperSchema, { payload: { deliveryResponse: { appDeliveryData: data } } })));
 
 interface Answer {
 	status: number;
@@ -54,102 +30,72 @@ interface Answer {
 
 /** A `/fdfe/details` answer: the version, the testing-program flags of the account (`null`: no such message), the dependencies. */
 function detailsAnswer(versionCode: number, versionName: string, beta: boolean | null = null, dependencies: string[] = []): Answer {
-	const program = beta === null ? [] : [pb.bytes(35, pb.message(pb.varint(2, beta ? 1 : 0), pb.varint(3, beta ? 1 : 0), pb.bytes(5, 'x')))];
-	const deps = dependencies.length
-		? [pb.bytes(34, pb.message(pb.varint(2, 7), ...dependencies.map((d) => pb.bytes(3, pb.message(pb.bytes(1, d), pb.varint(2, 42), pb.varint(6, 1))))))]
-		: [];
-	return { status: 200, body: details(pb.message(pb.varint(3, versionCode), pb.bytes(4, versionName), ...deps, ...program)) };
+	return {
+		status: 200,
+		body: details({
+			versionCode,
+			versionString: versionName,
+			...(dependencies.length && { dependencies: { dependency: dependencies.map((packageName) => ({ packageName, version: 42 })) } }),
+			...(beta !== null && { testingProgramInfo: { subscribed: beta, subscribed1: beta } })
+		})
+	};
 }
 
-test('fdfe details: versionCode and versionName under payload.2.docV2(4).docDetails(13).appDetails(1)', () => {
-	const body = details(pb.message(pb.varint(3, 815410708), pb.bytes(4, '159.0.8154.107'), pb.bytes(9, 'ignored')));
-	assert.deepEqual(parseDetails(body, 'com.android.chrome'), { code: 815410708, name: '159.0.8154.107' });
-	assert.throws(() => parseDetails(wrap(2, Buffer.alloc(0)), 'x'), /missing AppDetails/);
-	assert.throws(() => parseDetails(wrap(2, pb.bytes(4, pb.bytes(13, pb.bytes(1, pb.bytes(4, '2.0'))))), 'x'), /missing versionCode/);
+test('fdfe details: the version, and what is missing or malformed', () => {
+	assert.deepEqual(parseDetails(details({ versionCode: 815410708, versionString: '159.0.8154.107' }), 'com.android.chrome'), {
+		code: 815410708,
+		name: '159.0.8154.107'
+	});
+	assert.throws(() => parseDetails(Buffer.from(toBinary(ResponseWrapperSchema, create(ResponseWrapperSchema, { payload: {} }))), 'x'), /missing AppDetails/);
+	assert.throws(() => parseDetails(details({ versionString: '2.0' }), 'x'), /missing versionCode/);
 	assert.throws(() => parseDetails(Buffer.from([0x0a, 0x09]), 'x'), /Failed to decode details/);
 });
 
-test("fdfe details: the dependencies Google Play installs first (field 34's field 3)", () => {
-	const track = parseDetailsTrack(detailsAnswer(1, 'a', false, ['com.google.android.gms', 'com.google.android.trichromelibrary_815410708']).body as Buffer, 'x');
+test('fdfe details: the dependencies Google Play installs first, and the beta flags', () => {
+	const track = parseDetailsTrack(detailsAnswer(1, 'a', false, ['com.google.android.gms', 'com.google.android.trichromelibrary']).body as Buffer, 'x');
 	assert.deepEqual(track.dependencies, [
 		{ package: 'com.google.android.gms', versionCode: 42 },
-		{ package: 'com.google.android.trichromelibrary_815410708', versionCode: 42 }
+		{ package: 'com.google.android.trichromelibrary', versionCode: 42 }
 	]);
-	assert.deepEqual(parseDetailsTrack(detailsAnswer(1, 'a').body as Buffer, 'x').dependencies, []);
-	const nameless = details(pb.message(pb.varint(3, 1), pb.bytes(34, pb.bytes(3, pb.varint(2, 5)))));
-	assert.deepEqual(parseDetailsTrack(nameless, 'x').dependencies, []);
+	assert.deepEqual(parseDetailsTrack(details({ versionCode: 1, dependencies: { dependency: [{ version: 5 }] } }), 'x').dependencies, []);
+	const beta = (answer: Answer) => parseDetailsTrack(answer.body as Buffer, 'x').beta;
+	assert.equal(beta(detailsAnswer(1, 'a', true)), true);
+	assert.equal(beta(detailsAnswer(1, 'a', false)), false);
+	assert.equal(beta(detailsAnswer(1, 'a', null)), null);
 });
 
-test('fdfe delivery: base URL, splits (unnamed ones numbered, URL-less ones dropped) and cookies (OBB entries skipped)', () => {
-	const cookie = (name: string, value: string) => pb.message(pb.bytes(1, name), pb.bytes(2, value));
-	const obb = pb.message(pb.varint(1, 0), pb.bytes(4, 'https://obb'));
-	const data = pb.message(
-		pb.bytes(3, 'https://cdn/base'),
-		pb.bytes(4, cookie('AuthToken', 'one')),
-		pb.bytes(4, obb),
-		pb.bytes(4, cookie('AuthToken', 'two')),
-		pb.bytes(4, cookie('Other', 'x')),
-		pb.bytes(15, pb.message(pb.bytes(1, 'config.x86_64'), pb.bytes(5, 'https://cdn/x86_64'))),
-		pb.bytes(15, pb.message(pb.bytes(1, 'config.en'))),
-		pb.bytes(15, pb.message(pb.bytes(5, 'https://cdn/unnamed')))
+test("fdfe delivery: the base and splits with Play's sizes and hashes, unnamed splits numbered, URL-less ones dropped, the cookies", () => {
+	const hash = createHash('sha256').update('base').digest();
+	const answer = parseDelivery(
+		delivery({
+			downloadUrl: 'https://cdn/base',
+			downloadSize: 1234n,
+			sha256: hash.toString('base64url'),
+			downloadAuthCookie: [
+				{ name: 'AuthToken', value: 'one' },
+				{ name: 'AuthToken', value: 'two' },
+				{ name: 'Other', value: 'x' }
+			],
+			splitDeliveryData: [
+				{ name: 'config.x86_64', downloadUrl: 'https://cdn/x86_64', downloadSize: 10n },
+				{ name: 'config.en' },
+				{ downloadUrl: 'https://cdn/unnamed' }
+			]
+		}),
+		'x'
 	);
-	const delivery = parseDelivery(wrap(21, pb.bytes(2, data)), 'x');
-	assert.equal(delivery.baseUrl, 'https://cdn/base');
-	assert.deepEqual(delivery.splits, [
-		{ name: 'config.x86_64', url: 'https://cdn/x86_64' },
-		{ name: 'split-1', url: 'https://cdn/unnamed' }
+	assert.deepEqual(answer.base, { url: 'https://cdn/base', size: 1234, sha256: hash.toString('hex') });
+	assert.deepEqual(answer.splits, [
+		{ name: 'config.x86_64', url: 'https://cdn/x86_64', size: 10, sha256: null },
+		{ name: 'split-1', url: 'https://cdn/unnamed', size: null, sha256: null }
 	]);
-	assert.deepEqual([...delivery.cookies], [
-		['AuthToken', 'one'],
-		['Other', 'x']
-	]);
-	assert.equal(cookieHeader(delivery.cookies), 'AuthToken=one; Other=x');
+	assert.equal(cookieHeader(answer.cookies), 'AuthToken=one; Other=x');
 	assert.equal(cookieHeader(new Map()), null);
-	assert.throws(() => parseDelivery(wrap(21, pb.bytes(2, pb.bytes(15, Buffer.alloc(0)))), 'x'), /No download URL/);
-	assert.equal(parseCookie(Buffer.from([0x0a, 0x7f])), null);
-});
-
-test('fdfe: unknown groups and fixed-width fields are skipped, the last scalar wins, malformed input throws', () => {
-	const group = Buffer.concat([pb.raw((20 << 3) | 3), pb.varint(1, 5), pb.raw((20 << 3) | 4)]);
-	const fixed = Buffer.concat([pb.raw((21 << 3) | 5), Buffer.alloc(4), pb.raw((22 << 3) | 1), Buffer.alloc(8)]);
-	const appDetails = Buffer.concat([pb.varint(3, 7), group, fixed, pb.varint(3, 440205623), pb.bytes(4, '159.0.4402.56')]);
-	assert.deepEqual(parseDetailsTrack(details(appDetails), 'x'), {
-		version: { code: 440205623, name: '159.0.4402.56' },
-		beta: null,
-		dependencies: []
-	});
-	assert.equal(parseDetails(details(pb.varint(3, -1)), 'x').code, -1);
-	assert.throws(() => parseDetails(Buffer.from([0x0a, 0x05, 0x01]), 'x'), /Failed to decode details/);
-	assert.throws(() => parseDetails(Buffer.from([0x0f]), 'x'), /Failed to decode details/);
+	assert.throws(() => parseDelivery(delivery({ splitDeliveryData: [{ name: 'config.en' }] }), 'x'), /No download URL/);
 	assert.throws(() => parseDelivery(Buffer.from([0x0a, 0x09]), 'x'), /Failed to decode delivery/);
-});
-
-test('fdfe: a singular message sent twice merges both occurrences, as protobuf parses it', () => {
-	const flagsThenEmpty = pb.message(pb.varint(3, 1), pb.bytes(35, pb.message(pb.varint(2, 1))), pb.bytes(35, Buffer.alloc(0)));
-	assert.equal(parseDetailsTrack(details(flagsThenEmpty), 'x').beta, true);
-	assert.deepEqual(parseDetails(details(pb.varint(3, 264307038), pb.bytes(4, '2.26.43.70')), 'x'), { code: 264307038, name: '2.26.43.70' });
-	const data = pb.message(pb.bytes(3, 'https://cdn/base'));
-	const twice = pb.message(pb.bytes(1, pb.message(pb.bytes(21, pb.bytes(2, data)))), pb.bytes(1, pb.message(pb.varint(99, 1))));
-	assert.equal(parseDelivery(twice, 'x').baseUrl, 'https://cdn/base');
-});
-
-test('fdfe: a declared field sent with another wire type is malformed, not misread', () => {
-	assert.throws(() => parseDetails(details(pb.message(pb.varint(3, 1), pb.varint(4, 72))), 'x'), /Failed to decode details.*versionName/);
-	assert.throws(() => parseDetails(details(pb.message(pb.bytes(3, '1'))), 'x'), /Failed to decode details.*versionCode/);
-	assert.throws(() => parseDetails(details(pb.message(pb.varint(3, 1), pb.varint(34, 1))), 'x'), /Failed to decode details.*dependencies/);
-	const split = pb.message(pb.bytes(3, 'https://cdn/base'), pb.bytes(15, pb.message(pb.bytes(1, 'config.x86_64'), pb.varint(5, 1))));
-	assert.throws(() => parseDelivery(wrap(21, pb.bytes(2, split)), 'x'), /Failed to decode delivery.*downloadUrl/);
-	assert.equal(parseCookie(pb.message(pb.bytes(1, 'c'), pb.varint(2, 1))), null);
-	const mismatchedGroup = Buffer.concat([pb.raw((20 << 3) | 3), pb.raw((21 << 3) | 4)]);
-	assert.throws(() => parseDetails(details(Buffer.concat([pb.varint(3, 1), mismatchedGroup])), 'x'), /mismatched end-group/);
-});
-
-test('fdfe details: the testing-program flags say whether the account is in the beta; their absence leaves it unknown', () => {
-	const track = (answer: Answer) => parseDetailsTrack(answer.body as Buffer, 'x');
-	assert.equal(track(detailsAnswer(1, 'a', true)).beta, true);
-	assert.equal(track(detailsAnswer(1, 'a', false)).beta, false);
-	assert.equal(track(detailsAnswer(1, 'a', null)).beta, null);
-	assert.equal(parseDetailsTrack(details(pb.message(pb.varint(3, 1), pb.bytes(35, pb.message(pb.varint(3, 1))))), 'x').beta, true);
+	// Play's hash is 32 bytes of base64url; anything else is no hash.
+	assert.equal(sha256Hex(''), null);
+	assert.equal(sha256Hex('AAAA'), null);
 });
 
 test('dispenser: token required, the Finsky fallback user agent, optional device headers only when present', () => {
@@ -269,13 +215,16 @@ test("Play: one account per profile, the stable build or any build, and a releas
 		details: (pkg, token) =>
 			pkg === 'com.microsoft.emmx' ? detailsAnswer(440205623, '159.0.4402.56') : token === 't1' ? detailsAnswer(2, 'beta', true) : detailsAnswer(1, 'stable', false),
 		delivery: (_pkg, vc) => {
-			if (vc !== 815410708) return { status: 200, body: wrap(21, Buffer.alloc(0)) };
-			const data = pb.message(
-				pb.bytes(3, `${origin}/cdn/base.apk`),
-				pb.bytes(4, pb.message(pb.bytes(1, 'AuthToken'), pb.bytes(2, 'cdn'))),
-				pb.bytes(15, pb.message(pb.bytes(1, 'config.en'), pb.bytes(5, `${origin}/cdn/split.apk`)))
-			);
-			return { status: 200, body: wrap(21, pb.bytes(2, data)) };
+			if (vc !== 815410708)
+				return { status: 200, body: Buffer.from(toBinary(ResponseWrapperSchema, create(ResponseWrapperSchema, { payload: { deliveryResponse: {} } }))) };
+			return {
+				status: 200,
+				body: delivery({
+					downloadUrl: `${origin}/cdn/base.apk`,
+					downloadAuthCookie: [{ name: 'AuthToken', value: 'cdn' }],
+					splitDeliveryData: [{ name: 'config.en', downloadUrl: `${origin}/cdn/split.apk` }]
+				})
+			};
 		},
 		cdn: { 'base.apk': base, 'split.apk': split }
 	}));

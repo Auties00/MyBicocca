@@ -99,7 +99,8 @@ export class Play {
 
 	/**
 	 * Downloads every file of a release into `dir` (base first, then the splits in the delivery's
-	 * order), each named by `fileName`, and measures and hashes it.
+	 * order), each named by `fileName`, measured and hashed, and checked against the size and SHA-256
+	 * the delivery gives.
 	 */
 	async download(
 		packageName: string,
@@ -110,11 +111,16 @@ export class Play {
 	): Promise<DeliveredFile[]> {
 		const { delivery, headers } = await this.delivery(packageName, profile, versionCode);
 		const files: DeliveredFile[] = [];
-		for (const { name, url } of [{ name: 'base', url: delivery.baseUrl }, ...delivery.splits]) {
+		for (const { name, url, size: declared, sha256: declaredSha256 } of [{ name: 'base', ...delivery.base }, ...delivery.splits]) {
 			if (files.some((f) => f.name === name)) throw Error(`${packageName} ${versionCode}: the delivery lists ${name} twice`);
 			const path = join(dir, fileName(name));
 			const { size } = await downloadToFile(url, path, headers, undefined, this.network.timeoutMs);
-			files.push({ name, path, size, sha256: await sha256Of(path) });
+			const sha256 = await sha256Of(path);
+			// What Play says the file is, checked before it is ever pinned.
+			if (declared !== null && size !== declared) throw Error(`${packageName} ${versionCode} ${name}: ${size} bytes, Play says ${declared}`);
+			if (declaredSha256 !== null && sha256 !== declaredSha256)
+				throw Error(`${packageName} ${versionCode} ${name}: SHA-256 ${sha256}, Play says ${declaredSha256}`);
+			files.push({ name, path, size, sha256 });
 			this.#log(`  ${name}: ${(size / 1024 ** 2).toFixed(1)} MB`);
 		}
 		return files;

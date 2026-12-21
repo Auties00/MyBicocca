@@ -1,0 +1,11 @@
+# `npm run proto`: TypeScript for the suite's own .proto files (proto/), as Node runs it (type
+# stripping: .ts import extensions, no enums are declared).
+version: v2
+inputs:
+  - directory: proto
+plugins:
+  - local: protoc-gen-es
+    out: src/pins/play/gen
+    opt:
+      - target=ts
+      - import_extension=ts

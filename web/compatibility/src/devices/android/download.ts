@@ -104,7 +104,7 @@ export async function fetchPin(
 		delivery ??= play().delivery(source.package, source.profile, source.versionCode);
 		try {
 			const { delivery: found, headers } = await delivery;
-			const url = name === 'base' ? found.baseUrl : found.splits.find((s) => s.name === name)?.url;
+			const url = name === 'base' ? found.base.url : found.splits.find((s) => s.name === name)?.url;
 			if (!url) throw Error(`Google Play's delivery of ${pin.what} has no ${name}`);
 			await downloadToFile(url, to, headers);
 		} catch (error) {

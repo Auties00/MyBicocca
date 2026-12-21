@@ -211,7 +211,11 @@ test("a Play pin's files are asked of the mirror; a file it lacks, of Google Pla
 				deliveries++;
 				assert.deepEqual([pkg, profile, versionCode], ['com.android.chrome', 'x86_64', 815410708]);
 				return {
-					delivery: { baseUrl: `${origin}/cdn/base`, splits: [{ name: 'config.en', url: `${origin}/cdn/split` }], cookies: new Map() },
+					delivery: {
+						base: { url: `${origin}/cdn/base`, size: null, sha256: null },
+						splits: [{ name: 'config.en', url: `${origin}/cdn/split`, size: null, sha256: null }],
+						cookies: new Map()
+					},
 					headers: {}
 				};
 			}

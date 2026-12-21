@@ -8,12 +8,14 @@
 	"scripts": {
 		"typecheck": "tsc -p src && tsc -p src/page && eslint src",
 		"test": "node --test \"src/**/!(*.browser).test.ts\"",
-		"test:browsers": "node --test --test-force-exit \"src/**/*.browser.test.ts\""
+		"test:browsers": "node --test --test-force-exit \"src/**/*.browser.test.ts\"",
+		"proto": "buf generate"
 	},
 	"dependencies": {
 		"@actions/core": "3.0.1",
 		"@aws-sdk/client-s3": "3.1194.0",
 		"@aws-sdk/lib-storage": "3.1194.0",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hono/node-server": "2.1.13",
 		"@puppeteer/browsers": "3.3.3",
 		"@wdio/image-comparison-core": "3.1.0",
@@ -29,13 +31,14 @@
 		"node-simctl": "10.0.10",
 		"pixelmatch": "8.0.0",
 		"pngjs": "7.0.0",
-		"protobufjs": "8.8.1",
 		"web-vitals": "6.2.3",
 		"webdriverio": "10.1.0",
 		"ws": "8.23.3",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
+		"@bufbuild/buf": "1.76.0",
+		"@bufbuild/protoc-gen-es": "2.17.0",
 		"@types/node": "24.19.2",
 		"@types/pngjs": "6.0.5",
 		"@types/ws": "8.18.2",
