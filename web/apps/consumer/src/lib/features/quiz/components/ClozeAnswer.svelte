@@ -29,6 +29,11 @@
 
 	function control(gap: Gap, index: number, glyphs: Element): HTMLElement {
 		const label = gap.label ?? m.quiz_gap_label({ number: index + 1 });
+		/*
+		 * Named by the app, not by Moodle, the gap is in the interface's language inside the teacher's
+		 * text (lang=""), as its mark is; the teacher's choices in it keep theirs.
+		 */
+		const own = gap.label === null;
 		const value = response[gap.name] ?? gap.value;
 		let element: HTMLInputElement | HTMLSelectElement;
 		if (gap.kind === 'menu') {
@@ -37,6 +42,7 @@
 				const item = document.createElement('option');
 				item.value = option.value;
 				item.textContent = option.value === gap.blank && !option.label ? '—' : option.label || '—';
+				if (own) item.lang = '';
 				select.append(item);
 			}
 			select.value = value;
@@ -58,6 +64,7 @@
 		}
 		element.className = `gap ${gap.kind}`;
 		element.setAttribute('aria-label', label);
+		if (own) element.lang = getLocale();
 		if (!review || gap.mark === null) return element;
 		const wrap = document.createElement('span');
 		wrap.className = `marked ${gap.mark}`;

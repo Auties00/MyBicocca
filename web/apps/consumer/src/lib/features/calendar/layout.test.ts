@@ -6,6 +6,7 @@ import {
 	openingMinute,
 	paddedRange,
 	pinchScroll,
+	stackBoxes,
 	timelineWindow
 } from './layout.ts';
 
@@ -99,6 +100,30 @@ describe('layoutDay', () => {
 			['due', at(9), at(9, 24), 0.5],
 			['lesson', at(9, 10), at(10), 0.5]
 		]);
+	});
+});
+
+describe('stackBoxes', () => {
+	it('leaves 24 px of each card below the ones nudged over it', () => {
+		const placed = layoutDay([
+			span(at(9), at(11), 'a'),
+			span(at(9), at(11), 'b'),
+			span(at(9, 30), at(11), 'c')
+		]);
+		const boxes = stackBoxes(placed, at(9), 1);
+		/* c starts 30 px down, but b was nudged to 25: from its start c would leave 6 px of b. */
+		expect(boxes.map((box) => box.top)).toEqual([1, 25, 49]);
+		/* Shortened from the top: its end stays where 11:00 is. */
+		expect(boxes[2].top + boxes[2].height).toBe(1 + 120 - 2);
+	});
+
+	it('keeps cards in place that already leave enough, or do not overlap', () => {
+		const placed = layoutDay([
+			span(at(9), at(11), 'a'),
+			span(at(10), at(11), 'b'),
+			span(at(11), at(12), 'c')
+		]);
+		expect(stackBoxes(placed, at(9), 1).map((box) => box.top)).toEqual([1, 61, 121]);
 	});
 });
 

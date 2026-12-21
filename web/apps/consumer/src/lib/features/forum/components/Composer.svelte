@@ -392,6 +392,10 @@
 	</div>
 </form>
 
+<!--
+	Safari focuses no button or link that is clicked: kept after such a click, the draft has no opener
+	to give the focus back to, and the focus would be left on the page; it goes to the message.
+-->
 <ConfirmDialog
 	bind:open={confirming}
 	title={m.forum_discard_title()}
@@ -406,6 +410,7 @@
 		leaving = null;
 		if (back) editor?.focus();
 	}}
+	returnFocus={() => (settled ? null : editor)}
 />
 
 <style>

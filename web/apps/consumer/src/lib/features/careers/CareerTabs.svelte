@@ -408,6 +408,16 @@
 		opacity: 0.9;
 	}
 
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the darker ink is invalid once its
+	 * variables are in, and the pill would take the tab's colour: the full ink instead.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.state {
+			color: var(--text);
+		}
+	}
+
 	@media (width < 600px) {
 		.tab {
 			gap: 5px;

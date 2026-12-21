@@ -708,6 +708,29 @@
 		background: color-mix(in oklch, var(--sw-container) 50%, transparent);
 	}
 
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the mix above would leave no fill
+	 * at all: the half-strength fill is the event's colour in a layer under the words instead.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.wide .outside .chip.all-day {
+			position: relative;
+			isolation: isolate;
+			background: transparent;
+		}
+
+		.wide .outside .chip.all-day::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--sw-container);
+			opacity: 0.5;
+			pointer-events: none;
+		}
+	}
+
 	.wide .day {
 		justify-self: start;
 		place-items: center;
@@ -836,6 +859,19 @@
 	.summary-dots {
 		color: color-mix(in oklch, var(--text-muted) 65%, var(--text));
 		font-weight: 600;
+	}
+
+	/*
+	 * Without color-mix() the darker ink is invalid once its variables are in, and the text would
+	 * take its parent's colour, the white of a busy day included: the full ink instead, which keeps
+	 * its contrast on the tint.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.chip .time,
+		.more,
+		.summary-dots {
+			color: var(--text);
+		}
 	}
 
 	.summary-dots {

@@ -109,6 +109,52 @@ export function layoutDay<T extends TimeSpan>(events: readonly T[]): Placement<T
 	});
 }
 
+/** The least of a stacked card left in sight, and its least height: the smallest target to tap. */
+const STACK_REVEAL = 24;
+
+/** Where a card is drawn in its day column, in px from the top of the window. */
+export interface CardBox {
+	top: number;
+	height: number;
+}
+
+/** A card's box from its padded minutes: a pixel's gap above it and below it. */
+export function cardBox(placed: TimeSpan, origin: number, minutePx: number): CardBox {
+	return {
+		top: (placed.start - origin) * minutePx + 1,
+		height: Math.max(8, (placed.end - placed.start) * minutePx - 2)
+	};
+}
+
+/**
+ * The boxes of one day's cards when a column too narrow for lanes stacks them instead, each drawn
+ * over the ones before it (`layoutDay`'s order). Every card starts at least {@link STACK_REVEAL}
+ * below the top of each earlier card it overlaps, as that one ended up, so both labels stay
+ * readable and what shows of the covered card is still a whole target to tap (WCAG 2.5.8's 24 px).
+ * Measured from where the earlier cards were put, not from their start: two cards nudged down
+ * would otherwise leave a third, starting a little later, all but covering the second. A card is
+ * nudged down by shortening it, its end staying where its time ends, and is never shorter than
+ * that much.
+ */
+export function stackBoxes(
+	placements: readonly TimeSpan[],
+	origin: number,
+	minutePx: number
+): CardBox[] {
+	const boxes: CardBox[] = [];
+	placements.forEach((placed, index) => {
+		const box = cardBox(placed, origin, minutePx);
+		let floor = box.top;
+		for (let before = 0; before < index; before++) {
+			if (placements[before].end > placed.start)
+				floor = Math.max(floor, boxes[before].top + STACK_REVEAL);
+		}
+		const nudge = Math.min(floor - box.top, Math.max(0, box.height - STACK_REVEAL));
+		boxes.push({ top: box.top + nudge, height: Math.max(STACK_REVEAL, box.height - nudge) });
+	});
+	return boxes;
+}
+
 /** Odd hour lines and labels fade out as the grid shrinks: hidden below ~36 px per hour. */
 export function oddHourAlpha(minutePx: number): number {
 	return Math.min(1, Math.max(0, (minutePx - 0.6) / (0.85 - 0.6)));
