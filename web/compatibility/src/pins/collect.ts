@@ -1,10 +1,11 @@
-// Every pinned download, from the four places that hold them: the desktop lockfile, the Android and
-// iOS pin tables, and the Gradle wrapper of the in-app test apps.
+// Every pinned download, from the places that hold them: the desktop lockfile, the Windows virtual
+// display's pins, the Android and iOS pin tables, and the Gradle wrapper of the in-app test apps.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Browser, BrowserPlatform, getDownloadUrl } from '@puppeteer/browsers';
 import { allPins, GECKODRIVER, type Pin } from '../devices/android/pins.ts';
 import { isPuppeteer, readLock, type Artifact, type Lock, type PuppeteerArtifact } from '../devices/desktop/releases.ts';
+import { VIRTUAL_DISPLAY } from '../devices/desktop/pins.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
 
 export const GRADLE_WRAPPER = fileURLToPath(
@@ -34,6 +35,7 @@ export type Pinned =
 	| (Common & { kind: 'image'; repository: string; digest: string });
 
 const LOCK_SOURCE = 'devices/desktop/releases.lock.json';
+export const WINDOWS_SOURCE = 'devices/desktop/pins.ts';
 export const ANDROID_SOURCE = 'devices/android/pins.ts';
 export const IOS_SOURCE = 'devices/ios/versions.ts';
 export const GRADLE_SOURCE = 'devices/android/apps/gradle/wrapper/gradle-wrapper.properties';
@@ -107,6 +109,17 @@ export function desktopPins(lock: Lock): Pinned[] {
 	return out;
 }
 
+/** The virtual display Windows provisioning installs: nefcon, the driver of each architecture, its settings. */
+function windowsPins(pins: typeof VIRTUAL_DISPLAY): Pinned[] {
+	return [
+		urlPin('windows nefcon', WINDOWS_SOURCE, pins.nefcon.url, pins.nefcon.sha256),
+		...Object.entries(pins.driver).map(([arch, pin]) =>
+			urlPin(`windows virtual display driver ${arch}`, WINDOWS_SOURCE, pin.url, pin.sha256)
+		),
+		urlPin('windows virtual display settings', WINDOWS_SOURCE, pins.settings.url, pins.settings.sha256)
+	];
+}
+
 /** Every APK the Android jobs install, and their geckodrivers. */
 function androidPins(
 	pins: readonly Pin[],
@@ -159,6 +172,7 @@ export function gradlePin(properties: string): Pinned {
 
 interface Sources {
 	lock: Lock;
+	windows: typeof VIRTUAL_DISPLAY;
 	android: readonly Pin[];
 	geckodrivers: Readonly<Record<string, { url: string; sha256: string }>>;
 	ios: Readonly<Record<string, { url: string; size: number }>>;
@@ -168,6 +182,7 @@ interface Sources {
 export function readSources(): Sources {
 	return {
 		lock: readLock(),
+		windows: VIRTUAL_DISPLAY,
 		android: allPins(),
 		geckodrivers: GECKODRIVER,
 		ios: PACKAGES,
@@ -178,6 +193,7 @@ export function readSources(): Sources {
 export function collectPins(sources: Sources = readSources()): Pinned[] {
 	return [
 		...desktopPins(sources.lock),
+		...windowsPins(sources.windows),
 		...androidPins(sources.android, sources.geckodrivers),
 		...iosPins(sources.ios),
 		gradlePin(sources.gradle)

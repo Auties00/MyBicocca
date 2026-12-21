@@ -74,7 +74,12 @@ export const Installed = z.object({
 	/** The engine's major version, when known before the start. */
 	major: z.number().optional(),
 	/** The screen resolution provisioning set (Windows runners start at 1024×768); `launch` checks it. */
-	screen: z.object({ width: z.number(), height: z.number() }).optional()
+	screen: z.object({ width: z.number(), height: z.number() }).optional(),
+	/**
+	 * The system's display scaling provisioning set, as a factor (Windows on a virtual display, at the
+	 * target's); absent where the system keeps its own and only the browser is scaled.
+	 */
+	scaling: z.number().optional()
 });
 
 export type Installed = z.infer<typeof Installed>;
