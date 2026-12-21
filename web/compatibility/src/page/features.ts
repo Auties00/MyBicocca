@@ -81,15 +81,70 @@ async function fontsSettled(timeout: number) {
 	await Promise.race([document.fonts.ready, pause(timeout)]);
 }
 
+/** A face's family, weight and style as a key: quotes and spacing aside, `normal` for none. */
+function faceKey(family: string, weight: string, style: string) {
+	const words = (text: string) => text.replace(/["']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+	const weightOf = (text: string) => (words(text) || 'normal').replace(/\bnormal\b/g, '400').replace(/\bbold\b/g, '700');
+	return `${words(family)}|${weightOf(weight)}|${words(style) || 'normal'}`;
+}
+
+/** The @font-face rules of the page's style sheets (those it can read), nested rules included. */
+function fontFaceRules(): CSSFontFaceRule[] {
+	const found: CSSFontFaceRule[] = [];
+	const walk = (rules: CSSRuleList | undefined) => {
+		for (const rule of rules ? [...rules] : []) {
+			if (rule instanceof CSSFontFaceRule) found.push(rule);
+			else if (rule instanceof CSSImportRule) walk(readable(rule.styleSheet));
+			else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+		}
+	};
+	const readable = (sheet: CSSStyleSheet | null) => {
+		try {
+			return sheet?.cssRules;
+		} catch {
+			// Another origin's sheet: its faces are not known, and its failures are counted.
+			return undefined;
+		}
+	};
+	for (const sheet of [...document.styleSheets]) walk(readable(sheet));
+	return found;
+}
+
 /**
- * What failed to paint: fonts that did not load, and images that finished loading without a picture.
- * Waits up to `timeout` ms for fonts still loading; lazy images not yet asked for are not counted.
+ * Faces whose every source is `local()`: a metric override of a font the system may not have (the
+ * app's size-adjusted fallbacks of Arial and Georgia, absent on Linux). Such a face that finds no
+ * font is skipped by the browser for the next family in the stack, as the CSS means: nothing was to
+ * be downloaded, so it is no failure to paint. A face with a `url()` still counts when it fails.
+ */
+function localOnlyFaces(): Set<string> {
+	const local = new Set<string>();
+	const fetched = new Set<string>();
+	for (const rule of fontFaceRules()) {
+		const style = rule.style;
+		const key = faceKey(
+			style.getPropertyValue('font-family'),
+			style.getPropertyValue('font-weight'),
+			style.getPropertyValue('font-style')
+		);
+		const src = style.getPropertyValue('src');
+		(/\burl\(/i.test(src) || !/\blocal\(/i.test(src) ? fetched : local).add(key);
+	}
+	for (const key of fetched) local.delete(key);
+	return local;
+}
+
+/**
+ * What failed to paint: fonts that did not load (a face only of `local()` fonts aside: see
+ * `localOnlyFaces`), and images that finished loading without a picture. Waits up to `timeout` ms
+ * for fonts still loading; lazy images not yet asked for are not counted.
  */
 export async function paintFailures(timeout = 5000) {
 	await fontsSettled(timeout);
+	const local = localOnlyFaces();
 	const fonts: string[] = [];
 	document.fonts.forEach((face) => {
-		if (face.status === 'error') fonts.push(`${face.family} ${face.weight} ${face.style}`);
+		if (face.status !== 'error' || local.has(faceKey(face.family, face.weight, face.style))) return;
+		fonts.push(`${face.family} ${face.weight} ${face.style}`);
 	});
 	const images: string[] = [];
 	await Promise.all(

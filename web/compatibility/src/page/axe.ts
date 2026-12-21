@@ -10,7 +10,7 @@ import type { AxeResults, ElementContext, NodeResult, Result, RunOptions } from 
 // eslint-disable-next-line es-x/no-json-modules, es-x/no-import-attributes
 import allowList from './contrast-allow.json' with { type: 'json' };
 import { AXE_PATH } from './options.ts';
-import { message } from './dom.ts';
+import { message, still, styleOf } from './dom.ts';
 
 interface Axe {
 	run(context: ElementContext, options: RunOptions): Promise<AxeResults>;
@@ -28,7 +28,7 @@ export interface AxeIssue {
 
 type Theme = 'light' | 'dark';
 
-interface Allowed {
+export interface Allowed {
 	rule: string;
 	theme: Theme | 'any';
 	selector: string;
@@ -173,12 +173,12 @@ function theme(): Theme {
 	return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-/** Whether a finding is on the stored list: same rule, same theme, and the element matches exactly. */
-function listed(rule: string, shown: Theme, node: NodeResult) {
+/** Whether a finding is on the list: same rule, same theme, and the element matches exactly. */
+function listed(entries: readonly Allowed[], rule: string, shown: Theme, node: NodeResult) {
 	const element = node.element;
 	return (
 		!!element &&
-		(allowList.entries as Allowed[]).some((entry) => {
+		entries.some((entry) => {
 			if (entry.rule !== rule || (entry.theme !== 'any' && entry.theme !== shown)) return false;
 			try {
 				return element.matches(entry.selector);
@@ -203,13 +203,40 @@ function issue(result: Result, nodes: NodeResult[]): AxeIssue {
 }
 
 /**
- * Runs axe on the page, or within `scope`. `violations` holds every finding not on the stored list;
+ * Renders what `content-visibility: auto` skips while it is off screen, until the returned function puts
+ * it back. Skipped, an element keeps a placeholder box (its `contain-intrinsic-size`) that axe would
+ * measure as its real one: rows of 60px placeholders where the real ones are 82 to 202px tall "overlap"
+ * for target-size, and their text has no colours to compare. Set inline on those elements alone, and
+ * only while axe runs, so the page's own choice (kept for speed) is undone for nothing else; nothing
+ * scrolls, as rendering them by scrolling each into view would.
+ */
+function renderSkipped(root: ParentNode): () => void {
+	const forced: { e: HTMLElement; value: string; priority: string }[] = [];
+	for (const e of root.querySelectorAll<HTMLElement>('*')) {
+		if (!e.style || styleOf(e).contentVisibility !== 'auto') continue;
+		forced.push({ e, value: e.style.getPropertyValue('content-visibility'), priority: e.style.getPropertyPriority('content-visibility') });
+		e.style.setProperty('content-visibility', 'visible', 'important');
+	}
+	return () => {
+		for (const { e, value, priority } of forced)
+			if (value) e.style.setProperty('content-visibility', value, priority);
+			else e.style.removeProperty('content-visibility');
+	};
+}
+
+/**
+ * Runs axe on the page, or within `scope` (with `list` in place of the stored list: tests), once what animates has come to rest (a page fading in
+ * after a resize is measured mid-fade otherwise: its colours are not yet the ones it settles on), with
+ * what `content-visibility` skips rendered. `violations` holds every finding not on the stored list;
  * `listed` the ones that are. `dark` says whether the dark theme was shown, and `inert` whether the
  * browser knows `inert` (before it, what is hidden with it stays in the keyboard's way).
  */
-export async function axe(scope?: string) {
+export async function axe(scope?: string, list: readonly Allowed[] = allowList.entries as Allowed[]) {
 	const { engine, changes } = await load();
 	const context: ElementContext = scope ? scope : document;
+	const restore = renderSkipped((scope && document.querySelector(scope)) || document);
+	// After the rendering: what starts animating as it first renders comes to rest too.
+	await still();
 	const lent = lend(changes);
 	let results: AxeResults;
 	put(lent, 'after');
@@ -225,12 +252,13 @@ export async function axe(scope?: string) {
 		throw Error('axe failed: ' + message(error));
 	} finally {
 		put(lent, 'before');
+		restore();
 	}
 	const shown = theme();
 	const violations: AxeIssue[] = [];
 	const allowed: AxeIssue[] = [];
 	for (const result of results.violations) {
-		const ok = result.nodes.filter((n) => listed(result.id, shown, n));
+		const ok = result.nodes.filter((n) => listed(list, result.id, shown, n));
 		const bad = result.nodes.filter((n) => !ok.includes(n));
 		if (bad.length) violations.push(issue(result, bad));
 		if (ok.length) allowed.push(issue(result, ok));

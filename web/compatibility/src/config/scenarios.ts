@@ -108,13 +108,18 @@ const tourAfterElearning = [
 	...toElearning,
 	next('Accedi con UniMiB')
 ];
-/** CoffeecApp, signed in to as the demo lets anyone. */
+/**
+ * CoffeecApp, signed in to as the demo lets anyone: its panels (`#balance`, `#top-up`, `#tag`,
+ * `#account`, `#cards`) then show. The demo's account has €2.85, a Visa ending 4242 and a linked tag.
+ */
 const coffeecApp = [
 	fill('main input[type=tel]', '3330000000'),
 	fill('main input[type=password]', 'demo'),
-	press('main button', 'Accedi'),
-	see('main button', 'Modifica nome')
+	press('main button[type=submit]', 'Accedi'),
+	see('main #balance button', 'Usa un distributore')
 ];
+/** CoffeecApp's wallet: its balance as the page writes it. */
+const balance = (euros: string) => see('main #balance .balance', euros);
 const startAssignment = [
 	press('main button', 'Inizia il compito'),
 	confirm,
@@ -382,47 +387,53 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Condividi]')]
 	},
 	{
-		name: 'coffeecapp-name',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		name: 'coffeecapp-profile',
+		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/EditProfileDialog'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main button', 'Modifica nome')]
+		open: [...coffeecApp, press('main #account button[aria-label="Modifica profilo"]')]
 	},
 	{
 		name: 'coffeecapp-password',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/ChangePasswordDialog'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main button', 'Cambia password')]
+		open: [...coffeecApp, press('main #account button', 'Cambia password')]
 	},
 	{
 		name: 'coffeecapp-card',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		uses: ['coffeecapp/components/CardsPanel'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main button[aria-label="Rimuovi carta"]')]
+		open: [...coffeecApp, press('main #cards button[aria-label^="Rimuovi "]')]
 	},
 	{
 		name: 'coffeecapp-unlink',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		uses: ['coffeecapp/components/TagPanel'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main button[aria-label="Scollega tag"]')]
+		open: [...coffeecApp, press('main #tag button', 'Scollega tag')]
 	},
 	{
-		// Linking a tag is offered once none is: the demo's is unlinked first.
+		// Linking a tag over the one linked; with none, "Collega tag" opens the same dialog (the flow).
 		name: 'coffeecapp-tag',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		uses: ['coffeecapp/components/TagPanel', 'coffeecapp/components/LinkTagDialog'],
 		route: 'services/coffeecapp',
-		open: [
-			...coffeecApp,
-			press('main button[aria-label="Scollega tag"]'),
-			confirm,
-			gone(DIALOG),
-			press('main button', 'Collega tag')
-		]
+		open: [...coffeecApp, press('main #tag button', 'Cambia tag')]
+	},
+	{
+		name: 'coffeecapp-dispenser',
+		uses: ['coffeecapp/components/WalletPanel', 'coffeecapp/components/DispenserDialog'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main #balance button', 'Usa un distributore')]
 	},
 	{
 		name: 'coffeecapp-sign-out',
-		uses: ['coffeecapp/components/CoffeecAppPage'],
+		uses: ['coffeecapp/components/AccountPanel'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main button[aria-label=Esci]')]
+		open: [...coffeecApp, press('main #account button', 'Esci')]
+	},
+	{
+		name: 'coffeecapp-delete',
+		uses: ['coffeecapp/components/AccountPanel'],
+		route: 'services/coffeecapp',
+		open: [...coffeecApp, press('main #account button', 'Elimina account')]
 	},
 	{
 		name: 'shortcuts',
@@ -590,20 +601,93 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			see('button.card', 'Basi di Dati')
 		]
 	},
+	// CoffeecApp as the web app has it: the wallet, top-ups, cards, the tag and the dispensers. Creating
+	// an account, resetting the password and changing the email or phone are left to CoffeecApp's own
+	// app (its service asks for a reCAPTCHA a browser here cannot solve), so no flow does them.
 	{
+		// The demo's tag unlinked, then another linked by its code.
 		name: 'coffeecapp-tag',
 		route: 'services/coffeecapp',
 		steps: [
 			...coffeecApp,
-			press('main button[aria-label="Scollega tag"]'),
+			press('main #tag button', 'Scollega tag'),
 			confirm,
 			gone(DIALOG),
-			press('main button', 'Collega tag'),
+			see('main #tag', 'Nessun tag collegato'),
+			press('main #tag button', 'Collega tag'),
 			fill(DIALOG + ' input', '04A1B2C3D4E5F6'),
 			primary,
 			gone(DIALOG),
-			see('main button[aria-label="Scollega tag"]')
+			see('main #tag .code', '04 A1 B2 C3 D4 E5 F6')
 		]
+	},
+	{
+		// A top-up with the saved card, credited at once.
+		name: 'coffeecapp-top-up',
+		route: 'services/coffeecapp',
+		steps: [
+			...coffeecApp,
+			press('main #top-up label', '20 €'),
+			see('main #top-up input[value="20"]:checked'),
+			press('main #top-up button', 'Paga 20,00 €'),
+			see('.toaster .message', 'Ricarica di 20,00 € completata'),
+			balance('22,85 €')
+		]
+	},
+	{
+		// From €50 the demo's bank asks for its check (3-D Secure): the top-up waits, and is credited
+		// once the student says the check is done.
+		name: 'coffeecapp-top-up-bank-check',
+		route: 'services/coffeecapp',
+		steps: [
+			...coffeecApp,
+			press('main #top-up label', '50 €'),
+			press('main #top-up button', 'Paga 50,00 €'),
+			see('main #top-up', 'La banca chiede una verifica'),
+			press('main #top-up button', 'Ho completato la verifica'),
+			see('.toaster .message', 'Ricarica di 50,00 € completata'),
+			balance('52,85 €')
+		]
+	},
+	{
+		// An online machine by the code under its QR, typed: the dialog opens on the camera where there
+		// is one, which gives way to the field. The session opens, the machine vends and ends it (the
+		// demo's after three polls), and the vend is taken from the balance.
+		name: 'coffeecapp-dispenser',
+		route: 'services/coffeecapp',
+		needs: 'camera',
+		steps: [
+			...coffeecApp,
+			press('main #balance button', 'Usa un distributore'),
+			press('button', 'Scrivi il codice'),
+			fill(DIALOG + ' input', 'DEMO-01'),
+			press(DIALOG + ' footer button', 'Collegati'),
+			see(DIALOG + ' .lead', 'Collegato'),
+			see(DIALOG + ' .lead', 'Sessione terminata'),
+			press(DIALOG + ' footer button', 'Fatto'),
+			gone(DIALOG),
+			balance('2,55 €')
+		]
+	},
+	{
+		// The fields start empty, as a fill needs (the profile's start filled in: its layer is checked).
+		name: 'coffeecapp-password',
+		route: 'services/coffeecapp',
+		steps: [
+			...coffeecApp,
+			press('main #account button', 'Cambia password'),
+			fill(DIALOG + ' input[autocomplete=current-password]', 'demo'),
+			fill(DIALOG + ' .new input', 'Bicocca-2026x'),
+			fill(DIALOG + ' input[autocomplete=new-password]:not(.new input)', 'Bicocca-2026x'),
+			primary,
+			gone(DIALOG),
+			see('.toaster .message', 'Password cambiata')
+		]
+	},
+	{
+		name: 'coffeecapp-sign-out',
+		route: 'services/coffeecapp',
+		steps: [...coffeecApp, press('main #account button', 'Esci'), confirm, gone(DIALOG), see('main h2', 'Accedi a CoffeecApp')]
 	},
 	{
 		// The same sign-in where no second window can open: the page goes to E-Learning's sign-in itself,

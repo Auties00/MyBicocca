@@ -21,6 +21,11 @@
 	.switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 	.switch .art { display: inline-block; width: 60px; height: 32px; background: #ccc; }
 	dialog button:focus-visible { outline: 3px solid rgb(0, 90, 200); }
+	/* A metric override of a system font this system lacks, and a web font that is not there. */
+	@font-face { font-family: 'CI Local Only'; src: local('CI No Such System Font'); size-adjust: 101%; }
+	@font-face { font-family: 'CI Missing Web Font'; src: url('/missing-font.woff2') format('woff2'); }
+	.local-face { font-family: 'CI Local Only', sans-serif; }
+	.missing-face { font-family: 'CI Missing Web Font', sans-serif; }
 </style>
 </head>
 <body>
@@ -31,14 +36,23 @@
 	<button>Prenota</button>
 	<p>Analisi matematica, lunedì 3 ottobre</p>
 	<p translate="no">Annulla</p>
+	<!-- Content the app marks: Esse3's Italian, a teacher's text of no known language, notes in
+	     English; and the app's own word inside the teacher's text, in the page's language again. -->
+	<h2 class="desk" lang="it">Prenota</h2>
+	<div lang=""><p>Prenota</p><span class="reinstated" lang="en">Prenota</span></div>
+	<p lang="en">Prenota</p>
 	<div class="row"><span>A row</span><span class="actions"><button>Delete</button></span></div>
 	<div class="touch"><span class="only"><button>Hidden on mice</button></span></div>
 	<button class="icon" id="unnamed"></button>
 	<img id="broken" src="/missing.png" alt="Missing">
+	<p class="local-face">Fallback</p>
+	<p class="missing-face">Web font</p>
 	<div class="box"><input id="boxed" aria-label="Name in a box"></div>
 	<div class="bare"><input id="bare" aria-label="Name with no focus ring"></div>
 	<label class="switch"><input type="checkbox" id="lock" onchange="this.checked && document.getElementById('layer').showModal()"><span class="art" id="lock-art">Lock</span></label>
 	<button id="opener" onclick="document.getElementById('layer').showModal()">Open</button>
+	<button id="menu-button" popovertarget="menu" aria-controls="menu" aria-haspopup="menu">More</button>
+	<div id="menu" popover role="menu"><button role="menuitem" id="menu-open" onclick="openFromMenu()">Open from the menu</button></div>
 	<dialog id="layer" onkeydown="trap(event)">
 		<h2>A layer</h2>
 		<button id="first">First</button>
@@ -53,6 +67,18 @@
 			lock.checked = false;
 			lock.focus();
 		}
+	});
+	// As the app does for a dialog opened from a menu: the menu closes, and the dialog gives the focus
+	// back to the menu's button, the item that opened it being hidden.
+	let fromMenu = false;
+	function openFromMenu() {
+		document.getElementById('menu').hidePopover();
+		fromMenu = true;
+		document.getElementById('layer').showModal();
+	}
+	document.getElementById('layer').addEventListener('close', () => {
+		if (fromMenu) document.getElementById('menu-button').focus();
+		fromMenu = false;
 	});
 	// As the app's dialogs do: Tab from the last control goes back to the first, Shift+Tab the other way.
 	function trap(event) {

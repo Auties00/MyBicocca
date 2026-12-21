@@ -160,9 +160,16 @@ describe('the university stand-in', () => {
 	});
 
 	it('answers as each fixture, as the demo build does', async () => {
+		// The empty account is a student with a career and no data: its careers answer, its lists do not.
 		const empty = await ask(API + 'login', { fixture: 'empty' });
-		assert.deepEqual(empty.body.user.trattiCarriera, []);
-		const none = await ask(API + 'carriere-service-v1/carriere', { fixture: 'empty' });
+		assert.equal(empty.body.user.trattiCarriera.length, 1);
+		const careers = await ask(API + 'carriere-service-v1/carriere', { fixture: 'empty' });
+		assert.equal(careers.status, 200);
+		assert.ok(careers.body.length >= 1);
+		const matId = careers.body[0].matId;
+		const none = await ask(API + `libretto-service-v2/libretti/${matId}/righe/`, {
+			fixture: 'empty'
+		});
 		assert.equal(none.status, 404);
 
 		const huge = await ask(API + 'carriere-service-v1/carriere', { fixture: 'huge' });

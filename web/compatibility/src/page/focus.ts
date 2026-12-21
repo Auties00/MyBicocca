@@ -1,9 +1,14 @@
 // The focus around layers: it moves into a layer as it opens, Tab keeps it inside, it returns to the
 // control that opened the layer when it closes, and wherever it is, its ring shows.
 import { TARGET } from './contract.ts';
-import { describe, drawnElsewhere, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
+import { describe, drawnElsewhere, popped, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
+import { depth } from './state.ts';
 
 const OPENER = 'data-ci-opener';
+/** A control pressed on the way to the opener, valued by how many layers were open before it. */
+const TRIGGER = 'data-ci-trigger';
+/** The layer the opener was in, once `markOpener` found it there. */
+const OPENER_LAYER = 'data-ci-opener-layer';
 
 /** What the keyboard reaches with Tab. */
 const TABBABLE =
@@ -15,9 +20,31 @@ const TABBABLE =
  * before pressing that control. False when nothing is marked.
  */
 export function markOpener(): boolean {
-	for (const old of document.querySelectorAll('[' + OPENER + ']')) old.removeAttribute(OPENER);
+	for (const mark of [OPENER, OPENER_LAYER])
+		for (const old of document.querySelectorAll('[' + mark + ']')) old.removeAttribute(mark);
 	const control = document.querySelector('[' + TARGET + ']');
 	control?.setAttribute(OPENER, '');
+	// An opener in a menu or popover: the control pressed to open that layer (the last one pressed
+	// while one layer fewer was open) is kept as its trigger; every other mark goes.
+	const top = topLayer();
+	const layer = control && top?.element.contains(control) ? top.element : null;
+	layer?.setAttribute(OPENER_LAYER, '');
+	const below = String(depth() - 1);
+	for (const e of document.querySelectorAll('[' + TRIGGER + ']'))
+		if (!layer || e.getAttribute(TRIGGER) !== below || layer.contains(e)) e.removeAttribute(TRIGGER);
+	return !!control;
+}
+
+/**
+ * Remembers the control `seek` marked last, just pressed on the way to a layer's opener, with how
+ * many layers were open before the press. Later presses at that depth or above replace it: what
+ * opened a layer is the last press made beneath it.
+ */
+export function markTrigger(before: number): boolean {
+	for (const old of document.querySelectorAll('[' + TRIGGER + ']'))
+		if (Number(old.getAttribute(TRIGGER)) >= before) old.removeAttribute(TRIGGER);
+	const control = document.querySelector('[' + TARGET + ']');
+	control?.setAttribute(TRIGGER, String(before));
 	return !!control;
 }
 
@@ -134,9 +161,22 @@ function onOpener(opener: Element, active: Element) {
 }
 
 /**
+ * Whether the focus is on the trigger of the menu or popover the opener was in, with that layer closed
+ * and the opener gone with it: the opener can hold no focus then, and its trigger stands for it, as
+ * the ARIA menu pattern returns the focus to a closed menu's button.
+ */
+function onTrigger(opener: Element | null, active: Element) {
+	const trigger = document.querySelector('[' + TRIGGER + ']');
+	if (!trigger || !onOpener(trigger, active)) return false;
+	const layer = document.querySelector('[' + OPENER_LAYER + ']');
+	const closed = !layer || !(popped(layer) || layer.matches('dialog[open]'));
+	return closed && (!opener || !shown(opener));
+}
+
+/**
  * The focus as the layer checks see it: the top layer, the focused element, whether it is inside the
- * layer or on the opener `markOpener` remembered, whether its ring shows, and how many stops Tab has
- * in the layer (or the page).
+ * layer, on the opener `markOpener` remembered, or on the trigger of the closed menu that opener was
+ * in, whether its ring shows, and how many stops Tab has in the layer (or the page).
  */
 export function focusState() {
 	const top = topLayer();
@@ -161,6 +201,7 @@ export function focusState() {
 		active: none ? null : describe(active),
 		inside: !none && !!top && top.element.contains(active),
 		opener: !none && !!opener && onOpener(opener, active),
+		trigger: !none && onTrigger(opener, active),
 		ring: none ? { visible: false, how: 'nothing has the focus' } : ring(active, top?.element),
 		stops
 	};

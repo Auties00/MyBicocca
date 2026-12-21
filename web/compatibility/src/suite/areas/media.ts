@@ -3,6 +3,7 @@
 // half-open posture of a foldable. Each first proves the page sees the setting.
 import { flows, layers } from '../../config/scenarios.ts';
 import { Unsupported } from '../../devices/device.ts';
+import { DESKTOP, fits, resize } from '../boxes.ts';
 import { area, scenario, Skip, skip } from '../context.ts';
 import { cannotOpen, closeLayer, layerFits, openLayer, openPin } from '../layers.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
@@ -14,13 +15,17 @@ const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'sett
 area((c) => {
 	scenario('reduced motion: layers', async (_t, c) => {
 		const d = c.device;
+		// A desktop at its desktop size, as the focus checks are: the layers of the desktop layout open,
+		// the phone layout's (the canteen's dish, a side panel there) are the phone sizes' to check.
+		const box = c.target.kind !== 'ios' && c.target.kind !== 'android' && fits(d, DESKTOP) ? DESKTOP : undefined;
+		if (box) await resize(d, box);
 		await apply(d, { reducedMotion: true });
 		await visit(d, c.site, 'services');
 		const seen = await d.call('appearance', []);
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		const problems: string[] = [];
 		for (const layer of layers) {
-			if (!layerFits(layer, c.target, undefined) || (await cannotOpen(d, layer))) continue;
+			if (!layerFits(layer, c.target, box) || (await cannotOpen(d, layer))) continue;
 			try {
 				await openLayer(d, c.site, layer);
 				await audit(d, `${layer.name} open`);
@@ -46,6 +51,7 @@ area((c) => {
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				if (!(await d.call('appearance', [])).reducedMotion) throw Error('The page does not see reduced motion');
+				if (await cannotOpen(d, flow)) continue;
 				await runSteps(d, flow.steps);
 			} catch (error) {
 				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.

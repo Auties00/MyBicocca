@@ -98,5 +98,8 @@ export const pages: readonly Page[] = z
 /** Pages the app may send on to another address of its own, by design (by window size): where to. */
 export const LANDS: Readonly<Record<string, string>> = {
 	// Settings opens on its first section.
-	settings: '/settings/appearance'
+	settings: '/settings/appearance',
+	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail):
+	// `/profile/exams?course=25001`.
+	'profile/exams/25001': '/profile/exams'
 };

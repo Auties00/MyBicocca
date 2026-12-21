@@ -4,7 +4,6 @@
 // take them (one per engine).
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, pictureName, resize } from '../boxes.ts';
@@ -25,8 +24,9 @@ area((c) => {
 			for (const box of wanted) {
 				await resize(d, box!);
 				await settled(d);
-				// What animates in after a resize (a sheet, a fade) comes to rest.
-				await delay(300);
+				// What animates in after a resize (a sheet, a fade) comes to rest; endless ones (a spinner)
+				// are not waited for.
+				await d.call('still', []);
 				await writeFile(join(folder, pictureName(route, box!)), await d.screenshot('viewport'));
 			}
 		});

@@ -31,6 +31,36 @@ export const frames = (count = 2, limit = 1000) =>
 		step(count);
 	});
 
+/**
+ * Resolves once no animation or transition that ends is running (a page fading in after a resize, a
+ * button easing to its colour), true then, or false after `limit` ms: what is measured after it is
+ * what a person sees at rest. Endless ones (a spinner) never come to rest and are not waited for; a
+ * browser without `getAnimations` has nothing to wait for.
+ */
+export async function still(limit = 3000): Promise<boolean> {
+	const end = Date.now() + limit;
+	for (;;) {
+		let running: Animation[];
+		try {
+			running = document.getAnimations().filter((a) => a.playState === 'running' && ends(a));
+		} catch {
+			return true;
+		}
+		if (!running.length) return true;
+		const left = end - Date.now();
+		if (left <= 0) return false;
+		await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => undefined))), pause(left)]);
+		// What a finished animation leaves (its fill, the next transition it starts) is laid out first.
+		await frames(1);
+	}
+}
+
+/** Whether an animation has an end: not repeated forever, not on a scroll timeline. */
+function ends(a: Animation) {
+	const end = a.effect?.getComputedTiming().endTime;
+	return typeof end === 'number' && Number.isFinite(end) && (!a.timeline || a.timeline === document.timeline);
+}
+
 /** Waits until `test` answers truthy, or throws after `timeout` ms naming `what`. */
 export async function until<T>(test: () => T, what: string, timeout = 30000): Promise<NonNullable<T>> {
 	for (const end = Date.now() + timeout; ; await pause(50)) {

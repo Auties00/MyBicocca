@@ -65,10 +65,18 @@ area((c) => {
 			const problems: string[] = [];
 			const steps = layer.open;
 
-			// Opened by its control: the focus moves in, and Escape brings it back to that control.
+			// Opened by its control: the focus moves in, and Escape brings it back to that control. Each
+			// control pressed on the way is remembered with the layers open before it: when the opener sits
+			// in a menu that closes as the layer opens, the focus may return to the control that opened
+			// that menu instead, and to nothing else.
 			await visit(d, c.site, layer.route);
-			await runSteps(d, steps.slice(0, -1));
+			for (const step of steps.slice(0, -1)) {
+				const before = step.do === 'press' ? await d.call('depth', [], { again: true }) : undefined;
+				await runSteps(d, [step]);
+				if (before !== undefined) await d.call('markTrigger', [before], { again: true });
+			}
 			const last = steps.at(-1);
+			const base = await d.call('depth', [], { again: true });
 			let opener = false;
 			if (last?.do === 'press') {
 				await steady(d, { css: last.css, text: last.text }, last.timeout);
@@ -83,13 +91,25 @@ area((c) => {
 			await key('Escape');
 			// The first one empties a search box.
 			if (layer.fill) await key('Escape');
-			const closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, 'Escape to close it', 8000).then(
+			let closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, 'Escape to close it', 8000).then(
 				() => true,
 				(e: unknown) => (problems.push(messageOf(e)), false)
 			);
+			// A control may open more than one layer (a dialog, and the camera's scanner over it): each
+			// Escape closes the top one, and the focus is back with the control once all it opened are.
+			for (let more = 0; closed && more < 3; more++) {
+				const now = await d.call('depth', [], { again: true });
+				if (now <= base) break;
+				await key('Escape');
+				closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < now, 'Escape to close the layer under it', 8000).then(
+					() => true,
+					(e: unknown) => (problems.push(messageOf(e)), false)
+				);
+			}
 			if (closed && opener) {
 				const back = await focusSettled(d);
-				if (!back.opener) problems.push(`Escape did not return the focus to the control that opened the layer (it is on ${back.active ?? 'nothing'})`);
+				if (back.trigger) t.diagnostic(`The opener closed with its menu: the focus returned to the menu's own control (${back.active})`);
+				else if (!back.opener) problems.push(`Escape did not return the focus to the control that opened the layer, or to the control of the closed menu it was in (it is on ${back.active ?? 'nothing'})`);
 			} else if (!opener) t.diagnostic(`No control opens it (${steps.map(describeStep).join(', ') || 'its address does'}): where the focus returns is not checked`);
 
 			// Opened afresh, Tab goes round it. A dialog holds the focus: a native modal dialog may let it
