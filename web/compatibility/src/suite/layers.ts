@@ -42,8 +42,8 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await settled(d);
 }
 
-/** Why the browser cannot open a layer at all, or nothing. */
-export async function cannotOpen(d: Device, layer: Layer): Promise<string | undefined> {
+/** Why the browser cannot open a layer at all (or carry out a flow's steps), or nothing. */
+export async function cannotOpen(d: Device, layer: Pick<Layer, 'needs'>): Promise<string | undefined> {
 	if (layer.needs === 'video') {
 		// Opera for Linux ships without an H.264 decoder and says it plays it all the same.
 		if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
@@ -55,12 +55,14 @@ export async function cannotOpen(d: Device, layer: Layer): Promise<string | unde
 
 /**
  * Whether a layer is for a configuration's layout: `wide` only where the app shows its desktop layout
- * (a desktop window), `phone` only on the phone layout (a phone, or a desktop at a phone's size).
+ * (a desktop window), `phone` only on the phone layout (a phone, or a desktop at a phone's size). With
+ * no box the page is at the device's own size, known only for phones and tablets: a desktop window
+ * left as it is shows neither layout for sure, so neither kind of layer runs there.
  */
 export function layerFits(layer: Layer, target: Target, box: Box | undefined): boolean {
 	if (box) return !((layer.wide && !sameBox(box, DESKTOP)) || (layer.phone && !sameBox(box, PHONE)));
 	if (layer.wide) return false;
-	return !(layer.phone && (target.kind === 'ios' || target.kind === 'android') && target.family !== 'phone');
+	return !layer.phone || ((target.kind === 'ios' || target.kind === 'android') && target.family === 'phone');
 }
 
 /** Closes the top layer as the device's user would: Escape on a keyboard, its close button by touch. */

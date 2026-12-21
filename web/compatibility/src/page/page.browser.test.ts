@@ -521,6 +521,21 @@ for (const browserName of browsers)
 			assert.ok(english.italian.some((w) => w.startsWith('"Prenota" in button')), english.italian.join(' | '));
 			// University data in Italian, and a string marked translate=no, are not the interface's.
 			assert.ok(!english.italian.some((w) => /Analisi|ottobre|lunedì|Annulla/.test(w)), english.italian.join(' | '));
+			// Nor is content marked with a language: only the app's word back in the page's language
+			// inside it is, besides the button.
+			assert.deepEqual(
+				english.italian.filter((w) => w.startsWith('"Prenota"')).sort(),
+				['"Prenota" in button "Prenota"', '"Prenota" in span.reinstated "Prenota"'],
+				english.italian.join(' | ')
+			);
+			// A title piece the page shows as content is content; the rest of the title is looked at.
+			await browser.execute(() => (document.title = 'Prenota · Checks'));
+			assert.ok(!(await call('englishUi')).italian.some((w) => w.includes('the title')));
+			await browser.execute(() => {
+				for (const content of document.querySelectorAll('main [lang]')) content.remove();
+				document.title = 'Prenota · Checks';
+			});
+			assert.ok((await call('englishUi')).italian.includes('"Prenota" in the title'));
 			// Without the strings to compare against it fails rather than passing.
 			site.strings = false;
 			try {
@@ -532,7 +547,8 @@ for (const browserName of browsers)
 			await open('checks');
 			const paint = await call('paintFailures', 2000);
 			assert.ok(paint.images.some((i) => i.includes('/missing.png')), paint.images.join(' | '));
-			assert.deepEqual(paint.fonts, []);
+			// A web font that is not there fails; a face of local() fonts this system lacks gives way.
+			assert.deepEqual(paint.fonts, ['CI Missing Web Font normal normal']);
 		});
 
 		test('axe loads on demand and runs WCAG 2.2', async () => {
@@ -564,6 +580,75 @@ for (const browserName of browsers)
 			await browser.waitUntil(async () => (await call('layer')) === null);
 			focus = await call('focusState');
 			assert.equal(focus.opener, true, 'back on the opener: ' + focus.active);
+		});
+
+		test('still waits out an animation that ends, and not one that never does', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				document.getElementById('opener')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
+				document.getElementById('unnamed')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, iterations: Infinity });
+			});
+			const started = Date.now();
+			assert.equal(await call('still'), true);
+			const waited = Date.now() - started;
+			assert.ok(waited >= 300 && waited < 2500, `waited ${waited} ms`);
+			const running = await browser.execute(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+			assert.equal(running, 1, 'only the endless one runs on');
+		});
+
+		test('axe measures rows content-visibility skips at their real size, and leaves them as they were', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const list = document.createElement('div');
+				list.id = 'skipped';
+				list.style.marginTop = '3000px';
+				for (let i = 0; i < 4; i++) {
+					const row = document.createElement('div');
+					row.className = 'row';
+					row.style.cssText = 'content-visibility: auto; contain-intrinsic-size: auto 10px';
+					row.innerHTML = '<button style="display:block;width:200px;height:60px">Row ' + i + '</button>';
+					list.append(row);
+				}
+				document.body.append(list);
+			});
+			const result = await call('axe', '#skipped');
+			assert.deepEqual(result.violations.filter((v) => v.rule === 'target-size'), [], 'no row overlaps another');
+			const after = await browser.execute(() =>
+				[...document.querySelectorAll<HTMLElement>('#skipped .row')].map((row) => row.style.getPropertyValue('content-visibility'))
+			);
+			assert.deepEqual(after, ['auto', 'auto', 'auto', 'auto']);
+		});
+
+		test('a dialog opened from a menu that closed may return the focus to the menu\u2019s button alone', async () => {
+			await open('checks');
+			assert.equal(await call('seek', { css: '#menu-button' }), 'found');
+			await browser.$('[data-ci-target]').click();
+			assert.equal(await call('markTrigger', 0), true);
+			await browser.waitUntil(async () => (await call('layer')) === 'popover');
+			assert.equal(await call('seek', { css: '#menu-open' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			assert.equal(await call('exists', '#menu-button[data-ci-trigger]'), true, 'the button that opened the menu is its trigger');
+			await browser.$('[data-ci-target]').click();
+			await browser.waitUntil(async () => (await call('layer')) === 'dialog');
+			await browser.keys('Escape');
+			await browser.waitUntil(async () => (await call('layer')) === null);
+			let focus = await call('focusState');
+			assert.equal(focus.opener, false, 'the menu item is hidden');
+			assert.equal(focus.trigger, true, 'back on the menu\u2019s button: ' + focus.active);
+			// Anywhere else is neither.
+			await browser.$('#boxed').click();
+			focus = await call('focusState');
+			assert.equal(focus.trigger, false);
+			assert.equal(focus.opener, false);
+		});
+
+		test('a control pressed that opened no layer under the opener is no trigger', async () => {
+			await open('checks');
+			assert.equal(await call('seek', { css: '#menu-button' }), 'found');
+			assert.equal(await call('markTrigger', 0), true);
+			assert.equal(await call('seek', { css: '#opener' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			assert.equal(await call('exists', '[data-ci-trigger]'), false, 'the opener sits in no layer');
 		});
 
 		test('a ring drawn by the field\u2019s box counts, a hairline it always has does not', async () => {
@@ -714,7 +799,16 @@ for (const browserName of browsers)
 			await open('axe-realm');
 			const before = await builtins();
 			assert.equal(before.hasOwn, false, 'the fixture took Object.hasOwn away');
-			const dark = await call('axe');
+			// An entry as the stored list has them (the app has none left that it needs).
+			const entries = [
+				{
+					rule: 'color-contrast',
+					theme: 'dark' as const,
+					selector: 'li.dish-unavailable > button.dish-name > strong',
+					reason: 'The name of a dish that cannot be ordered.'
+				}
+			];
+			const dark = await call('axe', undefined, entries);
 			assert.deepEqual(await builtins(), before, 'axe\u2019s polyfills taken back out');
 			assert.equal(dark.dark, true);
 			const listed = dark.listed.find((i) => i.rule === 'color-contrast');
@@ -725,7 +819,7 @@ for (const browserName of browsers)
 			assert.ok(failed?.nodes.some((n) => n.html.includes('Prezzo')), 'only the exact elements meant are listed');
 			// The entry is for the dark theme: shown light, the same element fails.
 			await open('axe-realm', {}, '?light');
-			const light = await call('axe');
+			const light = await call('axe', undefined, entries);
 			assert.equal(light.dark, false);
 			assert.deepEqual(light.listed, []);
 			assert.ok(light.violations.find((i) => i.rule === 'color-contrast')?.nodes.some((n) => n.html.includes('Pasta')));

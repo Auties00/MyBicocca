@@ -55,6 +55,8 @@ type DemoHandler = (request: DemoRequest) => Response | Promise<Response>;
 interface DemoRoute {
 	readonly handle: DemoHandler;
 	readonly empty?: DemoHandler;
+	/** The route answers what the account is (its careers): the `empty` account keeps it. */
+	readonly account?: true;
 }
 interface Demo {
 	match(route: DemoRoute, method: string, url: URL): Record<string, string> | undefined;
@@ -183,7 +185,7 @@ export class University {
 	}
 
 	/** Esse3's `login`, as the demo answers it (its own module needs the demo's tokens). */
-	#login(fixture: Fixture) {
+	#login() {
 		const s = this.#demo.student;
 		const career = {
 			stuId: s.career.id,
@@ -208,7 +210,8 @@ export class University {
 				grpDes: 'Studenti',
 				sessionTimeout: 30,
 				userId: s.recordUserId,
-				trattiCarriera: fixture === 'empty' ? [] : [career]
+				// As the demo answers it for every fixture: the empty account is a student with a career.
+				trattiCarriera: [career]
 			},
 			authToken: 'CI000000000000000000000000000000',
 			expPwd: false,
@@ -240,7 +243,7 @@ export class University {
 				form: async () => (method === 'GET' ? target.searchParams : new URLSearchParams(body)),
 				formData: () => new Response(body, { headers }).formData()
 			};
-			const handle = fixture === 'empty' && route.empty ? route.empty : route.handle;
+			const handle = fixture === 'empty' && route.empty && !route.account ? route.empty : route.handle;
 			return this.#shaped(await handle(asked), fixture);
 		}
 		return undefined;
@@ -323,7 +326,7 @@ export class University {
 			const name = `${verb} ${url.pathname.slice(API.length).replace(/\/$/, '')}`;
 			if (name === 'GET login/jwt/new') return relayed(json(200, { jwt: token(now) }));
 			if (name === 'GET login')
-				return relayed(await this.#shaped(json(200, this.#login(fixture)), fixture));
+				return relayed(await this.#shaped(json(200, this.#login()), fixture));
 			if (name === 'GET logout') return relayed(new Response(null, { status: 200 }));
 		}
 		if (host === MOODLE && url.pathname === MOODLE_SERVICE) {

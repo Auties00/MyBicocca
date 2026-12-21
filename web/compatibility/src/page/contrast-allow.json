@@ -1,29 +1,4 @@
 {
 	"$comment": "Low contrast the design chose. An axe finding is listed instead of failed only when its rule, the theme shown and the element all match an entry exactly: the element itself must match the selector (element.matches). Add an entry only with the reason a person judged it acceptable.",
-	"entries": [
-		{
-			"rule": "color-contrast",
-			"theme": "dark",
-			"selector": ".month .cell.outside button.day .number",
-			"reason": "Days of the months before and after, in the month grid: fainter ink by design."
-		},
-		{
-			"rule": "color-contrast",
-			"theme": "dark",
-			"selector": "button.day.outside",
-			"reason": "Days of the months before and after, in the small month: fainter ink by design."
-		},
-		{
-			"rule": "color-contrast",
-			"theme": "dark",
-			"selector": "li.dish-unavailable > button.dish-name > strong",
-			"reason": "The name of a dish that cannot be ordered: fainter ink by design (the row at 62% opacity)."
-		},
-		{
-			"rule": "color-contrast",
-			"theme": "dark",
-			"selector": "li.dish-unavailable > button.dish-name > small, li.dish-unavailable > button.dish-name > .allergen-list > small",
-			"reason": "The notes under a dish that cannot be ordered (calories, letters, availability, allergens): fainter ink by design."
-		}
-	]
+	"entries": []
 }

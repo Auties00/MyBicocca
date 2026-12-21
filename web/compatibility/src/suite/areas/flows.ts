@@ -6,6 +6,7 @@ import { flows } from '../../config/scenarios.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
+import { cannotOpen } from '../layers.ts';
 import { choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { fatal, runSteps, until, visit } from '../steps.ts';
 
@@ -31,6 +32,8 @@ area((c) => {
 				c.site.noWindows = flow.noWindows ?? false;
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
+				const why = await cannotOpen(d, flow);
+				if (why) skip(why);
 				await runSteps(d, flow.steps);
 			});
 

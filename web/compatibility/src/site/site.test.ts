@@ -485,13 +485,14 @@ describe('collection', () => {
 			headers: { authorization }
 		});
 		assert.equal(login.status, 200);
+		// The empty account's lists answer as Esse3 answers an empty one (its careers do not: it has one).
 		site.fixture = 'empty';
-		const careers = await get(
+		const rows = await get(
 			'prod',
-			'relay/s3w.si.unimib.it/e3rest/api/carriere-service-v1/carriere',
+			'relay/s3w.si.unimib.it/e3rest/api/libretto-service-v2/libretti/710001/righe/',
 			{ headers: { authorization } }
 		);
-		assert.equal(careers.status, 404);
+		assert.equal(rows.status, 404);
 		assert.equal(site.answers, before + 2);
 		assert.deepEqual(site.errors, []);
 		site.reset();

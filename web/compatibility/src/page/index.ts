@@ -3,7 +3,7 @@
 // bundle.
 import type { PageCore } from './contract.ts';
 import { audit } from './audit.ts';
-import { viewport } from './dom.ts';
+import { still, viewport } from './dom.ts';
 import { axe } from './axe.ts';
 import { englishUi } from './english.ts';
 import {
@@ -15,7 +15,7 @@ import {
 	states,
 	workerState
 } from './features.ts';
-import { focusState, markOpener } from './focus.ts';
+import { focusState, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { erase, paint, seek, target } from './seek.ts';
@@ -62,6 +62,7 @@ export const api = {
 
 	// Steps and their waits.
 	viewport,
+	still,
 	inspect,
 	pending,
 	exists,
@@ -87,6 +88,7 @@ export const api = {
 	closeSheet,
 	dialogPlaces,
 	markOpener,
+	markTrigger,
 	focusState,
 
 	// The layout.

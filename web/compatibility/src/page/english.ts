@@ -1,7 +1,11 @@
 // The English UI check: with the language set to English, none of the app's own strings may still be
 // Italian. The strings are the app's: its Italian catalogue, less what the English one says the same
-// (strings.ts), fetched from the site when the check runs. University data (course names, places,
-// dates) is in no catalogue, so it is never flagged, while an interface string left untranslated is.
+// (strings.ts), fetched from the site when the check runs. What the app shows that is not its own
+// (Esse3's descriptions, a teacher's text, a desk's name) can hold the same words ("Ordinamento",
+// "studenti"): the app marks it, with a language of its own (`lang="it"`, `lang=""` for one it does not
+// know, `lang="en"` for notes written in English) or `translate="no"`, and marked text is not the
+// interface's. Italian left unmarked fails either way: an interface string untranslated, or content
+// whose language the page does not declare (WCAG 3.1.2).
 import { describe, message, shown } from './dom.ts';
 import { UI_STRINGS_PATH } from './options.ts';
 
@@ -29,29 +33,54 @@ function strings() {
 	return loading;
 }
 
-/** Where text is not the interface's: marked untranslatable, in another language, or a map's labels. */
+/**
+ * Where text is not the interface's: marked untranslatable, a map's labels, or content the app gives
+ * a language with `lang` below the root (the interface takes the page's own). The nearest `lang`
+ * decides: content in another language, or content the app says is in the page's language at the
+ * top (release notes written in English); but the page's language again inside other content is the
+ * interface's own words there (a grade's label in a teacher's text), and they are looked at.
+ */
 function skipped(e: Element) {
 	if (e.closest('script,style,noscript,template,[translate="no"],.notranslate,.maplibregl-map'))
 		return true;
+	const root = document.documentElement;
 	const marked = e.closest('[lang]');
-	return !!marked && marked !== document.documentElement && !/^en\b/i.test(marked.getAttribute('lang') ?? '');
+	if (!marked || marked === root) return false;
+	if (marked.getAttribute('lang') !== root.getAttribute('lang')) return true;
+	const outer = marked.parentElement?.closest('[lang]');
+	return !outer || outer === root;
+}
+
+const words = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The pieces of the document's title ("Name · Section · MyBicocca"), each a string of its own, less
+ * those that are content the page shows marked (a desk's name in its heading): a title cannot carry
+ * `lang` for a part of it.
+ */
+function titlePieces() {
+	const content = new Set<string>();
+	for (const e of document.body.querySelectorAll('[lang], [translate="no"], .notranslate'))
+		if (skipped(e)) content.add(words(e.textContent ?? ''));
+	return document.title.split(' · ').filter((piece) => !content.has(words(piece)));
 }
 
 /**
- * The page's language and every Italian interface string shown, with where it is: an element's own
- * text (its text nodes together), or its aria-label, placeholder, title or alt. Throws when the
- * strings cannot be fetched, rather than passing with nothing to compare against.
+ * The page's language and every Italian interface string shown, with where it is: the title (its
+ * pieces but content: `titlePieces`), an element's own text (its text nodes together), or its
+ * aria-label, placeholder, title or alt. Throws when the strings cannot be fetched, rather than
+ * passing with nothing to compare against.
  */
 export async function englishUi() {
 	const { exact, parts } = await strings();
 	const found: string[] = [];
 	const look = (text: string, where: string) => {
-		const whole = text.replace(/\s+/g, ' ').trim();
+		const whole = words(text);
 		if (!whole) return;
 		const string = exact.has(whole) ? whole : parts.find((part) => whole.includes(part));
 		if (string) found.push(`"${string}" in ${where}`);
 	};
-	look(document.title, 'the title');
+	for (const piece of titlePieces()) look(piece, 'the title');
 	for (const e of document.body.querySelectorAll('*')) {
 		if (skipped(e)) continue;
 		const own = [...e.childNodes]
