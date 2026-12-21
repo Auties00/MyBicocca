@@ -120,7 +120,8 @@ export async function downloadPinned(
 	return dest;
 }
 
-async function fetchTo(url: string, to: string, timeout: number) {
+/** One file from an address into `to`; a refusal is an HttpError, with its Retry-After. */
+export async function fetchTo(url: string, to: string, timeout = 15 * 60_000) {
 	const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeout) });
 	if (!response.ok || !response.body) throw new HttpError(url, response.status, retryAfterMs(response.headers.get('retry-after')));
 	await pipeline(Readable.fromWeb(response.body as WebReadableStream<Uint8Array>), createWriteStream(to));
