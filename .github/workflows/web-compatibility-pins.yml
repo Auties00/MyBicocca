@@ -68,6 +68,9 @@ jobs:
       - name: Check every pinned download
         id: check
         continue-on-error: true
+        # APKMirror answers runners with a Cloudflare challenge: its pins must be on the R2 mirror instead.
+        env:
+          MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
         run: node src/cli/pins.ts check --report "$RUNNER_TEMP/pins-check.txt"
 
       - name: Write the PR's body

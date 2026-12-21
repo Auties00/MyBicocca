@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { Env } from '../../config/env.ts';
-import { AGENT, HttpError, backoffMs, downloadPinned, isBusy, retryAfterMs } from '../../download.ts';
+import { AGENT, HttpError, backoffMs, downloadPinned, fetchTo, isBusy, retryAfterMs } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
 import type { AndroidTarget } from './browsers.ts';
 import { parseTarget } from './emulator.ts';
@@ -25,19 +25,36 @@ export function pinPath(pin: { sha256: string; file: string }, cache: string): s
 	return join(cache, 'pins', `${pin.sha256.slice(0, 16)}-${pin.file}`);
 }
 
-/** The pinned file on disk, downloaded into `cache` if it is not there yet. */
+/** Where the mirror keeps a pinned APK: by its hash, so a file there is the pin or nothing. */
+export const mirrorKey = (sha256: string) => `android-apks/${sha256.toLowerCase()}.apk`;
+
+/**
+ * The pinned file on disk, downloaded into `cache` if it is not there yet. An APKMirror pin is asked
+ * of the mirror first (`mirror`, MYBICOCCA_APK_MIRROR): APKMirror answers GitHub's runners with a
+ * Cloudflare challenge. A file the mirror lacks (404) is asked of APKMirror; either way the pinned
+ * hash decides.
+ */
 export function fetchPinned(
 	pin: { sha256: string; source: Source; file: string },
 	cache: string,
-	log: (line: string) => void = console.log
+	log: (line: string) => void = console.log,
+	mirror: string | undefined = Env.pick({ MYBICOCCA_APK_MIRROR: true }).parse(process.env).MYBICOCCA_APK_MIRROR
 ): Promise<string> {
 	const { source } = pin;
-	return downloadPinned(
-		source.kind === 'direct' ? source.url : (to) => apkMirror(source.page, to, log),
-		pin.sha256,
-		pinPath(pin, cache),
-		{ log }
-	);
+	const fromApkMirror = async (to: string) => {
+		if (source.kind !== 'apkmirror') throw Error('not an APKMirror pin');
+		if (mirror) {
+			const url = `${mirror.replace(/\/+$/, '')}/${mirrorKey(pin.sha256)}`;
+			try {
+				return await fetchTo(url, to);
+			} catch (error) {
+				if (!(error instanceof HttpError && error.status === 404)) throw error;
+				log(`${pin.file} is not on the mirror (${url}): asking APKMirror`);
+			}
+		}
+		await apkMirror(source.page, to, log);
+	};
+	return downloadPinned(source.kind === 'direct' ? source.url : fromApkMirror, pin.sha256, pinPath(pin, cache), { log });
 }
 
 /** Attempts of one APKMirror request while it answers "not now" (403, 429, 503…), before the download's own retries. */

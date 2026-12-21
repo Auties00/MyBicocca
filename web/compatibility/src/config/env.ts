@@ -27,6 +27,12 @@ export const Env = z.object({
 	MYBICOCCA_CACHE: z.string().min(1).default(join(homedir(), '.cache', 'mybicocca')),
 	/** Only the scenarios whose names this matches (starting the browser always runs). */
 	MYBICOCCA_ONLY: regex,
+	/**
+	 * Where APKMirror's pinned APKs are mirrored (the R2 bucket's public address): APKMirror answers
+	 * GitHub's runners with a Cloudflare challenge. Tried first, at `android-apks/<sha256>.apk`; the
+	 * pin's hash is checked as for any download. Absent locally, where APKMirror is asked directly.
+	 */
+	MYBICOCCA_APK_MIRROR: z.url().optional(),
 	/** Desktop browsers with no window (local runs; CI is headful, for films and stills). */
 	MYBICOCCA_HEADLESS: z.enum(['0', '1']).optional(),
 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */

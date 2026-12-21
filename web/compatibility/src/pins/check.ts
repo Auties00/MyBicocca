@@ -3,6 +3,8 @@
 import { z } from 'zod';
 import { messageOf } from '../errors.ts';
 import type { Evidence, Pinned } from './collect.ts';
+import { Env } from '../config/env.ts';
+import { mirrorKey } from '../devices/android/download.ts';
 import { json, probe, realNet, request, type Net, type Options } from './net.ts';
 
 interface Result {
@@ -46,10 +48,13 @@ class Checker {
 	readonly #tokens = new Map<string, Promise<string>>();
 	readonly net: Net;
 	readonly options: Options;
+	/** The R2 mirror of APKMirror's pins, where the jobs ask first. */
+	readonly mirror: string | undefined;
 
-	constructor(net: Net, options: Options) {
+	constructor(net: Net, options: Options, mirror = Env.pick({ MYBICOCCA_APK_MIRROR: true }).parse(process.env).MYBICOCCA_APK_MIRROR) {
 		this.net = net;
 		this.options = options;
+		this.mirror = mirror;
 	}
 
 	/** A small published file, fetched once per run however many pins it confirms. */
@@ -125,12 +130,30 @@ class Checker {
 		}
 	}
 
+	/**
+	 * The jobs ask the R2 mirror first (MYBICOCCA_APK_MIRROR): it must serve every APKMirror pin. The
+	 * page itself, which shows the pinned hash, is checked where APKMirror lets this machine through;
+	 * on GitHub's runners it answers with a Cloudflare challenge, which only the mirror makes harmless.
+	 */
 	async #apkMirror(pin: Extract<Pinned, { kind: 'apkmirror' }>): Promise<{ ok: boolean; detail: string }> {
-		const html = await this.net.page(pin.page, 'https://www.apkmirror.com/');
+		const confirmed: string[] = [];
+		if (this.mirror) {
+			const url = `${this.mirror.replace(/\/+$/, '')}/${mirrorKey(pin.sha256)}`;
+			const { status } = await probe(this.net, url, this.options);
+			if (status < 200 || status >= 300) return { ok: false, detail: `the mirror answers HTTP ${status} for ${url} (node src/cli/mirror.ts)` };
+			confirmed.push('mirrored');
+		}
+		let html: string;
+		try {
+			html = await this.net.page(pin.page, 'https://www.apkmirror.com/');
+		} catch (error) {
+			if (confirmed.length) return { ok: true, detail: `mirrored; APKMirror's page unread (${messageOf(error)})` };
+			throw error;
+		}
 		if (!html.toLowerCase().includes(pin.sha256))
 			return { ok: false, detail: `the page no longer shows SHA-256 ${pin.sha256}` };
 		if (!/download\/\?key=[0-9a-f]+/.test(html)) return { ok: false, detail: 'the page has no download link' };
-		return { ok: true, detail: 'page shows the pinned SHA-256 and a download link' };
+		return { ok: true, detail: [...confirmed, 'page shows the pinned SHA-256 and a download link'].join('; ') };
 	}
 
 	/** An anonymous pull token for a Docker Hub repository. */

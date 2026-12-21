@@ -159,3 +159,41 @@ test('each pinned file is cached under its own SHA-256, shared by every target t
 	// The image's own Chrome downloads nothing.
 	assert.deepEqual(cachePlan(target({ kind: 'android', browser: 'chrome', api: '28', family: 'phone', image: 'playstore', chrome: 'image' }), cache), []);
 });
+
+test('an APKMirror pin is asked of the mirror first; a file it lacks, of APKMirror; its hash decides either way', async () => {
+	const apk = Buffer.from('the pinned apk');
+	const sha256 = createHash('sha256').update(apk).digest('hex');
+	const served = new Map<string, Buffer>();
+	const asked: string[] = [];
+	const server = createServer((req, res) => {
+		asked.push(req.url ?? '');
+		const body = served.get(req.url ?? '');
+		if (!body) return void res.writeHead(404).end();
+		res.writeHead(200).end(body);
+	});
+	server.listen(0);
+	await new Promise((ready) => server.once('listening', ready));
+	const mirror = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+	const cache = await mkdtemp(join(tmpdir(), 'mirror-'));
+	// APKMirror stands in as a page that is never there: reaching it shows the mirror was passed by.
+	const pin = { sha256, file: 'app.apk', source: { kind: 'apkmirror' as const, page: `${mirror}apkmirror/page/` } };
+	try {
+		served.set(`/android-apks/${sha256}.apk`, apk);
+		assert.deepEqual(await readFile(await fetchPinned(pin, cache, () => {}, mirror)), apk);
+		assert.deepEqual(asked, [`/android-apks/${sha256}.apk`]);
+
+		// Not on the mirror: APKMirror is asked (here it fails, after the mirror's 404).
+		served.clear();
+		asked.length = 0;
+		const missing = { ...pin, sha256: createHash('sha256').update('another').digest('hex') };
+		await assert.rejects(fetchPinned(missing, cache, () => {}, mirror));
+		assert.ok(asked.some((url) => url.startsWith('/apkmirror/')), asked.join(' '));
+
+		// A mirror serving other bytes is refused by the hash, never trusted.
+		served.set(`/android-apks/${missing.sha256}.apk`, Buffer.from('tampered'));
+		await assert.rejects(fetchPinned(missing, cache, () => {}, mirror), /SHA-256/);
+	} finally {
+		server.close();
+		await rm(cache, { recursive: true, force: true });
+	}
+});
