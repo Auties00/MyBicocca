@@ -29,6 +29,7 @@
 		"node-simctl": "10.0.10",
 		"pixelmatch": "8.0.0",
 		"pngjs": "7.0.0",
+		"protobufjs": "8.8.1",
 		"web-vitals": "6.2.3",
 		"webdriverio": "10.1.0",
 		"ws": "8.23.3",

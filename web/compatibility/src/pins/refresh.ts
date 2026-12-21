@@ -16,8 +16,7 @@ import {
 	OPERA,
 	SAMSUNG,
 	TESTDPC,
-	WEBVIEW,
-	type Pin
+	WEBVIEW
 } from '../devices/android/pins.ts';
 import { readLock, type Lock, type Release } from '../devices/desktop/releases.ts';
 import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
@@ -130,20 +129,18 @@ export function latestOnApkMirror(listing: string, app: string): string | undefi
 	return releases.at(-1);
 }
 
-/** `<org>/<app>` of an APKMirror release page. */
-export function apkMirrorApp(page: string): string {
-	const app = new URL(page).pathname.match(/^\/apk\/([^/]+\/[^/]+)\//)?.[1];
-	if (!app) throw Error(`Not an APKMirror page: ${page}`);
-	return app;
-}
-
-async function apkMirrorLatest(net: Net, pin: Pin): Promise<string> {
-	if (pin.source.kind !== 'apkmirror') throw Error(`${pin.what} is not from APKMirror`);
-	const app = apkMirrorApp(pin.source.page);
+/**
+ * The newest release APKMirror lists of an app, by its `<org>/<app>`: news only, where APKMirror lets
+ * this machine through (it answers GitHub's runners with a Cloudflare challenge).
+ */
+async function apkMirrorLatest(net: Net, app: string): Promise<string> {
 	const latest = latestOnApkMirror(await net.page(`https://www.apkmirror.com/apk/${app}/`, 'https://www.apkmirror.com/'), app);
 	if (!latest) throw Error(`APKMirror lists no release of ${app}`);
 	return latest;
 }
+
+/** How Google Play's pins are updated: from a person's machine, since the dispenser refuses runners. */
+const PLAY_UPDATE = '`node src/cli/mirror.ts update` from your PC';
 
 /** Opera's build folder (`10500`) in an APK address. */
 const operaFolder = (url: string) => url.match(/\/android\/(\d+)\//)?.[1] ?? '';
@@ -174,8 +171,8 @@ function watched(): Watched[] {
 	const npmLatest = (name: string) => (net: Net) =>
 		json(net, `https://registry.npmjs.org/${name}/latest`, Versioned).then((r) => r.version);
 	return [
-		{ what: 'Chrome for Android', pinned: CHROME_STABLE.version, where: ANDROID_SOURCE, latest: chromeAndroid },
-		{ what: 'Android System WebView', pinned: webview, where: ANDROID_SOURCE, latest: chromeAndroid },
+		{ what: 'Chrome for Android', pinned: CHROME_STABLE.version, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
+		{ what: 'Android System WebView', pinned: webview, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
 		{
 			what: 'Firefox for Android',
 			pinned: firefoxAndroid.version,
@@ -186,10 +183,15 @@ function watched(): Watched[] {
 		{
 			what: 'Samsung Internet',
 			pinned: samsung.version,
-			where: `${ANDROID_SOURCE}, ${CONFIG_PINS_SOURCE} (SAMSUNG_CURRENT)`,
-			latest: (net) => apkMirrorLatest(net, samsung)
+			where: `${ANDROID_SOURCE}, ${CONFIG_PINS_SOURCE} (SAMSUNG_CURRENT): ${PLAY_UPDATE}`,
+			latest: (net) => apkMirrorLatest(net, 'samsung-electronics-co-ltd/samsung-internet-for-android')
 		},
-		{ what: 'Edge for Android', pinned: EDGE.version, where: ANDROID_SOURCE, latest: (net) => apkMirrorLatest(net, EDGE) },
+		{
+			what: 'Edge for Android',
+			pinned: EDGE.version,
+			where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`,
+			latest: (net) => apkMirrorLatest(net, 'microsoft-corporation/microsoft-edge')
+		},
 		{
 			what: "Opera for Android (build folder on Opera's server)",
 			pinned: operaFolder(OPERA.source.kind === 'direct' ? OPERA.source.url : ''),

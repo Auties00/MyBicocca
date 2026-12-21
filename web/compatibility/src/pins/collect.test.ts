@@ -43,7 +43,13 @@ test('every pin from the four sources is collected, once, with an address to che
 			assert.ok(pin.sha256 || pin.size, `${pin.id} pins a hash or a size`);
 			if (pin.sha256) assert.match(pin.sha256, /^[0-9a-f]{64}$/, pin.id);
 		} else if (pin.kind === 'apkmirror') assert.match(pin.page, /^https:\/\/www\.apkmirror\.com\/apk\//, pin.id);
-		else assert.match(pin.digest, /^sha256:[0-9a-f]{64}$/, pin.id);
+		else if (pin.kind === 'play') {
+			assert.ok(pin.files.length > 0 && pin.files[0].name === 'base', `${pin.id} pins its base APK first`);
+			for (const file of pin.files) {
+				assert.match(file.sha256, /^[0-9a-f]{64}$/, pin.id);
+				assert.ok(file.size > 0, pin.id);
+			}
+		} else assert.match(pin.digest, /^sha256:[0-9a-f]{64}$/, pin.id);
 	}
 });
 

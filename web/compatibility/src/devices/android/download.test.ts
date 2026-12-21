@@ -12,8 +12,9 @@ import { test } from 'node:test';
 import { CheckedTarget } from '../../config/schema.ts';
 import { HttpError, backoffMs, isBusy, retryAfterMs } from '../../download.ts';
 import type { AndroidTarget } from './browsers.ts';
-import { CACHE_SLOTS, apkMirror, cachePlan, fetchPinned, lastResponse, pinPath, titleOf } from './download.ts';
-import { CHROME_LAST_ON_28, CHROME_STABLE, WEBVIEW } from './pins.ts';
+import type { Play } from '../../pins/play/release.ts';
+import { CACHE_SLOTS, apkMirror, cachePath, cachePlan, fetchPin, fetchPinned, lastResponse, pinKey, pinPath, titleOf } from './download.ts';
+import { CHROME_LAST_ON_28, CHROME_STABLE, WEBVIEW, playFile, playPin } from './pins.ts';
 
 test('Retry-After in seconds or as a date; nothing when absent or unreadable', () => {
 	const now = Date.parse('2026-12-20T10:00:00Z');
@@ -149,15 +150,97 @@ test('each pinned file is cached under its own SHA-256, shared by every target t
 		cachePlan(target({ kind: 'android', browser: 'chrome', api, family, image: 'playstore', chrome: 'pinned' }), cache);
 	assert.deepEqual(chrome('28', 'phone').map((p) => p.key), [`android-pin-${CHROME_LAST_ON_28.sha256}`]);
 	assert.deepEqual(chrome('33', 'phone').map((p) => p.key), chrome('35', 'tablet').map((p) => p.key));
-	assert.equal(chrome('33', 'phone')[0].key, `android-pin-${CHROME_STABLE.sha256}`);
-	assert.equal(chrome('33', 'phone')[0].path, resolve(pinPath(CHROME_STABLE, cache)));
-	assert.ok(chrome('33', 'phone')[0].path.endsWith(`${CHROME_STABLE.sha256.slice(0, 16)}-chrome-159.0.8154.112-x86_64.apk`));
+	assert.equal(chrome('33', 'phone')[0].key, `android-pin-${pinKey(CHROME_STABLE)}`);
+	assert.equal(chrome('33', 'phone')[0].path, resolve(cachePath(CHROME_STABLE, cache)));
 	// The WebView's other signature too: which one installs is only found on the device.
 	const webview = cachePlan(target({ kind: 'android', browser: 'webview', api: '32', family: 'phone', image: 'google_apis', browserVersion: '158' }), cache);
 	assert.deepEqual(webview.map((p) => p.pin.sha256), [WEBVIEW['158'].sha256, WEBVIEW['158'].alternative!.sha256]);
 	assert.ok(webview.length <= CACHE_SLOTS);
 	// The image's own Chrome downloads nothing.
 	assert.deepEqual(cachePlan(target({ kind: 'android', browser: 'chrome', api: '28', family: 'phone', image: 'playstore', chrome: 'image' }), cache), []);
+});
+
+test("a Play pin's files share one cache entry: a folder named by a hash over theirs", () => {
+	const cache = '/cache';
+	const files = (second: string) => [
+		{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('chrome', '1.0', 'base') },
+		{ name: 'config.en', sha256: second, size: 1, file: playFile('chrome', '1.0', 'config.en') }
+	];
+	const pin = playPin({ app: 'chrome', versionCode: 1, versionName: '1.0', minSdk: 29, files: files('b'.repeat(64)) });
+	const other = playPin({ app: 'chrome', versionCode: 1, versionName: '1.0', minSdk: 29, files: files('c'.repeat(64)) });
+	assert.match(pinKey(pin), /^[0-9a-f]{64}$/);
+	assert.notEqual(pinKey(pin), pinKey(other), 'a split that changes changes the key');
+	assert.notEqual(pinKey(pin), pin.sha256);
+	assert.equal(cachePath(pin, cache), join(cache, 'pins', `${pinKey(pin).slice(0, 16)}-chrome-1.0`));
+	assert.equal(cachePath(CHROME_LAST_ON_28, cache), pinPath(CHROME_LAST_ON_28, cache));
+	assert.equal(pinKey(CHROME_LAST_ON_28), CHROME_LAST_ON_28.sha256);
+});
+
+test("a Play pin's files are asked of the mirror; a file it lacks, of Google Play by the pinned versionCode; the pins decide", async () => {
+	const base = Buffer.from('the base apk');
+	const split = Buffer.from('the split');
+	const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+	const served = new Map<string, Buffer>();
+	const asked: string[] = [];
+	const server = createServer((req, res) => {
+		asked.push(req.url ?? '');
+		const body = served.get(req.url ?? '');
+		if (!body) return void res.writeHead(404).end();
+		res.writeHead(200).end(body);
+	});
+	server.listen(0);
+	await new Promise((ready) => server.once('listening', ready));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const release = {
+		app: 'chrome' as const,
+		versionCode: 815410708,
+		versionName: '159.0.8154.107',
+		minSdk: 29,
+		files: [
+			{ name: 'base', sha256: sha(base), size: base.length, file: playFile('chrome', '159.0.8154.107', 'base') },
+			{ name: 'config.en', sha256: sha(split), size: split.length, file: playFile('chrome', '159.0.8154.107', 'config.en') }
+		]
+	};
+	const pin = playPin(release);
+	const cache = await mkdtemp(join(tmpdir(), 'play-pin-'));
+	// Google Play, as a fake: the delivery of the pinned versionCode, its files on a CDN of the same server.
+	let deliveries = 0;
+	const play = () =>
+		({
+			delivery: async (pkg: string, profile: string, versionCode: number) => {
+				deliveries++;
+				assert.deepEqual([pkg, profile, versionCode], ['com.android.chrome', 'x86_64', 815410708]);
+				return {
+					delivery: { baseUrl: `${origin}/cdn/base`, splits: [{ name: 'config.en', url: `${origin}/cdn/split` }], cookies: new Map() },
+					headers: {}
+				};
+			}
+		}) as unknown as Play;
+	try {
+		served.set(`/android-apks/${sha(base)}.apk`, base);
+		served.set(`/android-apks/${sha(split)}.apk`, split);
+		const paths = await fetchPin(pin, cache, () => {}, `${origin}/`, play);
+		assert.deepEqual(paths, release.files.map((f) => join(cachePath(pin, cache), f.file)));
+		assert.deepEqual(await readFile(paths[1]), split);
+		assert.equal(deliveries, 0, 'the mirror had both: Google Play is not asked');
+
+		// The split is not on the mirror: Google Play delivers it, once.
+		await rm(cache, { recursive: true, force: true });
+		served.delete(`/android-apks/${sha(split)}.apk`);
+		served.set('/cdn/split', split);
+		const lines: string[] = [];
+		assert.deepEqual(await readFile((await fetchPin(pin, cache, (l) => lines.push(l), `${origin}/`, play))[1]), split);
+		assert.equal(deliveries, 1);
+		assert.ok(lines.some((l) => /config\.en\.apk is not on the mirror .*: asking Google Play/.test(l)), lines.join('\n'));
+
+		// No mirror (a person's machine): every file from Google Play; other bytes are refused by the pin.
+		await rm(cache, { recursive: true, force: true });
+		served.set('/cdn/base', Buffer.from('tampered'));
+		await assert.rejects(fetchPin(pin, cache, () => {}, undefined, play), /SHA-256/);
+	} finally {
+		server.close();
+		await rm(cache, { recursive: true, force: true });
+	}
 });
 
 test('an APKMirror pin is asked of the mirror first; a file it lacks, of APKMirror; its hash decides either way', async () => {

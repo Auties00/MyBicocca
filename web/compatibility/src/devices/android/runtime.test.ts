@@ -26,7 +26,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { TIME_ZONE_METHODS, setTimeZone, staticLibraries } from './provision.ts';
+import { TIME_ZONE_METHODS, badging, setTimeZone, staticLibraries } from './provision.ts';
 
 after(stopMarkers);
 
@@ -183,6 +183,20 @@ test('a Trichrome build is told from its manifest', () => {
       A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.window.extensions" (Raw: "androidx.window.extensions")`;
 	assert.deepEqual(staticLibraries(trichrome), ['com.google.android.trichromelibrary']);
 	assert.deepEqual(staticLibraries(trichrome.replace(/uses-static-library/, 'uses-library')), []);
+});
+
+test("aapt2's badging: the package, version and lowest API level of a Play release's base APK", () => {
+	// Edge 159.0.4402.56 from Google Play (variant 05), as aapt2 36 prints it.
+	const edge = [
+		"package: name='com.microsoft.emmx' versionCode='440205605' versionName='159.0.4402.56' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'",
+		"minSdkVersion:'29'",
+		"targetSdkVersion:'37'",
+		"native-code: 'arm64-v8a'"
+	].join('\n');
+	assert.deepEqual(badging(edge), { package: 'com.microsoft.emmx', versionCode: 440205605, versionName: '159.0.4402.56', minSdk: 29 });
+	// Older aapt2 names the lowest level sdkVersion.
+	assert.equal(badging(edge.replace('minSdkVersion', 'sdkVersion')).minSdk, 29);
+	assert.throws(() => badging("targetSdkVersion:'37'"), /names no package/);
 });
 
 test('a film recorded in parts (a restart in the middle) is joined into the one file, parts deleted', async () => {
