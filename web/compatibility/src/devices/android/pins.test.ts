@@ -12,12 +12,18 @@ import {
 	FIREFOX_PROTOTYPE,
 	GECKODRIVER,
 	OPERA,
+	PLAY_APPS,
+	PLAY_RELEASES,
 	SAMSUNG,
 	WEBVIEW,
 	allPins,
 	apiLevel,
 	chromeFor,
 	firefoxFor,
+	majorOf,
+	playFile,
+	playPin,
+	playReleases,
 	pinsFor,
 	samsungFor,
 	webviewFor
@@ -39,17 +45,63 @@ const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
 		...fields
 	}) as AndroidTarget;
 
-test('every pin has a SHA-256, a file of its own and an https source', () => {
+test('every pin has a SHA-256, a file of its own and an https source or a Play release', () => {
 	const pins = allPins();
 	for (const pin of pins) {
 		assert.match(pin.sha256, /^[0-9a-f]{64}$/, pin.what);
+		if (pin.source.kind === 'play') {
+			assert.ok(pin.files?.length, pin.what);
+			continue;
+		}
+		assert.equal(pin.files, undefined, pin.what);
 		const url = pin.source.kind === 'direct' ? pin.source.url : pin.source.page;
 		assert.match(url, /^https:\/\//, pin.what);
 		if (pin.source.kind === 'apkmirror') assert.match(url, /^https:\/\/www\.apkmirror\.com\/apk\/.+-android-apk-download\/$/, pin.what);
 	}
-	assert.equal(new Set(pins.map((p) => p.file)).size, pins.length, 'file names collide');
-	assert.equal(new Set(pins.map((p) => p.sha256)).size, pins.length, 'two pins share a hash');
+	const files = pins.flatMap((p): ReadonlyArray<{ file: string; sha256: string }> => p.files ?? [p]);
+	assert.equal(new Set(files.map((p) => p.file)).size, files.length, 'file names collide');
+	assert.equal(new Set(files.map((p) => p.sha256)).size, files.length, 'two files share a hash');
 	for (const g of Object.values(GECKODRIVER)) assert.match(g.sha256, /^[0-9a-f]{64}$/);
+});
+
+test('a Play release: its base APK first, then its splits, named after the app and version', () => {
+	for (const release of PLAY_RELEASES) {
+		const app = PLAY_APPS[release.app];
+		const pin = playPin(release);
+		assert.equal(release.files[0].name, 'base', pin.what);
+		assert.equal(new Set(release.files.map((f) => f.name)).size, release.files.length, `${pin.what}: a split twice`);
+		for (const file of release.files) {
+			assert.equal(file.file, playFile(release.app, release.versionName, file.name), pin.what);
+			assert.match(file.sha256, /^[0-9a-f]{64}$/, pin.what);
+			assert.ok(Number.isInteger(file.size) && file.size > 0, pin.what);
+		}
+		assert.deepEqual(pin.source, {
+			kind: 'play',
+			package: app.package,
+			profile: app.profile,
+			versionCode: release.versionCode,
+			versionName: release.versionName
+		});
+		assert.equal(pin.minApi, Math.max(app.minApi, release.minSdk));
+	}
+	for (const [name, app] of Object.entries(PLAY_APPS)) {
+		const releases = playReleases(name as keyof typeof PLAY_APPS);
+		const majors = releases.map((r) => majorOf(r.versionName));
+		if ('byMajor' in app && app.byMajor) assert.equal(new Set(majors).size, majors.length, `${app.what}: a major twice`);
+		else assert.ok(releases.length <= 1, `${app.what}: one release is kept`);
+	}
+	const shaped = playPin({
+		app: 'edge',
+		versionCode: 1,
+		versionName: '1.2',
+		minSdk: 31,
+		files: [{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('edge', '1.2', 'base') }]
+	});
+	assert.equal(shaped.file, 'edge-1.2-base.apk');
+	assert.equal(shaped.minApi, 31);
+	assert.equal(playFile('chrome', '1', 'config.en'), 'chrome-1-config.en.apk');
+	assert.equal(playFile('chrome', '1', 'a/b'), 'chrome-1-a_b.apk');
+	assert.throws(() => playPin({ app: 'edge', versionCode: 1, versionName: '1', minSdk: 1, files: [] }), /base APK/);
 });
 
 test('Firefox by major release, the target\'s browserVersion', () => {

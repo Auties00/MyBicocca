@@ -101,7 +101,7 @@ test('the check passes what resolves and lists every broken pin with its reason'
 			'https://apk/edge/': `<span>SHA-256: ${OTHER}</span><a href="download/?key=0123abcd">Download</a>`
 		}
 	);
-	const results = await checkPins(pins, net, fast);
+	const results = await checkPins(pins, net, fast, undefined);
 	const byId = Object.fromEntries(results.map((r) => [r.pin.id, r]));
 	assert.deepEqual(
 		results.map((r) => r.pin.id),
@@ -135,6 +135,33 @@ test('the check passes what resolves and lists every broken pin with its reason'
 	for (const r of results.filter((r) => !r.ok)) assert.ok(broken.includes(`- ${r.pin.id} (test): `), `${r.pin.id} is listed as broken`);
 	assert.ok(broken.includes('https://h/gone.zip: HTTP 404'));
 	assert.ok(broken.includes(`selenium/standalone-edge@sha256:${OTHER}: registry answers HTTP 404`));
+});
+
+test('a Google Play pin is checked on the mirror, every file at its pinned size; without a mirror it fails', async () => {
+	const play = (id: string, sizes: number[]): Pinned => ({
+		kind: 'play',
+		id,
+		source: 'test',
+		package: 'com.android.chrome',
+		versionCode: 1,
+		files: sizes.map((size, i) => ({ name: i ? `split${i}` : 'base', sha256: (i ? OTHER : HASH), size }))
+	});
+	const { net, calls } = fakeNet({
+		[`https://mirror/android-apks/${HASH}.apk`]: ok({ 'content-length': '10' }),
+		[`https://mirror/android-apks/${OTHER}.apk`]: ok({ 'content-length': '5' })
+	});
+	const pins = [play('whole', [10, 5]), play('resized', [10, 6]), play('base only', [10])];
+	const results = await checkPins(pins, net, fast, 'https://mirror/');
+	assert.deepEqual(
+		results.map((r) => [r.pin.id, r.ok]),
+		[['whole', true], ['resized', false], ['base only', true]]
+	);
+	assert.equal(results[0].detail, 'mirrored: 2 files at their pinned sizes');
+	assert.match(results[1].detail, /the mirror lacks split1: 5 bytes at https:\/\/mirror\/android-apks\/b+\.apk, 6 pinned/);
+	assert.ok(calls.every((c) => c.method === 'HEAD'), 'no file is downloaded');
+	const [unchecked] = await checkPins([play('whole', [10])], net, fast, undefined);
+	assert.deepEqual([unchecked.ok, unchecked.detail], [false, 'no mirror to check it on (MYBICOCCA_APK_MIRROR): the jobs download it from there only']);
+	assert.match(formatResults([unchecked]), /- whole \(test\): Google Play com\.android\.chrome 1: no mirror/);
 });
 
 test('transient failures are tried again; a server that never answers is reported, not thrown', async () => {

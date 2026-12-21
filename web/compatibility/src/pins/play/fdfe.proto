@@ -1,0 +1,75 @@
+// From Cobalt's tools/lib/src/bundles (fdfe.proto), MIT, © Alessandro Autiero.
+//
+// The Google Play FDFE responses the download flow reads, decoded with protobufjs (fdfe.ts). Every
+// response is a ResponseWrapper whose payload carries the endpoint's answer: /details at field 2,
+// /delivery at field 21. Only the fields read are declared; the others are skipped.
+
+syntax = "proto3";
+
+package fdfe;
+
+message HttpCookie {
+  string name = 1;
+  string value = 2;
+}
+
+message SplitDeliveryData {
+  string name = 1;
+  string downloadUrl = 5;
+}
+
+message AppDeliveryData {
+  string downloadUrl = 3;
+  // Cookies (HttpCookie, starting with the tag of field 1) and OBB or asset-pack entries, which start otherwise.
+  repeated bytes field4Entries = 4;
+  repeated SplitDeliveryData splits = 15;
+}
+
+message DeliveryResponse {
+  AppDeliveryData appDeliveryData = 2;
+}
+
+// Whether the account that asked is enrolled in the app's testing program (the beta), as the Aurora Store reads it.
+message TestingProgramInfo {
+  bool subscribed = 2;
+  bool subscribed1 = 3;
+}
+
+// A package Google Play installs before the app (Google Play services, a Trichrome library), as the
+// Aurora Store reads it.
+message Dependency {
+  string packageName = 1;
+  int32 versionCode = 2;
+}
+
+message Dependencies {
+  repeated Dependency dependency = 3;
+}
+
+message AppDetails {
+  int32 versionCode = 3;
+  string versionName = 4;
+  Dependencies dependencies = 34;
+  TestingProgramInfo testingProgramInfo = 35;
+}
+
+message DocDetails {
+  AppDetails appDetails = 1;
+}
+
+message DocV2 {
+  DocDetails docDetails = 13;
+}
+
+message DetailsResponse {
+  DocV2 docV2 = 4;
+}
+
+message Payload {
+  DetailsResponse detailsResponse = 2;
+  DeliveryResponse deliveryResponse = 21;
+}
+
+message ResponseWrapper {
+  Payload payload = 1;
+}

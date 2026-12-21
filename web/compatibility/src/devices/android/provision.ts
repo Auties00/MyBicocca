@@ -34,7 +34,7 @@ import {
 	type AndroidTarget,
 	type BrowserApp
 } from './browsers.ts';
-import { fetchPinned } from './download.ts';
+import { fetchPin } from './download.ts';
 import { messageOf } from '../../errors.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 import { pinsFor, type Pin } from './pins.ts';
@@ -115,14 +115,35 @@ export async function setTimeZone(emulator: Pick<Emulator, 'sh' | 'api'>, zone: 
 	throw Error(`The time zone stayed ${(await current()) || 'unset'}, not ${zone}, on API ${await emulator.api()}. Tried:\n${answers.join('\n')}`);
 }
 
-/** The SDK's newest aapt2, which reads an APK's manifest. */
-async function aapt2(): Promise<string> {
+/** The SDK's newest aapt2, which reads an APK's manifest (also mirror.ts update's, on a person's machine). */
+export async function aapt2(): Promise<string> {
 	const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
 	if (!sdk) throw Error('Set ANDROID_HOME: reading an APK manifest needs build-tools/aapt2');
 	const tools = join(sdk, 'build-tools');
 	const versions = (await readdir(tools).catch(() => [] as string[])).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 	if (!versions.length) throw Error(`No build-tools in ${sdk}: reading an APK manifest needs aapt2`);
-	return join(tools, versions.at(-1)!, 'aapt2');
+	return join(tools, versions.at(-1)!, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
+}
+
+/** What `aapt2 dump badging` says of an APK: its package, version and lowest API level. */
+export function badging(text: string): { package: string; versionCode: number; versionName: string; minSdk: number } {
+	const line = text.match(/^package: (.*)$/m)?.[1] ?? '';
+	const value = (name: string) => line.match(new RegExp(`\\b${name}='([^']*)'`))?.[1];
+	const minSdk = text.match(/^(?:minSdkVersion|sdkVersion):'(\d+)'/m)?.[1];
+	const [pkg, code, name] = [value('name'), value('versionCode'), value('versionName')];
+	if (!pkg || !code || !minSdk) throw Error(`aapt2 dump badging names no package, versionCode or minimum SDK:\n${text.slice(0, 500)}`);
+	return { package: pkg, versionCode: Number(code), versionName: name ?? '', minSdk: Number(minSdk) };
+}
+
+/** Runs aapt2 on an APK: `dump badging`, or the manifest's `dump xmltree`. */
+export async function dumpApk(file: string, what: 'badging' | 'xmltree'): Promise<string> {
+	const args = what === 'badging' ? ['dump', 'badging', file] : ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file];
+	const { stdout } = await promisify(execFile)(await aapt2(), args, {
+		timeout: 120_000,
+		killSignal: 'SIGKILL',
+		maxBuffer: 64 * 1024 * 1024
+	});
+	return stdout;
 }
 
 /** The static libraries an APK's manifest needs (`uses-static-library`), from `aapt2 dump xmltree`. */
@@ -144,19 +165,17 @@ export function staticLibraries(xmltree: string): string[] {
  */
 async function checkPackaging(pin: Pin, file: string) {
 	if (pin.package !== 'com.android.chrome' && pin.package !== 'com.google.android.webview') return;
-	const { stdout } = await promisify(execFile)(await aapt2(), ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file], {
-		timeout: 120_000,
-		killSignal: 'SIGKILL',
-		maxBuffer: 64 * 1024 * 1024
-	});
-	const libraries = staticLibraries(stdout);
+	const libraries = staticLibraries(await dumpApk(file, 'xmltree'));
 	const trichrome = libraries.find((l) => l.startsWith('com.google.android.trichromelibrary'));
 	if (trichrome && pin.needs?.package !== trichrome)
 		throw Error(`${pin.what} is a Trichrome build: it needs ${trichrome} pinned as its \`needs\` (src/devices/android/pins.ts)`);
 	if (!trichrome && pin.needs) throw Error(`${pin.what} is standalone, but pins.ts installs ${pin.needs.what} before it`);
 }
 
-/** Installs a pin, after its Trichrome library; an ARM-only app only where the image translates ARM. */
+/**
+ * Installs a pin, after its Trichrome library; an ARM-only app only where the image translates ARM.
+ * A Google Play pin's base APK and splits are installed together (`adb install-multiple`).
+ */
 async function installPin(emulator: Emulator, pin: Pin, cache: string) {
 	if (pin.abi !== 'x86_64') {
 		const abis = (await emulator.sh(['getprop', 'ro.product.cpu.abilist'])).trim().split(',');
@@ -165,10 +184,11 @@ async function installPin(emulator: Emulator, pin: Pin, cache: string) {
 	}
 	const candidates = [pin, ...(pin.alternative ? [pin.alternative] : [])];
 	for (const [i, candidate] of candidates.entries()) {
-		const file = await fetchPinned(candidate, cache);
+		const [file, ...rest] = await fetchPin(candidate, cache);
+		// The base APK's manifest: a Play pin's splits carry none of their own libraries.
 		await checkPackaging(candidate, file);
 		try {
-			await emulator.install(candidate.format === 'apkm' ? await splits(file) : [file]);
+			await emulator.install(candidate.format === 'apkm' ? await splits(file) : [file, ...rest]);
 			return;
 		} catch (error) {
 			// Signed with another key than the image's own copy: the other signature may install.

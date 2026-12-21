@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Lock } from '../devices/desktop/releases.ts';
 import {
-	apkMirrorApp,
 	chromedriverMilestones,
 	CHROMEDRIVER_BEHIND,
 	durationsUpdate,
@@ -32,10 +31,7 @@ test('what lock.ts added is reported per release', () => {
 });
 
 test("APKMirror's newest stable release is read from its app page", () => {
-	const app = apkMirrorApp(
-		'https://www.apkmirror.com/apk/microsoft-corporation/microsoft-edge/microsoft-edge-159-0-4402-56-release/microsoft-edge-159-0-4402-56-android-apk-download/'
-	);
-	assert.equal(app, 'microsoft-corporation/microsoft-edge');
+	const app = 'microsoft-corporation/microsoft-edge';
 	const listing = [
 		`<a href="/apk/${app}/microsoft-edge-158-0-4370-61-release/">`,
 		`<a href="/apk/${app}/microsoft-edge-159-0-4402-56-release/">`,
@@ -45,7 +41,6 @@ test("APKMirror's newest stable release is read from its app page", () => {
 	].join('\n');
 	assert.equal(latestOnApkMirror(listing, app), '159.0.4402.56');
 	assert.equal(latestOnApkMirror('', app), undefined);
-	assert.throws(() => apkMirrorApp('https://example.com/x'), /Not an APKMirror page/);
 });
 
 test("main's measured durations replace older ones, checked by the schema", () => {

@@ -26,3 +26,18 @@ npm run typecheck      # every module, linted; the page's code against its oldes
 npm test               # unit tests, no browser
 npm run test:browsers  # the page, site and desktop modules against local Edge and Firefox
 ```
+
+## Updating Android browsers
+
+Chrome, the WebView, Edge and Samsung Internet are pinned from Google Play, which refuses GitHub's
+runners: the Android jobs download them from the R2 mirror instead. From your PC (with the Android
+SDK, for aapt2, and `gh` logged in):
+
+```bash
+node src/cli/mirror.ts update --dry-run   # what Google Play publishes, against the pins and the mirror
+node src/cli/mirror.ts update             # newer releases downloaded, stored on the mirror, pinned
+```
+
+then commit `src/devices/android/pins.ts` (and `src/config/pins.ts` when Samsung's major moved).
+The files reach R2 straight with the `R2_*` variables set, or else through a draft release and the
+`web-compatibility-apk-mirror.yml` workflow, which GitHub runs only once it is on the default branch.

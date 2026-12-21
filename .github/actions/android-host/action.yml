@@ -55,8 +55,10 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
-    # The target's pinned APKs, one cache entry per file keyed by its SHA-256, so APKMirror is asked
-    # once per pin, not once per job (every job installing the same Chrome shares its entry). The
+    # The target's pinned APKs, one cache entry per pin keyed by its SHA-256 (a Google Play pin's base
+    # APK and splits share one entry, a folder, keyed by a hash over theirs), so the mirror or
+    # APKMirror is asked once per pin, not once per job (every job installing the same Chrome shares
+    # its entry). The
     # target comes from the emulator step before this action (MYBICOCCA_TARGET, written by
     # src/devices/android/emulator.ts); a job without it (the prototypes) skips all of this.
     # Downloaded here, before the emulator boots, and saved at once: a job that fails later still
