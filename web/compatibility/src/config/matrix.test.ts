@@ -122,7 +122,7 @@ test('Chrome and Firefox run on every Android level and family', () => {
 				.map((t) => t.family)
 				.sort();
 			const expected =
-				parseInt(level) >= 30 ? ['foldable', 'phone', 'tablet'] : ['phone', 'tablet'];
+				parseInt(level) >= 34 ? ['foldable', 'phone', 'tablet'] : ['phone', 'tablet'];
 			assert.deepEqual(families, expected, `${browser} ${level}`);
 		}
 	// The image's own Chrome on the oldest level of the matrix.
@@ -147,7 +147,8 @@ test('Samsung, Edge and Opera run on the ARM-translating Android 11 image', () =
 	}
 	const samsung = android.filter((t) => t.browser === 'samsung');
 	assert.equal(new Set(samsung.map((t) => t.browserVersion)).size, 2);
-	for (const family of ['phone', 'tablet', 'foldable'])
+	// Their ARM-translating image is Android 11, below the Pixel Fold's Android 14: no foldable.
+	for (const family of ['phone', 'tablet'])
 		for (const browser of ['samsung', 'edge'])
 			assert.ok(
 				android.some((t) => t.browser === browser && t.family === family),
@@ -162,7 +163,7 @@ test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => 
 
 test('ids name no browser release that changes with the pins', () => {
 	for (const t of android) assert.doesNotMatch(t.id, /-\d+$/, t.id);
-	for (const family of ['phone', 'tablet', 'foldable'])
+	for (const family of ['phone', 'tablet'])
 		for (const name of ['oldest', 'current'])
 			assert.equal(
 				android.filter((t) => t.browser === 'samsung' && t.family === family && t.id.endsWith(`-samsung-${name}`)).length,

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { exited } from '../../time.ts';
-import { FRAME, screenNeed, screenNeeds, WINDOW } from './display.ts';
+import { linuxScreen } from './display.ts';
 
 /** Waits for a WebDriver server's `/status` to say it is ready. */
 async function waitReady(url: string, ms: number, process?: ChildProcess): Promise<void> {
@@ -173,11 +173,11 @@ let screen: { child: ChildProcess; display: string; forget: () => void } | undef
 export const FIRST_DISPLAY = 50;
 
 /**
- * The virtual screen's size: as a Windows runner's display is set (provision.ts), the usual window
- * and the window of each viewport drawn on the screen, with the frame and bars allowed for. Linux desktops
- * run at 100%, and Xvfb has no taskbar.
+ * The virtual screen's size. As with a Windows runner's display (provision.ts), it must hold the
+ * usual window and the window of each viewport drawn on the screen, but with LINUX_FRAME allowed
+ * for: the screen is the suite's own, so it leaves room for any browser's bars (display.ts).
  */
-export const VIRTUAL_SCREEN = screenNeed(screenNeeds(WINDOW, FRAME, 1));
+export const VIRTUAL_SCREEN = linuxScreen();
 
 /**
  * Linux runners have no screen: the browsers, the stills and the films share a virtual one, started

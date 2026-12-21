@@ -1,19 +1,24 @@
 // The network as students meet it: slow, cut while a page loads, gone altogether, and a page left
 // while its code still loads. The site cuts requests only when they reach the network: a page the
 // service worker serves from its cache asks for nothing, so wherever the network is cut, a `cut` entry
-// in the site's requests proves the scenario tested what it says.
+// in the site's requests proves the scenario tested what it says. The browser's own update check of
+// the worker's script does not count: the app never sees it.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
-import { audit, path, shown, until, visit } from '../steps.ts';
+import { audit, controlled, path, shown, until, visit } from '../steps.ts';
+
+/** The browser's own check for a new service worker, which it makes whatever the app does. */
+const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
 
 /**
- * Fails unless the site cut at least one request of this scenario. The site's requests carry their
- * scenario's number (`#<n>`), and this scenario has asked for pages, so the newest number is its own.
+ * Fails unless the site cut at least one request of this scenario that the app made. The site's
+ * requests carry their scenario's number (`#<n>`), and this scenario has asked for pages, so the
+ * newest number is its own.
  */
 function cutSomething(site: Site, what: string) {
 	const generation = Math.max(0, ...site.requests.map((r) => Number(/^#(\d+)/.exec(r)?.[1] ?? 0)));
-	if (!site.requests.some((r) => r.startsWith(`#${generation} `) && / cut /.test(r)))
+	if (!site.requests.some((r) => r.startsWith(`#${generation} `) && / cut /.test(r) && !WORKER_CHECK.test(r)))
 		throw Error(`${what}: the site cut no request (a service worker answered everything from its cache), so the network was never tested`);
 }
 
@@ -46,14 +51,22 @@ area(() => {
 		await audit(d, 'elearning after the interruption');
 	});
 
+	// Going from page to page needs no network: the service worker keeps every page's code ahead of
+	// use (and the browser's cache the code it has run), and the demo's data is the app's own. Reloading
+	// does: the worker asks the network for the page first and answers with the kept one only when that
+	// fails, so the page's own request is cut. Offline use is the worker's: one that never controls
+	// the page fails here, with what became of it.
 	scenario('offline while using the app', async (_t, c) => {
 		const d = c.device;
 		await visit(d, c.site, 'services');
+		await controlled(d, c.site);
 		c.site.network = 'offline';
 		await d.call('click', [LINK]);
 		// The app says it is offline, or shows what it has: either way it stays usable.
 		await delay(3000);
 		await shown(d, 'the page offline', 30_000);
+		await d.reload();
+		await shown(d, 'the page reloaded offline', 30_000);
 		await audit(d, 'offline');
 		cutSomething(c.site, 'offline while using the app');
 	});

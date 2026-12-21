@@ -26,8 +26,11 @@ export const ANDROID_LEVELS = [
 const api = (level: string) => parseInt(level);
 const OLDEST = ANDROID_LEVELS[0];
 const NEWEST = ANDROID_LEVELS[ANDROID_LEVELS.length - 1];
-/** Hinge profiles need Android 11; earlier levels have phones and tablets only. */
-const FOLDABLE_FROM = 30;
+/**
+ * The Pixel Fold boots from Android 14: the images of Android 11 to 13 refuse it ("requires foldable
+ * feature, but the system image does not support"), so earlier levels have phones and tablets only.
+ */
+const FOLDABLE_FROM = 34;
 /** Samsung Internet, Edge and Opera are built for ARM: Android 11's image translates ARM on x86. */
 const ARM = '30';
 /** The oldest level the current WebView and Custom Tabs' Chrome install on (Android 10). */
@@ -161,8 +164,8 @@ for (const family of families(OLDEST))
 		},
 		'chrome-image'
 	);
-// Samsung Internet, current and the oldest on a Chromium the app supports, as its phones, tablets and
-// foldables ship it; Edge the same; Opera on phones and tablets.
+// Samsung Internet, current and the oldest on a Chromium the app supports, on phones and tablets: its
+// ARM-translating image (Android 11) is below the Pixel Fold's Android 14. Edge the same; Opera too.
 for (const family of families(ARM)) {
 	for (const [which, version] of [
 		['oldest', String(oldestSamsung())],

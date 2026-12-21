@@ -27,7 +27,7 @@ export function orientationOf(rotation: number, natural: Physical): 'portrait' |
 	return (rotation % 2 === 1) !== naturallyWide ? 'landscape' : 'portrait';
 }
 
-/** From the screen's rotation (appium-adb), turned from the display's natural orientation. */
+/** From the default display's rotation (`dumpsys display`), turned from its natural orientation. */
 export async function orientation(h: Hinged): Promise<'portrait' | 'landscape'> {
 	return orientationOf(await h.e.rotation(), h.physical);
 }
@@ -39,7 +39,9 @@ export async function turn(h: Hinged, landscape: boolean): Promise<void> {
 	for (let attempt = 1; ; attempt++) {
 		await h.e.setting('system', 'accelerometer_rotation', 0);
 		await h.e.setting('system', 'user_rotation', rotation);
-		if (attempt > 1) await h.e.sh(['wm', 'user-rotation', 'lock', rotation]).catch(() => {});
+		// The window manager's own lock: `user-rotation` from Android 12, `set-user-rotation` on 10 and 11.
+		if (attempt > 1)
+			for (const command of ['user-rotation', 'set-user-rotation']) await h.e.sh(['wm', command, 'lock', rotation]).catch(() => {});
 		const end = Date.now() + (attempt === 1 ? 15_000 : 30_000);
 		while (Date.now() < end) {
 			// The rotation says the system turned; the screenshot, that the screen shows it.

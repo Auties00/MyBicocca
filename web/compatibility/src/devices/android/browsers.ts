@@ -72,7 +72,10 @@ export const APPS: Record<AppName, BrowserApp> = {
 		package: 'com.opera.browser',
 		activity: 'com.opera.Opera',
 		engine: 'chromium',
-		// No command-line file is known for Opera: its onboarding stays a reactive answer.
+		// operachromiumdriver's own instructions: Opera reads `opera-browser-command-line`, and opens its
+		// DevTools socket only with `--enable-remote-debugging` there (no socket otherwise, so
+		// chromedriver had nothing to attach to). Its onboarding stays a reactive answer.
+		flagsFile: 'opera-browser-command-line',
 		label: 'Opera'
 	},
 	firefox: {
@@ -127,6 +130,7 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
  *   the TestDPC policy does);
  * - tips in bubbles (`--propagate-iph-for-testing` shows none unless asked);
  * - the snackbar saying flags were read from a file (`--enable-test-intents`, as browsertime does).
+ * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`).
  */
 export function chromiumFlags(app: AppName | 'webview'): string[] {
 	const disabled = ['Translate', 'TranslateTrigger'];
@@ -142,6 +146,8 @@ export function chromiumFlags(app: AppName | 'webview'): string[] {
 	];
 	// Samsung Internet's own introduction, which only this flag turns off.
 	if (app === 'samsung') flags.push('--disable-help-ux');
+	// Opera opens its DevTools socket, which chromedriver attaches through, only when asked to.
+	if (app === 'opera') flags.push('--enable-remote-debugging');
 	return flags;
 }
 

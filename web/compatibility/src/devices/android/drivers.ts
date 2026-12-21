@@ -64,11 +64,25 @@ export async function geckodriver(version: keyof typeof GECKODRIVER, cache: stri
 	return binary;
 }
 
+/**
+ * geckodriver's arguments. `--android-storage internal` (a command-line flag, deprecated but in every
+ * geckodriver from 0.29 to 0.37.1; no capability takes it) puts the profile under /data/local/tmp.
+ * The default ('auto' meaning the sdcard) fails from Android 11, whose sdcard is FUSE: adbd gives a
+ * file pushed outside /data the owner fs_config names (root), its fchown fails as the shell user, and
+ * the test_root mozdevice made has no setgid bit to excuse that ("adb error: fchown failed: Operation
+ * not permitted", every cold start of the Firefox 115 and 122 prototypes). Under /data adbd changes
+ * no owner. Firefox reaches a profile there on a rooted image: mozdevice finds `su` on the google_apis
+ * images every Firefox target runs on, and sets SELinux permissive itself when it does.
+ */
+export function geckodriverArgs(port: number): string[] {
+	return ['--host', '127.0.0.1', '--port', String(port), '--log', 'info', '--android-storage', 'internal'];
+}
+
 /** Starts geckodriver on a free port; it talks to the emulator through the adb server. */
 export async function startGeckodriver(version: keyof typeof GECKODRIVER, cache: string, log = join(tmpdir(), 'geckodriver.log')) {
 	const binary = await geckodriver(version, cache);
 	const port = await freePort();
-	const child = spawn(binary, ['--host', '127.0.0.1', '--port', String(port), '--log', 'info'], {
+	const child = spawn(binary, geckodriverArgs(port), {
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
 	const file = createWriteStream(log, { flags: 'a' });

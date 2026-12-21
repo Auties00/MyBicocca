@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { addressBar, answerable, hingeAngle, barPosition, checkedState, javaPattern, named, otherWindows, pageView, parseHierarchy, scrollables, sheets, shellCommands, shownNames, taskOf } from './ui.ts';
+import { swipeArea } from './browserUi.ts';
+import { addressBar, answerable, displayRotation, hingeAngle, barPosition, checkedState, javaPattern, named, otherWindows, pageView, parseHierarchy, scrollables, sheets, shellCommands, shownNames, taskOf } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
 const CHROME = `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0">
@@ -152,4 +153,32 @@ test("what the browser shows instead, for an item's error", () => {
 		'Desktop site, Off',
 		'Sign in, Sync passwords, tabs, and more'
 	]);
+});
+
+// `dumpsys display`, cut down: a power controller's own `mDisplayId=0` before the logical displays.
+const DISPLAYS = (base: string, override: string) => `DISPLAY POWER CONTROLLER (mDisplayId=0):
+  mDisplayId=0
+  mBaseDisplayInfo=nothing of a display
+Logical Displays: size=2
+  Display 0:
+    mDisplayId=0
+    mLayerStack=0
+    mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0", real 1080 x 2340, largest app 1080 x 2340, ${base}, state ON, installOrientation 0}
+    mOverrideDisplayInfo=${override}
+  Display 2:
+    mDisplayId=2
+    mBaseDisplayInfo=DisplayInfo{"Virtual", displayId 2", real 800 x 600, rotation 0, state ON}
+    mOverrideDisplayInfo=DisplayInfo{"Virtual", displayId 2", real 600 x 800, rotation 3, state ON}
+`;
+
+test("the default display's rotation from `dumpsys display`, not another display's", () => {
+	const turned = 'DisplayInfo{"Built-in Screen", displayId 0", real 2340 x 1080, largest app 2340 x 2340, rotation 1, state ON, installOrientation 0}';
+	assert.equal(displayRotation(DISPLAYS('rotation 0', turned)), 1);
+	// No override yet: the base display's own.
+	assert.equal(displayRotation(DISPLAYS('rotation 0', 'null')), 0);
+	assert.equal(displayRotation('Logical Displays: size=0'), null);
+});
+
+test('a list is scrolled in its middle, away from the navigation bar at its bottom edge', () => {
+	assert.deepEqual(swipeArea({ left: 0, top: 1000, right: 1080, bottom: 2000 }), { left: 0, top: 1200, width: 1080, height: 600 });
 });

@@ -7,6 +7,7 @@ import {
 	FRAME,
 	frameOf,
 	hostedMode,
+	linuxScreen,
 	needsVirtual,
 	notSole,
 	ON_SCREEN,
@@ -263,5 +264,19 @@ work 2560x1380`);
 		assert.ok(state.adapters.some((a) => a.flags & 0x4), JSON.stringify(state));
 		assert.ok(state.paths > 0 && state.dpi! >= 96, JSON.stringify(state));
 		if (state.paths === 1) assert.ok(state.scale && scalePercent(state.scale), JSON.stringify(state));
+	});
+});
+
+describe('the Linux virtual screen', () => {
+	it('holds every viewport below bars far taller than any measured', () => {
+		const screen = linuxScreen();
+		assert.deepEqual(screen, size('1920x1200'));
+		// Brave 159 on Ubuntu 24.04 (CI run 50716138970): 0 at the side, 171 at the top.
+		assert.deepEqual(unheld(screenNeeds(WINDOW, frameOf({ left: 0, top: 171 }), 1), screen), []);
+		// Bars twice as tall as Brave's, with side panels, still fit; bars taller than the screen do not.
+		assert.deepEqual(unheld(screenNeeds(WINDOW, frameOf({ left: 40, top: 316 }), 1), screen), []);
+		assert.deepEqual(unheld(screenNeeds(WINDOW, frameOf({ left: 0, top: 400 }), 1), screen), [
+			'a 390×844 viewport (a 390×1244 window) takes 390×1244'
+		]);
 	});
 });

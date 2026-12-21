@@ -259,6 +259,36 @@ export function shellCommands(help: string): Set<string> {
 }
 
 /**
+ * The rotation (0–3, quarter turns from the natural orientation) of the default display, from
+ * `dumpsys display`: the logical display whose `mDisplayId=0` line opens its block, its
+ * `mOverrideDisplayInfo` (what the window manager set, the rotation included) or, while that is null,
+ * its `mBaseDisplayInfo`. `DisplayInfo.toString` has written `, rotation N` from Android 9 to 16.
+ * Null when the dump has no such display. Not `dumpsys input`'s `SurfaceOrientation` (appium-adb's
+ * reading): Android 13 renamed it, and on the API 30–32 emulators the first touch device it lists
+ * is not the default display's, so a turned screen read as unturned.
+ */
+export function displayRotation(dump: string): number | null {
+	let id: string | undefined;
+	let base: number | null = null;
+	for (const raw of dump.split('\n')) {
+		const line = raw.trim();
+		const display = line.match(/^mDisplayId=(\d+)$/);
+		if (display) {
+			id = display[1];
+			base = null;
+			continue;
+		}
+		if (id !== '0') continue;
+		const info = line.match(/^m(Base|Override)DisplayInfo=(.*)$/);
+		if (!info) continue;
+		const rotation = info[2].match(/, rotation ([0-3])\b/)?.[1];
+		if (info[1] === 'Base') base = rotation === undefined ? null : Number(rotation);
+		else return rotation === undefined ? base : Number(rotation);
+	}
+	return null;
+}
+
+/**
  * The hinge angle from the emulator console's `sensor get hinge-angle0`, which echoes
  * `hinge-angle0 = 180.000000` (then `OK`): the value after the sensor's own name, whose `0` is no angle.
  */

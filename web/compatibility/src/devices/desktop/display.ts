@@ -1,9 +1,9 @@
 // The screen a desktop browser needs, and a Windows runner's display: the modes its adapter offers,
 // the one provisioning sets for the target's window and the viewports drawn in it, and the reading
-// back. provision.ts sets it once per job (and processes.ts sizes Linux's virtual screen the same
-// way); device.ts names what does not fit when a configuration's screen cannot hold it. The virtual
-// display that takes the hosted one's place has its modes, settings, scaling steps and scripts here;
-// virtualDisplay.ts installs and sets it.
+// back. provision.ts sets it once per job (and processes.ts sizes Linux's virtual screen in the same
+// way, with more room for the bars: linuxScreen); device.ts names what does not fit when a
+// configuration's screen cannot hold it. The virtual display that takes the hosted one's place has
+// its modes, settings, scaling steps and scripts here; virtualDisplay.ts installs and sets it.
 import { spawnSync } from 'node:child_process';
 import { DESKTOP, LANDSCAPE, PHONE } from '../../config/boxes.ts';
 
@@ -174,6 +174,30 @@ export function virtualModes(scale: number): Size[] {
 	if (!fits) throw Error(`No panel holds ${sizeText(need)} at ${Math.round(scale * 100)}%`);
 	const base = PANELS[0]!;
 	return mode.width === base.width && mode.height === base.height ? [base] : [base, mode];
+}
+
+/**
+ * The frame and bars Linux's virtual screen allows for, in CSS pixels: twice FRAME. A Windows
+ * runner's display is bounded by the modes it offers. Xvfb's screen belongs to the suite, and a
+ * larger one only costs films and stills, so it leaves room for bars no one has measured yet. Brave
+ * 159 on Ubuntu 24.04 measured 171 at the top (CI run 50716138970), more than FRAME's 152: its tab
+ * strip and toolbar, with an information bar or two below them. A bookmarks bar, another information
+ * bar, Vivaldi's status bar or Opera's and Vivaldi's side panels can each add some 30 to 50 more.
+ * Each start still measures the browser's bars and checks that the screen holds what they take
+ * (Desktop.checkScreen).
+ */
+export const LINUX_FRAME: Size = { width: 2 * FRAME.width, height: 2 * FRAME.height };
+
+/**
+ * The size of Linux's virtual screen: the smallest panel that holds every need with LINUX_FRAME
+ * allowed for (1920×1200, which leaves 356 pixels above a phone's viewport). Linux desktops run at
+ * 100%, and Xvfb has no taskbar.
+ */
+export function linuxScreen(): Size {
+	const need = screenNeed(screenNeeds(WINDOW, LINUX_FRAME, 1));
+	const { mode, fits } = chooseMode(PANELS, need);
+	if (!fits) throw Error(`No panel holds ${sizeText(need)}`);
+	return mode;
 }
 
 /**

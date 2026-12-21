@@ -11,6 +11,7 @@ import {
 	type AndroidTarget
 } from './browsers.ts';
 import { appiumCapabilities, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
+import { geckodriverArgs } from './drivers.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
 import { missingPolicies, restrictionsCommand } from './policies.ts';
 
@@ -86,6 +87,15 @@ test("Opera's DevTools socket is found in /proc/net/unix", () => {
 0000000000000000: 00000002 00000000 00010000 0001 01 12347 @chrome_devtools_remote`;
 	assert.equal(socketFrom(unix, ['com.opera.browser']), 'com.opera.browser.devtools_devtools_remote');
 	assert.equal(socketFrom('@webview_devtools_remote_1\n@chrome_devtools_remote'), undefined);
+	// The name Opera's own documentation gives, and a tethering socket, which is no DevTools server.
+	assert.equal(socketFrom('@chrome_devtools_tethering_1_9222\n@com.opera.browser.devtools', ['com.opera.browser']), 'com.opera.browser.devtools');
+	assert.equal(socketFrom('@com.opera.browser.devtools'), undefined);
+});
+
+test('Opera reads its own command-line file, which opens its DevTools socket', () => {
+	assert.equal(APPS.opera.flagsFile, 'opera-browser-command-line');
+	assert.ok(chromiumFlags('opera').includes('--enable-remote-debugging'));
+	assert.ok(!chromiumFlags('chrome').includes('--enable-remote-debugging'));
 });
 
 test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped', () => {
@@ -94,6 +104,8 @@ test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped
 	assert.equal(caps.browserName, 'firefox');
 	assert.equal(options.androidPackage, 'org.mozilla.firefox');
 	assert.equal(options.androidDeviceSerial, 'emulator-5554');
+	// The profile under /data/local/tmp: on the sdcard adbd's fchown of it fails from Android 11.
+	assert.deepEqual(geckodriverArgs(4444).slice(-2), ['--android-storage', 'internal']);
 	assert.deepEqual(options.prefs, FIREFOX_PREFS);
 	assert.deepEqual(options.androidIntentArguments, [
 		'-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'automationtest', 'true', '--ez', 'performancetest', 'true'
