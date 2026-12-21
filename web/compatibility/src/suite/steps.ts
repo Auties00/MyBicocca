@@ -7,7 +7,7 @@
 // Waits poll. A poll keeps going through a document that unloads or a call that fails for a moment
 // (the next reading decides), but never through a dead browser, an abandoned lease or a skip.
 import { setTimeout as delay } from 'node:timers/promises';
-import { landing } from '../config/pages.ts';
+import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
@@ -315,14 +315,18 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 /**
  * Checks that the page is where it is to be at the viewport's width: at its own address (by path), or
  * where config/pages.ts' LANDS says it goes on to there (by path and query: the course still the one
- * open beside the list). Where it must go on, that is waited for; with `wait`, any right address is
- * (the Profile beside the rail goes by the calendar and comes back); otherwise anywhere else fails at
- * once.
+ * open beside the list), unless it shows where LANDS says it stays (the Profile's pane). Where it must
+ * go on, that is waited for; with `wait`, any right address is (the Profile beside the rail goes by
+ * the calendar and comes back); otherwise anywhere else fails at once.
  */
 export async function arrived(d: Device, site: Site, route: string, options: { build?: 'prod' | 'demo'; wait?: boolean; timeout?: number } = {}) {
 	const own = new URL(site.url(options.build ?? 'demo', route)).pathname;
 	const width = (await d.call('viewport', [], { again: true })).innerWidth;
-	const { to, must } = landing(route, width);
+	let { to, must } = landing(route, width);
+	// Shown where it stays (a course in the Profile's pane, kept open as the window widened), only
+	// its own address is right.
+	const stays = LANDS[route]?.stays;
+	if (to && stays && (await d.call('seek', [{ css: stays }], { again: true })) === 'found') [to, must] = [undefined, false];
 	const right = (at: string) => (must ? at === to : at === to || new URL(at, 'http://x').pathname === own);
 	const at = await address(d);
 	if (right(at)) return;

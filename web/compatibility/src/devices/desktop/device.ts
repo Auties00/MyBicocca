@@ -678,11 +678,27 @@ class Desktop implements DesktopDevice {
 		return this.guard(() => this.navigate(url));
 	}
 	back() {
-		return this.guard(async () => (this.#calls.navigated(), (await this.on()).back()));
+		return this.guard(async () => (this.#calls.navigated(), this.#traverse(await this.on(), 'back')));
 	}
 	forward() {
-		return this.guard(async () => (this.#calls.navigated(), (await this.on()).forward()));
+		return this.guard(async () => (this.#calls.navigated(), this.#traverse(await this.on(), 'forward')));
 	}
+
+	/**
+	 * Back or Forward as the browser's buttons do. Firefox's browsingContext.traverseHistory fails
+	 * with "History was not updated for index N" when the entry it went to did not stay (the page it
+	 * showed went on elsewhere at once): said with where the page is instead.
+	 */
+	async #traverse(s: Session, way: 'back' | 'forward') {
+		try {
+			await (way === 'back' ? s.back() : s.forward());
+		} catch (error) {
+			if (isDead(error) || !/History was not updated for index/.test(String(error))) throw error;
+			const at = await s.getUrl().then((url) => new URL(url), () => undefined);
+			throw Error(`${way === 'back' ? 'Back' : 'Forward'} did not stay on the entry it went to: the page is at ${at ? at.pathname + at.search : 'an address it would not say'} (${firstLine(error)})`);
+		}
+	}
+
 	/**
 	 * Reloads as the reload button does. Chromium's WebDriver refresh is that (CDP Page.reload,
 	 * through the service worker); geckodriver's skips the worker, so an offline reload would show
@@ -878,7 +894,7 @@ class Desktop implements DesktopDevice {
 	/** Asks the running browser for an app window; returns its handle, or nothing if none came. */
 	appWindow(url: string): Promise<string | undefined> {
 		const args = [`--user-data-dir=${this.profileForBrowser()}`, `--app=${url}`];
-		return this.#windows.added(() => {
+		return this.#windows.added(async () => {
 			if (this.options.installed?.image) {
 				this.#driver?.exec?.(['microsoft-edge', ...args]);
 				return true;
@@ -889,7 +905,13 @@ class Desktop implements DesktopDevice {
 					.filter((p) => p.main)
 					.map((p) => executableOf(p.command))[0];
 			if (!binary) return false;
-			spawn(binary, args, { stdio: 'ignore', detached: true }).unref();
+			// A start that fails is this call's failure, not an error event nobody listens to.
+			const child = spawn(binary, args, { stdio: 'ignore', detached: true });
+			await new Promise<void>((started, failed) => {
+				child.once('spawn', started);
+				child.once('error', (error) => failed(Error(`The browser, ${binary}, did not start for an app window: ${error.message}`)));
+			});
+			child.unref();
 			return true;
 		});
 	}

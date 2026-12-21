@@ -99,11 +99,13 @@ export const pages: readonly Page[] = z
  * Where a page goes on to by design at some window widths: `at`, the address with its query as the
  * app writes it. From `from` px wide (the viewport's) it always goes there; from `mayFrom` it may
  * already, where its layout decides by a measure of its own; narrower, it stays at its own address.
+ * Where it shows inside `stays` (a CSS selector) it stays at its own address at any width.
  */
 export interface Landing {
 	at: string;
 	from: number;
 	mayFrom?: number;
+	stays?: string;
 }
 
 /** The pages that go on to another address of the app's own at some widths, by design. */
@@ -112,8 +114,10 @@ export const LANDS: Readonly<Record<string, Landing>> = {
 	// app's ALWAYS_TWO_PANES), from 960 px of content where its layout measures room for both.
 	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960 },
 	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail), the
-	// course still the one open; narrower it stays a page of its own.
-	'profile/exams/25001': { at: '/profile/exams?course=25001', from: 1280 }
+	// course still the one open; narrower it stays a page of its own. Only as a page: in the Profile's
+	// pane over the calendar (opened beside the rail, and still open once the window widened past
+	// 1280 px) the course is docked and stays at its own address.
+	'profile/exams/25001': { at: '/profile/exams?course=25001', from: 1280, stays: 'dialog[open] .profile' }
 };
 
 /**
