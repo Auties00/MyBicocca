@@ -96,8 +96,19 @@ data class CoffeecAppProfileUpdate(
     val jobId: String? = null,
 )
 
-/** The linked key fob, in the bare uppercase hex form the NFC emulator needs. */
-data class CoffeecAppTag(val uidHex: String) {
+/**
+ * The linked key fob, in the bare uppercase hex form the NFC emulator needs.
+ *
+ * [atqaHex] (2 bytes) and [sakHex] (1 byte) are the fob's own NFC-A anti-collision answers, kept
+ * when the fob is read over NFC so emulation presents the same tag type the reader expects; both
+ * are null when the UID was typed or linked before they were captured, and emulation then derives
+ * them from the UID length.
+ */
+data class CoffeecAppTag(
+    val uidHex: String,
+    val atqaHex: String? = null,
+    val sakHex: String? = null,
+) {
     val displayUid: String get() = uidHex.chunked(2).joinToString(" ")
     val url: String get() = COFFEECAPP_TAG_PREFIX + uidHex
 }

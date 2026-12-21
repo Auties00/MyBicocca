@@ -106,6 +106,7 @@ internal enum class LinkHero { Idle, Listening, Read, AlreadyYours, Invalid, InU
 internal fun CoffeecAppLinkTagPage(
     state: CoffeecAppUiState,
     onTagInput: (String) -> Unit,
+    onTagScanned: (uidHex: String, atqaHex: String?, sakHex: String?) -> Unit,
     onLink: () -> Unit,
     onScanningChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -172,12 +173,12 @@ internal fun CoffeecAppLinkTagPage(
         scanning = true
         val created = NfcTagReader(
             activity = host,
-            onUid = { uid ->
+            onTag = { uid, atqa, sak ->
                 haptic.success()
                 stopNfcRead()
                 readUid = uid
                 bursts++
-                onTagInput(uid)
+                onTagScanned(uid, atqa, sak)
             },
             onError = { error ->
                 stopNfcRead()
@@ -533,6 +534,7 @@ private fun CoffeecAppLinkTagPreview() {
         CoffeecAppLinkTagPage(
             state = CoffeecAppPreviewData.homeState.let { it.copy(session = it.session?.copy(tag = null)) },
             onTagInput = {},
+            onTagScanned = { _, _, _ -> },
             onLink = {},
             onScanningChange = {},
         )
@@ -546,6 +548,7 @@ private fun CoffeecAppLinkTagReadPreview() {
         CoffeecAppLinkTagPage(
             state = CoffeecAppPreviewData.homeState.copy(tagInput = "04216AE2EB0F90"),
             onTagInput = {},
+            onTagScanned = { _, _, _ -> },
             onLink = {},
             onScanningChange = {},
         )
@@ -559,6 +562,7 @@ private fun CoffeecAppLinkTagInvalidPreview() {
         CoffeecAppLinkTagPage(
             state = CoffeecAppPreviewData.homeState.copy(tagInput = "04216AE2EB0F90", tagError = CoffeecAppTagError.Invalid),
             onTagInput = {},
+            onTagScanned = { _, _, _ -> },
             onLink = {},
             onScanningChange = {},
         )
@@ -572,6 +576,7 @@ private fun CoffeecAppLinkTagInUsePreview() {
         CoffeecAppLinkTagPage(
             state = CoffeecAppPreviewData.homeState.copy(tagInput = "04216AE2EB0F90", tagError = CoffeecAppTagError.InUse),
             onTagInput = {},
+            onTagScanned = { _, _, _ -> },
             onLink = {},
             onScanningChange = {},
         )
@@ -585,6 +590,7 @@ private fun CoffeecAppLinkTagAlreadyYoursPreview() {
         CoffeecAppLinkTagPage(
             state = CoffeecAppPreviewData.homeState.let { it.copy(tagInput = it.session?.tag?.uidHex.orEmpty()) },
             onTagInput = {},
+            onTagScanned = { _, _, _ -> },
             onLink = {},
             onScanningChange = {},
         )
