@@ -10,10 +10,10 @@ import {
 	geckoConfig,
 	type AndroidTarget
 } from './browsers.ts';
-import { appiumCapabilities, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
+import { appiumCapabilities, appiumListsSocket, devtoolsSockets, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
 import { geckodriverArgs } from './drivers.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
-import { missingPolicies, restrictionsCommand } from './policies.ts';
+import { missingPolicies, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 
 /** A target as the matrix would write it: checked by the schema, so tests use valid values only. */
 const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
@@ -92,10 +92,39 @@ test("Opera's DevTools socket is found in /proc/net/unix", () => {
 	assert.equal(socketFrom('@com.opera.browser.devtools'), undefined);
 });
 
-test('Opera reads its own command-line file, which opens its DevTools socket', () => {
+test('Opera reads its own command-line file, which opens its DevTools socket under a name Appium lists', () => {
 	assert.equal(APPS.opera.flagsFile, 'opera-browser-command-line');
 	assert.ok(chromiumFlags('opera').includes('--enable-remote-debugging'));
+	assert.ok(chromiumFlags('opera').includes('--remote-debugging-socket-name=opera_devtools_remote'));
 	assert.ok(!chromiumFlags('chrome').includes('--enable-remote-debugging'));
+	assert.equal(pickContext(['NATIVE_APP', 'WEBVIEW_opera'], { serial: 's', driving: 'chromedriver', app: APPS.opera, socket: 'opera_devtools_remote' }), 'WEBVIEW_opera');
+});
+
+test('which DevTools sockets Appium offers a context for', () => {
+	assert.equal(appiumListsSocket('Terrace_devtools_remote'), true);
+	assert.equal(appiumListsSocket('opera_devtools_remote'), true);
+	assert.equal(appiumListsSocket('com.opera.browser_devtools_remote'), true);
+	assert.equal(appiumListsSocket('webview_devtools_remote_4321'), true);
+	assert.equal(appiumListsSocket('com.opera.browser.devtools'), false);
+	assert.equal(appiumListsSocket('stetho_devtools_remote'), false);
+	const unix = `0000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4321
+0000: 00000002 00000000 00010000 0001 01 12346 @Terrace_devtools_remote
+0000: 00000002 00000000 00010000 0001 01 12347 @Terrace_devtools_remote
+0000: 00000002 00000000 00010000 0001 01 12348 @jdwp-control`;
+	assert.deepEqual(devtoolsSockets(unix), ['webview_devtools_remote_4321', 'Terrace_devtools_remote']);
+});
+
+test('Chrome 138 on Android 9: the pinned chromedriver, with the build check off', () => {
+	const caps = appiumCapabilities({
+		serial: 's',
+		driving: 'chromedriver',
+		app: APPS.chrome,
+		chromedriverDir: '/cache/cd',
+		chromedriver: { executable: '/cache/cd136/chromedriver', disableBuildCheck: true }
+	});
+	assert.equal(caps['appium:chromedriverExecutable'], '/cache/cd136/chromedriver');
+	assert.equal(caps['appium:chromedriverDisableBuildCheck'], true);
+	assert.equal(caps['appium:chromedriverExecutableDir'], undefined, 'Appium would pick its own driver from the folder');
 });
 
 test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped', () => {
@@ -146,6 +175,17 @@ test('TestDPC policies: the command, and reading back what took', () => {
 	const held = '2 app restrictionsDevicePolicyManager for com.android.chrome\n  TranslateEnabled = false\n  BrowserSignin = 0\n';
 	assert.deepEqual(missingPolicies(held, { TranslateEnabled: 'false', BrowserSignin: '0' }), []);
 	assert.deepEqual(missingPolicies('No app restrictions', { TranslateEnabled: 'false' }), ['TranslateEnabled']);
+});
+
+test('TestDPC policies: a dump before its DeviceAdminService runs never reached it', () => {
+	// API 33's dump right after `dpm set-device-owner` (CI run 50828125237).
+	assert.equal(reachedTestDpc('SERVICE com.afwsamples.testdpc/.DeviceAdminService 5539bc0 pid=(not running)\n'), false);
+	const answer = 'SERVICE com.afwsamples.testdpc/.DeviceAdminService ed3ebba pid=5828 user=0\n  Client:\n    Set 8 app restrictions for com.android.chrome\n';
+	assert.equal(reachedTestDpc(answer), true);
+	assert.equal(restrictionsSet(answer, 'com.android.chrome'), true);
+	assert.equal(restrictionsSet(answer, 'com.microsoft.emmx'), false);
+	assert.equal(restrictionsSet(answer.replace('Set 8', 'Set 7'), 'com.android.chrome'), false);
+	assert.equal(restrictionsSet('    Error setting app restrictions for com.android.chrome', 'com.android.chrome'), false);
 });
 
 test("android-emulator-runner's inputs per target", () => {

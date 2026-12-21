@@ -21,6 +21,11 @@ export interface SessionPlan {
 	socket?: string;
 	/** Where Appium keeps the chromedrivers it downloads for each browser's Chromium. */
 	chromedriverDir?: string;
+	/**
+	 * A pinned chromedriver instead (pins.ts `chromedriverPinFor`: Chrome 138 on Android 9), and
+	 * whether its check of the browser's major version is off (`--disable-build-check`).
+	 */
+	chromedriver?: { executable: string; disableBuildCheck: boolean };
 }
 
 export function appiumCapabilities(plan: SessionPlan): Record<string, unknown> {
@@ -49,7 +54,10 @@ export function appiumCapabilities(plan: SessionPlan): Record<string, unknown> {
 	caps['appium:enableWebviewDetailsCollection'] = true;
 	caps['appium:ensureWebviewsHavePages'] = true;
 	caps['appium:showChromedriverLog'] = true;
-	if (plan.chromedriverDir) caps['appium:chromedriverExecutableDir'] = plan.chromedriverDir;
+	if (plan.chromedriver) {
+		caps['appium:chromedriverExecutable'] = plan.chromedriver.executable;
+		caps['appium:chromedriverDisableBuildCheck'] = plan.chromedriver.disableBuildCheck;
+	} else if (plan.chromedriverDir) caps['appium:chromedriverExecutableDir'] = plan.chromedriverDir;
 	if (socket) caps['appium:androidDeviceSocket'] = socket;
 	caps['appium:chromeOptions'] = {
 		androidPackage: pkg,
@@ -89,6 +97,24 @@ export function socketFrom(procNetUnix: string, own: string[] = []): string | un
 		unique.find((n) => own.some((o) => n.startsWith(o))) ??
 		unique.find((n) => !n.startsWith('webview_devtools_remote') && n !== 'chrome_devtools_remote')
 	);
+}
+
+/**
+ * The DevTools sockets listening on the device, from `/proc/net/unix` (`@name`, any name with
+ * `devtools` in it): what the error of a browser with no web context lists.
+ */
+export function devtoolsSockets(procNetUnix: string): string[] {
+	return [...new Set([...procNetUnix.matchAll(/@([\w.]*devtools[\w.]*)/g)].map((m) => m[1]))];
+}
+
+/**
+ * Whether Appium (appium-android-driver's `webviewsFromProcs`) can offer a context for a socket: it
+ * lists only names its DEVTOOLS_SOCKET_PATTERN takes, `<name>_devtools_remote` (with a pid or a
+ * package after it, or none: the Crosswalk form).
+ */
+export function appiumListsSocket(socket: string): boolean {
+	const match = /@[\w.]+_devtools_remote_?([\w.]+_)?(\d+)?\b/.exec(`@${socket}`);
+	return !!match && (!!match[2] || /@(?!stetho_)([\w.]+)_devtools_remote\b/.test(`@${socket}`));
 }
 
 interface GeckoPlan {

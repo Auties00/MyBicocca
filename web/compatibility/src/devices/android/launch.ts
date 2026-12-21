@@ -8,7 +8,7 @@ import type { Device, DeviceInfo, WindowMode } from '../device.ts';
 import { Emulator } from './adb.ts';
 import { WEBVIEW_PACKAGE, appOf, driving, type AndroidTarget } from './browsers.ts';
 import { AndroidDevice } from './device.ts';
-import { ensureAppium } from './drivers.ts';
+import { ensureAppium, stopAppium } from './drivers.ts';
 import { installedVersion } from './provision.ts';
 import { describeScreen, deviceName, physicalSize, prepare } from './screen.ts';
 import { shellCommands } from './ui.ts';
@@ -79,7 +79,7 @@ export async function launch(target: AndroidTarget, screen: Screen, { site, resu
 		if (target.browser === 'customtabs' && app) info.basedOn = `${app.label} ${info.browserVersion}`;
 		return device;
 	} catch (error) {
-		appium?.kill();
+		await stopAppium(appium);
 		throw error;
 	}
 }

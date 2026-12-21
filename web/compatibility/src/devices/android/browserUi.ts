@@ -15,6 +15,8 @@ const BACK = 4;
 export interface BrowserUi {
 	/** The browser, as messages name it. */
 	readonly browser: string;
+	/** The browser's package: its own UI is what is driven, never another window's. */
+	readonly pkg: string;
 	/** The emulator, each of its commands checking the scenario's lease. */
 	readonly e: Emulator;
 	/** Work in the UiAutomator2 session's native context. */
@@ -60,41 +62,67 @@ async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<b
 	return true;
 }
 
+/** What the browser's own UI shows (the clock and other apps' windows left out), to tell whether a tap or a swipe changed it. */
+function ownNames(ui: BrowserUi, tree: UiNode[]): string {
+	return shownNames(tree.filter((n) => !n.pkg || n.pkg === ui.pkg), 200).join('\n');
+}
+
 /** Scrolls of one list before giving up on it, should it never say it ended. */
 const SCROLLS = 12;
 
 /**
- * An item of the browser's own UI, on the screen or not yet: each of its scrolling lists,
- * largest first, scrolled down until the item shows or the list stops moving. Firefox's menu
- * (Firefox 162: a `verticalScroll` Column in a bottom sheet, its sections page controls, tools with
- * More, library, then account and Settings) shows only the rows on screen in a dump, so Settings is in
- * none until scrolled to on a short screen or in landscape. UiAutomator's own
- * `new UiScrollable(new UiSelector().scrollable(true))` scrolls only the first scrollable node, which
- * need not be that list (the sheet's drag handle is a scroll container of its own), and found nothing
- * in Firefox 162's menu in CI. Only down: an upward swipe at the top of a bottom sheet drags it closed.
+ * An item of the browser's own UI, on the screen or not yet: each of its scrolling lists that holds
+ * controls (ui.ts `scrollables`, the browser's own only), scrolled down until the item shows or the
+ * list stops moving. The menus differ by release, and each shows only the rows on screen in a dump:
+ * Firefox 115 to 136 a popup window with a RecyclerView (Settings last, under the tools), Firefox 144
+ * on a Compose `verticalScroll` Column in a bottom sheet (Settings under the library and account rows).
+ * UiAutomator's own `new UiScrollable(new UiSelector().scrollable(true))` scrolls only the first
+ * scrollable node, which need not be that list (the sheet's drag handle is a scroll container of its
+ * own). Each step is UiAutomator2's scroll gesture, then, when that moved nothing, a slow drag with
+ * the device's own `input swipe`, a finger's pace, which no fling detection or nested scrolling of a
+ * sheet tells from a person's. Only down: an upward swipe at the top of a bottom sheet drags it closed.
  */
 async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefined> {
 	let nodes = await ui.tree();
 	const there = named(nodes, label)[0];
 	if (there) return there;
-	for (const list of scrollables(nodes).slice(0, 3)) {
+	const own = (tree: UiNode[]) => ownNames(ui, tree);
+	for (const list of scrollables(nodes, ui.pkg).slice(0, 3)) {
 		for (let i = 0; i < SCROLLS; i++) {
-			// What the gesture says of the list's end is not read: Compose's lists send UiAutomator no
-			// scroll event it counts, so it answers "no more" after the first swipe of a list that has more.
-			await ui.mobile<boolean>('scrollGesture', { ...swipeArea(list.bounds), direction: 'down', percent: 1 }).catch((error) => {
-				if (isDead(error)) throw error;
-				return false;
-			});
-			await ui.sleep(500);
-			const after = await ui.tree();
-			const found = named(after, label)[0];
-			if (found) return found;
-			const moved = shownNames(after, 200).join('\n') !== shownNames(nodes, 200).join('\n');
+			let after: UiNode[] = nodes;
+			for (const swipe of [gesture, drag]) {
+				await swipe(ui, list.bounds);
+				await ui.sleep(500);
+				after = await ui.tree();
+				const found = named(after, label)[0];
+				if (found) return found;
+				if (own(after) !== own(nodes)) break;
+			}
+			const moved = own(after) !== own(nodes);
 			nodes = after;
 			if (!moved) break;
 		}
 	}
 	return undefined;
+}
+
+/**
+ * UiAutomator2's scroll gesture over a list. What it says of the list's end is not read: Compose's
+ * lists send UiAutomator no scroll event it counts, so it answers "no more" after the first swipe of a
+ * list that has more.
+ */
+async function gesture(ui: BrowserUi, list: Bounds): Promise<void> {
+	await ui.mobile<boolean>('scrollGesture', { ...swipeArea(list), direction: 'down', percent: 1 }).catch((error) => {
+		if (isDead(error)) throw error;
+		return false;
+	});
+}
+
+/** A finger's drag up the middle of a list (its content moves down), inside its `swipeArea`, over 800 ms. */
+async function drag(ui: BrowserUi, list: Bounds): Promise<void> {
+	const zone = swipeArea(list);
+	const x = zone.left + zone.width / 2;
+	await ui.e.swipe(x, zone.top + zone.height, x, zone.top, 800);
 }
 
 /**
@@ -109,10 +137,18 @@ export function swipeArea(b: Bounds): { left: number; top: number; width: number
 	return { left: b.left, top: b.top + inset, width: b.right - b.left, height: height - 2 * inset };
 }
 
-/** What the browser shows instead, for the error of an item not found. */
+/**
+ * What the browser shows instead, for the error of an item not found: the names on screen, and the
+ * browser's lists that were there to scroll (ui.ts `scrollables`), by id or class and bounds.
+ */
 async function shown(ui: BrowserUi): Promise<string> {
-	const names = await ui.tree().then(shownNames, () => []);
-	return names.length ? `; it shows: ${names.join(' | ')}` : '';
+	const nodes = await ui.tree().catch(() => [] as UiNode[]);
+	const names = shownNames(nodes);
+	const lists = scrollables(nodes, ui.pkg).map((n) => {
+		const b = n.bounds;
+		return `${n.id.replace(/^.*:id\//, '') || n.cls.replace(/^.*\./, '')} [${b.left},${b.top}][${b.right},${b.bottom}]`;
+	});
+	return (names.length ? `; it shows: ${names.join(' | ')}` : '; it shows nothing') + `; lists to scroll: ${lists.length ? lists.join(', ') : 'none'}`;
 }
 
 /** Taps a step of a settings path, or fails naming it: a setting never silently stays as it was. */
@@ -120,12 +156,30 @@ async function step(ui: BrowserUi, pattern: string, where: string) {
 	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
 }
 
-/** Opens the browser's menu: its button found by its label, or else by its resource id. */
+/** The browser's menu button by its label (text or description), and by its resource id. */
+const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|menu principale)$';
+const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
+
+/**
+ * Opens the browser's menu: its button found by its label, or else by its resource id, waited for
+ * up to 10 s (a browser turned or just started lays its toolbar out again), and tapped once more
+ * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
+ * while the toolbar was still settling).
+ */
 async function openMenu(ui: BrowserUi): Promise<void> {
-	const opened =
-		(await tapText(ui, '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni)$', false)) ||
-		(await tapId(ui, /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/));
-	if (!opened) throw Error(`${ui.browser} shows no menu button`);
+	const own = (tree: UiNode[]) => ownNames(ui, tree);
+	const end = Date.now() + 10_000;
+	for (let tap = 1; tap <= 2; tap++) {
+		const before = own(await ui.tree());
+		let tapped = false;
+		while (!(tapped = (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID))) && Date.now() < end) await ui.sleep(1000);
+		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);
+		for (let wait = 0; wait < 3; wait++) {
+			if (own(await ui.tree()) !== before) return;
+			await ui.sleep(700);
+		}
+	}
+	throw Error(`${ui.browser}'s menu did not open after two taps on its button${await shown(ui)}`);
 }
 
 /** Opens the browser's menu and picks an item. */

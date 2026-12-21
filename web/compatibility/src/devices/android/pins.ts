@@ -415,6 +415,35 @@ export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sh
 	}
 };
 
+/**
+ * chromedriver for Chrome 138 on Android 9 (`CHROME_LAST_ON_28`). The chromedriver of Chrome 138, as
+ * Appium would download it, cannot start a session there: chromedriver 137 to 139 check that the
+ * browser is installed with `pm path --user cur <package>`, and Android 9 and 10 resolve no "current"
+ * user in `pm path` (PackageManagerService looks the user -2 up, finds none, prints nothing), so every
+ * session failed "com.android.chrome is not installed on device" (CI run 50828125237). chromedriver 140
+ * asks Android 10 and older without `--user`. 136, the last release before the change, drives Chrome
+ * 138 with `--disable-build-check` (its version check otherwise accepts its own major and the next):
+ * a driver older than the browser, the direction chromedriver itself tolerates, rather than one newer
+ * that may send DevTools commands Chrome 138 lacks. From Chrome for Testing; the hash is ours.
+ */
+export const CHROMEDRIVER_FOR_CHROME_138 = {
+	version: '136.0.7103.113',
+	url: 'https://storage.googleapis.com/chrome-for-testing-public/136.0.7103.113/linux64/chromedriver-linux64.zip',
+	sha256: '121e7af496671aec492ac910d192446c3038d565f8be93e1eaaef7b113f4ce8c',
+	file: 'chromedriver-136.0.7103.113-linux64.zip',
+	disableBuildCheck: true
+} as const;
+
+/**
+ * The chromedriver a target's sessions must use instead of the one Appium picks for the browser's
+ * version, if any: `CHROMEDRIVER_FOR_CHROME_138` wherever Chrome 138 is the browser (Chrome, or the
+ * Custom Tabs host, on API 28).
+ */
+export function chromedriverPinFor(target: AndroidTarget): typeof CHROMEDRIVER_FOR_CHROME_138 | undefined {
+	const chrome = target.browser === 'chrome' ? target.chrome === 'pinned' : target.browser === 'customtabs' && (target.host ?? 'chrome') === 'chrome';
+	return chrome && chromeFor(apiLevel(target.api)) === CHROME_LAST_ON_28 ? CHROMEDRIVER_FOR_CHROME_138 : undefined;
+}
+
 /** Whether a geckodriver release is pinned for Android. */
 export function pinnedGeckodriver(version: string): version is keyof typeof GECKODRIVER {
 	return Object.hasOwn(GECKODRIVER, version);

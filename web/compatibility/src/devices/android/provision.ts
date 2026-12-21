@@ -223,16 +223,25 @@ async function writeFlags(emulator: Emulator, app: BrowserApp) {
 /**
  * Edge with no data shows its new tab page over the tab it was started on, and asks for notifications
  * over the page. Opened once, it saves a normal tab and opens that afterwards (browsertime's routine).
+ * Started without `-W`: Edge is an ARM build on the Android 11 image's ARM translation, and its first
+ * start there outlasted adb's 90 s while `am start -W` waited for the launch to report complete (CI
+ * run 50828125237); its tabbed activity is waited for instead, for up to 3 minutes, and a warning says
+ * when it never showed (its new tab page and notification question may then come back over pages).
  */
 async function warmEdge(emulator: Emulator) {
 	const pkg = APPS.edge.package;
 	await emulator.sh(['am', 'force-stop', pkg]);
 	// A port nothing listens on: Edge shows its error page at once and uses no network.
-	await emulator.sh(['am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-p', pkg, '-d', 'http://127.0.0.1:1/']);
-	const end = Date.now() + 30_000;
-	while (Date.now() < end) {
-		if ((await emulator.sh(['dumpsys', 'window', 'displays']).catch(() => '')).includes('ChromeTabbedActivity')) break;
-		await delay(500);
+	await emulator.sh(['am', 'start', '-a', 'android.intent.action.VIEW', '-p', pkg, '-d', 'http://127.0.0.1:1/']);
+	const end = Date.now() + 180_000;
+	let tabbed = false;
+	while (!tabbed && Date.now() < end) {
+		tabbed = (await emulator.sh(['dumpsys', 'window', 'displays']).catch(() => '')).includes('ChromeTabbedActivity');
+		if (!tabbed) await delay(1000);
+	}
+	if (!tabbed) {
+		const focus = (await emulator.sh(['dumpsys', 'window', 'windows']).catch(() => '')).match(/mCurrentFocus=.*/)?.[0] ?? 'no focus line';
+		console.log(`::warning title=Popups::Edge showed no tab within 3 minutes of its first start, so it saved none to open later (${focus})`);
 	}
 	await delay(2000);
 	await emulator.keyevent(3);
