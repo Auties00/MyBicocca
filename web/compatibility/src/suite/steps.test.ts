@@ -236,13 +236,18 @@ describe('gone', () => {
 
 describe('arrived', () => {
 	const site = { url: (_build: string, route: string) => 'http://127.0.0.1/' + route } as unknown as Site;
-	/** A page `width` px wide at `urls`, one after the other as it is asked, the last kept. */
-	const at = (width: number, ...urls: string[]) =>
+	/**
+	 * A page `width` px wide at `urls`, one after the other as it is asked, the last kept; `pane`: the
+	 * Profile shown in its pane over the calendar.
+	 */
+	const at = (width: number, ...urls: string[]) => shown(false, width, ...urls);
+	const shown = (pane: boolean, width: number, ...urls: string[]) =>
 		({
 			info: { browser: 'page', system: 'Test' },
-			call: async (fn: string) => {
+			call: async (fn: string, args: [{ css: string }]) => {
 				if (fn === 'viewport') return { innerWidth: width };
 				if (fn === 'url') return 'http://127.0.0.1' + (urls.length > 1 ? urls.shift()! : urls[0]);
+				if (fn === 'seek') return pane && args[0].css === 'dialog[open] .profile' ? 'found' : 'missing';
 				throw Error(`no ${fn}`);
 			}
 		}) as unknown as Device;
@@ -253,6 +258,11 @@ describe('arrived', () => {
 			arrived(at(1280, '/profile/exams'), site, 'profile/exams/25001', { timeout: 400 }),
 			/profile\/exams\?course=25001, where it goes on to at 1280 px wide \(last: \/profile\/exams\)/
 		);
+	});
+
+	it("keeps a course at its own address in the Profile's pane, kept open as the window widened", async () => {
+		await arrived(shown(true, 1280, '/profile/exams/25001'), site, 'profile/exams/25001');
+		await assert.rejects(arrived(shown(true, 1280, '/profile/exams?course=25001'), site, 'profile/exams/25001'), /redirected to \/profile\/exams\?course=25001, not at \/profile\/exams\/25001$/);
 	});
 
 	it('keeps a course a page of its own on a phone, and any other page at its own path', async () => {

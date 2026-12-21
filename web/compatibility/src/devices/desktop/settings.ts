@@ -53,6 +53,8 @@ interface SettingsWindow {
 	/** The session, with this window the current one. */
 	on(): Promise<Session>;
 	cdp<T = unknown>(command: string, params?: object): Promise<T>;
+	/** Chromium: the suite's own DevTools connection to this window, beside the driver's. */
+	devtools?(): Promise<{ send<T>(method: string, params?: object, timeout?: number): Promise<T> }>;
 }
 
 /** The settings of one browser, shared by its windows. */
@@ -108,10 +110,12 @@ export class BrowserSettings {
 			});
 			await w.cdp('Emulation.setTimezoneOverride', { timezoneId: s.timeZone });
 			const coarse = s.pointer === 'coarse';
-			await w.cdp('Emulation.setTouchEmulationEnabled', {
-				enabled: coarse,
-				...(coarse && { maxTouchPoints: 5 })
-			});
+			const touch = { enabled: coarse, ...(coarse && { maxTouchPoints: 5 }) };
+			// Through the suite's own connection, which holds it while the window lives: sent through
+			// chromedriver 128 to 139, the touch screen is gone at the next navigation (the page sees
+			// a fine pointer with hover again), whereas its other overrides stay.
+			if (w.devtools) await (await w.devtools()).send('Emulation.setTouchEmulationEnabled', touch, 30_000);
+			else await w.cdp('Emulation.setTouchEmulationEnabled', touch);
 			if (!launchOnly.has('fontSize'))
 				try {
 					const standard = effectiveFontSize(s);

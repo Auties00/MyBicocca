@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
+import { pdfPages } from '../pdf.ts';
 import { until, visit } from '../steps.ts';
 
 area(() => {
@@ -18,7 +19,7 @@ area(() => {
 			const file = route.replace(/[^\w.-]+/g, '_') + '.pdf';
 			await writeFile(join(folder, file), pdf);
 			if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw Error(`The print of ${route} is not a PDF (print/${file})`);
-			const count = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+			const count = pdfPages(pdf);
 			if (!count) throw Error(`The print of ${route} has no page (print/${file})`);
 			t.diagnostic(`${count} pages, ${Math.round(pdf.length / 1024)} KB: print/${file}`);
 		});

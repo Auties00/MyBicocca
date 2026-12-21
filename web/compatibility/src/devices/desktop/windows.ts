@@ -152,10 +152,10 @@ export class BrowserWindows<W extends OwnedWindow> {
 	}
 
 	/** The window `open` makes the browser show, or nothing if none came; `open` false: none asked for. */
-	async added(open: () => boolean): Promise<string | undefined> {
+	async added(open: () => boolean | Promise<boolean>): Promise<string | undefined> {
 		const s = this.#page.live();
 		const before = new Set(await s.getWindowHandles());
-		if (!open()) return undefined;
+		if (!(await open())) return undefined;
 		for (let i = 0; i < 60; i++) {
 			checkpoint();
 			await delay(250);

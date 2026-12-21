@@ -40,9 +40,13 @@ describe('desktop helpers', () => {
 			'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 		);
 		assert.equal(
-			executableOf('/opt/google/chrome/chrome --user-data-dir=/tmp/p'),
+			executableOf('/opt/google/chrome/chrome --user-data-dir=/tmp/p', (path) => path === '/opt/google/chrome/chrome'),
 			'/opt/google/chrome/chrome'
 		);
+		// macOS's `ps` leaves the spaces of /Applications unquoted.
+		const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+		assert.equal(executableOf(`${chrome} --user-data-dir=/tmp/my p --app=x`, (path) => path === chrome), chrome);
+		assert.equal(executableOf(chrome, (path) => path === chrome), chrome);
 	});
 
 	it('names the policies a policy page does not show', () => {

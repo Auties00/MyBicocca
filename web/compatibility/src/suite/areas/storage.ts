@@ -25,6 +25,12 @@ async function quiet(site: Site) {
 	);
 }
 
+/** Whether two addresses name the same page of the same build (origin and path). */
+const samePage = (a: string, b: string) => {
+	const [x, y] = [new URL(a), new URL(b)];
+	return x.origin === y.origin && x.pathname === y.pathname;
+};
+
 area(() => {
 	for (const lose of [1, 2, 3, 5, 8])
 		scenario(`storage lost before use ${lose}`, async (_t, c) => {
@@ -69,10 +75,18 @@ area(() => {
 	});
 
 	// The app's worker does not skip waiting: the new one installs beside the old, and takes over once
-	// no page of the app is open, as when a student closes the tab and comes back.
+	// no page of the app is open, as when a student closes the tab and comes back. A page of the app
+	// left for another in the same tab is not closed: Firefox keeps the last few in its back-forward
+	// cache, each still held by the old worker, which then never gives way. So the tab starts afresh
+	// with the app's page alone in its history, and that page is replaced when it is left.
 	scenario('service worker update across a redeploy', async (t, c) => {
 		const d = c.device;
-		await visit(d, c.site, 'services');
+		const services = c.site.url('demo', 'services');
+		await d.reopen(c.site.url('demo', '__ci/blank'));
+		await d.call('forget', []);
+		await d.call('go', [services, true]);
+		await until(() => d.call('url', [], { again: true }), (url) => samePage(url, services), 'the services page in place of the blank one');
+		await shown(d, 'services');
 		await controlled(d, c.site);
 		await quiet(c.site);
 		const before = c.site.worker.length;
@@ -86,10 +100,15 @@ area(() => {
 		await d.reload();
 		await shown(d, 'services after the redeploy');
 		await noted(/install-(settled|failed)/, 'the new service worker to install');
-		// Every page of the app closed (the other build's blank page is another origin), then the app again.
-		await d.open(c.site.url('prod', '__ci/blank'));
+		// Every page of the app closed (the other build's blank page is another origin, in the app's
+		// place): the new worker takes over then, before the app opens again. Opened at once, the app's next page could be
+		// given to the old worker while the browser has yet to activate the new one (it does so
+		// asynchronously once the last page has gone), and would then hold the old one in place.
+		const away = c.site.url('prod', '__ci/blank');
+		await d.call('go', [away, true]);
+		await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page in place of the app's");
+		await noted(/activate-(settled|failed)/, 'the new service worker to take over once no page of the app is open');
 		await d.open(c.site.url('demo', 'elearning'));
-		await noted(/activate-(settled|failed)/, 'the new service worker to take over');
 		const failed = since().filter((note) => /failed/.test(note));
 		if (failed.length) throw Error(`The new service worker failed: ${failed.join(', ')}`);
 		await shown(d, 'elearning after the update');

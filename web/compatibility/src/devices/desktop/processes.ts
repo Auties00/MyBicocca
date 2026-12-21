@@ -2,7 +2,7 @@
 // driver per session, and Selenium's Edge image. Each is started and stopped here, and nothing else
 // on the machine is touched. The browser's own processes are found here by the profile they use.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { version as osVersion } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
@@ -127,9 +127,27 @@ export function processesWith(folder: string): { pid: number; main: boolean; com
 	return found;
 }
 
-/** The executable a command line starts (quoted on Windows when its path has spaces). */
-export function executableOf(command: string): string {
-	return command.startsWith('"') ? command.slice(1, command.indexOf('"', 1)) : command.split(' ')[0];
+/**
+ * The executable a command line starts: quoted on Windows when its path has spaces; unquoted from
+ * `ps` (macOS's `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --flags`), the
+ * shortest run of words up to a space that is a file.
+ */
+export function executableOf(command: string, isFile: (path: string) => boolean = fileAt): string {
+	if (command.startsWith('"')) return command.slice(1, command.indexOf('"', 1));
+	const words = command.split(' ');
+	for (let n = 1; n <= words.length; n++) {
+		const path = words.slice(0, n).join(' ');
+		if (isFile(path)) return path;
+	}
+	return words[0];
+}
+
+function fileAt(path: string): boolean {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
 }
 
 /** The system in words: `Windows Server 2025 Datacenter`, `Ubuntu 24.04.1 LTS`, `macOS 15.5`. */
