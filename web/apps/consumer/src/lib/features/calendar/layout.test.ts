@@ -124,6 +124,53 @@ describe('stackBoxes', () => {
 			span(at(11), at(12), 'c')
 		]);
 		expect(stackBoxes(placed, at(9), 1).map((box) => box.top)).toEqual([1, 61, 121]);
+		expect(stackBoxes(placed, at(9), 1).some((box) => box.indent !== undefined)).toBe(false);
+	});
+
+	it('steps a card too short to leave the top of the one under it a strip to the right', () => {
+		/* At 0.2 px a minute a two-hour card is 22 px: no nudge down could leave 24 px of a. */
+		const placed = layoutDay([
+			span(at(8, 30), at(10, 30), 'a'),
+			span(at(8, 30), at(10, 30), 'b'),
+			span(at(9), at(10, 30), 'c'),
+			span(at(10, 30), at(12, 30), 'd')
+		]);
+		const boxes = stackBoxes(placed, at(8), 0.2);
+		expect(boxes.map((box) => box.indent)).toEqual([undefined, 24, 48, undefined]);
+		/* Each keeps its time: drawn from where it starts. */
+		expect(boxes.map((box) => box.top)).toEqual([7, 7, 13, 31]);
+	});
+
+	it('counts the cards past the column\u2019s room in the last one drawn, as "+N"', () => {
+		const placed = layoutDay(
+			Array.from({ length: 6 }, (_, index) => span(at(8, 30), at(10, 30), `copy ${index}`))
+		);
+		/* Room for two strips beside the first card: the third place becomes "+4". */
+		const boxes = stackBoxes(placed, at(8), 0.2, 50);
+		expect(boxes.map((box) => box.indent)).toEqual([
+			undefined,
+			24,
+			48,
+			undefined,
+			undefined,
+			undefined
+		]);
+		expect(boxes.map((box) => box.more)).toEqual([
+			undefined,
+			undefined,
+			4,
+			undefined,
+			undefined,
+			undefined
+		]);
+		expect(boxes.map((box) => box.hidden === true)).toEqual([
+			false,
+			false,
+			false,
+			true,
+			true,
+			true
+		]);
 	});
 });
 

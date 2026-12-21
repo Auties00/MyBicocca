@@ -319,14 +319,18 @@
 	.title {
 		font: var(--type-row-title);
 		text-wrap: balance;
+	}
+
+	/*
+	 * Clamped itself, not inside a clamped heading: there the lines cut off were still the link's,
+	 * laid out below the card and over the next one, where a press on them reached that card.
+	 */
+	.link {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
-	}
-
-	.link {
 		color: var(--text);
 		text-decoration: none;
 		outline: none;

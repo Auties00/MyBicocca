@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { installPreloadRecovery, type PreloadRecoveryOptions } from './preloadRecovery.ts';
+import {
+	installPreloadRecovery,
+	isCodeLoadError,
+	reloadIfStarting,
+	type PreloadRecoveryOptions
+} from './preloadRecovery.ts';
 
 function memoryStorage() {
 	const map = new Map<string, string>();
@@ -7,6 +12,13 @@ function memoryStorage() {
 		getItem: (key: string) => map.get(key) ?? null,
 		setItem: (key: string, value: string) => void map.set(key, value)
 	};
+}
+
+/** Vite's event for a chunk: by default one the network did not deliver. */
+function preloadError(
+	payload: unknown = new TypeError('Failed to fetch dynamically imported module: /_app/x.js')
+) {
+	return Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload });
 }
 
 function setup(options: Partial<PreloadRecoveryOptions> = {}) {
@@ -24,8 +36,8 @@ function setup(options: Partial<PreloadRecoveryOptions> = {}) {
 		isStale
 	});
 	/** Dispatches the error and waits for the version check it sets off. */
-	const fail = async () => {
-		target.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+	const fail = async (payload?: unknown) => {
+		target.dispatchEvent(preloadError(payload));
 		await new Promise((done) => setTimeout(done));
 	};
 	return { fail, reload, isStale, dispose };
@@ -42,7 +54,7 @@ describe('installPreloadRecovery', () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
-	it('keeps the error of a starting app from surfacing, as it reloads', async () => {
+	it('leaves the error to SvelteKit, never an undefined module in its place', async () => {
 		const target = new EventTarget();
 		installPreloadRecovery({
 			target,
@@ -53,9 +65,28 @@ describe('installPreloadRecovery', () => {
 			reload: vi.fn(),
 			now: () => 100_000
 		});
-		const event = new Event('vite:preloadError', { cancelable: true });
+		const event = preloadError();
 		target.dispatchEvent(event);
-		expect(event.defaultPrevented).toBe(true);
+		expect(event.defaultPrevented).toBe(false);
+	});
+
+	it('does not reload a starting app it could not remember reloading', async () => {
+		const denied = () => {
+			throw new Error('denied');
+		};
+		const { fail, reload } = setup({
+			isStarting: () => true,
+			storage: { getItem: denied, setItem: denied }
+		});
+		await fail();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('leaves alone a module that loaded and threw as it ran', async () => {
+		const { fail, reload, isStale } = setup({ isStarting: () => true });
+		await fail(new DOMException('The operation is insecure.', 'SecurityError'));
+		expect(isStale).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
 	});
 
 	it('reloads a starting app only once within the cooldown', async () => {
@@ -128,6 +159,65 @@ describe('installPreloadRecovery', () => {
 		const { fail, reload, dispose } = setup();
 		dispose();
 		await fail();
+		expect(reload).not.toHaveBeenCalled();
+	});
+});
+
+describe('isCodeLoadError', () => {
+	it('knows each browser’s words for code that did not load', () => {
+		for (const message of [
+			'Failed to fetch dynamically imported module: http://x/_app/a.js',
+			'error loading dynamically imported module: http://x/_app/a.js',
+			'Importing a module script failed.',
+			'Unable to preload CSS for http://x/_app/a.css'
+		])
+			expect(isCodeLoadError(new TypeError(message))).toBe(true);
+	});
+
+	it('does not take an error of the code itself for one', () => {
+		expect(
+			isCodeLoadError(new TypeError("Cannot read properties of undefined (reading 'x')"))
+		).toBe(false);
+		expect(isCodeLoadError(undefined)).toBe(false);
+	});
+});
+
+describe('reloadIfStarting', () => {
+	const base = { isOnline: () => true, now: () => 100_000 };
+
+	it('reloads a start once within the cooldown', () => {
+		const reload = vi.fn();
+		const options = { ...base, storage: memoryStorage(), reload, isStarting: () => true };
+		expect(reloadIfStarting(options)).toBe(true);
+		expect(reloadIfStarting(options)).toBe(false);
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves a started app, an offline one and one that cannot remember it alone', () => {
+		const reload = vi.fn();
+		const denied = () => {
+			throw new Error('denied');
+		};
+		expect(
+			reloadIfStarting({ ...base, storage: memoryStorage(), reload, isStarting: () => false })
+		).toBe(false);
+		expect(
+			reloadIfStarting({
+				...base,
+				storage: memoryStorage(),
+				reload,
+				isStarting: () => true,
+				isOnline: () => false
+			})
+		).toBe(false);
+		expect(
+			reloadIfStarting({
+				...base,
+				storage: { getItem: denied, setItem: denied },
+				reload,
+				isStarting: () => true
+			})
+		).toBe(false);
 		expect(reload).not.toHaveBeenCalled();
 	});
 });

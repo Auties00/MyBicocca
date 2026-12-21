@@ -548,7 +548,13 @@
 		.sheet .more:has(:global([aria-expanded='true'])) :global(.btn) {
 			--fg: var(--text);
 		}
+	}
 
+	/*
+	 * Only a mouse finds the side column's menus under the pointer: a touch screen (even one that
+	 * also says it hovers, as Firefox on Android tablets does) shows them, and so does focus.
+	 */
+	@media (hover: hover) and (pointer: fine) {
 		.side .row .more {
 			opacity: 0;
 		}
@@ -564,7 +570,7 @@
 		}
 	}
 
-	@media (hover: none) {
+	@media (hover: none), (pointer: coarse), (pointer: none) {
 		.count {
 			display: none;
 		}

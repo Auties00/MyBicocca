@@ -143,8 +143,15 @@
 	 * areas holding them, a filter of the results rather than a way around the catalog.
 	 */
 	let twoPanes = $state<boolean>();
+	/*
+	 * Split from the start of a search, the areas' column a skeleton until the first hits arrive:
+	 * splitting only then would push the results, already drawn as a skeleton, aside.
+	 */
 	const rootSplit = $derived(
-		expanded.current && !searchFailed && shown !== undefined && shown.branches.length > 0
+		expanded.current &&
+			searching &&
+			!searchFailed &&
+			(shown === undefined || shown.branches.length > 0)
 	);
 	/* The sticky search band's height: what focus scrolled under it must clear. */
 	let bandHeight = $state(0);
@@ -398,6 +405,17 @@
 									{/each}
 								</ListGroup>
 							</nav>
+						{:else if rootSplit}
+							<div class="side side-skeleton" aria-hidden="true">
+								{#each [0, 1, 2, 3, 4] as row (row)}
+									<div class="side-skeleton-row">
+										<Skeleton width="12px" height="12px" radius="4px" />
+										<span class="skeleton-text">
+											<Skeleton variant="text" width={`${78 - row * 9}%`} />
+										</span>
+									</div>
+								{/each}
+							</div>
 						{/if}
 						{@render results()}
 					</div>
@@ -871,5 +889,19 @@
 
 	.skeleton-text {
 		flex: 1;
+	}
+
+	.side-skeleton {
+		display: grid;
+		align-content: start;
+		gap: 2px;
+	}
+
+	.side-skeleton-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-block-size: 48px;
+		padding-inline: 12px;
 	}
 </style>
