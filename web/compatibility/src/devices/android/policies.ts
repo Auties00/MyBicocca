@@ -3,6 +3,7 @@
 // which Android hands to apps through a device owner: Google's sample one, TestDPC, pinned in pins.ts.
 // The policies outlive clearing the app's data and rebooting. `chrome://policy` shows whether they
 // took effect (Device.inspect, checked once per run by the suite).
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Emulator } from './adb.ts';
 import { fetchPinned } from './download.ts';
 import { TESTDPC } from './pins.ts';
@@ -44,6 +45,46 @@ export function missingPolicies(output: string, policies: Readonly<Record<string
 		.map(([key]) => key);
 }
 
+/**
+ * Whether a TestDPC dump reached its DeviceAdminService. `dumpsys activity service` only dumps a
+ * service whose process runs: Android binds the device owner's DeviceAdminService some time after
+ * `dpm set-device-owner` (and after each boot), and until then the dump is the service record with
+ * `pid=(not running)` and the command never reaches TestDPC, with exit status 0.
+ */
+export function reachedTestDpc(output: string): boolean {
+	return /^SERVICE com\.afwsamples\.testdpc\/\S+ \S+ pid=\d+/m.test(output);
+}
+
+/** Whether TestDPC answered `set-app-restrictions` for the package with its success line. */
+export function restrictionsSet(output: string, pkg: string, count = Object.keys(CHROMIUM_POLICIES).length): boolean {
+	return new RegExp(`^\\s*Set ${count} app restrictions for ${pkg.replace(/\./g, '\\.')}\\s*$`, 'm').test(output);
+}
+
+/**
+ * A TestDPC shell command, run through its DeviceAdminService once that service's process runs.
+ * Android binds the service on its own after `set-device-owner`: on API 28–30 before the next adb
+ * command, on API 31+ later (CI run 50828125237: `pid=(not running)` on every Chrome job from API 31,
+ * so `set-app-restrictions` never reached TestDPC). Asked again every 2 s; after 30 s TestDPC is
+ * launched once to bring its process up, and home is pressed again.
+ */
+async function testDpc(emulator: Emulator, args: string[], timeout = 120_000): Promise<string> {
+	const start = Date.now();
+	let nudged = false;
+	for (;;) {
+		const output = await emulator.sh(['dumpsys', 'activity', 'service', 'com.afwsamples.testdpc', ...args]);
+		if (reachedTestDpc(output)) return output;
+		if (Date.now() - start > timeout)
+			throw Error(`TestDPC's DeviceAdminService did not start within ${timeout / 1000} s, so \`${args.join(' ')}\` did not reach it:\n${output}`);
+		if (!nudged && Date.now() - start > 30_000) {
+			nudged = true;
+			await emulator.sh(['monkey', '-p', 'com.afwsamples.testdpc', '-c', 'android.intent.category.LAUNCHER', '1']).catch(() => '');
+			await delay(3000);
+			await emulator.sh(['am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME']).catch(() => '');
+		}
+		await delay(2000);
+	}
+}
+
 /** Installs TestDPC as the device owner (once per emulator) and hands the policies to the packages. */
 export async function applyPolicies(emulator: Emulator, packages: string[], cache: string) {
 	const owner = await emulator.sh(['dpm', 'list-owners']).catch(() => '');
@@ -53,9 +94,12 @@ export async function applyPolicies(emulator: Emulator, packages: string[], cach
 		await emulator.retry('Making TestDPC the device owner', () => emulator.sh(['dpm', 'set-device-owner', RECEIVER]));
 	}
 	for (const pkg of packages) {
-		await emulator.retry(`Handing ${pkg} its policies`, () => emulator.sh(restrictionsCommand(pkg)));
+		await emulator.retry(`Handing ${pkg} its policies`, async () => {
+			const answer = await testDpc(emulator, restrictionsCommand(pkg));
+			if (!restrictionsSet(answer, pkg)) throw Error(`TestDPC did not set them:\n${answer}`);
+		});
 		// With one package TestDPC prints its own restrictions: the package is named twice.
-		const held = await emulator.sh(['dumpsys', 'activity', 'service', 'com.afwsamples.testdpc', 'get-app-restrictions', pkg, pkg]);
+		const held = await testDpc(emulator, ['get-app-restrictions', pkg, pkg]);
 		const missing = missingPolicies(held);
 		if (missing.length) throw Error(`${pkg} does not hold the policies ${missing.join(', ')}:\n${held}`);
 	}

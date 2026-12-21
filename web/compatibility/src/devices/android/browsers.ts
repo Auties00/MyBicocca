@@ -122,6 +122,9 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
 	return 'chromedriver';
 }
 
+/** The DevTools socket name Opera is asked for (`chromiumFlags`); found on the device either way. */
+export const OPERA_SOCKET = 'opera_devtools_remote';
+
 /**
  * Chromium flags, written to the browser's command-line file. What each turns off:
  * - first run, the default-browser question and the welcome (`--disable-fre`, `--no-first-run`,
@@ -130,7 +133,8 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
  *   the TestDPC policy does);
  * - tips in bubbles (`--propagate-iph-for-testing` shows none unless asked);
  * - the snackbar saying flags were read from a file (`--enable-test-intents`, as browsertime does).
- * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`).
+ * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`), under a name
+ * Appium lists (`--remote-debugging-socket-name`).
  */
 export function chromiumFlags(app: AppName | 'webview'): string[] {
 	const disabled = ['Translate', 'TranslateTrigger'];
@@ -146,8 +150,12 @@ export function chromiumFlags(app: AppName | 'webview'): string[] {
 	];
 	// Samsung Internet's own introduction, which only this flag turns off.
 	if (app === 'samsung') flags.push('--disable-help-ux');
-	// Opera opens its DevTools socket, which chromedriver attaches through, only when asked to.
-	if (app === 'opera') flags.push('--enable-remote-debugging');
+	// Opera opens its DevTools socket, which chromedriver attaches through, only when asked to, and
+	// names it so Appium can list it: Appium offers a context only for a `<name>_devtools_remote`
+	// socket, and Opera's own name has been written `com.opera.browser.devtools`. Chromium on Android
+	// takes the socket's name from `--remote-debugging-socket-name` (chrome/browser/android/
+	// devtools_server.cc), which Opera inherits.
+	if (app === 'opera') flags.push('--enable-remote-debugging', `--remote-debugging-socket-name=${OPERA_SOCKET}`);
 	return flags;
 }
 

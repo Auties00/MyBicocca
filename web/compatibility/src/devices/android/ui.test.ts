@@ -3,7 +3,26 @@ import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
 import { swipeArea } from './browserUi.ts';
-import { addressBar, answerable, displayRotation, hingeAngle, barPosition, checkedState, javaPattern, named, otherWindows, pageView, parseHierarchy, scrollables, sheets, shellCommands, shownNames, taskOf } from './ui.ts';
+import {
+	addressBar,
+	answerable,
+	defaultPhysicalDisplay,
+	displayRotation,
+	hingeAngle,
+	barPosition,
+	checkedState,
+	javaPattern,
+	named,
+	otherWindows,
+	pageView,
+	parseHierarchy,
+	scrollables,
+	severalDisplays,
+	sheets,
+	shellCommands,
+	shownNames,
+	taskOf
+} from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
 const CHROME = `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0">
@@ -121,15 +140,63 @@ const FIREFOX_MENU = `<hierarchy rotation="1"><node class="android.widget.FrameL
 </node></node>
 <node class="android.webkit.WebView" package="org.mozilla.firefox" scrollable="true" bounds="[0,0][1280,720]"><node class="android.view.View" text="Settings" package="org.mozilla.firefox" scrollable="true" bounds="[0,0][100,100]"/></node></hierarchy>`;
 
-test("the browser's own scrolling lists, largest first, never the page's", () => {
+test("the browser's own scrolling lists, the one holding the most controls first, never the page's", () => {
 	const nodes = parseHierarchy(FIREFOX_MENU);
 	assert.deepEqual(
-		scrollables(nodes).map((n) => n.bounds),
+		scrollables(nodes, 'org.mozilla.firefox').map((n) => n.bounds),
 		[
 			{ left: 300, top: 80, right: 980, bottom: 720 },
 			{ left: 300, top: 40, right: 980, bottom: 70 }
 		]
 	);
+});
+
+// Firefox 115 to 136's menu, modelled on android-components' BrowserMenu (a focusable PopupWindow
+// holding a RecyclerView, Settings last), with every window dumped (`enableMultiWindows`): the
+// browser's window under it, whose layout around the page scrolls and holds nothing named, and the
+// status bar's notification list, another app's and larger than the menu.
+const LEGACY_MENU = `<hierarchy rotation="0">
+<node class="android.widget.FrameLayout" package="com.android.systemui" bounds="[0,0][720,1280]">
+<node class="android.widget.ScrollView" package="com.android.systemui" scrollable="true" bounds="[0,0][720,1200]"><node class="android.widget.TextView" package="com.android.systemui" text="Serial console enabled" bounds="[0,10][720,60]"/></node></node>
+<node class="android.widget.FrameLayout" package="org.mozilla.firefox" bounds="[0,0][720,1280]">
+<node class="androidx.swiperefreshlayout.widget.SwipeRefreshLayout" resource-id="org.mozilla.firefox:id/swipeRefresh" package="org.mozilla.firefox" scrollable="true" bounds="[0,112][720,1280]">
+<node class="android.view.View" resource-id="org.mozilla.firefox:id/engineView" package="org.mozilla.firefox" bounds="[0,112][720,1280]"><node class="android.view.View" text="Avanti" package="org.mozilla.firefox" bounds="[40,300][680,380]"/></node></node></node>
+<node class="android.widget.FrameLayout" package="org.mozilla.firefox" bounds="[300,40][710,1240]">
+<node class="androidx.recyclerview.widget.RecyclerView" resource-id="org.mozilla.firefox:id/mozac_browser_menu_recyclerView" package="org.mozilla.firefox" scrollable="true" bounds="[300,40][710,1240]">
+<node class="android.widget.TextView" package="org.mozilla.firefox" text="New tab" clickable="true" bounds="[300,140][710,240]"/>
+<node class="android.widget.TextView" package="org.mozilla.firefox" text="Add to Home screen" clickable="true" bounds="[300,1140][710,1240]"/>
+</node></node></hierarchy>`;
+
+test("a popup menu's list is the one scrolled: not another app's, not the empty layout behind it", () => {
+	const nodes = parseHierarchy(LEGACY_MENU);
+	const lists = scrollables(nodes, 'org.mozilla.firefox');
+	assert.deepEqual(
+		lists.map((n) => n.id),
+		['org.mozilla.firefox:id/mozac_browser_menu_recyclerView']
+	);
+	// Without the package, the status bar's list (larger) would still come after the menu's two items.
+	assert.equal(scrollables(nodes)[0].id, 'org.mozilla.firefox:id/mozac_browser_menu_recyclerView');
+	// Each node knows the node it sits in.
+	const item = nodes.find((n) => n.text === 'New tab')!;
+	assert.equal(nodes[item.parent!].id, 'org.mozilla.firefox:id/mozac_browser_menu_recyclerView');
+});
+
+// Firefox 144 on: android-components' Compose toolbar, whose test tags are its resource ids.
+const COMPOSE_TOOLBAR = (top: number) => `<hierarchy rotation="0"><node class="android.widget.FrameLayout" package="org.mozilla.firefox" bounds="[0,0][720,1280]">
+<node class="android.view.View" resource-id="org.mozilla.firefox:id/engineView" package="org.mozilla.firefox" bounds="[0,${top === 0 ? 112 : 0}][720,${top === 0 ? 1280 : 1168}]"/>
+<node class="android.view.View" package="org.mozilla.firefox" bounds="[0,${top}][720,${top + 112}]">
+<node class="android.view.View" resource-id="ADDRESSBAR_URL_BOX" package="org.mozilla.firefox" bounds="[100,${top + 8}][560,${top + 104}]"><node class="android.widget.TextView" resource-id="ADDRESSBAR_URL" text="127.0.0.1" package="org.mozilla.firefox" bounds="[160,${top + 30}][500,${top + 80}]"/></node>
+<node class="android.widget.Button" content-desc="More options" package="org.mozilla.firefox" bounds="[640,${top + 20}][710,${top + 90}]"/>
+</node></node></hierarchy>`;
+
+test("Firefox's Compose toolbar is found by its test tags, at the top or the bottom", () => {
+	const top = addressBar(parseHierarchy(COMPOSE_TOOLBAR(0)), 'org.mozilla.firefox');
+	assert.equal(top?.id, 'ADDRESSBAR_URL_BOX');
+	assert.equal(barPosition(top!.bounds, 1280), 'top');
+	const bottom = addressBar(parseHierarchy(COMPOSE_TOOLBAR(1168)), 'org.mozilla.firefox');
+	assert.equal(barPosition(bottom!.bounds, 1280), 'bottom');
+	// A page's own element named so is not the browser's bar.
+	assert.equal(addressBar(parseHierarchy(`<hierarchy><node class="android.webkit.WebView" package="org.mozilla.firefox" bounds="[0,0][720,1280]"><node resource-id="ADDRESSBAR_URL_BOX" class="android.view.View" package="org.mozilla.firefox" bounds="[0,0][720,100]"/></node></hierarchy>`), 'org.mozilla.firefox'), undefined);
 });
 
 test('menu items by name: a merged Compose row by its title, never the page\'s text', () => {
@@ -177,6 +244,25 @@ test("the default display's rotation from `dumpsys display`, not another display
 	// No override yet: the base display's own.
 	assert.equal(displayRotation(DISPLAYS('rotation 0', 'null')), 0);
 	assert.equal(displayRotation('Logical Displays: size=0'), null);
+});
+
+test("a foldable's shown physical display, for `screencap -d`, follows the default display", () => {
+	const unfolded = 'DisplayInfo{"Built-in Screen", displayId 0", displayGroupId 0, real 2208 x 1840, uniqueId "local:4619827259835644672", app 2208 x 1840, rotation 0, state ON}';
+	const folded = 'DisplayInfo{"Built-in Screen", displayId 0", displayGroupId 0, real 1080 x 2092, uniqueId "local:4619827551948147201", app 1080 x 2092, rotation 0, state ON}';
+	assert.equal(defaultPhysicalDisplay(DISPLAYS('rotation 0, uniqueId "local:4619827259835644672"', unfolded)), '4619827259835644672');
+	assert.equal(defaultPhysicalDisplay(DISPLAYS('rotation 0, uniqueId "local:4619827259835644672"', folded)), '4619827551948147201');
+	// No override yet: the base display's own.
+	assert.equal(defaultPhysicalDisplay(DISPLAYS('rotation 0, uniqueId "local:11"', 'null')), '11');
+	assert.equal(defaultPhysicalDisplay(DISPLAYS('rotation 0', 'null')), null);
+});
+
+test("screencap's warning about several displays, written ahead of its image", () => {
+	const warning = Buffer.concat([
+		Buffer.from('[Warning] Multiple displays were found, but no display id was specified! Defaulting to the first display found.\n'),
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+	]);
+	assert.equal(severalDisplays(warning), true);
+	assert.equal(severalDisplays(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])), false);
 });
 
 test('a list is scrolled in its middle, away from the navigation bar at its bottom edge', () => {

@@ -22,6 +22,8 @@ export interface UiNode {
 	scrollable: boolean;
 	/** Inside the page's own view: the app's controls, never the browser's to answer. */
 	inPage: boolean;
+	/** The index, in the same dump, of the nearest enclosing node with bounds; -1 at the top. */
+	parent?: number;
 }
 
 const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
@@ -39,8 +41,9 @@ function isPageView(cls: string, id: string): boolean {
  */
 export function parseHierarchy(xml: string): UiNode[] {
 	const nodes: UiNode[] = [];
-	// Open elements, each marked with whether it is (or is inside) the page's view.
-	const stack: boolean[] = [];
+	// Open elements, each marked with whether it is (or is inside) the page's view, and the index of
+	// the nearest node with bounds it is or is inside (-1 for none).
+	const stack: { page: boolean; node: number }[] = [];
 	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)([^>]*?)(\/?)>/g)) {
 		const [, closing, name, rest, selfClosing] = tag;
 		if (name === 'hierarchy' || name === '?xml') continue;
@@ -50,7 +53,8 @@ export function parseHierarchy(xml: string): UiNode[] {
 		}
 		const attrs: Record<string, string> = {};
 		for (const [, key, value] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(value);
-		const parentInPage = stack.length > 0 && stack[stack.length - 1];
+		const enclosing = stack.length > 0 ? stack[stack.length - 1] : { page: false, node: -1 };
+		const parentInPage = enclosing.page;
 		const cls = attrs.class ?? name;
 		const id = attrs['resource-id'] ?? '';
 		const page = isPageView(cls, id);
@@ -67,9 +71,10 @@ export function parseHierarchy(xml: string): UiNode[] {
 				checkable: attrs.checkable === 'true' || /CheckBox|Switch|RadioButton/.test(cls),
 				checked: attrs.checked === 'true',
 				scrollable: attrs.scrollable === 'true',
-				inPage: parentInPage
+				inPage: parentInPage,
+				parent: enclosing.node
 			});
-		if (!selfClosing) stack.push(parentInPage || page);
+		if (!selfClosing) stack.push({ page: parentInPage || page, node: b ? nodes.length - 1 : enclosing.node });
 	}
 	return nodes;
 }
@@ -118,14 +123,29 @@ export function javaPattern(pattern: string): RegExp {
 	return new RegExp(insensitive ? pattern.slice(4) : pattern, insensitive ? 'i' : '');
 }
 
+/** Whether `node` is inside the node at index `ancestor` of the same dump. */
+function inside(nodes: UiNode[], node: UiNode, ancestor: number): boolean {
+	for (let at = node.parent ?? -1, hops = 0; at >= 0 && hops < nodes.length; at = nodes[at].parent ?? -1, hops++) if (at === ancestor) return true;
+	return false;
+}
+
 /**
- * The lists and sheets of the browser's own UI that scroll, largest first: where an item further down
- * is (Firefox's menu, a settings screen). Never the page's view, nor anything inside it.
+ * The lists and sheets of the browser's own UI that scroll, where an item further down is (a menu, a
+ * settings screen): those of the browser's package (`pkg`) that hold named controls, the ones holding
+ * the most first, then the largest. Never the page's view, nor anything inside it; never another app's
+ * list (the dump holds every window: the status bar's, the launcher's), nor one holding nothing
+ * named, such as the layout the page's view sits in: a swipe on those lands outside the menu, which
+ * a popup menu takes as a tap outside it and closes.
  */
-export function scrollables(nodes: UiNode[]): UiNode[] {
+export function scrollables(nodes: UiNode[], pkg?: string): UiNode[] {
+	const named = nodes.filter((n) => !n.inPage && area(n.bounds) > 0 && (n.text.trim() || n.desc.trim()));
 	return nodes
-		.filter((n) => n.scrollable && !n.inPage && !isPageView(n.cls, n.id) && area(n.bounds) > 0)
-		.sort((a, b) => area(b.bounds) - area(a.bounds));
+		.map((n, index) => ({ n, index }))
+		.filter(({ n }) => n.scrollable && !n.inPage && !isPageView(n.cls, n.id) && area(n.bounds) > 0 && (!pkg || !n.pkg || n.pkg === pkg))
+		.map(({ n, index }) => ({ n, holds: named.filter((c) => inside(nodes, c, index)).length }))
+		.filter(({ holds }) => holds > 0)
+		.sort((a, b) => b.holds - a.holds || area(b.n.bounds) - area(a.n.bounds))
+		.map(({ n }) => n);
 }
 
 /** The names the browser's own controls show, for an error that says what was there instead. */
@@ -155,8 +175,14 @@ export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
 	return row.length ? row[0].checked : null;
 }
 
-/** The browser's address bar or toolbar, by its id; the largest when several match. */
-const BAR = /:id\/(url_bar|location_bar\w*|search_box_text|address_bar\w*|mozac_browser_toolbar|toolbar|url\w*|omnibox\w*)$/;
+/**
+ * The browser's address bar or toolbar, by its id; the largest when several match. Firefox's
+ * Compose toolbar (android-components' compose browser-toolbar, Firefox 144 on) has no view id: its
+ * test tags stand in as resource ids (`testTagsAsResourceId`), bare: `ADDRESSBAR_URL_BOX` around the
+ * address, `ADDRESSBAR_URL` the address itself, `MINIMAL_ADDRESS_BAR` the bar left once it scrolled away.
+ */
+const BAR =
+	/(:id\/(url_bar|location_bar\w*|search_box_text|address_bar\w*|mozac_browser_toolbar|toolbar|url\w*|omnibox\w*)|^(ADDRESSBAR_URL_BOX|ADDRESSBAR_URL|MINIMAL_ADDRESS_BAR))$/;
 
 export function addressBar(nodes: UiNode[], pkg: string): UiNode | undefined {
 	return nodes
@@ -259,17 +285,14 @@ export function shellCommands(help: string): Set<string> {
 }
 
 /**
- * The rotation (0–3, quarter turns from the natural orientation) of the default display, from
- * `dumpsys display`: the logical display whose `mDisplayId=0` line opens its block, its
- * `mOverrideDisplayInfo` (what the window manager set, the rotation included) or, while that is null,
- * its `mBaseDisplayInfo`. `DisplayInfo.toString` has written `, rotation N` from Android 9 to 16.
- * Null when the dump has no such display. Not `dumpsys input`'s `SurfaceOrientation` (appium-adb's
- * reading): Android 13 renamed it, and on the API 30–32 emulators the first touch device it lists
- * is not the default display's, so a turned screen read as unturned.
+ * The default display's `DisplayInfo` from `dumpsys display`: the logical display whose
+ * `mDisplayId=0` line opens its block, its `mOverrideDisplayInfo` (what the window manager set) or,
+ * while that is null or lacks what is read, its `mBaseDisplayInfo`; `read` takes the value out of one.
+ * Null when the dump has no such display or neither says.
  */
-export function displayRotation(dump: string): number | null {
+function defaultDisplayInfo<T>(dump: string, read: (info: string) => T | null): T | null {
 	let id: string | undefined;
-	let base: number | null = null;
+	let base: T | null = null;
 	for (const raw of dump.split('\n')) {
 		const line = raw.trim();
 		const display = line.match(/^mDisplayId=(\d+)$/);
@@ -281,11 +304,43 @@ export function displayRotation(dump: string): number | null {
 		if (id !== '0') continue;
 		const info = line.match(/^m(Base|Override)DisplayInfo=(.*)$/);
 		if (!info) continue;
-		const rotation = info[2].match(/, rotation ([0-3])\b/)?.[1];
-		if (info[1] === 'Base') base = rotation === undefined ? null : Number(rotation);
-		else return rotation === undefined ? base : Number(rotation);
+		const value = read(info[2]);
+		if (info[1] === 'Base') base = value;
+		else return value ?? base;
 	}
 	return null;
+}
+
+/**
+ * The rotation (0–3, quarter turns from the natural orientation) of the default display, from
+ * `dumpsys display` (`defaultDisplayInfo`). `DisplayInfo.toString` has written `, rotation N` from
+ * Android 9 to 16. Null when the dump has no such display. Not `dumpsys input`'s `SurfaceOrientation`
+ * (appium-adb's reading): Android 13 renamed it, and on the API 30–32 emulators the first touch device
+ * it lists is not the default display's, so a turned screen read as unturned.
+ */
+export function displayRotation(dump: string): number | null {
+	return defaultDisplayInfo(dump, (info) => {
+		const rotation = info.match(/, rotation ([0-3])\b/)?.[1];
+		return rotation === undefined ? null : Number(rotation);
+	});
+}
+
+/**
+ * The physical display behind the default display, as `screencap -d` takes it, from `dumpsys display`
+ * (`defaultDisplayInfo`): the number of its `uniqueId "local:<id>"`, which `DisplayInfo.toString`
+ * writes for the system's own dump. A foldable has two physical displays, the inner and the outer
+ * one, and the default display moves between them as it folds and unfolds. Null when none is named.
+ */
+export function defaultPhysicalDisplay(dump: string): string | null {
+	return defaultDisplayInfo(dump, (info) => info.match(/\buniqueId "local:(\d+)"/)?.[1] ?? null);
+}
+
+/**
+ * Whether `screencap`, given no display, says it found several and picked one (Android 10 on: written
+ * before the image, which `adb exec-out` mixes into the same stream).
+ */
+export function severalDisplays(output: Buffer): boolean {
+	return /Multiple displays were found/.test(output.subarray(0, 1024).toString('latin1'));
 }
 
 /**

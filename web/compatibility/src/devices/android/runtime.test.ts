@@ -8,7 +8,7 @@ import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
 import { Abandoned, type Device } from '../device.ts';
 import { findMarkers } from '../native.ts';
-import { inputText, installArgs, quote } from './adb.ts';
+import { commandOutput, inputText, installArgs, quote } from './adb.ts';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -255,6 +255,19 @@ test('every install path passes --no-streaming and allows downgrades', () => {
 		'install-multiple', '--no-streaming', '-r', '-d', '/c/base.apk', '/c/split_config.x86_64.apk'
 	]);
 	assert.throws(() => installArgs([]), /Nothing to install/);
+});
+
+test("adb's answer to a refused install is read from appium-adb's error, not only its message", () => {
+	// CI run 50828125237's WebView: the reason was on `stdout`, the message named only the exit code.
+	const teen = Object.assign(Error("Command 'adb install' exited with code 1"), {
+		stdout: 'Performing Push Install\nFailure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package com.google.android.webview signatures do not match previously installed version; ignoring!]\n',
+		stderr: 'webview.apk: 1 file pushed, 0 skipped.\n'
+	});
+	const wrapped = Error("Error executing adbExec. Original error: 'Command exited with code 1'", { cause: teen });
+	const output = commandOutput(wrapped);
+	assert.match(output, /INSTALL_FAILED_UPDATE_INCOMPATIBLE/);
+	assert.match(output, /1 file pushed/);
+	assert.equal(commandOutput(Error('plain')), 'plain');
 });
 
 test("a tab a leased device opened runs in its own context and stops with the scenario's lease", async () => {

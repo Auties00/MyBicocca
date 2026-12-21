@@ -22,7 +22,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
-import { displayRotation } from './ui.ts';
+import { defaultPhysicalDisplay, displayRotation, severalDisplays } from './ui.ts';
 
 /** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
 const bounded = <T>(what: string, ms: number, work: () => Promise<T>) => within(work, ms + 10_000, what);
@@ -58,6 +58,8 @@ export class Emulator {
 	/** appium-adb's client for this emulator. */
 	readonly adb: ADB;
 	#api?: number;
+	/** Set once `screencap` said it found several displays (a foldable's inner and outer ones). */
+	#severalDisplays = false;
 
 	private constructor(adb: ADB, serial: string) {
 		this.adb = adb;
@@ -116,12 +118,29 @@ export class Emulator {
 
 	/**
 	 * PNG of the whole screen, as the student sees it, in the current rotation. Hand-written:
-	 * appium-adb's `takeScreenshot` has no time limit.
+	 * appium-adb's `takeScreenshot` has no time limit. A foldable has two physical displays: given no
+	 * display, `screencap` writes a warning ahead of the image and captures the first one it finds,
+	 * which need not be the one shown (the outer one, off while unfolded). Once it has said so, every
+	 * screenshot names the physical display behind the default display, read again each time since
+	 * folding moves the default display to the other one.
 	 */
 	async screenshot(): Promise<Buffer> {
-		const png = await screencap(this.adb.executable.path, this.serial, 60_000);
-		if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47) throw Error(`screencap gave no PNG (${png.length} bytes)`);
-		return png;
+		const display = this.#severalDisplays ? await this.#shownDisplay() : undefined;
+		const out = await screencap(this.adb.executable.path, this.serial, 60_000, display);
+		if (isPng(out)) return out;
+		if (!display && severalDisplays(out)) {
+			this.#severalDisplays = true;
+			return this.screenshot();
+		}
+		const text = out.subarray(0, 300).toString('latin1').replace(/[^\x20-\x7e\n]/g, '.').trim();
+		throw Error(`screencap${display ? ` -d ${display}` : ''} gave no PNG (${out.length} bytes)${text ? `: ${text}` : ''}`);
+	}
+
+	/** The physical display the default display is on now (`dumpsys display`), for `screencap -d`. */
+	async #shownDisplay(): Promise<string> {
+		const id = defaultPhysicalDisplay(await this.sh(['dumpsys', 'display'], 30_000));
+		if (!id) throw Error('`dumpsys display` names no physical display behind the default display, so screencap cannot pick one');
+		return id;
 	}
 
 	/**
@@ -234,16 +253,29 @@ export class Emulator {
 		return (await this.sh(['pidof', pkg], 15_000).catch(() => '')).trim();
 	}
 
-	/** Installs an APK, or a set of split APKs, again after a framework restart if it must. */
+	/**
+	 * Installs an APK, or a set of split APKs, again after a framework restart if it must. Android's
+	 * refusal (`Failure [INSTALL_FAILED_…]`) is not tried again, and its error carries adb's answer:
+	 * appium-adb puts that on the error's `stdout`, not in its message, where a caller looking for the
+	 * reason (provision.ts trying a WebView signed with the other key) did not find it.
+	 */
 	async install(paths: string[]) {
+		const what = `Installing ${paths.join(', ')}`;
+		let refused: string | undefined;
 		await this.retry(
-			`Installing ${paths.join(', ')}`,
+			what,
 			async () => {
-				const answer = await this.exec(installArgs(paths), 400_000);
-				if (!/\bSuccess\b/.test(answer) || /INSTALL_[A-Z_]*FAILED|Failure \[/.test(answer)) throw Error(answer.trim());
+				const answer = await this.exec(installArgs(paths), 400_000).catch((error: unknown) => {
+					const output = commandOutput(error);
+					if (!REFUSED.test(output)) throw error;
+					return output;
+				});
+				if (REFUSED.test(answer)) refused = answer.trim();
+				else if (!/\bSuccess\b/.test(answer)) throw Error(answer.trim());
 			},
 			3
 		);
+		if (refused) throw Error(`${what}: ${refused}`);
 	}
 
 	/** Writes a text file on the device (pushed from a temporary file, so no quoting is involved). */
@@ -289,12 +321,33 @@ export class Emulator {
 	}
 }
 
-/** `adb exec-out screencap -p`, killed with SIGKILL after `timeout` ms. */
-function screencap(adb: string, serial: string, timeout: number): Promise<Buffer> {
+/** adb's answer when Android refuses an install. */
+const REFUSED = /INSTALL_[A-Z_]*FAILED|Failure \[/;
+
+/**
+ * What a failed command printed: the `stdout` and `stderr` appium-adb (teen_process) puts on its
+ * error and the errors it wraps, else the message.
+ */
+export function commandOutput(error: unknown): string {
+	const parts: string[] = [];
+	let at: unknown = error;
+	for (let depth = 0; at && typeof at === 'object' && depth < 5; depth++, at = (at as { cause?: unknown }).cause)
+		for (const key of ['stdout', 'stderr'] as const) {
+			const text = (at as Record<string, unknown>)[key];
+			if (typeof text === 'string' && text.trim() && !parts.includes(text.trim())) parts.push(text.trim());
+		}
+	return parts.length ? parts.join('\n') : messageOf(error);
+}
+
+/** Whether the bytes start with PNG's signature. */
+const isPng = (data: Buffer) => data.length >= 24 && data.readUInt32BE(0) === 0x89504e47 && data.readUInt32BE(4) === 0x0d0a1a0a;
+
+/** `adb exec-out screencap -p [-d display]`, killed with SIGKILL after `timeout` ms. */
+function screencap(adb: string, serial: string, timeout: number, display?: string): Promise<Buffer> {
 	return new Promise((done, fail) => {
 		execFile(
 			adb,
-			['-s', serial, 'exec-out', 'screencap', '-p'],
+			['-s', serial, 'exec-out', 'screencap', '-p', ...(display ? ['-d', display] : [])],
 			{ timeout, killSignal: 'SIGKILL', maxBuffer: 128 * 1024 * 1024, encoding: 'buffer', windowsHide: true },
 			(error, stdout, stderr) => {
 				if (!error) return done(stdout);

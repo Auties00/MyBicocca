@@ -39,13 +39,14 @@ import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
-import { appiumCapabilities, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
-import { APPIUM, chromedriverDir, ensureAppium, startGeckodriver } from './drivers.ts';
+import { appiumCapabilities, appiumListsSocket, devtoolsSockets, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
+import { APPIUM, chromedriverDir, ensureAppium, pinnedChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
+import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, samsungTextSize, type BrowserUi } from './browserUi.ts';
-import { pinnedGeckodriver } from './pins.ts';
+import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { Claims, classify, isDead, openedDocument, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
@@ -155,6 +156,8 @@ export class AndroidDevice implements Device {
 	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
 	#automaticFonts = false;
+	/** The pinned chromedriver the sessions use, once unpacked (pins.ts `chromedriverPinFor`). */
+	#chromedriver?: { executable: string; disableBuildCheck: boolean };
 
 	constructor(setup: AndroidSetup) {
 		this.#setup = setup;
@@ -166,6 +169,7 @@ export class AndroidDevice implements Device {
 		this.info = setup.info;
 		this.#ui = {
 			browser: setup.info.browser,
+			pkg: this.#pkg(),
 			e: this.#e,
 			native: (work) => this.#native(work),
 			mobile: (name, args) => this.#mobile(name, args),
@@ -320,7 +324,8 @@ export class AndroidDevice implements Device {
 			driving: this.#setup.driving === 'geckodriver' ? 'probe' : this.#setup.driving,
 			app: this.#setup.target.browser === 'webview' ? undefined : this.#app,
 			socket: this.#socket,
-			chromedriverDir: chromedriverDir(this.#setup.cache)
+			chromedriverDir: chromedriverDir(this.#setup.cache),
+			chromedriver: this.#chromedriver
 		};
 	}
 
@@ -422,13 +427,19 @@ export class AndroidDevice implements Device {
 			return;
 		}
 		await this.#e.sh(this.#intent(url, true), 120_000);
-		if (this.#app && !this.#app.socket && !this.#socket) {
-			// Opera: its DevTools socket is found while it runs.
+		if (this.#app && this.#app.socket !== 'chrome_devtools_remote' && !this.#socket) {
+			// Opera (no socket in the table) and Samsung Internet: the DevTools socket the browser opened,
+			// found while it runs. The table's name when it is there; otherwise the browser's own
+			// (socketFrom), which Appium is then asked for instead of a name that does not exist.
+			const table = this.#app.socket;
 			for (let i = 0; i < 40 && !this.#socket; i++) {
-				this.#socket = socketFrom(await this.#e.expr('cat /proc/net/unix'), [this.#app.package]);
+				const unix = await this.#e.expr('cat /proc/net/unix');
+				this.#socket = table && unix.includes(`@${table}`) ? table : socketFrom(unix, [this.#app.package]);
 				if (!this.#socket) await this.#sleep(500);
 			}
-			if (!this.#socket) throw new DeviceDied(`${this.#app.label} opened no DevTools socket`);
+			if (!this.#socket) throw new DeviceDied(`${this.#app.label} opened no DevTools socket${await this.#devtoolsReport()}`);
+			if (!appiumListsSocket(this.#socket))
+				throw new DeviceDied(`${this.#app.label}'s DevTools socket @${this.#socket} is not named <name>_devtools_remote, so Appium offers no context for it`);
 		}
 		await this.#newSession();
 		const plan = this.#plan();
@@ -437,7 +448,8 @@ export class AndroidDevice implements Device {
 			const contexts = (await this.#native((s) => s.getAppiumContexts())).map((c) => (typeof c === 'string' ? c : c.id));
 			this.#webContext = pickContext(contexts, plan);
 			if (this.#webContext) break;
-			if (Date.now() > end) throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}`);
+			if (Date.now() > end)
+				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#devtoolsReport()}`);
 			await this.#sleep(1000);
 		}
 		const channel = new WebDriverChannel(this.#web);
@@ -445,6 +457,30 @@ export class AndroidDevice implements Device {
 		if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
 		await this.#adoptWindows();
 		await channel.ready();
+	}
+
+	/**
+	 * The DevTools sockets on the device and what each answers on `/json/list` (forwarded here), for
+	 * the error of a browser Appium offers no web context for: Appium drops a socket whose list is
+	 * empty or does not answer (`ensureWebviewsHavePages`), and lists only `<name>_devtools_remote`.
+	 */
+	async #devtoolsReport(): Promise<string> {
+		const sockets = devtoolsSockets(await this.#e.expr('cat /proc/net/unix').catch(() => ''));
+		if (!sockets.length) return '; no DevTools socket is listening on the device';
+		const seen: string[] = [];
+		for (const socket of sockets) {
+			const port = await freePort();
+			try {
+				await this.#e.forward(port, socket);
+				const list = (await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(10_000) })).json()) as unknown[];
+				seen.push(`@${socket}: ${list.length} targets`);
+			} catch (error) {
+				seen.push(`@${socket}: ${firstLine(error)}`);
+			} finally {
+				await this.#e.unforward(port);
+			}
+		}
+		return `; DevTools sockets on the device: ${seen.join(', ')}`;
 	}
 
 	/** The tab the driver is on is this device's own; every tab there now is not a new one. */
@@ -543,6 +579,8 @@ export class AndroidDevice implements Device {
 	/** A new UiAutomator2 session, for a new epoch: commands queued for the old one never run. */
 	async #newSession(): Promise<void> {
 		if (this.#session) return;
+		const pin = this.#setup.driving === 'chromedriver' ? chromedriverPinFor(this.#setup.target) : undefined;
+		if (pin && !this.#chromedriver) this.#chromedriver = { executable: await pinnedChromedriver(pin, this.#setup.cache), disableBuildCheck: pin.disableBuildCheck };
 		const session = await remote({
 			hostname: APPIUM.host,
 			port: APPIUM.port,
@@ -983,7 +1021,7 @@ export class AndroidDevice implements Device {
 		await this.#film.stop().catch(() => {});
 		await this.#teardown();
 		await this.#setup.emulator.sh(['am', 'force-stop', this.#pkg()]).catch(() => {});
-		this.#setup.appium?.kill();
+		await stopAppium(this.#setup.appium);
 		await stopMarkers();
 	}
 
