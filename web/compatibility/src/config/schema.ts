@@ -86,8 +86,12 @@ export const Flow = z.object({
 	noWindows: z.boolean().optional(),
 	/** The relay's remote browser for Moodle's sign-in cannot start (`Site.remoteBrowserDown`). */
 	remoteBrowserDown: z.boolean().optional(),
-	/** What the browser must offer for the steps to be the ones the page takes (a camera: a scanner opens first). */
-	needs: z.enum(['camera']).optional(),
+	/**
+	 * What the browser must offer, or lack, for the steps to be the ones the page takes: `camera`, a
+	 * scanner opens first; `no-camera`, the code's field opens at once. A flow that needs either has
+	 * its twin with the other, so one of them runs on every device.
+	 */
+	needs: z.enum(['camera', 'no-camera']).optional(),
 	draft: z.boolean().optional()
 });
 export type Flow = z.infer<typeof Flow>;

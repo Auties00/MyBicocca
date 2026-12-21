@@ -13,7 +13,7 @@ import { messageOf } from '../../errors.ts';
 const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'settings/appearance'];
 
 area((c) => {
-	scenario('reduced motion: layers', async (_t, c) => {
+	scenario('reduced motion: layers', async (t, c) => {
 		const d = c.device;
 		// A desktop at its desktop size, as the focus checks are: the layers of the desktop layout open,
 		// the phone layout's (the canteen's dish, a side panel there) are the phone sizes' to check.
@@ -25,14 +25,23 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		const problems: string[] = [];
 		for (const layer of layers) {
-			if (!layerFits(layer, c.target, box) || (await cannotOpen(d, layer))) continue;
+			// A layer of the other layout is another size's to check; one the browser cannot open says why.
+			if (!layerFits(layer, c.target, box)) continue;
+			const why = await cannotOpen(d, layer);
+			if (why) {
+				t.diagnostic(`${layer.name} not opened: ${why}`);
+				continue;
+			}
 			try {
 				await openLayer(d, c.site, layer);
 				await audit(d, `${layer.name} open`);
 				await closeLayer(d, layer);
 			} catch (error) {
 				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.
-				if (error instanceof Skip || error instanceof Unsupported) continue;
+				if (error instanceof Skip || error instanceof Unsupported) {
+					t.diagnostic(`${layer.name} not checked: ${messageOf(error)}`);
+					continue;
+				}
 				if (fatal(error)) throw error;
 				problems.push(`${layer.name}: ${messageOf(error)}`);
 			}
@@ -40,7 +49,7 @@ area((c) => {
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 
-	scenario('reduced motion: flows', async (_t, c) => {
+	scenario('reduced motion: flows', async (t, c) => {
 		const d = c.device;
 		await apply(d, { reducedMotion: true });
 		if (flows.some((flow) => choosesTheme(flow.steps))) restoreThemeAfter();
@@ -51,11 +60,19 @@ area((c) => {
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				if (!(await d.call('appearance', [])).reducedMotion) throw Error('The page does not see reduced motion');
-				if (await cannotOpen(d, flow)) continue;
+				// A flow for a browser with a camera, or without one, where this one is the other: its twin runs.
+				const why = await cannotOpen(d, flow);
+				if (why) {
+					t.diagnostic(`${flow.name} not run: ${why}`);
+					continue;
+				}
 				await runSteps(d, flow.steps);
 			} catch (error) {
 				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.
-				if (error instanceof Skip || error instanceof Unsupported) continue;
+				if (error instanceof Skip || error instanceof Unsupported) {
+					t.diagnostic(`${flow.name} not run: ${messageOf(error)}`);
+					continue;
+				}
 				if (fatal(error)) throw error;
 				problems.push(`${flow.name}: ${messageOf(error)}`);
 			}

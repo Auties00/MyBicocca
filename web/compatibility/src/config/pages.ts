@@ -95,11 +95,33 @@ export const pages: readonly Page[] = z
 		'settings/about/releases'
 	]);
 
-/** Pages the app may send on to another address of its own, by design (by window size): where to. */
-export const LANDS: Readonly<Record<string, string>> = {
-	// Settings opens on its first section.
-	settings: '/settings/appearance',
-	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail):
-	// `/profile/exams?course=25001`.
-	'profile/exams/25001': '/profile/exams'
+/**
+ * Where a page goes on to by design at some window widths: `at`, the address with its query as the
+ * app writes it. From `from` px wide (the viewport's) it always goes there; from `mayFrom` it may
+ * already, where its layout decides by a measure of its own; narrower, it stays at its own address.
+ */
+export interface Landing {
+	at: string;
+	from: number;
+	mayFrom?: number;
+}
+
+/** The pages that go on to another address of the app's own at some widths, by design. */
+export const LANDS: Readonly<Record<string, Landing>> = {
+	// Settings opens on its first section where the list stands beside it: always from 1280 px (the
+	// app's ALWAYS_TWO_PANES), from 960 px of content where its layout measures room for both.
+	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960 },
+	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail), the
+	// course still the one open; narrower it stays a page of its own.
+	'profile/exams/25001': { at: '/profile/exams?course=25001', from: 1280 }
 };
+
+/**
+ * Where a page is to be once it has shown at a viewport `width` px wide: `to`, the address it goes
+ * on to, if it may there; `must`, whether it has to. With no `to` it stays at its own address.
+ */
+export function landing(route: string, width: number): { to?: string; must: boolean } {
+	const lands = LANDS[route];
+	if (!lands || width < (lands.mayFrom ?? lands.from)) return { must: false };
+	return { to: lands.at, must: width >= lands.from };
+}

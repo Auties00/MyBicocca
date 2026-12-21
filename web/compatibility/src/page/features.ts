@@ -70,10 +70,18 @@ export const playsVideo = () =>
 	!!document.createElement('video').canPlayType('application/vnd.apple.mpegurl') ||
 	!!window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.4d401f,mp4a.40.2"');
 
-/** Whether there is a camera to scan with. The app offers no scanner without one. */
+/**
+ * Whether there is a camera to scan with, as the app decides it (its lib/qr/camera.ts canScanQr): a
+ * secure page with the media API and a camera among its devices, or devices it cannot list. The app
+ * offers no scanner without one, and opens its code fields at once.
+ */
 export async function hasCamera() {
-	const devices = (await navigator.mediaDevices?.enumerateDevices()) ?? [];
-	return devices.some((d) => d.kind === 'videoinput');
+	if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return false;
+	try {
+		return (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'videoinput');
+	} catch {
+		return true;
+	}
 }
 
 /** Waits for the fonts in use to load or fail, at most `timeout` ms. */

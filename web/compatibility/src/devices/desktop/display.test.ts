@@ -6,6 +6,8 @@ import {
 	displayScript,
 	FRAME,
 	frameOf,
+	hostedMode,
+	needsVirtual,
 	notSole,
 	ON_SCREEN,
 	parseDisplay,
@@ -120,6 +122,28 @@ describe('the Windows display', () => {
 				mode: size('1920x1080'),
 				fits: false
 			});
+	});
+
+	it('keeps the hosted display for a target at 100% it holds, and needs the virtual one otherwise', () => {
+		// The runner as it starts: 1024×768, its taskbar 48 high at 100%.
+		const runner = { offered: RUNNER, current: size('1024x768'), work: size('1024x720') };
+		assert.deepEqual(hostedMode(runner, 1).mode, size('1680x1050'));
+		assert.deepEqual(hostedMode(runner, 1).reserved, size('0x48'));
+		assert.equal(needsVirtual(runner, 1), false);
+		// Scaled targets: the hosted display holds none, and would keep Windows at 100% if it did.
+		assert.equal(needsVirtual(runner, 1.25), true);
+		assert.equal(needsVirtual(runner, 1.5), true);
+		const huge = { offered: [size('3840x2400')], current: size('3840x2400'), work: size('3840x2340') };
+		assert.equal(hostedMode(huge, 1.25).fits, true);
+		assert.equal(needsVirtual(huge, 1.25), true, 'a scaled target sees Windows at its scaling');
+		// A display whose largest mode is too short for the phone's window at 100%: the virtual one.
+		const short = { offered: RUNNER.filter((m) => m.height < 1000), current: size('1024x768'), work: size('1024x720') };
+		assert.equal(hostedMode(short, 1).fits, false);
+		assert.equal(needsVirtual(short, 1), true);
+		// A taskbar that leaves too little: the same.
+		const tall = { offered: [size('1680x1050')], current: size('1680x1050'), work: size('1680x950') };
+		assert.match(unheld(hostedMode(tall, 1).needs, size('1680x1050')).join(), /viewport/);
+		assert.equal(needsVirtual(tall, 1), true);
 	});
 
 	it('reads what the script printed, the current mode among those offered', () => {
