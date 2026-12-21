@@ -35,6 +35,8 @@ class CoffeecAppAccountStore @Inject constructor(
         val tokenType: String?,
         val expireEpochMillis: Long,
         val tagUidHex: String?,
+        val tagAtqaHex: String?,
+        val tagSakHex: String?,
         val walletBalanceMilliEuros: Long,
     ) {
         fun toAuth(): CoffeecAppAuth? {
@@ -59,6 +61,8 @@ class CoffeecAppAccountStore @Inject constructor(
             tokenType = null,
             expireEpochMillis = 0L,
             tagUidHex = null,
+            tagAtqaHex = null,
+            tagSakHex = null,
             walletBalanceMilliEuros = 0L,
         )
         val store = prefs.get()
@@ -71,6 +75,8 @@ class CoffeecAppAccountStore @Inject constructor(
             tokenType = read(NAME_TOKEN_TYPE),
             expireEpochMillis = read(NAME_EXPIRE)?.toLongOrNull() ?: 0L,
             tagUidHex = read(NAME_TAG_UID),
+            tagAtqaHex = read(NAME_TAG_ATQA),
+            tagSakHex = read(NAME_TAG_SAK),
             walletBalanceMilliEuros = read(NAME_WALLET)?.toLongOrNull() ?: 0L,
         )
     }
@@ -104,11 +110,21 @@ class CoffeecAppAccountStore @Inject constructor(
         prefs.get().edit { putString(key, totalBalanceMilliEuros.toString()) }
     }
 
-    suspend fun saveTag(tagUidHex: String?) = withContext(Dispatchers.IO) {
+    suspend fun saveTag(
+        tagUidHex: String?,
+        tagAtqaHex: String? = null,
+        tagSakHex: String? = null,
+    ) = withContext(Dispatchers.IO) {
         val owner = currentOwner() ?: return@withContext
-        val key = keyOf(owner, NAME_TAG_UID)
         prefs.get().edit {
-            if (tagUidHex != null) putString(key, tagUidHex) else remove(key)
+            val uidKey = keyOf(owner, NAME_TAG_UID)
+            val atqaKey = keyOf(owner, NAME_TAG_ATQA)
+            val sakKey = keyOf(owner, NAME_TAG_SAK)
+            if (tagUidHex != null) putString(uidKey, tagUidHex) else remove(uidKey)
+            // A fob read over NFC carries its ATQA/SAK; a typed UID clears them so stale answers
+            // from a previous fob are never emulated for a different one.
+            if (tagAtqaHex != null) putString(atqaKey, tagAtqaHex) else remove(atqaKey)
+            if (tagSakHex != null) putString(sakKey, tagSakHex) else remove(sakKey)
         }
     }
 
@@ -162,6 +178,8 @@ class CoffeecAppAccountStore @Inject constructor(
         const val NAME_TOKEN_TYPE = "token_type"
         const val NAME_EXPIRE = "expire"
         const val NAME_TAG_UID = "tag_uid"
+        const val NAME_TAG_ATQA = "tag_atqa"
+        const val NAME_TAG_SAK = "tag_sak"
         const val NAME_WALLET = "wallet_balance"
         val ALL_KEYS = listOf(
             NAME_PHONE,
@@ -171,6 +189,8 @@ class CoffeecAppAccountStore @Inject constructor(
             NAME_TOKEN_TYPE,
             NAME_EXPIRE,
             NAME_TAG_UID,
+            NAME_TAG_ATQA,
+            NAME_TAG_SAK,
             NAME_WALLET,
         )
     }

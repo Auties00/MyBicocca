@@ -127,7 +127,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                 phone = normalizedPhone,
                 uid = auth.uid,
                 wallet = CoffeecAppWallet(store.snapshot().walletBalanceMilliEuros),
-                tag = store.snapshot().tagUidHex?.let { uid -> CoffeecAppTag(uid) },
+                tag = store.snapshot().toDomainTag(),
             )
         }
         sessionFlow.value = session
@@ -473,16 +473,29 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun linkTag(tagUidHex: String): CoffeecAppTag {
+    override suspend fun linkTag(tagUidHex: String, atqaHex: String?, sakHex: String?): CoffeecAppTag {
         val normalized = normalizeCoffeecAppTagUid(tagUidHex)
             ?: throw IllegalArgumentException("Enter a 4, 7 or 10-byte hexadecimal UID.")
-        return linkNormalizedTag(normalized)
+        return linkNormalizedTag(normalized, atqaHex, sakHex)
     }
 
-    private suspend fun linkNormalizedTag(normalized: String): CoffeecAppTag {
+    private suspend fun linkNormalizedTag(
+        normalized: String,
+        atqaHex: String?,
+        sakHex: String?,
+    ): CoffeecAppTag {
         val snapshot = store.snapshot()
         val current = snapshot.tagUidHex
-        if (current == normalized) return CoffeecAppTag(normalized)
+        // Re-linking the same fob: the backend already has it, but a fresh scan may bring the
+        // ATQA/SAK an earlier typed link never captured, so save whatever we now have.
+        if (current == normalized) {
+            val atqa = atqaHex ?: snapshot.tagAtqaHex
+            val sak = sakHex ?: snapshot.tagSakHex
+            store.saveTag(normalized, atqa, sak)
+            val tag = CoffeecAppTag(normalized, atqa, sak)
+            updateSession { it.copy(tag = tag) }
+            return tag
+        }
 
         return withAuth { auth ->
             if (current != null) {
@@ -494,7 +507,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                     body = CoffeecAppAddTagRequest(uid = tagUrl(normalized)),
                     auth = auth.toBearerAuth(),
                 )
-                CoffeecAppTag(response.resolvedUid() ?: normalized)
+                CoffeecAppTag(response.resolvedUid() ?: normalized, atqaHex, sakHex)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 if (error is CoffeecAppException && error.isUnauthorized) throw error
@@ -517,7 +530,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                 }
                 throw error
             }
-            store.saveTag(tag.uidHex)
+            store.saveTag(tag.uidHex, tag.atqaHex, tag.sakHex)
             updateSession { it.copy(tag = tag) }
             tag
         }
@@ -663,10 +676,14 @@ class CoffeecAppRepositoryImpl @Inject constructor(
 
         val serverTag = tags?.firstNotNullOfOrNull { it.resolvedUid() }
         val tag = if (tags != null) {
-            store.saveTag(serverTag)
-            serverTag?.let(::CoffeecAppTag)
+            // Keep the locally-captured ATQA/SAK only while the server still reports the same fob.
+            val sameFob = serverTag != null && serverTag == cached.tagUidHex
+            val atqa = if (sameFob) cached.tagAtqaHex else null
+            val sak = if (sameFob) cached.tagSakHex else null
+            store.saveTag(serverTag, atqa, sak)
+            serverTag?.let { CoffeecAppTag(it, atqa, sak) }
         } else {
-            cached.tagUidHex?.let(::CoffeecAppTag)
+            cached.toDomainTag()
         }
         val resolvedPhone = info.phone ?: phone.ifBlank { cached.phone.orEmpty() }
         val session = CoffeecAppSession(
@@ -696,9 +713,12 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             phone = snapshot.phone.orEmpty(),
             uid = auth.uid,
             wallet = CoffeecAppWallet(snapshot.walletBalanceMilliEuros),
-            tag = snapshot.tagUidHex?.let(::CoffeecAppTag),
+            tag = snapshot.toDomainTag(),
         )
     }
+
+    private fun CoffeecAppAccountStore.Snapshot.toDomainTag(): CoffeecAppTag? =
+        tagUidHex?.let { CoffeecAppTag(it, tagAtqaHex, tagSakHex) }
 
     private suspend fun removeTagBestEffort(auth: CoffeecAppAuth, tagUid: String) {
         try {

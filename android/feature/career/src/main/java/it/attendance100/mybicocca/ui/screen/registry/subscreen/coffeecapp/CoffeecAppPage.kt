@@ -398,6 +398,7 @@ fun CoffeecAppPage(
                     CoffeecAppPage.LinkTag -> CoffeecAppLinkTagPage(
                         state = state,
                         onTagInput = viewModel::setTagInput,
+                        onTagScanned = viewModel::onTagScanned,
                         onLink = viewModel::linkTag,
                         onScanningChange = viewModel::setTagScanning,
                     )

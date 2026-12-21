@@ -212,6 +212,14 @@ data class CoffeecAppUiState(
     val paymentSystemsLoading: Boolean = false,
     val pendingRecaptcha: CoffeecAppRecaptchaAction? = null,
     val tagInput: String = "",
+    /**
+     * The fob last read over NFC and its anti-collision answers; kept so [tagInput] staying equal
+     * to [scannedUid] lets the link carry the fob's real ATQA/SAK. Editing the field away from it
+     * clears these, so a typed UID never emulates a different fob's answers.
+     */
+    val scannedUid: String? = null,
+    val scannedAtqaHex: String? = null,
+    val scannedSakHex: String? = null,
     val tagLinking: Boolean = false,
     val tagError: CoffeecAppTagError? = null,
     /** The link page is listening for the fob over NFC. */
@@ -346,6 +354,9 @@ class CoffeecAppViewModel @Inject constructor(
                 paymentError = null,
                 pendingRecaptcha = null,
                 tagInput = "",
+                scannedUid = null,
+                scannedAtqaHex = null,
+                scannedSakHex = null,
                 tagError = null,
                 tagScanning = false,
                 dispenser = CoffeecAppDispenserState.Idle,
@@ -531,7 +542,14 @@ class CoffeecAppViewModel @Inject constructor(
                 )
                 // A code or error left on the link page would greet the next visit.
                 if (current == CoffeecAppPage.LinkTag) {
-                    left.copy(tagInput = "", tagError = null, tagScanning = false)
+                    left.copy(
+                        tagInput = "",
+                        scannedUid = null,
+                        scannedAtqaHex = null,
+                        scannedSakHex = null,
+                        tagError = null,
+                        tagScanning = false,
+                    )
                 } else {
                     left
                 }
@@ -1191,7 +1209,31 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun setTagInput(value: String) {
-        _state.update { it.copy(tagInput = value, tagError = null) }
+        _state.update {
+            // A manual edit that no longer matches the scanned fob drops its captured ATQA/SAK.
+            val keepScan = it.scannedUid != null &&
+                normalizeCoffeecAppTagUid(value) == normalizeCoffeecAppTagUid(it.scannedUid)
+            it.copy(
+                tagInput = value,
+                tagError = null,
+                scannedUid = if (keepScan) it.scannedUid else null,
+                scannedAtqaHex = if (keepScan) it.scannedAtqaHex else null,
+                scannedSakHex = if (keepScan) it.scannedSakHex else null,
+            )
+        }
+    }
+
+    /** A fob read over NFC: fill the field and remember its anti-collision answers for emulation. */
+    fun onTagScanned(uidHex: String, atqaHex: String?, sakHex: String?) {
+        _state.update {
+            it.copy(
+                tagInput = uidHex,
+                tagError = null,
+                scannedUid = uidHex,
+                scannedAtqaHex = atqaHex,
+                scannedSakHex = sakHex,
+            )
+        }
     }
 
     fun linkTag() {
@@ -1202,15 +1244,23 @@ class CoffeecAppViewModel @Inject constructor(
             _state.update { it.copy(tagError = CoffeecAppTagError.Invalid) }
             return
         }
+        // The fob's own ATQA/SAK, but only while the field still holds the UID that was scanned.
+        val scanMatches = current.scannedUid != null &&
+            normalizeCoffeecAppTagUid(current.scannedUid) == normalized
+        val atqaHex = if (scanMatches) current.scannedAtqaHex else null
+        val sakHex = if (scanMatches) current.scannedSakHex else null
         viewModelScope.launch {
             _state.update { it.copy(tagLinking = true, tagError = null) }
             try {
-                val tag = repository.linkTag(normalized)
+                val tag = repository.linkTag(normalized, atqaHex, sakHex)
                 _state.update {
                     it.copy(
                         session = it.session?.copy(tag = tag),
                         tagLinking = false,
                         tagInput = "",
+                        scannedUid = null,
+                        scannedAtqaHex = null,
+                        scannedSakHex = null,
                         tagError = null,
                         pages = it.pages.dropLast(1).ifEmpty { listOf(CoffeecAppPage.Home) },
                         homeMessage = CoffeecAppHomeMessage.TagLinked,
@@ -1254,6 +1304,15 @@ class CoffeecAppViewModel @Inject constructor(
         _state.update { it.copy(homeMessage = null) }
     }
 
+    // Fallbacks for a tag linked by typing its UID, or before ATQA/SAK were captured: a 7- or
+    // 10-byte UID is a double/triple-size ISO-DEP fob (ATQA 4403, SAK 20, the CoffeecApp fob's
+    // own values), a 4-byte one the single-size default.
+    private fun defaultAtqaForUid(uidHex: String): String =
+        if (uidHex.length > 8) "4403" else "0400"
+
+    private fun defaultSakForUid(uidHex: String): String =
+        if (uidHex.length > 8) "20" else "08"
+
     fun startEmulation() {
         val current = _state.value
         val tag = current.session?.tag
@@ -1282,7 +1341,14 @@ class CoffeecAppViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(emulation = it.emulation.copy(starting = true, error = null)) }
             try {
-                emulator.start(EmulatedNfcTag(uidHex = tag.uidHex, oemFlagsHex = "81"))
+                emulator.start(
+                    EmulatedNfcTag(
+                        uidHex = tag.uidHex,
+                        atqaHex = tag.atqaHex ?: defaultAtqaForUid(tag.uidHex),
+                        sakHex = tag.sakHex ?: defaultSakForUid(tag.uidHex),
+                        oemFlagsHex = "81",
+                    ),
+                )
                 _state.update {
                     it.copy(emulation = CoffeecAppEmulationState(active = true))
                 }

@@ -105,8 +105,12 @@ interface CoffeecAppRepository {
         satispayInstalled: Boolean = false,
     ): List<CoffeecAppPaymentSystem>
 
-    /** Links [tagUidHex], replacing any tag already linked to the account. */
-    suspend fun linkTag(tagUidHex: String): CoffeecAppTag
+    /**
+     * Links [tagUidHex], replacing any tag already linked to the account. [atqaHex] and [sakHex]
+     * are the fob's NFC-A answers when it was read over NFC, kept for emulation; null when the UID
+     * was typed.
+     */
+    suspend fun linkTag(tagUidHex: String, atqaHex: String? = null, sakHex: String? = null): CoffeecAppTag
 
     suspend fun removeTag()
 
