@@ -78,10 +78,12 @@
 							>{:else}{m.appointments_gdpr_link()}{/if}{m.appointments_gdpr_suffix()}
 					{:else if field.policyUrl}
 						<a href={field.policyUrl} target="_blank" rel="noopener noreferrer external">
-							{field.label}<span class="sr-only"> {m.appointments_new_tab()}</span>
+							<span lang="it">{field.label}</span><span class="sr-only">
+								{m.appointments_new_tab()}</span
+							>
 						</a>
 					{:else}
-						{field.label}
+						<span lang="it">{field.label}</span>
 					{/if}
 				</p>
 				<Switch
@@ -100,6 +102,7 @@
 		{:else if field.kind === 'select'}
 			<Select
 				label={field.label}
+				labelLang="it"
 				options={[
 					{ value: '', label: field.placeholder ?? m.appointments_select_placeholder() },
 					...field.options
@@ -114,6 +117,7 @@
 		{:else if field.kind === 'textarea'}
 			<Textarea
 				label={field.label}
+				labelLang="it"
 				{value}
 				rows={3}
 				maxRows={6}
@@ -127,6 +131,7 @@
 		{:else}
 			<TextField
 				label={field.label}
+				labelLang="it"
 				{value}
 				type={field.kind === 'email' ? 'email' : field.kind === 'phone' ? 'tel' : 'text'}
 				inputmode={field.kind === 'email' ? 'email' : field.kind === 'phone' ? 'tel' : undefined}

@@ -221,7 +221,7 @@
 					retrying={forum.forums.refreshing}
 				/>
 			{:else if settling}
-				<div class="settling" aria-busy="true" aria-label={m.forum_loading()}>
+				<div class="settling" role="status" aria-busy="true" aria-label={m.forum_loading()}>
 					{#if gate.visible}
 						<Skeleton variant="text" width="45%" height="0.75em" />
 						<Skeleton width="75%" height="2.25rem" radius="var(--r-sm)" />

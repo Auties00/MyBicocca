@@ -4,6 +4,11 @@
 
 	interface Props {
 		label: string;
+		/**
+		 * Before the label, "Name · label": a name that is not the app's own (a calendar's, as its
+		 * owner wrote it), marked lang="" as of a language the app does not know.
+		 */
+		owner?: string;
 		selected?: boolean;
 		icon?: Icon;
 		/** Shown after the label, e.g. how many items the filter matches. */
@@ -14,12 +19,15 @@
 
 	let {
 		label,
+		owner,
 		selected = $bindable(false),
 		icon: LeadingIcon,
 		count,
 		disabled = false,
 		onchange
 	}: Props = $props();
+
+	const SEPARATOR = ' · ';
 
 	function toggle() {
 		selected = !selected;
@@ -39,7 +47,9 @@
 	{:else if LeadingIcon}
 		<LeadingIcon aria-hidden="true" />
 	{/if}
-	<span class="text">{label}</span>
+	<span class="text"
+		>{#if owner}<span lang="">{owner}</span>{SEPARATOR}{/if}{label}</span
+	>
 	{#if count !== undefined}<span class="count">{count}</span>{/if}
 </button>
 

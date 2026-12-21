@@ -40,7 +40,7 @@
 	</span>
 	<span class="arrow" aria-hidden="true"><IconArrowRight /></span>
 	<span class="label">
-		<span class="name">{area.name}</span>
+		<span class="name" lang="it">{area.name}</span>
 		<span class="count"
 			>{m.elearning_category_courses({
 				count: area.courses,

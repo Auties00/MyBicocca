@@ -7,7 +7,7 @@ export interface FactSection {
 	title: string;
 	icon: Icon;
 	facts: Fact[];
-	/** Free text shown as a paragraph rather than as facts. */
+	/** Free text shown as a paragraph rather than as facts: Esse3's own, in Italian. */
 	note?: string;
 }
 
@@ -18,6 +18,14 @@ export class FactList {
 	add(label: string, value: string | null | undefined, code = false): this {
 		if (value !== null && value !== undefined && value !== '') {
 			this.items.push(code ? { label, value, code } : { label, value });
+		}
+		return this;
+	}
+
+	/** A text as Esse3 words it (a description, a name), in Italian whatever the UI's language. */
+	italian(label: string, value: string | null | undefined): this {
+		if (value !== null && value !== undefined && value !== '') {
+			this.items.push({ label, value, lang: 'it' });
 		}
 		return this;
 	}

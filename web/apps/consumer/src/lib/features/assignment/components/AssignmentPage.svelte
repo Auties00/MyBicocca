@@ -221,7 +221,7 @@
 				{/snippet}
 			</EmptyState>
 		{:else if assignment === undefined || model.schedule === undefined}
-			<div class="layout" aria-busy="true" aria-label={m.course_loading()}>
+			<div class="layout" role="status" aria-busy="true" aria-label={m.course_loading()}>
 				{#if gate.visible}
 					<div class="side">
 						<div class="panel-skeleton">

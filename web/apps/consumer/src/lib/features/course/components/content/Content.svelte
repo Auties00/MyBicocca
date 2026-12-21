@@ -157,7 +157,7 @@
 		retrying={contents.refreshing}
 	/>
 {:else if contents.data === undefined}
-	<div class="sections" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="sections" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
 			{#each { length: 6 }, index (index)}
 				<div class="skeleton">

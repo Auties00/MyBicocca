@@ -39,12 +39,14 @@
 	let importing = $state(false);
 
 	function showImport() {
-		manager.open = false;
+		manager.leaveSheet();
 		importing = true;
 	}
 
 	function openLink(fragment: string) {
 		importing = false;
+		/* Done with the sheet too: the calendar opens on the page. */
+		manager.open = false;
 		if (onimport) {
 			onimport(fragment);
 		} else {

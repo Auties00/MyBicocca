@@ -317,7 +317,7 @@
 			</EmptyState>
 		{:else}
 			<PageHeader title="" {back} loading={{ title: 1 }} sans />
-			<div class="layout" aria-busy="true" aria-label={m.quiz_loading()}>
+			<div class="layout" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
 				{#if gate.visible}
 					<div class="summary">
 						<div class="grade skeleton-grade">

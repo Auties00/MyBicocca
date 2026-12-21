@@ -106,6 +106,7 @@ export const routes = [
 				}
 			]);
 		},
-		{ empty: () => esse3Error(404, 'Nessuna carriera trovata') }
+		// The suite's empty account is still a student with a career; only the dev scenario has none.
+		{ empty: () => esse3Error(404, 'Nessuna carriera trovata'), account: true }
 	)
 ];

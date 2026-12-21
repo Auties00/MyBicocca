@@ -30,6 +30,8 @@
 		spoken?: string;
 		/** Supporting text under the title; a snippet can colour part of it (a status word). */
 		description?: string | Snippet;
+		/** Language of the description when it differs from the UI's (a teacher's or Esse3's text). */
+		descriptionLang?: string;
 		/** Right-aligned secondary value: a date, an amount, a count. */
 		meta?: string;
 		/** Keeps `meta` on the right in narrow rows too, where it otherwise drops under the title. */
@@ -85,6 +87,7 @@
 		badge,
 		spoken,
 		description,
+		descriptionLang,
 		meta,
 		metaEnd = false,
 		icon,
@@ -134,7 +137,7 @@
 		</span>
 		{#if spoken}<span class="sr-only">{spoken}</span>{/if}
 		{#if description}
-			<span class="description" style:--lines={dense ? 1 : lines}>
+			<span class="description" lang={descriptionLang} style:--lines={dense ? 1 : lines}>
 				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
 			</span>
 		{/if}

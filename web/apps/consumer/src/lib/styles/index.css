@@ -1,1 +1,9 @@
 @import '@mybicocca/styles';
+
+/*
+ * A view transition draws its pictures over the page and would take the presses meant for it: a
+ * press while the theme's circle grows would be lost. They go through to the page underneath.
+ */
+::view-transition {
+	pointer-events: none;
+}

@@ -44,6 +44,8 @@
 			id: 'exemption',
 			label: m.payments_isee_exemption(),
 			value: (year) => year.exemption ?? '—',
+			// Esse3's own words, in Italian whatever the UI's language.
+			lang: (year) => (year.exemption === null ? undefined : 'it'),
 			wrap: true
 		}
 	];
@@ -72,6 +74,7 @@
 			selected={open}
 			leading={tile}
 			description={(year) => year.exemption ?? year.course ?? undefined}
+			descriptionLang={(year) => ((year.exemption ?? year.course) === null ? undefined : 'it')}
 		/>
 	{/if}
 </div>

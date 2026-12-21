@@ -10,6 +10,8 @@
 		error?: string;
 		hideLabel?: boolean;
 		optional?: boolean;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		id?: string;
 		/** Minimum visible lines; the field grows with its content up to `maxRows`. */
 		rows?: number;
@@ -23,6 +25,7 @@
 		error,
 		hideLabel,
 		optional,
+		labelLang,
 		id,
 		rows = 3,
 		maxRows = 12,
@@ -31,7 +34,7 @@
 	}: Props = $props();
 </script>
 
-<Field {label} {description} {error} {hideLabel} {optional} {id}>
+<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet aside()}
 		{#if maxlength}
 			<span aria-hidden="true">{m.ui_char_count({ count: value.length, max: maxlength })}</span>

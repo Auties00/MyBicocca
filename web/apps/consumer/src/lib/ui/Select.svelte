@@ -20,6 +20,8 @@
 		error?: string;
 		hideLabel?: boolean;
 		optional?: boolean;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		id?: string;
 		onchange?: (value: T) => void;
 	}
@@ -32,13 +34,14 @@
 		error,
 		hideLabel,
 		optional,
+		labelLang,
 		id,
 		onchange,
 		...rest
 	}: Props = $props();
 </script>
 
-<Field {label} {description} {error} {hideLabel} {optional} {id}>
+<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet children(field)}
 		<div class={['box', { invalid: field.invalid }]}>
 			<select

@@ -141,7 +141,7 @@
 		retrying={list.refreshing}
 	/>
 {:else if assignments === undefined}
-	<div class="layout" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="layout" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
 			<div class="aside skeleton-aside">
 				<Skeleton width="40%" height="0.9em" />

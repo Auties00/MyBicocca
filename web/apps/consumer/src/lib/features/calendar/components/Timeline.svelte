@@ -430,6 +430,9 @@
 		return () => offs.forEach((off) => off());
 	}
 
+	/* The least of a stacked card left in sight, and its least height: the smallest target to tap. */
+	const STACK_REVEAL = 24;
+
 	function frame(
 		placed: Placement<CalendarEvent>,
 		columnWidth: number,
@@ -441,15 +444,20 @@
 		let top = (placed.start - span.start) * minutePx + 1;
 		let height = Math.max(8, (placed.end - placed.start) * minutePx - 2);
 		if (stepped) {
-			/* If two overlapping cards start at nearly the same minute, nudge the upper one down slightly so both labels stay readable. */
+			/*
+			 * If two overlapping cards start at nearly the same time, nudge the upper one down so both
+			 * labels stay readable, and so what shows of the lower one is still a whole target to tap
+			 * (WCAG 2.5.8's 24 px): stacked cards cover each other, so each keeps at least that much.
+			 */
 			let sameStartBefore = 0;
 			for (let i = 0; i < itemIndex; i++) {
 				const prev = dayItems[i];
-				if (prev.end > placed.start && placed.start - prev.start < 15) sameStartBefore++;
+				if (prev.end > placed.start && (placed.start - prev.start) * minutePx < STACK_REVEAL)
+					sameStartBefore++;
 			}
-			const nudge = Math.min(sameStartBefore * 20, Math.max(0, height - 24));
+			const nudge = Math.min(sameStartBefore * STACK_REVEAL, Math.max(0, height - STACK_REVEAL));
 			top += nudge;
-			height = Math.max(20, height - nudge);
+			height = Math.max(STACK_REVEAL, height - nudge);
 			const stepOffset = Math.min(placed.lane * 6, Math.max(0, columnWidth - 34));
 			const start = leadInset + stepOffset;
 			const width = Math.max(6, columnWidth - start - inset);

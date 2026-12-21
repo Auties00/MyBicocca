@@ -72,6 +72,7 @@
 				<div
 					class="segments"
 					role="progressbar"
+					aria-label={m.onboarding_progress()}
 					aria-valuemin={0}
 					aria-valuemax={topbar.segmentFills.length}
 					aria-valuenow={topbar.segmentFills.reduce((sum, f) => sum + f, 0)}

@@ -26,11 +26,12 @@
 			</p>
 			<div class="body">
 				{#if part.title}
-					<h3 class="title">{title(part.title)}</h3>
+					<!-- The syllabus is the teacher's, in whatever language they wrote it. -->
+					<h3 class="title" lang="">{title(part.title)}</h3>
 				{/if}
 				{#if part.items.length > 0}
 					<p class="count">{m.course_topics_count({ count: part.items.length })}</p>
-					<ul class="topics">
+					<ul class="topics" lang="">
 						{#each part.items as item, at (at)}
 							<li>{item}</li>
 						{/each}

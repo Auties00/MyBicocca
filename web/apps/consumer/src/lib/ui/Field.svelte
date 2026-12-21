@@ -14,6 +14,8 @@
 
 	interface Props {
 		label: string;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		/** Helper text under the control. */
 		description?: string;
 		/** Validation message under the control; also marks the control invalid. */
@@ -30,6 +32,7 @@
 
 	let {
 		label,
+		labelLang,
 		description,
 		error,
 		hideLabel = false,
@@ -50,7 +53,7 @@
 <div class="field">
 	<div class={['top', { 'sr-only': hideLabel }]}>
 		<label class="label" for={id}>
-			{label}
+			{#if labelLang}<span lang={labelLang}>{label}</span>{:else}{label}{/if}
 			{#if optional}<span class="optional">{m.ui_optional()}</span>{/if}
 		</label>
 		{#if aside}<span class="aside">{@render aside()}</span>{/if}

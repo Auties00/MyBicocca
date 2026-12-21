@@ -54,7 +54,7 @@
 	/>
 {:else if forums.data === undefined}
 	<!-- Two grouped lists, as the announcements and the other forums will be. -->
-	<div class="layout split" aria-busy="true" aria-label={m.forum_list_loading()}>
+	<div class="layout split" role="status" aria-busy="true" aria-label={m.forum_list_loading()}>
 		{#each [3, 2] as rows, group (group)}
 			<div class="group-skeleton">
 				<div class="head-skeleton">

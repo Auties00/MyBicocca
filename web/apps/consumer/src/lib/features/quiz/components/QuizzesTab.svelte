@@ -181,7 +181,7 @@
 		retrying={quizzes.refreshing}
 	/>
 {:else if groups === undefined}
-	<div class="list" aria-busy="true" aria-label={m.quiz_loading()}>
+	<div class="list" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
 		{#if gate.visible}
 			<div class="toolbar">
 				<span class="skeleton-count"><Skeleton variant="text" width="80px" /></span>

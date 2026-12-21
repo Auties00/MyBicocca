@@ -136,7 +136,7 @@
 {:else if loading}
 	<!-- Until the course page arrives the overview is one placeholder: what the record already knows
 	     would otherwise show first and be pushed down when the rest comes. -->
-	<div class="overview" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="overview" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
 			<div class="facts">
 				<!-- The information card's rows at their usual heights: heading, figures, facts, term. -->

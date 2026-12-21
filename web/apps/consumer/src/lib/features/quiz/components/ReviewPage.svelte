@@ -234,7 +234,7 @@
 				retrying={review.refreshing}
 			/>
 		{:else}
-			<div class="loading" aria-busy="true" aria-label={m.quiz_loading()}>
+			<div class="loading" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
 				{#if gate.visible}
 					<div class="hero skeleton-hero">
 						<Skeleton width="80px" height="0.8em" />

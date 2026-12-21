@@ -6,6 +6,7 @@
 	import IconX from '~icons/ph/x-bold';
 	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { GAP, splitGaps, type Gap, type Response } from '../questions.ts';
 
 	interface Props {
@@ -66,6 +67,8 @@
 		if (glyph) mark.append(glyph.cloneNode(true));
 		mark.setAttribute('role', 'img');
 		mark.setAttribute('aria-label', MARK_LABELS[gap.mark]());
+		// The app's own word inside the teacher's text (lang=""): in the interface's language.
+		mark.lang = getLocale();
 		wrap.append(element, mark);
 		return wrap;
 	}

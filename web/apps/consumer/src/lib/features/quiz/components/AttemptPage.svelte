@@ -390,7 +390,7 @@
 					</Button>
 				</div>
 			{:else if attempt.questions.length === 0}
-				<div class="questions" aria-busy="true" aria-label={m.quiz_loading_attempt()}>
+				<div class="questions" role="status" aria-busy="true" aria-label={m.quiz_loading_attempt()}>
 					{#if gate.visible}
 						{#each { length: 2 }, index (index)}
 							<div class="question-skeleton">

@@ -102,13 +102,18 @@ export interface DemoRoute {
 	readonly handle: DemoHandler;
 	/** The answer when there is nothing to show, for the `empty` scenario. */
 	readonly empty?: DemoHandler;
+	/**
+	 * The route answers what the account is (its careers): the `empty` scenario empties it, but the
+	 * compatibility suite's `empty` account (ciFixture.ts), a student with no data, keeps it.
+	 */
+	readonly account?: true;
 }
 
 /** A route for `spec`, written `METHOD https://host/path[?name=value]`. */
 export function route(
 	spec: string,
 	handle: DemoHandler,
-	variants: { empty?: DemoHandler } = {}
+	variants: { empty?: DemoHandler; account?: true } = {}
 ): DemoRoute {
 	const [method, address] = spec.trim().split(/\s+/, 2) as [DemoMethod, string];
 	const url = new URL(address);

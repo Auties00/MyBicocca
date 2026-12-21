@@ -16,6 +16,33 @@ interface ModalOptions {
 }
 
 /**
+ * The control a dialog returns the focus to: the focused one as it opens, or, when that is inside a
+ * popover the dialog closes as it opens (a menu whose item opened it), the control that opened the
+ * popover, for the item will be gone.
+ */
+function openerOf(dialog: HTMLDialogElement): HTMLElement | null {
+	const active = document.activeElement;
+	if (!(active instanceof HTMLElement) || active === document.body) return null;
+	const popover = active.closest<HTMLElement>('[popover]');
+	if (!popover?.id || popover.contains(dialog)) return active;
+	return (
+		document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popover.id)}"]`) ?? active
+	);
+}
+
+/** Whether the focus has fallen to the page, or sits on something no longer drawn. */
+function focusLost(): boolean {
+	const active = document.activeElement;
+	return (
+		!(active instanceof HTMLElement) ||
+		active === document.body ||
+		!active.isConnected ||
+		active.getClientRects().length === 0 ||
+		!!active.closest('dialog:not([open]), [inert]')
+	);
+}
+
+/**
  * Drives a native `<dialog>` from an `open` flag: modal, top layer, focus returns to the opener on
  * close. Escape and a click on the backdrop close it unless it is not dismissible. Initial focus
  * goes to `[autofocus]` if present, else to the dialog itself so its title is announced.
@@ -23,6 +50,8 @@ interface ModalOptions {
 export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 	return (dialog) => {
 		dialog.tabIndex = -1;
+		/* The browser returns the focus to what had it, unless that has gone meanwhile (see openerOf). */
+		let opener: HTMLElement | null = null;
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
 		// pull area of its own the browser's pull-to-refresh would reload the app and lose what was typed.
@@ -66,6 +95,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		$effect(() => {
 			const open = options.open();
 			if (open && !dialog.open) {
+				opener = openerOf(dialog);
 				dialog.showModal();
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
@@ -127,6 +157,13 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		const close = () => {
 			if (options.open()) options.close();
 			options.closed?.();
+			const back = opener;
+			opener = null;
+			/* After the updates the closing set off, and after a `returnFocus` of the caller's. */
+			requestAnimationFrame(() => {
+				if (dialog.open || !back?.isConnected || back.getClientRects().length === 0) return;
+				if (focusLost()) back.focus();
+			});
 		};
 
 		dialog.addEventListener('pointerdown', pointerdown);

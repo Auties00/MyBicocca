@@ -103,7 +103,7 @@
 						{/if}
 						<PostTime at={lastActivity(announcement)} />
 					</span>
-					{#if preview}<span class="preview">{preview}</span>{/if}
+					{#if preview}<span class="preview" lang="">{preview}</span>{/if}
 					<span class="by">
 						{announcement.userFullName}
 						{#if hasAttachments(announcement)}

@@ -455,8 +455,9 @@
 		background: color-mix(in oklch, var(--heat) 50%, var(--track));
 	}
 
+	/* A little over three quarters: the white day number keeps 4.5:1 in every palette. */
 	.l3 {
-		background: color-mix(in oklch, var(--heat) 75%, var(--track));
+		background: color-mix(in oklch, var(--heat) 80%, var(--track));
 		color: var(--on-accent);
 	}
 
@@ -633,7 +634,7 @@
 		}
 
 		.l3::before {
-			opacity: 0.75;
+			opacity: 0.8;
 		}
 
 		.today:not(.selected)::after {
@@ -688,13 +689,23 @@
 		}
 	}
 
-	/* Days of the next and previous month recede: fainter ink and fainter events, still links. */
-	.wide .outside .day {
-		color: var(--text-subtle);
+	/*
+	 * Days of the next and previous month recede: fainter ink and fainter events, still links. The
+	 * ink is the muted one, which still reads at 4.5:1; only the colour bars fade.
+	 */
+	.wide .outside .day,
+	.wide .outside .chip,
+	.wide .outside .chip .time,
+	.wide .outside .more {
+		color: var(--text-muted);
 	}
 
-	.wide .outside .chips {
+	.wide .outside .chip .bar {
 		opacity: 0.5;
+	}
+
+	.wide .outside .chip.all-day {
+		background: color-mix(in oklch, var(--sw-container) 50%, transparent);
 	}
 
 	.wide .day {
@@ -820,9 +831,10 @@
 		font-weight: 600;
 	}
 
+	/* Darker than the muted ink, as the chips' times: they sit on the heat tint. */
 	.more,
 	.summary-dots {
-		color: var(--text-muted);
+		color: color-mix(in oklch, var(--text-muted) 65%, var(--text));
 		font-weight: 600;
 	}
 

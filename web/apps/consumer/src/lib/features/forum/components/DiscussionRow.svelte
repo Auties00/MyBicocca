@@ -55,7 +55,7 @@
 			{discussion.subject || discussion.name}
 		</span>
 		<span class="when"><PostTime at={lastActivity(discussion)} /></span>
-		{#if preview}<span class="preview">{preview}</span>{/if}
+		{#if preview}<span class="preview" lang="">{preview}</span>{/if}
 		<span class="who" title={byline}>{byline}</span>
 		<span class="facts">
 			{#if unread > 0}

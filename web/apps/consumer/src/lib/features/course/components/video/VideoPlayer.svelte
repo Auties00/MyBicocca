@@ -39,6 +39,9 @@
 			: saved?.sectionTitle
 	);
 	const watched = $derived(item?.completed === true || saved?.completed === true);
+	/* What the teacher named is in their language (lang=""); the fallbacks are the UI's. */
+	const sectionNamed = $derived(item ? item.sectionTitle !== null : !!saved?.sectionTitle);
+	const titleNamed = $derived(item !== undefined || saved?.title !== undefined);
 
 	const hrefOf = (target: number) => coursePath(course.id, 'video', target);
 	const play = (target: { cmId: number } | undefined) =>
@@ -91,8 +94,8 @@
 				/>
 			</div>
 			<div class="details">
-				{#if section}<p class="section">{section}</p>{/if}
-				<h1 class="title">{title}</h1>
+				{#if section}<p class="section" lang={sectionNamed ? '' : undefined}>{section}</p>{/if}
+				<h1 class="title" lang={titleNamed ? '' : undefined}>{title}</h1>
 				<p class="status">
 					{#if watched}
 						{m.course_module_watched()}

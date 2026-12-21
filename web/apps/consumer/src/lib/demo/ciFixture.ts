@@ -3,7 +3,9 @@
  * `window.__ciSetup` into every page; its `fixture` makes the demo answer as an edge case of real
  * accounts instead of as the demo student. Nowhere else is it set, and then nothing changes.
  *
- * - `empty`: every route answers its empty variant, as the `empty` scenario does on the dev server.
+ * - `empty`: every route answers its empty variant, as the `empty` scenario does on the dev server,
+ *   but for the routes that make the account (`account` in router.ts: its careers). A student with
+ *   no data still has a career, and an account without one cannot be signed into at all.
  * - `huge`: every list (an array of objects, the outermost on its path) holds `HUGE_COPIES` times its
  *   items. A copy's ids are the original's plus a multiple of `COPY` (numbers) or end in `~ci<n>`
  *   (text), so lists keep distinct keys, and a request naming a copy is answered as for its original.

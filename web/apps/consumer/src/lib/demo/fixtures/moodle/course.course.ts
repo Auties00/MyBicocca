@@ -1,6 +1,6 @@
 import { days, epochSeconds, fromAndroid } from '../../dates.ts';
 import { DemoCourses, DemoElearning, type DemoCourse } from '../../persona.ts';
-import { json, route } from '../../router.ts';
+import { json, route, type DemoRequest } from '../../router.ts';
 import { demoState } from '../../state.ts';
 import { demoAttendanceModules } from '../moodleWeb/attendance.ts';
 import { demoListedCourse } from './course.elearning.ts';
@@ -493,6 +493,13 @@ function courseRecord(course: DemoCourse) {
 	};
 }
 
+/** `core_course_get_courses_by_field` by id: the course's record, or none for an unknown id. */
+async function courseByField(request: DemoRequest): Promise<Response> {
+	const form = await request.form();
+	const course = form.get('field') === 'id' ? courseOf(form.get('value')) : undefined;
+	return json({ courses: course === undefined ? [] : [courseRecord(course)], warnings: [] });
+}
+
 export const routes = [
 	route(
 		`POST ${SERVER}?wsfunction=core_course_get_contents`,
@@ -508,13 +515,9 @@ export const routes = [
 		},
 		{ empty: () => json([]) }
 	),
-	route(
-		`POST ${SERVER}?wsfunction=core_course_get_courses_by_field`,
-		async (request) => {
-			const form = await request.form();
-			const course = form.get('field') === 'id' ? courseOf(form.get('value')) : undefined;
-			return json({ courses: course === undefined ? [] : [courseRecord(course)], warnings: [] });
-		},
-		{ empty: () => json({ courses: [], warnings: [] }) }
-	)
+	route(`POST ${SERVER}?wsfunction=core_course_get_courses_by_field`, courseByField, {
+		// A course is the university's, there whether or not the student has anything in it (as its
+		// public page is: moodleWeb/catalog.course.ts): with no data, its record still answers.
+		empty: courseByField
+	})
 ];

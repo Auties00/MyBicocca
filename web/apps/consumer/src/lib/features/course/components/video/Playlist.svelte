@@ -58,10 +58,12 @@
 					</span>
 					<span class="text">
 						<span class="title">
-							<span class="sr-only">{index + 1}. </span>{item.title}
+							<span class="sr-only">{index + 1}. </span><span lang="">{item.title}</span>
 						</span>
 						<span class="section">
-							{item.sectionTitle ?? m.course_section_fallback({ number: item.sectionOrdinal })}
+							<!-- Named by the teacher, in their language; the fallback is the UI's. -->
+							{#if item.sectionTitle !== null}<span lang="">{item.sectionTitle}</span
+								>{:else}{m.course_section_fallback({ number: item.sectionOrdinal })}{/if}
 							{#if watched}<span class="sr-only">, {m.course_module_watched()}</span>{/if}
 						</span>
 						{#if isInProgress(saved) && !watched}
