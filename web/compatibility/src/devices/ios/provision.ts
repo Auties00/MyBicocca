@@ -10,11 +10,12 @@
 //
 // The builds (WDA, Firefox, the test apps) run one after the other: the hosted Mac has 3 cores.
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, release, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Screen } from '../../config/schema.ts';
+import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
@@ -90,7 +91,7 @@ const appiumHome = () => process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 
 /** The site's options this target needs: no WebGL where the simulator's GPU stand-in cannot draw the map. */
 export function siteOptions(target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
-	return { noWebGL: noWebGL(target.device, Number(release().split('.')[0])) };
+	return { noWebGL: noWebGL(target.device, Number(release().split('.')[0]), target.version) };
 }
 
 /**
@@ -464,6 +465,61 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 			.slice(-300)
 			.join('\n')
 	);
+}
+
+/**
+ * What xcodebuild and the simulator left when WDA did not start. Appium passes on only xcodebuild's
+ * last words ("The test runner hung before establishing connection", code 65, every iOS 16.4 session
+ * with Xcode 26.6); the why is in the test run's result bundle and in the runner's and testmanagerd's
+ * log in the simulator. Waits for xcodebuild to finish writing the bundle (the client can give up
+ * on the session first), then keeps the bundles of this attempt, their summaries, that log and the
+ * runner's crash reports under `<dir>/wda`.
+ */
+export async function collectWdaFailure(udid: string, wda: string, dir: string, since: Date) {
+	const out = join(dir, 'wda');
+	await mkdir(out, { recursive: true });
+	await until('xcodebuild to end', 120000, async () => !(await run('pgrep', ['-f', 'xcodebuild test-without-building']).catch(() => '')).trim(), 2000).catch(
+		() => {}
+	);
+	const tests = join(wda, 'Logs/Test');
+	for (const name of await readdir(tests).catch(() => [] as string[])) {
+		if (!name.endsWith('.xcresult')) continue;
+		const bundle = join(tests, name);
+		const info = await stat(bundle).catch(() => undefined);
+		if (!info || info.mtime < since || existsSync(join(out, name))) continue;
+		await cp(bundle, join(out, name), { recursive: true }).catch(() => {});
+		const summary = await xcrun(['xcresulttool', 'get', 'test-results', 'summary', '--path', bundle, '--compact'], { timeout: 120000 }).catch(
+			(error: unknown) => `xcresulttool: ${messageOf(error)}`
+		);
+		await writeFile(join(out, `${name}.summary.json`), summary);
+	}
+	const minutes = `${Math.max(3, Math.ceil((Date.now() - since.getTime()) / 60000))}m`;
+	const stamp = since.toISOString().replace(/[:.]/g, '-');
+	const guest = await xcrun(
+		[
+			'simctl',
+			'spawn',
+			udid,
+			'log',
+			'show',
+			'--last',
+			minutes,
+			'--style',
+			'compact',
+			'--predicate',
+			'process BEGINSWITH "WebDriverAgentRunner" OR process == "testmanagerd" OR eventMessage CONTAINS "WebDriverAgentRunner"'
+		],
+		{ timeout: 180000 }
+	).catch((error: unknown) => `log show: ${messageOf(error)}`);
+	await writeFile(join(out, `simulator-${stamp}.log`), guest.split('\n').slice(-5000).join('\n'));
+	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
+	for (const name of await readdir(reports).catch(() => [] as string[])) {
+		if (!/WebDriverAgentRunner|testmanagerd|XCTRunner/i.test(name)) continue;
+		const file = join(reports, name);
+		const info = await stat(file).catch(() => undefined);
+		if (info?.isFile() && info.mtime >= since) await copyFile(file, join(out, basename(file))).catch(() => {});
+	}
+	console.log(`WDA did not start: its result bundle and the simulator's log are in ${out}`);
 }
 
 /** At the end of the job: the simulator goes. */

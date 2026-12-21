@@ -21,8 +21,11 @@ export const below = (a: string, b: string) => {
 // iOS 27 runtimes come with Xcode 27, on GitHub's hosted `xcode-27` image (runner names "GitHub
 // Actions <n>", as the other hosted images): the macos-26 image has no iOS 27 simulator runtime.
 // Every older iOS runs on macos-26 too: on macOS 15 hosts the simulator's GPU stand-in crashes on the
-// map's WebGL (27 of 29 crash reports), and Apple's old runtime packages install up to Xcode 26.99, so
-// the map is drawn on every iOS (WebGL off on the iPad Pro only). Decided with the user.
+// map's WebGL (27 of 29 crash reports), and Apple's old runtime packages install up to Xcode 26.99.
+// On macOS 26 hosts it crashes as well for runtimes before iOS 18 (15.5 and 17.5, runs 50716138970
+// and 50828125237), so they and the iPad Pro run with WebGL off and the map's fallback is checked
+// there; iOS 18 and later draw the map (devices/ios/versions.ts noWebGL). Decided with the user.
+// 18.6 and 26.5 are the newest simulator runtimes Apple publishes for iOS 18 and 26.
 const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27' : 'macos-26');
 
 /**
@@ -75,7 +78,7 @@ export const IOS: readonly {
 		tablets: ['iPad Air (5th generation)', 'iPad Pro (12.9-inch) (6th generation)']
 	},
 	{
-		version: '18.7',
+		version: '18.6',
 		phones: ['iPhone SE (3rd generation)', 'iPhone 16', 'iPhone 16 Pro Max'],
 		tablets: ['iPad (10th generation)', 'iPad Pro 13-inch (M4)']
 	},
@@ -85,7 +88,7 @@ export const IOS: readonly {
 		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M4)']
 	},
 	{
-		version: '26.6',
+		version: '26.5',
 		phones: ['iPhone 17e', 'iPhone 17', 'iPhone 17 Pro Max'],
 		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M5)']
 	},
