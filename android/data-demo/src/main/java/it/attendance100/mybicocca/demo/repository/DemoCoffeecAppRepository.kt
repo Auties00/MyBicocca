@@ -38,7 +38,7 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
 
     override val requiresRecaptcha: Boolean = false
 
-    private val defaultTag = CoffeecAppTag("04123456789ABC")
+    private val defaultTag = CoffeecAppTag("04123456789ABC", atqaHex = "4403", sakHex = "20")
     private var linkedTag: CoffeecAppTag? = defaultTag
     private var balanceMilliEuros: Long = 2_850L
     private var savedCards: MutableList<CoffeecAppCard> = mutableListOf(
@@ -253,8 +253,8 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
         )
     }
 
-    override suspend fun linkTag(tagUidHex: String): CoffeecAppTag =
-        CoffeecAppTag(tagUidHex).also { linkedTag = it; session.value = session.value?.copy(tag = it) }
+    override suspend fun linkTag(tagUidHex: String, atqaHex: String?, sakHex: String?): CoffeecAppTag =
+        CoffeecAppTag(tagUidHex, atqaHex, sakHex).also { linkedTag = it; session.value = session.value?.copy(tag = it) }
 
     override suspend fun removeTag() {
         linkedTag = null
