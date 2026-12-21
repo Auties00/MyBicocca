@@ -591,7 +591,8 @@ class Desktop implements DesktopDevice {
 
 	/**
 	 * The scaling the target asks for must be what the page sees: the system's scaling is given to the
-	 * browser (`--force-device-scale-factor`, `layout.css.devPixelsPerPx`), and the screen must have
+	 * browser (`--force-device-scale-factor`, `layout.css.devPixelsPerPx`), and to Windows itself where
+	 * provisioning could give it a virtual display (`installed.scaling`), and the screen must have
 	 * the resolution provisioning set, and hold, besides the taskbar and at that scaling, the window
 	 * and the window of each viewport drawn on the screen below the browser's bars as measured: a
 	 * window the screen clips would test a smaller one, and a viewport it clips hides the controls the
@@ -607,10 +608,18 @@ class Desktop implements DesktopDevice {
 			throw Error(
 				`The page sees a pixel ratio of ${ratio}, not the ${this.scale} the target asks for`
 			);
+		// Where provisioning set the system's scaling (Windows on a virtual display), the page's ratio
+		// is the system's: the browser's own factor then only repeats it.
+		const system = this.options.headless ? undefined : this.options.installed?.scaling;
+		if (system !== undefined && Math.abs(ratio - system) > 0.01)
+			throw Error(
+				`The page sees a pixel ratio of ${ratio}, but provisioning set Windows to ${Math.round(system * 100)}%`
+			);
 		// Chromium scaled by a factor the system does not have divides the screen's size by it twice
 		// (Edge at 125% on Windows at 100%: 1638×921 for 2560×1440), and what the taskbar leaves of it
-		// once, as it should: a screen smaller than that is one divided twice.
-		const twice = m.screenWidth < m.availWidth - 1 ? ratio : 1;
+		// once, as it should: a screen smaller than that is one divided twice. With the system at the
+		// same scaling it divides once, and a screen that is not the one provisioning set fails below.
+		const twice = system === undefined && m.screenWidth < m.availWidth - 1 ? ratio : 1;
 		const screen = {
 			width: Math.round(m.screenWidth * twice),
 			height: Math.round(m.screenHeight * twice)

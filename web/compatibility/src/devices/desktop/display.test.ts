@@ -6,13 +6,22 @@ import {
 	displayScript,
 	FRAME,
 	frameOf,
+	notSole,
 	ON_SCREEN,
 	parseDisplay,
+	parseVirtual,
 	readDisplay,
+	readVirtual,
 	reservedOf,
+	scalePercent,
+	scaleStep,
 	screenNeed,
 	screenNeeds,
+	TASKBAR,
 	unheld,
+	virtualModes,
+	virtualScript,
+	virtualSettings,
 	WINDOW,
 	windowFor,
 	windowNeed
@@ -143,5 +152,92 @@ describe('the Windows display', () => {
 		assert.equal(display.set, undefined);
 		assert.ok(display.work && display.work.height <= display.current.height, JSON.stringify(display));
 		assert.ok(display.offered.length > 0 && display.current.width > 0, JSON.stringify(display));
+	});
+
+	it('gives the virtual display the smallest panel that holds the target, beside 1920×1080', () => {
+		assert.deepEqual(virtualModes(1), [size('1920x1080')]);
+		assert.deepEqual(virtualModes(1.25), [size('1920x1080'), size('2560x1440')]);
+		assert.deepEqual(virtualModes(1.5), [size('1920x1080'), size('2560x1600')]);
+		for (const scale of [1, 1.25, 1.5]) {
+			const taskbar = { width: 0, height: Math.ceil(TASKBAR * scale) };
+			const needs = screenNeeds(WINDOW, FRAME, scale, taskbar);
+			assert.deepEqual(unheld(needs, virtualModes(scale).at(-1)!), [], String(scale));
+		}
+	});
+
+	it('lists exactly the modes given in the driver’s settings, and nothing else of them changes', () => {
+		const template = `<vdd_settings>
+    <monitors><count>1</count></monitors>
+    <resolutions>
+        <resolution><width>3840</width><height>2160</height><refresh_rate>60</refresh_rate></resolution>
+    </resolutions>
+    <global><g_refresh_rate>60</g_refresh_rate></global>
+</vdd_settings>`;
+		const out = virtualSettings(template, [size('1920x1080'), size('2880x1800')]);
+		const listed = [...out.matchAll(/<width>(\d+)<\/width>\s*<height>(\d+)<\/height>/g)].map((m) => `${m[1]}x${m[2]}`);
+		assert.deepEqual(listed, ['1920x1080', '2880x1800']);
+		const outside = (text: string) => text.replace(/<resolutions>[\s\S]*<\/resolutions>/, '');
+		assert.equal(outside(out), outside(template));
+		assert.throws(() => virtualSettings('<vdd_settings/>', [size('1920x1080')]), /0 <resolutions> blocks/);
+	});
+
+	it('sets Windows’ scaling in steps from the one it recommends for the display', () => {
+		// Recommended 150% (two steps above 100%), offered up to 225%, now at 125%.
+		const range = { min: -2, current: -1, max: 3 };
+		assert.equal(scalePercent(range), 125);
+		assert.equal(scaleStep(100, range), -2);
+		assert.equal(scaleStep(150, range), 0);
+		assert.equal(scaleStep(225, range), 3);
+		assert.throws(() => scaleStep(250, range), /offers 100% to 225% scaling, not 250%/);
+		assert.throws(() => scaleStep(110, range), /no 110% scaling/);
+		// Recommended 100%: steps are the index itself; past 250% the steps are 50 apart.
+		assert.equal(scaleStep(125, { min: 0, current: 0, max: 8 }), 1);
+		assert.equal(scalePercent({ min: 0, current: 8, max: 8 }), 350);
+	});
+
+	it('takes the virtual display as the desktop’s only once nothing else is part of it', () => {
+		const before = parseVirtual(String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|5|1024x768
+device \\.\DISPLAY2|Virtual Display Driver|1|1920x1080
+virtual \\.\DISPLAY2
+paths 2
+offered 1920x1080 2560x1440
+current 1920x1080
+dpi 96
+work 1024x720`);
+		assert.deepEqual(before.offered, [size('1920x1080'), size('2560x1440')]);
+		assert.equal(before.scale, undefined);
+		assert.equal(
+			notSole(before),
+			String.raw`the virtual display is not the primary one, \\.\DISPLAY1 still part of the desktop, 2 active display paths`
+		);
+		const after = parseVirtual(String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|0|-
+device \\.\DISPLAY2|Virtual Display Driver|5|2560x1440
+virtual \\.\DISPLAY2
+scaled 0
+paths 1
+offered 1920x1080 2560x1440
+current 2560x1440
+scale -1 0 4
+dpi 120
+work 2560x1380`);
+		assert.equal(notSole(after), undefined);
+		assert.deepEqual(after.scale, { min: -1, current: 0, max: 4 });
+		assert.equal(after.adapters[0]!.size, undefined);
+		assert.equal(after.scaled, 0);
+		const hosted = String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|5|1024x768` + '\npaths 1';
+		assert.equal(notSole(parseVirtual(hosted)), 'there is no virtual display');
+	});
+
+	it('changes the virtual display only when given a mode or a step', () => {
+		assert.match(virtualScript({ mode: size('2560x1440') }), /\[CiVirtual\]::Set\(\$v, 2560, 1440\)/);
+		assert.match(virtualScript({ scale: -1 }), /\[CiVirtual\]::SetScale\(-1\)/);
+		assert.doesNotMatch(virtualScript().split("'@").at(-1)!, /::Set(Scale)?\(/);
+	});
+
+	it('reads this machine’s displays as the virtual display needs them (reading only)', { skip: process.platform !== 'win32' }, () => {
+		const state = readVirtual();
+		assert.ok(state.adapters.some((a) => a.flags & 0x4), JSON.stringify(state));
+		assert.ok(state.paths > 0 && state.dpi! >= 96, JSON.stringify(state));
+		if (state.paths === 1) assert.ok(state.scale && scalePercent(state.scale), JSON.stringify(state));
 	});
 });

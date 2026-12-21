@@ -347,7 +347,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/compatibility-setup
         with:
-          pinned-files: web/compatibility/src/devices/desktop/releases.lock.json
+          # The virtual display's driver and tools join the cache with the lockfile's browsers.
+          pinned-files: |
+            web/compatibility/src/devices/desktop/releases.lock.json
+            web/compatibility/src/devices/desktop/pins.ts
           kind: ${{ matrix.kind }}
           browser: ${{ matrix.browser }}
           version: ${{ matrix.old || 'current' }}
