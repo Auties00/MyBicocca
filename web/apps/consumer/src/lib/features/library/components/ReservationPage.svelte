@@ -183,7 +183,7 @@
 			retrying={reservations.refreshing}
 		/>
 	{:else if reservations.data === undefined}
-		<div class="layout" aria-busy="true" aria-label={m.library_reservation()}>
+		<div class="layout" role="status" aria-busy="true" aria-label={m.library_reservation()}>
 			{#if gate.visible}
 				<Skeleton variant="block" height="360px" radius="var(--r-xl)" />
 				<Skeleton variant="block" height="120px" radius="var(--r-lg)" />

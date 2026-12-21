@@ -19,6 +19,8 @@
 		code?: boolean;
 		/** Long text that may wrap in the table; other cells keep to one line. */
 		wrap?: boolean;
+		/** Language of a cell's text when it differs from the UI's (Esse3's Italian descriptions). */
+		lang?: (row: T) => string | undefined;
 		/**
 		 * Its place in a narrow row: the title (the first column by default), the value at the
 		 * end of the first line, part of the second line (default), or left out.
@@ -56,6 +58,8 @@
 		icon?: (row: T) => { icon: Icon; tone?: ChipTone } | undefined;
 		/** The narrow rows' second line; by default the `line` columns' values, joined. */
 		description?: (row: T) => string | undefined;
+		/** Language of `description`'s line when it differs from the UI's. */
+		descriptionLang?: (row: T) => string | undefined;
 		/** Accessible name, or the id of the heading that names the table. */
 		label?: string;
 		labelledby?: string;
@@ -71,6 +75,7 @@
 		leading: lead,
 		icon,
 		description,
+		descriptionLang,
 		label,
 		labelledby
 	}: Props = $props();
@@ -141,7 +146,11 @@
 									</svelte:element>
 								</th>
 							{:else}
-								<td class={classes} translate={column.code ? 'no' : undefined}>
+								<td
+									class={classes}
+									translate={column.code ? 'no' : undefined}
+									lang={column.lang?.(row)}
+								>
 									{@render content(column, row)}
 								</td>
 							{/if}
@@ -166,6 +175,7 @@
 					{@const common = {
 						title: titleColumn.value(row),
 						description: line(row),
+						descriptionLang: description ? descriptionLang?.(row) : undefined,
 						meta: metaColumn?.value(row),
 						href: href?.(row),
 						selected: selected?.(row) ?? false

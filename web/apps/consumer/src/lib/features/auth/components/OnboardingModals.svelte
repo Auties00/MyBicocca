@@ -99,6 +99,18 @@
 
 	onDestroy(() => clearInterval(pollTimer));
 
+	/* Enter in the address goes on to the password while that is empty, as sign-in forms do. */
+	function toPassword(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+		if (event.key !== 'Enter' || event.isComposing) return;
+		if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+		const password = event.currentTarget.form?.querySelector<HTMLInputElement>(
+			'input[autocomplete="current-password"]'
+		);
+		if (!password || password.value) return;
+		event.preventDefault();
+		password.focus();
+	}
+
 	function handleVisibilityChange() {
 		if (
 			document.visibilityState === 'visible' &&
@@ -271,6 +283,7 @@
 					error={flow.esse3EmailInvalid ? m.onboarding_esse3_email_error() : undefined}
 					bind:input={esse3EmailInput}
 					bind:value={flow.esse3Email}
+					onkeydown={toPassword}
 					oninput={() => {
 						flow.esse3EmailInvalid = false;
 						if (flow.esse3Failure === 'bad_credentials') flow.esse3Failure = null;
@@ -679,6 +692,7 @@
 				autocomplete="email"
 				readonly={flow.mensaStatus === 'loading'}
 				value={flow.mensaEmail || flow.normalizedEmail}
+				onkeydown={toPassword}
 				oninput={(e) => {
 					flow.mensaEmail = e.currentTarget.value;
 					flow.mensaBadCredentials = false;

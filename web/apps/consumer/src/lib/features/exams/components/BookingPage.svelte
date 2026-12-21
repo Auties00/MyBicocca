@@ -223,7 +223,7 @@
 			retrying={bookings.refreshing}
 		/>
 	{:else if bookings.data === undefined || gate.visible}
-		<div class="loading narrow" aria-busy="true" aria-label={m.exams_booking_label()}>
+		<div class="loading narrow" role="status" aria-busy="true" aria-label={m.exams_booking_label()}>
 			{#if gate.visible}<TicketSkeleton />{/if}
 		</div>
 	{:else if !booking}

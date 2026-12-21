@@ -401,8 +401,10 @@
 	tone="danger"
 	onconfirm={discard}
 	oncancel={() => {
+		/* Kept from Annulla or a link, the focus goes back to it; from the browser's Back, to the message. */
+		const back = leaving !== null && 'delta' in leaving;
 		leaving = null;
-		editor?.focus();
+		if (back) editor?.focus();
 	}}
 />
 
@@ -450,7 +452,6 @@
 
 	.shortcut {
 		margin-inline-end: 4px;
-		opacity: 0.8;
 	}
 
 	@media (pointer: coarse) {

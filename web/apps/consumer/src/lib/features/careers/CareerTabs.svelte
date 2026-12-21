@@ -387,6 +387,7 @@
 		outline-offset: -2px;
 	}
 
+	/* Darker than the muted ink: it sits on its own tint, over the sunken rail. */
 	.state {
 		padding: 1px 6px;
 		border-radius: var(--r-pill);
@@ -394,7 +395,7 @@
 			color-mix(in oklch, var(--text) 8%, transparent),
 			color-mix(in oklch, var(--text) 12%, transparent)
 		);
-		color: var(--text-muted);
+		color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
 		font: var(--type-label);
 		font-size: 0.6875rem;
 		font-weight: 500;

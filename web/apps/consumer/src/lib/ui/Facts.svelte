@@ -7,6 +7,8 @@
 		icon?: Icon;
 		/** Codes and identifiers (matricola, IUV): tabular figures, slashed zero, never translated. */
 		code?: boolean;
+		/** Language of the value when it differs from the UI's (Esse3's Italian descriptions). */
+		lang?: string;
 	}
 </script>
 
@@ -33,7 +35,11 @@
 					{#if fact.icon}<span class="icon"><fact.icon aria-hidden="true" /></span>{/if}
 					<span class="label">{fact.label}</span>
 				</dt>
-				<dd class={['value', { code: fact.code }]} translate={fact.code ? 'no' : undefined}>
+				<dd
+					class={['value', { code: fact.code }]}
+					translate={fact.code ? 'no' : undefined}
+					lang={fact.lang}
+				>
 					{#if value}{@render value(fact)}{:else}{fact.value}{/if}
 				</dd>
 			</div>

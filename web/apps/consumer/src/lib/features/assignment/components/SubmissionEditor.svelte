@@ -487,7 +487,7 @@
 				{/snippet}
 			</EmptyState>
 		{:else if !started || config === undefined}
-			<div class="form" aria-busy="true" aria-label={m.course_loading()}>
+			<div class="form" role="status" aria-busy="true" aria-label={m.course_loading()}>
 				{#if gate.visible}
 					<Skeleton width="30%" height="0.8em" />
 					<Skeleton width="100%" height="180px" radius="14px" />

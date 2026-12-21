@@ -54,6 +54,7 @@
 		];
 	}
 
+	/* Arrows, Home, End and type-ahead move between the items; Tab leaves and closes it (Popover). */
 	function keydown(event: KeyboardEvent) {
 		const list = event.currentTarget as HTMLElement;
 		const all = menuItems(list);
@@ -63,7 +64,6 @@
 		else if (event.key === 'ArrowUp') next = (i - 1 + all.length) % all.length;
 		else if (event.key === 'Home') next = 0;
 		else if (event.key === 'End') next = all.length - 1;
-		else if (event.key === 'Tab') open = false;
 		else if (event.key.length === 1 && /\S/.test(event.key)) {
 			const key = event.key.toLocaleLowerCase();
 			const from = all.slice(i + 1).concat(all.slice(0, i + 1));

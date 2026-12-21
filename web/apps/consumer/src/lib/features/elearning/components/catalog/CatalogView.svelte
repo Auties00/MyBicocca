@@ -325,8 +325,10 @@
 	{#snippet body()}
 		<!-- Opening a level replaces the page's content: the reader starts again from its title. -->
 		<Page width="dashboard" focusOnQuery>
+			<!-- The catalogue's areas, categories and courses are the university's, in Italian. -->
 			<PageHeader
 				{title}
+				titleLang={current ? 'it' : undefined}
 				eyebrow={current && current.ancestors.length > 0 ? current.area.name : undefined}
 				subtitle={node === null ? m.elearning_select_area() : levelCourses}
 				loading={node !== null && current === undefined && level.status === 'pending'
@@ -379,6 +381,7 @@
 										{@const accent = tintOf(branch.key)}
 										<ListRow
 											title={branch.name}
+											titleLang="it"
 											href={catalogHref(branch.key, trimmed)}
 											meta={formatNumber(branch.count)}
 											metaEnd
@@ -401,7 +404,7 @@
 				{:else if root.data}
 					{#each root.data.sections as section, index (section.name)}
 						<section class="section below" aria-labelledby="catalog-section-{index}">
-							<h2 class="section-title" id="catalog-section-{index}">{section.name}</h2>
+							<h2 class="section-title" id="catalog-section-{index}" lang="it">{section.name}</h2>
 							<ul class="tiles" role="list">
 								{#each section.areas as area (area.key)}
 									<li><AreaTile {area} href={catalogHref(area.key)} /></li>
@@ -440,6 +443,7 @@
 										{#each current.categories as category (category.key + category.name)}
 											<ListRow
 												title={category.name}
+												titleLang="it"
 												description={category.courses > 0
 													? m.elearning_category_courses({
 															count: category.courses,
@@ -464,6 +468,7 @@
 										{#each current.courses as course (course.id)}
 											<ListRow
 												title={course.name}
+												titleLang="it"
 												description={bareCode(course.code)}
 												leading={courseLeading}
 											>

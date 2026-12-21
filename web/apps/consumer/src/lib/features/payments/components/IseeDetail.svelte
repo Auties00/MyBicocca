@@ -32,13 +32,17 @@
 				: { label: m.payments_isee_threshold(), value: formatCurrency(year.threshold) },
 			year.exemption === null
 				? null
-				: { label: m.payments_isee_exemption(), value: year.exemption },
+				: { label: m.payments_isee_exemption(), value: year.exemption, lang: 'it' },
 			year.course === null
 				? null
-				: { label: m.payments_isee_course(), value: careerTitle({ description: year.course }) },
+				: {
+						label: m.payments_isee_course(),
+						value: careerTitle({ description: year.course }),
+						lang: 'it'
+					},
 			year.enrollmentType === null
 				? null
-				: { label: m.payments_isee_enrollment(), value: year.enrollmentType },
+				: { label: m.payments_isee_enrollment(), value: year.enrollmentType, lang: 'it' },
 			year.courseYear === null
 				? null
 				: { label: m.payments_isee_course_year(), value: formatNumber(year.courseYear) }

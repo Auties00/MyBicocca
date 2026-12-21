@@ -25,7 +25,7 @@
 
 {#snippet head()}
 	<span class="titles">
-		<h2 class="title" id="{id}-title">{release.title}</h2>
+		<h2 class="title" id="{id}-title" lang="en">{release.title}</h2>
 		{#if published}
 			<time class="meta" datetime={published.toISOString()}>{formatDate(published)}</time>
 		{/if}

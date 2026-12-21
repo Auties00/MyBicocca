@@ -74,6 +74,10 @@
 	});
 </script>
 
+<svelte:head>
+	<title>{m.coffeecapp_title()} · {m.app_name()}</title>
+</svelte:head>
+
 <Page width="dashboard">
 	<PageHeader
 		title={m.coffeecapp_title()}
@@ -88,7 +92,7 @@
 			retrying={account.refreshing}
 		/>
 	{:else if account.data === undefined || !scope}
-		<div class="layout" aria-busy="true" aria-label={m.coffeecapp_loading()}>
+		<div class="layout" role="status" aria-busy="true" aria-label={m.coffeecapp_loading()}>
 			<div class="column">
 				<Skeleton height="13rem" />
 				<Skeleton height="18rem" />

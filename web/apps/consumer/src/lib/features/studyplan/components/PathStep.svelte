@@ -21,6 +21,8 @@
 	let { editor, onretry }: Props = $props();
 
 	const name = $props.id();
+	/* Between Esse3's texts, kept apart so each carries its own language. */
+	const SEPARATOR = ' · ';
 	const chosen = $derived(editor.selectedSchemaId !== null);
 </script>
 
@@ -67,14 +69,24 @@
 						{/if}
 					</span>
 					<span class="more" id="{name}-{option.schemaId}-more">
-						{#if details}<span class="details">{details}</span>{/if}
+						<!-- Esse3's words, each in its language: Italian unless it sent the English. -->
+						{#if details.length > 0}
+							<span class="details"
+								>{#each details as detail, at (at)}{#if at > 0}{SEPARATOR}{/if}<span
+										lang={detail.lang}>{detail.text}</span
+									>{/each}</span
+							>
+						{/if}
 						{#if approval}
 							<span class="line"><IconSeal aria-hidden="true" />{approval}</span>
 						{/if}
 						{#if option.conditionNote}
 							<span class="line condition">
 								<IconWarning aria-hidden="true" />
-								{m.studyplanedit_condition({ note: option.conditionNote })}
+								<span>
+									{m.studyplanedit_condition()}
+									<span lang="it">{option.conditionNote}</span>
+								</span>
 							</span>
 						{/if}
 					</span>

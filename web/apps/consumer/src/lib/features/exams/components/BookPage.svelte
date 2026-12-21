@@ -248,6 +248,7 @@
 						{#if loading}
 							<div
 								class="loading"
+								role="status"
 								aria-busy="true"
 								aria-label={calendar ? m.exams_overview_title() : m.exams_calls_label()}
 							>
@@ -305,7 +306,12 @@
 				{/snippet}
 				{#snippet placeholder()}
 					{#if loading}
-						<div class="loading" aria-busy="true" aria-label={m.exams_overview_title()}>
+						<div
+							class="loading"
+							role="status"
+							aria-busy="true"
+							aria-label={m.exams_overview_title()}
+						>
 							{#if gate.visible}<CallsOverviewSkeleton />{/if}
 						</div>
 					{:else}
@@ -339,7 +345,7 @@
 
 {#snippet detail()}
 	{#if loading}
-		<div class="loading call" aria-busy="true" aria-label={m.exams_call_label()}>
+		<div class="loading call" role="status" aria-busy="true" aria-label={m.exams_call_label()}>
 			<DetailHeader title="" loading />
 			{#if gate.visible}<CallDetailSkeleton />{/if}
 		</div>

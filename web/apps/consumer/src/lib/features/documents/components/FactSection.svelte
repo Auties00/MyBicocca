@@ -20,7 +20,7 @@
 		<svelte:element this={`h${level}`} id={headingId} class="title">{section.title}</svelte:element>
 	</div>
 	{#if section.note !== undefined}
-		<p class="note">{section.note}</p>
+		<p class="note" lang="it">{section.note}</p>
 	{:else}
 		<Facts items={section.facts} />
 	{/if}

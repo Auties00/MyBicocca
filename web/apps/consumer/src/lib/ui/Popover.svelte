@@ -15,6 +15,7 @@
 
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
+	import { tabOut } from './tabOut.ts';
 
 	interface Props {
 		/** Renders the opener; spread the given props on it. */
@@ -125,6 +126,22 @@
 		};
 	});
 
+	/* Tab past its first or last control closes it: the focus never sits outside it while it is open. */
+	function keydown(event: KeyboardEvent) {
+		if (!surface || !isPopoverOpen(surface)) return;
+		/* A dialog opened from inside it keeps its own Tab. */
+		const dialog = event.target instanceof Element ? event.target.closest('dialog') : null;
+		if (dialog && surface.contains(dialog)) return;
+		const anchor =
+			opener ?? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`);
+		const out = tabOut(event, surface, anchor);
+		if (!out) return;
+		event.preventDefault();
+		/* Moved first: closing with the focus inside would put it back on the trigger. */
+		out.to?.focus();
+		surface.hidePopover();
+	}
+
 	function ontoggle(event: ToggleEvent) {
 		open = event.newState === 'open';
 		if (open && surface) onopen?.(surface);
@@ -166,6 +183,7 @@
 		style:--x={x === undefined ? undefined : `${x}px`}
 		style:--y={y === undefined ? undefined : `${y}px`}
 		{ontoggle}
+		onkeydown={keydown}
 	>
 		{#if built}{@render children()}{/if}
 	</div>

@@ -457,6 +457,17 @@
 		white-space: nowrap;
 	}
 
+	/* Darker than the muted ink on the row's hover and pressed fills, where it loses contrast. */
+	@media (hover: hover) {
+		.account:hover .account-career {
+			color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
+		}
+	}
+
+	.account[aria-expanded='true'] .account-career {
+		color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
+	}
+
 	.account :global(.account-caret) {
 		inline-size: 16px;
 		block-size: 16px;

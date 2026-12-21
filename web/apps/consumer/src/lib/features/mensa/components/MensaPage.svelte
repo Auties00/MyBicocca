@@ -1502,6 +1502,7 @@
 												>{m.mensa_tomorrow()}</span
 											>{/if}{#if canBookDay}<span
 												class="day-bookable-dot"
+												role="img"
 												title={m.mensa_day_bookable()}
 												aria-label={m.mensa_day_bookable()}><IconBasket /></span
 											>{/if}</span
@@ -3022,7 +3023,6 @@
 	}
 	.course-filter small {
 		font-variant-numeric: tabular-nums;
-		opacity: 0.75;
 	}
 	.course-grid {
 		display: grid;
@@ -3104,8 +3104,16 @@
 	.course li.allergen-trace {
 		border-inline-start: 3px solid var(--warning);
 	}
-	.course li.dish-unavailable {
+	/*
+	 * A dish that cannot be ordered recedes: its picture and actions fade, its words take the muted
+	 * ink, which still reads at 4.5:1.
+	 */
+	.course li.dish-unavailable > .dish-photo,
+	.course li.dish-unavailable > .dish-actions {
 		opacity: 0.62;
+	}
+	.course li.dish-unavailable > .dish-name {
+		color: var(--text-muted);
 	}
 	.dish-name {
 		display: grid;

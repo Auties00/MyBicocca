@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
+	import { tabOut } from '#lib/ui/tabOut.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
@@ -85,34 +86,20 @@
 		onclose(true);
 	}
 
-	const focusable =
-		'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
-
 	/**
-	 * The details sit at the end of the document, so Tab carries on from the event's card: back
-	 * to it before the first control, on to what follows it after the last.
+	 * The details sit at the end of the document, so Tab carries on from the event's card: back to
+	 * it before the first control, on to what follows it after the last. Either way they close: the
+	 * focus never sits outside them while they are open.
 	 */
 	function tabbing(key: KeyboardEvent) {
-		if (key.key !== 'Tab' || !surface || !eventId) return;
+		if (!surface || !eventId) return;
 		const source = card(eventId);
-		const inside = [...surface.querySelectorAll<HTMLElement>(focusable)].filter((element) =>
-			element.checkVisibility()
-		);
-		const active = document.activeElement;
 		if (!source) return;
-		if (key.shiftKey && (active === surface || active === inside[0])) {
-			key.preventDefault();
-			source.focus();
-		} else if (!key.shiftKey && (inside.length === 0 || active === inside[inside.length - 1])) {
-			const order = [...document.querySelectorAll<HTMLElement>(focusable)].filter(
-				(element) => !surface?.contains(element) && element.checkVisibility()
-			);
-			const after = order[order.indexOf(source) + 1];
-			if (after) {
-				key.preventDefault();
-				after.focus();
-			}
-		}
+		const out = tabOut(key, surface, source);
+		if (!out) return;
+		key.preventDefault();
+		(out.to ?? source).focus();
+		onclose(false);
 	}
 </script>
 

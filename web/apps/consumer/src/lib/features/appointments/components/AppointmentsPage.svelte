@@ -69,6 +69,7 @@
 		date={romeDate(reservation.start)}
 		past={ended}
 		title={displayName(reservation.serviceName)}
+		titleLang="it"
 		subtitle={sectionLabels[
 			serviceSection({ name: reservation.serviceName, group: reservation.serviceGroup })
 		]()}

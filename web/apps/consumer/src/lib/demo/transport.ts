@@ -94,7 +94,7 @@ async function dispatch(
 		(scenario === 'error'
 			? failure(url)
 			: await reshapeResponse(
-					await answer(method, url, request, scenario === 'empty' || fixture === 'empty'),
+					await answer(method, url, request, scenario === 'empty', fixture === 'empty'),
 					fixture
 				));
 	const setCookies = response.headers.get(DEMO_SET_COOKIE);
@@ -137,11 +137,14 @@ async function answer(
 	method: DemoMethod,
 	url: URL,
 	request: (params: Record<string, string>) => DemoRequest,
-	empty: boolean
+	scenarioEmpty: boolean,
+	accountEmpty: boolean
 ): Promise<Response> {
 	for (const candidate of routes) {
 		const params = match(candidate, method, url);
 		if (params === undefined) continue;
+		// The suite's empty account keeps what makes it an account (its careers): see `account`.
+		const empty = scenarioEmpty || (accountEmpty && candidate.account !== true);
 		if (!empty) return candidate.handle(request(params));
 		if (candidate.empty !== undefined) return candidate.empty(request(params));
 		if (dev) console.warn(`[demo] ${method} ${url.href} has no empty variant; answering as usual`);

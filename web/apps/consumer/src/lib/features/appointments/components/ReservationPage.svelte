@@ -156,6 +156,7 @@
 <Page width="dashboard">
 	<PageHeader
 		{title}
+		titleLang={shown ? 'it' : undefined}
 		subtitle={section ? sectionLabels[section]() : undefined}
 		back={{ href: appointmentsHref(), label: m.appointments_title() }}
 		sans
@@ -164,7 +165,7 @@
 	{#if cancelled && !reservation}
 		<CancelledPanel reservation={cancelled} />
 	{:else if reservations.data === undefined}
-		<div class="layout" aria-busy="true" aria-label={m.appointments_detail_label()}>
+		<div class="layout" role="status" aria-busy="true" aria-label={m.appointments_detail_label()}>
 			<div class="column">
 				{#if gate.visible}<PassSkeleton />{/if}
 			</div>

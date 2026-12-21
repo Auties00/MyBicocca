@@ -2,6 +2,7 @@ import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { compact } from '#lib/ui/media.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import type { ColorKey } from './colors.ts';
 import { CalendarExport } from './export.svelte.ts';
@@ -212,15 +213,23 @@ export class CalendarsManager {
 		}
 	};
 
-	/** Opens the share dialog in place of the Calendari sheet, so two sheets never stack. */
+	/**
+	 * Makes way for a dialog asked from the Calendari sheet. On phones it takes the sheet's place, so
+	 * two sheets never stack; wider, it opens over the sheet, and closed, gives the focus back to the
+	 * control in the sheet that opened it.
+	 */
+	leaveSheet = (): void => {
+		if (compact.current) this.open = false;
+	};
+
 	showShare = (source: ShareSource): void => {
-		this.open = false;
+		this.leaveSheet();
 		this.share = source;
 		this.sharing = true;
 	};
 
 	showExport = (preset: ExportPreset = {}): void => {
-		this.open = false;
+		this.leaveSheet();
 		this.exports = new CalendarExport(this, preset);
 		this.exporting = true;
 	};

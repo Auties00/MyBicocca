@@ -73,7 +73,8 @@
 				{formatNumber(card.ordinal)}
 			</span>
 			<span class="titles">
-				<span class="title"
+				<!-- A section the teacher named is in their language; the fallback is the UI's. -->
+				<span class="title" lang={card.title === null ? undefined : ''}
 					>{card.title ?? m.course_section_fallback({ number: card.ordinal })}</span
 				>
 				<span class="subtitle">{subtitle}</span>

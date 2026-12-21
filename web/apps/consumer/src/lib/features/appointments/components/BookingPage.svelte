@@ -99,11 +99,8 @@
 		known ? displayName(known.name) : settled ? m.appointments_booking_heading() : ''
 	);
 	const eyebrow = $derived(section && sectionLabels[section]());
-	const subtitle = $derived(
-		offering &&
-			`${m.appointments_minutes({ minutes: durationMinutes(offering.durationSeconds) })} · ${
-				offering.virtual ? m.appointments_video_call() : offering.areaName
-			}`
+	const duration = $derived(
+		offering && m.appointments_minutes({ minutes: durationMinutes(offering.durationSeconds) })
 	);
 	const back = $derived(
 		step === 'details'
@@ -450,9 +447,24 @@
 	{/if}
 {/snippet}
 
+<!-- The portal's names (the desk, its place) are Italian: lang marks them in English. -->
+{#snippet subtitle()}
+	{duration} ·
+	{#if offering?.virtual}{m.appointments_video_call()}{:else}<span lang="it"
+			>{offering?.areaName}</span
+		>{/if}
+{/snippet}
+
 <!-- A focused flow: on phones the step bar takes the tab bar's place while a slot is picked. -->
 <Page width="dashboard" tabBar={!(ready && offering && !flow.noAvailability)}>
-	<PageHeader {eyebrow} {title} {subtitle} {back} loading={!settled} />
+	<PageHeader
+		{eyebrow}
+		{title}
+		titleLang={known ? 'it' : undefined}
+		subtitle={offering ? subtitle : undefined}
+		{back}
+		loading={!settled}
+	/>
 
 	<div class="body" {@attach measure}>
 		{#if setupError && !ready}

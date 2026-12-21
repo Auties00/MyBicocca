@@ -398,8 +398,9 @@
 		padding-inline: calc(var(--depth) * 14px + 6px) 0;
 	}
 
+	/* A closed career with nothing shown recedes: its name in the muted ink, which still reads. */
 	.group.dim .text {
-		opacity: 0.62;
+		color: var(--text-muted);
 	}
 
 	.toggle {

@@ -32,10 +32,8 @@
 		return nodes.flatMap((node) =>
 			node.entries.map((entry) => ({
 				entry,
-				label:
-					node.kind === 'account'
-						? entryName(entry)
-						: `${groupName(node, account)} · ${entryName(entry)}`
+				label: entryName(entry),
+				owner: node.kind === 'account' ? undefined : groupName(node, account)
 			}))
 		);
 	});
@@ -87,7 +85,7 @@
 			bind:this={strip}
 			{@attach trackOverflow}
 		>
-			{#each chips as { entry, label } (entry.id)}
+			{#each chips as { entry, label, owner } (entry.id)}
 				{@const swatch = entrySwatch(entry)}
 				<span
 					class={['tint', { 'calendar-swatch': swatch !== null }]}
@@ -96,6 +94,7 @@
 				>
 					<FilterChip
 						{label}
+						{owner}
 						selected={entry.visible}
 						count={entry.visible ? counts.get(entry.id) : undefined}
 						onchange={(visible) => manager.setVisible([entry.id], visible)}

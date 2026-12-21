@@ -16,6 +16,8 @@
 		invalid?: boolean;
 		hideLabel?: boolean;
 		optional?: boolean;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		/** Leading glyph inside the field. */
 		icon?: Icon;
 		/** Inside the field on the right: a unit, an icon button. */
@@ -33,6 +35,7 @@
 		invalid = false,
 		hideLabel,
 		optional,
+		labelLang,
 		icon: Glyph,
 		trailing,
 		id,
@@ -42,7 +45,7 @@
 	}: Props = $props();
 </script>
 
-<Field {label} {description} {error} {hideLabel} {optional} {id}>
+<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet children(field)}
 		<div class={['box', { invalid: field.invalid || invalid, disabled: rest.disabled }]}>
 			{#if Glyph}<span class="glyph"><Glyph aria-hidden="true" /></span>{/if}
