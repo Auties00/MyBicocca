@@ -33,7 +33,9 @@
 			node.entries.map((entry) => ({
 				entry,
 				label: entryName(entry),
-				owner: node.kind === 'account' ? undefined : groupName(node, account)
+				owner: node.kind === 'account' ? undefined : groupName(node, account),
+				/* A career's is its programme as Esse3 names it; a calendar's, what its owner typed. */
+				ownerLang: node.kind === 'career' ? 'it' : ''
 			}))
 		);
 	});
@@ -85,7 +87,7 @@
 			bind:this={strip}
 			{@attach trackOverflow}
 		>
-			{#each chips as { entry, label, owner } (entry.id)}
+			{#each chips as { entry, label, owner, ownerLang } (entry.id)}
 				{@const swatch = entrySwatch(entry)}
 				<span
 					class={['tint', { 'calendar-swatch': swatch !== null }]}
@@ -95,6 +97,7 @@
 					<FilterChip
 						{label}
 						{owner}
+						{ownerLang}
 						selected={entry.visible}
 						count={entry.visible ? counts.get(entry.id) : undefined}
 						onchange={(visible) => manager.setVisible([entry.id], visible)}

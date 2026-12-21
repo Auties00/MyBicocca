@@ -1,3 +1,4 @@
+import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import { containOverscroll } from './overscroll.ts';
 import { computeDialogBottomOcclusion, syncViewportMetrics } from './viewport.ts';
@@ -52,6 +53,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		dialog.tabIndex = -1;
 		/* The browser returns the focus to what had it, unless that has gone meanwhile (see openerOf). */
 		let opener: HTMLElement | null = null;
+		/* The address as it opened: another one when it closes means a navigation has run. */
+		let openedAt = '';
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
 		// pull area of its own the browser's pull-to-refresh would reload the app and lose what was typed.
@@ -96,6 +99,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			const open = options.open();
 			if (open && !dialog.open) {
 				opener = openerOf(dialog);
+				openedAt = page.url.href;
 				dialog.showModal();
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
@@ -159,9 +163,18 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			options.closed?.();
 			const back = opener;
 			opener = null;
+			/*
+			 * Not when its action navigates (a palette's goto, a sheet's link): SvelteKit blurs before the
+			 * page updates and then puts the focus on the new page's start, which a restore would undo.
+			 * The navigation may have begun before it closed (pending now), still be running a frame
+			 * later, or be over by then or before it closed (the address has changed since it opened).
+			 */
+			const navigated = () => navigating.to !== null || page.url.href !== openedAt;
+			const navigatedBefore = navigated();
 			/* After the updates the closing set off, and after a `returnFocus` of the caller's. */
 			requestAnimationFrame(() => {
 				if (dialog.open || !back?.isConnected || back.getClientRects().length === 0) return;
+				if (navigatedBefore || navigated()) return;
 				if (focusLost()) back.focus();
 			});
 		};

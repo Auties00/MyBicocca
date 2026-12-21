@@ -137,9 +137,13 @@
 		const out = tabOut(event, surface, anchor);
 		if (!out) return;
 		event.preventDefault();
-		/* Moved first: closing with the focus inside would put it back on the trigger. */
-		out.to?.focus();
+		/*
+		 * Closed first, then moved: closing puts the focus back on the trigger, natively when it is
+		 * still inside and always with the polyfill (Chrome 91 to 113, Safari 15.5 to 16), which
+		 * would undo a move made before it.
+		 */
 		surface.hidePopover();
+		out.to?.focus();
 	}
 
 	function ontoggle(event: ToggleEvent) {

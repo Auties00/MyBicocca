@@ -5,10 +5,14 @@
 	interface Props {
 		label: string;
 		/**
-		 * Before the label, "Name · label": a name that is not the app's own (a calendar's, as its
-		 * owner wrote it), marked lang="" as of a language the app does not know.
+		 * Before the label, "Name · label": a name that is not the app's own, such as a calendar's.
 		 */
 		owner?: string;
+		/**
+		 * The owner name's language: "it" for the university's data (a career's programme), or, by
+		 * default, "" for a name as someone wrote it, in a language the app does not know.
+		 */
+		ownerLang?: string;
 		selected?: boolean;
 		icon?: Icon;
 		/** Shown after the label, e.g. how many items the filter matches. */
@@ -20,6 +24,7 @@
 	let {
 		label,
 		owner,
+		ownerLang = '',
 		selected = $bindable(false),
 		icon: LeadingIcon,
 		count,
@@ -48,7 +53,7 @@
 		<LeadingIcon aria-hidden="true" />
 	{/if}
 	<span class="text"
-		>{#if owner}<span lang="">{owner}</span>{SEPARATOR}{/if}{label}</span
+		>{#if owner}<span lang={ownerLang}>{owner}</span>{SEPARATOR}{/if}{label}</span
 	>
 	{#if count !== undefined}<span class="count">{count}</span>{/if}
 </button>

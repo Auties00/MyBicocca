@@ -468,6 +468,22 @@
 		color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
 	}
 
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the mix is invalid once its
+	 * variables are in, and the line would take whatever colour the row inherits: the full ink.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		@media (hover: hover) {
+			.account:hover .account-career {
+				color: var(--text);
+			}
+		}
+
+		.account[aria-expanded='true'] .account-career {
+			color: var(--text);
+		}
+	}
+
 	.account :global(.account-caret) {
 		inline-size: 16px;
 		block-size: 16px;

@@ -99,9 +99,13 @@
 
 	onDestroy(() => clearInterval(pollTimer));
 
-	/* Enter in the address goes on to the password while that is empty, as sign-in forms do. */
+	/*
+	 * Enter in the address goes on to the password while that is empty, as sign-in forms do. Not the
+	 * Enter that confirms an input method's composition: Safari sends that one with isComposing
+	 * false, told apart only by the keyCode 229 every key pressed while composing carries.
+	 */
 	function toPassword(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-		if (event.key !== 'Enter' || event.isComposing) return;
+		if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
 		if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
 		const password = event.currentTarget.form?.querySelector<HTMLInputElement>(
 			'input[autocomplete="current-password"]'
