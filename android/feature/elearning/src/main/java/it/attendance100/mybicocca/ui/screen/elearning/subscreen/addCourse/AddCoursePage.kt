@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
@@ -73,6 +74,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.compon
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.SearchTreeCourseRow
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.AddCourseOneShotEvent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.CatalogLevel
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.CatalogNames
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.CatalogStackEntry
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.SearchRow
@@ -114,7 +116,10 @@ fun AddCoursePage(
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val enrolment by viewModel.enrolment.collectAsStateWithLifecycle()
 
+    val names = CatalogNames.forLocale(currentLocale())
+
     LaunchedEffect(Unit) { viewModel.ensureCatalogLoaded() }
+    LaunchedEffect(viewModel, names) { viewModel.setNames(names) }
 
     val dismissControl = LocalSheetDismissControl.current
     val focusManager = LocalFocusManager.current
@@ -148,6 +153,7 @@ fun AddCoursePage(
         AddCourseContent(
             catalog = catalog,
             catalogFailed = catalogFailed,
+            names = names,
             stack = stack,
             searchQuery = searchQuery,
             searchResults = searchResults,
@@ -185,6 +191,7 @@ fun AddCoursePage(
 private fun AddCourseContent(
     catalog: Loadable<ElearningCatalog>,
     catalogFailed: Boolean,
+    names: CatalogNames,
     stack: List<CatalogStackEntry>,
     searchQuery: String,
     searchResults: List<SearchRow>,
@@ -241,8 +248,8 @@ private fun AddCourseContent(
                 )
 
                 is CatalogLevel.Inside -> SheetHeaderSpec(
-                    title = level.title,
-                    subtitle = (listOf(addCourseTitle) + level.ancestors).joinToString(separator = "  ›  "),
+                    title = names.display(level.title),
+                    subtitle = (listOf(addCourseTitle) + level.ancestors.map(names::display)).joinToString(separator = "  ›  "),
                 )
             }
         },
@@ -297,6 +304,7 @@ private fun AddCourseContent(
                         when (level) {
                             is CatalogLevel.Root -> RootPage(
                                 sections = catalogValue?.sections,
+                                names = names,
                                 failed = catalogFailed,
                                 onRetry = { haptic.tap(); onRetryCatalog() },
                                 onOpen = { haptic.tap(); onOpen(it) },
@@ -307,6 +315,7 @@ private fun AddCourseContent(
 
                             is CatalogLevel.Inside -> InsideLevel(
                                 level = level,
+                                names = names,
                                 enrolment = enrolment,
                                 onOpen = { haptic.tap(); onOpen(it) },
                                 onEnrol = { haptic.tap(); onEnrol(it) },
@@ -332,6 +341,7 @@ private enum class RootPageState { Loading, Error, Content }
 @Composable
 private fun RootPage(
     sections: List<CatalogSection>?,
+    names: CatalogNames,
     failed: Boolean,
     onRetry: () -> Unit,
     onOpen: (CatalogStackEntry) -> Unit,
@@ -381,6 +391,7 @@ private fun RootPage(
 
             RootPageState.Content -> RootGrid(
                 sections = sections.orEmpty(),
+                names = names,
                 onOpen = onOpen,
                 onUserScroll = onUserScroll,
                 gridState = gridState,
@@ -406,6 +417,7 @@ private fun RootPage(
 @Composable
 private fun RootGrid(
     sections: List<CatalogSection>,
+    names: CatalogNames,
     onOpen: (CatalogStackEntry) -> Unit,
     onUserScroll: () -> Unit,
     gridState: LazyGridState,
@@ -425,7 +437,7 @@ private fun RootGrid(
         sections.forEach { section ->
             stickyHeader(key = "section-${section.name}") { _ ->
                 SectionLabel(
-                    title = section.name,
+                    title = names.display(section.name),
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(scheme.surfaceContainerLow)
@@ -444,7 +456,7 @@ private fun RootGrid(
                 val resolvedAccent = customColor ?: palette.accentFor(node.id)
 
                 AreaTile(
-                    label = node.name,
+                    label = names.display(node.name),
                     visual = visual,
                     onClick = { onOpen(CatalogStackEntry(node = node, areaTileId = node.id, accent = resolvedAccent)) },
                 )
@@ -461,6 +473,7 @@ private fun RootGrid(
 @Composable
 private fun InsideLevel(
     level: CatalogLevel.Inside,
+    names: CatalogNames,
     enrolment: Map<CourseId, EnrolmentStatus>,
     onOpen: (CatalogStackEntry) -> Unit,
     onEnrol: (CatalogCourse) -> Unit,
@@ -499,7 +512,7 @@ private fun InsideLevel(
             }
             itemsIndexed(items = children, key = { _, it -> "c-${it.id}" }) { index, child ->
                 CategoryRow(
-                    label = child.name,
+                    label = names.display(child.name),
                     accent = accent,
                     isFirst = index == 0,
                     isLast = index == children.lastIndex,
