@@ -318,9 +318,19 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 			issue(`${t.browser}${t.chrome === 'image' ? " (the image's)" : ''} cannot move its bar`);
 		else if (t.family !== 'phone' && s.posture !== 'closed')
 			issue('the bar moves only on a phone-sized screen');
+		else if (topBarOnly(t) && s.bars !== 'top') issue("Chrome 138 on Android 9 keeps its address bar at the top");
 	}
 });
 export type Target = z.infer<typeof Target>;
+
+/**
+ * Whether the target is Chrome 138 on Android 9, the last Chrome there, whose address bar stays at
+ * the top: its settings hold no "Address bar" entry and its bar's long-press offers no move, with
+ * `--enable-features=AndroidBottomToolbar` read (chrome://version) and with chrome://flags' Bottom
+ * Toolbar set to "Enabled default to bottom" and Chrome relaunched (the API 28 Play Store emulator).
+ */
+export const topBarOnly = (t: Pick<Extract<Target, { kind: 'android' }>, 'browser' | 'chrome' | 'api'>) =>
+	t.browser === 'chrome' && t.chrome === 'pinned' && Number.parseInt(t.api, 10) <= 28;
 
 /**
  * Where the target's browser lets its address or tab bar sit on a screen, by the rules CheckedTarget
@@ -330,7 +340,8 @@ export type Target = z.infer<typeof Target>;
 export function barPositions(t: Target, screen: Screen): readonly NonNullable<Screen['bars']>[] {
 	if (t.kind === 'android') {
 		if (!MOVABLE_BARS.includes(t.browser) || t.chrome === 'image') return [];
-		return t.family === 'phone' || screen.posture === 'closed' ? ['top', 'bottom'] : [];
+		if (!(t.family === 'phone' || screen.posture === 'closed')) return [];
+		return topBarOnly(t) ? ['top'] : ['top', 'bottom'];
 	}
 	if (t.kind !== 'ios') return [];
 	if (t.browser === 'sfsafariviewcontroller' || t.browser === 'wkwebview') return [];

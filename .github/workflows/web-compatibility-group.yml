@@ -82,6 +82,7 @@ jobs:
         with:
           appium: ${{ inputs.appium }}
           uiautomator2: ${{ inputs.uiautomator2 }}
+          test-app: ${{ matrix.browser == 'webview' || matrix.browser == 'customtabs' }}
       - name: Run the target on its emulator
         if: matrix.kind == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0

@@ -99,16 +99,40 @@ export function lowest(): string | null {
 }
 
 /**
+ * Whether the element shows whole: no edge clipped by a box that scrolls, nor covered. Looked at in the
+ * middle of each edge, since a rounded button's corners are not its own.
+ */
+function whole(e: Element) {
+	const r = e.getBoundingClientRect();
+	if (r.width < 4 || r.height < 4) return false;
+	const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+	const edges = [
+		[x, r.top + 2],
+		[x, r.bottom - 2],
+		[r.left + 2, y],
+		[r.right - 2, y]
+	];
+	return edges.every(([x, y]) => {
+		const hit = document.elementFromPoint(x, y);
+		return !!hit && e.contains(hit);
+	});
+}
+
+/**
  * Marks the button that closes the top dialog (close, cancel, in either language) and returns the
- * selector to seek it by; null when there is none.
+ * selector to seek it by; null when there is none. Of several, the one in sight, as a person picks:
+ * in a low window a dialog's title and close button scroll with its form, and the dialog opens
+ * scrolled to its first field, the close button half out of sight above it and Cancel in plain view
+ * (Firefox on a phone on its side, CI's landscape configurations).
  */
 export function closer(): string | null {
 	document.querySelector('[data-ci-closer]')?.removeAttribute('data-ci-closer');
 	const top = topLayer();
 	if (top?.kind !== 'dialog') return null;
-	const button = [...top.element.querySelectorAll('button')].find((e) =>
+	const buttons = [...top.element.querySelectorAll('button')].filter((e) =>
 		/^(chiudi|annulla|close|cancel)/i.test((e.getAttribute('aria-label') ?? e.textContent ?? '').trim())
 	);
+	const button = buttons.find(whole) ?? buttons[0];
 	if (!button) return null;
 	button.setAttribute('data-ci-closer', '');
 	return '[data-ci-closer]';

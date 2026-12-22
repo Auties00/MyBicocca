@@ -941,6 +941,23 @@ for (const browserName of browsers)
 			assert.ok((JSON.parse(places) as unknown[][])[0].length >= 3, 'the dialog, its heading and buttons');
 		});
 
+		test('closer: the close button in sight, rounded or not, over one half scrolled away', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.innerHTML =
+					'<div style="height:120px;width:200px;overflow:auto"><button id="cut" aria-label="Chiudi" style="display:block;height:40px;width:40px;border-radius:20px">x</button><div style="height:400px"></div></div>' +
+					'<button id="plain" style="height:40px;width:120px;border-radius:20px">Annulla</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'both in sight: the first');
+			await browser.execute(() => (document.querySelector('#cut')!.parentElement!.scrollTop = 20));
+			await call('closer');
+			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'the first half away: the other');
+		});
+
 		test('the window: reachable, center, a keyboard over the page, go', async () => {
 			await open('controls');
 			assert.equal(await call('reachable', '#save'), true);

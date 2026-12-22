@@ -13,14 +13,17 @@ import {
 	hingeAngle,
 	barPosition,
 	checkedState,
+	coveredBy,
 	javaPattern,
 	lists,
 	named,
 	notResponding,
 	ownDialog,
+	tabsOpen,
 	otherWindows,
 	pageView,
 	parseHierarchy,
+	reachable,
 	scrollables,
 	severalDisplays,
 	sheets,
@@ -241,6 +244,16 @@ test('a list by its class or id alone; one that says it scrolls comes first', ()
 	assert.equal(lists(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox').length, 1);
 });
 
+test("the tabs Firefox says are open, from its toolbar's tab counter", () => {
+	// As Firefox 162 describes it (CI run 50965071702's kept screens, the API 28 emulator's too).
+	const counter = (desc: string, pkg = 'org.mozilla.firefox') =>
+		parseHierarchy(`<hierarchy><node class="android.view.View" resource-id="TabCounterTestTags.tabCounter" content-desc="${desc}" package="${pkg}" bounds="[2674,156][2755,250]"/></hierarchy>`);
+	assert.equal(tabsOpen(counter('Non-private Tabs Open: 13. Tap to switch tabs.'), 'org.mozilla.firefox'), 13);
+	assert.equal(tabsOpen(counter('Non-private Tabs Open: 1. Tap to switch tabs.'), 'org.mozilla.firefox'), 1);
+	assert.equal(tabsOpen(counter('Tabs Open: 3', 'com.android.chrome'), 'org.mozilla.firefox'), null);
+	assert.equal(tabsOpen(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox'), null);
+});
+
 test("a dialog of the browser's own hides the page: Firefox 162's long-press menu (a captured dump)", () => {
 	const nodes = parseHierarchy(captured('firefox-162-link-menu.xml'));
 	// The browser's window is not in the dump while its dialog is up: no page view at all.
@@ -291,6 +304,35 @@ test('the system\'s "isn\'t responding" dialog: another app closed, the browser 
 	assert.equal(notResponding(parseHierarchy(ANR('Firefox')), ['firefox'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(ANR('Chrome')), ['chrome', 'Chrome'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(LEGACY_MENU), ['firefox']), null);
+});
+
+// Firefox 136's menu on a turned 1080×2340 phone, bar at the bottom, text 1.15 (android-34-phone-firefox-2),
+// dumped by hand on a local API 34 emulator: its list scrolled so that Settings sits under the row of
+// Back | Forward | Share | Refresh the menu keeps over the list's bottom, then scrolled to its end.
+test("an item under Firefox's pinned menu row is not reachable until scrolled clear of it", () => {
+	const settings = javaPattern('(?i)^(settings|impostazioni)$');
+	const under = parseHierarchy(captured('firefox-136-menu-under-row.xml'));
+	// The dump places the row and its title under the pinned row: their middles are on Share and Forward.
+	assert.deepEqual(
+		named(under, settings).map((n) => coveredBy(under, n.bounds, 'org.mozilla.firefox')?.desc),
+		['Share', 'Forward']
+	);
+	assert.deepEqual(reachable(under, settings, 'org.mozilla.firefox'), []);
+	// Items clear of the row stay reachable, a row's own title and switch never cover it.
+	assert.equal(reachable(under, /^print$/i, 'org.mozilla.firefox')[0]?.desc, 'Print');
+	const end = parseHierarchy(captured('firefox-136-menu-end.xml'));
+	assert.equal(reachable(end, settings, 'org.mozilla.firefox')[0]?.desc, 'Settings');
+	// Another app's control is not the browser's to cover its items.
+	assert.equal(reachable(under, settings, 'com.android.chrome').length, 2);
+});
+
+test('the system\'s "keeps stopping" dialog: another app\'s closed, the browser\'s own left as its failure', () => {
+	// Kept by the start of android-34-phone-firefox-2 on a local API 34 emulator: Bluetooth crashed over Firefox.
+	const crash = notResponding(parseHierarchy(captured('android-34-keeps-stopping.xml')), ['firefox']);
+	assert.equal(crash?.node.text, 'Close app');
+	assert.equal(crash?.node.id, 'android:id/aerr_close');
+	assert.equal(crash?.title, 'Bluetooth keeps stopping');
+	assert.equal(notResponding(parseHierarchy(captured('android-34-keeps-stopping.xml')), ['bluetooth']), null);
 });
 
 // Firefox 144 on: android-components' Compose toolbar, whose test tags are its resource ids.

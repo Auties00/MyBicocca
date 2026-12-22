@@ -54,6 +54,7 @@ jobs:
         with:
           appium: ${{ inputs.appium }}
           uiautomator2: ${{ inputs.uiautomator2 }}
+          test-app: ${{ startsWith(matrix.name, 'webview') || startsWith(matrix.name, 'customtabs') }}
       - name: Run the prototype on its emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

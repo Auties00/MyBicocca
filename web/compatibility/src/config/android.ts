@@ -1,7 +1,7 @@
 // The Android targets: every level's phones, tablets and foldables in one to three screen configurations,
 // the browsers on the images they run on, and the in-app views.
 import type { z } from 'zod';
-import { MOVABLE_BARS, type Screen, type Target } from './schema.ts';
+import { MOVABLE_BARS, topBarOnly, type Screen, type Target } from './schema.ts';
 import { seed } from './runners.ts';
 import { lowest, snapshot } from './support.ts';
 import { FIREFOX_CURRENT } from './pins.ts';
@@ -108,8 +108,9 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			const cutouts = cutoutsFor(t.api);
 			screen.cutout = cutouts[at(4, i, cutouts.length)];
 		}
+		// Chrome 138 on Android 9 has no setting that moves its bar (schema.ts topBarOnly): the top.
 		if (movable && (t.family === 'phone' || screen.posture === 'closed'))
-			screen.bars = at(1, i, 2) ? 'bottom' : 'top';
+			screen.bars = topBarOnly(t) || !at(1, i, 2) ? 'top' : 'bottom';
 		return screen;
 	});
 }

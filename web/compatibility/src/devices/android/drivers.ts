@@ -75,13 +75,16 @@ export function chromedriverDir(cache: string): string {
 
 /** The pinned chromedriver binary (pins.ts `chromedriverPinFor`), unpacked once. */
 export async function pinnedChromedriver(pin: typeof CHROMEDRIVER_FOR_CHROME_138, cache: string): Promise<string> {
+	// Linux on CI; Windows on a person's machine, which runs the same targets on its own emulator.
+	const windows = process.platform === 'win32';
+	const build = windows ? pin.win64 : pin;
 	const dir = join(cache, `chromedriver-pinned-${pin.version}`);
-	const binary = join(dir, 'chromedriver-linux64', 'chromedriver');
+	const binary = windows ? join(dir, 'chromedriver-win64', 'chromedriver.exe') : join(dir, 'chromedriver-linux64', 'chromedriver');
 	if (existsSync(binary)) return binary;
-	const archive = await fetchPinned({ sha256: pin.sha256, file: pin.file, source: { kind: 'direct', url: pin.url } }, cache);
+	const archive = await fetchPinned({ sha256: build.sha256, file: build.file, source: { kind: 'direct', url: build.url } }, cache);
 	await mkdir(dir, { recursive: true });
 	await promisify(execFile)('unzip', ['-o', '-q', archive, '-d', dir], { timeout: 60_000, killSignal: 'SIGKILL' });
-	await chmod(binary, 0o755);
+	if (!windows) await chmod(binary, 0o755);
 	return binary;
 }
 

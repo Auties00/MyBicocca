@@ -63,7 +63,7 @@ import { Claims, classify, isDead, openedDocument, ProbeChannel, WebDriverChanne
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, tabsOpen, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -86,8 +86,10 @@ const PASTE = 279;
 const KEY_V = 50;
 const META_CTRL = 0x1000 | 0x2000;
 const MOVE_END = 123;
-/** How long a control that moved or was half covered is left to settle before it is proven again. */
+/** The time between two looks at a control that moved or was half covered, to see it hold still. */
 const SETTLE = 600;
+/** How long a control that moved or was half covered may take to hold still before it fails. */
+const SETTLE_LIMIT = 5000;
 const DEL = 67;
 
 /**
@@ -407,9 +409,30 @@ export class AndroidDevice implements Device {
 		return (await this.#web((b) => b.execute('return navigator.userAgent'))) as string;
 	}
 
+	/**
+	 * Firefox started again restores the tabs it had, and opens the address in a new tab beside them:
+	 * each restart and reopen added one (13 tabs on the API 28 emulator after one run, CI run
+	 * 51100995406's android-34 restarts too), and the tabs restored behind the page are ones the probe
+	 * cannot see (a tab in the background drops its socket). Its saved tabs (android-components'
+	 * session file in its data, which only root can reach: the Google APIs images Firefox runs on give
+	 * it) are deleted while it is stopped, so it starts with the address's tab alone, as a first start
+	 * does. Its profile (storage, service workers, settings) stays.
+	 */
+	async #forgetTabs(): Promise<void> {
+		if (this.#app?.engine !== 'gecko') return;
+		const file = `/data/data/${this.#app.package}/files/mozilla_components_session_storage_gecko.json`;
+		await this.#e.sh(['am', 'force-stop', this.#app.package]);
+		const answer = await this.#e.sh(['su', '0', 'rm', '-f', file]).catch((error: unknown) => {
+			if (isDead(error)) throw error;
+			return messageOf(error);
+		});
+		if (answer.trim()) console.warn(`Firefox's saved tabs were not deleted, so it restores them beside the page: ${answer.trim()}`);
+	}
+
 	/** Starts the browser at an address and connects the page channel to it. */
 	async #start(url: string): Promise<void> {
 		const { driving, site } = this.#setup;
+		await this.#forgetTabs();
 		if (driving === 'geckodriver') {
 			// geckodriver starts Firefox itself, with the prefs in its config file.
 			const major = Number.parseInt(this.info.browserVersion, 10);
@@ -753,6 +776,8 @@ export class AndroidDevice implements Device {
 			}
 			const left = page.probe.documents().filter((d) => d.id !== page.resolve());
 			if (left.length) console.warn(`${left.length} tabs opened by the scenario stayed open: ${left.map((d) => d.url).join(', ')}`);
+			const count = tabsOpen(await this.#tree(), this.#pkg());
+			if (count !== null && count > 1) console.warn(`${this.info.browser} has ${count} tabs open after the scenario (${page.describe()})`);
 			this.#claims.keepOnly(page.doc);
 	}
 	}
@@ -852,8 +877,22 @@ export class AndroidDevice implements Device {
 			// The suite's own blank page needs neither the app nor the network: a tab that does not
 			// leave for it is wedged, and stays so (Firefox 115 after the map: 204 scenarios of 60 s
 			// each, to the job's timeout, in CI run 50965071702). The browser is restarted instead.
-			if (new URL(url).pathname === '/__ci/blank')
-				throw new DeviceDied(`The tab does not leave for the blank page: ${error.message}${await this.#keepScreen('wedged')}`);
+			if (new URL(url).pathname === '/__ci/blank') {
+				// The browser's processes as they are now: a renderer that stays busy holds the tab.
+				const top = await this.#e.sh(['top', '-b', '-n', '1', '-o', 'PID,%CPU,S,ARGS']).catch(() => '');
+				const own = top.split('\n').filter((line) => line.includes(this.#pkg())).map((line) => line.trim().replace(/\s+/g, ' '));
+				// Whether the document the tab left still runs: Firefox's location of a window it has not torn
+				// down reads its tab's new address (the onboarding after the sign-in flow, Firefox 162 on the API
+				// 28 emulator: the sign-in page still answered, at the blank page's address, 800 s after it
+				// connected, and the blank page never connected).
+				const answers = await page.call('url', [], { timeout: 5000 }).then(
+					(at) => `the document before still answers, at ${String(at)}`,
+					(why: unknown) => `the document before does not answer (${firstLine(why)})`
+				);
+				throw new DeviceDied(
+					`The tab does not leave for the blank page: ${error.message}; ${answers}; its processes: ${own.join(' | ') || 'none'}${await this.#keepScreen('wedged')}`
+				);
+			}
 			throw Error(`Opening ${url}: ${error.message}`);
 		});
 		const at = (await page.call('url', [], { again: true, timeout: 30_000 })) as string;
@@ -948,7 +987,11 @@ export class AndroidDevice implements Device {
 	async #prove(what: { css: string; text?: string }, retried = false): Promise<Point> {
 		const name = describeControl(what);
 		const sought = await this.call('seek', [what]);
-		if (sought !== 'found') throw Error(`${name}: ${sought}`);
+		if (sought !== 'found') {
+			// What keeps each match from a press (no box, hidden, inert…), when the selector matches.
+			const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
+			throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
+		}
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
 		const near = await this.#predict(name, before.rect, before.viewport);
@@ -973,11 +1016,9 @@ export class AndroidDevice implements Device {
 				await this.#hideKeyboard();
 				return this.#prove(what, true);
 			}
-			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more.
-			if (!retried && 'covered' in markers) {
-				await this.#sleep(SETTLE);
-				return this.#prove(what, true);
-			}
+			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more, once
+			// it holds still (`#stillAgain`).
+			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true);
 			throw Error(`${name}: ${explainMarkers(markers)}`);
 		}
 		const found = markers.found;
@@ -991,14 +1032,30 @@ export class AndroidDevice implements Device {
 		const after = await this.call('target', []);
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
-			// 50965071702): proven again once it is still; one that keeps moving fails.
-			if (!retried && after) {
-				await this.#sleep(SETTLE);
-				return this.#prove(what, true);
-			}
+			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
+			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true);
 			throw Error(`${name}: the control moved before the press`);
 		}
 		return found;
+	}
+
+	/**
+	 * Waits, up to SETTLE_LIMIT ms, until the marked control's box is the same in two looks SETTLE ms
+	 * apart. Whether it held still: only then is it proven once more (`#prove`, from the start: seek,
+	 * the three markers in one column, gone, the box unchanged), and pressed once, where that second
+	 * proof found it. A control that never holds still fails as it was; nothing is pressed twice, and
+	 * a set of markers seen only in part is never taken for the control.
+	 */
+	async #stillAgain(): Promise<boolean> {
+		const end = Date.now() + SETTLE_LIMIT;
+		let last = await this.call('target', []);
+		while (Date.now() < end) {
+			await this.#sleep(SETTLE);
+			const now = await this.call('target', []);
+			if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1) return true;
+			last = now;
+		}
+		return false;
 	}
 
 	locate(what: { css: string; text?: string }): Promise<Point> {
@@ -1345,7 +1402,7 @@ export class AndroidDevice implements Device {
 				await this.#sleep(700);
 				continue;
 			}
-			// The system's "isn't responding" dialog: waited on for the browser, the other app closed.
+			// The system's "isn't responding" dialog (waited on for the browser, the other app closed) or another app's "keeps stopping" (closed).
 			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
 			if (stuck) {
 				const at = middle(stuck.node.bounds);

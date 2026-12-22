@@ -10,6 +10,12 @@ inputs:
   uiautomator2:
     description: The UiAutomator2 driver version.
     required: true
+  test-app:
+    description: >-
+      'true' for a job that builds the suite's own test app (the WebView and Custom Tabs targets and
+      prototypes): Gradle's downloads are cached for it.
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -62,6 +68,23 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
+    # The test app's Gradle downloads (the wrapper's distribution and the plugins' and libraries'
+    # artifacts), kept across jobs and runs: every job that built it fetched them all from Maven
+    # Central, which answered GitHub's runners with HTTP 429 Too Many Requests (CI run 51154186076's
+    # Custom Tabs prototype, "Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.2.21"). One
+    # entry for all those jobs, a few hundred MB of the repository's 10 GB, replaced only when the
+    # wrapper or the build files change. Gradle's own caches of compiled build scripts and of the
+    # transformed artifacts stay out: they are larger, and the build makes them again quickly.
+    - name: Cache the test app's Gradle downloads
+      if: inputs.test-app == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: gradle-test-app-${{ runner.os }}-${{ hashFiles('web/compatibility/src/devices/android/apps/gradle/wrapper/gradle-wrapper.properties', 'web/compatibility/src/devices/android/apps/**/*.gradle.kts', 'web/compatibility/src/devices/android/apps/gradle.properties') }}
     # The target's pinned APKs, one cache entry per pin keyed by its SHA-256 (a Google Play pin's base
     # APK and splits share one entry, a folder, keyed by a hash over theirs), so the mirror or
     # APKMirror is asked once per pin, not once per job (every job installing the same Chrome shares

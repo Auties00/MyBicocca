@@ -149,6 +149,41 @@ export function named(nodes: UiNode[], label: RegExp): UiNode[] {
 		.sort((a, b) => Number(b.clickable) - Number(a.clickable));
 }
 
+const holds = (outer: Bounds, inner: Bounds) =>
+	outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom;
+
+/**
+ * Another of the browser's controls (of `pkg`) over the middle of `item`, where a tap meant for the
+ * item lands instead: a control there that neither holds the item (its row, its list) nor is held by
+ * it (its switch). The dump does not say which of two overlapping views is drawn on top, so either is
+ * taken as covering the other. Firefox 136's menu keeps its Back | Forward | Share | Refresh row over
+ * the bottom of its list while the list scrolls under it, and reports the item there at its place
+ * under the row (fixtures/firefox-136-menu-under-row.xml): a tap on Settings there opened the share
+ * sheet (CI run 51154186076, android-34-phone-firefox-2, and locally). Such an item is scrolled
+ * further, as a person does, never tapped.
+ */
+export function coveredBy(nodes: UiNode[], item: Bounds, pkg: string): UiNode | undefined {
+	const at = middle(item);
+	return nodes.find(
+		(n) =>
+			n.pkg === pkg &&
+			n.clickable &&
+			!n.inPage &&
+			area(n.bounds) > 0 &&
+			n.bounds.left <= at.x &&
+			at.x < n.bounds.right &&
+			n.bounds.top <= at.y &&
+			at.y < n.bounds.bottom &&
+			!holds(n.bounds, item) &&
+			!holds(item, n.bounds)
+	);
+}
+
+/** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`). */
+export function reachable(nodes: UiNode[], label: RegExp, pkg: string): UiNode[] {
+	return named(nodes, label).filter((n) => !coveredBy(nodes, n.bounds, pkg));
+}
+
 /**
  * A Java regular expression as UiAutomator takes it (`(?i)^(settings|impostazioni)$`), for JavaScript:
  * the leading `(?i)` becomes the `i` flag.
@@ -316,15 +351,32 @@ export function ownDialog(nodes: UiNode[], pkg: string): string[] | null {
 }
 
 /**
- * The button that closes the system's "isn't responding" dialog (an ANR), which covers the screen
- * and takes every tap until answered: "Wait" when the app it names is the browser (its title holds
- * one of the browser's `names`), "Close app" for any other (Pixel Launcher's, on a foldable in CI run
- * 50856409011), which a wait would leave to answer again. Null with no dialog.
+ * How many tabs the browser says are open, from its toolbar's tab counter (Firefox's content
+ * description: "Non-private Tabs Open: 13. Tap to switch tabs."). Null when no counter shows.
+ */
+export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
+	for (const n of nodes) {
+		if (n.inPage || (n.pkg && n.pkg !== pkg)) continue;
+		const count = /\btabs open:?\s*(\d+)/i.exec(n.desc)?.[1];
+		if (count) return Number(count);
+	}
+	return null;
+}
+
+/**
+ * The button that closes the system's dialog about an app that stopped answering (an ANR) or
+ * crashed, which covers the screen and takes every tap until answered. "isn't responding": "Wait"
+ * when the app it names is the browser (its title holds one of the browser's `names`), "Close app"
+ * for any other (Pixel Launcher's, on a foldable in CI run 50856409011), which a wait would leave to
+ * answer again. "keeps stopping": "Close app" for another app (Bluetooth's, over Firefox's start on
+ * API 34 locally, fixtures/android-34-keeps-stopping.xml); none for the browser's own crash, which
+ * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
-	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde/i.test(n.text));
+	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|si .? interrott/i.test(n.text));
 	if (!title) return null;
 	const own = names.some((name) => name && title.text.toLowerCase().includes(name.toLowerCase()));
+	if (own && !/(isn.t|is not) responding|non risponde/i.test(title.text)) return null;
 	const wait = /:id\/aerr_wait$|^(wait|attendi)$/i;
 	const close = /:id\/aerr_close$|^(close app|chiudi app)$/i;
 	const want = own ? wait : close;
