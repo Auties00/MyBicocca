@@ -49,6 +49,11 @@ export interface LaunchPlan {
 	minimumFontSize: number;
 	/** The system's display scaling the browser renders at (Windows 125%, 150%). */
 	scale: number;
+	/**
+	 * The scaling provisioning gave the system itself (Windows on a virtual display), where the
+	 * browser has a window on it; absent where only the browser is scaled.
+	 */
+	systemScale?: number;
 	window: { width: number; height: number };
 	/** Opens this address as an installed app window (Chrome and Edge `--app`). */
 	app?: string;
@@ -74,7 +79,11 @@ export function chromiumArgs(plan: LaunchPlan): string[] {
 	// The new headless mode is the browser itself; the old one, before 109, a separate shell.
 	if (plan.headless)
 		args.push(plan.major !== undefined && plan.major < 109 ? '--headless' : '--headless=new');
-	if (plan.scale !== 1) args.push(`--force-device-scale-factor=${plan.scale}`);
+	// Only where the system is not at that scaling itself: forced on a display Windows already scales,
+	// Chromium divides the screen by it twice (2560×1440 at 125% seen as 2048×1151, 2560×1600 at 150%
+	// as 1707×1067, Edge and Chrome, x64 and ARM: CI runs 50716138970, 50965071702), and the window
+	// it is drawn in reads the display's own scaling anyway.
+	if (plan.scale !== (plan.systemScale ?? 1)) args.push(`--force-device-scale-factor=${plan.scale}`);
 	if (plan.app) args.push(`--app=${plan.app}`);
 	// Ubuntu forbids the sandbox of browsers it did not install, and an old one's sandbox does not
 	// start on a current kernel.

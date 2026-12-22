@@ -356,6 +356,7 @@ class Desktop implements DesktopDevice {
 			textScale: s.textScale,
 			minimumFontSize: s.minimumFontSize,
 			scale: this.scale,
+			systemScale: this.options.headless ? undefined : this.options.installed?.scaling,
 			window: this.usual,
 			app: this.#app?.url,
 			// Firefox reads these at start: they hold even where BiDi overrides them later.
@@ -595,37 +596,44 @@ class Desktop implements DesktopDevice {
 	 * from ntp.msn.com, heavy, and loading itself again as it signs in. chromedriver holds a tab's
 	 * commands until that tab's renderer answers, and on a busy runner Edge's did not in 60 s (CI run
 	 * 50945138036: "Timed out receiving message from renderer: 60.000" on the start's first script;
-	 * locally, a start tab whose script never yields holds the first script for good). So the start
-	 * goes on in a blank tab of its own: our own DevTools connections open it and close the first
-	 * (from the blank tab's, as the first's ends with its tab), which waits on no renderer, before
-	 * the driver is asked anything about a tab.
+	 * locally, a start tab whose script never yields holds the first script for good). So a start on
+	 * a remote page goes on in a blank tab of its own: our own DevTools connections open it and close
+	 * the first (from the blank tab's, as the first's ends with its tab), and the browser's own list of
+	 * tabs says when it has gone, none of which waits on a renderer or the driver. The browsers' own
+	 * start pages are left alone: they answer at once (Chrome's `data:,`, Opera's chrome://startpage,
+	 * which refuses to close, Vivaldi's vivaldi-webui start page, whose tab strip takes no tab opened
+	 * from outside it: the driver's list of windows hung on it, CI run 50965071702).
 	 */
 	async #blankTab(s: Session) {
 		const address = this.#debuggerAddress(s);
-		const first = await CdpTarget.connect(address, this.#handle);
+		const firstId = targetIdOf(this.#handle);
+		const first = (await CdpTarget.targets(address)).find((t) => t.id === firstId);
+		if (!first || !/^https?:/i.test(first.url)) return;
+		const opener = await CdpTarget.connect(address, this.#handle);
 		let blank: CdpTarget | undefined;
 		try {
-			const { targetId } = await first.send<{ targetId: string }>(
-				'Target.createTarget',
-				{ url: 'about:blank' },
-				10_000
-			);
+			// A browser that opens no tab this way starts as it did before, on its own page.
+			const targetId = await opener
+				.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' }, 10_000)
+				.then(({ targetId }) => targetId)
+				.catch((error: unknown) => {
+					console.warn(`${this.target.browser} kept its start page, ${first.url}: ${firstLine(error)}`);
+					return undefined;
+				});
+			if (!targetId) return;
 			blank = await CdpTarget.connect(address, targetId);
-			await blank.send('Target.closeTarget', { targetId: targetIdOf(this.#handle) }, 10_000);
-			// The first tab goes a moment after it is told to: until then the driver still lists it.
-			let handles = await s.getWindowHandles();
-			for (const until = Date.now() + 10_000; handles.includes(this.#handle); ) {
-				if (Date.now() > until) throw Error(`The browser's first tab did not close: ${this.#handle}`);
-				await delay(100);
-				handles = await s.getWindowHandles();
-			}
-			const handle = handles.find((h) => targetIdOf(h) === targetId);
-			if (!handle) throw Error(`The driver does not list the blank tab ${targetId} it started in`);
+			await blank.send('Target.closeTarget', { targetId: firstId }, 10_000).catch(() => {});
+			// The first tab goes a moment after it is told to; one that stays is closed with the other
+			// windows at start, by the driver, and named there.
+			for (const until = Date.now() + 10_000; Date.now() < until; await delay(100))
+				if (!(await CdpTarget.targets(address)).some((t) => t.id === firstId)) break;
+			// A handle is the target's id, after `CDwindow-` in older drivers (cdp.ts targetIdOf).
+			const handle = this.#handle.startsWith('CDwindow-') ? `CDwindow-${targetId}` : targetId;
 			await s.switchToWindow(handle);
 			this.#handle = handle;
 			this.#current = handle;
 		} finally {
-			first.close();
+			opener.close();
 			blank?.close();
 		}
 	}
@@ -651,9 +659,10 @@ class Desktop implements DesktopDevice {
 	}
 
 	/**
-	 * The scaling the target asks for must be what the page sees: the system's scaling is given to the
-	 * browser (`--force-device-scale-factor`, `layout.css.devPixelsPerPx`), and to Windows itself where
-	 * provisioning could give it a virtual display (`installed.scaling`), and the screen must have
+	 * The scaling the target asks for must be what the page sees: it is given to Windows itself where
+	 * provisioning could give it a virtual display (`installed.scaling`), Chromium then taking it from
+	 * the display, and otherwise to the browser (`--force-device-scale-factor`); Firefox is always
+	 * given it (`layout.css.devPixelsPerPx`). The screen must have
 	 * the resolution provisioning set, and hold, besides the taskbar and at that scaling, the window
 	 * and the window of each viewport drawn on the screen below the browser's bars as measured: a
 	 * window the screen clips would test a smaller one, and a viewport it clips hides the controls the
@@ -670,7 +679,7 @@ class Desktop implements DesktopDevice {
 				`The page sees a pixel ratio of ${ratio}, not the ${this.scale} the target asks for`
 			);
 		// Where provisioning set the system's scaling (Windows on a virtual display), the page's ratio
-		// is the system's: the browser's own factor then only repeats it.
+		// is the system's: Chromium is not forced to it (capabilities.ts), Firefox's factor repeats it.
 		const system = this.options.headless ? undefined : this.options.installed?.scaling;
 		if (system !== undefined && Math.abs(ratio - system) > 0.01)
 			throw Error(
@@ -678,8 +687,9 @@ class Desktop implements DesktopDevice {
 			);
 		// Chromium scaled by a factor the system does not have divides the screen's size by it twice
 		// (Edge at 125% on Windows at 100%: 1638×921 for 2560×1440), and what the taskbar leaves of it
-		// once, as it should: a screen smaller than that is one divided twice. With the system at the
-		// same scaling it divides once, and a screen that is not the one provisioning set fails below.
+		// once, as it should: a screen smaller than that is one divided twice. Forced on a system at the
+		// same scaling it divides the screen twice too, which is why it is not forced there: a screen
+		// that is not the one provisioning set fails below.
 		const twice = system === undefined && m.screenWidth < m.availWidth - 1 ? ratio : 1;
 		const screen = {
 			width: Math.round(m.screenWidth * twice),
