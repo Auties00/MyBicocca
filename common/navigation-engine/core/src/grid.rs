@@ -48,8 +48,8 @@ pub struct FloorGrid {
     cell: f64,
     width: usize,
     cells: Vec<CellClass>,
-    /// Cells within [`CONNECTOR_REACH_M`] of a staircase or lift.
-    near_connector: Vec<bool>,
+    /// Distance of each cell to the nearest staircase or lift cell, in tenths of a cell, capped.
+    connector_dist: Vec<u16>,
     /// Corridor, stair and lift cells: where an arriving person is most likely to be.
     public: Vec<u32>,
     rooms: Vec<u32>,
@@ -85,8 +85,7 @@ impl FloorGrid {
         }
         let height = s.rows.len();
         let connector: Vec<bool> = cells.iter().map(|c| c.is_connector()).collect();
-        let reach = (CONNECTOR_REACH_M / s.cell) as usize;
-        let near_connector = dilate(&connector, s.width, height, reach);
+        let connector_dist = chamfer(&connector, s.width, height);
         let pick = |f: fn(CellClass) -> bool| -> Vec<u32> {
             (0..cells.len())
                 .filter(|&i| f(cells[i]))
@@ -102,7 +101,7 @@ impl FloorGrid {
             cell: s.cell,
             width: s.width,
             cells,
-            near_connector,
+            connector_dist,
             public,
             rooms,
         })
@@ -123,7 +122,15 @@ impl FloorGrid {
     }
 
     pub fn is_near_connector(&self, x: f64, y: f64) -> bool {
-        self.index(x, y).is_some_and(|k| self.near_connector[k])
+        self.connector_distance(x, y) <= CONNECTOR_REACH_M
+    }
+
+    /// Metres to the nearest staircase or lift; infinite off the grid or past the cap.
+    pub fn connector_distance(&self, x: f64, y: f64) -> f64 {
+        match self.index(x, y).map(|k| self.connector_dist[k]) {
+            Some(d) if d < u16::MAX => d as f64 / 10.0 * self.cell,
+            _ => f64::INFINITY,
+        }
     }
 
     pub fn cell_size(&self) -> f64 {
@@ -192,33 +199,53 @@ impl FloorGrid {
 }
 
 /// Box dilation by `r` cells, rows first and then columns.
-fn dilate(m: &[bool], width: usize, height: usize, r: usize) -> Vec<bool> {
-    let pass = |src: &[bool], lines: usize, len: usize, at: &dyn Fn(usize, usize) -> usize| {
-        let mut out = vec![false; src.len()];
-        for l in 0..lines {
-            let mut last: Option<usize> = None;
-            for p in 0..len {
-                if src[at(l, p)] {
-                    last = Some(p);
+/// Distance to the nearest true cell by the 10/14 chamfer (within 8% of straight-line distance),
+/// in tenths of a cell. Cells with none in reach keep `u16::MAX`.
+fn chamfer(m: &[bool], width: usize, height: usize) -> Vec<u16> {
+    let mut d: Vec<u32> = m
+        .iter()
+        .map(|&v| if v { 0 } else { u32::MAX / 2 })
+        .collect();
+    let at = |i: usize, j: usize| j * width + i;
+    for j in 0..height {
+        for i in 0..width {
+            let mut v = d[at(i, j)];
+            if i > 0 {
+                v = v.min(d[at(i - 1, j)] + 10);
+            }
+            if j > 0 {
+                v = v.min(d[at(i, j - 1)] + 10);
+                if i > 0 {
+                    v = v.min(d[at(i - 1, j - 1)] + 14);
                 }
-                if last.is_some_and(|q| p - q <= r) {
-                    out[at(l, p)] = true;
+                if i + 1 < width {
+                    v = v.min(d[at(i + 1, j - 1)] + 14);
                 }
             }
-            let mut next: Option<usize> = None;
-            for p in (0..len).rev() {
-                if src[at(l, p)] {
-                    next = Some(p);
-                }
-                if next.is_some_and(|q| q - p <= r) {
-                    out[at(l, p)] = true;
-                }
-            }
+            d[at(i, j)] = v;
         }
-        out
-    };
-    let rows = pass(m, height, width, &|l, p| l * width + p);
-    pass(&rows, width, height, &|l, p| p * width + l)
+    }
+    for j in (0..height).rev() {
+        for i in (0..width).rev() {
+            let mut v = d[at(i, j)];
+            if i + 1 < width {
+                v = v.min(d[at(i + 1, j)] + 10);
+            }
+            if j + 1 < height {
+                v = v.min(d[at(i, j + 1)] + 10);
+                if i + 1 < width {
+                    v = v.min(d[at(i + 1, j + 1)] + 14);
+                }
+                if i > 0 {
+                    v = v.min(d[at(i - 1, j + 1)] + 14);
+                }
+            }
+            d[at(i, j)] = v;
+        }
+    }
+    d.into_iter()
+        .map(|v| v.min(u16::MAX as u32) as u16)
+        .collect()
 }
 
 #[cfg(test)]
@@ -253,6 +280,16 @@ mod tests {
             Some((8.5, 1.5))
         );
         assert!(g.is_near_connector(5.5, 1.5) && !g.is_near_connector(4.5, 1.5));
+    }
+
+    #[test]
+    fn measures_the_distance_to_the_stairs() {
+        let g = FloorGrid::from_source(&source(&["4c1s5c", "10c", "10c"])).unwrap();
+        assert_eq!(g.connector_distance(4.5, 0.5), 0.0);
+        assert!((g.connector_distance(0.5, 0.5) - 4.0).abs() < 0.01);
+        // Two along and two down: 2.8 m, which the chamfer makes 2.8.
+        assert!((g.connector_distance(6.5, 2.5) - 2.8).abs() < 0.05);
+        assert!(g.connector_distance(50.0, 0.5).is_infinite());
     }
 
     #[test]

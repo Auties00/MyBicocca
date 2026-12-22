@@ -74,6 +74,11 @@ impl Venue {
         self.grid(floor).is_none_or(|g| g.is_near_connector(x, y))
     }
 
+    /// Metres to the nearest staircase or lift; 0 on a floor without a grid, where any spot may be one.
+    pub fn connector_distance(&self, floor: i32, x: f64, y: f64) -> f64 {
+        self.grid(floor).map_or(0.0, |g| g.connector_distance(x, y))
+    }
+
     pub fn beacon_index(&self, id: &str) -> Option<usize> {
         self.by_id.get(id).copied()
     }

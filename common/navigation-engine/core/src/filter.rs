@@ -29,6 +29,12 @@ pub struct FilterConfig {
     pub miss_after_s: f64,
     pub miss_l_strong: f64,
     pub miss_l_medium: f64,
+    /// Beacons this many floors away also count when missed, through the slab: without them a
+    /// floor's end with no beacons of its own costs nothing to sit in.
+    pub miss_floors: i32,
+    /// Missed beacons count only while the packets of a window reach this share of the recent
+    /// usual: when the scanner is starved, every beacon looks missed, most of all where they are.
+    pub miss_min_packet_share: f64,
     pub phone_height: f64,
     pub idle_diffusion: f64,
     pub roughen_xy: f64,
@@ -39,6 +45,10 @@ pub struct FilterConfig {
     pub bias_prior_sd: f64,
     /// Random walk of each particle's offset per beacon window, dB.
     pub bias_walk: f64,
+    /// The reported circle is sqrt(floor^2 + (scale * spread)^2): a tight cloud is still about
+    /// 2 m off, and a wide one overstates its error. Fitted on visits 2-5 to hold the truth 68%.
+    pub radius_floor_m: f64,
+    pub radius_scale: f64,
     pub roughen_bias: f64,
     /// Share of particles redrawn from the beacon proposal every window.
     pub reinject_share: f64,
@@ -84,6 +94,8 @@ impl Default for FilterConfig {
             miss_after_s: 3.0,
             miss_l_strong: 0.2,
             miss_l_medium: 0.5,
+            miss_floors: 1,
+            miss_min_packet_share: 0.3,
             phone_height: 1.0,
             idle_diffusion: 0.05,
             roughen_xy: 0.1,
@@ -91,6 +103,8 @@ impl Default for FilterConfig {
             roughen_s: 0.01,
             bias_prior_sd: 6.0,
             bias_walk: 0.2,
+            radius_floor_m: 1.9,
+            radius_scale: 0.5,
             roughen_bias: 0.3,
             reinject_share: 0.02,
             recovery_share: 0.2,
@@ -140,6 +154,8 @@ pub struct ParticleFilter {
     last_heard: BTreeMap<usize, i64>,
     /// End of the first window seen: the miss clock of beacons never heard starts here.
     first_window_ns: Option<i64>,
+    /// Packets per window, slowly averaged.
+    usual_packets: Option<f64>,
     last_motion_ns: i64,
     yaw_now: f64,
     pub bias_db: f64,
@@ -158,6 +174,7 @@ impl ParticleFilter {
             rng,
             last_heard: BTreeMap::new(),
             first_window_ns: None,
+            usual_packets: None,
             last_motion_ns: 0,
             yaw_now: 0.0,
             bias_db: 0.0,
@@ -351,21 +368,27 @@ impl ParticleFilter {
             .map(|(f, _)| f)
     }
 
-    /// The barometer saw one floor up (+1) or down (-1). Particles near stairs or a lift go there;
-    /// the others stay and lose weight, so a pressure jump from a door or window does not move the
-    /// position when nobody is near the stairs.
-    pub fn on_floor_change(&mut self, venue: &Venue, delta: i32) {
+    /// The barometer saw the phone go `delta` floors from floor `from`, where it was when the
+    /// climb began. Particles near stairs or a lift on `from` go to the new floor, those already
+    /// there stay, and the others lose weight, so a pressure jump from a door or window does not
+    /// move the position when nobody is near the stairs.
+    /// `reach_m`: how far from the stairs or lift a particle may be and still have taken them,
+    /// which grows with the steps walked since the change began.
+    pub fn on_floor_change(&mut self, venue: &Venue, from: Option<i32>, delta: i32, reach_m: f64) {
         self.normalise();
-        let Some(here) = self.main_floor() else {
+        let Some(here) = from.or_else(|| self.main_floor()) else {
             return;
         };
+        let target = here + delta;
         let can_move = |p: &Particle| {
-            venue.has_floor(p.floor + delta) && venue.is_near_connector(p.floor, p.x, p.y)
+            p.floor == here
+                && venue.has_floor(target)
+                && venue.connector_distance(p.floor, p.x, p.y) <= reach_m
         };
         let near: f64 = self
             .ps
             .iter()
-            .filter(|p| can_move(p))
+            .filter(|p| can_move(p) || p.floor == target)
             .map(|p| libm::exp(p.logw))
             .sum();
         // Where no beacon can correct the position, the change itself is the best landmark.
@@ -376,6 +399,9 @@ impl ParticleFilter {
         }
         let lw_away = libm::log(self.cfg.floor_change_penalty);
         for p in self.ps.iter_mut() {
+            if p.floor == target {
+                continue;
+            }
             if snap && p.floor == here {
                 if let Some((x, y)) = venue
                     .grid(p.floor)
@@ -387,7 +413,7 @@ impl ParticleFilter {
                 p.logw += lw_away;
                 continue;
             }
-            p.floor += delta;
+            p.floor = target;
             (p.x, p.y) = venue.nearest_walkable(p.floor, p.x, p.y);
         }
         self.normalise();
@@ -460,7 +486,12 @@ impl ParticleFilter {
         let c = self.cfg.clone();
         let norm = 2.0 / (libm::sqrt(TAU) * (c.sigma_low + c.sigma_high));
         let miss_ns = (c.miss_after_s * 1e9) as i64;
+        let packets: f64 = w.readings.values().map(|(_, n)| *n as f64).sum();
+        let usual = *self.usual_packets.get_or_insert(packets);
+        let starved = packets < c.miss_min_packet_share * usual;
+        self.usual_packets = Some(usual + 0.05 * (packets - usual));
         let missing: Vec<usize> = (0..venue.beacons.len())
+            .filter(|_| !starved)
             .filter(|j| !w.readings.contains_key(j))
             .filter(|j| {
                 self.last_heard
@@ -482,7 +513,7 @@ impl ParticleFilter {
             }
             let mut ll_missed = 0.0;
             for j in &missing {
-                if venue.beacons[*j].floor != floor {
+                if (venue.beacons[*j].floor - floor).abs() > c.miss_floors {
                     continue;
                 }
                 let mu = self.predicted(venue, *j, floor, x, y, pb);
@@ -658,7 +689,10 @@ impl ParticleFilter {
             y,
             floor,
             heading,
-            radius68: 1.52 * libm::sqrt(l1),
+            radius68: libm::hypot(
+                self.cfg.radius_floor_m,
+                self.cfg.radius_scale * 1.52 * libm::sqrt(l1),
+            ),
             confidence: *cw,
             bias_db: self.bias_db,
         })
@@ -806,7 +840,7 @@ mod tests {
             };
             pf.on_window(&venue, &w);
         }
-        pf.on_floor_change(&venue, 1);
+        pf.on_floor_change(&venue, None, 1, 3.0);
         (venue, pf)
     }
 
@@ -837,6 +871,56 @@ mod tests {
             last = pf.on_window(&venue, &w);
         }
         assert_eq!(last.unwrap().floor, 2);
+    }
+
+    #[test]
+    fn a_change_reported_late_counts_from_the_floor_the_climb_began_on() {
+        let (venue, mut pf) = stand_then_climb(62.0);
+        let on_floor = |f| {
+            let mut g = venue.grid(1).unwrap().clone();
+            g.floor = f;
+            g
+        };
+        let venue = Venue::new(venue.beacons.clone(), vec![]).with_grids(vec![
+            on_floor(1),
+            on_floor(2),
+            on_floor(3),
+        ]);
+        assert_eq!(pf.estimate(&venue, 0).unwrap().floor, 2);
+        // The same climb from floor 1, reported again: the cloud is already on floor 2 and stays.
+        pf.on_floor_change(&venue, Some(1), 1, 3.0);
+        assert_eq!(pf.estimate(&venue, 0).unwrap().floor, 2);
+    }
+
+    #[test]
+    fn walking_on_past_the_stairs_needs_a_wider_reach() {
+        // 6 m past the stairs, which end at x 64.
+        let venue = two_floors();
+        let floor_after = |reach| {
+            let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(3));
+            for k in 1..=15 {
+                let w = BeaconWindow {
+                    t_ns: k * 1_000_000_000,
+                    readings: readings_at(&venue, 70.0, 0.0),
+                };
+                pf.on_window(&venue, &w);
+            }
+            pf.on_floor_change(&venue, Some(1), 1, reach);
+            pf.estimate(&venue, 0).unwrap().floor
+        };
+        assert_eq!(floor_after(3.0), 1);
+        assert_eq!(floor_after(10.0), 2);
+    }
+
+    #[test]
+    fn the_circle_never_claims_better_than_its_floor() {
+        let (venue, pf) = stand_then_climb(20.0);
+        let e = pf.estimate(&venue, 0).unwrap();
+        assert!(
+            e.radius68 >= FilterConfig::default().radius_floor_m,
+            "r = {}",
+            e.radius68
+        );
     }
 
     #[test]

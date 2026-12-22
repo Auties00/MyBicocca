@@ -56,6 +56,8 @@ const STEADY_BINS: usize = 5;
 const GAP_NS: i64 = 4_000_000_000;
 const WALK_SETTLE_BINS: usize = 6;
 const WALK_ARRIVE_BINS: usize = 12;
+/// A change is reported this many seconds after the stairs end at most: smoothing plus settling.
+const LATE_BINS: usize = STEADY_BINS + WALK_SETTLE_BINS;
 /// How fast the walking level follows drift, per second: slow enough that a climb outruns it.
 const WALK_FOLLOW: f64 = 0.02;
 
@@ -80,6 +82,8 @@ pub struct FloorDetector {
     smoothed: VecDeque<f64>,
     excursion: Option<Excursion>,
     steps_in_bin: u32,
+    late_steps: VecDeque<u32>,
+    last_span_s: f64,
 }
 
 /// Height above the 1013.25 hPa level in the standard atmosphere, metres.
@@ -101,7 +105,19 @@ impl FloorDetector {
             smoothed: VecDeque::new(),
             excursion: None,
             steps_in_bin: 0,
+            late_steps: VecDeque::new(),
+            last_span_s: 0.0,
         }
+    }
+
+    /// How long before the latest reported change the height began to leave the old floor, seconds.
+    pub fn last_change_span_s(&self) -> f64 {
+        self.last_span_s
+    }
+
+    /// Steps taken in the last seconds, by which a just-reported change lags behind the stairs.
+    pub fn recent_steps(&self) -> u32 {
+        self.late_steps.iter().sum()
     }
 
     /// A step taken by the walker.
@@ -138,6 +154,10 @@ impl FloorDetector {
     fn on_height(&mut self, h: f64) -> Option<i32> {
         let still = self.on_height_still(h);
         let walking = self.on_height_walking();
+        self.late_steps.push_back(self.steps_in_bin);
+        if self.late_steps.len() > LATE_BINS {
+            self.late_steps.pop_front();
+        }
         self.steps_in_bin = 0;
         let change = still.or(walking)?;
         // Both rules restart from where the phone is now, so one change is never reported twice.
@@ -197,6 +217,8 @@ impl FloorDetector {
             return None;
         }
         let (from, steps) = (ex.from, ex.steps);
+        // The smoothed height leaves the band some seconds into the climb, and lags it by half a window.
+        self.last_span_s = ex.seconds + (STEADY_BINS + WALK_SETTLE_BINS) as f64;
         self.walk_level = Some(s);
         self.excursion = None;
         let arrived_fast = n == WALK_SETTLE_BINS + WALK_ARRIVE_BINS
@@ -230,6 +252,9 @@ impl FloorDetector {
             return None;
         }
         let arrived = self.moving_s > 0.0;
+        if arrived {
+            self.last_span_s = self.moving_s + STEADY_BINS as f64;
+        }
         self.moving_s = 0.0;
         self.steady_s += BIN_NS as f64 / 1e9;
         let here = (lo + hi) / 2.0;
