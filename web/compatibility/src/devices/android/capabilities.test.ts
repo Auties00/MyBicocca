@@ -58,22 +58,7 @@ test('Chrome: a session that attaches chromedriver to the running browser on its
 	});
 });
 
-test("Samsung Internet: browsertime's exec name and socket", () => {
-	const caps = appiumCapabilities({ serial: 's', driving: 'chromedriver', app: APPS.samsung });
-	assert.deepEqual(caps['appium:chromeOptions'], {
-		androidPackage: 'com.sec.android.app.sbrowser',
-		androidUseRunningApp: true,
-		androidExecName: 'terrace',
-		androidDeviceSocket: 'Terrace_devtools_remote'
-	});
-	assert.equal(APPS.samsung.activity, '.SBrowserLauncherActivity');
-	assert.equal(APPS.samsung.flagsFile, 'terrace-command-line');
-});
-
-test('Edge and Opera; the WebView app; probe sessions stay native', () => {
-	const edge = appiumCapabilities({ serial: 's', driving: 'chromedriver', app: APPS.edge });
-	assert.equal((edge['appium:chromeOptions'] as Record<string, unknown>).androidPackage, 'com.microsoft.emmx');
-	assert.equal(APPS.edge.flagsFile, 'chrome-command-line');
+test('Opera; the WebView app; probe sessions stay native', () => {
 	const opera = appiumCapabilities({ serial: 's', driving: 'chromedriver', app: APPS.opera, socket: 'com.opera.browser_devtools_remote' });
 	assert.equal(opera['appium:androidDeviceSocket'], 'com.opera.browser_devtools_remote');
 	const webview = appiumCapabilities({ serial: 's', driving: 'chromedriver' });
@@ -85,9 +70,8 @@ test('Edge and Opera; the WebView app; probe sessions stay native', () => {
 
 test('the web context per browser', () => {
 	assert.equal(pickContext(['NATIVE_APP', 'CHROMIUM'], { serial: 's', driving: 'chromedriver', app: APPS.chrome }), 'CHROMIUM');
-	assert.equal(pickContext(['NATIVE_APP', 'WEBVIEW_Terrace'], { serial: 's', driving: 'chromedriver', app: APPS.samsung }), 'WEBVIEW_Terrace');
 	assert.equal(pickContext(['NATIVE_APP', 'WEBVIEW_it.mybicocca.compat'], { serial: 's', driving: 'chromedriver' }), 'WEBVIEW_it.mybicocca.compat');
-	assert.equal(pickContext(['NATIVE_APP'], { serial: 's', driving: 'chromedriver', app: APPS.edge }), null);
+	assert.equal(pickContext(['NATIVE_APP'], { serial: 's', driving: 'chromedriver', app: APPS.chrome }), null);
 });
 
 test("Opera's DevTools socket is found in /proc/net/unix", () => {
@@ -106,7 +90,7 @@ test('Opera reads its own command-line file, which opens its DevTools socket', (
 	assert.equal(APPS.opera.flagsFile, 'opera-browser-command-line');
 	assert.ok(chromiumFlags('opera').includes('--enable-remote-debugging'));
 	assert.ok(!chromiumFlags('chrome').includes('--enable-remote-debugging'));
-	// A release that names its socket as Chromium does gets Appium's web context, as Samsung Internet's.
+	// A release that names its socket as Chromium does gets Appium's web context.
 	assert.equal(pickContext(['NATIVE_APP', 'WEBVIEW_opera'], { serial: 's', driving: 'chromedriver', app: APPS.opera, socket: 'opera_devtools_remote' }), 'WEBVIEW_opera');
 });
 
@@ -125,6 +109,9 @@ test("Opera's own socket, as /proc/net/unix lists it, reaches chromedriver by na
 	assert.equal(options.androidDeviceSerial, 'emulator-5556');
 	// The browser the intent started, with its flags file read: chromedriver must not start it again.
 	assert.equal(options.androidUseRunningApp, true);
+	// chromedriver keeps a given socket for a package it does not know only with an exec name of
+	// letters; without one it looked for a WebView's socket (CI run 50965071702).
+	assert.match(String(options.androidExecName), /^[A-Za-z]+$/);
 });
 
 test("chromedriver for the Chromium milestone the socket's /json/version names, from releases.lock.json", () => {
@@ -142,17 +129,17 @@ test("chromedriver for the Chromium milestone the socket's /json/version names, 
 });
 
 test('which DevTools sockets Appium offers a context for', () => {
-	assert.equal(appiumListsSocket('Terrace_devtools_remote'), true);
+	assert.equal(appiumListsSocket('chrome_devtools_remote'), true);
 	assert.equal(appiumListsSocket('opera_devtools_remote'), true);
 	assert.equal(appiumListsSocket('com.opera.browser_devtools_remote'), true);
 	assert.equal(appiumListsSocket('webview_devtools_remote_4321'), true);
 	assert.equal(appiumListsSocket('com.opera.browser.devtools'), false);
 	assert.equal(appiumListsSocket('stetho_devtools_remote'), false);
 	const unix = `0000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4321
-0000: 00000002 00000000 00010000 0001 01 12346 @Terrace_devtools_remote
-0000: 00000002 00000000 00010000 0001 01 12347 @Terrace_devtools_remote
+0000: 00000002 00000000 00010000 0001 01 12346 @chrome_devtools_remote
+0000: 00000002 00000000 00010000 0001 01 12347 @chrome_devtools_remote
 0000: 00000002 00000000 00010000 0001 01 12348 @jdwp-control`;
-	assert.deepEqual(devtoolsSockets(unix), ['webview_devtools_remote_4321', 'Terrace_devtools_remote']);
+	assert.deepEqual(devtoolsSockets(unix), ['webview_devtools_remote_4321', 'chrome_devtools_remote']);
 });
 
 test('Chrome 138 on Android 9: the pinned chromedriver, with the build check off', () => {
@@ -169,7 +156,7 @@ test('Chrome 138 on Android 9: the pinned chromedriver, with the build check off
 });
 
 test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped', () => {
-	const caps = geckoCapabilities({ serial: 'emulator-5554', package: 'org.mozilla.firefox' });
+	const caps = geckoCapabilities({ serial: 'emulator-5554', package: 'org.mozilla.firefox', major: 162 });
 	const options = caps['moz:firefoxOptions'] as Record<string, unknown>;
 	assert.equal(caps.browserName, 'firefox');
 	assert.equal(options.androidPackage, 'org.mozilla.firefox');
@@ -180,28 +167,28 @@ test('geckodriver: androidPackage, the serial, the prefs, the onboarding skipped
 	assert.deepEqual(options.androidIntentArguments, [
 		'-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'automationtest', 'true', '--ez', 'performancetest', 'true'
 	]);
+	// BiDi from 128; before, classic WebDriver (115 and 122 failed WebdriverIO's BiDi navigation waits).
+	assert.equal(caps['wdio:enforceWebDriverClassic'], undefined);
+	for (const major of [115, 122]) assert.equal(geckoCapabilities({ serial: 'e', package: 'p', major })['wdio:enforceWebDriverClassic'], true);
 });
 
-test('Firefox and Samsung keep the probe until the prototype proves their drivers', () => {
+test('Firefox keeps the probe until the prototype proves geckodriver', () => {
 	const firefox = target({ browser: 'firefox', image: 'google_apis', browserVersion: '115', api: '31' });
-	const samsung = target({ browser: 'samsung', image: 'google_apis', browserVersion: '31', api: '30' });
 	assert.equal(driving(firefox, {}), 'probe');
-	assert.equal(driving(samsung, {}), 'probe');
 	assert.equal(driving(target({ browser: 'customtabs', host: 'firefox' }), {}), 'probe');
 	assert.equal(driving(firefox, { MYBICOCCA_DRIVERS: 'firefox' }), 'geckodriver');
-	assert.equal(driving(samsung, { MYBICOCCA_DRIVERS: 'firefox, samsung' }), 'chromedriver');
-	for (const browser of ['chrome', 'edge', 'opera'] as const) assert.equal(driving(target({ browser }), {}), 'chromedriver');
+	for (const browser of ['chrome', 'opera'] as const) assert.equal(driving(target({ browser }), {}), 'chromedriver');
 	assert.equal(driving(target({ browser: 'webview', browserVersion: '158' }), {}), 'chromedriver');
-	assert.equal(driving(target({ browser: 'customtabs', host: 'edge' }), {}), 'chromedriver');
+	assert.equal(driving(target({ browser: 'customtabs', host: 'chrome' }), {}), 'chromedriver');
 });
 
 test('Chromium flags and their command-line file', () => {
 	const chrome = chromiumFlags('chrome');
 	assert.ok(chrome.includes('--disable-fre'));
 	assert.ok(chrome.includes('--disable-features=Translate,TranslateTrigger'));
-	assert.ok(chromiumFlags('samsung').includes('--disable-help-ux'));
-	assert.ok(!chrome.includes('--disable-help-ux'));
-	assert.match(chromiumFlags('edge').find((f) => f.startsWith('--disable-features'))!, /msShoppingTrigger/);
+	// Chrome 138's bottom address bar was a field trial's: on by flag, for Chrome alone.
+	assert.ok(chrome.includes('--enable-features=AndroidBottomToolbar'));
+	assert.ok(!chromiumFlags('opera').some((f) => f.startsWith('--enable-features')));
 	assert.equal(commandLine(['--a', '--b=x y']), '_ --a --b="x y"\n');
 });
 
@@ -225,7 +212,7 @@ test('TestDPC policies: a dump before its DeviceAdminService runs never reached 
 	const answer = 'SERVICE com.afwsamples.testdpc/.DeviceAdminService ed3ebba pid=5828 user=0\n  Client:\n    Set 8 app restrictions for com.android.chrome\n';
 	assert.equal(reachedTestDpc(answer), true);
 	assert.equal(restrictionsSet(answer, 'com.android.chrome'), true);
-	assert.equal(restrictionsSet(answer, 'com.microsoft.emmx'), false);
+	assert.equal(restrictionsSet(answer, 'com.opera.browser'), false);
 	assert.equal(restrictionsSet(answer.replace('Set 8', 'Set 7'), 'com.android.chrome'), false);
 	assert.equal(restrictionsSet('    Error setting app restrictions for com.android.chrome', 'com.android.chrome'), false);
 });

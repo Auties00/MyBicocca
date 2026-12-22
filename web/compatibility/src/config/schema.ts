@@ -156,8 +156,6 @@ export const OtherBrowser = z.enum(['brave', 'vivaldi', 'opera']);
 export const AndroidBrowser = z.enum([
 	'chrome',
 	'firefox',
-	'samsung',
-	'edge',
 	'opera',
 	'customtabs',
 	'webview'
@@ -236,7 +234,7 @@ export const Target = z.discriminatedUnion('kind', [
 		browser: AndroidBrowser,
 		api: z.string(),
 		family: z.enum(['phone', 'tablet', 'foldable']),
-		/** The system image: the Play Store one, or Google APIs (ARM translation on API 30). */
+		/** The system image: the Play Store one, or Google APIs. */
 		image: z.enum(['playstore', 'google_apis']),
 		/** The AVD's base profile: `pixel_5`, `pixel_tablet`, `pixel_fold`. */
 		device: z.string(),
@@ -246,29 +244,20 @@ export const Target = z.discriminatedUnion('kind', [
 		 */
 		chrome: z.enum(['image', 'pinned']).optional(),
 		/**
-		 * A browser APK pinned by version: oldest and current Samsung, WebView, and Firefox per Android
-		 * level. The major release (`16`, `115`); provisioning pins its exact build and hash.
+		 * A browser APK pinned by version: WebView, and Firefox per Android level. The major release
+		 * (`158`, `115`); provisioning pins its exact build and hash.
 		 */
 		browserVersion: z.string().regex(/^\d+$/).optional(),
 		/** For Custom Tabs: the browser that provides them. */
-		host: z.enum(['chrome', 'firefox', 'samsung', 'edge']).optional(),
+		host: z.enum(['chrome', 'firefox']).optional(),
 		/** Its screen configurations, in turn, on the one emulator. */
 		screens: z.array(Screen).min(1).max(3)
 	})
 ]);
 /** Android browsers whose address bar or toolbar can be moved between the top and the bottom. */
-export const MOVABLE_BARS: readonly z.infer<typeof AndroidBrowser>[] = [
-	'chrome',
-	'firefox',
-	'samsung',
-	'edge'
-];
+export const MOVABLE_BARS: readonly z.infer<typeof AndroidBrowser>[] = ['chrome', 'firefox'];
 /** Android browsers installed from an APK pinned by `browserVersion`. */
-export const PINNED_BY_VERSION: readonly z.infer<typeof AndroidBrowser>[] = [
-	'samsung',
-	'webview',
-	'firefox'
-];
+export const PINNED_BY_VERSION: readonly z.infer<typeof AndroidBrowser>[] = ['webview', 'firefox'];
 /** Windows display scaling the matrix runs at. */
 export const SCALES: readonly number[] = [1, 1.25, 1.5];
 

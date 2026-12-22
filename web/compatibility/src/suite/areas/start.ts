@@ -3,8 +3,7 @@
 // browser reads its flags. The device modules do the checking:
 // - desktops: `policyCheck` (devices/desktop), each expected policy's status on chrome://policy, and
 //   Firefox's through its policy service, run on the launched browser itself rather than a lease;
-// - Android: Chrome and Edge take their policies from the device owner (TestDPC), which chrome://policy
-//   lists; `unreadFlags` (devices/android) reads chrome://version for the flags the browser ignored.
+// - Android: Chrome takes its policies from the device owner (TestDPC), which chrome://policy lists; `unreadFlags` (devices/android) reads chrome://version for the flags the browser ignored.
 import { Env } from '../../config/env.ts';
 import { area, context, scenario, skip, start } from '../context.ts';
 
@@ -31,11 +30,14 @@ area(() => {
 			await check();
 		} else if (platform === 'android') {
 			const app = c.target.kind === 'android' ? (c.target.browser === 'customtabs' ? c.target.host : c.target.browser) : undefined;
-			if (app !== 'chrome' && app !== 'edge') skip(`Only Chrome and Edge take policies from the device owner (TestDPC); this is ${app}`);
+			if (app !== 'chrome') skip(`Only Chrome takes policies from the device owner (TestDPC); this is ${app}`);
 			if (!d.inspect) skip(`${browser} is not driven through chromedriver: chrome://policy cannot be read`);
 			const { CHROMIUM_POLICIES } = await import('../../devices/android/index.ts');
-			const absent = missing(await d.inspect('chrome://policy'), Object.keys(CHROMIUM_POLICIES));
-			if (absent.length) throw Error(`chrome://policy does not show these policies: ${absent.join(', ')}`);
+			const text = await d.inspect('chrome://policy');
+			const absent = missing(text, Object.keys(CHROMIUM_POLICIES));
+			// What the page showed instead: no policies at all, or others, says which side failed.
+			if (absent.length)
+				throw Error(`chrome://policy does not show these policies: ${absent.join(', ')}; it shows: ${text.replace(/\s+/g, ' ').trim().slice(0, 400)}`);
 		} else skip(`${platform} has no policies to check`);
 		t.diagnostic('Policies active');
 	});

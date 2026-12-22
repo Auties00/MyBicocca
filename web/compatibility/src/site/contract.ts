@@ -110,10 +110,9 @@ export class ProbeError extends Error {
 
 /**
  * Calls into pages over the probe's WebSocket (birpc), for browsers without WebDriver page access:
- * Samsung Internet and Firefox on Android, until chromedriver and geckodriver are proven there; then
- * it goes. Only top documents connect, each under an id of its own (the same across its reconnects),
- * and every live one can be called: a tab a sign-in opens and the opener that waits for it are both
- * drivable. A document is live from its first connection until it leaves (its page closes the socket
+ * Firefox on Android, until geckodriver is proven there; then it goes. Only top documents connect,
+ * each under an id of its own (the same across its reconnects), and every live one can be called: a
+ * tab a sign-in opens and the opener that waits for it are both drivable. A document is live from its first connection until it leaves (its page closes the socket
  * as it goes, or a dropped socket does not come back within a few seconds).
  */
 export interface Probe {

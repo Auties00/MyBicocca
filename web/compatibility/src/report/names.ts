@@ -6,13 +6,11 @@ import type { Platform, Target } from '../config/schema.ts';
 const BROWSERS: Record<string, string> = {
 	chrome: 'Chrome',
 	msedge: 'Edge',
-	edge: 'Edge',
 	firefox: 'Firefox',
 	safari: 'Safari',
 	brave: 'Brave',
 	vivaldi: 'Vivaldi',
 	opera: 'Opera',
-	samsung: 'Samsung Internet',
 	customtabs: 'Custom Tabs',
 	webview: 'WebView',
 	sfsafariviewcontroller: 'SFSafariViewController',

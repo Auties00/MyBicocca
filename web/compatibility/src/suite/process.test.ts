@@ -1,6 +1,7 @@
 // The process model end to end: src/cli/run.ts provisions once through a stand-in device module
 // (fixtures/devices.ts), runs src/cli/screen.ts once per screen configuration of a three-screen
-// Android target, each running src/cli/suite.ts with node:test in its own process (isolation none),
+// Android target (one emulator's three configurations in one job, MYBICOCCA_TEST_TARGETS: the matrix
+// runs each in a job of its own), each running src/cli/suite.ts with node:test in its own process (isolation none),
 // the real start scenario and fixtures/area.ts as its suite, on the real site over two small builds.
 // - The job's restarts are handed from one configuration to the next: a browser that dies once in each
 //   leaves 2, then 1, then 0, written back in each one's results and said at the end.
@@ -24,7 +25,9 @@ import { makeBuilds } from '../site/sampleBuilds.ts';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const RUN = here('../cli/run.ts');
-const android = targets.find((t) => t.kind === 'android' && t.screens.length === 3)!;
+/** An emulator's three configurations as one target, as a laptop may run them. */
+const three = targets.filter((t) => t.kind === 'android' && /^android-\d+-phone-chrome-[1-3]$/.test(t.id)).slice(0, 3);
+const android = { ...three[0], id: 'android-test-phone-chrome', screens: three.flatMap((t) => (t.kind === 'android' ? t.screens : [])) } as Target;
 const desktop = targets.find((t) => t.kind === 'desktop' && t.browser === 'chrome')!;
 const builds = makeBuilds();
 after(() => builds.remove());
@@ -38,6 +41,7 @@ function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = andr
 		MYBICOCCA_RESULTS: results,
 		MYBICOCCA_TEST_DEVICES: here('./fixtures/devices.ts'),
 		MYBICOCCA_TEST_SUITE: [here('./areas/start.ts'), here('./fixtures/area.ts')].join(';'),
+		MYBICOCCA_TEST_TARGETS: JSON.stringify([android]),
 		MYBICOCCA_FIXTURE_CASE: which,
 		MYBICOCCA_FIXTURE_LOG: log,
 		MYBICOCCA_PROD_BUILD: builds.prod,

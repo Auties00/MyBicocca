@@ -1,15 +1,13 @@
-// Proves a driver can replace the in-page probe for Firefox and Samsung Internet (and the
-// chromedriver attach, `androidUseRunningApp`, for every Chromium browser and in-app view).
+// Proves a driver can replace the in-page probe for Firefox (and the chromedriver attach,
+// `androidUseRunningApp`, for every Chromium browser and in-app view).
 // It runs AndroidDevice itself (launch, open, call, press, fill, back, forward, reload) against the
 // real site and page bundle, cold start after cold start. Run inside android-emulator-runner, one
 // browser per job:
 //   node src/devices/android/prototype.ts firefox 115     (geckodriver 0.35, API 31)
 //   node src/devices/android/prototype.ts firefox 122     (geckodriver 0.35, API 32)
-//   node src/devices/android/prototype.ts samsung 31      (chromedriver, API 30 with ARM translation)
-//   node src/devices/android/prototype.ts samsung 16
-//   node src/devices/android/prototype.ts chrome | edge | opera | webview 158 | customtabs [host]
+//   node src/devices/android/prototype.ts chrome | opera | webview 158 | customtabs [host]
 // It writes a table to the job summary and exits 1 when any step fails: once it passes on Firefox
-// 115 and 122 and on both Samsung releases, MYBICOCCA_DRIVERS names the browser.
+// 115 and 122, MYBICOCCA_DRIVERS names it.
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Env } from '../../config/env.ts';
@@ -120,7 +118,7 @@ async function main() {
 	await emulator.ready();
 	const api = String(await emulator.api());
 	const playstore = (await emulator.sh(['pm', 'path', 'com.android.vending']).catch(() => '')).includes('package:');
-	if (browser === 'firefox' || browser === 'samsung') {
+	if (browser === 'firefox') {
 		// The prototype is what proves the driver: here the driver is used whatever the run says.
 		process.env.MYBICOCCA_DRIVERS = [process.env.MYBICOCCA_DRIVERS, browser].filter(Boolean).join(',');
 	}
@@ -135,7 +133,7 @@ async function main() {
 		image: playstore ? 'playstore' : 'google_apis',
 		device: 'pixel_5',
 		...(browser === 'chrome' && { chrome: 'pinned' }),
-		...(['firefox', 'samsung', 'webview'].includes(browser) && { browserVersion: version }),
+		...(['firefox', 'webview'].includes(browser) && { browserVersion: version }),
 		...(browser === 'customtabs' && { host: version ?? 'chrome' }),
 		screens: [screen]
 	}) as AndroidTarget;

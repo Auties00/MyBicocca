@@ -6,7 +6,5 @@
  * be newer than the snapshot month's desktop stable when the snapshot is older.
  */
 export const FIREFOX_CURRENT = '162';
-/** The current Samsung Internet major. */
-export const SAMSUNG_CURRENT = '31';
 /** Appium's UiAutomator2 driver, for the Android jobs (Appium itself is devices/ios/versions.ts' PINS.appium). */
 export const UIAUTOMATOR2 = '10.8.7';

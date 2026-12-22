@@ -5,16 +5,15 @@
 //
 //   node src/cli/mirror.ts update [--dry-run] [--only <app>]… [--download-only] [--ref <branch>] [--keep <dir>]
 //     For each app pinned from Google Play (PLAY_APPS in devices/android/pins.ts: Chrome, the
-//     WebView, Edge, Samsung Internet), asks Google Play for the release it publishes to the app's
-//     device profile. A newer release than the pinned one has every file (base APK and splits)
-//     downloaded, measured, hashed and its manifest read (aapt2: package, versionCode, lowest API
-//     level, no Trichrome library), then stored on the mirror under its SHA-256; only then are its
-//     pins written into devices/android/pins.ts (and SAMSUNG_CURRENT into config/pins.ts when
-//     Samsung's major moves), for the person to commit. A pinned release the mirror lacks is
+//     WebView), asks Google Play for the release it publishes to the app's device profile. A newer
+//     release than the pinned one has every file (base APK and splits) downloaded, measured, hashed
+//     and its manifest read (aapt2: package, versionCode, lowest API level, no Trichrome library),
+//     then stored on the mirror under its SHA-256; only then are its pins written into
+//     devices/android/pins.ts, for the person to commit. A pinned release the mirror lacks is
 //     downloaded again, its hashes checked against the pins, and stored.
 //     - `--dry-run`: asks Google Play and the mirror only: nothing is downloaded, stored or written.
 //     - `--download-only`: downloads and hashes, and prints the pins it would write; nothing stored.
-//     - `--only chrome --only edge`: these apps only.
+//     - `--only chrome --only webview`: these apps only.
 //     - `--keep <dir>`: downloads into <dir> and keeps them (by default, a temporary folder, deleted).
 //     Storing: with R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET and R2_PUBLIC_URL
 //     set, straight to R2. Without them, through GitHub with your own gh login: a draft release holds
@@ -41,23 +40,18 @@ import { Env } from '../config/env.ts';
 import { targets } from '../config/matrix.ts';
 import { sha256Of } from '../download.ts';
 import { fetchPin, mirrorUrl } from '../devices/android/download.ts';
-import { SAMSUNG_CURRENT } from '../config/pins.ts';
 import {
 	CHROME_STABLE,
-	EDGE,
 	PLAY_APPS,
 	PLAY_RELEASES,
 	WEBVIEW,
 	allPins,
 	apiLevel,
 	pinsFor,
-	samsungFor,
 	type Pin,
-	majorOf,
 	playFile,
 	playPin,
 	type PinFile,
-	type PlayApp,
 	type PlayAppName,
 	type PlayRelease
 } from '../devices/android/pins.ts';
@@ -66,7 +60,6 @@ import { messageOf } from '../errors.ts';
 import {
 	decide,
 	directRoute,
-	wanted,
 	gh,
 	githubRoute,
 	head,
@@ -74,7 +67,6 @@ import {
 	nextReleases,
 	renderReleases,
 	withReleases,
-	withSamsungCurrent,
 	type Decision,
 	type Route,
 	type Upload
@@ -83,7 +75,6 @@ import { Play, type Published } from '../pins/play/release.ts';
 import { R2Store, r2Env } from '../publish/store.ts';
 
 const PINS_FILE = fileURLToPath(new URL('../devices/android/pins.ts', import.meta.url));
-const CONFIG_PINS_FILE = fileURLToPath(new URL('../config/pins.ts', import.meta.url));
 
 const log = (line: string) => console.log(line);
 
@@ -136,9 +127,7 @@ interface Planned {
 /** One line on an app's state. */
 function describe({ app, published, decision, missing }: Planned): string {
 	const { what, profile } = PLAY_APPS[app];
-	const { variant } = PLAY_APPS[app] as PlayApp;
-	const code = variant === undefined ? `(${published.version.code})` : `(asked as variant ${String(variant).padStart(2, '0')}: ${published.version.code})`;
-	const play = `Google Play publishes ${published.version.name} ${code} to ${profile}`;
+	const play = `Google Play publishes ${published.version.name} (${published.version.code}) to ${profile}`;
 	if (decision.kind === 'current') {
 		const { release } = decision;
 		const state = missing.length ? `the mirror lacks ${missing.map((f) => f.name).join(', ')}` : 'mirrored';
@@ -152,9 +141,7 @@ function describe({ app, published, decision, missing }: Planned): string {
 /** The pins an app's first Play release takes the place of. */
 const BEFORE_PLAY: Record<PlayAppName, () => Pin[]> = {
 	chrome: () => [CHROME_STABLE],
-	webview: () => Object.values(WEBVIEW),
-	edge: () => [EDGE],
-	samsung: () => [samsungFor(SAMSUNG_CURRENT)]
+	webview: () => Object.values(WEBVIEW)
 };
 
 /**
@@ -193,7 +180,7 @@ async function update(values: { 'dry-run'?: boolean; 'download-only'?: boolean; 
 	for (const app of apps) {
 		const { package: pkg, profile, track } = PLAY_APPS[app];
 		try {
-			const published = wanted(app, await play.latest(pkg, profile, track));
+			const published = await play.latest(pkg, profile, track);
 			const decision = decide(app, published, PLAY_RELEASES);
 			const missing: PinFile[] = [];
 			if (decision.kind === 'current' && mirror)
@@ -253,7 +240,7 @@ async function update(values: { 'dry-run'?: boolean; 'download-only'?: boolean; 
 				if (manifest.minSdk > lowest)
 					throw Error(
 						`${what} ${versionName} (${versionCode}) needs API ${manifest.minSdk}; the matrix installs it on API ${lowest}: ` +
-							'pin a build variant for older levels (PLAY_APPS in devices/android/pins.ts)'
+							'raise the levels it runs on (config/android.ts) or keep the pinned release'
 					);
 				const release: PlayRelease = {
 					app,
@@ -278,15 +265,6 @@ async function update(values: { 'dry-run'?: boolean; 'download-only'?: boolean; 
 			if (added.length) {
 				writeFileSync(PINS_FILE, withReleases(readFileSync(PINS_FILE, 'utf8'), next));
 				log(`Wrote ${added.map((r) => `${PLAY_APPS[r.app].what} ${r.versionName}`).join(', ')} into src/devices/android/pins.ts`);
-				const samsung = added.find((r) => r.app === 'samsung');
-				if (samsung) {
-					const config = readFileSync(CONFIG_PINS_FILE, 'utf8');
-					const changed = withSamsungCurrent(config, majorOf(samsung.versionName));
-					if (changed !== config) {
-						writeFileSync(CONFIG_PINS_FILE, changed);
-						log(`Set SAMSUNG_CURRENT to ${majorOf(samsung.versionName)} in src/config/pins.ts`);
-					}
-				}
 				log('Commit the pins (npm test checks them).');
 			}
 		}

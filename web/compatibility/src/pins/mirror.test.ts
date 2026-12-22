@@ -13,9 +13,7 @@ import {
 	nextReleases,
 	renderReleases,
 	verify,
-	wanted,
 	withReleases,
-	withSamsungCurrent,
 	type Head
 } from './mirror.ts';
 import type { Published } from './play/release.ts';
@@ -41,7 +39,8 @@ test('decide: a newer versionCode is an update; the pinned one or an older answe
 	assert.deepEqual(decide('chrome', published(815410708, '159.0.8154.107'), [chrome]), { kind: 'current', release: chrome });
 	// Another account may see an older rollout: the pin stays.
 	assert.deepEqual(decide('chrome', published(815410600, '159.0.8154.106'), [chrome]), { kind: 'current', release: chrome });
-	assert.deepEqual(decide('edge', published(1, '1.0'), [chrome]), { kind: 'newer' });
+	// An app with none of its own pinned yet: its first release.
+	assert.deepEqual(decide('webview', published(1, '1.0'), [chrome]), { kind: 'newer' });
 });
 
 test('decide: the WebView is compared within its major; a new major is added', () => {
@@ -56,20 +55,14 @@ test('decide: a nameless version or a Trichrome dependency is refused', () => {
 	assert.throws(() => decide('chrome', published(1, '1', ['com.google.android.trichromelibrary']), []), /pin that library as its `needs`/);
 });
 
-test("wanted: an app pinned at a build variant is asked for the same release's build of that variant", () => {
-	assert.equal(wanted('edge', published(440205623, '159.0.4402.56')).version.code, 440205605);
-	assert.equal(wanted('chrome', published(815410708, '159.0.8154.107')).version.code, 815410708);
-});
-
 test('nextReleases: one release per app, the WebView by major from the lowest the matrix asks, in order', () => {
 	const chrome = release('chrome', 1, '159.0.1.1');
 	const w158 = release('webview', 1, '158.0.1.1');
 	const w159 = release('webview', 2, '159.0.1.1');
-	const edge = release('edge', 1, '159.0.2.1');
-	const next = nextReleases([edge, chrome, w158], [release('chrome', 2, '159.0.1.2'), w159], { webview: ['158'] });
+	const next = nextReleases([w158, chrome], [release('chrome', 2, '159.0.1.2'), w159], { webview: ['158'] });
 	assert.deepEqual(
 		next.map((r) => `${r.app} ${r.versionName}`),
-		['chrome 159.0.1.2', 'webview 158.0.1.1', 'webview 159.0.1.1', 'edge 159.0.2.1']
+		['chrome 159.0.1.2', 'webview 158.0.1.1', 'webview 159.0.1.1']
 	);
 	// Once the matrix asks for 159, 158 goes.
 	assert.deepEqual(
@@ -94,12 +87,6 @@ test('the pins file: its Play block is the one the updater writes, and a rewrite
 	assert.equal(withReleases(rewritten, PLAY_RELEASES), source);
 	assert.throws(() => withReleases('no block', []), /one Play block/);
 	assert.throws(() => withReleases(`${BEGIN}\n${BEGIN}\n${END}`, []), /one Play block/);
-});
-
-test('SAMSUNG_CURRENT is rewritten in place', () => {
-	const config = "/** The current Samsung Internet major. */\nexport const SAMSUNG_CURRENT = '31';\n";
-	assert.equal(withSamsungCurrent(config, '32'), "/** The current Samsung Internet major. */\nexport const SAMSUNG_CURRENT = '32';\n");
-	assert.throws(() => withSamsungCurrent('', '32'), /no SAMSUNG_CURRENT/);
 });
 
 /** A mirror serving `served` (hash → size); every address asked is recorded. */
@@ -159,7 +146,7 @@ test('the GitHub route: a draft release, the workflow on the default branch, the
 	const { run, calls } = fakeGh((args) => args[0] === 'variable' && args[2] === 'R2_PUBLIC_URL');
 	const route = await githubRoute({ tag: 'apk-mirror-test', pollMs: 1, ask: mirror(new Map([[A, 3]])).head }, run);
 	assert.equal(route.publicUrl, 'https://m');
-	await route.store([{ path: '/tmp/edge-base.apk', sha256: A, size: 3 }], () => {});
+	await route.store([{ path: '/tmp/chrome-base.apk', sha256: A, size: 3 }], () => {});
 	const verbs = calls.map((c) => c.slice(0, 2).join(' '));
 	assert.deepEqual(verbs, [
 		'repo view',
@@ -174,7 +161,7 @@ test('the GitHub route: a draft release, the workflow on the default branch, the
 		'release delete'
 	]);
 	const create = calls.find((c) => c[0] === 'release' && c[1] === 'create')!;
-	assert.ok(create.includes('--draft') && create.includes('/tmp/edge-base.apk') && create.includes('apk-mirror-test'));
+	assert.ok(create.includes('--draft') && create.includes('/tmp/chrome-base.apk') && create.includes('apk-mirror-test'));
 	assert.deepEqual(calls.find((c) => c[0] === 'workflow'), ['workflow', 'run', MIRROR_WORKFLOW, '--repo', 'owner/repo', '--ref', 'main', '-f', 'tag=apk-mirror-test']);
 });
 

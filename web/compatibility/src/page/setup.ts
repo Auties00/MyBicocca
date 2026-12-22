@@ -105,12 +105,17 @@ function reporting() {
 	addEventListener(
 		'error',
 		(event) => {
-			const media = event.target;
-			if (media instanceof HTMLMediaElement)
-				note(
-					'media',
-					`${media.error?.code} ${media.error?.message} (${media.currentSrc.slice(0, 80)})`
-				);
+			// Never throws into the page's errors (see `inputs`): an event whose target is denied.
+			try {
+				const media = event.target;
+				if (media instanceof HTMLMediaElement)
+					note(
+						'media',
+						`${media.error?.code} ${media.error?.message} (${media.currentSrc.slice(0, 80)})`
+					);
+			} catch {
+				// Not a recording of the page's.
+			}
 		},
 		true
 	);
@@ -379,23 +384,31 @@ function inputs() {
 		addEventListener(
 			type,
 			(event: Event) => {
-				const e = event.target;
-				const what =
-					e instanceof Element
-						? e.tagName +
-							(e.getAttribute('name') ? `[${e.getAttribute('name')}=${e.getAttribute('value')}]` : '') +
-							(e.closest('label') && e.tagName !== 'LABEL' ? ' in a label' : '') +
-							' ' +
-							(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)
-						: '';
-				const at =
-					event instanceof MouseEvent ? ` at ${Math.round(event.clientX)},${Math.round(event.clientY)}` : '';
-				// Named keys only (Tab, Escape, Enter): what is typed stays out of the log.
-				const key = event instanceof KeyboardEvent && event.key.length > 1 ? ' ' + event.key : '';
-				log.push(
-					`${now()} ${type}${key} ${what}${at} (${innerHeight} high, scrolled ${Math.round(scrollY)})`
-				);
-				if (log.length > 60) log.shift();
+				// The suite's own listener never throws into the page's errors. Firefox 162 reported
+				// `Permission denied to access property "target"` as the page's exception while a page
+				// was left loading (CI run 50965071702); a denied `event.target` here would be one such
+				// (the report kept no stack to say whose code it was).
+				try {
+					const e = event.target;
+					const what =
+						e instanceof Element
+							? e.tagName +
+								(e.getAttribute('name') ? `[${e.getAttribute('name')}=${e.getAttribute('value')}]` : '') +
+								(e.closest('label') && e.tagName !== 'LABEL' ? ' in a label' : '') +
+								' ' +
+								(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)
+							: '';
+					const at =
+						event instanceof MouseEvent ? ` at ${Math.round(event.clientX)},${Math.round(event.clientY)}` : '';
+					// Named keys only (Tab, Escape, Enter): what is typed stays out of the log.
+					const key = event instanceof KeyboardEvent && event.key.length > 1 ? ' ' + event.key : '';
+					log.push(
+						`${now()} ${type}${key} ${what}${at} (${innerHeight} high, scrolled ${Math.round(scrollY)})`
+					);
+					if (log.length > 60) log.shift();
+				} catch {
+					// An event the page may not read: left out of the log.
+				}
 			},
 			{ capture: true, passive: true }
 		);

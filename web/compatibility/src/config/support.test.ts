@@ -11,9 +11,7 @@ import {
 	lowest,
 	OLD_BROWSERS,
 	old,
-	oldestSamsung,
 	oldReleases,
-	SAMSUNG_CHROMIUM,
 	type Snapshot,
 	shares,
 	snapshot,
@@ -140,10 +138,4 @@ test('the snapshot is a month of Italian desktop traffic with a stable release p
 		assert.ok(share.has(snapshot.stable[browser]), `${browser} ${snapshot.stable[browser]}`);
 	}
 	assert.equal(snapshotAge(Date.parse(snapshot.fetched) + 3 * 86_400_000), 3);
-});
-
-test('the oldest Samsung Internet is the first on a Chromium the app supports', () => {
-	const samsung = oldestSamsung();
-	assert.ok(SAMSUNG_CHROMIUM[samsung] >= lowest.chrome);
-	assert.ok(SAMSUNG_CHROMIUM[samsung - 1] < lowest.chrome);
 });

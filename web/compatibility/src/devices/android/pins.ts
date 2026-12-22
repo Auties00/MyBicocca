@@ -3,23 +3,22 @@
 //
 // Sources:
 // - Firefox: Mozilla's archive, which publishes no checksums for Fenix: each hash is ours.
-// - Chrome, the WebView, Edge and the current Samsung Internet: Google Play, asked as a device
-//   profile (src/pins/play) by `node src/cli/mirror.ts update` from a person's machine, which pins
-//   each release's base APK and splits by hash and stores them on the R2 mirror; the jobs download
-//   them from there (Google Play's token dispenser refuses GitHub's runners). Until a Play release is
-//   pinned, the APKMirror pin it replaces is used.
-// - Chrome's last release for Android 9 and the oldest Samsung Internet: APKMirror, which signs a
-//   fresh link at each visit and shows the file's SHA-256 on its page (download.ts follows the
-//   links). Google Play serves neither: only an app's latest release, and to an Android 9 x86_64
-//   profile Chrome 101.
+// - Chrome and the WebView: Google Play, asked as a device profile (src/pins/play) by
+//   `node src/cli/mirror.ts update` from a person's machine, which pins each release's base APK and
+//   splits by hash and stores them on the R2 mirror; the jobs download them from there (Google Play's
+//   token dispenser refuses GitHub's runners). Until a Play release is pinned, the APKMirror pin it
+//   replaces is used.
+// - Chrome's last release for Android 9: APKMirror, which signs a fresh link at each visit and shows
+//   the file's SHA-256 on its page (download.ts follows the links). Google Play does not serve it: to
+//   an Android 9 x86_64 profile it answers Chrome 101.
 // - Opera: Opera's own server, which publishes a .sha256sum next to each APK.
 // - TestDPC: Google's sample device owner, from its GitHub release.
 // - geckodriver: Mozilla's GitHub releases.
-import { FIREFOX_CURRENT, SAMSUNG_CURRENT } from '../../config/pins.ts';
+import { FIREFOX_CURRENT } from '../../config/pins.ts';
 import type { AndroidTarget } from './browsers.ts';
 
 /** A Google Play device profile (src/pins/play/profiles): the ABI Google Play delivers for. */
-export type PlayProfile = 'x86_64' | 'arm64-v8a';
+export type PlayProfile = 'x86_64';
 
 export type Source =
 	| { kind: 'direct'; url: string }
@@ -46,8 +45,8 @@ export interface Pin {
 	source: Source;
 	/** The file name it is kept under. */
 	file: string;
-	/** The instruction set its native code needs: ARM-only apps need an image with ARM translation. */
-	abi: 'x86_64' | 'x86' | 'arm64-v8a';
+	/** The instruction set its native code needs: the images' own (x86_64, and x86 beside it). */
+	abi: 'x86_64' | 'x86';
 	/** The lowest API level it installs on. */
 	minApi: number;
 	/** `apkm`: an APKMirror bundle of split APKs, installed together. */
@@ -105,27 +104,20 @@ const APKMIRROR = 'https://www.apkmirror.com/apk/';
 
 /** An app pinned from Google Play: what it is asked as, and how it is installed. */
 export interface PlayApp {
-	/** For logs and errors: `Edge`. */
+	/** For logs and errors: `Chrome`. */
 	what: string;
 	package: string;
 	profile: PlayProfile;
 	/**
 	 * `stable`: an account enrolled in the app's beta is set aside, its build never pinned; `any`:
-	 * the app has no testing program on Google Play, so its details cannot say (Edge's Beta, Dev and
-	 * Canary are apps of their own).
+	 * the app has no testing program on Google Play, so its details cannot say.
 	 */
 	track: 'stable' | 'any';
-	/** The file names' prefix: `edge-159.0.4402.56-base.apk`. */
+	/** The file names' prefix: `chrome-159.0.8154.107-base.apk`. */
 	slug: string;
 	abi: Pin['abi'];
 	/** The lowest API level the matrix installs it on; a release whose manifest asks more raises it. */
 	minApi: number;
-	/**
-	 * The build asked instead of the one Google Play answers the profile with: its versionCode with
-	 * the last two digits (Chromium's build variant: package and ABI) replaced by these. Google Play
-	 * delivers any variant of a release by its versionCode, whichever one it would pick itself.
-	 */
-	variant?: number;
 	/**
 	 * Pinned by major release, as the matrix asks for it (the WebView, at Chrome's stable major of
 	 * the StatCounter month): a newer major is added beside the others, which stay while the matrix
@@ -155,29 +147,6 @@ export const PLAY_APPS = {
 		// Every x86 build of WebView 158 on APKMirror needs Android 12L, as the matrix's oldest level.
 		minApi: 32,
 		byMajor: true
-	},
-	// Edge and Samsung publish ARM builds only: they run on images with ARM translation.
-	edge: {
-		what: 'Edge',
-		package: 'com.microsoft.emmx',
-		profile: 'arm64-v8a',
-		track: 'any',
-		slug: 'edge',
-		abi: 'arm64-v8a',
-		minApi: 29,
-		// Google Play answers the profile (on any API level it names) with Edge's Monochrome bundle,
-		// variant 23, which needs API 32; the matrix runs Edge on API 30. Variant 05 is the standalone
-		// arm64 APK, for API 29 on (159.0.4402.56: 440205605, one file, minSdkVersion 29).
-		variant: 5
-	},
-	samsung: {
-		what: 'Samsung Internet',
-		package: 'com.sec.android.app.sbrowser',
-		profile: 'arm64-v8a',
-		track: 'stable',
-		slug: 'samsung',
-		abi: 'arm64-v8a',
-		minApi: 30
 	}
 } as const satisfies Record<string, PlayApp>;
 
@@ -200,7 +169,7 @@ export interface PlayRelease {
 export const PLAY_RELEASES: readonly PlayRelease[] = [];
 // </play-releases>
 
-/** The file name of one file of a Play release: `edge-159.0.4402.56-config.en.apk`. */
+/** The file name of one file of a Play release: `chrome-159.0.8154.107-config.en.apk`. */
 export const playFile = (app: PlayAppName, versionName: string, name: string) =>
 	`${PLAY_APPS[app].slug}-${versionName}-${name.replace(/[^A-Za-z0-9._-]/g, '_')}.apk`;
 
@@ -238,62 +207,6 @@ export const majorOf = (version: string) => version.split('.')[0];
 
 // ---------------------------------------------------------------------------------------------
 // The pins
-
-const samsung = (version: string, sha256: string, minApi: number, page: string): Pin => ({
-	what: `Samsung Internet ${version}`,
-	package: 'com.sec.android.app.sbrowser',
-	version,
-	sha256,
-	source: { kind: 'apkmirror', page: APKMIRROR + 'samsung-electronics-co-ltd/samsung-internet-for-android/' + page },
-	file: `samsung-${version}.apk`,
-	// Samsung publishes ARM builds only: they run on images with ARM translation.
-	abi: 'arm64-v8a',
-	minApi,
-	format: 'apk'
-});
-
-/** The current Samsung Internet: its Play release (SAMSUNG_CURRENT, config/pins.ts, names its major). */
-const SAMSUNG_LATEST = fromPlay(
-	'samsung',
-	samsung(
-		'31.1.0.83',
-		'fdc35e6f73ca4379d9a634f5bd67c9e8f0f6b44f505cd0f43d71628ee51090e1',
-		30,
-		'samsung-browser-31-1-0-83-release/samsung-browser-31-1-0-83-android-apk-download/'
-	)
-);
-
-/**
- * The current Samsung Internet, and the oldest built on Chromium 91 or later (16.0 is Chromium 92,
- * 15.0 Chromium 90); 16.0.2.19 is its first stable release on APKMirror.
- */
-export const SAMSUNG: Readonly<Record<string, Pin>> = {
-	[majorOf(SAMSUNG_LATEST.version)]: SAMSUNG_LATEST,
-	'16': samsung(
-		'16.0.2.19',
-		'790d327bff358ad18662aafb969e427956a2ac52ef6229b45585774357819ff5',
-		24,
-		'samsung-internet-for-android-16-0-2-19-release/samsung-internet-browser-16-0-2-19-android-apk-download/'
-	)
-};
-
-/** Edge publishes ARM builds only: it runs on images with ARM translation. */
-export const EDGE: Pin = fromPlay('edge', {
-	what: 'Edge 159.0.4402.56',
-	package: 'com.microsoft.emmx',
-	version: '159.0.4402.56',
-	sha256: 'd6d3cd4ce9df060df1485b7a9540f09b48b52f9b8bfa56427f6815c3e93bd486',
-	source: {
-		kind: 'apkmirror',
-		page:
-			APKMIRROR +
-			'microsoft-corporation/microsoft-edge/microsoft-edge-159-0-4402-56-release/microsoft-edge-159-0-4402-56-android-apk-download/'
-	},
-	file: 'edge-159.0.4402.56-arm64.apk',
-	abi: 'arm64-v8a',
-	minApi: 29,
-	format: 'apk'
-});
 
 export const OPERA: Pin = {
 	what: 'Opera 105.1.5290.92006',
@@ -457,7 +370,6 @@ function pick(table: Readonly<Record<string, Pin>>, name: string, major: string 
 }
 
 export const firefoxFor = (major: string | undefined) => pick(FIREFOX, 'Firefox', major);
-export const samsungFor = (major: string | undefined) => pick(SAMSUNG, 'Samsung Internet', major);
 export const webviewFor = (major: string | undefined) => pick(WEBVIEW, 'WebView', major);
 
 /** The pinned current Chrome for an API level: the stable one, or the last one Android 9 runs. */
@@ -477,15 +389,11 @@ export function pinsFor(target: AndroidTarget): Pin[] {
 	const chosen: Pin[] = [];
 	if (target.browser === 'customtabs') {
 		const host = target.host ?? 'chrome';
-		chosen.push(
-			host === 'chrome' ? chromeFor(api) : host === 'firefox' ? FIREFOX[FIREFOX_CURRENT] : host === 'samsung' ? samsungFor(SAMSUNG_CURRENT) : EDGE
-		);
+		chosen.push(host === 'firefox' ? FIREFOX[FIREFOX_CURRENT] : chromeFor(api));
 	} else if (target.browser === 'chrome') {
 		if (target.chrome === 'pinned') chosen.push(chromeFor(api));
 	} else if (target.browser === 'firefox') chosen.push(firefoxFor(target.browserVersion));
-	else if (target.browser === 'samsung') chosen.push(samsungFor(target.browserVersion));
 	else if (target.browser === 'webview') chosen.push(webviewFor(target.browserVersion));
-	else if (target.browser === 'edge') chosen.push(EDGE);
 	else if (target.browser === 'opera') chosen.push(OPERA);
 	const ordered = chosen.flatMap((pin) => (pin.needs ? [pin.needs, pin] : [pin]));
 	for (const pin of ordered)
@@ -497,8 +405,6 @@ export function pinsFor(target: AndroidTarget): Pin[] {
 export function allPins(): Pin[] {
 	const pins = [
 		...Object.values(FIREFOX),
-		...Object.values(SAMSUNG),
-		EDGE,
 		OPERA,
 		CHROME_STABLE,
 		CHROME_LAST_ON_28,

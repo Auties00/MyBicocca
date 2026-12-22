@@ -12,7 +12,7 @@ import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { mirrorKey, mirrorUrl } from '../devices/android/download.ts';
-import { PLAY_APPS, majorOf, type PlayApp, type PlayAppName, type PlayRelease } from '../devices/android/pins.ts';
+import { PLAY_APPS, majorOf, type PlayAppName, type PlayRelease } from '../devices/android/pins.ts';
 import { messageOf } from '../errors.ts';
 import type { R2Store } from '../publish/store.ts';
 import type { Published } from './play/release.ts';
@@ -29,17 +29,6 @@ const TRICHROME = 'com.google.android.trichromelibrary';
 
 // ---------------------------------------------------------------------------------------------
 // Deciding
-
-/**
- * The release asked of Google Play: the one it publishes to the profile, or, for an app pinned at a
- * build variant (PlayApp.variant), the same release's build of that variant.
- */
-export function wanted(app: PlayAppName, published: Published): Published {
-	const own: PlayApp = PLAY_APPS[app];
-	if (own.variant === undefined) return published;
-	const code = Math.floor(published.version.code / 100) * 100 + own.variant;
-	return { ...published, version: { ...published.version, code } };
-}
 
 export type Decision =
 	/** The pinned release is Google Play's (or newer than its answer to this account). */
@@ -133,13 +122,6 @@ export function withReleases(source: string, releases: readonly PlayRelease[]): 
 		throw Error(`pins.ts must hold one Play block, between ${BEGIN} and ${END}`);
 	const from = source.indexOf('\n', begin) + 1;
 	return source.slice(0, from) + renderReleases(releases) + '\n' + source.slice(end);
-}
-
-/** config/pins.ts with SAMSUNG_CURRENT set to `major`. */
-export function withSamsungCurrent(source: string, major: string): string {
-	const pattern = /^(export const SAMSUNG_CURRENT = )'[^']*';$/m;
-	if (!pattern.test(source)) throw Error('config/pins.ts holds no SAMSUNG_CURRENT');
-	return source.replace(pattern, `$1'${major}';`);
 }
 
 // ---------------------------------------------------------------------------------------------

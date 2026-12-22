@@ -38,7 +38,12 @@ export const Env = z.object({
 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */
 	MYBICOCCA_TEST_DEVICES: z.string().optional(),
 	/** Tests only: the suite's files to run instead of the target's areas, separated by `;`. */
-	MYBICOCCA_TEST_SUITE: z.string().optional()
+	MYBICOCCA_TEST_SUITE: z.string().optional(),
+	/**
+	 * Tests only: targets to find besides the matrix's, as a JSON array (src/suite/process.test.ts's
+	 * Android emulator of three configurations in one job, which the matrix splits into three).
+	 */
+	MYBICOCCA_TEST_TARGETS: z.string().optional()
 });
 
 /** What the parent hands each configuration's process. */

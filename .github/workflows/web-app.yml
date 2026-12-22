@@ -248,7 +248,9 @@ jobs:
 
   # One job per target, in three groups (one per system) so each keeps to its own share of the
   # account's concurrent-job limit. Each runs `node src/cli/run.ts <target>`, which provisions the
-  # machine and runs every screen configuration; the same command reproduces a target on a laptop.
+  # machine and runs the target's screen configuration (an Android emulator's configurations are
+  # targets of their own, `<emulator>-1` to `-3`, as an iOS release's devices are); the same command
+  # reproduces a target on a laptop.
   compatibility-linux:
     name: Web / ${{ matrix.id }}
     needs: [changes, check]
@@ -421,9 +423,8 @@ jobs:
         with:
           id: ${{ matrix.id }}
 
-  # The plan moves Firefox and Samsung Internet on Android from the in-page probe to geckodriver and
-  # chromedriver once a prototype proves them (and proves the chromedriver attach for every Chromium
-  # browser and in-app view). These run it on every run until then; the gate does not judge them.
+  # The plan moves Firefox on Android from the in-page probe to geckodriver once a prototype proves it
+  # (and proves the chromedriver attach for every Chromium browser and in-app view). These run it on every run until then; the gate does not judge them.
   android-prototype:
     name: Prototype / ${{ matrix.name }}
     needs: [changes, check]
@@ -436,10 +437,7 @@ jobs:
         include:
           - { name: firefox-115, args: firefox 115, api: '31', image: google_apis }
           - { name: firefox-122, args: firefox 122, api: '32', image: google_apis }
-          - { name: samsung-31, args: samsung 31, api: '30', image: google_apis }
-          - { name: samsung-16, args: samsung 16, api: '30', image: google_apis }
           - { name: chrome, args: chrome, api: '35', image: google_apis_playstore }
-          - { name: edge, args: edge, api: '30', image: google_apis }
           - { name: opera, args: opera, api: '30', image: google_apis }
           - { name: webview, args: webview 158, api: '32', image: google_apis }
           - { name: customtabs, args: customtabs chrome, api: '35', image: google_apis_playstore }

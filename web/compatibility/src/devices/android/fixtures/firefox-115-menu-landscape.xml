@@ -1,0 +1,120 @@
+<!-- Captured: CI run 50965071702, android-31-phone-firefox screen 1, ui-1-screen.xml (Firefox 115.2.1, 1280x720, toolbar at the bottom, menu scrolled to its end). Attributes the parser ignores removed. -->
+<hierarchy rotation="1">
+  <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/navigation_bar_frame" bounds="[1148,0][1280,720]">
+    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/navigation_bar_view" bounds="[1148,0][1280,720]">
+      <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/navigation_inflater" bounds="[1148,0][1280,720]">
+        <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/vertical" bounds="[1148,50][1280,670]">
+          <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/nav_buttons" bounds="[1148,50][1280,670]">
+            <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/ends_group" bounds="[1148,50][1280,670]">
+              <android.widget.RelativeLayout package="com.android.systemui" class="android.widget.RelativeLayout" bounds="[1148,50][1280,127]" />
+              <android.widget.RelativeLayout package="com.android.systemui" class="android.widget.RelativeLayout" bounds="[1148,127][1280,282]">
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Overview" resource-id="com.android.systemui:id/recent_apps" clickable="true" bounds="[1148,127][1280,282]" />
+              </android.widget.RelativeLayout>
+              <android.widget.RelativeLayout package="com.android.systemui" class="android.widget.RelativeLayout" bounds="[1148,437][1280,592]">
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Back" resource-id="com.android.systemui:id/back" clickable="true" bounds="[1148,437][1280,592]" />
+              </android.widget.RelativeLayout>
+              <android.widget.RelativeLayout package="com.android.systemui" class="android.widget.RelativeLayout" bounds="[1148,592][1280,670]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/center_group" bounds="[1148,50][1280,670]">
+              <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/home" clickable="true" bounds="[1148,280][1280,440]">
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Home" resource-id="com.android.systemui:id/home_button" clickable="true" bounds="[1148,280][1280,440]" />
+                <android.widget.RelativeLayout package="com.android.systemui" class="android.widget.RelativeLayout" bounds="[1148,280][1280,440]" />
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" resource-id="com.android.systemui:id/white_cutout" bounds="[1182,328][1246,392]" />
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" resource-id="com.android.systemui:id/white" bounds="[1182,328][1246,392]" />
+              </android.widget.FrameLayout>
+            </android.widget.LinearLayout>
+          </android.widget.FrameLayout>
+        </android.widget.FrameLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" bounds="[0,0][1280,56]">
+    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_launch_animation_container" bounds="[0,0][1148,56]" />
+    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_container" bounds="[0,0][1148,56]">
+      <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar" bounds="[0,0][1148,56]">
+        <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/status_bar_contents" bounds="[136,0][1108,56]">
+          <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" bounds="[152,4][622,56]">
+            <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/status_bar_left_side" bounds="[152,4][622,56]">
+              <android.widget.TextView package="com.android.systemui" class="android.widget.TextView" text="5:02" content-desc="5:02 AM" resource-id="com.android.systemui:id/clock" bounds="[152,4][228,56]" />
+              <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/notification_icon_area" bounds="[228,4][622,56]">
+                <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/notification_icon_area_inner" bounds="[228,4][622,56]">
+                  <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/notificationIcons" bounds="[228,4][622,56]">
+                    <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Appium Settings notification: " bounds="[228,4][272,56]" />
+                    <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Android System notification: Configure physical keyboard" bounds="[272,4][316,56]" />
+                    <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Android System notification: Serial console enabled" bounds="[316,4][360,56]" />
+                  </android.widget.FrameLayout>
+                </android.widget.LinearLayout>
+              </android.widget.FrameLayout>
+            </android.widget.LinearLayout>
+          </android.widget.FrameLayout>
+          <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/system_icon_area" bounds="[622,4][1092,56]">
+            <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/system_icons" bounds="[622,4][1092,56]">
+              <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/statusIcons" bounds="[622,4][1076,56]">
+                <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" content-desc="Wifi signal full." resource-id="com.android.systemui:id/wifi_combo" bounds="[999,8][1034,52]">
+                  <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/wifi_group" bounds="[1004,8][1034,52]">
+                    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/wifi_combo" bounds="[1004,15][1034,45]">
+                      <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" resource-id="com.android.systemui:id/wifi_signal" bounds="[1004,15][1034,45]" />
+                    </android.widget.FrameLayout>
+                  </android.widget.LinearLayout>
+                </android.widget.FrameLayout>
+                <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" content-desc="Phone three bars." resource-id="com.android.systemui:id/mobile_combo" bounds="[1034,8][1064,52]">
+                  <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/mobile_group" bounds="[1034,8][1064,52]">
+                    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" bounds="[1034,15][1064,45]">
+                      <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" resource-id="com.android.systemui:id/mobile_signal" bounds="[1034,15][1064,45]" />
+                    </android.widget.FrameLayout>
+                  </android.widget.LinearLayout>
+                </android.widget.FrameLayout>
+              </android.widget.LinearLayout>
+              <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" content-desc="Battery charging, 100 percent." resource-id="com.android.systemui:id/battery" bounds="[1076,4][1092,56]">
+                <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" bounds="[1076,17][1092,43]" />
+              </android.widget.LinearLayout>
+            </android.widget.LinearLayout>
+          </android.widget.LinearLayout>
+        </android.widget.LinearLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout package="org.mozilla.firefox" class="android.widget.FrameLayout" bounds="[561,77][1148,720]">
+    <android.widget.FrameLayout package="org.mozilla.firefox" class="android.widget.FrameLayout" bounds="[561,77][1148,720]">
+      <android.widget.FrameLayout package="org.mozilla.firefox" class="android.widget.FrameLayout" bounds="[561,77][1148,720]">
+        <android.widget.FrameLayout package="org.mozilla.firefox" class="android.widget.FrameLayout" resource-id="org.mozilla.firefox:id/mozac_browser_menu_menuView" bounds="[561,77][1148,720]">
+          <androidx.recyclerview.widget.RecyclerView package="org.mozilla.firefox" class="androidx.recyclerview.widget.RecyclerView" resource-id="org.mozilla.firefox:id/mozac_browser_menu_recyclerView" bounds="[582,106][1127,720]">
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,106][1127,172]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,106][662,148]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Downloads" resource-id="org.mozilla.firefox:id/text" bounds="[662,106][925,149]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[925,123][1095,125]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,172][1127,268]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,196][662,244]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Add-ons" resource-id="org.mozilla.firefox:id/text" bounds="[662,194][878,245]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[878,219][1095,221]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,268][1127,364]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,292][662,340]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Sync and save data" resource-id="org.mozilla.firefox:id/text" bounds="[662,290][1059,341]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[1059,315][1095,317]" />
+            </android.widget.LinearLayout>
+            <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[582,364][1127,366]" />
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,366][1127,462]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,390][662,438]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Find in page" resource-id="org.mozilla.firefox:id/text" bounds="[662,388][941,439]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[941,413][1095,415]" />
+            </android.widget.LinearLayout>
+            <android.widget.Switch package="org.mozilla.firefox" class="android.widget.Switch" text="Desktop site" resource-id="org.mozilla.firefox:id/switch_widget" checkable="true" clickable="true" bounds="[582,462][1127,558]" />
+            <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[582,558][1127,560]" />
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,560][1127,656]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,584][662,632]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Add to Home screen" resource-id="org.mozilla.firefox:id/text" bounds="[662,582][1078,633]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[1078,607][1095,609]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="org.mozilla.firefox" class="android.widget.LinearLayout" clickable="true" bounds="[582,656][1127,720]">
+              <android.widget.ImageView package="org.mozilla.firefox" class="android.widget.ImageView" resource-id="org.mozilla.firefox:id/image" bounds="[614,680][662,720]" />
+              <android.widget.TextView package="org.mozilla.firefox" class="android.widget.TextView" text="Add to shortcuts" resource-id="org.mozilla.firefox:id/text" bounds="[662,678][1015,720]" />
+              <android.view.View package="org.mozilla.firefox" class="android.view.View" bounds="[1015,703][1095,705]" />
+            </android.widget.LinearLayout>
+          </androidx.recyclerview.widget.RecyclerView>
+        </android.widget.FrameLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+</hierarchy>

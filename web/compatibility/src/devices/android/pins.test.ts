@@ -8,14 +8,12 @@ import {
 	CHROMEDRIVER_FOR_CHROME_138,
 	CHROME_LAST_ON_28,
 	CHROME_STABLE,
-	EDGE,
 	FIREFOX,
 	FIREFOX_PROTOTYPE,
 	GECKODRIVER,
 	OPERA,
 	PLAY_APPS,
 	PLAY_RELEASES,
-	SAMSUNG,
 	WEBVIEW,
 	allPins,
 	apiLevel,
@@ -27,7 +25,6 @@ import {
 	playPin,
 	playReleases,
 	pinsFor,
-	samsungFor,
 	webviewFor
 } from './pins.ts';
 
@@ -93,17 +90,17 @@ test('a Play release: its base APK first, then its splits, named after the app a
 		else assert.ok(releases.length <= 1, `${app.what}: one release is kept`);
 	}
 	const shaped = playPin({
-		app: 'edge',
+		app: 'chrome',
 		versionCode: 1,
 		versionName: '1.2',
 		minSdk: 31,
-		files: [{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('edge', '1.2', 'base') }]
+		files: [{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('chrome', '1.2', 'base') }]
 	});
-	assert.equal(shaped.file, 'edge-1.2-base.apk');
+	assert.equal(shaped.file, 'chrome-1.2-base.apk');
 	assert.equal(shaped.minApi, 31);
 	assert.equal(playFile('chrome', '1', 'config.en'), 'chrome-1-config.en.apk');
 	assert.equal(playFile('chrome', '1', 'a/b'), 'chrome-1-a_b.apk');
-	assert.throws(() => playPin({ app: 'edge', versionCode: 1, versionName: '1', minSdk: 1, files: [] }), /base APK/);
+	assert.throws(() => playPin({ app: 'chrome', versionCode: 1, versionName: '1', minSdk: 1, files: [] }), /base APK/);
 });
 
 test('Firefox by major release, the target\'s browserVersion', () => {
@@ -117,15 +114,6 @@ test('Firefox by major release, the target\'s browserVersion', () => {
 	for (const major of FIREFOX_PROTOTYPE) assert.ok(FIREFOX[major]);
 });
 
-test('Samsung Internet by major, ARM-only like Edge', () => {
-	for (const [major, pin] of Object.entries(SAMSUNG)) {
-		assert.equal(samsungFor(major), pin);
-		assert.ok(pin.version.startsWith(`${major}.`), pin.what);
-		assert.equal(pin.abi, 'arm64-v8a');
-	}
-	assert.throws(() => samsungFor('20'), /No pinned Samsung Internet 20/);
-	assert.equal(EDGE.abi, 'arm64-v8a');
-});
 
 test('Chrome: the stable one, and 138 on Android 9', () => {
 	assert.equal(chromeFor(28), CHROME_LAST_ON_28);
@@ -150,8 +138,6 @@ test('what each target installs', () => {
 	assert.deepEqual(pinsFor(target({ chrome: 'pinned' })), [CHROME_STABLE]);
 	assert.deepEqual(pinsFor(target({ chrome: 'pinned', api: '28' })), [CHROME_LAST_ON_28]);
 	assert.deepEqual(pinsFor(target({ browser: 'firefox', api: '32', image: 'google_apis', browserVersion: '122' })).map((p) => p.version), ['122.1.0']);
-	assert.deepEqual(pinsFor(target({ browser: 'samsung', api: '30', image: 'google_apis', browserVersion: '16' })), [SAMSUNG['16']]);
-	assert.deepEqual(pinsFor(target({ browser: 'edge', api: '30', image: 'google_apis' })), [EDGE]);
 	assert.deepEqual(pinsFor(target({ browser: 'opera' })), [OPERA]);
 	assert.deepEqual(pinsFor(target({ browser: 'customtabs', host: 'chrome' })), [CHROME_STABLE]);
 	assert.deepEqual(pinsFor(target({ browser: 'customtabs', host: 'firefox', api: '33' })), [FIREFOX[FIREFOX_CURRENT]]);
@@ -162,7 +148,6 @@ test('what each target installs', () => {
 
 test('a pin below its lowest API level is refused before anything downloads', () => {
 	assert.throws(() => pinsFor(target({ browser: 'webview', api: '31', browserVersion: '158' })), /needs API 32/);
-	assert.throws(() => pinsFor(target({ browser: 'samsung', api: '29', image: 'google_apis', browserVersion: '31' })), /needs API 30/);
 });
 
 for (const t of targets)

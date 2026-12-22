@@ -57,7 +57,7 @@ describe('reading a run', () => {
 				['macos-26-safari', 'cancelled', 0],
 				['ios-18.5-iphone-16', 'broken', 1],
 				['android-35-chrome-phone', 'failed', 2],
-				['android-30-samsung-tablet', 'not run', 0]
+				['android-30-opera-tablet', 'not run', 0]
 			]
 		);
 		assert.equal(byId(jobs, 'ios-18.5-iphone-16').why, 'stopped early');
@@ -211,7 +211,7 @@ describe('the HTML report', () => {
 	test('lists every job and links only the files it has, relative to the reports folder', () => {
 		const html = renderHtml({ jobs: load(), sha: '0123456789', today: TODAY, generated: new Date(0), has: (p) => !p.includes('003-map') });
 		assert.match(html, /^<!DOCTYPE html>/);
-		for (const id of ['ubuntu-24-04-chrome', 'macos-26-safari', 'android-30-samsung-tablet']) assert.match(html, new RegExp(`id="j-${id}"`));
+		for (const id of ['ubuntu-24-04-chrome', 'macos-26-safari', 'android-30-opera-tablet']) assert.match(html, new RegExp(`id="j-${id}"`));
 		assert.match(html, /<h2 id="p-Android-phones">Android phones<\/h2>/);
 		assert.match(html, /href="report-ubuntu-24.04-chrome\/run\/film.mp4#t=123">film at 2:05</);
 		assert.match(html, /src="report-ubuntu-24.04-chrome\/run\/evidence\/003-dialog.png"/);

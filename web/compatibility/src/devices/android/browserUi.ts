@@ -32,6 +32,22 @@ export interface BrowserUi {
 	 * configuration's results, for an error the names on screen do not explain: what to add to it.
 	 */
 	keep(label: string): Promise<string>;
+	/** Whether the screen is turned (landscape) now. */
+	turned(): boolean;
+	/** Runs `work` with the screen upright, and turns it back after. */
+	upright<T>(work: () => Promise<T>): Promise<T>;
+}
+
+/**
+ * Runs a step of the browser's menu, and once more upright when it found nothing on a turned screen:
+ * a menu longer than the landscape screen is tall runs off its bottom edge, where no scroll reaches
+ * (Firefox 115's popup on 1280×720, its RecyclerView laid out past the screen, Settings under it:
+ * CI run 50965071702, ui-1-screen.xml). A person turns the phone; the step's result is the retry's.
+ */
+async function withMenuUpright<T>(ui: BrowserUi, attempt: () => Promise<T | undefined>): Promise<T | undefined> {
+	const result = await attempt();
+	if (result !== undefined || !ui.turned()) return result;
+	return ui.upright(attempt);
 }
 
 /**
@@ -222,12 +238,15 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 
 /** Opens the browser's menu and picks an item. */
 export async function menu(ui: BrowserUi, item: string): Promise<void> {
-	await openMenu(ui);
-	if (!(await tapText(ui, item))) {
-		const instead = await shown(ui);
+	let instead = '';
+	const tapped = await withMenuUpright(ui, async () => {
+		await openMenu(ui);
+		if (await tapText(ui, item)) return true;
+		instead = await shown(ui);
 		await ui.e.keyevent(BACK);
-		throw Error(`${ui.browser}'s menu has no item ${item}${instead}`);
-	}
+		return undefined;
+	});
+	if (!tapped) throw Error(`${ui.browser}'s menu has no item ${item}${instead}`);
 }
 
 async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
@@ -242,30 +261,37 @@ async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
 /** Asks for the desktop or mobile site from the menu, after reading whether it is on already. */
 export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean): Promise<void> {
 	const label = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop)$/i;
-	await openMenu(ui);
-	const found = await scrollTo(ui, label);
-	const nodes = await ui.tree();
-	const item = found && named(nodes, label)[0];
-	if (!item) {
-		const instead = await shown(ui);
-		await ui.e.keyevent(BACK);
-		throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
-	}
-	const state = checkedState(nodes, item);
-	if (state === null) {
-		await ui.e.keyevent(BACK);
-		throw Error(`${ui.browser}'s menu does not say whether the desktop site is on`);
-	}
-	if (state === on) {
-		await ui.e.keyevent(BACK);
-		return;
-	}
-	const before = await page.document();
-	const at = middle(item.bounds);
-	await ui.e.tap(at.x, at.y);
-	await page.next(before, 30_000).catch(() => {
-		throw Error(`Asking for the ${on ? 'desktop' : 'mobile'} site did not load the page again`);
+	let instead = '';
+	// Found, read and tapped in one go: upright, the item is where the upright screen shows it.
+	const done = await withMenuUpright(ui, async () => {
+		await openMenu(ui);
+		const found = await scrollTo(ui, label);
+		const nodes = await ui.tree();
+		const item = found && named(nodes, label)[0];
+		if (!item) {
+			instead = await shown(ui);
+			await ui.e.keyevent(BACK);
+			return undefined;
+		}
+		const state = checkedState(nodes, item);
+		if (state === null) {
+			const unclear = await shown(ui, 'desktop-site');
+			await ui.e.keyevent(BACK);
+			throw Error(`${ui.browser}'s menu does not say whether the desktop site is on${unclear}`);
+		}
+		if (state === on) {
+			await ui.e.keyevent(BACK);
+			return true;
+		}
+		const before = await page.document();
+		const at = middle(item.bounds);
+		await ui.e.tap(at.x, at.y);
+		await page.next(before, 30_000).catch(() => {
+			throw Error(`Asking for the ${on ? 'desktop' : 'mobile'} site did not load the page again`);
+		});
+		return true;
 	});
+	if (!done) throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
 }
 
 /** Where the browser's address bar or toolbar is now. */
@@ -278,8 +304,7 @@ async function barAt(ui: BrowserUi, pkg: string): Promise<'top' | 'bottom' | und
 /**
  * Moves the address bar or toolbar, through each browser's own setting, and checks where it ends
  * up: Chrome through its address bar's long-press menu (Chrome 135 on) or Settings › Address bar;
- * Firefox through Settings › Customize; Samsung Internet through Settings › Layout and menus;
- * Edge through its settings. A position that is not reached fails.
+ * Firefox through Settings › Customize. A position that is not reached fails.
  */
 export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | 'bottom' | 'compact'): Promise<void> {
 	if (where === 'compact') throw new Unsupported(`${ui.browser} has no compact bar`);
@@ -308,18 +333,6 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 		await step(ui, '(?i)^(customize|personalizza)$', 'in its settings');
 		await step(ui, option, 'for the toolbar');
 		await back(2);
-	} else if (app.name === 'samsung') {
-		await menu(ui, settings);
-		await step(ui, '(?i)^(layout and menus|layout e menu)$', 'in its settings');
-		await step(ui, '(?i)^(address bar( position)?|toolbar( position)?|posizione barra degli indirizzi)$', 'in Layout and menus');
-		await step(ui, option, 'for the address bar');
-		await back(3);
-	} else if (app.name === 'edge') {
-		await menu(ui, settings);
-		await tapText(ui, '(?i)^(appearance|aspetto|general|generale)$');
-		await step(ui, '(?i)^(address bar( position)?|toolbar( position)?|address bar location|posizione barra degli indirizzi)$', 'in its settings');
-		await step(ui, option, 'for the address bar');
-		await back(3);
 	} else throw new Unsupported(`${app.label}'s bar does not move`);
 	await ui.sleep(1000);
 	const now = await barAt(ui, app.package);
@@ -357,29 +370,4 @@ export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
 		if (now.on !== true) throw Error(`Firefox's automatic font sizing stayed off after a tap on it${await shown(ui, 'firefox-fonts')}`);
 	}
 	for (let i = 0; i < 2; i++) await ui.e.keyevent(BACK);
-}
-
-/** Samsung Internet's own text size slider, moved a step at a time until its label says `percent`%. */
-export async function samsungTextSize(ui: BrowserUi, percent: number): Promise<void> {
-	await menu(ui, '(?i)^(settings|impostazioni)$');
-	await step(ui, '(?i)^(accessibility|accessibilità)$', 'in its settings');
-	const label = async () => {
-		const nodes = await ui.tree();
-		const shown = nodes.find((n) => !n.inPage && /^\d+\s?%$/.test(n.text.trim()));
-		const bar = nodes.find((n) => !n.inPage && /SeekBar/.test(n.cls));
-		return { value: shown ? Number.parseInt(shown.text, 10) : NaN, bar };
-	};
-	let now = await label();
-	if (!now.bar || Number.isNaN(now.value)) throw Error("Samsung Internet's accessibility settings show no text size slider");
-	// The slider takes the arrow keys once it has the focus: a tap at its thumb's end gives it.
-	const end = now.bar.bounds;
-	await ui.e.tap(now.value >= percent ? end.left + 8 : end.right - 8, middle(end).y);
-	for (let i = 0; i < 60; i++) {
-		now = await label();
-		if (now.value === percent) break;
-		await ui.e.keyevent(now.value < percent ? 22 : 21);
-		await ui.sleep(150);
-	}
-	for (let i = 0; i < 2; i++) await ui.e.keyevent(BACK);
-	if (now.value !== percent) throw Error(`Samsung Internet's text size stayed at ${now.value}%, not ${percent}%`);
 }

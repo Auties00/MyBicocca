@@ -25,16 +25,11 @@ function cutSomething(site: Site, what: string) {
 const LINK = 'a[href*="/elearning"]';
 
 area(() => {
-	scenario('slow network', async (_t, c) => {
-		const d = c.device;
-		c.site.network = 'slow';
-		await visit(d, c.site, 'services/exams', { timeout: 90_000 });
-		await audit(d, 'services/exams on a slow network');
-	});
-
 	// The app's code is cut the first time it is asked for, as a train's tunnel cuts it. Only a browser
 	// that has not cached the code yet asks the network for it: this area runs before any other page of
-	// the configuration loads, while the service worker has nothing.
+	// the configuration loads, and this scenario first in it, while the service worker has nothing. (After
+	// the slow network's visit, the worker had precached the code: Chrome and Firefox 162 on Android 9
+	// to 12 then cut nothing, CI run 50965071702.)
 	scenario('interrupted network', async (_t, c) => {
 		const d = c.device;
 		c.site.network = 'flaky';
@@ -49,6 +44,13 @@ area(() => {
 		cutSomething(c.site, 'interrupted network');
 		await visit(d, c.site, 'elearning');
 		await audit(d, 'elearning after the interruption');
+	});
+
+	scenario('slow network', async (_t, c) => {
+		const d = c.device;
+		c.site.network = 'slow';
+		await visit(d, c.site, 'services/exams', { timeout: 90_000 });
+		await audit(d, 'services/exams on a slow network');
 	});
 
 	// Going from page to page needs no network: the service worker keeps every page's code ahead of

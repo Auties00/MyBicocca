@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
-import { below, IOS, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { below, IOS, IOS_LEFT_OUT, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
 import { groupOf, INTERLEAVE, ordered, outputs, plan, readDurations } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
@@ -31,10 +31,13 @@ const ios = of('ios');
 const android = of('android');
 const desktop = of('desktop');
 
-test('unique jobs on allowed runners, fewer than GitHub allows', () => {
+test('unique jobs on allowed runners, fewer than GitHub allows in each system\'s matrix', () => {
 	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
-	assert.ok(targets.length < MAX_JOBS, String(targets.length));
 	for (const t of targets) assert.ok(t.runner in RUNNERS, `${t.id}: ${t.runner}`);
+	for (const group of GROUPS) {
+		const count = targets.filter((t) => RUNNERS[t.runner] === group).length;
+		assert.ok(count < MAX_JOBS, `${group}: ${count}`);
+	}
 });
 
 // ── Quarantine ───────────────────────────────────────────────────────────────────────────────────
@@ -94,6 +97,17 @@ test('every iOS release has three iPhones and two iPads, one screen each', () =>
 	}
 });
 
+test('an iOS release left out comes back only with its note taken out', () => {
+	for (const version of Object.keys(IOS_LEFT_OUT)) {
+		assert.ok(!IOS.some((r) => r.version === version), `${version} is in IOS and in IOS_LEFT_OUT`);
+		assert.deepEqual(
+			targets.filter((t) => t.kind === 'ios' && t.version === version).map((t) => t.id),
+			[],
+			`no ${version} target while IOS_LEFT_OUT says why it is not tested`
+		);
+	}
+});
+
 test('an iOS below the oldest supported Safari is run, for its "unsupported" page', () => {
 	assert.ok(below(IOS_UNSUPPORTED, lowest.safari));
 	assert.ok(!below(lowest.safari, lowest.safari));
@@ -117,10 +131,9 @@ test('Firefox and the in-app views run on iOS', () => {
 test('Chrome and Firefox run on every Android level and family', () => {
 	for (const browser of ['chrome', 'firefox'] as const)
 		for (const level of ANDROID_LEVELS) {
-			const families = android
-				.filter((t) => t.api === level && t.browser === browser && t.chrome !== 'image')
-				.map((t) => t.family)
-				.sort();
+			const families = [
+				...new Set(android.filter((t) => t.api === level && t.browser === browser && t.chrome !== 'image').map((t) => t.family))
+			].sort();
 			const expected =
 				parseInt(level) >= 34 ? ['foldable', 'phone', 'tablet'] : ['phone', 'tablet'];
 			assert.deepEqual(families, expected, `${browser} ${level}`);
@@ -136,24 +149,16 @@ test('Chrome and Firefox run on every Android level and family', () => {
 	);
 });
 
-test('Samsung, Edge and Opera run on the ARM-translating Android 11 image', () => {
-	for (const browser of ['samsung', 'edge', 'opera'] as const) {
-		const jobs = android.filter((t) => t.browser === browser);
-		assert.ok(jobs.length, browser);
-		for (const t of jobs) {
-			assert.equal(t.api, '30', t.id);
-			assert.equal(t.image, 'google_apis', t.id);
-		}
+test('Opera runs on Android 11, on phones and tablets; Samsung Internet and Edge are not tested', () => {
+	const opera = android.filter((t) => t.browser === 'opera');
+	for (const t of opera) {
+		assert.equal(t.api, '30', t.id);
+		assert.equal(t.image, 'google_apis', t.id);
 	}
-	const samsung = android.filter((t) => t.browser === 'samsung');
-	assert.equal(new Set(samsung.map((t) => t.browserVersion)).size, 2);
-	// Their ARM-translating image is Android 11, below the Pixel Fold's Android 14: no foldable.
-	for (const family of ['phone', 'tablet'])
-		for (const browser of ['samsung', 'edge'])
-			assert.ok(
-				android.some((t) => t.browser === browser && t.family === family),
-				`${browser} ${family}`
-			);
+	// Android 11 is below the Pixel Fold's Android 14: no foldable.
+	assert.deepEqual(new Set(opera.map((t) => t.family)), new Set(['phone', 'tablet']));
+	// Published for ARM only, which no emulator here runs (config/android.ts): no target of either.
+	for (const browser of ['samsung', 'edge']) assert.ok(!android.some((t) => (t.browser as string) === browser), browser);
 });
 
 test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => {
@@ -161,19 +166,30 @@ test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => 
 	assert.ok(android.some((t) => t.browser === 'webview' && t.browserVersion));
 });
 
+/** An Android job's emulator: its id without the configuration's number. */
+const emulatorOf = (id: string) => id.replace(/-\d$/, '');
+
 test('ids name no browser release that changes with the pins', () => {
-	for (const t of android) assert.doesNotMatch(t.id, /-\d+$/, t.id);
-	for (const family of ['phone', 'tablet'])
-		for (const name of ['oldest', 'current'])
-			assert.equal(
-				android.filter((t) => t.browser === 'samsung' && t.family === family && t.id.endsWith(`-samsung-${name}`)).length,
-				1,
-				`${family} ${name}`
-			);
+	for (const t of android) {
+		assert.match(t.id, /-[1-3]$/, `${t.id}: the configuration's number`);
+		assert.doesNotMatch(emulatorOf(t.id), /-\d+$/, t.id);
+	}
 });
 
-test('each Android emulator has one to three screens, derived from its id alone', () => {
-	for (const t of android) assert.ok(t.screens.length >= 1 && t.screens.length <= 3, t.id);
+test('each Android emulator has one to three screens, one job each, derived from its id alone', () => {
+	// One configuration per job, numbered from 1 with none missing: a phone and a foldable three, a tablet two.
+	const byEmulator = new Map<string, string[]>();
+	for (const t of android) {
+		assert.equal(t.screens.length, 1, t.id);
+		byEmulator.set(emulatorOf(t.id), [...(byEmulator.get(emulatorOf(t.id)) ?? []), t.id]);
+	}
+	for (const [emulator, ids] of byEmulator) {
+		assert.ok(ids.length >= 1 && ids.length <= 3, emulator);
+		assert.deepEqual(ids, ids.map((_, i) => `${emulator}-${i + 1}`), emulator);
+		// The configurations of one emulator differ, as when one job ran them all.
+		const shapes = android.filter((t) => emulatorOf(t.id) === emulator).map((t) => JSON.stringify(t.screens[0]));
+		assert.equal(new Set(shapes).size, shapes.length, emulator);
+	}
 	assert.equal(seed('android-34-phone-chrome'), seed('android-34-phone-chrome'));
 	assert.notEqual(seed('android-34-phone-chrome'), seed('android-35-phone-chrome'));
 	// Built again in another process, after other modules, the screens are the same.
@@ -217,7 +233,7 @@ const BOOL = [false, true] as const;
 
 test('every bar position, text size, theme, cutout and posture gets the full suite', () => {
 	const all = androidScreens.map(({ s }) => s);
-	for (const browser of ['chrome', 'firefox', 'samsung', 'edge'] as const) {
+	for (const browser of ['chrome', 'firefox'] as const) {
 		const phones = android
 			.filter((t) => t.browser === browser && t.family === 'phone')
 			.flatMap((t) => t.screens);
@@ -363,7 +379,6 @@ test('the schema refuses settings a browser or screen cannot have', () => {
 		{ ...phone, family: 'tablet', screens: [{ ...screen, bars: 'top' }] },
 		/phone-sized screen/
 	);
-	refused({ ...phone, browser: 'samsung', chrome: undefined }, /pinned at/);
 	refused({ ...phone, browser: 'webview', chrome: undefined }, /pinned at/);
 	refused({ ...phone, browser: 'firefox', chrome: undefined }, /pinned at/);
 	refused({ ...desktop[0], scale: 1.75 }, /display scaling/);

@@ -53,7 +53,20 @@ function ios(
 }
 
 /**
- * The last runtime of each major, plus the first and latest of the current and previous majors. Per
+ * Releases left out of the matrix, and why. Owner's decision; a release listed here must not come
+ * back in `IOS` before its entry is taken out (matrix.test.ts checks it).
+ */
+export const IOS_LEFT_OUT: Readonly<Record<string, string>> = {
+	'16.4':
+		"Xcode 26.6 (the macos-26 image's only Xcode) launches WebDriverAgent's test runner suspended on " +
+		'the iOS 16.4 runtime and never resumes it ("The test runner hung before establishing ' +
+		'connection", run 50965071702, every 16.4 job), and Appium\'s route around xcodebuild ' +
+		'(usePreinstalledWDA) needs iOS 17 or later. To be tried again with a newer Xcode.'
+};
+
+/**
+ * The last runtime of each major but 16 (IOS_LEFT_OUT), plus the first and latest of the current and
+ * previous majors. Per
  * version: a compact, a regular and a large iPhone, a regular iPad and an iPad Pro. Device types are
  * those the runtime knows (a model newer than the runtime is refused).
  */
@@ -66,11 +79,6 @@ export const IOS: readonly {
 		version: lowest.safari,
 		phones: ['iPhone SE (3rd generation)', 'iPhone 13', 'iPhone 13 Pro Max'],
 		tablets: ['iPad (9th generation)', 'iPad Pro (12.9-inch) (5th generation)']
-	},
-	{
-		version: '16.4',
-		phones: ['iPhone SE (3rd generation)', 'iPhone 14', 'iPhone 14 Pro Max'],
-		tablets: ['iPad (10th generation)', 'iPad Pro (12.9-inch) (6th generation)']
 	},
 	{
 		version: '17.5',
