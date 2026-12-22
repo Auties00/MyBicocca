@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { apiLevel } from './pins.ts';
-import { cutoutsOf, densityFor, describeScreen, deviceName, physicalSize, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
+import { cutoutsOf, densityFor, describeScreen, deviceName, overrideSize, physicalSize, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
 
 const pixel5 = { width: 1080, height: 2340 };
 const base: Screen = { text: 1, dark: false, turned: false };
@@ -104,6 +104,8 @@ test('device names and physical sizes', () => {
 	assert.equal(deviceName('pixel_5'), 'Pixel 5');
 	assert.deepEqual(physicalSize('Physical size: 1080x2340\nOverride size: 720x1280\n'), pixel5);
 	assert.throws(() => physicalSize('nothing'));
+	assert.deepEqual(overrideSize('Physical size: 1080x2340\nOverride size: 720x1280\n'), { width: 720, height: 1280 });
+	assert.equal(overrideSize('Physical size: 1080x2340\n'), undefined);
 });
 
 // Every screen the matrix runs, on an image of its API level as AOSP ships it: what the
@@ -115,3 +117,17 @@ for (const t of targets)
 			for (const screen of t.screens) screenCommands(screen, pixel5, image(api), api);
 		});
 	}
+
+test('a touch lands on the panel where the display shows the point, however it is turned and fitted', () => {
+	const display = { width: 1440, height: 3200 };
+	// Checked on the API 28 emulator: the page saw 192,326 and 288,539 (at 3.75 px each, below its bars).
+	assert.deepEqual(touchAt({ x: 720, y: 1600 }, 0, pixel5, display), { x: 16384, y: 16384 });
+	assert.deepEqual(touchAt({ x: 1080, y: 2400 }, 0, pixel5, display), { x: 24370, y: 24575 });
+	// The same spot of the panel, with the display turned each way.
+	const upright = touchAt({ x: 100, y: 300 }, 0, pixel5, display);
+	assert.deepEqual(touchAt({ x: 300, y: 1340 }, 1, pixel5, display), upright);
+	assert.deepEqual(touchAt({ x: 1340, y: 2900 }, 2, pixel5, display), upright);
+	assert.deepEqual(touchAt({ x: 2900, y: 100 }, 3, pixel5, display), upright);
+	// A display of the panel's own size covers it.
+	assert.deepEqual(touchAt({ x: 1080, y: 2340 }, 0, pixel5), { x: 32767, y: 32767 });
+});

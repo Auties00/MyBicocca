@@ -149,6 +149,28 @@ export function physicalSize(wmSize: string): Physical {
 	return parseSize(size);
 }
 
+/** The size `wm size` overrides the display's natural one with, if any. */
+export function overrideSize(wmSize: string): Physical | undefined {
+	const size = wmSize.match(/Override size:\s*(\d+x\d+)/)?.[1];
+	return size ? parseSize(size) : undefined;
+}
+
+/** The touch panel's own coordinates run from 0 to this, whatever its pixels (the emulator's virtio screen). */
+const TOUCH_MAX = 32767;
+
+/**
+ * Where the panel is touched for a point of the display as it is turned: turned back to the natural
+ * orientation, then onto the panel, where a display of another size (`wm size`) is fitted, centred.
+ * `rotation` counts quarter turns, as `dumpsys display` does.
+ */
+export function touchAt(at: { x: number; y: number }, rotation: number, panel: Physical, display: Physical = panel) {
+	const { width: w, height: h } = display;
+	const { x, y } = [at, { x: w - at.y, y: at.x }, { x: w - at.x, y: h - at.y }, { x: at.y, y: h - at.x }][rotation];
+	const scale = Math.min(panel.width / w, panel.height / h);
+	const raw = (value: number, size: number, whole: number) => Math.round((((whole - size * scale) / 2 + value * scale) / whole) * TOUCH_MAX);
+	return { x: raw(x, w, panel.width), y: raw(y, h, panel.height) };
+}
+
 /** Android has none of these: asking for them fails, rather than leaving the page as it was. */
 export function unsupported(settings: Partial<Settings>): string[] {
 	const asked: string[] = [];
