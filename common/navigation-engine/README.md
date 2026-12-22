@@ -14,6 +14,11 @@ the first proof of concept: Bluetooth beacons, steps, walking direction, walls a
   - `floors`: floor changes from the barometer. A change counts when the height leaves one level
     and settles on another, standing still (a lift) or walking on (stairs), and only moves
     particles that are near stairs or a lift;
+- `format/` reads and writes the navigation data file: the campus in sections per building and
+  layer (geometry, room names, beacon references for now), each with a version and a CRC-32, so a
+  client can fetch the index and then one section. `to_text` and `from_text` convert it to JSON
+  and back without loss. A section's payload is compact JSON until the encoding is chosen by
+  measuring, as the specification leaves it open.
 - `ffi/` is the JNI bridge for Android clients.
 - `replay/` runs recorded Lab sessions through the engine and writes `est.csv` per session. It is
   a local development tool, not shipped.
@@ -29,6 +34,19 @@ Recordings and venue files never enter this repository; pass their paths.
 cargo run --release -p navigation-replay -- --venue <venue dir> --layout L1 \
     --walkable <walkable.json> --sessions <sessions dir> --out <out dir> [--keep-every 2] [--seed 1]
 ```
+
+`--data <file> --building U14` takes the beacons and grids from a data file instead of
+`--venue`, `--layout` and `--walkable`, and replays identically.
+
+`navigation-data` builds, dumps, packs and checks data files (also local only, never shipped):
+
+```sh
+cargo run --release -p navigation-replay --bin navigation-data -- build --venue <venue dir> \
+    --layout L2 --walkable <walkable.json> --plans <plans dir> --building U14 --out u14.navdata
+cargo run --release -p navigation-replay --bin navigation-data -- check u14.navdata
+```
+
+A data file built with beacon positions stays out of this repository like the venue files.
 
 `--keep-every 2` or `3` drops beacons to simulate 8 m or 12 m spacing from a 4 m layout.
 

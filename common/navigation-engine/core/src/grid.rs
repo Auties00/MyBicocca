@@ -1,6 +1,6 @@
 //! A floor's walkable space as a grid of classed cells, derived offline from the floor plan.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// What a cell of a [`FloorGrid`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ impl CellClass {
 }
 
 /// The file form: row 0 is `y0`, each row run-length coded as `<count><class>`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct GridSource {
     pub floor: i32,
     pub x0: f64,
