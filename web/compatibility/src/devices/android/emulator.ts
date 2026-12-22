@@ -7,10 +7,11 @@
 //   MYBICOCCA_TARGET, to $GITHUB_ENV for android-host's cache of pinned files)
 // and the runner's `script:` then runs the job (`node src/cli/run.ts <target-id>`), which provisions
 // through provision.ts. Locally, with no emulator attached, `boot` starts one with the same settings.
-import { execFile, spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { openSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { CheckedTarget } from '../../config/schema.ts';
 import type { AndroidTarget } from './browsers.ts';
 
@@ -80,27 +81,45 @@ export function parseTarget(json: string): AndroidTarget {
 export async function boot(target: AndroidTarget): Promise<void> {
 	const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
 	if (!sdk) throw Error('Set ANDROID_HOME to boot an emulator locally');
-	const run = promisify(execFile);
 	const inputs = runnerInputs(target);
-	const tool = (name: string) => join(sdk, 'cmdline-tools', 'latest', 'bin', name);
-	await run(tool('sdkmanager'), [...SDK_PACKAGES, systemImage(target)], { timeout: 30 * 60_000, killSignal: 'SIGKILL' });
-	const create = spawn(tool('avdmanager'), [
+	const windows = process.platform === 'win32';
+	// On Windows both tools are batch files, which only a shell runs, and which split an argument at
+	// its semicolons (every package's name has some) unless it is quoted.
+	const tool = (name: string, args: string[]) =>
+		spawn(
+			windows ? `"${join(sdk, 'cmdline-tools', 'latest', 'bin', name)}.bat"` : join(sdk, 'cmdline-tools', 'latest', 'bin', name),
+			windows ? args.map((a) => `"${a}"`) : args,
+			{ stdio: ['pipe', 'inherit', 'inherit'], shell: windows, timeout: 30 * 60_000, killSignal: 'SIGKILL' }
+		);
+	const ended = (name: string, child: ChildProcess) =>
+		new Promise<void>((done, fail) => {
+			child.on('error', fail);
+			child.on('exit', (code) => (code === 0 ? done() : fail(Error(`${name} exited with ${code}`))));
+		});
+	const install = tool('sdkmanager', [...SDK_PACKAGES, systemImage(target)]);
+	install.stdin?.end();
+	await ended('sdkmanager', install);
+	const create = tool('avdmanager', [
 		'create', 'avd', '--force', '--name', inputs['avd-name'], '--package', systemImage(target), '--device', inputs.profile
 	]);
-	create.stdin.end('no\n');
-	await new Promise<void>((done, fail) =>
-		create.on('exit', (code) => (code === 0 ? done() : fail(Error(`avdmanager exited with ${code}`))))
-	);
+	create.stdin?.end('no\n');
+	await ended('avdmanager', create);
+	// The data partition as the workflow's emulator action sets it: the emulator's own option refuses
+	// more than 2047 MB.
+	const avds = process.env.ANDROID_AVD_HOME ?? join(homedir(), '.android', 'avd');
+	await appendFile(join(avds, `${inputs['avd-name']}.avd`, 'config.ini'), `disk.dataPartition.size=${inputs['disk-size']}\n`);
+	const log = join(tmpdir(), 'mybicocca-emulator.log');
+	console.log(`The emulator's log: ${log}`);
+	const output = openSync(log, 'w');
 	const emulator = spawn(
 		join(sdk, 'emulator', 'emulator'),
 		[
 			'-avd', inputs['avd-name'],
 			'-cores', inputs.cores,
 			'-memory', inputs['ram-size'].replace(/M$/, ''),
-			'-partition-size', inputs['disk-size'].replace(/M$/, ''),
 			...inputs['emulator-options'].split(' ')
 		],
-		{ detached: true, stdio: 'ignore' }
+		{ detached: true, stdio: ['ignore', output, output], windowsHide: true }
 	);
 	emulator.unref();
 }
