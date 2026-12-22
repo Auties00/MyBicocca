@@ -65,6 +65,28 @@ describe('legacyStyles', () => {
 		expect(build(plain)).toBe(tidy(plain));
 	});
 
+	it('keeps starting styles from the Chromium releases a reload hangs on, wherever they are', () => {
+		expect(build('@starting-style { .a { opacity: 0 } }')).toBe(
+			tidy('@supports (color: light-dark(red, red)) { @starting-style { .a { opacity: 0 } } }')
+		);
+		expect(build('@media (hover: hover) { @starting-style { .a { opacity: 0 } } }')).toBe(
+			tidy(
+				'@media (hover: hover) { @supports (color: light-dark(red, red)) { @starting-style { .a { opacity: 0 } } } }'
+			)
+		);
+		const guarded =
+			'@supports (color: light-dark(red, red)) { @starting-style { .a { opacity: 0 } } }';
+		expect(build(guarded)).toBe(tidy(guarded));
+	});
+
+	it('keeps a starting style nested in a rule from those releases too', () => {
+		expect(build('.a { opacity: 1; @starting-style { opacity: 0 } }')).toBe(
+			tidy(
+				'.a { opacity: 1; @supports (color: light-dark(red, red)) { @starting-style { opacity: 0 } } }'
+			)
+		);
+	});
+
 	it('repeats the layers an older browser would ignore', () => {
 		expect(build('@layer base { a { color: red } }')).toBe(
 			tidy(

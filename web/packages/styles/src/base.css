@@ -213,6 +213,16 @@
 		pointer-events: none !important;
 	}
 
+	/*
+	 * A dialog that has closed stays in the top layer while it fades out. Browsers now let presses
+	 * through it, but Chromium before 122 (Edge 119 and 120 among them) still gives them to it: a
+	 * button tapped as a sheet goes takes nothing.
+	 */
+	dialog:not([open]),
+	dialog:not([open])::backdrop {
+		pointer-events: none !important;
+	}
+
 	:where(dialog, [popover])::backdrop {
 		background: transparent;
 	}

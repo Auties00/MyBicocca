@@ -58,22 +58,62 @@
 			}
 		</style>
 		<script>
+			/* The page leaving, followed from the very start for the guard below and preloadRecovery.ts
+			   (`Leaving`): from beforeunload (Back included) until the next page commits, Firefox cuts off
+			   the code still loading, and a reload for it would undo the leaving. */
+			var leaving = (window.__mybicoccaLeaving = { since: 0, gone: false });
+			addEventListener('beforeunload', function () {
+				leaving.since = Date.now();
+			});
+			addEventListener('pagehide', function () {
+				leaving.gone = true;
+			});
+			addEventListener('pageshow', function (event) {
+				if (!event.persisted) return;
+				leaving.since = 0;
+				leaving.gone = false;
+			});
+			/* A page taking a press or a key is not leaving: after a link to another app, a download or a
+			   prompt declined, the page stays. */
+			var staying = function () {
+				leaving.since = 0;
+			};
+			addEventListener('pointerdown', staying, true);
+			addEventListener('keydown', staying, true);
 			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page
-			   stays blank. Reload once, within the cooldown preloadRecovery.ts keeps (same key). */
+			   stays blank. Reload once, within the cooldown preloadRecovery.ts keeps (same key), and as its
+			   reloadUnlessLeaving does: held while the page is leaving, until it is found to stay (still
+			   here 30 s later, or taking a press or a key), and never once it has gone. */
 			addEventListener('unhandledrejection', function (event) {
 				var reason = event.reason;
 				var message = String((reason && reason.message) || reason);
+				var key = 'mybicocca:preload-reload-at';
 				if (window.__mybicoccaStarted) return;
 				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
 				try {
-					var last = Number(sessionStorage.getItem('mybicocca:preload-reload-at'));
+					var last = Number(sessionStorage.getItem(key));
 					if (last && Date.now() - last < 30000) return;
-					sessionStorage.setItem('mybicocca:preload-reload-at', String(Date.now()));
+					sessionStorage.setItem(key, sessionStorage.getItem(key) || '0');
 				} catch (e) {
 					return;
 				}
 				event.preventDefault();
-				location.reload();
+				var done = false;
+				var reload = function () {
+					if (done || leaving.gone) return;
+					done = true;
+					try {
+						sessionStorage.setItem(key, String(Date.now()));
+					} catch (e) {
+						return;
+					}
+					location.reload();
+				};
+				var wait = leaving.since ? 30000 - (Date.now() - leaving.since) : 0;
+				if (wait <= 0 && !leaving.gone) return reload();
+				setTimeout(reload, Math.max(wait, 0));
+				addEventListener('pointerdown', reload, true);
+				addEventListener('keydown', reload, true);
 			});
 			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
 			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and

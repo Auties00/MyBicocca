@@ -1,4 +1,4 @@
-import type { Container, Declaration, Plugin, Rule } from 'postcss';
+import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
 
 /**
  * Fallbacks for browsers a student may still have: Chrome from 91 (Android 12 as it shipped) and
@@ -16,8 +16,17 @@ import type { Container, Declaration, Plugin, Rule } from 'postcss';
  *   (`PHONE_CONTAINER_PX`);
  * - `dvh` and its kin: hundredths of the window as the app's `polyfills.ts` measures it. A plain
  *   `vh` counts the space under the address bar, putting the end of a full-height page out of reach;
- * - `translate`, `rotate` and `scale`: one `transform`.
+ * - `translate`, `rotate` and `scale`: one `transform`;
+ * - `@starting-style`: behind `STARTING_STYLE_SAFE`. Chrome 118 to 121 (Edge too) stop answering when
+ *   a page whose style sheets hold any `@starting-style` rule is reloaded, the sheets then coming
+ *   from the cache; they never paint a starting style either way.
  */
+/**
+ * What a browser passes before it reads `@starting-style`: Chrome from 123, Safari from 17.5 and
+ * Firefox from 120, so every browser that knows `@starting-style` passes but Chromium 117 to 122.
+ */
+export const STARTING_STYLE_SAFE = '(color: light-dark(red, red))';
+
 /** The widest a container is taken to be where container units are unknown: a phone's. */
 const PHONE_CONTAINER_PX = 420;
 
@@ -79,6 +88,17 @@ export function legacyStyles(): Plugin {
 						unless('translate: 0', postcss.decl({ prop: 'transform', value: transform, source }))
 					);
 				}
+			}
+
+			const starting: AtRule[] = [];
+			root.walkAtRules('starting-style', (rule) => void starting.push(rule));
+			for (const rule of starting) {
+				const parent = rule.parent;
+				if (parent?.type === 'atrule' && (parent as AtRule).params === STARTING_STYLE_SAFE)
+					continue;
+				const guard = postcss.atRule({ name: 'supports', params: STARTING_STYLE_SAFE });
+				rule.replaceWith(guard);
+				guard.append(rule);
 			}
 
 			root.walkAtRules('layer', (layer) => {
