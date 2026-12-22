@@ -1,0 +1,85 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "mybicocca-web",
+	"main": "../../packages/relay/src/worker.ts",
+	"tsconfig": "../../packages/relay/tsconfig.json",
+	"compatibility_date": "2026-10-01",
+	"workers_dev": false,
+	"preview_urls": true,
+	"routes": [
+		{
+			"pattern": "web.mybicocca.it",
+			"custom_domain": true
+		}
+	],
+	"assets": {
+		"directory": "./build",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/relay/*"]
+	},
+	// Where POST /relay/x/telemetry writes the web app's usage and performance data, one data point
+	// per catalog-checked entry, indexed by the diagnostic id (see common/telemetry/catalog.json).
+	"analytics_engine_datasets": [{ "binding": "TELEMETRY", "dataset": "mybicocca_telemetry" }],
+	"containers": [
+		{
+			"class_name": "MoodleBrowserWorker",
+			"image": "../../packages/relay/container/Dockerfile",
+			"image_build_context": "../../packages/relay",
+			"instance_type": "standard-2",
+			"max_instances": 215
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "MOODLE_POOL",
+				"class_name": "MoodlePoolCoordinator"
+			},
+			{
+				"name": "MOODLE_BROWSER",
+				"class_name": "MoodleBrowserWorker"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["MoodlePoolCoordinator", "MoodleBrowserWorker"]
+		}
+	],
+	"vars": {
+		"MOODLE_MAX_BROWSERS": "215",
+		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+		"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
+		"MOODLE_SESSION_TTL_MS": "240000"
+	},
+	"previews": {
+		"containers": [
+			{
+				"class_name": "MoodleBrowserWorker",
+				"image": "../../packages/relay/container/Dockerfile",
+				"image_build_context": "../../packages/relay",
+				"instance_type": "standard-2",
+				"max_instances": 10
+			}
+		],
+		"durable_objects": {
+			"bindings": [
+				{
+					"name": "MOODLE_POOL",
+					"class_name": "MoodlePoolCoordinator"
+				},
+				{
+					"name": "MOODLE_BROWSER",
+					"class_name": "MoodleBrowserWorker"
+				}
+			]
+		},
+		"vars": {
+			"MOODLE_MAX_BROWSERS": "10",
+			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+			"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
+			"MOODLE_SESSION_TTL_MS": "240000"
+		}
+	}
+}

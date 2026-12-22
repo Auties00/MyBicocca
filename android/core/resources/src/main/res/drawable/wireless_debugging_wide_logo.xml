@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    wireless_debugging_wide with the app logo left of its arrow, so a new logo only has to change
+    logo_text. The illustration's dp match its viewport units; it is pinned to the right so the
+    light and dark exports, which differ slightly in size, line up the same way.
+
+    logo_text is a 108-unit launcher canvas with padding around the mark: its box starts above and
+    left of the canvas, and the negative bottom inset keeps that padding from making the whole
+    drawable taller than the illustration.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:drawable="@drawable/wireless_debugging_wide"
+        android:gravity="end|center_vertical"
+        android:left="356dp" />
+    <item
+        android:drawable="@drawable/logo_text"
+        android:left="-128dp"
+        android:top="-67dp"
+        android:bottom="-58dp"
+        android:width="446dp"
+        android:height="446dp" />
+</layer-list>

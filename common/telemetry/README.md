@@ -19,9 +19,9 @@ holds only the journeys, events and vitals whose `platforms` list it, and the at
 
 | Platform | File                                                                                                                         | Holds                                                                                               |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Android  | [`TelemetryCatalog.kt`](../../android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt) | Enums `Journey`, `TelemetryEvent` and one per closed attribute (`Outcome`…), `Attr`, `TelemetryLimits` |
+| Android  | [`TelemetryCatalog.kt`](../../android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt) | Enums `Journey`, `TelemetryEvent` and one per closed attribute (`Outcome`…), `Attr`, `TelemetryLimits` |
 | iOS      | [`TelemetryCatalog.swift`](../../ios/DataApi/Sources/Telemetry/TelemetryCatalog.swift), module `Telemetry` of `DataApi`      | The same as `String` enums, `TelemetryAttribute`, `TelemetryLimits`                                |
-| Web      | [`catalog.ts`](../../web/web-app/src/lib/telemetry/catalog.ts)                                                               | `as const` lists (`JOURNEYS`, `OUTCOMES`…) and their union types, `Attributes`, `LIMITS`            |
+| Web      | [`catalog.ts`](../../web/packages/telemetry/src/catalog.ts)                                                               | `as const` lists (`JOURNEYS`, `OUTCOMES`…) and their union types, `Attributes`, `LIMITS`            |
 
 The generator checks the catalog first and writes nothing if it breaks a rule: every name is
 snake_case and makes a distinct identifier on every platform, every attribute an entry uses is
@@ -75,7 +75,7 @@ Logcat what they would send, and neither does the web's demo build.
 ## The batch
 
 Each platform posts the same JSON envelope (`TelemetryBatch` in
-[`protocol.ts`](../../web/web-app/relay/src/protocol.ts)), at most `limits.maxEventsPerBatch`
+[`protocol.ts`](../../web/packages/relay/src/protocol.ts)), at most `limits.maxEventsPerBatch`
 entries and `limits.maxBatchBytes` bytes, at most 30 batches a minute per diagnostic id:
 
 ```json
@@ -108,7 +108,7 @@ Ask for the support code (the bug report template has a line for it) and drop th
 ## The dataset
 
 The relay writes one data point per entry to the dataset `mybicocca_telemetry` (Worker
-binding `TELEMETRY`, see [`wrangler.jsonc`](../../web/web-app/wrangler.jsonc)). Positions never
+binding `TELEMETRY`, see [`wrangler.jsonc`](../../web/apps/consumer/wrangler.jsonc)). Positions never
 shift: an attribute an entry doesn't carry is written as an empty string.
 
 | Column    | Holds                                                                       |

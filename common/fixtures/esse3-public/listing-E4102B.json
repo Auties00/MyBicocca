@@ -1,0 +1,1425 @@
+{
+ "programmes": [
+  {
+   "id": 10408,
+   "code": "F8203B",
+   "name": "BIOSTATISTICA"
+  },
+  {
+   "id": 10852,
+   "code": "F8205B",
+   "name": "BIOSTATISTICA"
+  },
+  {
+   "id": 10761,
+   "code": "E3303M",
+   "name": "ECONOMIA, ANALISI DEI DATI E MANAGEMENT"
+  },
+  {
+   "id": 10849,
+   "code": "E3305M",
+   "name": "ECONOMIA, ANALISI DEI DATI E MANAGEMENT"
+  },
+  {
+   "id": 10190,
+   "code": "E1804M",
+   "name": "ECONOMIA, STATISTICA ED INFORMATICA PER L'AZIENDA"
+  },
+  {
+   "id": 196,
+   "code": "507",
+   "name": "ECONOMIA E COMMERCIO"
+  },
+  {
+   "id": 10187,
+   "code": "E3301M",
+   "name": "ECONOMIA E COMMERCIO"
+  },
+  {
+   "id": 206,
+   "code": "M02",
+   "name": "ECONOMIA E COMMERCIO (NUOVO ORDINAMENTO)"
+  },
+  {
+   "id": 10198,
+   "code": "F1601M",
+   "name": "ECONOMIA E FINANZA"
+  },
+  {
+   "id": 10848,
+   "code": "F1602M",
+   "name": "ECONOMIA E FINANZA"
+  },
+  {
+   "id": 10624,
+   "code": "954",
+   "name": "METODOLOGIA EPIDEMIOLOGICA E BIOSTATISTICA PER LA RICERCA CLINICA"
+  },
+  {
+   "id": 10182,
+   "code": "E4102B",
+   "name": "STATISTICA E GESTIONE DELLE INFORMAZIONI"
+  },
+  {
+   "id": 10841,
+   "code": "E4104B",
+   "name": "STATISTICA E GESTIONE DELLE INFORMAZIONI"
+  }
+ ],
+ "exams": [
+  {
+   "code": "E4102B002",
+   "name": "ALGEBRA LINEARE",
+   "enrolFrom": "2027-01-14",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-28",
+   "time": "08:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MATUCCI FRANCESCO",
+    "DALLA VOLTA FRANCESCA"
+   ],
+   "enrolled": 0,
+   "adId": 49159,
+   "cdsId": 10841,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B002",
+   "name": "ALGEBRA LINEARE",
+   "enrolFrom": "2027-02-03",
+   "enrolTo": "2027-02-14",
+   "date": "2027-02-17",
+   "time": "08:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MATUCCI FRANCESCO",
+    "DALLA VOLTA FRANCESCA"
+   ],
+   "enrolled": 0,
+   "adId": 49159,
+   "cdsId": 10841,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B088",
+   "name": "ANALISI DEI DATI",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO",
+    "MUZZI' SARA"
+   ],
+   "enrolled": 0,
+   "adId": 44204,
+   "cdsId": 10182,
+   "appId": 24,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B088",
+   "name": "ANALISI DEI DATI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO",
+    "MUZZI' SARA"
+   ],
+   "enrolled": 0,
+   "adId": 44204,
+   "cdsId": 10182,
+   "appId": 25,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B086",
+   "name": "ANALISI DEI DATI SPAZIALI E TEMPORALI",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 44202,
+   "cdsId": 10182,
+   "appId": 30,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B086",
+   "name": "ANALISI DEI DATI SPAZIALI E TEMPORALI",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 44202,
+   "cdsId": 10182,
+   "appId": 31,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B001",
+   "name": "ANALISI MATEMATICA I",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "AVITABILE MARINA",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 49160,
+   "cdsId": 10841,
+   "appId": 7,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B001",
+   "name": "ANALISI MATEMATICA I",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "AVITABILE MARINA",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 49160,
+   "cdsId": 10841,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B001",
+   "name": "ANALISI MATEMATICA I",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-05",
+   "date": "2027-02-08",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "AVITABILE MARINA",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 49160,
+   "cdsId": 10841,
+   "appId": 9,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B001",
+   "name": "ANALISI MATEMATICA I",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "AVITABILE MARINA",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 49160,
+   "cdsId": 10841,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B009",
+   "name": "ANALISI MATEMATICA II",
+   "enrolFrom": "2027-01-08",
+   "enrolTo": "2027-01-19",
+   "date": "2027-01-22",
+   "time": "16:30",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "MATUCCI FRANCESCO"
+   ],
+   "enrolled": 0,
+   "adId": 49167,
+   "cdsId": 10841,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B009",
+   "name": "ANALISI MATEMATICA II",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "08:00",
+   "type": "Orale",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "MATUCCI FRANCESCO"
+   ],
+   "enrolled": 0,
+   "adId": 49167,
+   "cdsId": 10841,
+   "appId": 4,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B009",
+   "name": "ANALISI MATEMATICA II",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-05",
+   "date": "2027-02-08",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "MATUCCI FRANCESCO"
+   ],
+   "enrolled": 0,
+   "adId": 49167,
+   "cdsId": 10841,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B009",
+   "name": "ANALISI MATEMATICA II",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "MATUCCI FRANCESCO"
+   ],
+   "enrolled": 0,
+   "adId": 49167,
+   "cdsId": 10841,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-22",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 144,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-22",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 144,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-22",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 144,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 145,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 145,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 145,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-18",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 146,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-18",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 146,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-18",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 146,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 147,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 147,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "SOLARO NADIA",
+    "GHIGLIETTI ANDREA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 147,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 148,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 148,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "10:30",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 148,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B011",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 149,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B080",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 149,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B084",
+   "name": "ANALISI STATISTICA MULTIVARIATA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "SOLARO NADIA",
+    "TARANTINO GIULIA"
+   ],
+   "enrolled": 0,
+   "adId": 42118,
+   "cdsId": 10182,
+   "appId": 149,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B006",
+   "name": "CALCOLO DELLE PROBABILITÀ",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "14:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "BORRONI CLAUDIO GIOVANNI",
+    "ZINI ALESSANDRO"
+   ],
+   "enrolled": 0,
+   "adId": 49162,
+   "cdsId": 10841,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B006",
+   "name": "CALCOLO DELLE PROBABILITÀ",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "08:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "GHIGLIETTI ANDREA",
+    "BORRONI CLAUDIO GIOVANNI",
+    "ZINI ALESSANDRO"
+   ],
+   "enrolled": 0,
+   "adId": 49162,
+   "cdsId": 10841,
+   "appId": 7,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B087",
+   "name": "DATA MINING E MACHINE LEARNING",
+   "enrolFrom": "2027-01-14",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-28",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "LOVAGLIO PIETRO GIORGIO",
+    "FATTORE MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 44203,
+   "cdsId": 10182,
+   "appId": 25,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B087",
+   "name": "DATA MINING E MACHINE LEARNING",
+   "enrolFrom": "2027-02-04",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "LOVAGLIO PIETRO GIORGIO",
+    "FATTORE MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 44203,
+   "cdsId": 10182,
+   "appId": 26,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B090",
+   "name": "DATA PROCESSING AND ANALYSIS",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "MERCORIO FABIO",
+    "MALANDRI LORENZO"
+   ],
+   "enrolled": 0,
+   "adId": 44206,
+   "cdsId": 10182,
+   "appId": 25,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B090",
+   "name": "DATA PROCESSING AND ANALYSIS",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "MERCORIO FABIO",
+    "MALANDRI LORENZO"
+   ],
+   "enrolled": 0,
+   "adId": 44206,
+   "cdsId": 10182,
+   "appId": 26,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B076",
+   "name": "DATA SCIENCE E MODELLI STATISTICI PER IL TRATTAMENTO DEI DATI NON STRUTTURATI",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 39237,
+   "cdsId": 10182,
+   "appId": 61,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B076",
+   "name": "DATA SCIENCE E MODELLI STATISTICI PER IL TRATTAMENTO DEI DATI NON STRUTTURATI",
+   "enrolFrom": "2027-02-04",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "FATTORE MARCO",
+    "BERTA PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 39237,
+   "cdsId": 10182,
+   "appId": 62,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B066",
+   "name": "DEMOGRAFIA",
+   "enrolFrom": "2027-01-08",
+   "enrolTo": "2027-01-19",
+   "date": "2027-01-22",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BARBIANO DI BELGIOJOSO ELISA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 49164,
+   "cdsId": 10841,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B066",
+   "name": "DEMOGRAFIA",
+   "enrolFrom": "2027-01-22",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BARBIANO DI BELGIOJOSO ELISA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 49164,
+   "cdsId": 10841,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B026",
+   "name": "DEMOGRAFIA SOCIALE (MOBILITÀ E MIGRAZIONI)",
+   "enrolFrom": "2027-01-20",
+   "enrolTo": "2027-01-31",
+   "date": "2027-02-03",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "TERZERA LAURA",
+    "AMATI VIVIANA"
+   ],
+   "enrolled": 0,
+   "adId": 34396,
+   "cdsId": 10182,
+   "appId": 102,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B026",
+   "name": "DEMOGRAFIA SOCIALE (MOBILITÀ E MIGRAZIONI)",
+   "enrolFrom": "2027-02-02",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "TERZERA LAURA",
+    "AMATI VIVIANA"
+   ],
+   "enrolled": 0,
+   "adId": 34396,
+   "cdsId": 10182,
+   "appId": 103,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B025",
+   "name": "DEMOGRAFIA SOCIALE (PAESI IN VIA DI SVILUPPO)",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "10:00",
+   "type": "Orale",
+   "teachers": [
+    "AMATI VIVIANA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 34400,
+   "cdsId": 10182,
+   "appId": 101,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B025",
+   "name": "DEMOGRAFIA SOCIALE (PAESI IN VIA DI SVILUPPO)",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "AMATI VIVIANA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 34400,
+   "cdsId": 10182,
+   "appId": 102,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B073",
+   "name": "ELEMENTI DI BIOSTATISTICA",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BAGNARDI VINCENZO",
+    "PAGAN ELEONORA",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 38484,
+   "cdsId": 10182,
+   "appId": 72,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B073",
+   "name": "ELEMENTI DI BIOSTATISTICA",
+   "enrolFrom": "2027-02-01",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "11:30",
+   "type": "Scritto",
+   "teachers": [
+    "BAGNARDI VINCENZO",
+    "PAGAN ELEONORA",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 38484,
+   "cdsId": 10182,
+   "appId": 73,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B020",
+   "name": "EPIDEMIOLOGIA",
+   "enrolFrom": "2027-01-15",
+   "enrolTo": "2027-01-26",
+   "date": "2027-01-29",
+   "time": "09:30",
+   "type": "Orale",
+   "teachers": [
+    "ZAMBON ANTONELLA",
+    "BAGNARDI VINCENZO"
+   ],
+   "enrolled": 0,
+   "adId": 34407,
+   "cdsId": 10182,
+   "appId": 98,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B020",
+   "name": "EPIDEMIOLOGIA",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "09:30",
+   "type": "Orale",
+   "teachers": [
+    "ZAMBON ANTONELLA",
+    "BAGNARDI VINCENZO"
+   ],
+   "enrolled": 0,
+   "adId": 34407,
+   "cdsId": 10182,
+   "appId": 99,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B067",
+   "name": "INFORMATICA",
+   "enrolFrom": "2027-01-15",
+   "enrolTo": "2027-01-26",
+   "date": "2027-01-29",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [],
+   "enrolled": 0,
+   "adId": 51723,
+   "cdsId": 10841,
+   "appId": 1,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B067",
+   "name": "INFORMATICA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [],
+   "enrolled": 0,
+   "adId": 51723,
+   "cdsId": 10841,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B004",
+   "name": "LABORATORIO DI INFORMATICA",
+   "enrolFrom": "2027-01-15",
+   "enrolTo": "2027-01-26",
+   "date": "2027-01-29",
+   "time": "16:30",
+   "type": "Scritto",
+   "teachers": [
+    "PESCINI DARIO",
+    "PONTI REMO"
+   ],
+   "enrolled": 0,
+   "adId": 49166,
+   "cdsId": 10841,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B004",
+   "name": "LABORATORIO DI INFORMATICA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "15:30",
+   "type": "Scritto",
+   "teachers": [
+    "PESCINI DARIO",
+    "PONTI REMO"
+   ],
+   "enrolled": 0,
+   "adId": 49166,
+   "cdsId": 10841,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B043",
+   "name": "PIANO DEGLI ESPERIMENTI",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "14:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "CARRA ARIANNA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 34410,
+   "cdsId": 10182,
+   "appId": 65,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B043",
+   "name": "PIANO DEGLI ESPERIMENTI",
+   "enrolFrom": "2027-02-02",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "14:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "CARRA ARIANNA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 34410,
+   "cdsId": 10182,
+   "appId": 66,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B061",
+   "name": "POPOLAZIONE, TERRITORIO E SOCIETA' I",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "10:00",
+   "type": "Orale",
+   "teachers": [
+    "RIMOLDI STEFANIA MARIA LORENZA",
+    "BARBIANO DI BELGIOJOSO ELISA"
+   ],
+   "enrolled": 0,
+   "adId": 36995,
+   "cdsId": 10182,
+   "appId": 95,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B061",
+   "name": "POPOLAZIONE, TERRITORIO E SOCIETA' I",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "RIMOLDI STEFANIA MARIA LORENZA",
+    "BARBIANO DI BELGIOJOSO ELISA"
+   ],
+   "enrolled": 0,
+   "adId": 36995,
+   "cdsId": 10182,
+   "appId": 96,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B065",
+   "name": "SISTEMI INFORMATIVI",
+   "enrolFrom": "2027-01-14",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-28",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "MEZZANZANICA MARIO",
+    "BOSELLI ROBERTO"
+   ],
+   "enrolled": 0,
+   "adId": 38479,
+   "cdsId": 10182,
+   "appId": 90,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B065",
+   "name": "SISTEMI INFORMATIVI",
+   "enrolFrom": "2027-02-02",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "15:00",
+   "type": "Scritto",
+   "teachers": [
+    "MEZZANZANICA MARIO",
+    "BOSELLI ROBERTO"
+   ],
+   "enrolled": 0,
+   "adId": 38479,
+   "cdsId": 10182,
+   "appId": 91,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B005",
+   "name": "STATISTICA I",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "09:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "CARRA ARIANNA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 49161,
+   "cdsId": 10841,
+   "appId": 7,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B005",
+   "name": "STATISTICA I",
+   "enrolFrom": "2027-02-02",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "09:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "CARRA ARIANNA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 49161,
+   "cdsId": 10841,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B063",
+   "name": "STATISTICA I - COMPLEMENTI",
+   "enrolFrom": "2027-01-12",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "14:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 49172,
+   "cdsId": 10841,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B063",
+   "name": "STATISTICA I - COMPLEMENTI",
+   "enrolFrom": "2027-02-02",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "14:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CHIODINI PAOLA MADDALENA",
+    "SOLARO NADIA",
+    "VERRECCHIA FLAVIO"
+   ],
+   "enrolled": 0,
+   "adId": 49172,
+   "cdsId": 10841,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B081",
+   "name": "STATISTICA II",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [],
+   "enrolled": 0,
+   "adId": 49169,
+   "cdsId": 10841,
+   "appId": 1,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B081",
+   "name": "STATISTICA II",
+   "enrolFrom": "2027-02-04",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [],
+   "enrolled": 0,
+   "adId": 49169,
+   "cdsId": 10841,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B089",
+   "name": "STATISTICAL MODELS",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "14:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SPINELLI DANIELE",
+    "MERCORIO FABIO"
+   ],
+   "enrolled": 0,
+   "adId": 44205,
+   "cdsId": 10182,
+   "appId": 26,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B089",
+   "name": "STATISTICAL MODELS",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-05",
+   "date": "2027-02-08",
+   "time": "11:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SPINELLI DANIELE",
+    "MERCORIO FABIO"
+   ],
+   "enrolled": 0,
+   "adId": 44205,
+   "cdsId": 10182,
+   "appId": 27,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B054",
+   "name": "STATISTICA MEDICA",
+   "enrolFrom": "2027-01-13",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "09:30",
+   "type": "Scritto",
+   "teachers": [
+    "FRANCHI MATTEO",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 49165,
+   "cdsId": 10841,
+   "appId": 13,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B054",
+   "name": "STATISTICA MEDICA",
+   "enrolFrom": "2027-01-21",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-04",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "FRANCHI MATTEO",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 49165,
+   "cdsId": 10841,
+   "appId": 14,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B054",
+   "name": "STATISTICA MEDICA",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "FRANCHI MATTEO",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 49165,
+   "cdsId": 10841,
+   "appId": 15,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B054",
+   "name": "STATISTICA MEDICA",
+   "enrolFrom": "2027-02-05",
+   "enrolTo": "2027-02-16",
+   "date": "2027-02-19",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "FRANCHI MATTEO",
+    "ZAMBON ANTONELLA"
+   ],
+   "enrolled": 0,
+   "adId": 49165,
+   "cdsId": 10841,
+   "appId": 16,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B064",
+   "name": "STATISTICA SOCIALE",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "TERZERA LAURA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 38489,
+   "cdsId": 10182,
+   "appId": 112,
+   "appLogId": 1
+  },
+  {
+   "code": "E4102B064",
+   "name": "STATISTICA SOCIALE",
+   "enrolFrom": "2027-02-03",
+   "enrolTo": "2027-02-14",
+   "date": "2027-02-17",
+   "time": "09:30",
+   "type": "Scritto",
+   "teachers": [
+    "TERZERA LAURA",
+    "RIMOLDI STEFANIA MARIA LORENZA"
+   ],
+   "enrolled": 0,
+   "adId": 38489,
+   "cdsId": 10182,
+   "appId": 113,
+   "appLogId": 1
+  }
+ ]
+}

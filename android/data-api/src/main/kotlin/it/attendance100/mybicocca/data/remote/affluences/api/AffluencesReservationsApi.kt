@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesAvailable
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesEmailConfirmation
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesIdentityProvider
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationCancellation
+import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationConfirmation
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationRequest
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationResult
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationSiteInfo
@@ -24,6 +25,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesResourceF
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesResourceStatus
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesResourceTypeFilters
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesTrustDeviceRequest
+import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesTrustDeviceResult
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesValidateReservationRequest
 import it.attendance100.mybicocca.data.remote.runtime.RestApi
 import java.time.LocalDate
@@ -134,7 +136,7 @@ class AffluencesReservationsApi(
     }
 
     /**
-     * Books a resource. Anonymous and SSO bookings must then be validated with the code emailed to the user; account bookings are confirmed immediately.
+     * Books a resource. Anonymous bookings must then be confirmed via the emailed link within 2 hours; account and trusted-device bookings are confirmed immediately.
      *
      * @param auth The credentials, if any: [AffluencesSsoAuth] or [AffluencesAccountAuth].
      */
@@ -151,7 +153,7 @@ class AffluencesReservationsApi(
     }
 
     /**
-     * Validates a reservation with the code emailed to the user.
+     * Validates on-site physical presence with the library QR or desk validation code.
      */
     suspend fun validateReservation(
         body: AffluencesValidateReservationRequest
@@ -163,12 +165,12 @@ class AffluencesReservationsApi(
     }
 
     /**
-     * Confirms a reservation that requires confirmation.
+     * Confirms an anonymous reservation with the token from the confirmation email (2-hour window).
      */
     suspend fun confirmReservation(
         reservationToken: String
-    ): AffluencesReservationResult {
-        return json(HttpMethod.Post, "/reservations/${reservationToken}/confirmation", deserializer = serializer<AffluencesReservationResult>(), server = AffluencesServer.Reservation.url) {
+    ): AffluencesReservationConfirmation {
+        return json(HttpMethod.Post, "/reservations/${reservationToken}/confirmation", deserializer = serializer<AffluencesReservationConfirmation>(), server = AffluencesServer.Reservation.url) {
             contentType(ContentType.Application.Json)
             setBody(JsonObject(emptyMap()))
         }
@@ -208,8 +210,8 @@ class AffluencesReservationsApi(
      */
     suspend fun trustDevice(
         body: AffluencesTrustDeviceRequest
-    ): JsonObject {
-        return json(HttpMethod.Post, "/trust-device", deserializer = serializer<JsonObject>(), server = AffluencesServer.Reservation.url) {
+    ): AffluencesTrustDeviceResult {
+        return json(HttpMethod.Post, "/trust-device", deserializer = serializer<AffluencesTrustDeviceResult>(), server = AffluencesServer.Reservation.url) {
             contentType(ContentType.Application.Json)
             setBody(body)
         }

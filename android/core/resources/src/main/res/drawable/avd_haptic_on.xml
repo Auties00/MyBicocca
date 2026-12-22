@@ -1,0 +1,331 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+                android:name="vector"
+                android:width="24dp"
+                android:height="24dp"
+                android:viewportWidth="24"
+                android:viewportHeight="24">
+            <group
+                    android:name="phone"
+                    android:pivotX="12"
+                    android:pivotY="12">
+                <path
+                        android:name="phone_body"
+                        android:pathData="M16.5,3h-9C6.67,3 6,3.67 6,4.5v15c0,0.83 0.67,1.5 1.5,1.5h9c0.83,0 1.5,-0.67 1.5,-1.5v-15C18,3.67 17.33,3 16.5,3zM16,19H8V5h8v14z"
+                        android:fillColor="#000000" />
+            </group>
+            <group
+                    android:name="wave_inner_left"
+                    android:pivotX="5"
+                    android:pivotY="12"
+                    android:scaleX="0"
+                    android:scaleY="0">
+                <path
+                        android:name="inner_left"
+                        android:pathData="M3,17h2V7H3v10z"
+                        android:fillColor="#000000"
+                        android:fillAlpha="0" />
+            </group>
+            <group
+                    android:name="wave_inner_right"
+                    android:pivotX="19"
+                    android:pivotY="12"
+                    android:scaleX="0"
+                    android:scaleY="0">
+                <path
+                        android:name="inner_right"
+                        android:pathData="M19,17h2V7h-2v10z"
+                        android:fillColor="#000000"
+                        android:fillAlpha="0" />
+            </group>
+            <group
+                    android:name="wave_outer_left"
+                    android:pivotX="2"
+                    android:pivotY="12"
+                    android:scaleX="0"
+                    android:scaleY="0">
+                <path
+                        android:name="outer_left"
+                        android:pathData="M0,15h2V9H0v6z"
+                        android:fillColor="#000000"
+                        android:fillAlpha="0" />
+            </group>
+            <group
+                    android:name="wave_outer_right"
+                    android:pivotX="22"
+                    android:pivotY="12"
+                    android:scaleX="0"
+                    android:scaleY="0">
+                <path
+                        android:name="outer_right"
+                        android:pathData="M22,9v6h2V9h-2z"
+                        android:fillColor="#000000"
+                        android:fillAlpha="0" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="phone">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="0"
+                        android:duration="150"
+                        android:valueFrom="0"
+                        android:valueTo="-15"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="150"
+                        android:duration="45"
+                        android:valueFrom="-15"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="195"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-11"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="240"
+                        android:duration="45"
+                        android:valueFrom="-11"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="285"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-11"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="330"
+                        android:duration="45"
+                        android:valueFrom="-11"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="375"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-11"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="420"
+                        android:duration="45"
+                        android:valueFrom="-11"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="465"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-11"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="510"
+                        android:duration="45"
+                        android:valueFrom="-11"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="555"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-11"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="600"
+                        android:duration="45"
+                        android:valueFrom="-11"
+                        android:valueTo="-19"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="645"
+                        android:duration="45"
+                        android:valueFrom="-19"
+                        android:valueTo="-15"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/accelerate_decelerate" />
+                <objectAnimator
+                        android:propertyName="rotation"
+                        android:startOffset="690"
+                        android:duration="210"
+                        android:valueFrom="-15"
+                        android:valueTo="0"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/decelerate_cubic" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="wave_inner_left">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="scaleX"
+                        android:startOffset="180"
+                        android:duration="220"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+                <objectAnimator
+                        android:propertyName="scaleY"
+                        android:startOffset="180"
+                        android:duration="220"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="inner_left">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="fillAlpha"
+                        android:startOffset="180"
+                        android:duration="180"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="wave_inner_right">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="scaleX"
+                        android:startOffset="180"
+                        android:duration="220"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+                <objectAnimator
+                        android:propertyName="scaleY"
+                        android:startOffset="180"
+                        android:duration="220"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="inner_right">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="fillAlpha"
+                        android:startOffset="180"
+                        android:duration="180"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="wave_outer_left">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="scaleX"
+                        android:startOffset="300"
+                        android:duration="240"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+                <objectAnimator
+                        android:propertyName="scaleY"
+                        android:startOffset="300"
+                        android:duration="240"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="outer_left">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="fillAlpha"
+                        android:startOffset="300"
+                        android:duration="200"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="wave_outer_right">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="scaleX"
+                        android:startOffset="300"
+                        android:duration="240"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+                <objectAnimator
+                        android:propertyName="scaleY"
+                        android:startOffset="300"
+                        android:duration="240"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="outer_right">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                        android:propertyName="fillAlpha"
+                        android:startOffset="300"
+                        android:duration="200"
+                        android:valueFrom="0"
+                        android:valueTo="1"
+                        android:valueType="floatType"
+                        android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -81,12 +81,12 @@ export const en = {
 				id: 'exams' as const,
 				title1: 'Exams',
 				title2: '& Services',
-				lead: 'The entire Esse3 student registry cleanly organised: exam bookings, grade outcomes, tuition fees, ISEE and signed PDF certificates.',
+				lead: 'The entire Esse3 student registry cleanly organised: exam bookings, grade outcomes, tuition fees, ISEE and study plan.',
 				alt: 'Esse3 exams and student services in MyBicocca',
 				details: [
 					{ title: 'Calls & grades', body: 'Book exam dates, track waitlist position and accept or decline grades.' },
 					{ title: 'Tuition & ISEE', body: 'Monitor paid instalments, upcoming deadlines and ISEE status.' },
-					{ title: 'PDF certificates', body: 'Download signed enrolment and transcript self-certifications in one tap.' }
+					{ title: 'Study plan & enrolments', body: 'Browse your study plan, yearly enrolments and earned degrees in one tap.' }
 				]
 			},
 			{

@@ -136,7 +136,7 @@ public struct AffluencesReservationsApi: Sendable {
         )
     }
 
-    /// Books a resource. Anonymous and SSO bookings must then be validated with the code emailed to the user; account bookings are confirmed immediately.
+    /// Books a resource. Anonymous bookings must then be confirmed via the emailed link within 2 hours; account and trusted-device bookings are confirmed immediately.
     ///
     /// - Parameters:
     ///   - auth: The credentials, if any: ``AffluencesSsoAuth`` or ``AffluencesAccountAuth``.
@@ -156,7 +156,7 @@ public struct AffluencesReservationsApi: Sendable {
         )
     }
 
-    /// Validates a reservation with the code emailed to the user.
+    /// Validates on-site physical presence with the library QR or desk validation code.
     public func validateReservation(
         body: AffluencesValidateReservationRequest
     ) async throws -> AffluencesReservationValidation {
@@ -170,10 +170,10 @@ public struct AffluencesReservationsApi: Sendable {
         )
     }
 
-    /// Confirms a reservation that requires confirmation.
+    /// Confirms an anonymous reservation with the token from the confirmation email (2-hour window).
     public func confirmReservation(
         reservationToken: String
-    ) async throws -> AffluencesReservationResult {
+    ) async throws -> AffluencesReservationConfirmation {
         try await client.json(
             RestRequest(
                 method: .post,
@@ -223,7 +223,9 @@ public struct AffluencesReservationsApi: Sendable {
     }
 
     /// Trusts the device for an email address, given the token of the trust link.
-    public func trustDevice(body: AffluencesTrustDeviceRequest) async throws -> JSONObject {
+    public func trustDevice(
+        body: AffluencesTrustDeviceRequest
+    ) async throws -> AffluencesTrustDeviceResult {
         try await client.json(
             RestRequest(
                 method: .post,

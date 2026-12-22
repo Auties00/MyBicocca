@@ -115,10 +115,10 @@ jobs:
           restore-keys: live-journal-
 
       - name: Run the live tests
-        working-directory: web/web-app
+        working-directory: web
         run: |
           npm ci
-          npm run test:live
+          npm run test:live -w @mybicocca/data-api
 
       - name: Save the journal
         if: always()

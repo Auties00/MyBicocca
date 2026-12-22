@@ -35,6 +35,29 @@ public enum EasyStaffLanguage: WireEnum {
     }
 }
 
+public enum EasyStaffScheduleSpan: WireEnum {
+    case week
+    case academicYear
+    /// A value this SDK doesn't know yet.
+    case unknown(String)
+
+    public init(wireValue: String) {
+        switch wireValue {
+        case "0": self = .week
+        case "1": self = .academicYear
+        default: self = .unknown(wireValue)
+        }
+    }
+
+    public var wireValue: String {
+        switch self {
+        case .week: return "0"
+        case .academicYear: return "1"
+        case .unknown(let value): return value
+        }
+    }
+}
+
 public enum EasyStaffDayOfWeek: WireEnum {
     case monday
     case tuesday
