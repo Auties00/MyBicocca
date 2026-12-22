@@ -594,48 +594,49 @@ class Desktop implements DesktopDevice {
 	/**
 	 * Chromium browsers start on a page of their own, which can be a remote one: Edge's new tab page
 	 * from ntp.msn.com, heavy, and loading itself again as it signs in. chromedriver holds a tab's
-	 * commands until that tab's renderer answers, and on a busy runner Edge's did not in 60 s (CI run
-	 * 50945138036: "Timed out receiving message from renderer: 60.000" on the start's first script;
-	 * locally, a start tab whose script never yields holds the first script for good). So a start on
-	 * a remote page goes on in a blank tab of its own: our own DevTools connections open it and close
-	 * the first (from the blank tab's, as the first's ends with its tab), and the browser's own list of
-	 * tabs says when it has gone, none of which waits on a renderer or the driver. The browsers' own
-	 * start pages are left alone: they answer at once (Chrome's `data:,`, Opera's chrome://startpage,
-	 * which refuses to close, Vivaldi's vivaldi-webui start page, whose tab strip takes no tab opened
-	 * from outside it: the driver's list of windows hung on it, CI run 50965071702).
+	 * commands until that tab's renderer answers, and on a busy runner Edge's did not in 60 s (CI runs
+	 * 50945138036 and 51060324812: "Timed out receiving message from renderer: 60.000" on the start's
+	 * first script; locally, a start tab whose script never yields holds the first script for good).
+	 * So, before the driver is asked anything about it, the first tab is put on about:blank through
+	 * our own DevTools connection, which navigates from the browser's side: the renderer of the page
+	 * it leaves need not answer (locally, from a script that never yields, in 1.5 s). The tab stays
+	 * the browser's own: Opera does not close its start tab, and Vivaldi's tab strip takes no tab
+	 * opened from outside it. A browser that goes on to its start page by itself a moment later is
+	 * put back. What the tab showed is said in the log, and a tab that cannot be moved is left where
+	 * it is, as before, saying why.
 	 */
 	async #blankTab(s: Session) {
 		const address = this.#debuggerAddress(s);
-		const firstId = targetIdOf(this.#handle);
-		const first = (await CdpTarget.targets(address)).find((t) => t.id === firstId);
-		if (!first || !/^https?:/i.test(first.url)) return;
-		const opener = await CdpTarget.connect(address, this.#handle);
-		let blank: CdpTarget | undefined;
+		const id = targetIdOf(this.#handle);
+		const urlOf = async () => (await CdpTarget.targets(address)).find((t) => t.id === id)?.url;
+		const shown = new Set<string>();
+		const tab = await CdpTarget.connect(address, this.#handle);
 		try {
-			// A browser that opens no tab this way starts as it did before, on its own page.
-			const targetId = await opener
-				.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' }, 10_000)
-				.then(({ targetId }) => targetId)
-				.catch((error: unknown) => {
-					console.warn(`${this.target.browser} kept its start page, ${first.url}: ${firstLine(error)}`);
-					return undefined;
-				});
-			if (!targetId) return;
-			blank = await CdpTarget.connect(address, targetId);
-			await blank.send('Target.closeTarget', { targetId: firstId }, 10_000).catch(() => {});
-			// The first tab goes a moment after it is told to; one that stays is closed with the other
-			// windows at start, by the driver, and named there.
-			for (const until = Date.now() + 10_000; Date.now() < until; await delay(100))
-				if (!(await CdpTarget.targets(address)).some((t) => t.id === firstId)) break;
-			// A handle is the target's id, after `CDwindow-` in older drivers (cdp.ts targetIdOf).
-			const handle = this.#handle.startsWith('CDwindow-') ? `CDwindow-${targetId}` : targetId;
-			await s.switchToWindow(handle);
-			this.#handle = handle;
-			this.#current = handle;
+			for (let round = 0; round < 3; round++) {
+				const url = await urlOf();
+				if (url === undefined) throw Error(`The browser's first tab ${id} is gone`);
+				if (url !== 'about:blank') {
+					shown.add(url || '(no address yet)');
+					await tab.send('Page.navigate', { url: 'about:blank' }, 15_000);
+				}
+				// On about:blank, and still there a moment later.
+				let at: string | undefined;
+				for (const until = Date.now() + 10_000; Date.now() < until; await delay(100))
+					if ((at = await urlOf()) === 'about:blank') break;
+				if (at !== 'about:blank') throw Error(`The browser's first tab did not go to about:blank: it is at ${at}`);
+				await delay(1000);
+				if ((await urlOf()) === 'about:blank') break;
+			}
+		} catch (error) {
+			// Left as the browser opened it, as before: the start goes on, and says why.
+			console.warn(`${this.target.browser} left on its start page ${[...shown].join(', ')}: ${firstLine(error)}`);
+			return;
 		} finally {
-			opener.close();
-			blank?.close();
+			tab.close();
 		}
+		console.log(
+			`${this.target.browser} started on ${shown.size ? [...shown].join(', then ') + ', put on about:blank' : 'about:blank'}`
+		);
 	}
 
 	/** Our own DevTools connection to this device's window (Chromium). */
