@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds one in-app browser test app for the simulator: apps/<name>/main.swift into <out>/<name>.app,
-# ad hoc signed with get-task-allow (its web content is inspectable on every iOS, not only from 16.4).
+# ad hoc signed and debuggable (its web content is inspectable on every iOS, not only from 16.4).
 # One Swift file needs no Xcode project: swiftc compiles it, and the bundle is a folder with its
 # Info.plist. Prints the app's path last. Usage: build.sh <WKWebView|SFSafariViewController> <out>
 set -euo pipefail
@@ -18,11 +18,27 @@ mkdir -p "$app"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 # The simulator runs the host's architecture.
 arch="$(uname -m)"
+# A simulator app is a process of the Mac: its signature may carry only the Mac's name for the
+# entitlement that lets it be debugged. iOS's own name there is a restricted entitlement, and macOS
+# killed the app as it started ("Taskgated Invalid Signature", CI run 51181641135). iOS's goes into the
+# executable instead, as Xcode puts it, in the two sections the simulated system reads.
+entitlement() {
+ cat >"$out/$name.$1.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>$2</key><true/></dict></plist>
+EOF
+}
+entitlement signed com.apple.security.get-task-allow
+entitlement simulated get-task-allow
+xcrun derq query -f xml -i "$out/$name.simulated.plist" -o "$out/$name.simulated.der" --raw
 # Swift libraries the app carries itself are found through @rpath in its Frameworks folder, as in an
 # app Xcode builds.
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -O -module-name "$name" \
  -target "$arch-apple-ios15.0-simulator" -sdk "$sdk" \
  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+ -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$out/$name.simulated.plist" \
+ -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker "$out/$name.simulated.der" \
  -o "$app/$name" "$here/$name/main.swift"
 # What the executable loads, and the system and SDK it is built for: the first thing to read when the
 # app does not start (CI: it never did, on iOS 15.5 or 27.2). On stderr: stdout's last line is the app.
@@ -95,11 +111,6 @@ cat >"$plist" <<EOF
 </plist>
 EOF
 plutil -lint "$plist" >/dev/null
-entitlements="$out/$name.entitlements"
-cat >"$entitlements" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>get-task-allow</key><true/></dict></plist>
-EOF
-codesign --force --sign - --entitlements "$entitlements" --timestamp=none "$app"
+codesign --force --sign - --entitlements "$out/$name.signed.plist" --timestamp=none "$app"
+codesign --verify --strict --verbose=2 "$app" >&2
 echo "$app"
