@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GROUPS } from '../config/runners.ts';
 
 const script = fileURLToPath(new URL('./matrix.ts', import.meta.url));
 
@@ -26,10 +25,8 @@ test('it writes the outputs, or fails clearly without GITHUB_OUTPUT', () => {
 		});
 		assert.equal(done.status, 0, done.stderr);
 		const written = readFileSync(file, 'utf8');
-		for (const group of GROUPS) {
-			assert.match(written, new RegExp(`^matrix-${group}=\\{"include":\\[`, 'm'));
-			assert.match(written, new RegExp(`^max-parallel-${group}=\\d+$`, 'm'));
-		}
+		for (const output of ['groups', 'groups-macos'])
+			assert.match(written, new RegExp(`^${output}=\\{"include":\\[`, 'm'));
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

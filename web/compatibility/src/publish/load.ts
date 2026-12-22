@@ -6,14 +6,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type CTRFReport, type Test, parse } from 'ctrf';
 import { z } from 'zod';
+import { targetOfJob } from '../config/groups.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { DeviceExtra, ScenarioExtra } from '../report/contract.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
 import { Job } from './github.ts';
-
-/** Each target's job is named `Web / <id>`. */
-export const JOB_PREFIX = 'Web / ';
 
 /** A jobs file: a list of jobs, or one page of the API's answer. */
 export const Jobs = z.union([z.array(Job), z.object({ jobs: z.array(Job) }).transform((o) => o.jobs)]);
@@ -126,8 +124,10 @@ export function collect(root: string, input: { jobs?: Job[]; matrix?: Target[] }
 		byTarget.set(id, [...(byTarget.get(id) ?? []), c]);
 	}
 	const jobs = new Map<string, Job>();
-	for (const job of input.jobs ?? [])
-		if (job.name.startsWith(JOB_PREFIX)) jobs.set(job.name.slice(JOB_PREFIX.length), job);
+	for (const job of input.jobs ?? []) {
+		const id = targetOfJob(job.name);
+		if (id) jobs.set(id, job);
+	}
 	const targets = new Map((input.matrix ?? []).map((t) => [t.id, t]));
 	const ids = [...targets.keys()];
 	for (const id of [...jobs.keys(), ...byTarget.keys()].sort()) if (!ids.includes(id)) ids.push(id);

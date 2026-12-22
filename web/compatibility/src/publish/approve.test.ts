@@ -43,7 +43,7 @@ function github(options: { permission?: string; gate?: string; rerun?: [number, 
 				]
 			});
 		if (path.startsWith('/repos/o/r/actions/runs/2/jobs?filter=latest') || path.startsWith('/repos/o/r/actions/runs/4/jobs?filter=latest'))
-			return json({ jobs: [{ id: 50, name: 'Web / a', status: 'completed', conclusion: 'success' }, { id: 51, name: 'Web compatibility gate', status: options.gate ?? 'completed', conclusion: 'failure' }] });
+			return json({ jobs: [{ id: 50, name: 'Linux / a', status: 'completed', conclusion: 'success' }, { id: 51, name: 'Web compatibility gate', status: options.gate ?? 'completed', conclusion: 'failure' }] });
 		return new Response('{}', { status: 404 });
 	}) as typeof fetch;
 	return { fetcher, reruns, bodies };

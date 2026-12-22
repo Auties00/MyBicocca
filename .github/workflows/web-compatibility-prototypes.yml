@@ -1,0 +1,82 @@
+# The plan moves Firefox on Android from the in-page probe to geckodriver once a prototype proves it
+# (and proves the chromedriver attach for every Chromium browser and in-app view). Web App calls these
+# on every run until then; the gate does not judge them.
+name: Web Compatibility Prototypes
+
+on:
+  workflow_call:
+    inputs:
+      appium:
+        type: string
+        required: true
+      uiautomator2:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prototype:
+    name: ${{ matrix.name }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: firefox-115, args: firefox 115, api: '31', image: google_apis }
+          - { name: firefox-122, args: firefox 122, api: '32', image: google_apis }
+          - { name: chrome, args: chrome, api: '35', image: google_apis_playstore }
+          - { name: opera, args: opera, api: '30', image: google_apis }
+          - { name: webview, args: webview 158, api: '32', image: google_apis }
+          - { name: customtabs, args: customtabs chrome, api: '35', image: google_apis_playstore }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
+      # (src/cli/mirror.ts) and asked there first, hash checked.
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/compatibility-setup
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ inputs.appium }}
+          uiautomator2: ${{ inputs.uiautomator2 }}
+      - name: Run the prototype on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.image }}
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8192M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: false
+          emulator-boot-timeout: 900
+          working-directory: web/compatibility
+          script: node src/devices/android/prototype.ts ${{ matrix.args }}
+      # What a failed start leaves (crash.log, processes.log, the screen's tree and a screenshot): the
+      # summary's table names the files. Not `report-*`, which the report job reads as targets.
+      - name: Keep the prototype's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prototype-${{ matrix.name }}
+          path: web/compatibility/results/
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
