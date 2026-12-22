@@ -26,6 +26,17 @@ describe('legacyStyles', () => {
 		);
 	});
 
+	it('lets a long word shrink the min-content where container queries are unknown', () => {
+		expect(build('.a { overflow-wrap: anywhere }')).toBe(
+			tidy(
+				'.a { overflow-wrap: anywhere; @supports not (container-type: inline-size) { word-break: break-word } }'
+			)
+		);
+		expect(build('.a { overflow-wrap: anywhere; word-break: keep-all }')).toBe(
+			tidy('.a { overflow-wrap: anywhere; word-break: keep-all }')
+		);
+	});
+
 	it('takes container units from the window, custom properties included', () => {
 		expect(build('.a { --w: clamp(360px, 36cqi + 40px, 420px) }')).toBe(
 			tidy(
