@@ -23,6 +23,7 @@ import it.unimib.indoornav.lab.R
 import it.unimib.indoornav.lab.capture.AccelerometerCapture
 import it.unimib.indoornav.lab.capture.AccelerometerRawCapture
 import it.unimib.indoornav.lab.capture.BarometerCapture
+import it.unimib.indoornav.lab.capture.BatteryCapture
 import it.unimib.indoornav.lab.capture.BleCapture
 import it.unimib.indoornav.lab.capture.EventsCapture
 import it.unimib.indoornav.lab.capture.GameRotationCapture
@@ -267,6 +268,7 @@ class RecordingService : Service() {
                     wifiCapture,
                     rttCapture,
                     GnssCapture(this, thread.looper, sessionWriter),
+                    BatteryCapture(this, handler, sessionWriter),
                     LiveCapture(
                         locator = app.liveLocator,
                         building = FloorPlan.mappedBuilding(this, config.building),

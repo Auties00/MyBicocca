@@ -140,6 +140,14 @@ enum class StreamSpec(
             "t_ns", "rx_ns", "x", "y", "floor", "heading", "radius68", "confidence", "bias_db", "steps", "shown",
         ),
         timeBaseExempt = true,
+    ),
+
+    /** Battery temperature (degrees C), charge and thermal headroom, to relate barometer drift to the phone's warmth. */
+    BATTERY(
+        streamKey = "battery",
+        fileName = "battery.csv",
+        columns = listOf("t_ns", "rx_ns", "temp_c", "level_pct", "voltage_mv", "plugged", "status", "headroom"),
+        timeBaseExempt = true,
     );
 
     val headerLine: String

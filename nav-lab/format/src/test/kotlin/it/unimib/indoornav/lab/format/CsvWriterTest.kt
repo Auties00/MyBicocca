@@ -36,6 +36,10 @@ class CsvWriterTest {
             "t_ns,rx_ns,x,y,floor,heading,radius68,confidence,bias_db,steps,shown",
             StreamSpec.LIVE.headerLine,
         )
+        assertEquals(
+            "t_ns,rx_ns,temp_c,level_pct,voltage_mv,plugged,status,headroom",
+            StreamSpec.BATTERY.headerLine,
+        )
     }
 
     @Test
