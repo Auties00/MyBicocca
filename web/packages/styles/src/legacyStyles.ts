@@ -12,6 +12,12 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  * - `:popover-open`: the polyfill marks an open popover with a class instead, and Chrome 112 and 113
  *   call the state `:open`;
  * - `overflow: clip`: what a box cuts off would widen the page;
+ * - `overflow-wrap: anywhere`: Safari 15 sizes a box's min-content as if the word could not break,
+ *   so a long address widens the grid track it sits in and the page with it (CI, iOS 15.5: an
+ *   appointment's e-mail made its track 204 px wide where 150 px were left, the page 408 px in a
+ *   390 px window). The older `word-break: break-word` gives the same breaks and shrinks the
+ *   min-content as well; written for browsers without container queries (Safari before 16, Chrome
+ *   before 105), unless the rule sets its own `word-break`;
  * - `cqi`, `cqw` and `cqmin`: taken from the window, as if the container were no wider than a phone
  *   (`PHONE_CONTAINER_PX`);
  * - `dvh` and its kin: hundredths of the window as the app's `polyfills.ts` measures it. A plain
@@ -65,6 +71,18 @@ export function legacyStyles(): Plugin {
 				if (prop === 'overflow' && value === 'clip') {
 					declaration.after(unless('overflow: clip', declaration.clone({ value: 'hidden' })));
 				}
+				if (
+					prop === 'overflow-wrap' &&
+					value === 'anywhere' &&
+					!ownDeclaration(parent, 'word-break')
+				) {
+					declaration.after(
+						unless(
+							'container-type: inline-size',
+							declaration.clone({ prop: 'word-break', value: 'break-word' })
+						)
+					);
+				}
 				let plain = value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
 					const viewport = unit === 'min' ? 'vmin' : 'vw';
 					const px = (Number(size) * PHONE_CONTAINER_PX) / 100;
@@ -111,6 +129,11 @@ export function legacyStyles(): Plugin {
 			});
 		}
 	};
+}
+
+/** Whether the rule itself declares the property. */
+function ownDeclaration(rule: Container | undefined, prop: string): boolean {
+	return (rule?.nodes ?? []).some((node) => node.type === 'decl' && node.prop === prop);
 }
 
 /** The heights of the visible window, taken from the one the app's `polyfills.ts` measures. */
