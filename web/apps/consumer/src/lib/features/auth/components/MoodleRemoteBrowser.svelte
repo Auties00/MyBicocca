@@ -11,6 +11,7 @@
 	import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DomMirrorController } from '../domMirrorClient.ts';
+	import { GOING_AWAY, LeaveHold } from '../leaveHold.ts';
 
 	interface Props {
 		/** Called once the remote browser intercepts and verifies the Moodle mobile token. */
@@ -119,6 +120,8 @@
 	let activeRun = 0;
 	let destroyed = false;
 	let failed = false;
+	/* A socket or session request ending as the page leaves is not a failure (leaveHold.ts). */
+	const hold = new LeaveHold();
 	let pendingChunks: Record<string, { parts: string[]; received: number }> = Object.create(null);
 
 	function measureViewport(): { width: number; height: number; dpr: number } {
@@ -173,6 +176,7 @@
 
 	async function startSession(): Promise<void> {
 		const runId = ++activeRun;
+		hold.reset();
 		closeSocket();
 		destroyMirror();
 		failed = false;
@@ -240,12 +244,19 @@
 
 			connectWs(created.wsPath, runId);
 		} catch (err) {
-			if (runId === activeRun && !destroyed) {
-				reportError(
-					err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
-				);
-			}
+			failUnlessLeaving(
+				runId,
+				err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
+			);
 		}
+	}
+
+	/* The session of run `runId` ended on the page's side: a failure, unless the page is leaving. */
+	function failUnlessLeaving(runId: number, message: string, goingAway = false): void {
+		if (runId !== activeRun || destroyed) return;
+		hold.end(() => {
+			if (runId === activeRun && !destroyed) reportError(message);
+		}, goingAway);
 	}
 
 	function handleServerMessage(msg: ServerBrowserMessage): void {
@@ -353,11 +364,7 @@
 			handleServerMessage(msg);
 		};
 
-		socket.onerror = () => {
-			if (runId === activeRun && !destroyed) {
-				reportError(m.onboarding_elearning_error_invalid());
-			}
-		};
+		socket.onerror = () => failUnlessLeaving(runId, m.onboarding_elearning_error_invalid());
 
 		socket.onclose = (ev) => {
 			clearInterval(pingTimer);
@@ -368,7 +375,7 @@
 				connectWs(wsPath, runId);
 				return;
 			}
-			reportError(m.onboarding_elearning_error_invalid());
+			failUnlessLeaving(runId, m.onboarding_elearning_error_invalid(), ev.code === GOING_AWAY);
 		};
 	}
 
@@ -403,8 +410,18 @@
 		};
 	});
 
+	/* Shown again from the back-forward cache: an end held or come while it was gone, or a socket
+	   that did not survive it, is the failure it would have been. A session still being asked for
+	   (no socket yet) or a socket reconnecting goes on. */
+	function pageShown(event: PageTransitionEvent): void {
+		const lost = hold.shown(event.persisted);
+		if (lost || (event.persisted && ws && ws.readyState >= WebSocket.CLOSING))
+			reportError(m.onboarding_elearning_error_invalid());
+	}
+
 	onDestroy(() => {
 		destroyed = true;
+		hold.reset();
 		clearTimeout(resizeTimer);
 		clearTurnstile();
 		closeSocket();
@@ -412,7 +429,14 @@
 	});
 </script>
 
-<svelte:window onresize={syncResize} />
+<svelte:window
+	onresize={syncResize}
+	onbeforeunload={() => hold.leaving()}
+	onpagehide={() => hold.hidden()}
+	onpageshow={pageShown}
+	onpointerdowncapture={() => hold.staying()}
+	onkeydowncapture={() => hold.staying()}
+/>
 
 <div class="remote-browser">
 	<div class="stage" bind:this={stageEl}>

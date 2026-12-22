@@ -2,9 +2,30 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	installPreloadRecovery,
 	isCodeLoadError,
+	LEAVE_CAP_MS,
 	reloadIfStarting,
+	reloadUnlessLeaving,
+	type Leaving,
 	type PreloadRecoveryOptions
 } from './preloadRecovery.ts';
+
+/** A page that may be leaving, and the timers a held reload waits on, run by hand. */
+function page(leaving: Leaving = { since: 0, gone: false }) {
+	const timers: { run: () => void; ms: number }[] = [];
+	const inputs: (() => void)[] = [];
+	const options = {
+		leaving: () => leaving,
+		now: () => 100_000,
+		later: (run: () => void, ms: number) => void timers.push({ run, ms }),
+		staying: (run: () => void) => void inputs.push(run)
+	};
+	/** A press or a key, as app.html clears the leaving for it first. */
+	const input = () => {
+		leaving.since = 0;
+		for (const run of inputs) run();
+	};
+	return { leaving, timers, options, input };
+}
 
 function memoryStorage() {
 	const map = new Map<string, string>();
@@ -86,6 +107,37 @@ describe('installPreloadRecovery', () => {
 		const { fail, reload, isStale } = setup({ isStarting: () => true });
 		await fail(new DOMException('The operation is insecure.', 'SecurityError'));
 		expect(isStale).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('holds a starting app’s reload while the page is leaving, and keeps no cooldown for it', async () => {
+		const storage = memoryStorage();
+		const { leaving, timers, options } = page({ since: 99_000, gone: false });
+		const { fail, reload } = setup({ isStarting: () => true, storage, leaving: options });
+		await fail();
+		expect(reload).not.toHaveBeenCalled();
+		expect(timers.map((t) => t.ms)).toEqual([LEAVE_CAP_MS - 1_000]);
+		leaving.gone = true;
+		timers[0].run();
+		expect(reload).not.toHaveBeenCalled();
+		expect(Number(storage.getItem('mybicocca:preload-reload-at'))).toBe(0);
+	});
+
+	it('reloads a starting app whose leaving was called off, the page still there', async () => {
+		const { timers, options } = page({ since: 99_000, gone: false });
+		const { fail, reload } = setup({ isStarting: () => true, leaving: options });
+		await fail();
+		timers[0].run();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('holds the reload for a new version while the page is leaving', async () => {
+		const { leaving, timers, options } = page({ since: 99_000, gone: false });
+		const { fail, reload } = setup({ leaving: options });
+		await fail();
+		expect(reload).not.toHaveBeenCalled();
+		leaving.gone = true;
+		timers[0].run();
 		expect(reload).not.toHaveBeenCalled();
 	});
 
@@ -182,8 +234,75 @@ describe('isCodeLoadError', () => {
 	});
 });
 
+describe('reloadUnlessLeaving', () => {
+	it('reloads at once a page that is not leaving', () => {
+		const reload = vi.fn();
+		const { timers, options } = page();
+		reloadUnlessLeaving(reload, options);
+		expect(reload).toHaveBeenCalledTimes(1);
+		expect(timers).toEqual([]);
+	});
+
+	it('runs a held reload only for a page still there once the leaving is over', () => {
+		const reload = vi.fn();
+		const { timers, options } = page({ since: 95_000, gone: false });
+		reloadUnlessLeaving(reload, options);
+		expect(timers.map((t) => t.ms)).toEqual([LEAVE_CAP_MS - 5_000]);
+		timers[0].run();
+		expect(reload).toHaveBeenCalledTimes(1);
+
+		const gone = vi.fn();
+		const left = page({ since: 95_000, gone: true });
+		reloadUnlessLeaving(gone, left.options);
+		left.timers[0].run();
+		expect(gone).not.toHaveBeenCalled();
+		// Shown again from the back-forward cache (app.html resets it), its timer runs the reload.
+		Object.assign(left.leaving, { since: 0, gone: false });
+		reloadUnlessLeaving(gone, left.options);
+		expect(gone).toHaveBeenCalledTimes(1);
+	});
+
+	it('runs a held reload at a press or a key, once, and not for a page gone', () => {
+		const reload = vi.fn();
+		const { timers, options, input } = page({ since: 99_000, gone: false });
+		reloadUnlessLeaving(reload, options);
+		input();
+		timers[0].run();
+		expect(reload).toHaveBeenCalledTimes(1);
+
+		const gone = vi.fn();
+		const left = page({ since: 99_000, gone: true });
+		reloadUnlessLeaving(gone, left.options);
+		left.input();
+		expect(gone).not.toHaveBeenCalled();
+	});
+
+	it('holds no longer than the cap', () => {
+		const reload = vi.fn();
+		const { timers, options } = page({ since: 100_000 - LEAVE_CAP_MS - 1, gone: false });
+		reloadUnlessLeaving(reload, options);
+		expect(reload).toHaveBeenCalledTimes(1);
+		expect(timers).toEqual([]);
+	});
+});
+
 describe('reloadIfStarting', () => {
 	const base = { isOnline: () => true, now: () => 100_000 };
+
+	it('holds the reload of a start that is being left', () => {
+		const reload = vi.fn();
+		const { leaving, timers, options } = page({ since: 99_000, gone: false });
+		const storage = memoryStorage();
+		expect(
+			reloadIfStarting({ ...base, storage, reload, isStarting: () => true, leaving: options })
+		).toBe(true);
+		expect(reload).not.toHaveBeenCalled();
+		leaving.gone = true;
+		timers[0].run();
+		expect(reload).not.toHaveBeenCalled();
+		// Nothing reloaded, nothing to wait out: a start that fails later is still recovered.
+		expect(reloadIfStarting({ ...base, storage, reload, isStarting: () => true })).toBe(true);
+	});
 
 	it('reloads a start once within the cooldown', () => {
 		const reload = vi.fn();
