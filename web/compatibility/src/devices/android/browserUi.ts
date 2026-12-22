@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, javaPattern, lists, middle, named, notResponding, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, javaPattern, lists, middle, named, notResponding, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -54,28 +54,39 @@ async function withMenuUpright<T>(ui: BrowserUi, attempt: () => Promise<T | unde
  * Taps the browser's control whose text (or description) matches a Java regular expression: on the
  * screen through UiAutomator's own search, else further down one of the browser's lists (scrollTo)
  * unless `scroll` is off (the toolbar's buttons: no list of the browser's is to be moved for them).
+ * Never where another control covers it (ui.ts `coveredBy`): UiAutomator's click lands on the middle
+ * of what it found, whatever is drawn there.
  */
 async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<boolean> {
 	const java = pattern.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 	const selectors = [`new UiSelector().textMatches("${java}")`, `new UiSelector().descriptionMatches("${java}")`];
+	const dead = (error: unknown) => {
+		if (isDead(error)) throw error;
+		return undefined;
+	};
 	for (const selector of selectors) {
+		const found = await ui
+			.native(async (s) => {
+				const elements = await s.findElements('-android uiautomator', selector);
+				if (!elements.length) return undefined;
+				const id = Object.values(elements[0])[0] as string;
+				const r = await s.getElementRect(id);
+				return { id, bounds: { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height } };
+			})
+			.catch(dead);
+		if (!found || coveredBy(await ui.tree(), found.bounds, ui.pkg)) continue;
 		const clicked = await ui
 			.native(async (s) => {
-				const found = await s.findElements('-android uiautomator', selector);
-				if (!found.length) return false;
-				await s.elementClick(Object.values(found[0])[0]);
+				await s.elementClick(found.id);
 				return true;
 			})
-			.catch((error) => {
-				if (isDead(error)) throw error;
-				return false;
-			});
+			.catch(dead);
 		if (clicked) {
 			await ui.sleep(700);
 			return true;
 		}
 	}
-	const item = scroll ? await scrollTo(ui, javaPattern(pattern)) : named(await ui.tree(), javaPattern(pattern))[0];
+	const item = scroll ? await scrollTo(ui, javaPattern(pattern)) : reachable(await ui.tree(), javaPattern(pattern), ui.pkg)[0];
 	if (!item) return false;
 	const at = middle(item.bounds);
 	await ui.e.tap(at.x, at.y);
@@ -107,7 +118,7 @@ const SCROLLS = 12;
  */
 async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefined> {
 	let nodes = await ui.tree();
-	const there = named(nodes, label)[0];
+	const there = reachable(nodes, label, ui.pkg)[0];
 	if (there) return there;
 	const own = (tree: UiNode[]) => ownNames(ui, tree);
 	for (const list of lists(nodes, ui.pkg).slice(0, 3)) {
@@ -117,7 +128,7 @@ async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefine
 				await swipe(ui, list.bounds);
 				await ui.sleep(500);
 				after = await ui.tree();
-				const found = named(after, label)[0];
+				const found = reachable(after, label, ui.pkg)[0];
 				if (found) return found;
 				if (own(after) !== own(nodes)) break;
 			}
@@ -180,7 +191,7 @@ async function shown(ui: BrowserUi, label = 'ui'): Promise<string> {
 }
 
 /**
- * Answers the system's "isn't responding" dialog (ui.ts `notResponding`), which covers the browser and
+ * Answers the system's "isn't responding" or "keeps stopping" dialog (ui.ts `notResponding`), which covers the browser and
  * takes every tap meant for it. Whether there was one.
  */
 async function unblock(ui: BrowserUi): Promise<boolean> {
@@ -189,7 +200,7 @@ async function unblock(ui: BrowserUi): Promise<boolean> {
 	if (!dialog) return false;
 	// Reported, with the screen kept before the tap: an app that stops answering is a finding.
 	const kept = await ui.keep('not-responding').catch(() => '');
-	console.log(`::warning title=App not responding::${ui.browser}: "${(dialog.node.text || dialog.node.desc).trim()}" to "${dialog.title}"${kept}`);
+	console.log(`::warning title=App not responding or stopped::${ui.browser}: "${(dialog.node.text || dialog.node.desc).trim()}" to "${dialog.title}"${kept}`);
 	const at = middle(dialog.node.bounds);
 	await ui.e.tap(at.x, at.y);
 	await ui.sleep(1500);
@@ -267,7 +278,7 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 		await openMenu(ui);
 		const found = await scrollTo(ui, label);
 		const nodes = await ui.tree();
-		const item = found && named(nodes, label)[0];
+		const item = found && reachable(nodes, label, ui.pkg)[0];
 		if (!item) {
 			instead = await shown(ui);
 			await ui.e.keyevent(BACK);

@@ -352,7 +352,12 @@ export class Emulator {
 		}
 		const at = await this.#onPanel();
 		const start = Date.now();
-		await this.#touch([...DOWN, ...at({ x: x1, y: y1 }), REPORT]);
+		// The finger goes down and starts moving in one command: one command can take longer than a
+		// long press, and a finger that stayed put until the next one opened the menu of the image or
+		// link under it (the dish's photo in landscape on the API 28 emulator, its swipe sent as down,
+		// one move 450 ms on, up).
+		const lead = 0.1;
+		await this.#touch([...DOWN, ...at({ x: x1, y: y1 }), REPORT, ...at({ x: x1 + (x2 - x1) * lead, y: y1 + (y2 - y1) * lead }), REPORT]);
 		try {
 			// Each command takes some tens of milliseconds: the finger is where the time gone by puts it.
 			for (let part = 0; part < 1; ) {

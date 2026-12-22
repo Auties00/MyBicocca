@@ -43,14 +43,20 @@ function unpressable(e: Control): string | undefined {
 	if (inert) return 'inert in ' + describe(inert);
 	// A bar that fades in later holds a second, invisible copy of some controls.
 	if (styleOf(target).pointerEvents === 'none') return 'pointer-events none';
+	// Whether a box between the control and the element reached scrolls: what it holds can be
+	// scrolled into view, inside a fixed dialog too.
+	let scroller = false;
 	for (let p: HTMLElement | null = target; p; p = p.parentElement) {
 		const style = styleOf(p);
 		// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
 		// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
 		// opened invisible.
 		if (style.opacity === '0' && !openPopover(p)) return 'opacity 0 on ' + describe(p);
-		// A fixed bar waiting outside the window cannot be scrolled to either.
-		if (style.position === 'fixed' && box.bottom <= 0) return `above the window in fixed ${describe(p)}`;
+		// A fixed bar waiting outside the window cannot be scrolled to either. A control a fixed
+		// dialog's own scrolling took above the window can: its title and close button scroll with
+		// the form in a low window (a phone on its side).
+		if (style.position === 'fixed' && box.bottom <= 0 && !scroller) return `above the window in fixed ${describe(p)}`;
+		if (p !== target && /auto|scroll/.test(style.overflowY) && p.scrollHeight > p.clientHeight) scroller = true;
 	}
 	// Inside a collapsed section the boxes remain but nothing is drawn. Before Chrome 105 there is no
 	// checkVisibility: what is hidden until found is looked for by hand.

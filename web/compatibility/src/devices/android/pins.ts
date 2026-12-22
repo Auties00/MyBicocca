@@ -344,7 +344,13 @@ export const CHROMEDRIVER_FOR_CHROME_138 = {
 	url: 'https://storage.googleapis.com/chrome-for-testing-public/136.0.7103.113/linux64/chromedriver-linux64.zip',
 	sha256: '121e7af496671aec492ac910d192446c3038d565f8be93e1eaaef7b113f4ce8c',
 	file: 'chromedriver-136.0.7103.113-linux64.zip',
-	disableBuildCheck: true
+	disableBuildCheck: true,
+	/** The same release for Windows, where the suite runs on a person's machine. */
+	win64: {
+		url: 'https://storage.googleapis.com/chrome-for-testing-public/136.0.7103.113/win64/chromedriver-win64.zip',
+		sha256: 'd75e1179862c37fb7cae21f0aa38a635bf596d11d2137597f8552c04db9d62af',
+		file: 'chromedriver-136.0.7103.113-win64.zip'
+	}
 } as const;
 
 /**

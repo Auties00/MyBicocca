@@ -247,13 +247,27 @@ export class ProbeChannel implements PageChannel {
 		return this.resolve() ?? 'none';
 	}
 
+	/**
+	 * What the probe sees, for an error: each live document by its id's start, address and age, the
+	 * one this channel is bound to and those other devices hold marked.
+	 */
+	describe(): string {
+		const now = Date.now();
+		const docs = this.probe.documents().map((d) => {
+			const mark = d.id === this.#doc ? ' (this tab)' : this.claims.has(d.id) ? ' (held)' : '';
+			return `${d.id.slice(0, 6)} ${new URL(d.url).pathname} ${Math.round((now - d.connectedAt) / 1000)} s${mark}`;
+		});
+		const bound = this.#doc && !docs.some((d) => d.endsWith('(this tab)')) ? `; bound to ${this.#doc.slice(0, 6)}, gone` : '';
+		return `live documents: ${docs.length ? docs.join(', ') : 'none'}${bound}`;
+	}
+
 	/** Resolves once this tab shows a document other than `after`. */
 	async next(after: string, timeout = 45_000): Promise<void> {
 		const end = Date.now() + timeout;
 		for (;;) {
 			const now = this.resolve();
 			if (now && now !== after) return;
-			if (Date.now() > end) throw Error(`No new document in this tab within ${timeout} ms`);
+			if (Date.now() > end) throw Error(`No new document in this tab within ${timeout} ms (${this.describe()})`);
 			await this.probe.next(this.probe.generation, Math.min(1000, Math.max(100, end - Date.now()))).catch(() => {});
 		}
 	}

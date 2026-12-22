@@ -158,6 +158,13 @@ test('Opera runs on Android 11, on phones and tablets; Samsung Internet and Edge
 	for (const browser of ['samsung', 'edge']) assert.ok(!android.some((t) => (t.browser as string) === browser), browser);
 });
 
+test('Chrome 138 on Android 9 keeps its address bar at the top; the other Chromes move theirs', () => {
+	const old = android.filter((t) => t.browser === 'chrome' && t.chrome === 'pinned' && t.api === '28' && t.family === 'phone');
+	assert.ok(old.length);
+	for (const t of old) assert.deepEqual(t.screens.map((s) => s.bars), ['top'], t.id);
+	assert.ok(android.some((t) => t.browser === 'chrome' && t.api !== '28' && t.screens.some((s) => s.bars === 'bottom')));
+});
+
 test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => {
 	assert.ok(android.some((t) => t.browser === 'customtabs' && t.host));
 	assert.ok(android.some((t) => t.browser === 'webview' && t.browserVersion));
