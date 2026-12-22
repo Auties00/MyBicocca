@@ -416,6 +416,54 @@ function noAutoplay() {
 	};
 }
 
+/**
+ * A draft asks before it lets its page go, and nobody is there to answer: no page asks, and every
+ * beforeunload listener still runs, as for a student (SvelteKit's `beforeNavigate`, E-Learning's
+ * sign-in, which holds its socket's end from then on). Only what would ask is dropped: a listener's
+ * preventDefault and returnValue, and what an `onbeforeunload` handler returns (the window's, the
+ * body's or a frameset's, set as a property or as an attribute).
+ */
+function noLeavePrompt() {
+	const event = BeforeUnloadEvent.prototype;
+	Object.defineProperty(event, 'preventDefault', { configurable: true, writable: true, value() {} });
+	Object.defineProperty(event, 'returnValue', { configurable: true, get: () => '', set() {} });
+	// The window's own handler, wherever this browser keeps it. The body's and a frameset's set the
+	// window's, and so does an `onbeforeunload` attribute on them, which no setter sees.
+	let owner: object | null = window;
+	while (owner && !Object.getOwnPropertyDescriptor(owner, 'onbeforeunload'))
+		owner = Object.getPrototypeOf(owner) as object | null;
+	const own = owner && Object.getOwnPropertyDescriptor(owner, 'onbeforeunload');
+	const realGet = own?.get;
+	const realSet = own?.set;
+	if (!realGet || !realSet) throw Error('window.onbeforeunload is no accessor');
+	const unanswered = new WeakSet<object>();
+	let handler: unknown = null;
+	const put = (value: unknown) => {
+		handler = value;
+		if (typeof value !== 'function') return void realSet.call(window, value);
+		const run = value as (this: Window, event: Event) => unknown;
+		const quiet = function (this: Window, event: Event) {
+			run.call(this, event);
+		};
+		unanswered.add(quiet);
+		realSet.call(window, quiet);
+	};
+	const handlerProperty = { configurable: true, get: () => handler, set: put };
+	Object.defineProperty(window, 'onbeforeunload', handlerProperty);
+	for (const element of [HTMLBodyElement, typeof HTMLFrameSetElement === 'undefined' ? undefined : HTMLFrameSetElement])
+		if (element) Object.defineProperty(element.prototype, 'onbeforeunload', handlerProperty);
+	// An attribute's handler, taken over as the event starts: first of all listeners, and a handler
+	// keeps its place when its value changes.
+	addEventListener(
+		'beforeunload',
+		() => {
+			const current: unknown = realGet.call(window);
+			if (typeof current === 'function' && !unanswered.has(current)) put(current);
+		},
+		true
+	);
+}
+
 /** Where the production build asks Moodle's web service straight from the browser (its CORS lets it). */
 const MOODLE_DIRECT = 'https://elearning.unimib.it/webservice/';
 
@@ -477,10 +525,7 @@ function setup(options: Partial<SetupOptions>) {
 		});
 	guarded('inputs', inputs);
 	guarded('media', noAutoplay);
-	// A draft asks before it lets its page go. Nobody is there to answer.
-	guarded('beforeunload', () =>
-		addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true)
-	);
+	guarded('beforeunload', noLeavePrompt);
 }
 
 // Once per document, even if the server's injection ran twice; and nothing at all in a document the

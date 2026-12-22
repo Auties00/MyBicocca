@@ -35,6 +35,11 @@ export interface InputWindow {
 /** The marked control's centre in CSS pixels of the viewport, after `seek` found it. */
 async function seekCentre(w: InputWindow, what: { css: string; text?: string }) {
 	const sought = await w.callPage('seek', [what]);
+	if (sought === 'missing') {
+		// What matches but cannot be pressed, and why: kept before the reason, which callers match.
+		const why = (await w.callPage('unseen', [what]).catch(() => '')) as string;
+		throw Error(`${describeControl(what)}${why ? ` (${why})` : ''}: missing`);
+	}
 	if (sought !== 'found') throw Error(`${describeControl(what)}: ${String(sought)}`);
 	const target = (await w.callPage('target', [])) as Awaited<ReturnType<PageApi['target']>>;
 	if (!target) throw Error(`${describeControl(what)}: found, then no longer marked`);

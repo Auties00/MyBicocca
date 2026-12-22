@@ -151,6 +151,13 @@ export const trace = () => ({
 
 export const url = () => location.href;
 
+/**
+ * This document's id, made on the first ask and kept on its window (the desktop's ORIGIN reads the
+ * same one): another document's differs, one given back by the back-forward cache keeps its own.
+ */
+export const documentId = () =>
+	window.__ciDoc || (window.__ciDoc = Math.random().toString(36).slice(2) + Date.now().toString(36));
+
 /** The most of the page's HTML `source` returns, in characters. */
 const SOURCE_LIMIT = 2 * 1024 * 1024;
 

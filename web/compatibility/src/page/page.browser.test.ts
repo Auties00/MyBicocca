@@ -338,6 +338,33 @@ for (const browserName of browsers)
 			assert.match(await browser.execute(() => String(window.open)), /\[native code\]/);
 		});
 
+		test('setup lets every beforeunload listener run, and none ask', async () => {
+			// Each way a page can ask before it is left, on a beforeunload as the browser gives it.
+			const ways = {
+				listener: () => addEventListener('beforeunload', (e) => {
+					e.preventDefault();
+					e.returnValue = 'x';
+				}),
+				window: () => (window.onbeforeunload = () => 'x'),
+				body: () => ((document.body as HTMLBodyElement).onbeforeunload = () => 'x'),
+				attribute: () => document.body.setAttribute('onbeforeunload', "return 'x'")
+			};
+			for (const [way, ask] of Object.entries(ways)) {
+				await open('clean');
+				const asked = await browser.execute((source: string) => {
+					(new Function('return ' + source)() as () => void)();
+					let ran = 0;
+					addEventListener('beforeunload', () => ran++);
+					const event = document.createEvent('BeforeUnloadEvent');
+					event.initEvent('beforeunload', false, true);
+					dispatchEvent(event);
+					return { prevented: event.defaultPrevented, ran };
+				}, ask.toString());
+				assert.deepEqual(asked, { prevented: false, ran: 1 }, way);
+			}
+			assert.deepEqual(site.errors.filter((e) => e.kind === 'setup'), []);
+		});
+
 		test('target, paint and erase', async () => {
 			await open('controls');
 			assert.equal(await call('target'), null, 'nothing marked yet');
