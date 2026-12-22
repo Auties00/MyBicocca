@@ -39,7 +39,7 @@ import {
 	type Engine,
 	type LaunchPlan
 } from './capabilities.ts';
-import { CdpTarget } from './cdp.ts';
+import { CdpTarget, targetIdOf } from './cdp.ts';
 import { frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, type Region } from './film.ts';
@@ -455,6 +455,7 @@ class Desktop implements DesktopDevice {
 			this.info.browserVersion = String(s.capabilities.browserVersion ?? '');
 		// Brave, Vivaldi and Opera open their welcome tabs a moment after the start.
 		if (this.target.kind === 'other') await delay(2000);
+		if (this.engine === 'chromium' && !this.#app) await this.#blankTab(s);
 		await this.#windows.closeOthers(true);
 		if (!this.options.headless && !this.#app) {
 			await s.setWindowRect(0, 0, this.usual.width, this.usual.height).catch(() => {});
@@ -578,19 +579,64 @@ class Desktop implements DesktopDevice {
 		return (await (await this.on()).sendCommandAndGetResult(command, params)) as T;
 	}
 
-	/** Our own DevTools connection to this device's window (Chromium). */
-	async devtools(): Promise<CdpTarget> {
-		const o = this.#owner;
-		const s = this.live();
-		const known = o.#cdp.get(this.#handle);
-		if (known && !known.closed) return known;
+	/** Where the driver's Chromium takes DevTools connections. */
+	#debuggerAddress(s: Session): string {
 		const options = (s.capabilities[
 			(this.target.browser === 'msedge'
 				? 'ms:edgeOptions'
 				: 'goog:chromeOptions') as keyof typeof s.capabilities
 		] ?? {}) as { debuggerAddress?: string };
 		if (!options.debuggerAddress) throw Error('The driver gave no DevTools address');
-		const target = await CdpTarget.connect(options.debuggerAddress, this.#handle);
+		return options.debuggerAddress;
+	}
+
+	/**
+	 * Chromium browsers start on a page of their own, which can be a remote one: Edge's new tab page
+	 * from ntp.msn.com, heavy, and loading itself again as it signs in. chromedriver holds a tab's
+	 * commands until that tab's renderer answers, and on a busy runner Edge's did not in 60 s (CI run
+	 * 50945138036: "Timed out receiving message from renderer: 60.000" on the start's first script;
+	 * locally, a start tab whose script never yields holds the first script for good). So the start
+	 * goes on in a blank tab of its own: our own DevTools connections open it and close the first
+	 * (from the blank tab's, as the first's ends with its tab), which waits on no renderer, before
+	 * the driver is asked anything about a tab.
+	 */
+	async #blankTab(s: Session) {
+		const address = this.#debuggerAddress(s);
+		const first = await CdpTarget.connect(address, this.#handle);
+		let blank: CdpTarget | undefined;
+		try {
+			const { targetId } = await first.send<{ targetId: string }>(
+				'Target.createTarget',
+				{ url: 'about:blank' },
+				10_000
+			);
+			blank = await CdpTarget.connect(address, targetId);
+			await blank.send('Target.closeTarget', { targetId: targetIdOf(this.#handle) }, 10_000);
+			// The first tab goes a moment after it is told to: until then the driver still lists it.
+			let handles = await s.getWindowHandles();
+			for (const until = Date.now() + 10_000; handles.includes(this.#handle); ) {
+				if (Date.now() > until) throw Error(`The browser's first tab did not close: ${this.#handle}`);
+				await delay(100);
+				handles = await s.getWindowHandles();
+			}
+			const handle = handles.find((h) => targetIdOf(h) === targetId);
+			if (!handle) throw Error(`The driver does not list the blank tab ${targetId} it started in`);
+			await s.switchToWindow(handle);
+			this.#handle = handle;
+			this.#current = handle;
+		} finally {
+			first.close();
+			blank?.close();
+		}
+	}
+
+	/** Our own DevTools connection to this device's window (Chromium). */
+	async devtools(): Promise<CdpTarget> {
+		const o = this.#owner;
+		const s = this.live();
+		const known = o.#cdp.get(this.#handle);
+		if (known && !known.closed) return known;
+		const target = await CdpTarget.connect(this.#debuggerAddress(s), this.#handle);
 		this.#calls.watch(target, this.#handle);
 		// Page events tell of dialogs: one already open is told again as the domain is enabled.
 		await target.send('Page.enable', {}, 10_000);
