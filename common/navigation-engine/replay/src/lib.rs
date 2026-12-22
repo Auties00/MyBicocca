@@ -2,7 +2,6 @@
 use std::fs;
 use std::path::Path;
 
-use navigation_core::floors::FloorDetector;
 use navigation_core::{
     Beacon, Engine, EngineConfig, Estimate, FloorGrid, GridSource, SensorEvent, Venue, WalkableArea,
 };
@@ -276,15 +275,15 @@ pub struct Outcome {
 }
 
 pub fn replay(venue: Venue, events: &[SensorEvent], config: EngineConfig, seed: u64) -> Outcome {
-    let mut detector = FloorDetector::new(config.floors.clone());
     let mut engine = Engine::new(venue, config, seed);
     let mut floors_seen = vec![];
     let mut estimates = vec![];
     for e in events {
-        if let SensorEvent::Pressure { t_ns, hpa } = e {
-            floors_seen.extend(detector.on_pressure(*t_ns, *hpa).map(|k| (*t_ns, k)));
-        }
+        let seen = engine.floor_changes_seen();
         estimates.extend(engine.push(e));
+        if engine.floor_changes_seen() > seen {
+            floors_seen.extend(engine.last_floor_change());
+        }
     }
     Outcome {
         events: events.len(),

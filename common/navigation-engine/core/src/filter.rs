@@ -99,7 +99,7 @@ impl Default for FilterConfig {
             reinject_uniform_share: 0.25,
             room_share: 0.02,
             room_entry: 0.02,
-            storey_m: 4.0,
+            storey_m: 4.9,
             slab_loss_db: 15.0,
             same_floor_dbm: -80.0,
             floor_change_penalty: 0.05,

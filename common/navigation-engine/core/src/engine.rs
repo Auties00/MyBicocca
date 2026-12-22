@@ -24,6 +24,8 @@ pub struct Engine {
     last_ns: i64,
     pf: ParticleFilter,
     steps_taken: u64,
+    last_floor_change: Option<(i64, i32)>,
+    floor_changes_seen: u32,
 }
 
 impl Engine {
@@ -37,6 +39,8 @@ impl Engine {
             last_ns: 0,
             pf: ParticleFilter::new(config.filter, ChaCha8Rng::seed_from_u64(seed)),
             steps_taken: 0,
+            last_floor_change: None,
+            floor_changes_seen: 0,
         }
     }
 
@@ -46,6 +50,16 @@ impl Engine {
 
     pub fn steps_taken(&self) -> u64 {
         self.steps_taken
+    }
+
+    /// How many floor changes the barometer has reported so far, taken by the filter or not.
+    pub fn floor_changes_seen(&self) -> u32 {
+        self.floor_changes_seen
+    }
+
+    /// The latest floor change the barometer reported: when, and how many floors up.
+    pub fn last_floor_change(&self) -> Option<(i64, i32)> {
+        self.last_floor_change
     }
 
     /// Floor changes taken from the barometer so far.
@@ -74,6 +88,7 @@ impl Engine {
                 for st in self.steps.on_accel(*t_ns, a, self.yaw.yaw) {
                     self.yaw.note_step(st.t_ns);
                     self.steps_taken += 1;
+                    self.floors.on_step();
                     self.pf.on_step(&self.venue, &st);
                 }
             }
@@ -92,6 +107,8 @@ impl Engine {
             }
             SensorEvent::Pressure { t_ns, hpa } => {
                 if let Some(delta) = self.floors.on_pressure(*t_ns, *hpa) {
+                    self.last_floor_change = Some((*t_ns, delta));
+                    self.floor_changes_seen += 1;
                     self.pf.on_floor_change(&self.venue, delta);
                 }
             }
