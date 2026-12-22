@@ -40,6 +40,8 @@ concurrency:
 
 jobs:
   generator:
+    # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Generator
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -70,6 +72,7 @@ jobs:
         run: ../../android/gradlew :cli:run --args="--check" --stacktrace
 
   kotlin:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Android (Kotlin)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -94,6 +97,7 @@ jobs:
         run: ./gradlew -p data-api test --stacktrace
 
   swift:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: iOS / iPadOS (Swift)
     runs-on: macos-15
     timeout-minutes: 30
@@ -107,6 +111,7 @@ jobs:
         run: swift test
 
   typescript:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Web (TypeScript)
     runs-on: ubuntu-latest
     timeout-minutes: 15

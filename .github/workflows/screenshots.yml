@@ -57,10 +57,12 @@ jobs:
     name: Resolve screenshot targets
     # A pull request runs only once it is out of draft, and only when its branch lives in this
     # repository: a fork's token cannot push, and its code should not run with write access.
+    # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
     if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      !contains(github.event.pull_request.labels.*.name, 'nav') &&
+      (github.event_name != 'pull_request' ||
+       (!github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
