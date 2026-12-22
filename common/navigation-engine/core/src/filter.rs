@@ -49,6 +49,9 @@ pub struct FilterConfig {
     /// 2 m off, and a wide one overstates its error. Fitted on visits 2-5 to hold the truth 68%.
     pub radius_floor_m: f64,
     pub radius_scale: f64,
+    /// Exponent on a Wi-Fi scan's floor odds: below 1 because scans a few seconds apart repeat
+    /// much of the same evidence.
+    pub wifi_floor_weight: f64,
     pub roughen_bias: f64,
     /// Share of particles redrawn from the beacon proposal every window.
     pub reinject_share: f64,
@@ -105,6 +108,7 @@ impl Default for FilterConfig {
             bias_walk: 0.2,
             radius_floor_m: 1.9,
             radius_scale: 0.5,
+            wifi_floor_weight: 0.5,
             roughen_bias: 0.3,
             reinject_share: 0.02,
             recovery_share: 0.2,
@@ -418,6 +422,20 @@ impl ParticleFilter {
         }
         self.normalise();
         self.floor_changes += 1;
+    }
+
+    /// A Wi-Fi scan's odds for each floor reweigh the particles; floors it did not vote on keep
+    /// the smallest odds given.
+    pub fn on_floor_odds(&mut self, odds: &BTreeMap<i32, f64>) {
+        if self.ps.is_empty() || odds.is_empty() {
+            return;
+        }
+        let least = odds.values().copied().fold(f64::INFINITY, f64::min);
+        let w = self.cfg.wifi_floor_weight;
+        for p in self.ps.iter_mut() {
+            p.logw += w * libm::log(odds.get(&p.floor).copied().unwrap_or(least));
+        }
+        self.normalise();
     }
 
     pub fn on_yaw(&mut self, yaw: f64) {
@@ -921,6 +939,18 @@ mod tests {
             "r = {}",
             e.radius68
         );
+    }
+
+    #[test]
+    fn wifi_floor_odds_move_weight_between_floors_without_moving_particles() {
+        let (venue, mut pf) = stand_then_climb(62.0);
+        let before = pf.estimate(&venue, 0).unwrap();
+        assert_eq!(before.floor, 2);
+        let odds: BTreeMap<i32, f64> = [(1, 0.95), (2, 0.05)].into_iter().collect();
+        for _ in 0..6 {
+            pf.on_floor_odds(&odds);
+        }
+        assert_eq!(pf.estimate(&venue, 0).unwrap().floor, 1);
     }
 
     #[test]

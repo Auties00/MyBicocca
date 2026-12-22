@@ -31,6 +31,8 @@ pub struct Venue {
     pub walkable: Vec<WalkableArea>,
     grids: BTreeMap<i32, FloorGrid>,
     by_id: BTreeMap<String, usize>,
+    /// Reference Wi-Fi scans of known floor.
+    pub wifi: Vec<crate::wifi::WifiFingerprint>,
 }
 
 impl Venue {
@@ -46,7 +48,13 @@ impl Venue {
             walkable,
             grids: BTreeMap::new(),
             by_id,
+            wifi: vec![],
         }
+    }
+
+    pub fn with_wifi(mut self, refs: Vec<crate::wifi::WifiFingerprint>) -> Self {
+        self.wifi = refs;
+        self
     }
 
     /// Floor plans as grids. A floor's grid takes the place of its walkable areas.

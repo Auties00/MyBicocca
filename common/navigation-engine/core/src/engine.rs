@@ -20,6 +20,8 @@ const CONNECTOR_REACH_M: f64 = 3.0;
 /// A typical step, metres: the change is reported after some walking on, which widens the reach.
 const STEP_M: f64 = 0.7;
 const MAX_REACH_M: f64 = 15.0;
+/// Reference scans that vote on the floor of each Wi-Fi scan.
+const WIFI_NEIGHBOURS: usize = 5;
 /// Longer than any climb: two minutes of estimates.
 const FLOOR_MEMORY_NS: i64 = 120_000_000_000;
 
@@ -125,6 +127,12 @@ impl Engine {
             SensorEvent::GameRotation { t_ns, x, y, z, w } => {
                 self.yaw.on_game_rotation(*t_ns, [*x, *y, *z, *w]);
                 self.pf.on_yaw(self.yaw.yaw);
+            }
+            SensorEvent::WifiScan { aps, .. } => {
+                if let Some(odds) = crate::wifi::floor_odds(&self.venue.wifi, aps, WIFI_NEIGHBOURS)
+                {
+                    self.pf.on_floor_odds(&odds);
+                }
             }
             SensorEvent::Pressure { t_ns, hpa } => {
                 if let Some(delta) = self.floors.on_pressure(*t_ns, *hpa) {

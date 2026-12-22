@@ -23,6 +23,9 @@ pub enum SensorEvent {
         z: f64,
         w: f64,
     },
+    /// One Wi-Fi scan, when it completed: the access points heard, dBm by BSSID. Results the
+    /// platform cached from an older scan are left out by the caller.
+    WifiScan { t_ns: i64, aps: Vec<(String, f64)> },
 }
 
 impl SensorEvent {
@@ -32,7 +35,8 @@ impl SensorEvent {
             | SensorEvent::Gyro { t_ns, .. }
             | SensorEvent::Beacon { t_ns, .. }
             | SensorEvent::Pressure { t_ns, .. }
-            | SensorEvent::GameRotation { t_ns, .. } => *t_ns,
+            | SensorEvent::GameRotation { t_ns, .. }
+            | SensorEvent::WifiScan { t_ns, .. } => *t_ns,
         }
     }
 }

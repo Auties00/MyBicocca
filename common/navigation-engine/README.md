@@ -11,6 +11,9 @@ the first proof of concept: Bluetooth beacons, steps, walking direction, walls a
     the phone's signal offset and redraws particles from the beacons when the fit gets poor;
   - `grid`: a floor as 10 cm cells (corridor, room, stairs, lift, blocked). Particles cannot cross
     walls, and stepping into a room costs a little;
+  - `wifi`: floor odds from a Wi-Fi scan, by the nearest reference scans of known floor. They
+    reweigh particles by floor only; in U14 the beacons already settle the floor, so the gain
+    is for floors or buildings the beacons do not cover;
   - `floors`: floor changes from the barometer. A change counts when the height leaves one level
     and settles on another, standing still (a lift) or walking on (stairs), and only moves
     particles that are near stairs or a lift;

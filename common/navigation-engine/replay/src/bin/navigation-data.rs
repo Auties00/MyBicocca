@@ -1,7 +1,8 @@
 //! Development tool for the navigation data file, not shipped.
 //!
 //!   navigation-data build --venue <dir> --layout <id> --walkable <json> --plans <dir>
-//!                         --building <name> --out <file> [--storey <m>]
+//!                         --building <name> --out <file> [--storey <m>] [--wifi <json>]
+//!     --wifi: reference scans, a JSON list of {"floor": n, "aps": {"<bssid>": dBm}}
 //!   navigation-data dump <file> [--out <text>]
 //!   navigation-data pack <text> --out <file>
 //!   navigation-data check <file>
@@ -54,13 +55,19 @@ fn run(argv: &[String]) -> Res<()> {
                 Some(s) => s.parse().map_err(|_| format!("bad --storey {s}"))?,
                 None => EngineConfig::default().floors.storey_m,
             };
-            let b = build(
+            let mut b = build(
                 &req("venue")?,
                 &req("layout")?,
                 &req("walkable")?,
                 &req("plans")?,
                 storey,
             )?;
+            if let Some(w) = opt.get("wifi") {
+                let text = fs::read_to_string(w).map_err(|e| format!("cannot read {w}: {e}"))?;
+                let refs: Vec<navigation_format::WifiRef> =
+                    serde_json::from_str(&text).map_err(|e| format!("{w}: {e}"))?;
+                b.references.get_or_insert_with(Default::default).wifi_floor = refs;
+            }
             let mut df = DataFile::default();
             df.buildings.insert(req("building")?, b);
             write(&req("out")?, &df.to_bytes())
@@ -234,6 +241,9 @@ fn build(venue: &str, layout: &str, walkable: &str, plans: &str, storey: f64) ->
     Ok(Building {
         geometry: Some(Geometry { levels, grids }),
         semantics: Some(Semantics { rooms }),
-        references: Some(References { beacons }),
+        references: Some(References {
+            beacons,
+            wifi_floor: vec![],
+        }),
     })
 }

@@ -45,6 +45,12 @@ fn sample() -> DataFile {
                     p1m: -60.0,
                     n: 2.0,
                 }],
+                wifi_floor: vec![WifiRef {
+                    floor: 2,
+                    aps: [("aa:bb:cc:00:11:22".to_string(), -61.0)]
+                        .into_iter()
+                        .collect(),
+                }],
             }),
         };
         df.buildings.insert(name.into(), b);
@@ -110,6 +116,7 @@ fn a_newer_section_fails_clearly() {
 fn the_engine_venue_comes_from_the_file() {
     let v = sample().buildings["U14"].venue().unwrap();
     assert_eq!(v.beacons.len(), 1);
+    assert_eq!(v.wifi.len(), 1);
     assert!(v.has_floor(2) && v.grid(2).is_some());
 }
 

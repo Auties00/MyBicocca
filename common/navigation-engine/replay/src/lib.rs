@@ -125,8 +125,53 @@ pub fn read_session(dir: &Path) -> Res<Vec<SensorEvent>> {
             })
         },
     )?);
+    ev.extend(read_wifi(dir)?);
     ev.sort_by_key(|e| e.t_ns());
     Ok(ev)
+}
+
+/// Results older than their scan by more than this are the platform's cache, ns.
+const WIFI_CACHED_NS: i64 = 3_000_000_000;
+
+/// One event per Wi-Fi scan, at its newest result, without cached results.
+fn read_wifi(dir: &Path) -> Res<Vec<SensorEvent>> {
+    let path = dir.join("wifi.csv");
+    if !path.exists() {
+        return Ok(vec![]);
+    }
+    let (h, rows) = read_csv(&path)?;
+    let need = |name: &str| {
+        col(&h, name).ok_or_else(|| format!("{}: missing column {name}", path.display()))
+    };
+    let (ct, cs, cb, cr) = (
+        need("t_ns")?,
+        need("scan_id")?,
+        need("bssid")?,
+        need("rssi")?,
+    );
+    let mut scans: std::collections::BTreeMap<String, Vec<(i64, String, f64)>> = Default::default();
+    for r in &rows {
+        let (Some(t), Some(s), Some(b), Some(v)) = (r.get(ct), r.get(cs), r.get(cb), r.get(cr))
+        else {
+            continue;
+        };
+        let (Ok(t), Ok(v)) = (t.parse::<i64>(), v.parse::<f64>()) else {
+            continue;
+        };
+        scans.entry(s.clone()).or_default().push((t, b.clone(), v));
+    }
+    Ok(scans
+        .into_values()
+        .filter_map(|rows| {
+            let t = rows.iter().map(|r| r.0).max()?;
+            let aps = rows
+                .into_iter()
+                .filter(|r| r.0 >= t - WIFI_CACHED_NS)
+                .map(|r| (r.1, r.2))
+                .collect();
+            Some(SensorEvent::WifiScan { t_ns: t, aps })
+        })
+        .collect())
 }
 
 /// `setup.test_id` from manifest.json.
@@ -448,7 +493,9 @@ pub fn venue_from_data(path: &str, building: &str, keep: usize) -> Res<Venue> {
         .flat_map(|g| &g.grids)
         .map(FloorGrid::from_source)
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Venue::new(beacons, vec![]).with_grids(grids))
+    Ok(Venue::new(beacons, vec![])
+        .with_grids(grids)
+        .with_wifi(v.wifi.clone()))
 }
 
 /// Replays one session folder; `None` when its test doesn't match `--filter`.

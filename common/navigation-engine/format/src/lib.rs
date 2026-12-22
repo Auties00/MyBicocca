@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use navigation_core::{Beacon, FloorGrid, GridSource, Venue};
+use navigation_core::{Beacon, FloorGrid, GridSource, Venue, WifiFingerprint};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 pub const MAGIC: &[u8; 8] = b"MBNAVDAT";
@@ -69,10 +69,19 @@ pub struct Room {
     pub category: String,
 }
 
-/// Fixed radio references: beacons for now.
+/// Fixed radio references: beacons, and Wi-Fi scans of known floor.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct References {
     pub beacons: Vec<BeaconRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wifi_floor: Vec<WifiRef>,
+}
+
+/// A Wi-Fi scan recorded on a survey walk: its floor and dBm by BSSID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WifiRef {
+    pub floor: i32,
+    pub aps: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -442,7 +451,18 @@ impl Building {
                 .map_err(FormatError::Venue)?,
             None => vec![],
         };
-        Ok(Venue::new(beacons, vec![]).with_grids(grids))
+        let wifi = self
+            .references
+            .iter()
+            .flat_map(|r| &r.wifi_floor)
+            .map(|w| WifiFingerprint {
+                floor: w.floor,
+                aps: w.aps.clone(),
+            })
+            .collect();
+        Ok(Venue::new(beacons, vec![])
+            .with_grids(grids)
+            .with_wifi(wifi))
     }
 }
 
