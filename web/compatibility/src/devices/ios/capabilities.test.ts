@@ -6,6 +6,7 @@ import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
+import { crashSummary } from './provision.ts';
 import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
@@ -88,6 +89,24 @@ test("the focused field's text is read from form fields and editable elements", 
 	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { isContentEditable: true, innerText: 'Relazione di prova\n' } }), 'Relazione di prova');
 	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { isContentEditable: false, innerText: 'Servizi' } }), null);
 	assert.equal(inPage(FOCUSED_VALUE, { activeElement: null }), null);
+	// The mirrored sign-in page: the page has its frame focused, the frame the field.
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { contentDocument: { activeElement: { value: 'm.rossi99' } } } }), 'm.rossi99');
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { contentDocument: { activeElement: { isContentEditable: false } } } }), null);
+});
+
+test("a test app's crash report says why it ended, or its start when it is not one", () => {
+	const header = JSON.stringify({ app_name: 'WKWebView', bug_type: '309' });
+	const body = JSON.stringify({
+		exception: { type: 'EXC_CRASH', signal: 'SIGABRT' },
+		termination: { namespace: 'DYLD', indicator: 'Library missing' },
+		asi: { dyld: ['Library not loaded: @rpath/libswiftCompatibilitySpan.dylib'] },
+		threads: [{ frames: [] }]
+	});
+	const summary = crashSummary(`${header}\n${body}`);
+	assert.match(summary, /Library not loaded/);
+	assert.match(summary, /SIGABRT/);
+	assert.doesNotMatch(summary, /threads/);
+	assert.equal(crashSummary('not\n a  report'), 'not a report');
 });
 
 test('the field the keyboard types into loses the focus, inside a frame too, the body never', () => {
