@@ -30,7 +30,7 @@ describe('capabilities', () => {
 		assert.equal(engineOf('brave'), 'chromium');
 		assert.equal(engineOf('msedge'), 'chromium');
 		assert.equal(engineOf('safari'), 'safari');
-		assert.throws(() => engineOf('samsung'));
+		assert.throws(() => engineOf('webview'));
 		assert.equal(usesBidi('firefox'), true);
 		assert.equal(usesBidi('firefox', 127), false);
 		assert.equal(usesBidi('firefox', 128), true);
@@ -74,6 +74,9 @@ describe('capabilities', () => {
 	it('scales, sizes text and opens app windows', () => {
 		const args = chromiumArgs({ ...base, scale: 1.25, app: 'http://127.0.0.1/x', headless: true });
 		assert.ok(args.includes('--force-device-scale-factor=1.25'));
+		// Windows at the target's scaling already: the display gives it, forcing it again would not.
+		assert.ok(!chromiumArgs({ ...base, scale: 1.25, systemScale: 1.25 }).some((a) => a.startsWith('--force-device-scale-factor')));
+		assert.ok(chromiumArgs({ ...base, scale: 1.5, systemScale: 1.25 }).includes('--force-device-scale-factor=1.5'));
 		assert.ok(args.includes('--app=http://127.0.0.1/x'));
 		assert.ok(args.includes('--headless=new'));
 		const caps = capabilities({

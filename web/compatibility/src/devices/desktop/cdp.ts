@@ -68,6 +68,17 @@ export class CdpTarget {
 		this.#listeners.set(method, set);
 	}
 
+	/** The browser's targets (tabs, workers, its own pages), as its DevTools list them. */
+	static async targets(
+		debuggerAddress: string,
+		timeout = 10_000
+	): Promise<{ id: string; type: string; url: string; webSocketDebuggerUrl?: string }[]> {
+		const host = debuggerAddress.replace(/^localhost(?=:)/, '127.0.0.1');
+		return (await (
+			await fetch(`http://${host}/json/list`, { signal: AbortSignal.timeout(timeout) })
+		).json()) as { id: string; type: string; url: string; webSocketDebuggerUrl?: string }[];
+	}
+
 	/** Connects to the tab of a chromedriver window handle (either form, see `targetIdOf`). */
 	static async connect(
 		debuggerAddress: string,
@@ -76,10 +87,7 @@ export class CdpTarget {
 	): Promise<CdpTarget> {
 		const id = targetIdOf(handle);
 		const host = debuggerAddress.replace(/^localhost(?=:)/, '127.0.0.1');
-		const list = (await (
-			await fetch(`http://${host}/json/list`, { signal: AbortSignal.timeout(timeout) })
-		).json()) as { id: string; webSocketDebuggerUrl?: string }[];
-		const target = list.find((t) => t.id === id);
+		const target = (await CdpTarget.targets(debuggerAddress, timeout)).find((t) => t.id === id);
 		if (!target?.webSocketDebuggerUrl)
 			throw new CdpError(`CDP connection closed: no tab ${id} at ${debuggerAddress}`);
 		const socket = new WebSocket(target.webSocketDebuggerUrl.replace('localhost', '127.0.0.1'));
