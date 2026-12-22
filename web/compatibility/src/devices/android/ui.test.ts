@@ -12,7 +12,9 @@ import {
 	barPosition,
 	checkedState,
 	javaPattern,
+	lists,
 	named,
+	notResponding,
 	otherWindows,
 	pageView,
 	parseHierarchy,
@@ -179,6 +181,70 @@ test("a popup menu's list is the one scrolled: not another app's, not the empty 
 	// Each node knows the node it sits in.
 	const item = nodes.find((n) => n.text === 'New tab')!;
 	assert.equal(nodes[item.parent!].id, 'org.mozilla.firefox:id/mozac_browser_menu_recyclerView');
+});
+
+test("a menu list that never says it scrolls is still scrolled: BrowserMenu's own accessibility delegate", () => {
+	// What CI run 50856409011 shows of the menu (Firefox 115 to 144): its rows on screen, and no node
+	// that says it scrolls ("lists to scroll: none"). The rest is assumed, not from a dump: the list
+	// keeps its view id, and its class may read as RecyclerView or as ViewGroup (unknown which).
+	// Replace with a captured dump once a run keeps one (browserUi.ts `shown`, `<label>-<n>-screen.xml`).
+	const xml = LEGACY_MENU.replace(/ scrollable="true"/g, '').replace('androidx.recyclerview.widget.RecyclerView', 'android.view.ViewGroup');
+	const nodes = parseHierarchy(xml);
+	assert.deepEqual(scrollables(nodes, 'org.mozilla.firefox'), []);
+	assert.deepEqual(
+		lists(nodes, 'org.mozilla.firefox').map((n) => n.id),
+		['org.mozilla.firefox:id/mozac_browser_menu_recyclerView']
+	);
+	// By its class, with no id; never the layout around the page, nor another app's list.
+	const byClass = parseHierarchy(xml.replace(' resource-id="org.mozilla.firefox:id/mozac_browser_menu_recyclerView"', '').replace('android.view.ViewGroup', 'androidx.recyclerview.widget.RecyclerView'));
+	assert.deepEqual(
+		lists(byClass, 'org.mozilla.firefox').map((n) => n.cls),
+		['androidx.recyclerview.widget.RecyclerView']
+	);
+	// A list that says it scrolls comes first.
+	assert.equal(lists(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox').length, 1);
+});
+
+test("a preference's switch, in its row though level with neither its title nor its summary", () => {
+	// Modelled on AndroidX Preference's layout (a tappable row: title, summary, and the switch in its
+	// widget frame), not captured from a run: a long summary puts the switch below the title's bottom.
+	const xml = `<hierarchy><node class="androidx.recyclerview.widget.RecyclerView" package="org.mozilla.firefox" bounds="[0,200][720,1280]">
+<node class="android.widget.LinearLayout" package="org.mozilla.firefox" clickable="true" bounds="[0,200][720,420]">
+<node class="android.widget.RelativeLayout" package="org.mozilla.firefox" bounds="[40,210][560,410]">
+<node class="android.widget.TextView" resource-id="android:id/title" text="Automatic font sizing" package="org.mozilla.firefox" bounds="[40,210][560,260]"/>
+<node class="android.widget.TextView" resource-id="android:id/summary" text="Font size will match your Android settings. Disable to manage font size here." package="org.mozilla.firefox" bounds="[40,260][560,410]"/></node>
+<node class="android.widget.LinearLayout" resource-id="android:id/widget_frame" package="org.mozilla.firefox" bounds="[580,200][700,420]">
+<node class="android.widget.Switch" resource-id="org.mozilla.firefox:id/switch_widget" checkable="true" checked="false" package="org.mozilla.firefox" bounds="[600,280][680,340]"/></node></node>
+<node class="android.widget.LinearLayout" package="org.mozilla.firefox" clickable="true" bounds="[0,420][720,560]">
+<node class="android.widget.TextView" text="Zoom on all websites" package="org.mozilla.firefox" bounds="[40,430][560,480]"/>
+<node class="android.widget.Switch" checkable="true" checked="true" package="org.mozilla.firefox" bounds="[600,460][680,520]"/></node></node></hierarchy>`;
+	const nodes = parseHierarchy(xml);
+	assert.equal(checkedState(nodes, nodes.find((n) => n.text === 'Automatic font sizing')!), false);
+	assert.equal(checkedState(nodes, nodes.find((n) => n.text === 'Zoom on all websites')!), true);
+	// With no tappable row around the label, a switch elsewhere in its container is not its own.
+	const loose = parseHierarchy(`<hierarchy><node class="android.widget.LinearLayout" package="org.mozilla.firefox" bounds="[0,200][720,600]">
+<node class="android.widget.TextView" text="Automatic font sizing" package="org.mozilla.firefox" bounds="[40,210][560,260]"/>
+<node class="android.widget.Switch" checkable="true" checked="true" package="org.mozilla.firefox" bounds="[600,500][680,560]"/></node></hierarchy>`);
+	assert.equal(checkedState(loose, loose[1]), null);
+});
+
+// The system's ANR dialog, modelled on AOSP's app_anr_dialog layout (ids aerr_close and aerr_wait)
+// with the texts CI run 50856409011 showed ("Pixel Launcher isn't responding | Close app | Wait");
+// the nesting and bounds are invented. Replace with the dump `unblock` keeps on the next one
+// (`not-responding-<n>-screen.xml`).
+const ANR = (app: string) => `<hierarchy><node class="android.widget.FrameLayout" package="android" bounds="[100,800][980,1400]">
+<node class="android.widget.TextView" resource-id="android:id/alertTitle" text="${app} isn't responding" package="android" bounds="[140,840][940,900]"/>
+<node class="android.widget.Button" resource-id="android:id/aerr_close" text="Close app" package="android" clickable="true" bounds="[140,1000][940,1100]"/>
+<node class="android.widget.Button" resource-id="android:id/aerr_wait" text="Wait" package="android" clickable="true" bounds="[140,1120][940,1220]"/>
+</node></hierarchy>`;
+
+test('the system\'s "isn\'t responding" dialog: another app closed, the browser waited on', () => {
+	const launcher = notResponding(parseHierarchy(ANR('Pixel Launcher')), ['firefox']);
+	assert.equal(launcher?.node.text, 'Close app');
+	assert.equal(launcher?.title, "Pixel Launcher isn't responding");
+	assert.equal(notResponding(parseHierarchy(ANR('Firefox')), ['firefox'])?.node.text, 'Wait');
+	assert.equal(notResponding(parseHierarchy(ANR('Samsung Internet')), ['samsung', 'Samsung Internet'])?.node.text, 'Wait');
+	assert.equal(notResponding(parseHierarchy(LEGACY_MENU), ['firefox']), null);
 });
 
 // Firefox 144 on: android-components' Compose toolbar, whose test tags are its resource ids.

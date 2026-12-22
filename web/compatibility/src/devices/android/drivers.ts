@@ -1,5 +1,6 @@
-// The driver processes: the Appium server (started by the workflow, or here when none answers) and
-// geckodriver for Firefox (pinned by hash, one process per session).
+// The driver processes: the Appium server (started by the workflow, or here when none answers),
+// geckodriver for Firefox, and chromedriver for a Chromium browser on a DevTools socket Appium does
+// not list (Opera): both pinned by hash, one process per session.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
 import { chmod, mkdir } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { freePort } from '../../net.ts';
+import { installArtifact, readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { fetchPinned } from './download.ts';
 import { CHROMEDRIVER_FOR_CHROME_138, GECKODRIVER } from './pins.ts';
 
@@ -111,9 +113,33 @@ export function geckodriverArgs(port: number): string[] {
 
 /** Starts geckodriver on a free port; it talks to the emulator through the adb server. */
 export async function startGeckodriver(version: keyof typeof GECKODRIVER, cache: string, log = join(tmpdir(), 'geckodriver.log')) {
-	const binary = await geckodriver(version, cache);
 	const port = await freePort();
-	const child = spawn(binary, geckodriverArgs(port), {
+	return serve(await geckodriver(version, cache), geckodriverArgs(port), port, `geckodriver ${version}`, log);
+}
+
+/**
+ * The chromedriver of a Chromium milestone, pinned by hash in releases.lock.json (Chrome for
+ * Testing's, the one the desktop's Brave, Vivaldi and Opera use): a milestone not there fails naming
+ * the command that pins it. Its Linux build drives Android through the adb server.
+ */
+export async function lockedChromedriver(milestone: number, cache: string): Promise<string> {
+	return installArtifact(resolveChromedriver(readLock(), milestone), join(cache, 'chromedriver-locked'));
+}
+
+/** chromedriver's arguments; it logs to standard error, which goes to the log file. */
+export function chromedriverArgs(port: number, disableBuildCheck = false): string[] {
+	return [`--port=${port}`, ...(disableBuildCheck ? ['--disable-build-check'] : [])];
+}
+
+/** Starts chromedriver on a free port; it talks to the emulator through the adb server. */
+export async function startChromedriver(executable: string, disableBuildCheck: boolean, log = join(tmpdir(), 'chromedriver.log')) {
+	const port = await freePort();
+	return serve(executable, chromedriverArgs(port, disableBuildCheck), port, 'chromedriver', log);
+}
+
+/** Starts a WebDriver server, its output in the log file, and waits until it answers on its port. */
+async function serve(binary: string, args: string[], port: number, what: string, log: string) {
+	const child = spawn(binary, args, {
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
 	const file = createWriteStream(log, { flags: 'a' });
@@ -125,5 +151,5 @@ export async function startGeckodriver(version: keyof typeof GECKODRIVER, cache:
 		await delay(500);
 	}
 	child.kill();
-	throw Error(`geckodriver ${version} did not start (see ${log})`);
+	throw Error(`${what} did not start (see ${log})`);
 }

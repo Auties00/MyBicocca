@@ -3,7 +3,9 @@
 // Per browser:
 // - Chrome, Edge, Opera, the WebView test app, Custom Tabs hosted by Chrome or Edge: the page through
 //   chromedriver in the UiAutomator2 session's web context; native presses predicted with
-//   `mobile: viewportElementRect`.
+//   `mobile: viewportElementRect`. A browser whose DevTools socket Appium does not list (Opera's
+//   `com.opera.browser.devtools`) gets chromedriver in a session of its own on that socket, and its
+//   presses are predicted as geckodriver's are.
 // - Firefox and Samsung Internet (and Custom Tabs they host): the in-page probe, the browser started
 //   through adb and navigated by the page's own `go`; presses predicted from
 //   the page's own rectangle and the page view's place in the accessibility tree. With
@@ -39,8 +41,18 @@ import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
-import { appiumCapabilities, appiumListsSocket, devtoolsSockets, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
-import { APPIUM, chromedriverDir, ensureAppium, pinnedChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
+import {
+	appiumCapabilities,
+	appiumListsSocket,
+	chromedriverCapabilities,
+	chromiumMilestone,
+	devtoolsSockets,
+	geckoCapabilities,
+	pickContext,
+	socketFrom,
+	type SessionPlan
+} from './capabilities.ts';
+import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
 import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
@@ -52,7 +64,7 @@ import { Claims, classify, isDead, openedDocument, ProbeChannel, WebDriverChanne
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, otherWindows, pageView, parseHierarchy, sheets, taskOf, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, pageView, parseHierarchy, sheets, shownNames, taskOf, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -125,7 +137,11 @@ export class AndroidDevice implements Device {
 	readonly #app?: BrowserApp;
 	#socket?: string;
 	#session?: WebdriverIO.Browser;
-	#gecko?: { browser: WebdriverIO.Browser; process: ChildProcess };
+	/**
+	 * The page's WebDriver session outside Appium, with its driver process: geckodriver's for Firefox,
+	 * chromedriver's for a socket Appium does not list. None: the page is in Appium's web context.
+	 */
+	#own?: { browser: WebdriverIO.Browser; process: ChildProcess; name: 'geckodriver' | 'chromedriver' };
 	#page?: PageChannel;
 	#webContext: string | null = null;
 	#inWeb = false;
@@ -138,6 +154,8 @@ export class AndroidDevice implements Device {
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
 	#deaths = 0;
+	/** Screens kept so far (`#keepScreen`), numbering their files. */
+	#kept = 0;
 	/** What the device is set to now, so a reset only changes what a scenario changed. */
 	#state: Settings;
 	#turned: boolean;
@@ -174,7 +192,8 @@ export class AndroidDevice implements Device {
 			native: (work) => this.#native(work),
 			mobile: (name, args) => this.#mobile(name, args),
 			tree: () => this.#tree(),
-			sleep: (ms) => this.#sleep(ms)
+			sleep: (ms) => this.#sleep(ms),
+			keep: (label) => this.#keepScreen(label)
 		};
 		this.#hinge = { e: this.#e, physical: setup.physical, sleep: (ms) => this.#sleep(ms) };
 		this.#film = new AppiumFilm((work) => {
@@ -264,13 +283,13 @@ export class AndroidDevice implements Device {
 	}
 
 	#web = <T>(work: (browser: WebdriverIO.Browser) => Promise<T>, limit?: number): Promise<T> => {
-		const gecko = this.#gecko;
+		const own = this.#own;
 		const session = this.#session;
 		const epoch = this.#epoch;
 		const want = tabs.getStore()?.handle ?? this.#mainHandle;
 		return this.#exclusive(async () => {
 			let browser: WebdriverIO.Browser;
-			if (gecko) browser = gecko.browser;
+			if (own) browser = own.browser;
 			else {
 				if (!session) throw new DeviceDied('The Appium session is gone');
 				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
@@ -321,7 +340,8 @@ export class AndroidDevice implements Device {
 	#plan(): SessionPlan {
 		return {
 			serial: this.#setup.emulator.serial,
-			driving: this.#setup.driving === 'geckodriver' ? 'probe' : this.#setup.driving,
+			// A page driven outside Appium leaves the UiAutomator2 session native only.
+			driving: this.#setup.driving === 'geckodriver' || this.#own ? 'probe' : this.#setup.driving,
 			app: this.#setup.target.browser === 'webview' ? undefined : this.#app,
 			socket: this.#socket,
 			chromedriverDir: chromedriverDir(this.#setup.cache),
@@ -398,7 +418,7 @@ export class AndroidDevice implements Device {
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'
 				});
-				this.#gecko = { browser, process: driver.process };
+				this.#own = { browser, process: driver.process, name: 'geckodriver' };
 			} catch (error) {
 				driver.process.kill();
 				throw new DeviceDied(`geckodriver could not start Firefox: ${messageOf(error)}`, { cause: error });
@@ -419,27 +439,46 @@ export class AndroidDevice implements Device {
 			this.#claims.keepOnly(undefined);
 			const channel = new ProbeChannel(site.probe, () => this.#running(), this.#claims);
 			this.#page = channel;
-			await site.probe.next(generation, 90_000).catch((error: Error) => {
-				throw new DeviceDied(`${this.info.browser} opened no page that the probe could reach: ${error.message}`);
-			});
+			await this.#firstDocument(site.probe, generation, url);
 			// This device's own document: the newest, which the start just loaded.
 			if (!channel.resolve()) throw new DeviceDied(`${this.info.browser}'s page is not connected to the probe`);
 			return;
 		}
 		await this.#e.sh(this.#intent(url, true), 120_000);
-		if (this.#app && this.#app.socket !== 'chrome_devtools_remote' && !this.#socket) {
+		if (this.#app && this.#app.socket !== 'chrome_devtools_remote') {
 			// Opera (no socket in the table) and Samsung Internet: the DevTools socket the browser opened,
 			// found while it runs. The table's name when it is there; otherwise the browser's own
-			// (socketFrom), which Appium is then asked for instead of a name that does not exist.
+			// (socketFrom), whatever it is named: Opera's own name is not one Appium lists (below).
+			// Waited for on every start: a browser started again (restart, reopen) opens it anew, and
+			// chromedriver asked before it listens fails. Once found, that name is the one waited for.
+			const found = this.#socket;
 			const table = this.#app.socket;
-			for (let i = 0; i < 40 && !this.#socket; i++) {
+			let socket: string | undefined;
+			for (let i = 0; i < 40 && !socket; i++) {
 				const unix = await this.#e.expr('cat /proc/net/unix');
-				this.#socket = table && unix.includes(`@${table}`) ? table : socketFrom(unix, [this.#app.package]);
-				if (!this.#socket) await this.#sleep(500);
+				if (found) socket = unix.includes(`@${found}`) ? found : undefined;
+				else socket = table && unix.includes(`@${table}`) ? table : socketFrom(unix, [this.#app.package]);
+				if (!socket) await this.#sleep(500);
 			}
-			if (!this.#socket) throw new DeviceDied(`${this.#app.label} opened no DevTools socket${await this.#devtoolsReport()}`);
-			if (!appiumListsSocket(this.#socket))
-				throw new DeviceDied(`${this.#app.label}'s DevTools socket @${this.#socket} is not named <name>_devtools_remote, so Appium offers no context for it`);
+			if (!socket)
+				throw new DeviceDied(
+					`${this.#app.label} opened no DevTools socket${found ? ` (@${found} before)` : ''}${await this.#devtoolsReport()}${await this.#startEvidence()}`
+				);
+			this.#socket = socket;
+		}
+		if (this.#app && this.#socket && !appiumListsSocket(this.#socket)) {
+			// Appium neither lists nor switches to a socket not named `<name>_devtools_remote` (Opera's
+			// `com.opera.browser.devtools`, CI run 50856409011): chromedriver attaches to it by name in a
+			// session of its own, as geckodriver does for Firefox, and the UiAutomator2 session stays for
+			// native input, the film and the accessibility tree.
+			await this.#ownChromedriver(this.#app, this.#socket);
+			await this.#newSession();
+			const channel = new WebDriverChannel(this.#web);
+			this.#page = channel;
+			if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
+			await this.#adoptWindows();
+			await channel.ready();
+			return;
 		}
 		await this.#newSession();
 		const plan = this.#plan();
@@ -449,7 +488,7 @@ export class AndroidDevice implements Device {
 			this.#webContext = pickContext(contexts, plan);
 			if (this.#webContext) break;
 			if (Date.now() > end)
-				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#devtoolsReport()}`);
+				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#devtoolsReport()}${await this.#startEvidence()}`);
 			await this.#sleep(1000);
 		}
 		const channel = new WebDriverChannel(this.#web);
@@ -457,6 +496,133 @@ export class AndroidDevice implements Device {
 		if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
 		await this.#adoptWindows();
 		await channel.ready();
+	}
+
+	/**
+	 * Waits up to 90 s for the browser's first document to reach the probe, looking every 5 s: a
+	 * question over the page (a first run's welcome or terms, a permission, a system dialog) answered
+	 * as `#answer` does, then the address sent again (a browser past its welcome shows its own start
+	 * page, not the one it was opened on); a browser no longer running started again. One that never
+	 * gets there fails naming what it answered and what the screen showed, which is kept in the results
+	 * (`#keepScreen`) with the crash and process logs: Samsung Internet 16 reached no page in any of
+	 * its three tries in CI run 50856409011, and the log said nothing of why.
+	 */
+	async #firstDocument(probe: NonNullable<Site['probe']>, generation: number, url: string): Promise<void> {
+		const end = Date.now() + 90_000;
+		const done: string[] = [];
+		while (Date.now() < end) {
+			const wait = Math.min(5000, Math.max(250, end - Date.now()));
+			if (await probe.next(generation, wait).then(() => true, () => false)) {
+				// Started, but not cleanly: a crash or a dialog on the way is reported, never masked.
+				if (done.length) {
+					const kept = await this.#keepScreen('start').catch(() => '');
+					const why = await this.#saveLogs('start').catch(() => '');
+					console.log(
+						`::warning title=Browser start::${this.info.browser} on ${this.info.system} reached its first page only after: ${done.join(', ')}${kept}. ${why.split('\n').slice(-3).join(' | ')}`
+					);
+				}
+				return;
+			}
+			if (Date.now() >= end) break;
+			const answered = await this.#answer().catch((error: unknown) => {
+				if (isDead(error)) throw error;
+				return [] as string[];
+			});
+			const running = await this.#running();
+			if (!answered.length && running) continue;
+			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
+			// `am start -W` waits for the activity to draw, which a browser stuck starting never does
+			// (Samsung Internet 16's first one took 100 s in CI): the wait goes on, the probe tells.
+			await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
+				if (isDead(error)) throw error;
+			});
+		}
+		throw new DeviceDied(
+			`${this.info.browser} opened no page that the probe could reach in 90 s` +
+				`${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#startEvidence()}`
+		);
+	}
+
+	/**
+	 * For the error of a browser that did not start: whether it runs, its first crash (a Java
+	 * exception's or a native signal's line, such as ARM translation's SIGILL that killed Edge on API
+	 * 30 in CI run 50856409011), what the screen shows, and the screen, crash.log and processes.log
+	 * kept in the results (`#keepScreen`, `#saveLogs`).
+	 */
+	async #startEvidence(): Promise<string> {
+		const running = await this.#running().catch(() => false);
+		const crashes = await this.#e.crashes(400).catch(() => '');
+		const lines = crashes.split('\n').filter((line) => /FATAL EXCEPTION|Fatal signal|>>> \S+ <<<|Abort message|Process: /.test(line));
+		// The browser's own first (its package in the line), else whichever app's came first.
+		const crash = lines.find((line) => line.includes(this.#pkg())) ?? lines[0];
+		const names = this.#session ? shownNames(await this.#tree().catch(() => [] as UiNode[])) : [];
+		const kept = await this.#keepScreen('start').catch(() => '');
+		await this.#saveLogs('start').catch(() => '');
+		return (
+			`; ${running ? 'it runs' : 'it is not running'}${crash ? `; it crashed: ${crash.trim().slice(0, 200)}` : ''}` +
+			`${this.#session ? `; it shows: ${names.length ? names.join(' | ') : 'nothing'}` : ''}${kept}`
+		);
+	}
+
+	/**
+	 * Keeps the screen in the configuration's results, for a failure the names on screen do not
+	 * explain: its accessibility tree as Appium dumps it (every window's, with ids, classes and what
+	 * each says of itself, such as whether it scrolls), as `<label>-<n>-screen.xml`, and a screenshot,
+	 * as `<label>-<n>-screen.png`. What to add to the error: where they are, or nothing.
+	 */
+	async #keepScreen(label: string): Promise<string> {
+		const results = this.#setup.results;
+		if (!results) return '';
+		const name = `${label}-${++this.#kept}-screen`;
+		const [xml, png] = [
+			await this.#native((s) => s.getPageSource()).catch(() => ''),
+			await this.#e.screenshot().catch(() => undefined)
+		];
+		if (!xml && !png) return '';
+		await mkdir(results, { recursive: true });
+		if (xml) await writeFile(join(results, `${name}.xml`), xml);
+		if (png) await writeFile(join(results, `${name}.png`), png);
+		return `; the screen is kept as ${[xml && `${name}.xml`, png && `${name}.png`].filter(Boolean).join(' and ')}`;
+	}
+
+	/**
+	 * chromedriver's own session on a DevTools socket Appium does not list, attached to the browser the
+	 * intent started. Its driver: the target's pinned one (pins.ts `chromedriverPinFor`), else the one
+	 * releases.lock.json pins for the Chromium milestone the socket itself names (`/json/version`).
+	 * Its log goes to the configuration's results, as Appium's chromedriver log goes to Appium's.
+	 */
+	async #ownChromedriver(app: BrowserApp, socket: string): Promise<void> {
+		const pin = chromedriverPinFor(this.#setup.target);
+		let driver: { executable: string; disableBuildCheck: boolean } | undefined = pin && {
+			executable: await pinnedChromedriver(pin, this.#setup.cache),
+			disableBuildCheck: pin.disableBuildCheck
+		};
+		if (!driver) {
+			const version = (await this.#e.devtools(socket, '/json/version').catch((error: unknown) => {
+				throw new DeviceDied(`${app.label}'s DevTools socket @${socket} does not answer: ${messageOf(error)}`, { cause: error });
+			})) as Record<string, unknown>;
+			const milestone = chromiumMilestone(version);
+			if (!milestone) throw new DeviceDied(`${app.label}'s DevTools socket @${socket} names no Chromium version: ${JSON.stringify(version)}`);
+			driver = { executable: await lockedChromedriver(milestone, this.#setup.cache), disableBuildCheck: false };
+		}
+		const results = this.#setup.results;
+		if (results) await mkdir(results, { recursive: true });
+		const server = await startChromedriver(driver.executable, driver.disableBuildCheck, ...(results ? [join(results, 'chromedriver.log')] : []));
+		try {
+			const browser = await remote({
+				hostname: '127.0.0.1',
+				port: server.port,
+				path: '/',
+				capabilities: chromedriverCapabilities({ serial: this.#setup.emulator.serial, app, socket }) as WebdriverIO.Capabilities,
+				connectionRetryCount: 0,
+				connectionRetryTimeout: 300_000,
+				logLevel: 'warn'
+			});
+			this.#own = { browser, process: server.process, name: 'chromedriver' };
+		} catch (error) {
+			server.process.kill();
+			throw new DeviceDied(`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}`, { cause: error });
+		}
 	}
 
 	/**
@@ -621,17 +787,17 @@ export class AndroidDevice implements Device {
 	async #teardown(): Promise<void> {
 		this.#epoch++;
 		this.#queue = Promise.resolve();
-		const gecko = this.#gecko;
+		const own = this.#own;
 		const session = this.#session;
-		this.#gecko = undefined;
+		this.#own = undefined;
 		this.#session = undefined;
 		this.#webContext = null;
 		this.#inWeb = false;
 		this.#mainHandle = this.#currentHandle = undefined;
 		this.#page = undefined;
-		if (gecko) {
-			await within(() => gecko.browser.deleteSession(), 30_000, 'Ending geckodriver').catch(() => {});
-			gecko.process.kill('SIGKILL');
+		if (own) {
+			await within(() => own.browser.deleteSession(), 30_000, `Ending ${own.name}`).catch(() => {});
+			own.process.kill('SIGKILL');
 		}
 		if (session) await within(() => session.deleteSession(), 30_000, 'Ending the Appium session').catch(() => {});
 	}
@@ -727,7 +893,9 @@ export class AndroidDevice implements Device {
 		const page = this.#channel();
 		const scale = viewport.devicePixelRatio * viewport.visual.scale;
 		const radius = Math.max(48, (Math.max(rect.width, rect.height) * scale) / 2 + 32);
-		if (page instanceof WebDriverChannel && !this.#gecko) {
+		// `mobile: viewportElementRect` is Appium's, in its web context: a page driven outside Appium
+		// (geckodriver, chromedriver of its own) is placed by the page view, as Appium's own fallback does.
+		if (page instanceof WebDriverChannel && !this.#own) {
 			try {
 				const box = await this.#web(async (b) => {
 					const element = await b.findElement('css selector', '[data-ci-target]');
@@ -1106,6 +1274,15 @@ export class AndroidDevice implements Device {
 				await this.#e.swipe(at.x, at.y, at.x, Math.max(0, at.y - 400), 250);
 				answered.push(`${this.info.browser}: offer to translate swiped away`);
 				await this.#sleep(700);
+				continue;
+			}
+			// The system's "isn't responding" dialog: waited on for the browser, the other app closed.
+			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
+			if (stuck) {
+				const at = middle(stuck.node.bounds);
+				await this.#e.tap(at.x, at.y);
+				answered.push(`android: "${(stuck.node.text || stuck.node.desc).trim()}" to "${stuck.title}"`);
+				await this.#sleep(1500);
 				continue;
 			}
 			const found = answerable(nodes, pkgs);

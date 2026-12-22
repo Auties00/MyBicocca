@@ -40,7 +40,10 @@ runs:
         path: ~/.appium
         key: appium-${{ inputs.appium }}-uiautomator2-${{ inputs.uiautomator2 }}
     # ffmpeg on PATH: the driver's screen recorder joins its 3-minute pieces with it (films longer
-    # than 3 minutes fail without it).
+    # than 3 minutes fail without it). It comes from Ubuntu's archive, so only Ubuntu's own sources
+    # are refreshed (`sources.list` up to 22.04, `ubuntu.sources` from 24.04): a third-party source
+    # the image carries fails `apt-get update` with it (CI run 50856409011: packages.microsoft.com
+    # answered 403 for noble's InRelease, exit code 100).
     - name: Install Appium
       shell: bash
       env:
@@ -50,7 +53,11 @@ runs:
       run: |
         npm install -g "appium@$APPIUM"
         if [ "$CACHED" != true ]; then appium driver install "uiautomator2@$UIAUTOMATOR2"; fi
-        sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+        for list in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+          [ -f "$list" ] || continue
+          sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0
+        done
+        sudo apt-get install -y -qq ffmpeg >/dev/null
     - uses: actions/setup-java@v4
       with:
         distribution: temurin

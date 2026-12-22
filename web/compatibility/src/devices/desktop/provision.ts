@@ -132,9 +132,36 @@ function sh(
 	return done.stdout;
 }
 
+/** Ubuntu's own apt sources: `sources.list` up to 22.04, `ubuntu.sources` (deb822) from 24.04. */
+const UBUNTU_SOURCES = ['/etc/apt/sources.list', '/etc/apt/sources.list.d/ubuntu.sources'];
+
+/**
+ * Refreshes the apt lists of Ubuntu's own sources and of the source files named, not of every
+ * source: the runner image carries third-party sources of its own, and one of them failing fails
+ * the whole `apt-get update` (CI run 50856409011: packages.microsoft.com answered 403 for noble's
+ * InRelease, exit code 100). The other sources' lists stay as they were (`List-Cleanup`).
+ */
+function aptUpdate(...sources: string[]) {
+	for (const list of [...UBUNTU_SOURCES.filter((file) => existsSync(file)), ...sources])
+		sh(
+			'apt-get',
+			[
+				'update',
+				'-qq',
+				'-o',
+				`Dir::Etc::sourcelist=${list}`,
+				'-o',
+				'Dir::Etc::sourceparts=/dev/null',
+				'-o',
+				'APT::Get::List-Cleanup=0'
+			],
+			{ root: true }
+		);
+}
+
 /** What a Linux runner needs for desktop browsers, the oldest included. */
 function linuxPackages() {
-	sh('apt-get', ['update', '-qq'], { root: true });
+	aptUpdate();
 	// The virtual screen; the last D-Bus GLib for Firefox 115; FFmpeg's decoders, through which
 	// Firefox plays H.264.
 	const codec = sh('apt-cache', ['search', '--names-only', '^libavcodec[0-9]+$'])
@@ -152,8 +179,8 @@ function linuxPackages() {
 	}
 }
 
-/** A maker's apt repository, added once. */
-function aptRepository(name: string, key: string, repository: string) {
+/** A maker's apt repository, added once. Returns its source file, for `aptUpdate`. */
+function aptRepository(name: string, key: string, repository: string): string {
 	const keyring = `/usr/share/keyrings/${name}.gpg`;
 	if (!existsSync(keyring)) {
 		const folder = mkdtempSync(join(tmpdir(), 'ci-key-'));
@@ -170,10 +197,12 @@ function aptRepository(name: string, key: string, repository: string) {
 			rmSync(folder, { recursive: true, force: true });
 		}
 	}
-	sh('tee', [`/etc/apt/sources.list.d/${name}.list`], {
+	const list = `/etc/apt/sources.list.d/${name}.list`;
+	sh('tee', [list], {
 		root: true,
 		input: `deb [arch=amd64 signed-by=${keyring}] ${repository}\n`
 	});
+	return list;
 }
 
 /** Brave, Vivaldi and Opera from their makers' repositories, as their users get them. */
@@ -259,14 +288,14 @@ async function engineOf(binary: string): Promise<number> {
 
 async function other(browser: keyof typeof OTHER, cacheDir: string): Promise<Installed> {
 	const spec = OTHER[browser];
-	aptRepository(browser, spec.key, spec.repository);
+	const list = aptRepository(browser, spec.key, spec.repository);
 	// Opera's package asks whether to add its repository again: it is there already.
 	if (browser === 'opera')
 		sh('debconf-set-selections', [], {
 			root: true,
 			input: 'opera-stable opera-stable/add-deb-source boolean false\n'
 		});
-	sh('apt-get', ['update', '-qq'], { root: true });
+	aptUpdate(list);
 	// Opera reads GNOME's desktop settings as it starts and aborts where their schemas are missing.
 	sh('apt-get', ['install', '-y', '-qq', spec.package, 'gsettings-desktop-schemas'], {
 		root: true,
@@ -313,12 +342,13 @@ function edgeBeta(system: boolean): Installed {
 	if (!existsSync(binary)) {
 		if (!system) throw Error(`Edge Beta is not installed at ${binary}`);
 		if (process.platform === 'linux') {
-			aptRepository(
-				'microsoft-edge',
-				'https://packages.microsoft.com/keys/microsoft.asc',
-				'https://packages.microsoft.com/repos/edge stable main'
+			aptUpdate(
+				aptRepository(
+					'microsoft-edge',
+					'https://packages.microsoft.com/keys/microsoft.asc',
+					'https://packages.microsoft.com/repos/edge stable main'
+				)
 			);
-			sh('apt-get', ['update', '-qq'], { root: true });
 			sh('apt-get', ['install', '-y', '-qq', 'microsoft-edge-beta'], {
 				root: true,
 				env: { DEBIAN_FRONTEND: 'noninteractive' }

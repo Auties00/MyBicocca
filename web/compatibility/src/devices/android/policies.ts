@@ -22,13 +22,13 @@ export const CHROMIUM_POLICIES: Readonly<Record<string, string>> = {
 	PrivacySandboxPromptEnabled: 'false'
 };
 
-/** The shell command that hands the policies to a package. */
+/**
+ * The TestDPC command that hands the policies to a package: its arguments only, since `testDpc`
+ * sends them through `dumpsys activity service com.afwsamples.testdpc` (sent twice, TestDPC took the
+ * second `dumpsys` for its command: CI run 50856409011).
+ */
 export function restrictionsCommand(pkg: string, policies: Readonly<Record<string, string>> = CHROMIUM_POLICIES) {
 	return [
-		'dumpsys',
-		'activity',
-		'service',
-		'com.afwsamples.testdpc',
 		'set-app-restrictions',
 		pkg,
 		...Object.entries(policies).map(([key, value]) => `${key}=${value}`)

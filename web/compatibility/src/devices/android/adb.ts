@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
+import { freePort } from '../../net.ts';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
 import { defaultPhysicalDisplay, displayRotation, severalDisplays } from './ui.ts';
@@ -247,6 +248,17 @@ export class Emulator {
 
 	async unforward(port: number) {
 		await bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).catch(() => {});
+	}
+
+	/** What a DevTools socket answers on an HTTP path (`/json/version`, `/json/list`), forwarded for the one call. */
+	async devtools(socket: string, path: string): Promise<unknown> {
+		const port = await freePort();
+		try {
+			await this.forward(port, socket);
+			return await (await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(10_000) })).json();
+		} finally {
+			await this.unforward(port);
+		}
 	}
 
 	async pidof(pkg: string): Promise<string> {

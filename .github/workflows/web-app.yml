@@ -481,6 +481,17 @@ jobs:
           emulator-boot-timeout: 900
           working-directory: web/compatibility
           script: node src/devices/android/prototype.ts ${{ matrix.args }}
+      # What a failed start leaves (crash.log, processes.log, the screen's tree and a screenshot): the
+      # summary's table names the files. Not `report-*`, which the report job reads as targets.
+      - name: Keep the prototype's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prototype-${{ matrix.name }}
+          path: web/compatibility/results/
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
 
   # Reads every target's results (no browser runs here): the PR comment, the full report and films
   # on R2, the comparison of pictures with main's, and visual.json for the gate.

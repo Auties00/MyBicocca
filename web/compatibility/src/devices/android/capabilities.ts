@@ -6,7 +6,9 @@
 // the same session reaches the page through Appium's web context: chromedriver attaches to the
 // running browser over its DevTools socket (`androidUseRunningApp`), which is the only way Appium lets
 // chromedriver drive a Chromium browser that is not Chrome (its browserName sessions start Chrome's
-// own activity). Firefox, once proven, gets a geckodriver session of its own.
+// own activity). Firefox, once proven, gets a geckodriver session of its own, and so does a Chromium
+// browser whose DevTools socket Appium does not list (Opera's `com.opera.browser.devtools`): a
+// chromedriver session of its own, attached to that socket by name.
 import { FIREFOX_EXTRAS, FIREFOX_PREFS, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
 
 /** Appium closes a session after this long without a command; longer than any job. */
@@ -110,11 +112,49 @@ export function devtoolsSockets(procNetUnix: string): string[] {
 /**
  * Whether Appium (appium-android-driver's `webviewsFromProcs`) can offer a context for a socket: it
  * lists only names its DEVTOOLS_SOCKET_PATTERN takes, `<name>_devtools_remote` (with a pid or a
- * package after it, or none: the Crosswalk form).
+ * package after it, or none: the Crosswalk form), and `setContext` refuses a name it did not list.
+ * A socket it does not list gets a chromedriver session of its own (`chromedriverCapabilities`).
  */
 export function appiumListsSocket(socket: string): boolean {
 	const match = /@[\w.]+_devtools_remote_?([\w.]+_)?(\d+)?\b/.exec(`@${socket}`);
 	return !!match && (!!match[2] || /@(?!stetho_)([\w.]+)_devtools_remote\b/.test(`@${socket}`));
+}
+
+/**
+ * The Chromium milestone a DevTools socket's `/json/version` names: the user agent's `Chrome/N`
+ * first, since an embedder may name itself in `Browser` (Opera's `OPR/…`), then `Browser`.
+ */
+export function chromiumMilestone(version: Record<string, unknown>): number | undefined {
+	for (const text of [version['User-Agent'], version.Browser]) {
+		const major = typeof text === 'string' ? text.match(/(?:Chrome|Chromium)\/(\d+)/)?.[1] : undefined;
+		if (major) return Number(major);
+	}
+	return undefined;
+}
+
+interface ChromedriverPlan {
+	serial: string;
+	app: BrowserApp;
+	/** The browser's DevTools socket as found on the device, without `@`. */
+	socket: string;
+}
+
+/**
+ * chromedriver's own session for a Chromium browser on a socket Appium does not list: it attaches to
+ * the browser started through adb (`androidUseRunningApp`), with its flags in place, over the socket
+ * named here, which chromedriver takes whatever its name (`androidDeviceSocket`).
+ */
+export function chromedriverCapabilities(plan: ChromedriverPlan): Record<string, unknown> {
+	return {
+		pageLoadStrategy: 'eager',
+		'goog:chromeOptions': {
+			androidPackage: plan.app.package,
+			androidDeviceSerial: plan.serial,
+			androidUseRunningApp: true,
+			androidDeviceSocket: plan.socket,
+			...(plan.app.execName && { androidExecName: plan.app.execName })
+		}
+	};
 }
 
 interface GeckoPlan {

@@ -148,6 +148,31 @@ export function scrollables(nodes: UiNode[], pkg?: string): UiNode[] {
 		.map(({ n }) => n);
 }
 
+/** A list by its kind: a RecyclerView, ListView or ScrollView class, or a view id naming a list. */
+const LIST = { cls: /(RecyclerView|ListView|ScrollView)$/, id: /:id\/\w*(recycler_?view|list)\w*$/i };
+
+/**
+ * The browser's lists where an item further down is: those that say they scroll (`scrollables`),
+ * then those of the browser's package that only look like lists (LIST: by class or id) and hold
+ * named controls. Firefox 115 to 144's menu (android-components' BrowserMenu) never says its list
+ * scrolls (CI run 50856409011: "lists to scroll: none" under its first rows, Settings further down).
+ * Why is assumed, not seen: an accessibility delegate of BrowserMenu's own on its RecyclerView would
+ * replace RecyclerView's, which is what marks it scrollable.
+ */
+export function lists(nodes: UiNode[], pkg?: string): UiNode[] {
+	const flagged = scrollables(nodes, pkg);
+	const named = nodes.filter((n) => !n.inPage && area(n.bounds) > 0 && (n.text.trim() || n.desc.trim()));
+	const looking = nodes
+		.map((n, index) => ({ n, index }))
+		.filter(({ n }) => !flagged.includes(n) && !n.inPage && !isPageView(n.cls, n.id) && area(n.bounds) > 0 && (!pkg || !n.pkg || n.pkg === pkg))
+		.filter(({ n }) => LIST.cls.test(n.cls) || LIST.id.test(n.id))
+		.map(({ n, index }) => ({ n, holds: named.filter((c) => inside(nodes, c, index)).length }))
+		.filter(({ holds }) => holds > 0)
+		.sort((a, b) => b.holds - a.holds || area(b.n.bounds) - area(a.n.bounds))
+		.map(({ n }) => n);
+	return [...flagged, ...looking];
+}
+
 /** The names the browser's own controls show, for an error that says what was there instead. */
 export function shownNames(nodes: UiNode[], limit = 40): string[] {
 	const seen = new Set<string>();
@@ -160,11 +185,21 @@ export function shownNames(nodes: UiNode[], limit = 40): string[] {
 }
 
 /**
- * Whether the menu item labelled so is checked: its own `checked`, or that of the checkbox or switch
- * in its row. Null when nothing in the row says.
+ * Whether the menu item or setting labelled so is checked: its own `checked`; else that of the
+ * checkbox or switch in its row, the nearest tappable node it is inside (a preference's row: its
+ * title, its summary and its switch, which sits level with neither when the summary runs over
+ * several lines) when that holds one only; else that of one level with the label. Null when
+ * nothing in the row says.
  */
 export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
 	if (label.checkable) return label.checked;
+	let at = label.clickable ? nodes.indexOf(label) : (label.parent ?? -1);
+	for (let hops = 0; at >= 0 && !nodes[at].clickable && hops < 4; hops++) at = nodes[at].parent ?? -1;
+	// Only a tappable row is the item's own: a climb that found none falls back to the level test.
+	if (at >= 0 && nodes[at].clickable) {
+		const own = nodes.filter((n) => n.checkable && !n.inPage && inside(nodes, n, at));
+		if (own.length === 1) return own[0].checked;
+	}
 	const row = nodes.filter(
 		(n) =>
 			n.checkable &&
@@ -226,6 +261,23 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 		.filter((n) => !DECLINE.test(n.text.trim()))
 		.sort((a, b) => distance(a) - distance(b))[0]?.text;
 	return { node, label, context: context ? context.slice(0, 80) : '' };
+}
+
+/**
+ * The button that closes the system's "isn't responding" dialog (an ANR), which covers the screen
+ * and takes every tap until answered: "Wait" when the app it names is the browser (its title holds
+ * one of the browser's `names`), "Close app" for any other (Pixel Launcher's, on a foldable in CI run
+ * 50856409011), which a wait would leave to answer again. Null with no dialog.
+ */
+export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
+	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde/i.test(n.text));
+	if (!title) return null;
+	const own = names.some((name) => name && title.text.toLowerCase().includes(name.toLowerCase()));
+	const wait = /:id\/aerr_wait$|^(wait|attendi)$/i;
+	const close = /:id\/aerr_close$|^(close app|chiudi app)$/i;
+	const want = own ? wait : close;
+	const node = nodes.find((n) => n.pkg === 'android' && area(n.bounds) > 0 && (want.test(n.id) || want.test(n.text.trim())));
+	return node ? { node, title: title.text.trim() } : null;
 }
 
 export interface WindowInfo {
