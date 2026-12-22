@@ -12,6 +12,8 @@ import it.attendance100.mybicocca.domain.model.elearning.catalog.ElearningCatalo
  */
 private const val MAX_ROWS = 160
 
+private const val NO_MATCH = Int.MAX_VALUE
+
 /**
  * One row of the scoped search results: search is a pruned tree of the catalog subtree under
  * the CURRENT level (or the whole catalog at the root), not a flat global list. Courses and
@@ -95,6 +97,7 @@ fun buildSearchRows(
                 pruneCategory(area, highlighter, names)?.let { areas += it }
             }
         }
+        areas.sortBy { it.matchDistance }
         areas.forEachIndexed { index, area ->
             emitCategory(
                 rows = rows,
@@ -108,7 +111,7 @@ fun buildSearchRows(
         }
     } else {
         val current = stack.last()
-        val children = current.node.children.mapNotNull { pruneCategory(it, highlighter, names) }
+        val children = current.node.children.mapNotNull { pruneCategory(it, highlighter, names) }.sortedBy { it.matchDistance }
         val courses = current.node.courses.mapNotNull { pruneCourse(it, highlighter) }
         emitChildren(
             rows = rows,
@@ -129,7 +132,16 @@ private class PrunedCategory(
     val nameRanges: List<IntRange>?,
     val children: List<PrunedCategory>,
     val courses: List<PrunedCourse>,
-)
+) {
+    /**
+     * Levels down to the nearest category that matches directly. Siblings sort by it, so course
+     * hits elsewhere can't use up [MAX_ROWS] before a matching area or category is reached.
+     */
+    val matchDistance: Int = when {
+        nameRanges != null -> 0
+        else -> children.minOfOrNull { it.matchDistance }?.takeIf { it < NO_MATCH }?.plus(1) ?: NO_MATCH
+    }
+}
 
 private class PrunedCourse(
     val course: CatalogCourse,
@@ -145,7 +157,7 @@ private fun pruneCategory(node: CatalogNode, highlighter: QueryHighlighter, name
     val displayName = names.display(node.name)
     val nameRanges = highlighter.rangesIn(displayName)
         ?: emptyList<IntRange>().takeIf { displayName != node.name && highlighter.rangesIn(node.name) != null }
-    val children = node.children.mapNotNull { pruneCategory(it, highlighter, names) }
+    val children = node.children.mapNotNull { pruneCategory(it, highlighter, names) }.sortedBy { it.matchDistance }
     val courses = node.courses.mapNotNull { pruneCourse(it, highlighter) }
     if (nameRanges == null && children.isEmpty() && courses.isEmpty()) return null
     return PrunedCategory(node, displayName, nameRanges, children, courses)
