@@ -18,7 +18,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
-import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
+import type { Point } from '../device.ts';
+import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers, unfitOff } from './markers.ts';
 import { BROWSER_PAGE_TEXT } from './device.ts';
 import { orientationOf } from './posture.ts';
 import { unsupported } from './screen.ts';
@@ -159,6 +160,17 @@ test('pixel work off the main thread: the viewport crop and the drawing check', 
 	const black = new PNG({ width: 200, height: 200 });
 	for (let i = 3; i < black.data.length; i += 4) black.data[i] = 255;
 	assert.equal(await drawingOff(PNG.sync.write(black)), false);
+});
+
+test("a picture of the panel gives a control's place on the display drawn on it (Android 9, wm size)", async () => {
+	// 1440x3200 fitted into 1080x2340: drawn at 0.73125, with 13.5 px of black at each side. A control
+	// at 1200,800 stands at 891,585 of the panel, where a tap would land 308 px short of it.
+	const png = screen(1080, 2340, [[891, 585]]);
+	assert.deepEqual((await findMarkersOff(Buffer.from(png)) as { found: Point }).found, { x: 891, y: 585 });
+	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))) as { found: Point };
+	assert.ok(Math.abs(found.x - 1200) <= 2 && Math.abs(found.y - 800) <= 2, JSON.stringify(found));
+	const own = screen(720, 1280, []);
+	assert.deepEqual(await unfitOff(Buffer.from(own), { width: 720, height: 1280 }), own);
 });
 
 test('settings Android cannot set are refused by name', () => {

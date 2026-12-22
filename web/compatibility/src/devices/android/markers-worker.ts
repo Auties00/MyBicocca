@@ -4,13 +4,14 @@
 import { parentPort } from 'node:worker_threads';
 import type { Point } from '../device.ts';
 import { findMarkers, markersGone } from '../native.ts';
-import { crop, drawing } from './pixels.ts';
+import { crop, drawing, unfit } from './pixels.ts';
 import type { Bounds } from './ui.ts';
 import { messageOf } from '../../errors.ts';
 
 export type Request =
 	| { id: number; op: 'find' | 'gone'; png: Uint8Array; near?: { at: Point; radius: number } }
 	| { id: number; op: 'crop'; png: Uint8Array; box: Bounds }
+	| { id: number; op: 'unfit'; png: Uint8Array; screen: { width: number; height: number } }
 	| { id: number; op: 'drawing'; png: Uint8Array };
 
 parentPort!.on('message', (request: Request) => {
@@ -19,8 +20,8 @@ parentPort!.on('message', (request: Request) => {
 		let value: unknown;
 		if (request.op === 'find') value = findMarkers(png, request.near);
 		else if (request.op === 'gone') value = markersGone(png, request.near);
-		else if (request.op === 'crop') {
-			const out = crop(png, request.box);
+		else if (request.op === 'crop' || request.op === 'unfit') {
+			const out = request.op === 'crop' ? crop(png, request.box) : unfit(png, request.screen);
 			const copy = new Uint8Array(out);
 			parentPort!.postMessage({ id: request.id, value: copy }, [copy.buffer]);
 			return;

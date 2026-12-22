@@ -7,7 +7,8 @@
 // - `adb reboot`: appium-adb's `reboot` restarts the framework as root, which Play Store images refuse;
 // - readiness beyond boot (SystemUI stable across checks, a provisioned device), after appium-adb's
 //   `waitForEmulatorReady`;
-// - taps and swipes, which are `input` shell commands through appium-adb's `shell`;
+// - taps and swipes, which are `input` shell commands through appium-adb's `shell` (on Android 9
+//   the emulator's console instead, see `#ownTouches`);
 // - the rotation, from `dumpsys display`: appium-adb's `getScreenOrientation` reads `dumpsys input`,
 //   wrong or empty from API 30 on (see `rotation`);
 // - installs: appium-adb's install methods cannot pass `--no-streaming` (see `installArgs`);
@@ -23,6 +24,8 @@ import { ADB } from 'appium-adb';
 import { freePort } from '../../net.ts';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
+import { unfitOff } from './markers.ts';
+import { overrideSize, physicalSize, touchAt } from './screen.ts';
 import { defaultPhysicalDisplay, displayRotation, severalDisplays } from './ui.ts';
 
 /** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
@@ -124,14 +127,28 @@ export class Emulator {
 	 * which need not be the one shown (the outer one, off while unfolded). Once it has said so, every
 	 * screenshot names the physical display behind the default display, read again each time since
 	 * folding moves the default display to the other one.
+	 *
+	 * Android 9 gives the panel's pixels where `wm size` overrides the display, and every other
+	 * coordinate (taps, windows) counts the display's: its picture is brought back to those. Later
+	 * releases give the display's pixels themselves.
 	 */
 	async screenshot(): Promise<Buffer> {
+		const png = await this.#capture();
+		if ((await this.api()) > 28) return png;
+		const size = overrideSize(await this.sh(['wm', 'size'], 15_000));
+		if (!size) return png;
+		const turned = png.readUInt32BE(16) > png.readUInt32BE(20);
+		const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
+		return unfitOff(png, turned ? { width: long, height: short } : { width: short, height: long });
+	}
+
+	async #capture(): Promise<Buffer> {
 		const display = this.#severalDisplays ? await this.#shownDisplay() : undefined;
 		const out = await screencap(this.adb.executable.path, this.serial, 60_000, display);
 		if (isPng(out)) return out;
 		if (!display && severalDisplays(out)) {
 			this.#severalDisplays = true;
-			return this.screenshot();
+			return this.#capture();
 		}
 		const text = out.subarray(0, 300).toString('latin1').replace(/[^\x20-\x7e\n]/g, '.').trim();
 		throw Error(`screencap${display ? ` -d ${display}` : ''} gave no PNG (${out.length} bytes)${text ? `: ${text}` : ''}`);
@@ -319,12 +336,59 @@ export class Emulator {
 		await bounded(`keyevent ${code}`, 30_000, () => this.adb.keyevent(code));
 	}
 
+	/** A short tap at a point of the display. */
 	async tap(x: number, y: number) {
-		await this.sh(['input', 'tap', String(Math.round(x)), String(Math.round(y))]);
+		if (await this.#ownTouches()) {
+			const at = await this.#onPanel();
+			await this.#touch([...DOWN, ...at({ x, y }), REPORT, ...UP]);
+		} else await this.sh(['input', 'tap', String(Math.round(x)), String(Math.round(y))]);
 	}
 
+	/** A swipe between two points of the display, taking `ms`. */
 	async swipe(x1: number, y1: number, x2: number, y2: number, ms: number) {
-		await this.sh(['input', 'swipe', ...[x1, y1, x2, y2].map((n) => String(Math.round(n))), String(Math.round(ms))]);
+		if (!(await this.#ownTouches())) {
+			await this.sh(['input', 'swipe', ...[x1, y1, x2, y2].map((n) => String(Math.round(n))), String(Math.round(ms))]);
+			return;
+		}
+		const at = await this.#onPanel();
+		const start = Date.now();
+		await this.#touch([...DOWN, ...at({ x: x1, y: y1 }), REPORT]);
+		try {
+			// Each command takes some tens of milliseconds: the finger is where the time gone by puts it.
+			for (let part = 0; part < 1; ) {
+				part = Math.min(1, (Date.now() - start) / ms);
+				await this.#touch([...at({ x: x1 + (x2 - x1) * part, y: y1 + (y2 - y1) * part }), REPORT]);
+			}
+		} finally {
+			await this.#touch(UP);
+		}
+	}
+
+	/**
+	 * Whether touches go in through the emulator's console, as the touch screen's own events. `input
+	 * tap` and `input swipe` wait after each event until the app has dealt with it: on Android 9's
+	 * image, twice as slow as the others, Firefox took longer over the finger going down than a long
+	 * press lasts. Taps then pressed nothing, and swipes opened the menu of the link they started on, or
+	 * left the page with a finger down that swallowed the next tap. The touch screen waits for nobody.
+	 */
+	async #ownTouches(): Promise<boolean> {
+		return (await this.api()) <= 28;
+	}
+
+	/** Gives a point of the display as the touch screen's events, for the display as it is turned now. */
+	async #onPanel(): Promise<(at: { x: number; y: number }) => string[]> {
+		const [size, rotation] = await Promise.all([this.sh(['wm', 'size'], 15_000), this.rotation()]);
+		const [panel, shown] = [physicalSize(size), overrideSize(size)];
+		return (at) => {
+			const { x, y } = touchAt(at, rotation, panel, shown);
+			return [`EV_ABS:ABS_MT_POSITION_X:${x}`, `EV_ABS:ABS_MT_POSITION_Y:${y}`];
+		};
+	}
+
+	/** Sends touch events to the console. Not through `emu`: appium-adb escapes their colons, which the console refuses. */
+	async #touch(events: readonly string[]) {
+		const answer = await this.exec(['emu', 'event', 'send', ...events], 30_000);
+		if (/^KO\b/m.test(answer)) throw Error(`The emulator refused a touch: ${answer.trim()}`);
 	}
 
 	/** Whether the on-screen keyboard is up. */
@@ -332,6 +396,11 @@ export class Emulator {
 		return (await bounded('Keyboard state', 30_000, () => this.adb.isSoftKeyboardPresent())).isKeyboardShown;
 	}
 }
+
+/** The touch screen's events (Linux multi-touch, protocol B): a finger down, a report, the finger up. */
+const REPORT = 'EV_SYN:0:0';
+const DOWN = ['EV_ABS:ABS_MT_SLOT:0', 'EV_ABS:ABS_MT_TRACKING_ID:1', 'EV_ABS:ABS_MT_PRESSURE:1024'];
+const UP = ['EV_ABS:ABS_MT_TRACKING_ID:-1', REPORT];
 
 /** adb's answer when Android refuses an install. */
 const REFUSED = /INSTALL_[A-Z_]*FAILED|Failure \[/;

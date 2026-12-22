@@ -54,6 +54,9 @@ export const findMarkersOff = (png: Buffer, near?: { at: Point; radius: number }
 export const markersGoneOff = (png: Buffer, near?: { at: Point; radius: number }) => ask<boolean>({ op: 'gone', near }, png);
 /** A part of the screenshot, as PNG; the screenshot is consumed. */
 export const cropOff = async (png: Buffer, box: Bounds) => Buffer.from(await ask<Uint8Array>({ op: 'crop', box }, png));
+/** A screenshot in the panel's pixels, given in the display's (pixels.ts `unfit`); the screenshot is consumed. */
+export const unfitOff = async (png: Buffer, screen: { width: number; height: number }) =>
+	Buffer.from(await ask<Uint8Array>({ op: 'unfit', screen }, png));
 /** Whether the screen draws anything; the screenshot is consumed. */
 export const drawingOff = (png: Buffer) => ask<boolean>({ op: 'drawing' }, png);
 
