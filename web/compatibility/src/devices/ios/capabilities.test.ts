@@ -5,7 +5,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
+import { underKeyboard } from './device.ts';
 import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
+import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -73,6 +75,45 @@ test('popups are found and declined in iOS 15 and later wordings', () => {
 	assert.match(password.find, /Save Password\?/);
 	assert.match(password.find, /Would you like to save this password/);
 	assert.equal(POPUPS.find((p) => p.name.includes('strong password'))!.keyboardDown, true);
+	const translation = POPUPS.find((p) => p.name === "Declining Safari's translation")!;
+	assert.match(translation.find, /Enable Translation/);
+	assert.equal(buttons(translation), 'type == "XCUIElementTypeButton" AND label IN {"Not Now"}');
+});
+
+/** Runs one of the page scripts against a stand-in document. */
+const inPage = (source: string, document: unknown) => new Function('document', source)(document) as unknown;
+
+test("the focused field's text is read from form fields and editable elements", () => {
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { value: '3330000000' } }), '3330000000');
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { isContentEditable: true, innerText: 'Relazione di prova\n' } }), 'Relazione di prova');
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { isContentEditable: false, innerText: 'Servizi' } }), null);
+	assert.equal(inPage(FOCUSED_VALUE, { activeElement: null }), null);
+});
+
+test('the field the keyboard types into loses the focus, inside a frame too, the body never', () => {
+	const left: string[] = [];
+	const body = { blur: () => left.push('body') };
+	const field = (name: string) => ({ blur: () => left.push(name), ownerDocument: { body } });
+	inPage(BLUR, { activeElement: field('pin') });
+	inPage(BLUR, { activeElement: { contentDocument: { activeElement: field('framed') } } });
+	inPage(BLUR, { activeElement: Object.assign(body, { ownerDocument: { body } }) });
+	assert.deepEqual(left, ['pin', 'framed']);
+});
+
+test('a control is under the keyboard when its middle is outside the visual viewport', () => {
+	const viewport = (offsetTop: number, height: number) => ({
+		innerWidth: 667,
+		innerHeight: 314,
+		devicePixelRatio: 2,
+		visual: { offsetLeft: 0, offsetTop, width: 667, height, scale: 1 },
+		scrollX: 0,
+		scrollY: 0
+	});
+	// iPhone SE turned, the keys up: 96 CSS pixels of the page show.
+	assert.equal(underKeyboard({ rect: { y: 40, height: 44 }, viewport: viewport(0, 96) }), false);
+	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(0, 96) }), true);
+	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(150, 96) }), false);
+	assert.equal(underKeyboard({ rect: { y: 100, height: 20 }, viewport: viewport(150, 96) }), true);
 });
 
 test('which errors mean the browser died: driver and transport errors only', () => {

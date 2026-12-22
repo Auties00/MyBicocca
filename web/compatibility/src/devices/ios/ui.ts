@@ -157,8 +157,26 @@ async function scrollTo(ui: Native, predicate: string, what: string) {
  */
 const PAGE_MENU = `type == "XCUIElementTypeButton" AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR label IN {"Page Menu", "Page Settings", "Website Settings", "Format Options", "Reader View Options"})`;
 
+/**
+ * Safari 15 says "Translation Available" in its address field for a while after a page in another
+ * language than the system's loads; meanwhile the page menu's button translates the page instead of
+ * opening the menu, and the first translation asks to be enabled (CI, iOS 15.5: the alert then stayed
+ * over every later scenario).
+ */
+const TRANSLATION_OFFER = 'label ==[c] "Translation Available"';
+const TRANSLATION_ALERT = 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] "Enable Translation"';
+
 async function openPageMenu(ui: Native) {
+	const end = Date.now() + 15000;
+	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
+		if (Date.now() > end) throw Error(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
+		await delay(500);
+	}
 	await press(ui, PAGE_MENU, "Safari's page menu");
+	if ((await displayed(ui, TRANSLATION_ALERT)).length) {
+		await press(ui, labelled(['Not Now']), "The translation alert's Not Now");
+		throw Error("Safari's page menu button asked to enable translation instead of opening the menu");
+	}
 }
 
 async function closePageMenu(ui: Native) {
@@ -182,7 +200,8 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 	let first: number | undefined;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
-			const texts = await displayed(ui, 'type == "XCUIElementTypeStaticText" AND label MATCHES "^[0-9]+%$"');
+			// Looked for as a text and as a button: which of the two the menu makes it is not documented.
+			const texts = await displayed(ui, 'type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"} AND label MATCHES "^[0-9]+%$"');
 			if (!texts[0]) throw Error("Safari's page menu shows no Page Zoom");
 			const current = parseInt(await labelOf(ui, texts[0]), 10);
 			first ??= current;
@@ -190,6 +209,7 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 			const middle = await rectOf(ui, texts[0]);
 			const row: { id: string; x: number }[] = [];
 			for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
+				if (id === texts[0]) continue;
 				const r = await rectOf(ui, id);
 				if (Math.abs(r.y + r.height / 2 - (middle.y + middle.height / 2)) < middle.height) row.push({ id, x: r.x + r.width / 2 });
 			}
