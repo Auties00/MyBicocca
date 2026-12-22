@@ -1,6 +1,6 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
-import { documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
+import { describe, documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
 const MARKER = 'data-ci-marker';
@@ -29,33 +29,45 @@ function openPopover(e: Element) {
 }
 
 /**
- * What a person would press for this element: the element, or the label of a field the design draws
- * itself. Null when nothing of it can be seen or reached.
+ * What keeps a person from pressing this element, or nothing when it (or the label of a field the
+ * design draws itself) can be seen and reached.
  */
-function pressable(e: Control): HTMLElement | null {
+function unpressable(e: Control): string | undefined {
 	const target = pressedFor(e);
 	const box = target.getBoundingClientRect();
-	if (e !== document.documentElement && (box.width < 1 || box.height < 1)) return null;
-	if (styleOf(target).visibility !== 'visible' || target.closest('[inert]')) return null;
+	if (e !== document.documentElement && (box.width < 1 || box.height < 1))
+		return `no box (${Math.round(box.width)}x${Math.round(box.height)})`;
+	const visibility = styleOf(target).visibility;
+	if (visibility !== 'visible') return 'visibility ' + visibility;
+	const inert = target.closest('[inert]');
+	if (inert) return 'inert in ' + describe(inert);
 	// A bar that fades in later holds a second, invisible copy of some controls.
-	let faded = styleOf(target).pointerEvents === 'none';
-	for (let p: HTMLElement | null = target; p && !faded; p = p.parentElement) {
+	if (styleOf(target).pointerEvents === 'none') return 'pointer-events none';
+	for (let p: HTMLElement | null = target; p; p = p.parentElement) {
 		const style = styleOf(p);
 		// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
 		// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
 		// opened invisible.
+		if (style.opacity === '0' && !openPopover(p)) return 'opacity 0 on ' + describe(p);
 		// A fixed bar waiting outside the window cannot be scrolled to either.
-		faded =
-			(style.opacity === '0' && !openPopover(p)) || (style.position === 'fixed' && box.bottom <= 0);
+		if (style.position === 'fixed' && box.bottom <= 0) return `above the window in fixed ${describe(p)}`;
 	}
-	if (faded) return null;
 	// Inside a collapsed section the boxes remain but nothing is drawn. Before Chrome 105 there is no
 	// checkVisibility: what is hidden until found is looked for by hand.
-	if (target.checkVisibility && !target.checkVisibility()) return null;
-	if (target.parentElement?.closest('[hidden]')) return null;
+	if (target.checkVisibility && !target.checkVisibility()) return 'not drawn (checkVisibility)';
+	const hidden = target.parentElement?.closest('[hidden]');
+	if (hidden) return 'hidden in ' + describe(hidden);
 	for (let p = target.parentElement; p; p = p.parentElement)
-		if (styleOf(p).contentVisibility === 'hidden') return null;
-	return target;
+		if (styleOf(p).contentVisibility === 'hidden') return 'content-visibility hidden on ' + describe(p);
+	return undefined;
+}
+
+/**
+ * What a person would press for this element: the element, or the label of a field the design draws
+ * itself. Null when nothing of it can be seen or reached.
+ */
+function pressable(e: Control): HTMLElement | null {
+	return unpressable(e) === undefined ? pressedFor(e) : null;
 }
 
 /** The documents `within` names (contract.ts: Within). */
@@ -84,6 +96,24 @@ export function seek(what: { css: string; text?: string; within?: Within }): Sou
 		if (sought !== 'missing') return sought;
 	}
 	return sought;
+}
+
+/**
+ * Why `seek` finds nothing to press for `what` in a document where the selector matches: each match
+ * (the first few) and what keeps it from a press. Empty when nothing matches at all.
+ */
+export function unseen(what: { css: string; text?: string; within?: Within }): string {
+	const wanted = what.text?.toLocaleLowerCase();
+	const why: string[] = [];
+	let matches = 0;
+	for (const doc of searched(what.within))
+		for (const e of doc.querySelectorAll<Control>(what.css)) {
+			const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
+			if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
+			matches++;
+			if (why.length < 3) why.push(describe(e) + ': ' + (unpressable(e) ?? (e.disabled ? 'disabled' : 'pressable now')));
+		}
+	return matches ? `${matches} matching, ${why.join('; ')}` : '';
 }
 
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {

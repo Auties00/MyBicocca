@@ -18,7 +18,7 @@ import {
 import { focusState, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
-import { erase, paint, seek, target } from './seek.ts';
+import { erase, paint, seek, target, unseen } from './seek.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	appearance,
@@ -31,6 +31,7 @@ import {
 	depth,
 	destination,
 	dialogPlaces,
+	documentId,
 	exists,
 	fakeKeyboard,
 	focused,
@@ -59,6 +60,10 @@ export const api = {
 	paint,
 	erase,
 	url,
+	// Why `seek` found nothing to press, for a failure's message.
+	unseen,
+	// Which document this is: a step that leaves the page checks that another one came.
+	documentId,
 
 	// Steps and their waits.
 	viewport,

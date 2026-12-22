@@ -14,7 +14,8 @@ import { CALL, ORIGIN, POLL, START } from './scripts.ts';
 import { firstLine } from '../../errors.ts';
 
 type Session = WebdriverIO.Browser;
-type Answer = { missing?: boolean; moved?: boolean; state?: string; value?: unknown };
+/** `reached`: a classic driver's job that started in its document before the document went. */
+type Answer = { missing?: boolean; moved?: boolean; reached?: boolean; state?: string; value?: unknown };
 
 /** A page call made while one of the page's dialogs (alert, confirm, prompt) is open. */
 export class DialogOpen extends Error {
@@ -23,6 +24,36 @@ export class DialogOpen extends Error {
 	constructor(text: string) {
 		super(`A dialog is open over the page: "${text}"`);
 		this.text = text;
+	}
+}
+
+/**
+ * Calls made to leave the document, with the address each goes to (`go` navigates once its answer
+ * is on its way), which must be whole: a relative one is never taken for an answer. Firefox may end
+ * the call's realm before the answer is out (BiDi): that end is the call's answer only if the window
+ * started for that address after the call was sent, so the call reached its document and did what
+ * it was asked. On classic drivers, the same is a job's document gone once the job started in it,
+ * with the window now at that address. Any other end (a call that never reached its document,
+ * Chromium's check of the document, a next document that never came) fails as for every call.
+ */
+const LEAVES = new Map<string, (args: unknown[]) => string>([['go', ([href]) => String(href)]]);
+
+/** A document that ended under a call made in it (BiDi): `since` counts the navigations before it. */
+class EndedUnder extends Error {
+	override name = 'EndedUnder';
+	readonly since: number;
+	constructor(since: number, cause: unknown) {
+		super(`The document unloaded under the call (${firstLine(cause)})`, { cause });
+		this.since = since;
+	}
+}
+
+/** Whether two whole addresses are the same document's (a relative `href` never is). */
+function sameDocument(url: string, href: string): boolean {
+	try {
+		return new URL(href).href.split('#')[0] === new URL(url).href.split('#')[0];
+	} catch {
+		return false;
 	}
 }
 
@@ -49,6 +80,9 @@ export class PageCalls {
 	readonly #endedRealms = new Set<string>();
 	/** Dialogs open now, by window, with their text. */
 	readonly #dialogs = new Map<string, string>();
+	/** Firefox: the last navigations each window started, numbered in the order they came. */
+	readonly #navigations = new Map<string, { seq: number; url: string }[]>();
+	#navigationSeq = 0;
 	#jobs = 0;
 	#scriptTimeout = 0;
 
@@ -84,6 +118,9 @@ export class PageCalls {
 					throw error;
 				}
 				if (isUnloaded(error)) {
+					const leaves = LEAVES.get(name);
+					if (leaves && error instanceof EndedUnder && (await this.#went(w.handle, error.since, leaves(args))))
+						return undefined;
 					if (!again) throw unloaded(error);
 					await delay(150);
 					continue;
@@ -99,6 +136,11 @@ export class PageCalls {
 				result !== null &&
 				('value' in result || 'missing' in result || 'moved' in result);
 			if (!answered || result.moved) {
+				const leaves = LEAVES.get(name);
+				if (answered && result.reached && leaves) {
+					const at = await w.live().getUrl().catch(() => '');
+					if (sameDocument(at, leaves(args))) return undefined;
+				}
 				// What the driver gave back, so a result misread as an unload shows itself.
 				if (!again)
 					throw unloaded(
@@ -183,6 +225,7 @@ export class PageCalls {
 				if (Date.now() > until) throw Error('no such realm: the next document never came');
 				await delay(100);
 			}
+			const since = this.#navigationSeq;
 			try {
 				const call = s.scriptCallFunction({
 					functionDeclaration: `async function () {\nreturn JSON.stringify(await (function () {\n${CALL}\n}).apply(null, ${JSON.stringify([name, args, null, timeout])}));\n}`,
@@ -208,8 +251,9 @@ export class PageCalls {
 				const value = (reply.result as { value?: string }).value;
 				return value === undefined ? (undefined as never) : (JSON.parse(value) as Answer);
 			} catch (error) {
-				if (isUnloaded(error)) this.#endedRealms.add(realm);
-				throw error;
+				if (!isUnloaded(error)) throw error;
+				this.#endedRealms.add(realm);
+				throw new EndedUnder(since, error);
 			}
 		}
 		// Classic WebDriver: a job in the page, polled, so that no request waits for the call.
@@ -224,9 +268,25 @@ export class PageCalls {
 			const poll = (await (await w.on()).executeScript(POLL, [id, started.origin])) as
 				{ pending: true } | { error: string } | Answer;
 			if ('error' in poll) throw Error('javascript error: ' + poll.error);
+			// Gone after START: the job had reached its document.
+			if ('moved' in poll) return { moved: true, reached: true };
 			if (!('pending' in poll)) return poll;
 			if (Date.now() > deadline) throw hung();
 			await delay(100);
+		}
+	}
+
+	/**
+	 * Whether the window started for `href` after navigation `since` (Firefox). The event may come a
+	 * moment after the end it caused.
+	 */
+	async #went(handle: string, since: number, href: string): Promise<boolean> {
+		for (const until = Date.now() + 2000; ; ) {
+			const went = (this.#navigations.get(handle) ?? []).some(
+				(n) => n.seq > since && sameDocument(n.url, href)
+			);
+			if (went || Date.now() > until) return went;
+			await delay(50);
 		}
 	}
 
@@ -293,9 +353,12 @@ export class PageCalls {
 			this.#endWaits(realm, unloaded())
 		);
 		// A document kept in the back-forward cache keeps its realm: the navigation is the unload.
-		s.on('browsingContext.navigationStarted', ({ context }: { context: string }) =>
-			this.#endWaits(context, unloaded())
-		);
+		// Noted first, for a call that leaves (LEAVES).
+		s.on('browsingContext.navigationStarted', ({ context, url }: { context: string; url?: string }) => {
+			const started = [...(this.#navigations.get(context) ?? []), { seq: ++this.#navigationSeq, url: url ?? '' }];
+			this.#navigations.set(context, started.slice(-20));
+			this.#endWaits(context, unloaded());
+		});
 		s.on(
 			'browsingContext.userPromptOpened',
 			({ context, message }: { context: string; message?: string }) =>
@@ -333,6 +396,7 @@ export class PageCalls {
 		for (const key of [...this.#waiting.keys()])
 			this.#endWaits(key, new DeviceDied('The browser was stopped'));
 		this.#dialogs.clear();
+		this.#navigations.clear();
 	}
 }
 

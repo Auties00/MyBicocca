@@ -104,5 +104,7 @@ declare global {
 		__ciInputs?: string[];
 		/** WebGL draw calls so far (setup.ts). */
 		__ciDraws?: number;
+		/** This document's id (state.ts: documentId; the desktop's scripts.ts: ORIGIN). */
+		__ciDoc?: string;
 	}
 }

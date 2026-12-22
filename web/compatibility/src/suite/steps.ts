@@ -89,7 +89,11 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 	await until(
 		async () => {
 			const state = await d.call('seek', [what]);
-			if (state !== 'found') return state === 'missing' ? 'not found' : state;
+			if (state === 'missing') {
+				const why = await d.call('unseen', [what]);
+				return why ? `not pressable: ${why}` : 'not found';
+			}
+			if (state !== 'found') return state;
 			const target = await d.call('target', []);
 			const box = target ? [target.rect.x, target.rect.y, target.rect.width, target.rect.height].map(Math.round).join() : '';
 			const still = box !== '' && box === last;

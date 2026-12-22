@@ -108,6 +108,21 @@ export function policyCheck(device: Device): (() => Promise<void>) | undefined {
 
 type Session = WebdriverIO.Browser;
 
+/** Browsers that tell their pages a made-up screen by default (Desktop.#screenMetrics). */
+const MADE_UP_SCREEN = new Set<DesktopName>(['brave']);
+
+/** A screen as DevTools' Emulation.getScreenInfos gives it, in CSS pixels as the page's `screen`. */
+interface ScreenInfo {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	availLeft: number;
+	availTop: number;
+	availWidth: number;
+	availHeight: number;
+}
+
 class Desktop implements DesktopDevice {
 	readonly info: DeviceInfo;
 	readonly engine: Engine;
@@ -601,7 +616,7 @@ class Desktop implements DesktopDevice {
 	 * room, which windows grow into for viewports larger than their page (settings.ts).
 	 */
 	async checkScreen() {
-		const m = await metrics(this.live());
+		const m = await this.#screenMetrics();
 		const ratio = m.ratio;
 		// A target at 100% takes the screen's own ratio (a Retina Mac's 2), recorded below.
 		if (this.scale !== 1 && Math.abs(ratio - this.scale) > 0.01)
@@ -655,7 +670,43 @@ class Desktop implements DesktopDevice {
 				);
 		}
 		// Built afresh from the base description at each start: a relaunch measures again, it never adds.
-		this.info.screen = `${this.#screenBase}, screen ${screen.width}×${screen.height} at ${ratio}`;
+		this.info.screen = `${this.#screenBase}, screen ${screen.width}×${screen.height} at ${ratio}${m.told ? `, the page told ${m.told}` : ''}`;
+	}
+
+	/**
+	 * METRICS, with the screen from the browser itself where the page is told another. Brave's
+	 * fingerprinting protection, on by default, gives each page a made-up screen, a new one each
+	 * launch (1366×768 and 1360×996 on a 1920×1200 Xvfb, 1680×1050 on a 1638×921 Windows screen),
+	 * and leaves the window's sizes and the pixel ratio alone. DevTools' Emulation.getScreenInfos
+	 * answers what Chrome's page sees (the same size divided twice at a forced scale, Brave 1.101 on
+	 * Windows), so checkScreen reads the same on both, and Brave keeps its Shields at their defaults,
+	 * as its users have them. The made-up screen is noted beside the real one.
+	 */
+	async #screenMetrics() {
+		const m = await metrics(this.live());
+		if (!MADE_UP_SCREEN.has(this.target.browser)) return { ...m, told: '' };
+		const { screenInfos: screens } = await this.cdp<{ screenInfos: ScreenInfo[] }>(
+			'Emulation.getScreenInfos'
+		);
+		const rect = screens.length === 1 ? undefined : await this.live().getWindowRect();
+		const [x, y] = rect ? [rect.x + rect.width / 2, rect.y + rect.height / 2] : [0, 0];
+		const real = rect
+			? screens.find((s) => x >= s.left && x < s.left + s.width && y >= s.top && y < s.top + s.height)
+			: screens[0];
+		if (!real)
+			throw Error(
+				`The browser names no screen under its window (${JSON.stringify(rect)}): ${JSON.stringify(screens)}`
+			);
+		return {
+			...m,
+			screenWidth: real.width,
+			screenHeight: real.height,
+			availWidth: real.availWidth,
+			availHeight: real.availHeight,
+			availLeft: real.availLeft,
+			availTop: real.availTop,
+			told: `${m.screenWidth}×${m.screenHeight}`
+		};
 	}
 
 	/** Fails unless the browser shows provisioning's policies active. Opera reads none (known). */

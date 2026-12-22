@@ -61,14 +61,19 @@ area(() => {
 		// A slow device may still be loading the page: cutting it off there tests something else.
 		await shown(d, 'the sign-in page');
 		await quiet(c.site);
+		const online = await d.call('documentId', []);
 		c.site.network = 'offline';
 		await d.call('go', [login]);
 		await delay(1500);
 		await until(
-			async () => (await d.call('pending', [], { again: true })) === true && (await d.call('seek', [{ css: 'main button', text: 'Inizia' }], { again: true })) === 'found',
+			async () =>
+				(await d.call('documentId', [], { again: true })) !== online &&
+				(await d.call('pending', [], { again: true })) === true &&
+				(await d.call('seek', [{ css: 'main button', text: 'Inizia' }], { again: true })) === 'found',
 			(ok) => ok,
-			// The first launch's welcome, its "Inizia" ready to press: the sign-in, whole, with no network.
-			'the sign-in page from the cache',
+			// A new load of the sign-in, with the first launch's welcome, its "Inizia" ready to press:
+			// the sign-in, whole, from the cache with no network, not the page that was already there.
+			'the sign-in page loaded again from the cache',
 			30_000
 		);
 		await audit(d, 'offline');

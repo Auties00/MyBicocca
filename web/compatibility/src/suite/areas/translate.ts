@@ -3,7 +3,7 @@
 // its text nodes are taken away, must keep working through a navigation, and must still lay out.
 import { area, scenario } from '../context.ts';
 import { layerNamed, PIN } from '../layers.ts';
-import { audit, runSteps, shown, until, visit } from '../steps.ts';
+import { audit, runSteps, settled, shown, until, visit } from '../steps.ts';
 
 area(() => {
 	for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'services/exams'])
@@ -29,9 +29,12 @@ area(() => {
 		await visit(d, c.site, 'settings/security');
 		await d.call('translate', [{ stretch: 1.4, language: 'de' }]);
 		await runSteps(d, layerNamed('pin-create').open);
-		await until(() => d.call('exists', [PIN.submit], { again: true }), (e) => e, 'the dialog');
+		// Looked at once it is in place, as openPin waits: not while it is still fading in.
+		await until(() => d.call('exists', [PIN.field], { again: true }), (e) => e, 'the dialog');
+		await settled(d);
 		await audit(d, 'the translated dialog');
-		await d.press({ css: PIN.cancel });
+		// Pressed as a person does, once it holds still.
+		await runSteps(d, [{ do: 'press', css: PIN.cancel }]);
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	});
 });
