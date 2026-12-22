@@ -1,11 +1,8 @@
 ﻿package it.attendance100.mybicocca.ui.screen.calendar
 
-import kotlinx.coroutines.delay
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
+import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
+import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
+import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -245,26 +242,14 @@ fun CalendarScreen(
         }
     }
 
-    // The FAB introduces itself with its label, then folds to its icon after a few seconds, or as
-    // soon as the student touches anything else on the calendar.
-    var fabExpanded by remember { mutableStateOf(true) }
-    var fabBounds by remember { mutableStateOf(Rect.Zero) }
-    LaunchedEffect(Unit) {
-        delay(FAB_EXPANDED_MS)
-        fabExpanded = false
-    }
+    val fabExpansion = rememberFabExpansion(active = isActive)
 
     ProvideEventPalette(tree = tree) {
         Box(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        if (!fabBounds.contains(down.position)) fabExpanded = false
-                    }
-                }
+                .collapseFabOnTouch(fabExpansion)
                 .onGloballyPositioned { coords ->
                     val origin = coords.positionOnScreen()
                     val size = coords.size
@@ -403,7 +388,7 @@ fun CalendarScreen(
                     calendarBoundsOnScreen = calendarBoundsOnScreen,
                     modalAllowed = modalAllowed,
                     onModalVisibleChanged = { modalOverlayVisible = it },
-                    modalFab = { CalendarsFab(onClick = {}) },
+                    modalFab = { CalendarsFab(onClick = {}, expanded = fabExpansion.expanded) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -411,11 +396,11 @@ fun CalendarScreen(
             if (contentVisible) {
                 CalendarsFab(
                     onClick = { navigator?.navigate(SheetRoute.Calendars) },
-                    expanded = fabExpanded,
+                    expanded = fabExpansion.expanded,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(16.dp)
-                        .onGloballyPositioned { fabBounds = it.boundsInParent() }
+                        .fabTouchBounds(fabExpansion)
                         .graphicsLayer { alpha = if (modalOverlayVisible) 0f else 1f },
                 )
             }
@@ -433,5 +418,3 @@ fun CalendarScreen(
         }
     }
 }
-
-private const val FAB_EXPANDED_MS = 3_000L
