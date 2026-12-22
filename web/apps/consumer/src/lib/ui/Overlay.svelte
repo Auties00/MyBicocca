@@ -157,6 +157,7 @@
 		{ dragging, closing, 'instant-entrance': instantEntrance }
 	]}
 	aria-labelledby="{id}-title"
+	aria-describedby={subtitle ? `${id}-subtitle` : undefined}
 	inert={closing}
 	style:--drag="{drag}px"
 	{@attach modal({
@@ -174,7 +175,7 @@
 		{/if}
 		<div class="heading">
 			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
+			{#if subtitle}<p id="{id}-subtitle" class="subtitle">{subtitle}</p>{/if}
 		</div>
 		<div class="actions">
 			{#if actions}{@render actions()}{/if}

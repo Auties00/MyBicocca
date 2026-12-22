@@ -6,6 +6,8 @@ import { capitalize, italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { isAllDay, isPointInTime, type CalendarEvent, type SystemSource } from './model.ts';
 
+type TimeSpanLike = Pick<CalendarEvent, 'start' | 'end'>;
+
 function intl(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
 	const tag = intlLocale();
 	return cached('calendar', tag, options, () => new Intl.DateTimeFormat(tag, options));
@@ -112,6 +114,36 @@ export function timeRange(
 	if (event.allDay) return m.calendar_all_day();
 	if (event.start === event.end) return clockTime(event.start);
 	return `${clockTime(event.start)}–${clockTime(event.end)}`;
+}
+
+/**
+ * The heading of the list a "+N" opens: the count as its title ("12 impegni") over the day, and for
+ * a pile of the timeline its hours (`range`: first start, last end), "Lunedì 26 ottobre · 08:30–10:30".
+ */
+export function overflowHeading(
+	count: number,
+	date: IsoDate,
+	range?: TimeSpanLike
+): { title: string; subtitle: string } {
+	const day = capitalize(weekdayDayMonth(date));
+	return {
+		title: m.calendar_event_count({ count }),
+		subtitle: range ? m.calendar_stack_subtitle({ date: day, range: timeRange(range) }) : day
+	};
+}
+
+/**
+ * A timeline "+N" read aloud: "+3 altri, dalle 10:00 alle 12:00". It starts with the words it
+ * shows, so it can be named by voice as it reads (WCAG 2.5.3).
+ */
+export function overflowLabel(count: number, range: TimeSpanLike): string {
+	return range.start === range.end
+		? m.calendar_more_events_at_label({ count, time: clockTime(range.start) })
+		: m.calendar_more_events_range_label({
+				count,
+				start: clockTime(range.start),
+				end: clockTime(range.end)
+			});
 }
 
 /** "2 h", "1 h 30 min", "45 min". */

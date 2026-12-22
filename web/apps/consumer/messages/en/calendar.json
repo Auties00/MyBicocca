@@ -37,16 +37,48 @@
 	"calendar_free_week": "A free week.",
 	"calendar_next_event": "Next up: {date}",
 	"calendar_more_events": "+{count}",
-	"calendar_more_events_label": [
+	"calendar_more_events_range_label": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "1 more event",
-				"countPlural=other": "{count} more events"
+				"countPlural=one": "+1 more, from {start} to {end}",
+				"countPlural=other": "+{count} more, from {start} to {end}"
 			}
 		}
 	],
+	"calendar_more_events_at_label": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "+1 more, at {time}",
+				"countPlural=other": "+{count} more, at {time}"
+			}
+		}
+	],
+	"calendar_stack_member_label": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{name}, {position} of 1 event: show all",
+				"countPlural=other": "{name}, {position} of {count} events: show all"
+			}
+		}
+	],
+	"calendar_stack_subtitle": "{date} · {range}",
+	"calendar_more_events_short": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "+1 more",
+				"countPlural=other": "+{count} more"
+			}
+		}
+	],
+	"calendar_list_open_day": "Open day",
 	"calendar_agenda_today": "Today",
 	"calendar_agenda_selected": "Selected",
 	"calendar_agenda_expand": "Expand the agenda",

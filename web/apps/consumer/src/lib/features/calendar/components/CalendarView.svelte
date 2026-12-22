@@ -15,6 +15,7 @@
 	import CompactCalendar from './CompactCalendar.svelte';
 	import EventOverlay from './EventOverlay.svelte';
 	import ImportPane from './ImportPane.svelte';
+	import OverflowList from './OverflowList.svelte';
 	import WideCalendar from './WideCalendar.svelte';
 
 	const ctl = new CalendarController();
@@ -71,6 +72,8 @@
 {#if ctl.overlaid}
 	<EventOverlay {ctl} />
 {/if}
+
+<OverflowList {ctl} />
 
 <CalendarsSheet
 	manager={ctl.calendars}
