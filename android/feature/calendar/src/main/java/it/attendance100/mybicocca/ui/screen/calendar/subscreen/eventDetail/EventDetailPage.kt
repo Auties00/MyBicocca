@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
@@ -83,6 +82,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarTestTags
+import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSheetActionButton
 import it.attendance100.mybicocca.ui.screen.calendar.ext.durationMinutes
 import it.attendance100.mybicocca.ui.screen.calendar.ext.formatHm
 import it.attendance100.mybicocca.ui.screen.calendar.ext.formatTimeRange
@@ -92,7 +92,6 @@ import it.attendance100.mybicocca.ui.screen.calendar.ext.peopleLine
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarTree
-import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -546,7 +545,7 @@ private data class EventAction(
 )
 
 /**
- * Bottom action area: the kind-specific primary action fills the trailing brand slot of a
+ * Bottom action area ([CalendarSheetActionButton]): the kind-specific primary action fills the trailing brand slot of a
  * connected button group, with the optional secondary as its tonal leading half. Alone,
  * the primary spans the row as a single filled button. [balanced] halves the row evenly, with
  * tighter padding, for when a menu button sits beside it.
@@ -556,30 +555,17 @@ private data class EventAction(
 private fun ActionRow(primary: EventAction, secondary: EventAction?, balanced: Boolean = false) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val primaryBg = if (dark) scheme.primaryContainer else scheme.primary
-    val primaryFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
     if (secondary == null) {
-        Button(
-            onClick = { haptic.tap(); primary.onClick() },
+        CalendarSheetActionButton(
+            text = primary.label,
+            icon = primary.icon,
+            onClick = primary.onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
                 .testTag(CalendarTestTags.EVENT_PRIMARY_ACTION),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = primaryBg,
-                contentColor = primaryFg,
-            ),
-        ) {
-            Icon(
-                imageVector = primary.icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(primary.label, fontWeight = FontWeight.SemiBold)
-        }
+            singleLine = false,
+        )
         return
     }
 
@@ -609,27 +595,16 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?, balanced: B
             Spacer(Modifier.width(8.dp))
             Text(secondary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Button(
-            onClick = { haptic.tap(); primary.onClick() },
+        CalendarSheetActionButton(
+            text = primary.label,
+            icon = primary.icon,
+            onClick = primary.onClick,
             modifier = Modifier
                 .weight(if (balanced) 1f else 1.4f)
-                .height(56.dp)
                 .testTag(CalendarTestTags.EVENT_PRIMARY_ACTION),
             shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = primaryBg,
-                contentColor = primaryFg,
-            ),
             contentPadding = padding,
-        ) {
-            Icon(
-                imageVector = primary.icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(primary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        )
     }
 }
 

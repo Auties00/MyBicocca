@@ -71,6 +71,6 @@
 	label={m.calendar_timeline_label({ period: ctl.title })}
 	onopen={ctl.open}
 	onpage={ctl.step}
-	onmore={(day) => ctl.goTo(day, 'day')}
+	onmore={ctl.showStack}
 	{ondrag}
 />

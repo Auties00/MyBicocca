@@ -6,7 +6,13 @@ import {
 	openingMinute,
 	paddedRange,
 	pinchScroll,
+	shownHeights,
+	spanOf,
+	STACK_STEP,
 	stackBoxes,
+	stackGroups,
+	stackOverflow,
+	stackPiles,
 	timelineWindow
 } from './layout.ts';
 
@@ -94,6 +100,15 @@ describe('layoutDay', () => {
 		expect(placed.every((p) => p.width === 1 / 3)).toBe(true);
 	});
 
+	it('orders events with the same times by title, then id, whatever order they came in', () => {
+		const titled = (id: string, title: string) => ({ ...span(at(9), at(10), id), title });
+		const placed = layoutDay([titled('2', 'b'), titled('9', 'a'), titled('1', 'b')]);
+		expect(placed.map((p) => p.item.id)).toEqual(['9', '1', '2']);
+		/* Code units, not the locale's collation: "Z" before "a". */
+		const cased = layoutDay([titled('x', 'a'), titled('y', 'Z')]);
+		expect(cased.map((p) => p.item.id)).toEqual(['y', 'x']);
+	});
+
 	it('places padded deadlines among lessons', () => {
 		const placed = layoutDay([span(at(9), at(9), 'due'), span(at(9, 10), at(10), 'lesson')]);
 		expect(placed.map((p) => [p.item.id, p.start, p.end, p.width])).toEqual([
@@ -127,8 +142,95 @@ describe('stackBoxes', () => {
 		expect(stackBoxes(placed, at(9), 1).some((box) => box.indent !== undefined)).toBe(false);
 	});
 
-	it('steps a card too short to leave the top of the one under it a strip to the right', () => {
-		/* At 0.2 px a minute a two-hour card is 22 px: no nudge down could leave 24 px of a. */
+	it('stops a stack at a "+N" in the next place down, never stepping sideways', () => {
+		const placed = layoutDay([
+			span(at(8, 30), at(12), 'long'),
+			...Array.from({ length: 4 }, (_, index) => span(at(9), at(10), `copy ${index}`)),
+			span(at(10), at(10, 30), 'under'),
+			span(at(10, 30), at(11), 'after')
+		]);
+		const boxes = stackBoxes(placed, at(8), 1);
+		expect(placed.map((p) => p.item.id)).toEqual([
+			'long',
+			'copy 0',
+			'copy 1',
+			'copy 2',
+			'copy 3',
+			'under',
+			'after'
+		]);
+		/* copy 2 at 109 would keep 10 px of its hour: the "+N" takes that place, 24 px tall. */
+		expect(boxes.map((box) => (box.hidden ? null : [box.top, box.height]))).toEqual([
+			[31, 208],
+			[61, 58],
+			[85, 34],
+			[109, 24],
+			null,
+			null,
+			[151, 28]
+		]);
+		/* copy 3 overlaps what it counts; "under" would be drawn across it. */
+		expect(boxes.map((box) => box.more)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			3,
+			undefined,
+			undefined,
+			undefined
+		]);
+		expect(boxes.map((box) => box.countedIn)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			3,
+			3,
+			undefined
+		]);
+		expect(boxes.some((box) => box.indent !== undefined)).toBe(false);
+		/* What each keeps in sight: down to the next one drawn over it, the "+N" included. */
+		expect(shownHeights(boxes).filter((_, index) => !boxes[index].hidden)).toEqual([
+			30, 24, 24, 24, 28
+		]);
+	});
+
+	it('puts the "+N" in the last card\u2019s place where the stack has no room below', () => {
+		const placed = layoutDay(
+			Array.from({ length: 6 }, (_, index) => span(at(8, 30), at(10, 30), `copy ${index}`))
+		);
+		const boxes = stackBoxes(placed, at(8), 1);
+		/* Four fit down the two hours; the fifth has no 24 px left, nor room under the stack. */
+		expect(boxes.map((box) => (box.hidden ? null : [box.top, box.height]))).toEqual([
+			[31, 118],
+			[55, 94],
+			[79, 70],
+			null,
+			[103, 46],
+			null
+		]);
+		expect(boxes.map((box) => box.more)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			3,
+			undefined
+		]);
+		expect(boxes.map((box) => box.countedIn)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			4,
+			undefined,
+			4
+		]);
+		/* Drawn where copy 3 was: its lane's step, not copy 4's. */
+		expect(boxes[4].indent).toBe(3 * STACK_STEP);
+	});
+
+	it('shows a stack too short for two cards as its "+N" alone', () => {
+		/* At 0.2 px a minute two hours are 22 px: the second card has nowhere to go. */
 		const placed = layoutDay([
 			span(at(8, 30), at(10, 30), 'a'),
 			span(at(8, 30), at(10, 30), 'b'),
@@ -136,41 +238,128 @@ describe('stackBoxes', () => {
 			span(at(10, 30), at(12, 30), 'd')
 		]);
 		const boxes = stackBoxes(placed, at(8), 0.2);
-		expect(boxes.map((box) => box.indent)).toEqual([undefined, 24, 48, undefined]);
-		/* Each keeps its time: drawn from where it starts. */
-		expect(boxes.map((box) => box.top)).toEqual([7, 7, 13, 31]);
+		expect(boxes.map((box) => box.hidden === true)).toEqual([true, false, true, false]);
+		expect(boxes[1]).toMatchObject({ top: 7, height: 24, more: 3 });
+		/* The next stack starts where this one's time ends, under the "+N". */
+		expect(boxes[3]).toMatchObject({ top: 31, height: 24 });
+	});
+});
+
+describe('stackBoxes, cluster by cluster (review cases)', () => {
+	const titled = (id: string, start: number, end: number) => ({
+		...span(start, end, id),
+		title: id
+	});
+	/* A 1280 px week column at the least zoom: two lanes are drawn side by side, four are stacked. */
+	const W = 150;
+	const zoom = 0.55;
+	const piles = (placed: ReturnType<typeof layoutDay>) => {
+		const boxes = stackBoxes(placed, at(8), zoom);
+		const stacked = (index: number) => placed[index].width < 1 && W * placed[index].width < 46;
+		const ids = (indices: number[]) => indices.map((index) => placed[index].item.id);
+		const { piles, groups } = stackPiles(placed, boxes, stacked);
+		return {
+			boxes,
+			groups: groups.map((group) => (group === undefined ? null : placed[group].item.id)),
+			lists: [...piles].map(([plus, pile]) => [
+				placed[plus].item.id,
+				boxes[plus].more,
+				ids(pile.listed)
+			])
+		};
+	};
+
+	it('keeps a laned pair out of the stack that follows it', () => {
+		const { groups, lists } = piles(
+			layoutDay([
+				titled('A1', at(9), at(9, 30)),
+				titled('A2', at(9), at(9, 30)),
+				...['B1', 'B2', 'B3', 'B4'].map((id) => titled(id, at(9, 30), at(10, 30)))
+			])
+		);
+		expect(lists).toEqual([['B2', 4, ['B1', 'B2', 'B3', 'B4']]]);
+		expect(groups).toEqual([null, null, 'B2', 'B2', 'B2', 'B2']);
 	});
 
-	it('counts the cards past the column\u2019s room in the last one drawn, as "+N"', () => {
-		const placed = layoutDay(
-			Array.from({ length: 6 }, (_, index) => span(at(8, 30), at(10, 30), `copy ${index}`))
+	it('keeps a laned pair that follows a stack out of its "+N", and the "+N" off them', () => {
+		const { boxes, groups, lists } = piles(
+			layoutDay([
+				...['a1', 'a2', 'a3', 'a4'].map((id) => titled(id, at(9), at(9, 30))),
+				titled('b1', at(9, 30), at(10, 30)),
+				titled('b2', at(9, 30), at(10, 30))
+			])
 		);
-		/* Room for two strips beside the first card: the third place becomes "+4". */
-		const boxes = stackBoxes(placed, at(8), 0.2, 50);
-		expect(boxes.map((box) => box.indent)).toEqual([
-			undefined,
-			24,
-			48,
-			undefined,
-			undefined,
-			undefined
+		expect(lists).toEqual([['a2', 4, ['a1', 'a2', 'a3', 'a4']]]);
+		expect(groups).toEqual(['a2', 'a2', 'a2', 'a2', null, null]);
+		/* Its 24 px would reach 58: it stops where b1 starts. */
+		expect(boxes[1].top + boxes[1].height).toBeCloseTo(50.5);
+	});
+
+	it('does not pull a chain of events into a "+N" through the cards it hides', () => {
+		const placed = layoutDay([
+			...['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => titled(id, at(9), at(10))),
+			titled('c1', at(9, 50), at(11)),
+			titled('c2', at(10, 50), at(12)),
+			titled('c3', at(11, 50), at(13)),
+			titled('c4', at(12, 50), at(14)),
+			titled('c5', at(13, 50), at(15))
 		]);
-		expect(boxes.map((box) => box.more)).toEqual([
-			undefined,
-			undefined,
-			4,
-			undefined,
-			undefined,
-			undefined
+		const boxes = stackBoxes(placed, at(8), 1);
+		const ids = (indices: number[]) => indices.map((index) => placed[index].item.id);
+		const plus = boxes.findIndex((box) => box.more !== undefined && !box.hidden);
+		const { counted, listed } = stackOverflow(placed, boxes, plus);
+		expect(ids(counted)).toEqual(['p2', 'p3', 'p4', 'p5', 'c1']);
+		expect(ids(listed)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'c1']);
+		/* c2 overlaps only c1, which the "+N" hides: it and the rest are drawn at their times. */
+		expect(
+			ids(placed.map((_, index) => index).filter((index) => !boxes[index].hidden && index > plus))
+		).toEqual(['c2', 'c3', 'c4', 'c5']);
+		expect(boxes[6].top).toBe(at(10, 50) - at(8) + 1);
+	});
+});
+
+describe('stackOverflow', () => {
+	it('lists the whole pile under a "+N": the cards it counts and the ones still in sight', () => {
+		const placed = layoutDay([
+			...Array.from({ length: 5 }, (_, index) => span(at(8, 30), at(10, 30), `copy ${index}`)),
+			span(at(10), at(11), 'later'),
+			span(at(11), at(12), 'apart')
 		]);
-		expect(boxes.map((box) => box.hidden === true)).toEqual([
-			false,
-			false,
-			false,
-			true,
-			true,
+		const boxes = stackBoxes(placed, at(8), 1);
+		const plus = boxes.findIndex((box) => box.more !== undefined);
+		expect(plus).toBe(4);
+		/* In copy 3's place, it counts copy 3, itself, and "later", which overlaps them. */
+		expect(boxes[plus].more).toBe(3);
+		const { counted, listed } = stackOverflow(placed, boxes, plus);
+		const ids = (indices: number[]) => indices.map((index) => placed[index].item.id);
+		expect(ids(counted)).toEqual(['copy 3', 'copy 4', 'later']);
+		/* The first three copies are still drawn, but they are of the pile; "apart" starts as it ends. */
+		expect(ids(listed)).toEqual(['copy 0', 'copy 1', 'copy 2', 'copy 3', 'copy 4', 'later']);
+		expect(spanOf(listed.map((index) => placed[index].item))).toEqual({
+			start: at(8, 30),
+			end: at(11)
+		});
+		expect(boxes[6].hidden).toBeUndefined();
+	});
+
+	it('makes every card of a stack with a "+N" open its list, and no other', () => {
+		const placed = layoutDay([
+			...Array.from({ length: 5 }, (_, index) => span(at(8, 30), at(10, 30), `copy ${index}`)),
+			span(at(10), at(11), 'later'),
+			span(at(11), at(12), 'apart'),
+			span(at(14), at(15), 'alone a'),
+			span(at(14), at(15), 'alone b')
+		]);
+		const boxes = stackBoxes(placed, at(8), 1);
+		expect(stackGroups(placed, boxes)).toEqual([4, 4, 4, 4, 4, 4, undefined, undefined, undefined]);
+		/* A cluster drawn in lanes shows no "+N": its cards open their events. */
+		expect(stackGroups(placed, boxes, () => false).every((group) => group === undefined)).toBe(
 			true
-		]);
+		);
+	});
+
+	it('measures a deadline by its own minute, not its padded block', () => {
+		expect(spanOf([span(at(23, 59), at(23, 59))])).toEqual({ start: at(23, 59), end: at(23, 59) });
 	});
 });
 

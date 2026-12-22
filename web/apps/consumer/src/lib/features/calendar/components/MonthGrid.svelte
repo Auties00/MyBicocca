@@ -39,6 +39,8 @@
 		heads?: Snippet;
 		onselect: (date: IsoDate) => void;
 		onopen?: (event: CalendarEvent, chip: HTMLElement) => void;
+		/** Wide: a busy day's "+N", which lists the day's events; without it, it selects the day. */
+		onmore?: (day: IsoDate, opener: HTMLElement) => void;
 		/** Pages to the next (+1) or previous (-1) month on horizontal touch swipe. */
 		onstep?: (delta: 1 | -1) => void;
 	}
@@ -54,6 +56,7 @@
 		heads,
 		onselect,
 		onopen,
+		onmore,
 		onstep
 	}: Props = $props();
 
@@ -341,10 +344,13 @@
 															type="button"
 															class="more"
 															tabindex={-1}
-															aria-label={m.calendar_more_events_label({
+															data-pile={list[0]?.id}
+															aria-haspopup={onmore ? 'dialog' : undefined}
+															aria-label={m.calendar_more_events_short({
 																count: list.length - fits
 															})}
-															onclick={() => onselect(day)}
+															onclick={(click) =>
+																onmore ? onmore(day, click.currentTarget) : onselect(day)}
 														>
 															{m.calendar_more_events({ count: list.length - fits })}
 														</button>

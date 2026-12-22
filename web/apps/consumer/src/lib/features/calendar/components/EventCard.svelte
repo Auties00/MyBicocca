@@ -25,6 +25,13 @@
 		width: string;
 		/** Layered over another overlapping card in a narrow mobile week column. */
 		stacked?: boolean;
+		/** Covered but for a strip at its top, by a card or "+N" over it: its first line alone. */
+		strip?: boolean;
+		/**
+		 * Of a stack that shows a "+N": pressing it lists the stack (`onopen` does), and its name says
+		 * so: its place in the list and the list's size.
+		 */
+		group?: { position: number; count: number };
 		zIndex?: number;
 		onopen: (event: CalendarEvent, card: HTMLElement) => void;
 	}
@@ -42,6 +49,8 @@
 		left,
 		width,
 		stacked = false,
+		strip = false,
+		group,
 		zIndex,
 		onopen
 	}: Props = $props();
@@ -58,11 +67,15 @@
 	);
 	/* One line: the time and the title where there is room, else Android's label and place. */
 	const line = $derived(
-		widthPx >= 70
-			? `${clockTime(event.start)} · ${title}`
-			: `${compactLabel(event)} · ${place || title.slice(0, 8)}`
+		strip
+			? widthPx >= 70
+				? title
+				: compactLabel(event)
+			: widthPx >= 70
+				? `${clockTime(event.start)} · ${title}`
+				: `${compactLabel(event)} · ${place || title.slice(0, 8)}`
 	);
-	const label = $derived(
+	const name = $derived(
 		[
 			event.cancelled ? m.calendar_detail_cancelled() : null,
 			title,
@@ -74,6 +87,11 @@
 			.filter(Boolean)
 			.join(', ')
 	);
+	const label = $derived(
+		group
+			? m.calendar_stack_member_label({ name, position: group.position, count: group.count })
+			: name
+	);
 </script>
 
 <button
@@ -82,7 +100,7 @@
 		'card',
 		'calendar-swatch',
 		`d-${density}`,
-		{ cancelled: event.cancelled, selected, stacked }
+		{ cancelled: event.cancelled, selected, stacked, strip }
 	]}
 	style:--sw-h={swatch.hue}
 	style:--sw-c={swatch.chroma}
@@ -93,6 +111,7 @@
 	style:z-index={zIndex}
 	style:anchor-name={selected ? '--calendar-event' : undefined}
 	data-event={event.id}
+	aria-haspopup={group ? 'dialog' : undefined}
 	onclick={(e) => onopen(event, e.currentTarget)}
 >
 	<span class="sr-only">{label}</span>
@@ -182,6 +201,43 @@
 	.card.selected {
 		z-index: 25;
 		background: var(--sw-container-selected);
+	}
+
+	/*
+	 * A strip shows the event's name alone, on one line: the title where the card prints one, the
+	 * short label where it is too narrow. Never a line cut by the card over it: the line stays small
+	 * enough to fit the strip whole at large text sizes.
+	 */
+	.strip .time,
+	.strip .kind,
+	.strip .start,
+	.strip .veil,
+	.strip .place,
+	.strip .flag {
+		display: none;
+	}
+
+	/* Over `.d-full .title`'s own size, defined below. */
+	.card.strip .title {
+		display: block;
+		overflow: hidden;
+		font-size: min(0.75rem, 12px);
+		line-height: 1.3;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.card.strip.d-full .title,
+	.card.strip.d-tight .title {
+		font-weight: 600;
+	}
+
+	.strip .short {
+		font-size: min(0.625rem, 12px);
+	}
+
+	.strip .line {
+		font-size: min(0.5625rem, 12px);
 	}
 
 	.card.stacked {

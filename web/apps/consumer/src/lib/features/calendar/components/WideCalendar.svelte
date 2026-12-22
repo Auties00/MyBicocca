@@ -323,6 +323,7 @@
 									colors={data.colors}
 									onselect={(day) => ctl.goTo(day)}
 									onopen={ctl.openOnDay}
+									onmore={ctl.showDay}
 									onstep={ctl.step}
 								/>
 							</div>

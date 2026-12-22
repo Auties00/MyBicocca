@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { clockTime } from '../format.ts';
+	import { clockTime, overflowLabel } from '../format.ts';
 	import {
 		cardBox,
 		cardDensity,
@@ -16,8 +16,11 @@
 		oddHourAlpha,
 		openingMinute,
 		pinchScroll,
+		spanOf,
+		shownHeights,
 		STACK_STEP,
 		stackBoxes,
+		stackPiles,
 		type CardBox,
 		type Placement,
 		type TimeSpan
@@ -25,7 +28,7 @@
 	import { cardText } from '../measure.ts';
 	import { weekendWeights } from '../weekColumns.ts';
 	import { isAllDay, isInProgress, type CalendarEvent } from '../model.ts';
-	import type { CalendarColors } from '../palette.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import AllDayRow from './AllDayRow.svelte';
 	import EventCard from './EventCard.svelte';
 
@@ -55,8 +58,11 @@
 		label: string;
 		onopen: (event: CalendarEvent, card: HTMLElement) => void;
 		onpage?: (delta: -1 | 1) => void;
-		/** A stack's "+N", where a week's column has no room for all its cards: open that day. */
-		onmore?: (day: IsoDate) => void;
+		/**
+		 * A stack's "+N", where a week's column has no room for all its cards: list `events`, the
+		 * pile under it (`stackOverflow`), with the focus to come back to `opener`.
+		 */
+		onmore?: (day: IsoDate, events: CalendarEvent[], opener: HTMLElement) => void;
 		/** While swiping: how far, in pages, toward the next (positive) or previous one. */
 		ondrag?: (fraction: number) => void;
 	}
@@ -441,11 +447,11 @@
 		placed: Placement<CalendarEvent>,
 		columnWidth: number,
 		stack: CardBox,
-		itemIndex: number
+		itemIndex: number,
+		/* How much of it a card or "+N" over it leaves in sight (see shownHeights). */
+		shown: number
 	) {
-		const stepped =
-			step > 1 && placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
-		if (stepped) {
+		if (stacks(placed, columnWidth)) {
 			/* Overlapping cards too narrow for lanes are drawn one over the other (see stackBoxes). */
 			const { top, height, hidden, more } = stack;
 			const stepOffset = Math.min(
@@ -462,6 +468,7 @@
 				widthPx: width,
 				heightPx: height,
 				stacked: placed.lane > 0 || itemIndex > 0,
+				strip: shown < height,
 				zIndex: 1 + itemIndex,
 				density: cardDensity(width, height, cardText(placed.item)),
 				hidden: hidden === true,
@@ -479,6 +486,7 @@
 			widthPx: width,
 			heightPx: height,
 			stacked: false,
+			strip: false,
 			zIndex: undefined,
 			density: cardDensity(width, height, cardText(placed.item)),
 			hidden: false,
@@ -486,9 +494,40 @@
 		};
 	}
 
-	/* What a stepped card may move right in a column this wide: the cards past it become "+N". */
-	const stackRoom = (columnWidth: number) =>
-		columnWidth > 0 ? Math.max(0, columnWidth - 34) : Number.POSITIVE_INFINITY;
+	/* The width from which a "+N" also says "altri". */
+	const MORE_WORD = 72;
+
+	/*
+	 * Overlapping cards too narrow for lanes (under 46 px each) are drawn one over the other, in
+	 * the week and in the day alike.
+	 */
+	const stacks = (placed: Placement<CalendarEvent>, columnWidth: number) =>
+		placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
+
+	/* The events behind each "+N": the ones it counts, and the pile it lists; and each card's "+N". */
+	function pilesOf(
+		dayItems: readonly Placement<CalendarEvent>[],
+		boxes: readonly CardBox[],
+		width: number
+	) {
+		const { piles, groups } = stackPiles(dayItems, boxes, (plus) => stacks(dayItems[plus], width));
+		const events = (indices: number[]) => indices.map((other) => dayItems[other].item);
+		/* Each "+N"'s pile, worked out once for it and every card of its stack. */
+		const lists = new Map(
+			[...piles].map(([plus, { counted, listed }]) => {
+				const shown = events(listed);
+				return [
+					plus,
+					{
+						counted: events(counted),
+						listed: shown,
+						ids: new Map(shown.map((item, at) => [item.id, at]))
+					}
+				];
+			})
+		);
+		return { lists, groups };
+	}
 
 	/*
 	 * Plausible blocks for the skeleton, the same on every visit, in minutes after the top of the
@@ -515,6 +554,7 @@
 	<div
 		class="scroller"
 		data-tab-scroll="calendar"
+		tabindex="-1"
 		role="region"
 		aria-label={label}
 		bind:this={scroller}
@@ -600,33 +640,49 @@
 												{/if}
 											{:else}
 												{@const dayItems = layouts.get(day) ?? []}
-												{@const stacks = stackBoxes(
-													dayItems,
-													span.start,
-													minutePx,
-													stackRoom(grid?.widths[index] ?? 0)
-												)}
+												{@const width = grid?.widths[index] ?? 0}
+												{@const boxes = stackBoxes(dayItems, span.start, minutePx)}
+												{@const shown = shownHeights(boxes)}
+												{@const stacked = pilesOf(dayItems, boxes, width)}
+												{@const last = index === page.length - 1}
 												{#each dayItems as placed, itemIndex (placed.item.id)}
 													{@const geometry = frame(
 														placed,
-														grid?.widths[index] ?? 0,
-														stacks[itemIndex],
-														itemIndex
+														width,
+														boxes[itemIndex],
+														itemIndex,
+														shown[itemIndex]
 													)}
-													{#if geometry.more}
+													{@const group = stacked.groups[itemIndex]}
+													{@const pile = stacked.lists.get(
+														geometry.more ? itemIndex : (group ?? -1)
+													)}
+													<!-- A "+N" lists its own pile; any other card of a pile with one opens that list. -->
+													{#if geometry.more && pile}
 														<!-- The stack's last place: the cards with no room left, counted. -->
+														{@const swatch = eventSwatch(
+															placed.item,
+															isInProgress(placed.item, now.date, now.minutes),
+															colors
+														)}
 														<button
 															type="button"
-															class="more"
+															class="more calendar-swatch"
+															style:--sw-h={swatch.hue}
+															style:--sw-c={swatch.chroma}
 															style:top={geometry.top}
 															style:height={geometry.height}
-															style:left={geometry.left}
+															style:left={last ? 'auto' : geometry.left}
+															style:right={last ? `${inset}px` : undefined}
 															style:width={geometry.width}
-															style:z-index={geometry.zIndex}
-															aria-label={m.calendar_more_events_label({ count: geometry.more })}
-															onclick={() => onmore?.(day)}
+															data-pile={pile.listed[0]?.id}
+															aria-haspopup="dialog"
+															aria-label={overflowLabel(geometry.more, spanOf(pile.counted))}
+															onclick={(click) => onmore?.(day, pile.listed, click.currentTarget)}
 														>
-															{m.calendar_more_events({ count: geometry.more })}
+															{geometry.widthPx >= MORE_WORD
+																? m.calendar_more_events_short({ count: geometry.more })
+																: m.calendar_more_events({ count: geometry.more })}
 														</button>
 													{:else if !geometry.hidden}
 														<EventCard
@@ -642,8 +698,13 @@
 															left={geometry.left}
 															width={geometry.width}
 															stacked={geometry.stacked}
+															strip={geometry.strip}
 															zIndex={geometry.zIndex}
-															{onopen}
+															group={pile && {
+																position: (pile.ids.get(placed.item.id) ?? 0) + 1,
+																count: pile.listed.length
+															}}
+															onopen={pile ? (_, card) => onmore?.(day, pile.listed, card) : onopen}
 														/>
 													{/if}
 												{/each}
@@ -765,8 +826,10 @@
 		transition: transform var(--dur-slow) var(--ease-out-expo);
 	}
 
+	/* A "+N" widened by large text stays in its page: the next or last week's don't spill in. */
 	.page {
 		min-inline-size: 0;
+		overflow-x: clip;
 	}
 
 	.head {
@@ -933,19 +996,28 @@
 		}
 	}
 
-	/* A stack's "+N": a card of the page's own surface, over the cards it stands for. */
+	/*
+	 * A stack's "+N": its last place, drawn as the cards over it are, in its own event's colour
+	 * (a shade stronger), with the count where their names are.
+	 */
 	.more {
 		position: absolute;
-		display: grid;
-		place-items: center;
-		min-inline-size: 6px;
-		padding-inline: 2px;
+		display: flex;
+		align-items: center;
+		/*
+		 * Large text widens it past its column rather than cutting the count; over every card, of the
+		 * next column too (none of its own stack is ever drawn across it).
+		 */
+		z-index: 500;
+		min-inline-size: max-content;
+		padding-inline: 7px 4px;
 		border-radius: 6px;
-		background: var(--surface-raised);
+		background: var(--sw-container-hover);
 		box-shadow:
-			inset 0 0 0 1px var(--border),
+			inset 3px 0 0 var(--sw-accent),
+			-1px -1px 0 var(--calendar-bg, var(--bg)),
 			0 2px 8px oklch(0 0 0 / 0.35);
-		color: var(--text);
+		color: var(--sw-ink);
 		font: 600 0.75rem / 1 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
@@ -955,13 +1027,13 @@
 
 	@media (hover: hover) {
 		.more:hover {
-			background: color-mix(in oklch, var(--surface-raised), var(--text) 6%);
+			background: var(--sw-container-selected);
 		}
 	}
 
 	.more:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
-		z-index: 30;
+		z-index: 501;
 	}
 </style>
