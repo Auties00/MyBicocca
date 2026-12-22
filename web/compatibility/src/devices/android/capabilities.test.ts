@@ -10,8 +10,18 @@ import {
 	geckoConfig,
 	type AndroidTarget
 } from './browsers.ts';
-import { appiumCapabilities, appiumListsSocket, devtoolsSockets, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
+import {
+	appiumCapabilities,
+	appiumListsSocket,
+	chromedriverCapabilities,
+	chromiumMilestone,
+	devtoolsSockets,
+	geckoCapabilities,
+	pickContext,
+	socketFrom
+} from './capabilities.ts';
 import { geckodriverArgs } from './drivers.ts';
+import { readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
 import { missingPolicies, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 
@@ -92,12 +102,43 @@ test("Opera's DevTools socket is found in /proc/net/unix", () => {
 	assert.equal(socketFrom('@com.opera.browser.devtools'), undefined);
 });
 
-test('Opera reads its own command-line file, which opens its DevTools socket under a name Appium lists', () => {
+test('Opera reads its own command-line file, which opens its DevTools socket', () => {
 	assert.equal(APPS.opera.flagsFile, 'opera-browser-command-line');
 	assert.ok(chromiumFlags('opera').includes('--enable-remote-debugging'));
-	assert.ok(chromiumFlags('opera').includes('--remote-debugging-socket-name=opera_devtools_remote'));
 	assert.ok(!chromiumFlags('chrome').includes('--enable-remote-debugging'));
+	// A release that names its socket as Chromium does gets Appium's web context, as Samsung Internet's.
 	assert.equal(pickContext(['NATIVE_APP', 'WEBVIEW_opera'], { serial: 's', driving: 'chromedriver', app: APPS.opera, socket: 'opera_devtools_remote' }), 'WEBVIEW_opera');
+});
+
+test("Opera's own socket, as /proc/net/unix lists it, reaches chromedriver by name", () => {
+	// CI run 50856409011: Opera 105 opened `@com.opera.browser.devtools`, which Appium does not list.
+	const unix = `Num       RefCount Protocol Flags    Type St Inode Path
+0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4321
+0000000000000000: 00000002 00000000 00010000 0001 01 12346 @com.opera.browser.devtools
+0000000000000000: 00000002 00000000 00010000 0001 01 12347 @chrome_devtools_remote`;
+	const socket = socketFrom(unix, [APPS.opera.package]);
+	assert.ok(socket && !appiumListsSocket(socket), 'a socket Appium does not list');
+	const options = chromedriverCapabilities({ serial: 'emulator-5556', app: APPS.opera, socket })['goog:chromeOptions'] as Record<string, unknown>;
+	// chromedriver takes the abstract name without `@`, and Opera's package and this emulator, not Chrome's or the first device.
+	assert.equal(options.androidDeviceSocket, 'com.opera.browser.devtools');
+	assert.equal(options.androidPackage, 'com.opera.browser');
+	assert.equal(options.androidDeviceSerial, 'emulator-5556');
+	// The browser the intent started, with its flags file read: chromedriver must not start it again.
+	assert.equal(options.androidUseRunningApp, true);
+});
+
+test("chromedriver for the Chromium milestone the socket's /json/version names, from releases.lock.json", () => {
+	const lock = readLock();
+	const pinned = Number(Object.keys(lock.linux?.chromedriver ?? {})[0]);
+	// An embedder names itself in `Browser` (Opera: `OPR/…`); its engine is the user agent's `Chrome/N`.
+	const version = { Browser: 'OPR/105.1.5290.92006', 'User-Agent': `Mozilla/5.0 (Linux; Android 11) Chrome/${pinned}.0.0.0 Mobile Safari/537.36 OPR/105.1.5290.92006` };
+	const milestone = chromiumMilestone(version);
+	assert.equal(milestone, pinned);
+	const driver = resolveChromedriver(lock, milestone!);
+	assert.ok('buildId' in driver && driver.buildId.startsWith(`${pinned}.`), `the driver of Chromium ${pinned}`);
+	// A milestone not pinned fails naming the command that pins it, not with some other driver.
+	assert.throws(() => resolveChromedriver(lock, 105), /node src\/cli\/lock\.ts chromedriver:105/);
+	assert.equal(chromiumMilestone({ Browser: 'OPR/105.1' }), undefined);
 });
 
 test('which DevTools sockets Appium offers a context for', () => {
@@ -171,7 +212,8 @@ test('the GeckoView config file', () => {
 
 test('TestDPC policies: the command, and reading back what took', () => {
 	const command = restrictionsCommand('com.android.chrome', { TranslateEnabled: 'false', BrowserSignin: '0' });
-	assert.deepEqual(command.slice(-3), ['com.android.chrome', 'TranslateEnabled=false', 'BrowserSignin=0']);
+	// TestDPC's own arguments: `testDpc` puts the `dumpsys activity service` in front.
+	assert.deepEqual(command, ['set-app-restrictions', 'com.android.chrome', 'TranslateEnabled=false', 'BrowserSignin=0']);
 	const held = '2 app restrictionsDevicePolicyManager for com.android.chrome\n  TranslateEnabled = false\n  BrowserSignin = 0\n';
 	assert.deepEqual(missingPolicies(held, { TranslateEnabled: 'false', BrowserSignin: '0' }), []);
 	assert.deepEqual(missingPolicies('No app restrictions', { TranslateEnabled: 'false' }), ['TranslateEnabled']);

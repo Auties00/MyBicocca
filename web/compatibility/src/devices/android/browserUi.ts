@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, javaPattern, middle, named, scrollables, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, javaPattern, lists, middle, named, notResponding, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -27,6 +27,11 @@ export interface BrowserUi {
 	tree(): Promise<UiNode[]>;
 	/** A pause that checks the scenario's lease after it. */
 	sleep(ms: number): Promise<void>;
+	/**
+	 * Keeps the screen as it is (its accessibility tree as Appium dumps it, and a screenshot) in the
+	 * configuration's results, for an error the names on screen do not explain: what to add to it.
+	 */
+	keep(label: string): Promise<string>;
 }
 
 /**
@@ -71,11 +76,13 @@ function ownNames(ui: BrowserUi, tree: UiNode[]): string {
 const SCROLLS = 12;
 
 /**
- * An item of the browser's own UI, on the screen or not yet: each of its scrolling lists that holds
- * controls (ui.ts `scrollables`, the browser's own only), scrolled down until the item shows or the
- * list stops moving. The menus differ by release, and each shows only the rows on screen in a dump:
- * Firefox 115 to 136 a popup window with a RecyclerView (Settings last, under the tools), Firefox 144
- * on a Compose `verticalScroll` Column in a bottom sheet (Settings under the library and account rows).
+ * An item of the browser's own UI, on the screen or not yet: each of its lists that holds controls
+ * (ui.ts `lists`, the browser's own only: those that say they scroll, then those that only look like
+ * lists), scrolled down until the item shows or the list stops moving. The menus differ by release,
+ * and each shows only the rows on screen in a dump: Firefox 115 to 144 a popup window with a
+ * RecyclerView that never says it scrolls (Settings last, under the tools, with the toolbar at the
+ * top), the redesigned menu a Compose `verticalScroll` Column in a bottom sheet (Settings under the
+ * library and account rows).
  * UiAutomator's own `new UiScrollable(new UiSelector().scrollable(true))` scrolls only the first
  * scrollable node, which need not be that list (the sheet's drag handle is a scroll container of its
  * own). Each step is UiAutomator2's scroll gesture, then, when that moved nothing, a slow drag with
@@ -87,7 +94,7 @@ async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefine
 	const there = named(nodes, label)[0];
 	if (there) return there;
 	const own = (tree: UiNode[]) => ownNames(ui, tree);
-	for (const list of scrollables(nodes, ui.pkg).slice(0, 3)) {
+	for (const list of lists(nodes, ui.pkg).slice(0, 3)) {
 		for (let i = 0; i < SCROLLS; i++) {
 			let after: UiNode[] = nodes;
 			for (const swipe of [gesture, drag]) {
@@ -138,17 +145,39 @@ export function swipeArea(b: Bounds): { left: number; top: number; width: number
 }
 
 /**
- * What the browser shows instead, for the error of an item not found: the names on screen, and the
- * browser's lists that were there to scroll (ui.ts `scrollables`), by id or class and bounds.
+ * What the browser shows instead, for the error of an item not found: the names on screen, the
+ * browser's lists that were there to scroll (ui.ts `lists`), by id or class and bounds, and where the
+ * screen was kept (`keep`, labelled `label`), its whole tree and a screenshot.
  */
-async function shown(ui: BrowserUi): Promise<string> {
+async function shown(ui: BrowserUi, label = 'ui'): Promise<string> {
 	const nodes = await ui.tree().catch(() => [] as UiNode[]);
 	const names = shownNames(nodes);
-	const lists = scrollables(nodes, ui.pkg).map((n) => {
+	const found = lists(nodes, ui.pkg).map((n) => {
 		const b = n.bounds;
 		return `${n.id.replace(/^.*:id\//, '') || n.cls.replace(/^.*\./, '')} [${b.left},${b.top}][${b.right},${b.bottom}]`;
 	});
-	return (names.length ? `; it shows: ${names.join(' | ')}` : '; it shows nothing') + `; lists to scroll: ${lists.length ? lists.join(', ') : 'none'}`;
+	const kept = await ui.keep(label).catch(() => '');
+	return (
+		(names.length ? `; it shows: ${names.join(' | ')}` : '; it shows nothing') +
+		`; lists to scroll: ${found.length ? found.join(', ') : 'none'}${kept}`
+	);
+}
+
+/**
+ * Answers the system's "isn't responding" dialog (ui.ts `notResponding`), which covers the browser and
+ * takes every tap meant for it. Whether there was one.
+ */
+async function unblock(ui: BrowserUi): Promise<boolean> {
+	// The browser by the name messages give it, or by its package's last part (org.mozilla.firefox).
+	const dialog = notResponding(await ui.tree(), [ui.browser, ui.pkg.replace(/^.*\./, '')]);
+	if (!dialog) return false;
+	// Reported, with the screen kept before the tap: an app that stops answering is a finding.
+	const kept = await ui.keep('not-responding').catch(() => '');
+	console.log(`::warning title=App not responding::${ui.browser}: "${(dialog.node.text || dialog.node.desc).trim()}" to "${dialog.title}"${kept}`);
+	const at = middle(dialog.node.bounds);
+	await ui.e.tap(at.x, at.y);
+	await ui.sleep(1500);
+	return true;
 }
 
 /** Taps a step of a settings path, or fails naming it: a setting never silently stays as it was. */
@@ -162,17 +191,26 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
  * Opens the browser's menu: its button found by its label, or else by its resource id, waited for
- * up to 10 s (a browser turned or just started lays its toolbar out again), and tapped once more
+ * up to 10 s (a browser turned or just started lays its toolbar out again; a system "isn't
+ * responding" dialog over it answered first, the wait then starting again), and tapped once more
  * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
  * while the toolbar was still settling).
  */
 async function openMenu(ui: BrowserUi): Promise<void> {
 	const own = (tree: UiNode[]) => ownNames(ui, tree);
-	const end = Date.now() + 10_000;
+	let end = Date.now() + 10_000;
+	let answered = 0;
+	const find = async () => {
+		if (answered < 3 && (await unblock(ui))) {
+			answered++;
+			end = Date.now() + 10_000;
+		}
+		return (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
+	};
 	for (let tap = 1; tap <= 2; tap++) {
 		const before = own(await ui.tree());
 		let tapped = false;
-		while (!(tapped = (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID))) && Date.now() < end) await ui.sleep(1000);
+		while (!(tapped = await find()) && Date.now() < end) await ui.sleep(1000);
 		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);
 		for (let wait = 0; wait < 3; wait++) {
 			if (own(await ui.tree()) !== before) return;
@@ -288,16 +326,36 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	if (now !== where) throw Error(`${ui.browser}'s bar is at the ${now ?? 'unknown place'}, not the ${where}`);
 }
 
-/** Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off. */
+/**
+ * Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off,
+ * then read back. The accessibility screen is waited for (up to 10 s: it slides in after the tap on
+ * its row, and on a slow emulator it was not there yet 700 ms on), the setting scrolled to when the
+ * screen is too short for it (landscape, a large font), and its state read from its row's switch.
+ */
 export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
 	await menu(ui, '(?i)^(settings|impostazioni)$');
 	await step(ui, '(?i)^(accessibility|accessibilità)$', 'in its settings');
-	const nodes = await ui.tree();
 	// Fenix's preference_accessibility_auto_size_2: "Ridimensiona automaticamente i caratteri" in Italian.
-	const item = named(nodes, /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri)$/i)[0];
-	const on = item && checkedState(nodes, item);
-	if (!item || on === null) throw Error("Firefox's accessibility settings do not say whether automatic font sizing is on");
-	if (!on) await ui.e.tap(middle(item.bounds).x, middle(item.bounds).y);
+	const label = /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri|dimensione automatica (dei )?caratteri)$/i;
+	const read = async () => {
+		const nodes = await ui.tree();
+		const item = named(nodes, label)[0];
+		return { item, on: item ? checkedState(nodes, item) : null };
+	};
+	let now = await read();
+	for (const end = Date.now() + 10_000; (!now.item || now.on === null) && Date.now() < end; now = await read()) await ui.sleep(500);
+	if (!now.item && (await scrollTo(ui, label))) now = await read();
+	if (!now.item || now.on === null) {
+		const what = now.item ? 'do not say whether automatic font sizing is on' : 'show no automatic font sizing';
+		throw Error(`Firefox's accessibility settings ${what}${await shown(ui, 'firefox-fonts')}`);
+	}
+	if (!now.on) {
+		const at = middle(now.item.bounds);
+		await ui.e.tap(at.x, at.y);
+		await ui.sleep(700);
+		now = await read();
+		if (now.on !== true) throw Error(`Firefox's automatic font sizing stayed off after a tap on it${await shown(ui, 'firefox-fonts')}`);
+	}
 	for (let i = 0; i < 2; i++) await ui.e.keyevent(BACK);
 }
 
