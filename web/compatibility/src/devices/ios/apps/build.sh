@@ -18,9 +18,36 @@ mkdir -p "$app"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 # The simulator runs the host's architecture.
 arch="$(uname -m)"
+# Swift libraries the app carries itself are found through @rpath in its Frameworks folder, as in an
+# app Xcode builds.
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -O -module-name "$name" \
  -target "$arch-apple-ios15.0-simulator" -sdk "$sdk" \
+ -Xlinker -rpath -Xlinker @executable_path/Frameworks \
  -o "$app/$name" "$here/$name/main.swift"
+# What the executable loads, and the system and SDK it is built for: the first thing to read when the
+# app does not start (CI: it never did, on iOS 15.5 or 27.2). On stderr: stdout's last line is the app.
+{
+ echo "$name links:"
+ xcrun otool -L "$app/$name"
+ xcrun vtool -show-build "$app/$name"
+} >&2
+# A Swift library the executable takes from the app (@rpath) is not on the simulator: Xcode copies it
+# from the toolchain into the app (its CopySwiftLibs step), and so is it here. Swift 6.2 has such a
+# library for systems before 26, which have no Span (libswiftCompatibilitySpan.dylib, in the
+# toolchain only: Apple Developer Forums 817488); a raw swiftc build copies nothing, and dyld would
+# stop the app at launch ("Library not loaded: @rpath/...").
+toolchain="$(dirname "$(dirname "$(xcrun --find swiftc)")")"
+for lib in $(xcrun otool -L "$app/$name" | awk '$1 ~ /^@rpath\/libswift/ { sub("@rpath/", "", $1); print $1 }'); do
+ found="$(find "$toolchain/lib" -path "*/iphonesimulator/$lib" -print -quit)"
+ if [ -z "$found" ]; then
+  echo "$name loads @rpath/$lib, which $toolchain/lib has for no simulator" >&2
+  exit 1
+ fi
+ mkdir -p "$app/Frameworks"
+ cp "$found" "$app/Frameworks/"
+ codesign --force --sign - --timestamp=none "$app/Frameworks/$lib"
+ echo "$name carries $found" >&2
+done
 plist="$app/Info.plist"
 cat >"$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

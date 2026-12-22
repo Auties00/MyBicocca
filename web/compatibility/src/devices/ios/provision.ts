@@ -12,7 +12,7 @@
 import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, release, tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
@@ -110,7 +110,7 @@ export async function provision(target: IosTarget): Promise<Provisioned> {
 	const udid = await createSimulator(target);
 	await boot(udid);
 	if (app) await simctl(udid).installApp(app);
-	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, APPS[target.browser]);
+	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, target, APPS[target.browser]);
 	const version = await runtimeVersion(target.version);
 	await configure(udid, target);
 	return { udid, version, wda };
@@ -124,44 +124,80 @@ const TEST_APP_REPORT = new RegExp(`^(${Object.values(APPS)
 /**
  * A test app that cannot start fails the session only after XCUITest's four minutes of tries, as
  * "Cannot launch ci.compat.wkwebview application" (CI: WKWebView on iOS 15.5 and on 27.2, in every
- * run so far, its crash report left on the runner). Started once here with simctl: an app gone a few
- * seconds later fails provisioning with what its crash report says.
+ * run so far). Started once here with simctl: an app that simctl cannot start (27.2: "did not return
+ * a process handle", the process gone before the launch returned) or that is gone a few seconds later
+ * fails provisioning with what its crash report says, and the report is kept in the results.
  */
-async function startsOnce(udid: string, app: { bundle: string; name: string }) {
+async function startsOnce(udid: string, target: IosTarget, app: { bundle: string; name: string }) {
 	const s = simctl(udid);
-	const since = new Date(Date.now() - 1000);
-	await s.launchApp(app.bundle, 3);
-	await new Promise((resolve) => setTimeout(resolve, 5000));
-	const listed = (await s.spawnProcess(['launchctl', 'list'])).stdout;
-	const line = listed.split('\n').find((l) => l.includes(`UIKitApplication:${app.bundle}[`));
-	const pid = line?.trim().split(/\s+/)[0];
-	if (pid && /^\d+$/.test(pid)) {
-		await s.terminateApp(app.bundle).catch(() => {});
-		return;
+	const since = Date.now() - 1000;
+	let rejected = '';
+	try {
+		await s.launchApp(app.bundle, 1);
+		await new Promise((resolve) => setTimeout(resolve, 5000));
+		const listed = (await s.spawnProcess(['launchctl', 'list'])).stdout;
+		const line = listed.split('\n').find((l) => l.includes(`UIKitApplication:${app.bundle}[`));
+		const pid = line?.trim().split(/\s+/)[0];
+		if (pid && /^\d+$/.test(pid)) {
+			await s.terminateApp(app.bundle).catch(() => {});
+			return;
+		}
+		rejected = `gone 5 s after it started (launchctl: ${line?.trim() ?? 'not listed'})`;
+	} catch (error) {
+		rejected = `refused by simctl launch: ${messageOf(error).split('\n').filter(Boolean).slice(0, 4).join(' ')}`;
 	}
+	// The report is written a moment after the process ends.
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
+	const kept = join(resolve(process.env.MYBICOCCA_RESULTS ?? 'results'), target.id, 'provisioning');
 	const found: string[] = [];
-	for (const name of await readdir(reports).catch(() => [] as string[])) {
-		if (!TEST_APP_REPORT.test(name)) continue;
-		const file = join(reports, name);
-		if (((await stat(file).catch(() => undefined))?.mtime.getTime() ?? 0) < since.getTime()) continue;
-		found.push(`${name}: ${crashSummary(await readFile(file, 'utf8'))}`);
+	const end = Date.now() + 20000;
+	while (!found.length && Date.now() < end) {
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		for (const name of await readdir(reports).catch(() => [] as string[])) {
+			if (!TEST_APP_REPORT.test(name)) continue;
+			const info = await stat(join(reports, name)).catch(() => undefined);
+			if (info?.isFile() && info.mtime.getTime() >= since) found.push(name);
+		}
+	}
+	const reasons: string[] = [];
+	for (const name of found) {
+		await mkdir(kept, { recursive: true });
+		await copyFile(join(reports, name), join(kept, name)).catch(() => {});
+		reasons.push(`${name}: ${crashSummary(await readFile(join(reports, name), 'utf8'))}`);
 	}
 	throw Error(
-		`${app.name} (${app.bundle}) does not stay up once started (launchctl: ${line?.trim() ?? 'not listed'}); ${found.length ? found.join(' | ') : `no crash report in ${reports}`}`
+		`${app.name} (${app.bundle}) does not start: ${rejected}; ${reasons.length ? `${reasons.join(' | ')} (kept in ${kept})` : `no crash report in ${reports} within 20 s`}`
 	);
 }
 
+/** One frame of a crash report's thread: its image and symbol. */
+interface Frame {
+	imageIndex?: number;
+	symbol?: string;
+	imageOffset?: number;
+}
+
 /**
- * The lines of a crash report (.ips: a JSON header line, then the JSON body) that say why the process
- * ended: exception, termination, the application-specific information (dyld's "Library not loaded",
- * Swift's fatal error). The raw start of the report when it is not that JSON.
+ * What a crash report (.ips: a JSON header line, then the JSON body) says of why the process ended:
+ * exception, termination (dyld's "Library missing" and its message among the reasons), the
+ * application-specific information (Swift's fatal error), and the faulting thread's first frames.
+ * The raw start of the report when it is not that JSON.
  */
 export function crashSummary(text: string): string {
 	const body = text.slice(text.indexOf('\n') + 1);
 	try {
-		const report = JSON.parse(body) as { exception?: unknown; termination?: unknown; asi?: unknown; faultingThread?: number };
-		return JSON.stringify({ exception: report.exception, termination: report.termination, asi: report.asi }).slice(0, 3000);
+		const report = JSON.parse(body) as {
+			exception?: unknown;
+			termination?: unknown;
+			asi?: unknown;
+			faultingThread?: number;
+			threads?: { frames?: Frame[] }[];
+			usedImages?: { name?: string }[];
+		};
+		const frames = (report.threads?.[report.faultingThread ?? 0]?.frames ?? [])
+			.slice(0, 8)
+			.map((f) => `${report.usedImages?.[f.imageIndex ?? -1]?.name ?? '?'} ${f.symbol ?? `+${f.imageOffset ?? '?'}`}`);
+		return JSON.stringify({ exception: report.exception, termination: report.termination, asi: report.asi, frames }).slice(0, 4000);
 	} catch {
 		return text.slice(0, 3000).replace(/\s+/g, ' ');
 	}

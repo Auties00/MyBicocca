@@ -100,12 +100,15 @@ test("a test app's crash report says why it ended, or its start when it is not o
 		exception: { type: 'EXC_CRASH', signal: 'SIGABRT' },
 		termination: { namespace: 'DYLD', indicator: 'Library missing' },
 		asi: { dyld: ['Library not loaded: @rpath/libswiftCompatibilitySpan.dylib'] },
-		threads: [{ frames: [] }]
+		faultingThread: 1,
+		threads: [{ frames: [{ imageIndex: 0, symbol: 'idle' }] }, { frames: [{ imageIndex: 1, symbol: '__abort_with_payload' }, { imageIndex: 1, imageOffset: 42 }] }],
+		usedImages: [{ name: 'UIKitCore' }, { name: 'dyld' }]
 	});
 	const summary = crashSummary(`${header}\n${body}`);
 	assert.match(summary, /Library not loaded/);
 	assert.match(summary, /SIGABRT/);
-	assert.doesNotMatch(summary, /threads/);
+	assert.match(summary, /"frames":\["dyld __abort_with_payload","dyld \+42"\]/);
+	assert.doesNotMatch(summary, /idle/);
 	assert.equal(crashSummary('not\n a  report'), 'not a report');
 });
 
