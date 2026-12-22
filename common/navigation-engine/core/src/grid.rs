@@ -137,6 +137,26 @@ impl FloorGrid {
         self.cell
     }
 
+    /// Cells per row and rows.
+    pub fn dims(&self) -> (usize, usize) {
+        (self.width, self.cells.len() / self.width)
+    }
+
+    /// The class of cell `k`, counted row by row from `(x0, y0)`.
+    pub fn class_of(&self, k: usize) -> CellClass {
+        self.cells.get(k).copied().unwrap_or(CellClass::Blocked)
+    }
+
+    /// The centre of cell `k`, metres.
+    pub fn centre_of(&self, k: usize) -> (f64, f64) {
+        self.centre(k)
+    }
+
+    /// The cell a point falls in; None off the grid.
+    pub fn cell_at(&self, x: f64, y: f64) -> Option<usize> {
+        self.index(x, y)
+    }
+
     fn centre(&self, k: usize) -> (f64, f64) {
         (
             self.x0 + ((k % self.width) as f64 + 0.5) * self.cell,

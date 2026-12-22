@@ -5,6 +5,8 @@
 //!   navigation-data dump <file> [--out <text>]
 //!   navigation-data pack <text> --out <file>
 //!   navigation-data check <file>
+//!   navigation-data route <file> --building <name> --from <place> --to <place> [--step-free 1]
+//!     where a place is a room code or <floor>:<x>,<y>
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -79,8 +81,49 @@ fn run(argv: &[String]) -> Res<()> {
             write(&req("out")?, &df.to_bytes())
         }
         "check" => check(&arg0()?),
+        "route" => {
+            let df = read(&arg0()?)?;
+            let name = req("building")?;
+            let b = df
+                .buildings
+                .get(&name)
+                .ok_or(format!("no building {name}"))?;
+            let router = navigation_routing::Router::new(b, Default::default())
+                .map_err(|e| e.to_string())?;
+            let opt = navigation_routing::RouteOptions {
+                step_free: opt.get("step-free").is_some_and(|v| v != "0"),
+            };
+            let t = std::time::Instant::now();
+            let r = router
+                .route(&place(&req("from")?)?, &place(&req("to")?)?, opt)
+                .map_err(|e| e.to_string())?;
+            println!("{:.1} m in {} ms", r.length_m, t.elapsed().as_millis());
+            for l in &r.legs {
+                let pts: Vec<String> = l
+                    .points
+                    .iter()
+                    .map(|p| format!("({:.1},{:.1})", p.0, p.1))
+                    .collect();
+                println!("  floor {}: {}", l.floor, pts.join(" "));
+            }
+            println!("  {:?}", r.steps);
+            Ok(())
+        }
         other => Err(format!("unknown command {other}")),
     }
+}
+
+fn place(s: &str) -> Res<navigation_routing::Place> {
+    let Some((floor, xy)) = s.split_once(':') else {
+        return Ok(navigation_routing::Place::Room(s.to_string()));
+    };
+    let (x, y) = xy.split_once(',').ok_or(format!("bad place {s}"))?;
+    let num = |v: &str| v.parse::<f64>().map_err(|_| format!("bad place {s}"));
+    Ok(navigation_routing::Place::Point {
+        floor: floor_number(floor).ok_or(format!("bad floor in {s}"))?,
+        x: num(x)?,
+        y: num(y)?,
+    })
 }
 
 fn read(path: &str) -> Res<DataFile> {
