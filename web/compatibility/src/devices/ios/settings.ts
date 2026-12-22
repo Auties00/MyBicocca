@@ -67,20 +67,32 @@ export async function change(d: View, settings: Partial<Settings>) {
 	if (settings.zoom !== undefined && settings.zoom !== core.state.zoom.percent) {
 		if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no page zoom this suite can set`);
 		const width = (await d.viewport()).innerWidth;
+		const was = core.state.zoom;
 		core.state.zoom = { percent: settings.zoom, origin: new URL((await d.doc()).url).origin };
-		const from = await ui.zoom(d.native, settings.zoom);
+		const from = await ui.zoom(d.native, settings.zoom).catch((error: unknown) => untouched(error, () => (core.state.zoom = was)));
 		core.mappings.clear();
 		await d.ready();
 		await proveZoom(d, width, from, settings.zoom);
 	}
 	if (settings.desktopSite !== undefined && settings.desktopSite !== core.state.desktopSite.on) {
 		if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no desktop site this suite can ask for`);
+		const was = core.state.desktopSite;
 		core.state.desktopSite = { on: settings.desktopSite, origin: new URL((await d.doc()).url).origin };
-		await ui.desktopSite(d.native, settings.desktopSite);
+		await ui.desktopSite(d.native, settings.desktopSite).catch((error: unknown) => untouched(error, () => (core.state.desktopSite = was)));
 		core.mappings.clear();
 		await d.ready();
 		await proveDesktopSite(d, settings.desktopSite);
 	}
+}
+
+/**
+ * A page menu setting that failed before the menu was touched leaves nothing for `reset` to put back:
+ * the change recorded before it is taken back (otherwise every later reset would try the menu again,
+ * CI, iOS 15.5: 530 scenarios after one). Rethrows.
+ */
+function untouched(error: unknown, takeBack: () => void): never {
+	if (error instanceof ui.Untouched) takeBack();
+	throw error;
 }
 
 /** Page Zoom proven in the page: its viewport is as many CSS pixels narrower as the zoom is larger. */

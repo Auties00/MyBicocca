@@ -166,18 +166,41 @@ const PAGE_MENU = `type == "XCUIElementTypeButton" AND (name IN {"PageFormatMenu
 const TRANSLATION_OFFER = 'label ==[c] "Translation Available"';
 const TRANSLATION_ALERT = 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] "Enable Translation"';
 
+/**
+ * A setting of Safari's page menu that failed before anything in the menu was pressed: the setting is
+ * still what it was, and the device records no change to put back.
+ */
+export class Untouched extends Error {
+	override name = 'Untouched';
+}
+
 async function openPageMenu(ui: Native) {
 	const end = Date.now() + 15000;
 	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
-		if (Date.now() > end) throw Error(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
+		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
 		await delay(500);
 	}
-	await press(ui, PAGE_MENU, "Safari's page menu");
+	await press(ui, PAGE_MENU, "Safari's page menu").catch((error: Error) => {
+		throw new Untouched(error.message, { cause: error });
+	});
 	if ((await displayed(ui, TRANSLATION_ALERT)).length) {
 		await press(ui, labelled(['Not Now']), "The translation alert's Not Now");
-		throw Error("Safari's page menu button asked to enable translation instead of opening the menu");
+		throw new Untouched("Safari's page menu button asked to enable translation instead of opening the menu");
 	}
 }
+
+/** What a menu shows, in words, for an error that says it lacks something: its texts and buttons. */
+async function contents(ui: Native) {
+	const seen: string[] = [];
+	for (const id of (await displayed(ui, 'type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"}')).slice(0, 40)) {
+		const value = String((await ui.browser.getElementAttribute(id, 'value')) ?? '');
+		seen.push(`${String(await ui.browser.getElementAttribute(id, 'type')).replace('XCUIElementType', '')} "${await labelOf(ui, id)}"${value ? `=${value}` : ''}`);
+	}
+	return seen.join(', ') || 'nothing';
+}
+
+/** The percentage Page Zoom shows, from its label or its value ("100%", "100 %"). */
+const PERCENT = '^[0-9]+ ?%$';
 
 async function closePageMenu(ui: Native) {
 	// Pressing the menu's own button again closes it, without a tap that could reach the page.
@@ -200,10 +223,20 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 	let first: number | undefined;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
-			// Looked for as a text and as a button: which of the two the menu makes it is not documented.
-			const texts = await displayed(ui, 'type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"} AND label MATCHES "^[0-9]+%$"');
-			if (!texts[0]) throw Error("Safari's page menu shows no Page Zoom");
-			const current = parseInt(await labelOf(ui, texts[0]), 10);
+			// Looked for as a text and as a button, by label or value: what the menu makes it is not
+			// documented, and Safari 15.5's showed none of the first guess (CI, run 51100995406).
+			const texts = await displayed(
+				ui,
+				`type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton", "XCUIElementTypeOther"} AND (label MATCHES "${PERCENT}" OR value MATCHES "${PERCENT}")`
+			);
+			if (!texts[0]) {
+				const message = `Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`;
+				throw first === undefined ? new Untouched(message) : Error(message);
+			}
+			const shown = new RegExp(PERCENT).test(await labelOf(ui, texts[0]))
+				? await labelOf(ui, texts[0])
+				: String(await ui.browser.getElementAttribute(texts[0], 'value'));
+			const current = parseInt(shown, 10);
 			first ??= current;
 			if (current === percent) return first;
 			const middle = await rectOf(ui, texts[0]);
@@ -239,8 +272,9 @@ export async function desktopSite(ui: Native, desktop: boolean) {
 		return;
 	}
 	const already = (await displayed(ui, `label == ${quote(other)}`)).length > 0;
+	const shows = already ? '' : await contents(ui);
 	await closePageMenu(ui);
-	if (!already) throw Error(`Safari's page menu offers neither ${wanted} nor ${other}`);
+	if (!already) throw new Untouched(`Safari's page menu offers neither ${wanted} nor ${other}; it shows ${shows}`);
 }
 
 /**

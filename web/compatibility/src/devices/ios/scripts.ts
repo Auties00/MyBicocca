@@ -37,10 +37,12 @@ export const SEES = `return { dark: matchMedia('(prefers-color-scheme: dark)').m
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };`;
 /**
  * The focused field's text: a form field's value, or what an editable element (a rich text editor,
- * `contenteditable`) shows, without a last line break (an editor's closing `<br>`). Null when
- * nothing that takes text has the focus.
+ * `contenteditable`) shows, without a last line break (an editor's closing `<br>`). A field in a
+ * same-origin frame (the mirrored sign-in page) is found through the frame, which is what the page
+ * itself has focused. Null when nothing that takes text has the focus.
  */
 export const FOCUSED_VALUE = `var e = document.activeElement;
+while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
 if (!e) return null;
 if ('value' in e) return String(e.value);
 return e.isContentEditable ? String(e.innerText).replace(/\\n$/, '') : null;`;

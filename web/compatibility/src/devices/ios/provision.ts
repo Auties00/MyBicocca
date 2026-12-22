@@ -10,7 +10,7 @@
 //
 // The builds (WDA, Firefox, the test apps) run one after the other: the hosted Mac has 3 cores.
 import { existsSync } from 'node:fs';
-import { copyFile, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, release, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,9 +110,61 @@ export async function provision(target: IosTarget): Promise<Provisioned> {
 	const udid = await createSimulator(target);
 	await boot(udid);
 	if (app) await simctl(udid).installApp(app);
+	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, APPS[target.browser]);
 	const version = await runtimeVersion(target.version);
 	await configure(udid, target);
 	return { udid, version, wda };
+}
+
+/** Crash reports of the test apps, named after their executables (apps/build.sh). */
+const TEST_APP_REPORT = new RegExp(`^(${Object.values(APPS)
+	.map((a) => a.name)
+	.join('|')})-`);
+
+/**
+ * A test app that cannot start fails the session only after XCUITest's four minutes of tries, as
+ * "Cannot launch ci.compat.wkwebview application" (CI: WKWebView on iOS 15.5 and on 27.2, in every
+ * run so far, its crash report left on the runner). Started once here with simctl: an app gone a few
+ * seconds later fails provisioning with what its crash report says.
+ */
+async function startsOnce(udid: string, app: { bundle: string; name: string }) {
+	const s = simctl(udid);
+	const since = new Date(Date.now() - 1000);
+	await s.launchApp(app.bundle, 3);
+	await new Promise((resolve) => setTimeout(resolve, 5000));
+	const listed = (await s.spawnProcess(['launchctl', 'list'])).stdout;
+	const line = listed.split('\n').find((l) => l.includes(`UIKitApplication:${app.bundle}[`));
+	const pid = line?.trim().split(/\s+/)[0];
+	if (pid && /^\d+$/.test(pid)) {
+		await s.terminateApp(app.bundle).catch(() => {});
+		return;
+	}
+	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
+	const found: string[] = [];
+	for (const name of await readdir(reports).catch(() => [] as string[])) {
+		if (!TEST_APP_REPORT.test(name)) continue;
+		const file = join(reports, name);
+		if (((await stat(file).catch(() => undefined))?.mtime.getTime() ?? 0) < since.getTime()) continue;
+		found.push(`${name}: ${crashSummary(await readFile(file, 'utf8'))}`);
+	}
+	throw Error(
+		`${app.name} (${app.bundle}) does not stay up once started (launchctl: ${line?.trim() ?? 'not listed'}); ${found.length ? found.join(' | ') : `no crash report in ${reports}`}`
+	);
+}
+
+/**
+ * The lines of a crash report (.ips: a JSON header line, then the JSON body) that say why the process
+ * ended: exception, termination, the application-specific information (dyld's "Library not loaded",
+ * Swift's fatal error). The raw start of the report when it is not that JSON.
+ */
+export function crashSummary(text: string): string {
+	const body = text.slice(text.indexOf('\n') + 1);
+	try {
+		const report = JSON.parse(body) as { exception?: unknown; termination?: unknown; asi?: unknown; faultingThread?: number };
+		return JSON.stringify({ exception: report.exception, termination: report.termination, asi: report.asi }).slice(0, 3000);
+	} catch {
+		return text.slice(0, 3000).replace(/\s+/g, ' ');
+	}
 }
 
 /** Appium and the XCUITest driver at their pins. */
@@ -445,7 +497,7 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 	await mkdir(out, { recursive: true });
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
 	for (const name of await readdir(reports).catch(() => [] as string[])) {
-		if (!/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat/i.test(name)) continue;
+		if (!/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat/i.test(name) && !TEST_APP_REPORT.test(name)) continue;
 		const file = join(reports, name);
 		const info = await stat(file).catch(() => undefined);
 		if (info?.isFile() && info.mtime >= since) await copyFile(file, join(out, basename(file))).catch(() => {});
@@ -515,7 +567,7 @@ export async function collectWdaFailure(udid: string, wda: string, dir: string, 
 	await writeFile(join(out, `simulator-${stamp}.log`), guest.split('\n').slice(-5000).join('\n'));
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
 	for (const name of await readdir(reports).catch(() => [] as string[])) {
-		if (!/WebDriverAgentRunner|testmanagerd|XCTRunner/i.test(name)) continue;
+		if (!/WebDriverAgentRunner|testmanagerd|XCTRunner/i.test(name) && !TEST_APP_REPORT.test(name)) continue;
 		const file = join(reports, name);
 		const info = await stat(file).catch(() => undefined);
 		if (info?.isFile() && info.mtime >= since) await copyFile(file, join(out, basename(file))).catch(() => {});
