@@ -35,6 +35,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
+import { targetOfJob } from '../config/groups.ts';
 import { Durations, type Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
@@ -45,7 +46,7 @@ import { day } from './gate.ts';
 import { type GitHub, type Job, after, cancelled, forPullRequest, gitHub, headOf, postComment, prNumber, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
 import { renderHtml } from './html.ts';
-import { JOB_PREFIX, type JobResult, Jobs, collect, readJson } from './load.ts';
+import { type JobResult, Jobs, collect, readJson } from './load.ts';
 import { R2Store, keys, r2Env, uploadAll } from './store.ts';
 import { appearance, pictures, storeBaselines } from './visual.ts';
 
@@ -335,7 +336,7 @@ async function recordReference(input: {
 		errors.push(`The check history was not updated: ${firstLine(error)}`);
 		return input.history;
 	});
-	const ended = new Map((jobList ?? []).filter((j) => j.name.startsWith(JOB_PREFIX)).map((j) => [j.name.slice(JOB_PREFIX.length), j]));
+	const ended = new Map((jobList ?? []).map((j) => [targetOfJob(j.name), j]));
 	const unfinished = targets.filter((t) => {
 		const job = ended.get(t.id);
 		return !job || job.status !== 'completed' || !job.conclusion || job.conclusion === 'cancelled';

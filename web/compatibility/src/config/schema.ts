@@ -144,7 +144,7 @@ export type Screen = z.infer<typeof Screen>;
 const common = {
 	/** The GitHub-hosted runner the job runs on. */
 	runner: z.enum(Object.keys(RUNNERS) as [Runner, ...Runner[]]),
-	/** The job's name after `Web / `, and the name of its report folder. */
+	/** The job's name after its group's (groups.ts), and the name of its report folder. */
 	id: z.string().regex(/^[a-z0-9.-]+$/),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */
 	reportOnly: z.boolean().default(false),

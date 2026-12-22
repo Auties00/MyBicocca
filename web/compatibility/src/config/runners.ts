@@ -1,7 +1,7 @@
 // The GitHub-hosted runners the matrix may use, the slots it may take, and the seed that picks each
 // target's settings from its id.
 
-/** The GitHub-hosted runners the matrix may use, and the system group each belongs to. */
+/** The GitHub-hosted runners the matrix may use, and the system of each. */
 export const RUNNERS = {
 	'ubuntu-22.04': 'linux',
 	'ubuntu-24.04': 'linux',
@@ -14,8 +14,6 @@ export const RUNNERS = {
 	'xcode-27': 'macos'
 } as const;
 export type Runner = keyof typeof RUNNERS;
-export type Group = (typeof RUNNERS)[Runner];
-export const GROUPS: readonly Group[] = ['linux', 'windows', 'macos'];
 
 /**
  * GitHub's free plan: 20 jobs at once across the account, of which 5 on macOS. One is kept free for

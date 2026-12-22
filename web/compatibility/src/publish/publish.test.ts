@@ -493,7 +493,7 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 
 describe('publishing main (mocked S3 and GitHub)', () => {
 	/** A copy where every job passed: the chrome failure fixed, the others' jobs succeeded. */
-	const chrome = { id: 101, name: 'Web / ubuntu-24.04-chrome', status: 'completed', conclusion: 'success', started_at: '2026-12-20T10:00:00Z', completed_at: '2026-12-20T10:31:00Z' };
+	const chrome = { id: 101, name: 'Linux / ubuntu-24.04-chrome', status: 'completed', conclusion: 'success', started_at: '2026-12-20T10:00:00Z', completed_at: '2026-12-20T10:31:00Z' };
 	const passing = (jobs: unknown[] = [chrome]) => {
 		const root = copy('main-');
 		const file = join(root, 'report-ubuntu-24.04-chrome/run/ctrf.json');
@@ -534,7 +534,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 	});
 
 	test('stores the passing jobs’ pictures when only other targets failed, keeping the rest of the baselines', async () => {
-		const root = passing([chrome, { id: 104, name: 'Web / macos-26-safari', status: 'completed', conclusion: 'failure' }]);
+		const root = passing([chrome, { id: 104, name: 'macOS / macos-26-safari', status: 'completed', conclusion: 'failure' }]);
 		try {
 			const s3 = mockedS3();
 			s3.put(r2keys.latestBaselines, JSON.stringify({ sha: 'main1', at: 0 }));
@@ -549,7 +549,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 	});
 
 	test('stores no baselines from a run that did not finish', async () => {
-		for (const jobs of [[chrome], [chrome, { id: 104, name: 'Web / macos-26-safari', status: 'completed', conclusion: 'cancelled' }]]) {
+		for (const jobs of [[chrome], [chrome, { id: 104, name: 'macOS / macos-26-safari', status: 'completed', conclusion: 'cancelled' }]]) {
 			const root = passing(jobs);
 			try {
 				const s3 = mockedS3();

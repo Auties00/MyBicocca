@@ -2,8 +2,8 @@
 // - Every target of the matrix (all of them, from src/config/matrix.ts) must have a job that
 //   succeeded, except report-only targets (Beta channels) and targets whose quarantine still holds by
 //   config's own rule (`expired`: it holds through its expiry day, UTC). An expired quarantine fails
-//   here, where the matrix only warns. A target with no job in the run fails, and a whole system
-//   group with no job is named: the gate never passes on what it did not see.
+//   here, where the matrix only warns. A target with no job in the run fails, and a whole
+//   group (config/groups.ts) with no job is named: the gate never passes on what it did not see.
 // - On a pull request, every page that looks different from main's must be approved: ticked in the
 //   bot's sticky comment written by the same run (src/publish/approvals.ts). The changed pages come
 //   from `visual.json`, which the report job writes and the gate job downloads; without it, or when it
@@ -26,15 +26,14 @@
 // jobs, `actions: read`, unless a jobs file is given; the bot's comment, `pull-requests: read`).
 import { existsSync } from 'node:fs';
 import * as core from '@actions/core';
+import { GROUPS, groupOf, targetOfJob } from '../config/groups.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
-import { groupOf } from '../config/plan.ts';
 import { expired } from '../config/quarantine.ts';
-import { GROUPS } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
 import { Appearance } from './appearance.ts';
 import { approval } from './approvals.ts';
 import { type Job, forPullRequest, gitHub, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
-import { JOB_PREFIX, Jobs, readJson } from './load.ts';
+import { Jobs, readJson } from './load.ts';
 
 export type Outcome = 'passed' | 'failed' | 'quarantined' | 'report-only' | 'expired';
 
@@ -64,12 +63,12 @@ export function verdict(target: Target, conclusion: string, today: string): Verd
 }
 
 export function judge(targets: readonly Target[], jobs: Job[], today = day(new Date())) {
-	const byId = new Map(jobs.filter((j) => j.name.startsWith(JOB_PREFIX)).map((j) => [j.name.slice(JOB_PREFIX.length), j]));
+	const byId = new Map(jobs.map((j) => [targetOfJob(j.name), j]));
 	const verdicts = targets.map((t) => {
 		const job = byId.get(t.id);
 		return verdict(t, job ? (job.conclusion ?? job.status ?? 'unfinished') : 'missing', today);
 	});
-	// A system's matrix that never ran at all (its matrix job failed, or was not in the workflow).
+	// A group that never ran at all (the job calling it failed, or was not in the workflow).
 	const missingGroups = GROUPS.filter((g) => {
 		const own = targets.filter((t) => groupOf(t) === g);
 		return own.length > 0 && own.every((t) => !byId.has(t.id));
@@ -104,7 +103,7 @@ export async function gate(options: GateOptions = {}) {
 		else if (v.outcome === 'report-only') core.notice(v.message, { title: 'Report only' });
 		else if (v.outcome === 'expired') core.error(v.message, { title: 'Quarantine expired' });
 	}
-	for (const g of missingGroups) problems.push(`The ${g} matrix has no job in this run`);
+	for (const g of missingGroups) problems.push(`The group ${g} has no job in this run`);
 	if (!targets.length) problems.push('The matrix has no targets: nothing to judge');
 	if (!passed && failing.length) problems.push(`${failing.length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}`);
 

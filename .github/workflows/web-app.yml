@@ -16,6 +16,8 @@ on:
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
+      - '.github/workflows/web-compatibility-group.yml'
+      - '.github/workflows/web-compatibility-prototypes.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too. Every PR
   # starts the workflow, so its gate can be a required check; the first job decides whether the web
   # app is touched at all.
@@ -70,7 +72,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
-          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/web-app\.yml$)'
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$)'
           if grep -qE "$paths" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
@@ -93,12 +95,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     outputs:
-      matrix-linux: ${{ steps.coverage.outputs.matrix-linux }}
-      matrix-windows: ${{ steps.coverage.outputs.matrix-windows }}
-      matrix-macos: ${{ steps.coverage.outputs.matrix-macos }}
-      max-parallel-linux: ${{ steps.coverage.outputs.max-parallel-linux }}
-      max-parallel-windows: ${{ steps.coverage.outputs.max-parallel-windows }}
-      max-parallel-macos: ${{ steps.coverage.outputs.max-parallel-macos }}
+      groups: ${{ steps.coverage.outputs.groups }}
+      groups-macos: ${{ steps.coverage.outputs.groups-macos }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -246,256 +244,55 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # One job per target, in three groups (one per system) so each keeps to its own share of the
-  # account's concurrent-job limit. Each runs `node src/cli/run.ts <target>`, which provisions the
-  # machine and runs the target's screen configuration (an Android emulator's configurations are
-  # targets of their own, `<emulator>-1` to `-3`, as an iOS release's devices are); the same command
-  # reproduces a target on a laptop.
-  compatibility-linux:
-    name: Web / ${{ matrix.id }}
+  # The groups the targets are listed in (src/config/groups.ts), one call each: GitHub folds a call's
+  # jobs under its name. Each has slots of its own (src/config/plan.ts), which together keep to the
+  # account's concurrent-job limit.
+  compatibility:
+    name: ${{ matrix.group }}
     needs: [changes, check]
-    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.matrix-linux != ''
+    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.groups != ''
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-linux) }}
-      matrix: ${{ fromJSON(needs.check.outputs.matrix-linux) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 340
-    defaults:
-      run:
-        shell: bash
-        working-directory: web/compatibility
-    env:
-      CI: 'true'
-      MYBICOCCA_RESULTS: results
-      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
-      # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
-      # (src/cli/mirror.ts) and asked there first, hash checked.
-      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # Only this group runs Android targets: its key also hashes their pins and the browser version
-      # each one pins.
-      - uses: ./.github/actions/compatibility-setup
-        with:
-          pinned-files: |
-            web/compatibility/src/devices/desktop/releases.lock.json
-            web/compatibility/src/devices/android/pins.ts
-          kind: ${{ matrix.kind }}
-          browser: ${{ matrix.browser }}
-          version: ${{ matrix.old || matrix.browserVersion || 'current' }}
-      # Android: the emulator runner boots the image the target names; the run happens in its script.
-      - name: The emulator the target needs
-        if: matrix.kind == 'android'
-        id: emulator
-        env:
-          TARGET: ${{ toJSON(matrix) }}
-        run: node src/devices/android/emulator.ts "$TARGET"
-      - if: matrix.kind == 'android'
-        uses: ./.github/actions/android-host
-        with:
-          appium: ${{ needs.changes.outputs.appium }}
-          uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      - name: Run the target on its emulator
-        if: matrix.kind == 'android'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ steps.emulator.outputs.api-level }}
-          target: ${{ steps.emulator.outputs.target }}
-          arch: ${{ steps.emulator.outputs.arch }}
-          profile: ${{ steps.emulator.outputs.profile }}
-          cores: ${{ steps.emulator.outputs.cores }}
-          ram-size: ${{ steps.emulator.outputs.ram-size }}
-          disk-size: ${{ steps.emulator.outputs.disk-size }}
-          avd-name: ${{ steps.emulator.outputs.avd-name }}
-          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
-          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
-          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
-          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
-          working-directory: web/compatibility
-          script: node src/cli/run.ts ${{ matrix.id }}
-      - name: Run the target
-        if: matrix.kind != 'android'
-        run: node src/cli/run.ts ${{ matrix.id }}
-      - if: always()
-        uses: ./.github/actions/compatibility-results
-        with:
-          id: ${{ matrix.id }}
-
-  compatibility-windows:
-    name: Web / ${{ matrix.id }}
-    needs: [changes, check]
-    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.matrix-windows != ''
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-windows) }}
-      matrix: ${{ fromJSON(needs.check.outputs.matrix-windows) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 340
-    defaults:
-      run:
-        shell: bash
-        working-directory: web/compatibility
-    env:
-      CI: 'true'
-      MYBICOCCA_RESULTS: results
-      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
-      # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
-      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/compatibility-setup
-        with:
-          # The virtual display's driver and tools join the cache with the lockfile's browsers.
-          pinned-files: |
-            web/compatibility/src/devices/desktop/releases.lock.json
-            web/compatibility/src/devices/desktop/pins.ts
-          kind: ${{ matrix.kind }}
-          browser: ${{ matrix.browser }}
-          version: ${{ matrix.old || 'current' }}
-      - name: Run the target
-        run: node src/cli/run.ts ${{ matrix.id }}
-      - if: always()
-        uses: ./.github/actions/compatibility-results
-        with:
-          id: ${{ matrix.id }}
+      matrix: ${{ fromJSON(needs.check.outputs.groups) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   compatibility-macos:
-    name: Web / ${{ matrix.id }}
+    name: ${{ matrix.group }}
     needs: [changes, check, firefox-ios]
     # Firefox for iOS failing to build fails only the jobs that run it, which say why.
-    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.matrix-macos != '' }}
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(needs.check.outputs.max-parallel-macos) }}
-      matrix: ${{ fromJSON(needs.check.outputs.matrix-macos) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 340
-    defaults:
-      run:
-        shell: bash
-        working-directory: web/compatibility
-    env:
-      CI: 'true'
-      MYBICOCCA_RESULTS: results
-      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/compatibility-setup
-        with:
-          pinned-files: web/compatibility/src/devices/desktop/releases.lock.json
-          kind: ${{ matrix.kind }}
-          browser: ${{ matrix.browser }}
-          version: ${{ matrix.old || 'current' }}
-      - name: Cache Appium
-        if: matrix.kind == 'ios'
-        uses: actions/cache@v4
-        with:
-          path: ~/.appium
-          key: appium-${{ needs.changes.outputs.appium }}-xcuitest-${{ needs.changes.outputs.xcuitest }}-${{ matrix.runner }}
-      - name: Firefox for iOS
-        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: firefox-ios
-          path: ${{ runner.temp }}
-      - name: Unpack Firefox for iOS
-        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
-        run: |
-          if [ -f "$RUNNER_TEMP/Fennec.tgz" ]; then
-            tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
-            echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
-          fi
-      - name: Run the target
-        run: node src/cli/run.ts ${{ matrix.id }}
-      - if: always()
-        uses: ./.github/actions/compatibility-results
-        with:
-          id: ${{ matrix.id }}
+      matrix: ${{ fromJSON(needs.check.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
-  # The plan moves Firefox on Android from the in-page probe to geckodriver once a prototype proves it
-  # (and proves the chromedriver attach for every Chromium browser and in-app view). These run it on every run until then; the gate does not judge them.
-  android-prototype:
-    name: Prototype / ${{ matrix.name }}
+  # Not judged by the gate.
+  prototypes:
+    name: Prototypes
     needs: [changes, check]
     if: needs.changes.outputs.compat == 'true'
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        include:
-          - { name: firefox-115, args: firefox 115, api: '31', image: google_apis }
-          - { name: firefox-122, args: firefox 122, api: '32', image: google_apis }
-          - { name: chrome, args: chrome, api: '35', image: google_apis_playstore }
-          - { name: opera, args: opera, api: '30', image: google_apis }
-          - { name: webview, args: webview 158, api: '32', image: google_apis }
-          - { name: customtabs, args: customtabs chrome, api: '35', image: google_apis_playstore }
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-        working-directory: web/compatibility
-    env:
-      CI: 'true'
-      MYBICOCCA_RESULTS: results
-      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
-      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
-      # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
-      # (src/cli/mirror.ts) and asked there first, hash checked.
-      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/compatibility-setup
-      - uses: ./.github/actions/android-host
-        with:
-          appium: ${{ needs.changes.outputs.appium }}
-          uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      - name: Run the prototype on its emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.image }}
-          arch: x86_64
-          profile: pixel_5
-          cores: 4
-          ram-size: 4096M
-          disk-size: 8192M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          disable-animations: false
-          emulator-boot-timeout: 900
-          working-directory: web/compatibility
-          script: node src/devices/android/prototype.ts ${{ matrix.args }}
-      # What a failed start leaves (crash.log, processes.log, the screen's tree and a screenshot): the
-      # summary's table names the files. Not `report-*`, which the report job reads as targets.
-      - name: Keep the prototype's results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: prototype-${{ matrix.name }}
-          path: web/compatibility/results/
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
+    uses: ./.github/workflows/web-compatibility-prototypes.yml
+    with:
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
 
   # Reads every target's results (no browser runs here): the PR comment, the full report and films
   # on R2, the comparison of pictures with main's, and visual.json for the gate.
   report:
     name: Publish the compatibility report
-    needs: [changes, check, compatibility-linux, compatibility-windows, compatibility-macos]
+    needs: [changes, check, compatibility, compatibility-macos]
     # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
@@ -560,7 +357,7 @@ jobs:
   verified:
     name: Web compatibility gate
     if: always() && github.event.action != 'closed'
-    needs: [changes, check, compatibility-linux, compatibility-windows, compatibility-macos, report]
+    needs: [changes, check, compatibility, compatibility-macos, report]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

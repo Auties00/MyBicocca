@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
-import { groupOf, INTERLEAVE, ordered, outputs, plan, readDurations } from './plan.ts';
+import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, share } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
-import { GROUPS, MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
+import { MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
 import {
 	CheckedTarget,
 	ipadWithoutLayouts,
@@ -31,13 +32,9 @@ const ios = of('ios');
 const android = of('android');
 const desktop = of('desktop');
 
-test('unique jobs on allowed runners, fewer than GitHub allows in each system\'s matrix', () => {
+test('unique jobs on allowed runners', () => {
 	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
 	for (const t of targets) assert.ok(t.runner in RUNNERS, `${t.id}: ${t.runner}`);
-	for (const group of GROUPS) {
-		const count = targets.filter((t) => RUNNERS[t.runner] === group).length;
-		assert.ok(count < MAX_JOBS, `${group}: ${count}`);
-	}
 });
 
 // ── Quarantine ───────────────────────────────────────────────────────────────────────────────────
@@ -92,7 +89,7 @@ test('every iOS release has three iPhones and two iPads, one screen each', () =>
 		);
 	}
 	for (const t of ios) {
-		assert.equal(groupOf(t), 'macos', t.id);
+		assert.equal(RUNNERS[t.runner], 'macos', t.id);
 		assert.equal(t.runner === 'xcode-27', parseInt(t.version) >= 27, t.id);
 	}
 });
@@ -398,7 +395,7 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
 		for (const scale of [1.25, 1.5])
 			assert.ok(
-				desktop.some((t) => t.browser === browser && t.scale === scale && groupOf(t) === 'windows'),
+				desktop.some((t) => t.browser === browser && t.scale === scale && RUNNERS[t.runner] === 'windows'),
 				`${browser} ${scale}`
 			);
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
@@ -477,7 +474,34 @@ test('a durations file in another format fails, and none means estimates', () =>
 	assert.throws(() => readDurations(join(dir, 'neg.json')));
 });
 
-test("one matrix per system within the free plan's slots, one kept free", () => {
+test('every target is in the group its system and kind say, on a runner whose slots it takes', () => {
+	const group = (id: string) => groupOf(targets.find((t) => t.id === id)!);
+	assert.equal(group('android-33-phone-chrome-1'), 'Android 9 to 13');
+	assert.equal(group('android-34-phone-chrome-1'), 'Android 14 to 17');
+	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
+	assert.equal(group('brave'), 'Linux');
+	assert.equal(group('chrome-91'), 'Older browsers');
+	assert.equal(group('macos-26-safari'), 'macOS');
+	assert.equal(group('ios-15.5-phone-1'), 'iOS');
+	for (const t of targets)
+		assert.equal(MAC_GROUPS.includes(groupOf(t)), RUNNERS[t.runner] === 'macos', t.id);
+});
+
+test("a target is found by its job's name, and the run's other jobs are no target", () => {
+	for (const t of targets) assert.equal(targetOfJob(jobName(groupOf(t), t.id)), t.id);
+	for (const name of ['Prototypes / opera', 'opera', 'Check, test & build', 'Linux'])
+		assert.equal(targetOfJob(name), undefined, name);
+});
+
+test('slots go where the time is, one at least to each group and none beyond its jobs', () => {
+	const group = (minutes: number, jobs = 100) => ({ minutes, jobs });
+	assert.deepEqual(share([group(600), group(300), group(10)], 6), [3, 2, 1]);
+	assert.deepEqual(share([group(600, 2), group(10)], 9), [2, 7]);
+	assert.deepEqual(share([group(600, 2), group(10, 1)], 9), [2, 1]);
+	assert.throws(() => share([group(1), group(1)], 1), /1 slots cannot serve 2 groups/);
+});
+
+test("one matrix per group within the free plan's slots, one kept free", () => {
 	const plans = plan(targets, undefined);
 	assert.deepEqual(
 		plans.map((p) => p.group),
@@ -492,34 +516,36 @@ test("one matrix per system within the free plan's slots, one kept free", () => 
 		assert.ok(p.maxParallel >= 1 && p.maxParallel <= p.targets.length, p.group);
 		for (const t of p.targets) assert.equal(groupOf(t), p.group, t.id);
 	}
-	assert.equal(plans.find((p) => p.group === 'macos')!.maxParallel, SLOTS.macos);
-	assert.equal(
-		plans.reduce((n, p) => n + p.maxParallel, 0),
-		SLOTS.total - SLOTS.reserved
-	);
-	// macOS desktop and sweep jobs start among the simulators, not after all of them.
-	const macos = plans.find((p) => p.group === 'macos')!.targets;
-	assert.ok(macos.slice(0, INTERLEAVE).some((t) => t.kind !== 'ios'));
-	const quick = macos.filter((t) => t.kind !== 'ios').length;
-	for (let start = 0; start < quick * INTERLEAVE; start += INTERLEAVE)
-		assert.ok(
-			macos.slice(start, start + INTERLEAVE).some((t) => t.kind !== 'ios'),
-			`no quick macOS job among ${start + 1} to ${start + INTERLEAVE}`
-		);
+	const slots = (own: typeof plans) => own.reduce((n, p) => n + p.maxParallel, 0);
+	assert.equal(slots(plans.filter((p) => MAC_GROUPS.includes(p.group))), SLOTS.macos);
+	assert.equal(slots(plans), SLOTS.total - SLOTS.reserved);
+});
+
+test('grouping lengthens the run by no more than a fifth', () => {
+	const plans = plan(targets, undefined).filter((p) => !MAC_GROUPS.includes(p.group));
+	const minutes = (list: readonly Target[]) => list.reduce((sum, t) => sum + minutesOf(t), 0);
+	const slots = plans.reduce((n, p) => n + p.maxParallel, 0);
+	const together = minutes(plans.flatMap((p) => p.targets)) / slots;
+	const apart = Math.max(...plans.map((p) => minutes(p.targets) / p.maxParallel));
+	assert.ok(apart <= together * 1.2, `${Math.round(apart / 60)} h, not ${Math.round(together / 60)} h`);
 });
 
 test("the outputs carry each group's matrix and slots, and parse back to the targets", () => {
-	const text = outputs(plan(targets, undefined));
 	const lines = Object.fromEntries(
-		text
+		outputs(plan(targets, undefined))
 			.trim()
 			.split('\n')
 			.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
 	);
-	for (const group of GROUPS) {
-		const include: unknown[] = JSON.parse(lines[`matrix-${group}`]).include;
-		assert.ok(include.length > 0, group);
-		for (const t of include) CheckedTarget.parse(t);
-		assert.match(lines[`max-parallel-${group}`], /^\d+$/);
+	const groups = (output: string): { group: string; targets: string; 'max-parallel': number }[] =>
+		JSON.parse(lines[output]).include;
+	assert.deepEqual(groups('groups-macos').map((g) => g.group), [...MAC_GROUPS]);
+	const all = [...groups('groups'), ...groups('groups-macos')];
+	assert.deepEqual(all.map((g) => g.group), [...GROUPS]);
+	const ids: string[] = [];
+	for (const g of all) {
+		assert.ok(Number.isInteger(g['max-parallel']), g.group);
+		for (const t of JSON.parse(g.targets).include) ids.push(CheckedTarget.parse(t).id);
 	}
+	assert.deepEqual(ids.sort(), targets.map((t) => t.id).sort());
 });

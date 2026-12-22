@@ -1,0 +1,132 @@
+# One group of the compatibility matrix (web/compatibility/src/config/groups.ts), called by Web App:
+# GitHub lists its jobs folded under the group's name.
+#
+# One job per target. Each runs `node src/cli/run.ts <target>`, which provisions the machine and runs
+# the target's screen configuration (an Android emulator's configurations are targets of their own,
+# `<emulator>-1` to `-3`, as an iOS release's devices are); the same command reproduces a target on a
+# laptop.
+name: Web Compatibility Group
+
+on:
+  workflow_call:
+    inputs:
+      targets:
+        description: The group's matrix (`{"include":[...]}`), as text.
+        type: string
+        required: true
+      max-parallel:
+        description: How many of its jobs may run at once.
+        type: number
+        required: true
+      appium:
+        type: string
+        required: true
+      uiautomator2:
+        type: string
+        required: true
+      xcuitest:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    # The gate and the report find a target's job by this name (targetOfJob, groups.ts).
+    name: ${{ matrix.id }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max-parallel }}
+      matrix: ${{ fromJSON(inputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
+      # (src/cli/mirror.ts) and asked there first, hash checked.
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+      # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
+      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The key also hashes the system's own pins: Android's APKs on Linux, the virtual display's
+      # driver and tools on Windows.
+      - uses: ./.github/actions/compatibility-setup
+        with:
+          pinned-files: |
+            web/compatibility/src/devices/desktop/releases.lock.json
+            ${{ startsWith(matrix.runner, 'ubuntu-') && 'web/compatibility/src/devices/android/pins.ts' || startsWith(matrix.runner, 'windows-') && 'web/compatibility/src/devices/desktop/pins.ts' || '' }}
+          kind: ${{ matrix.kind }}
+          browser: ${{ matrix.browser }}
+          version: ${{ matrix.old || matrix.browserVersion || 'current' }}
+
+      # Android: the emulator runner boots the image the target names; the run happens in its script.
+      - name: The emulator the target needs
+        if: matrix.kind == 'android'
+        id: emulator
+        env:
+          TARGET: ${{ toJSON(matrix) }}
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - if: matrix.kind == 'android'
+        uses: ./.github/actions/android-host
+        with:
+          appium: ${{ inputs.appium }}
+          uiautomator2: ${{ inputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        if: matrix.kind == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: node src/cli/run.ts ${{ matrix.id }}
+
+      # iOS.
+      - name: Cache Appium
+        if: matrix.kind == 'ios'
+        uses: actions/cache@v4
+        with:
+          path: ~/.appium
+          key: appium-${{ inputs.appium }}-xcuitest-${{ inputs.xcuitest }}-${{ matrix.runner }}
+      - name: Firefox for iOS
+        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}
+      - name: Unpack Firefox for iOS
+        if: matrix.kind == 'ios' && matrix.browser == 'firefox'
+        run: |
+          if [ -f "$RUNNER_TEMP/Fennec.tgz" ]; then
+            tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
+            echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run the target
+        if: matrix.kind != 'android'
+        run: node src/cli/run.ts ${{ matrix.id }}
+      - if: always()
+        uses: ./.github/actions/compatibility-results
+        with:
+          id: ${{ matrix.id }}

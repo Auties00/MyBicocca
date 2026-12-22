@@ -59,7 +59,7 @@ describe('reading from GitHub', () => {
 	});
 
 	test('reads every page of the run’s jobs', async () => {
-		const job = (i: number) => ({ id: i, name: `Web / t${i}`, status: 'completed', conclusion: 'success' });
+		const job = (i: number) => ({ id: i, name: `Linux / t${i}`, status: 'completed', conclusion: 'success' });
 		const fetcher = (async (input: string | URL | Request) => {
 			const page = Number(new URL(String(input)).searchParams.get('page'));
 			const jobs = page === 1 ? Array.from({ length: 100 }, (_, i) => job(i)) : [job(100)];
@@ -67,6 +67,6 @@ describe('reading from GitHub', () => {
 		}) as typeof fetch;
 		const jobs = await runJobs(gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, fetcher)!, '9');
 		assert.equal(jobs.length, 101);
-		assert.equal(jobs.at(-1)!.name, 'Web / t100');
+		assert.equal(jobs.at(-1)!.name, 'Linux / t100');
 	});
 });

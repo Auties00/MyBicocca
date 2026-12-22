@@ -11,7 +11,7 @@ import { mockedGitHub } from './fixtures/mocks.ts';
 
 const desktop = (id: string, more: Record<string, unknown> = {}) => Target.parse({ kind: 'desktop', id, runner: 'ubuntu-24.04', browser: 'chrome', pictures: false, ...more });
 const quarantine = (expires: string) => ({ reason: 'Edge crashes on the hosted image', issue: 'https://github.com/o/r/issues/1', expires });
-const job = (id: string, conclusion: string | null, status = 'completed'): Job => ({ name: `Web / ${id}`, conclusion, status });
+const job = (id: string, conclusion: string | null, status = 'completed'): Job => ({ name: `Linux / ${id}`, conclusion, status });
 
 describe('the gate’s targets', () => {
 	test('passes when every target succeeded', () => {
@@ -25,11 +25,11 @@ describe('the gate’s targets', () => {
 		assert.equal(judge([desktop('a')], [job('a', null, 'in_progress')], '2026-12-20').verdicts[0].conclusion, 'in_progress');
 	});
 
-	test('names a system group with no job at all', () => {
+	test('names a group with no job at all', () => {
 		const windows = desktop('w', { runner: 'windows-2025' });
 		const result = judge([desktop('a'), windows], [job('a', 'success')], '2026-12-20');
 		assert.equal(result.passed, false);
-		assert.deepEqual(result.missingGroups, ['windows']);
+		assert.deepEqual(result.missingGroups, ['Windows']);
 	});
 
 	test('ignores report-only targets', () => {

@@ -1,7 +1,7 @@
 [
 	{
 		"id": 101,
-		"name": "Web / ubuntu-24.04-chrome",
+		"name": "Linux / ubuntu-24.04-chrome",
 		"status": "completed",
 		"conclusion": "failure",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/101",
@@ -10,35 +10,35 @@
 	},
 	{
 		"id": 102,
-		"name": "Web / android-35-chrome-phone",
+		"name": "Android 14 to 17 / android-35-chrome-phone",
 		"status": "completed",
 		"conclusion": "failure",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/102"
 	},
 	{
 		"id": 103,
-		"name": "Web / ios-18.5-iphone-16",
+		"name": "iOS / ios-18.5-iphone-16",
 		"status": "completed",
 		"conclusion": "failure",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/103"
 	},
 	{
 		"id": 104,
-		"name": "Web / macos-26-safari",
+		"name": "macOS / macos-26-safari",
 		"status": "completed",
 		"conclusion": "cancelled",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/104"
 	},
 	{
 		"id": 105,
-		"name": "Web / windows-2025-msedge",
+		"name": "Windows / windows-2025-msedge",
 		"status": "completed",
 		"conclusion": "failure",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/105"
 	},
 	{
 		"id": 106,
-		"name": "Web / ubuntu-24.04-chrome-beta",
+		"name": "Linux / ubuntu-24.04-chrome-beta",
 		"status": "completed",
 		"conclusion": "failure"
 	},

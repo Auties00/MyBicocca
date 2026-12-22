@@ -1,6 +1,5 @@
-// Writes the compatibility matrix to $GITHUB_OUTPUT: one matrix per system (`matrix-linux`,
-// `matrix-windows`, `matrix-macos`, each `{"include": [...]}`) and the slots each may use
-// (`max-parallel-linux`, ...), and warns of expired quarantine entries and an old StatCounter snapshot.
+// Writes the compatibility matrix to $GITHUB_OUTPUT: the groups of targets (`groups`, and
+// `groups-macos`), each with its own matrix and the slots it may use, and warns of expired quarantine entries and an old StatCounter snapshot.
 import { appendFileSync } from 'node:fs';
 import { targets } from '../config/matrix.ts';
 import { minutesOf, outputs, plan, readDurations } from '../config/plan.ts';
@@ -30,7 +29,7 @@ if (import.meta.main) {
 	const plans = plan(targets, durations);
 	for (const p of plans) {
 		if (!p.targets.length) {
-			console.error(`The ${p.group} matrix is empty, which GitHub refuses`);
+			console.error(`The group ${p.group} is empty, and GitHub refuses an empty matrix`);
 			process.exit(1);
 		}
 		const hours = p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0) / 60;

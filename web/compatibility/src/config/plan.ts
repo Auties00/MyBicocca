@@ -1,15 +1,14 @@
-// The order jobs start in and the slots each system's matrix takes, from the durations the publish step
+// The order jobs start in and the slots each group's matrix takes, from the durations the publish step
 // last measured (durations.json), and the lines the workflow reads them from.
 import { existsSync, readFileSync } from 'node:fs';
 import { DURATIONS_FILE } from './files.ts';
+import { GROUPS, type Group, groupOf, MAC_GROUPS } from './groups.ts';
 import { targets } from './matrix.ts';
-import { GROUPS, type Group, RUNNERS, SLOTS } from './runners.ts';
+import { SLOTS } from './runners.ts';
 import { Durations, type Target } from './schema.ts';
 
 /** Every this many jobs of a group, the shortest left goes next. */
 export const INTERLEAVE = 4;
-
-export const groupOf = (target: Pick<Target, 'runner'>): Group => RUNNERS[target.runner];
 
 /** Minutes a job is expected to take before it has been measured. */
 export function estimate(target: Target): number {
@@ -18,7 +17,7 @@ export function estimate(target: Target): number {
 			return 150;
 		case 'android':
 			// One configuration took 102 to 162 minutes on API 29 to 31, 270 on API 28 (CI run 50965071702).
-			return 150 * target.screens.length;
+			return (target.api === '28' ? 270 : 150) * target.screens.length;
 		case 'desktop':
 			return 75;
 		case 'sweep':
@@ -62,43 +61,66 @@ export interface Plan {
 }
 
 /**
- * One matrix per system, each with its slots: macOS has its own 5; Linux and Windows share the rest
- * of the matrix's 19, split so that the later of the two is expected to finish as early as possible.
+ * Splits slots between groups so that the last to finish ends as early as possible: one each, then
+ * each slot left to the group with the most time per slot. A group never gets more than its jobs.
  */
-export function plan(list: readonly Target[] = targets, durations = readDurations()): Plan[] {
-	const by = (group: Group) =>
-		ordered(
-			list.filter((t) => groupOf(t) === group),
-			durations
-		);
-	const [linux, windows, macos] = GROUPS.map(by);
-	const total = (jobs: Target[]) => jobs.reduce((sum, t) => sum + minutesOf(t, durations), 0);
-	const longest = (jobs: Target[]) => Math.max(0, ...jobs.map((t) => minutesOf(t, durations)));
-	const span = (jobs: Target[], slots: number) =>
-		slots ? Math.max(total(jobs) / slots, longest(jobs)) : jobs.length ? Infinity : 0;
-	const macSlots = Math.min(SLOTS.macos, macos.length);
-	const shared = SLOTS.total - SLOTS.reserved - macSlots;
-	let best = { linux: Math.min(shared, linux.length), windows: 0, span: Infinity };
-	const most = Math.min(windows.length, shared - (linux.length ? 1 : 0));
-	for (let w = windows.length ? 1 : 0; w <= most; w++) {
-		const l = Math.min(shared - w, linux.length);
-		const longer = Math.max(span(linux, l), span(windows, w));
-		if (longer < best.span) best = { linux: l, windows: w, span: longer };
+export function share(groups: readonly { minutes: number; jobs: number }[], slots: number): number[] {
+	if (slots < groups.length) throw Error(`${slots} slots cannot serve ${groups.length} groups`);
+	const given = groups.map(() => 1);
+	for (let left = slots - groups.length; left > 0; left--) {
+		let next = -1;
+		for (const [i, g] of groups.entries())
+			if (given[i] < g.jobs && (next < 0 || g.minutes / given[i] > groups[next].minutes / given[next]))
+				next = i;
+		if (next < 0) break;
+		given[next]++;
 	}
-	return [
-		{ group: 'linux', targets: linux, maxParallel: best.linux },
-		{ group: 'windows', targets: windows, maxParallel: best.windows },
-		{ group: 'macos', targets: macos, maxParallel: macSlots }
-	];
+	return given;
 }
 
-/** The lines for $GITHUB_OUTPUT. */
+/** One matrix per group, each with its slots: the macOS groups share macOS's 5, the others the rest. */
+export function plan(list: readonly Target[] = targets, durations = readDurations()): Plan[] {
+	const plans = GROUPS.map((group) => ({
+		group,
+		targets: ordered(
+			list.filter((t) => groupOf(t) === group),
+			durations
+		),
+		maxParallel: 0
+	}));
+	const mac = plans.filter((p) => MAC_GROUPS.includes(p.group));
+	const rest = plans.filter((p) => !MAC_GROUPS.includes(p.group));
+	for (const [own, slots] of [
+		[mac, SLOTS.macos],
+		[rest, SLOTS.total - SLOTS.reserved - SLOTS.macos]
+	] as const) {
+		const given = share(
+			own.map((p) => ({
+				minutes: p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0),
+				jobs: p.targets.length
+			})),
+			slots
+		);
+		for (const [i, p] of own.entries()) p.maxParallel = given[i];
+	}
+	return plans;
+}
+
+/**
+ * The lines for $GITHUB_OUTPUT: the matrix of the groups the workflow calls, those on macOS apart
+ * (they wait for Firefox for iOS). Each group carries its own matrix of targets, as text.
+ */
 export function outputs(plans: readonly Plan[]): string {
-	return plans
-		.map(
-			(p) =>
-				`matrix-${p.group}=${JSON.stringify({ include: p.targets })}\n` +
-				`max-parallel-${p.group}=${p.maxParallel}\n`
-		)
-		.join('');
+	const matrix = (own: readonly Plan[]) =>
+		JSON.stringify({
+			include: own.map((p) => ({
+				group: p.group,
+				'max-parallel': p.maxParallel,
+				targets: JSON.stringify({ include: p.targets })
+			}))
+		});
+	return (
+		`groups=${matrix(plans.filter((p) => !MAC_GROUPS.includes(p.group)))}\n` +
+		`groups-macos=${matrix(plans.filter((p) => MAC_GROUPS.includes(p.group)))}\n`
+	);
 }
