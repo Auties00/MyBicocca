@@ -40,6 +40,13 @@ export const POPUPS: Popup[] = [
 		decline: ['Never for This Website', 'Not Now']
 	},
 	{
+		name: "Declining Safari's translation",
+		// Safari 15 asks once, when its translation is first used: "Enable Translation?". The page
+		// menu's button translates while the address field says "Translation Available" (ui.ts).
+		find: 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] "Enable Translation"',
+		decline: ['Not Now']
+	},
+	{
 		name: 'Dismissing the strong password suggestion',
 		find: 'label CONTAINS[c] "strong password"',
 		decline: ['Not Now', 'Close', 'Dismiss'],

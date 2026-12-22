@@ -14,7 +14,7 @@
 // back from the browser's plist and measured on the screen (bars.ts), window modes are measured
 // (windows.ts), typed text is read back. Anything not as asked for throws. The page gets only the
 // fixed scripts of scripts.ts; films are film.ts's.
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
@@ -65,7 +65,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { BLUR, DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
@@ -134,6 +134,8 @@ export class Core {
 	 * cost a browser restart per configuration (`launchctl setenv TZ`).
 	 */
 	pageTimeZone?: string;
+	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
+	keyboardEvidence = 0;
 	readonly appium: Appium;
 	readonly target: IosTarget;
 	readonly screen: Screen;
@@ -615,6 +617,12 @@ export class IosDevice implements Device {
 			if (sought !== 'found') throw Error(`${name}: ${sought === 'missing' ? 'not found' : 'disabled'}`);
 			const before = await this.call('target', []);
 			if (!before) throw Error(`${name}: nothing marked`);
+			// A field under the on-screen keyboard can neither be seen nor scrolled to while the keys take the
+			// rest of the window (a phone turned): a person puts the keyboard away first, then presses it.
+			if (attempt < 3 && underKeyboard(before) && (await this.keyboardShown())) {
+				await this.hideKeyboard();
+				continue;
+			}
 			const map = await this.mapping(before.viewport);
 			await this.call('paint', []);
 			let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
@@ -660,7 +668,7 @@ export class IosDevice implements Device {
 	fill(what: { css: string }, text: string) {
 		return this.guard('fill', async () => {
 			await this.press(what);
-			await until('the software keyboard', 20000, () => this.keyboardShown());
+			await this.keysUp(what.css);
 			// The field the keyboard types into; Safari on iPadOS 27 marks none, and the keys then go to
 			// whatever has the focus, as a keyboard's would.
 			const [field] = await ui.find(this.native, '-ios predicate string', 'hasKeyboardFocus == true');
@@ -737,14 +745,111 @@ export class IosDevice implements Device {
 		return this.driver.isKeyboardShown();
 	}
 
+	/**
+	 * Waits for the on-screen keyboard after a field was pressed. An iPad that shows its keyboard
+	 * minimized, as the shortcut bar at the bottom (CI, iPadOS 15.5: every field after the first time
+	 * the keyboard was put away), gets its keys back the way a person brings them up: the bar's
+	 * keyboard button. Without the keys, what is on the screen and the simulator's keyboard settings
+	 * are kept in the results, and the fill fails: nothing is typed around the on-screen keyboard.
+	 */
+	private async keysUp(css: string) {
+		const tablet = isTablet(this.core.target);
+		const pressed = Date.now();
+		let raised: string | undefined;
+		try {
+			await until('the software keyboard', 20000, async () => {
+				if (await this.keyboardShown()) return true;
+				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
+				return false;
+			});
+		} catch (error) {
+			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
+			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} on the shortcut bar)` : ''}; ${kept}`, { cause: error });
+		}
+		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
+	}
+
+	/** The minimized keyboard's own button that brings the keys up, pressed; its label, or nothing. */
+	private async raiseKeys(): Promise<string | undefined> {
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		const { height } = await this.native.window();
+		for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
+			if (page.has(id)) continue;
+			const r = (await this.driver.getElementRect(id)) as { y: number };
+			if (r.y < height / 2) continue;
+			const label = (await ui.labelOf(this.native, id)) || 'its keyboard button';
+			await this.driver.elementClick(id);
+			return `"${label}"`;
+		}
+		return undefined;
+	}
+
+	/**
+	 * What shows where the keyboard should be, kept as `keyboard-<n>.json` and the screen's
+	 * accessibility tree beside it: the focused field, every keyboard element and the buttons along the
+	 * bottom of the screen with their frames, and the simulator's keyboard settings. Returns where.
+	 */
+	private async keyboardEvidence(css: string) {
+		const { core } = this;
+		const n = ++core.keyboardEvidence;
+		await this.toNative();
+		const frames = async (predicate: string) => {
+			const found: { type: string; label: string; rect: unknown }[] = [];
+			for (const id of await ui.displayed(this.native, predicate))
+				found.push({
+					type: String(await this.driver.getElementAttribute(id, 'type')),
+					label: await ui.labelOf(this.native, id),
+					rect: await this.driver.getElementRect(id)
+				});
+			return found;
+		};
+		const { height } = await this.native.window();
+		const bottom = (await frames('type IN {"XCUIElementTypeButton", "XCUIElementTypeKey"}')).filter(
+			(e) => (e.rect as { y: number }).y > height * 0.7
+		);
+		const prefs: Record<string, string> = {};
+		for (const domain of ['com.apple.keyboard.preferences', 'com.apple.Preferences', 'com.apple.Accessibility'])
+			prefs[domain] = await this.sim()
+				.spawnProcess(['defaults', 'read', domain])
+				.then((r) => r.stdout, (e: unknown) => `unread: ${messageOf(e)}`);
+		const file = join(core.results, `keyboard-${n}.json`);
+		await writeFile(
+			file,
+			JSON.stringify(
+				{
+					field: css,
+					at: new Date().toISOString(),
+					focused: await frames('hasKeyboardFocus == true'),
+					keyboards: await frames('type == "XCUIElementTypeKeyboard"'),
+					bottom: bottom.slice(0, 40),
+					prefs
+				},
+				null,
+				'\t'
+			)
+		);
+		await writeFile(join(core.results, `keyboard-${n}.xml`), await this.driver.getPageSource());
+		return `what showed instead is in ${file}`;
+	}
+
 	private async hideKeyboard() {
 		if (!(await this.keyboardShown())) return;
-		await this.driver.hideKeyboard().catch(() => {});
+		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
+		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
+		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
+		// on an iPad the field is left instead, as a tap beside it would leave it.
+		if (isTablet(this.core.target)) await this.script(BLUR, false);
+		if (await this.keyboardShown()) await this.driver.hideKeyboard().catch(() => {});
 		// Safari's form bar above the keys on iPhone.
 		if (await this.keyboardShown()) {
 			const [done] = await ui.displayed(this.native, ui.labelled(['Done']));
 			if (done) await this.driver.elementClick(done);
 		}
+		// The number pad has no key that puts it away, and Safari 15 with its tab bar at the bottom shows
+		// no form bar with Done over it (CI, iOS 15.5, the PIN field): the field is left, as a tap beside
+		// it would leave it.
+		if (await this.keyboardShown()) await this.script(BLUR, false);
 		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown()));
 	}
 
@@ -921,6 +1026,16 @@ export class IosDevice implements Device {
 
 	// ---- Films ------------------------------------------------------------------------------------
 
+}
+
+/**
+ * Whether a control's middle is outside the part of the window that shows, which the on-screen
+ * keyboard shrinks (the visual viewport): above it or below it.
+ */
+export function underKeyboard(target: { rect: { y: number; height: number }; viewport: Viewport }) {
+	const middle = target.rect.y + target.rect.height / 2;
+	const { offsetTop, height } = target.viewport.visual;
+	return middle < offsetTop || middle > offsetTop + height;
 }
 
 /** For the unit tests of leases: the device's classes, built around a stand-in driver. */

@@ -35,7 +35,23 @@ return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: dev
 export const SEES = `return { dark: matchMedia('(prefers-color-scheme: dark)').matches,
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };`;
-export const FOCUSED_VALUE = `var e = document.activeElement; return e && 'value' in e ? String(e.value) : null;`;
+/**
+ * The focused field's text: a form field's value, or what an editable element (a rich text editor,
+ * `contenteditable`) shows, without a last line break (an editor's closing `<br>`). Null when
+ * nothing that takes text has the focus.
+ */
+export const FOCUSED_VALUE = `var e = document.activeElement;
+if (!e) return null;
+if ('value' in e) return String(e.value);
+return e.isContentEditable ? String(e.innerText).replace(/\\n$/, '') : null;`;
+/**
+ * Takes the focus from the focused field, inside the same-origin frames too, as a tap beside it
+ * would: the on-screen keyboard goes down with it.
+ */
+export const BLUR = `var e = document.activeElement;
+while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
+if (e && e.blur && e !== e.ownerDocument.body) e.blur();
+return null;`;
 export const USER_AGENT = 'return navigator.userAgent';
 
 /** What START and POLL give back. */

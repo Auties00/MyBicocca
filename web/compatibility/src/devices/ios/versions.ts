@@ -69,7 +69,7 @@ export const PACKAGE_MAX_XCODE = 26;
  * runtime twice, universal and arm64 (`architectures`), and Xcode 26's `-downloadPlatform` finds
  * none of them by version alone ("iOS 26.0 is not available for download", run 50716138970; Apple
  * Developer Forums thread 812146): the variant is named, arm64, the runners' own. Older runtimes are
- * listed once and are found by version (16.4 and 17.5 downloaded so with Xcode 26.6).
+ * listed once and are found by version (17.5 downloaded so with Xcode 26.6).
  */
 type RuntimeSource = { kind: 'package'; url: string; size: number } | { kind: 'xcodebuild'; args: string[] };
 
@@ -260,7 +260,6 @@ export function describeScreen(target: IosTarget, screen: Screen) {
  *   SimMetalHost aborting in AppleParavirtGPUMetal while it decodes argument buffers, or faulting
  *   in MTLSimImplementation (one in its `_DEPRECATED` path, kept for older guests). Only the map's
  *   pages left crash reports, and the iPad Pro with WebGL off drew every map page in 11 s there.
- *   iOS 16.4 had not reached the map; it is between the two.
  */
 export function noWebGL(device: string, darwinMajor: number, version: string) {
 	return device.startsWith('iPad Pro') || darwinMajor < 25 || parseVersion(version).major < 18;
