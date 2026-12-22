@@ -51,7 +51,8 @@ export function tags(job: JobResult, today: string) {
 export function jobLabel(job: JobResult) {
 	const t = job.target;
 	if (!t) return job.id;
-	if (t.kind === 'android') return `${targetSystem(t)} ${t.family} (${t.device})`;
+	// One job per configuration of an emulator (`<emulator>-<n>`, config/android.ts): the number tells them apart.
+	if (t.kind === 'android') return `${targetSystem(t)} ${t.family} (${t.device})${/-(\d)$/.test(t.id) ? `, configuration ${t.id.slice(-1)}` : ''}`;
 	if (t.kind === 'ios') return `${t.device}, iOS ${t.version}`;
 	if (t.kind === 'sweep') return `${runnerSystem(t.runner)}, pages ${t.shard + 1} of ${t.count}`;
 	return runnerSystem(t.runner);

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { androidTargets } from './android.ts';
 import { IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
 import { quarantine, quarantined } from './quarantine.ts';
-import { MAX_JOBS, type Runner } from './runners.ts';
+import { MAX_JOBS, RUNNERS, type Runner } from './runners.ts';
 import { CheckedTarget, type Target } from './schema.ts';
 import { lowest, old } from './support.ts';
 
@@ -106,8 +106,13 @@ function build(): Target[] {
 		if (ids.has(t.id)) throw Error(`Two targets are named ${t.id}`);
 		ids.add(t.id);
 	}
-	if (out.length >= MAX_JOBS)
-		throw Error(`${out.length} jobs: GitHub allows fewer than ${MAX_JOBS}`);
+	// One matrix per system (the workflow's compatibility-linux, -windows and -macos jobs): GitHub's
+	// limit is each matrix's.
+	const perGroup = new Map<string, number>();
+	for (const t of out) perGroup.set(RUNNERS[t.runner], (perGroup.get(RUNNERS[t.runner]) ?? 0) + 1);
+	for (const [group, count] of perGroup)
+		if (count >= MAX_JOBS)
+			throw Error(`${count} ${group} jobs: GitHub allows fewer than ${MAX_JOBS} in one matrix`);
 	return quarantined(out, quarantine);
 }
 

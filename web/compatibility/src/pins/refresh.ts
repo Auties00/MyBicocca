@@ -5,16 +5,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { DURATIONS_FILE, STATCOUNTER_FILE } from '../config/files.ts';
-import { FIREFOX_CURRENT, SAMSUNG_CURRENT, UIAUTOMATOR2 } from '../config/pins.ts';
+import { FIREFOX_CURRENT, UIAUTOMATOR2 } from '../config/pins.ts';
 import { Durations } from '../config/schema.ts';
 import { Snapshot } from '../config/support.ts';
 import {
 	CHROME_STABLE,
-	EDGE,
 	FIREFOX,
 	GECKODRIVER,
 	OPERA,
-	SAMSUNG,
 	TESTDPC,
 	WEBVIEW
 } from '../devices/android/pins.ts';
@@ -117,28 +115,6 @@ const githubLatest = (net: Net, repository: string) =>
 		headers: githubHeaders()
 	}).then((r) => r.tag_name);
 
-/** The newest stable release an APKMirror app page lists, from its release links. */
-export function latestOnApkMirror(listing: string, app: string): string | undefined {
-	const escaped = app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	const releases = [...listing.matchAll(new RegExp(`href="/apk/${escaped}/([a-z0-9-]+)-release/"`, 'g'))]
-		.map((m) => m[1])
-		.filter((slug) => !/(?:^|-)(?:beta|alpha|canary|dev)(?:-|$)/.test(slug))
-		.map((slug) => slug.match(/(\d+(?:-\d+)+)$/)?.[1]?.replace(/-/g, '.'))
-		.filter((v): v is string => !!v)
-		.sort(byVersion);
-	return releases.at(-1);
-}
-
-/**
- * The newest release APKMirror lists of an app, by its `<org>/<app>`: news only, where APKMirror lets
- * this machine through (it answers GitHub's runners with a Cloudflare challenge).
- */
-async function apkMirrorLatest(net: Net, app: string): Promise<string> {
-	const latest = latestOnApkMirror(await net.page(`https://www.apkmirror.com/apk/${app}/`, 'https://www.apkmirror.com/'), app);
-	if (!latest) throw Error(`APKMirror lists no release of ${app}`);
-	return latest;
-}
-
 /** How Google Play's pins are updated: from a person's machine, since the dispenser refuses runners. */
 const PLAY_UPDATE = '`node src/cli/mirror.ts update` from your PC';
 
@@ -166,7 +142,6 @@ function watched(): Watched[] {
 		.sort(byVersion)
 		.at(-1)!;
 	const firefoxAndroid = FIREFOX[FIREFOX_CURRENT];
-	const samsung = SAMSUNG[SAMSUNG_CURRENT];
 	const gradle = parseProperties(readFileSync(GRADLE_WRAPPER, 'utf8')).distributionUrl ?? '';
 	const npmLatest = (name: string) => (net: Net) =>
 		json(net, `https://registry.npmjs.org/${name}/latest`, Versioned).then((r) => r.version);
@@ -179,18 +154,6 @@ function watched(): Watched[] {
 			where: `${ANDROID_SOURCE}, ${CONFIG_PINS_SOURCE} (FIREFOX_CURRENT)`,
 			latest: (net) =>
 				json(net, 'https://product-details.mozilla.org/1.0/mobile_versions.json', Versioned).then((r) => r.version)
-		},
-		{
-			what: 'Samsung Internet',
-			pinned: samsung.version,
-			where: `${ANDROID_SOURCE}, ${CONFIG_PINS_SOURCE} (SAMSUNG_CURRENT): ${PLAY_UPDATE}`,
-			latest: (net) => apkMirrorLatest(net, 'samsung-electronics-co-ltd/samsung-internet-for-android')
-		},
-		{
-			what: 'Edge for Android',
-			pinned: EDGE.version,
-			where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`,
-			latest: (net) => apkMirrorLatest(net, 'microsoft-corporation/microsoft-edge')
 		},
 		{
 			what: "Opera for Android (build folder on Opera's server)",

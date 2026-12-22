@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
@@ -15,6 +17,7 @@ import {
 	lists,
 	named,
 	notResponding,
+	ownDialog,
 	otherWindows,
 	pageView,
 	parseHierarchy,
@@ -55,6 +58,30 @@ test('page view and page controls, in both dump formats', () => {
 	assert.deepEqual(pageView(firefox, 'org.mozilla.firefox'), { left: 0, top: 63, right: 720, bottom: 1124 });
 	assert.equal(firefox.find((n) => n.text === 'Annulla')?.inPage, true);
 	assert.equal(firefox.find((n) => n.id.endsWith('/toolbar'))?.inPage, false);
+});
+
+// Chrome 159 on API 32 (CI run 50965071702, cut down): no android.webkit.WebView, only Chromium's
+// content view, `Web View`, spanning the toolbar drawn over it; `bar` places the control container.
+const contentView = (bar: string) => `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="1">
+<android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" resource-id="com.android.chrome:id/compositor_view_holder" bounds="[132,48][1184,720]">
+  <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" content-desc="Web View" bounds="[132,48][1184,720]"/>
+  <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[132,48][1184,720]">
+    <android.view.View package="com.android.chrome" class="android.view.View" bounds="[132,48][1184,720]"/>
+  </android.widget.FrameLayout>
+</android.widget.FrameLayout>
+${bar}</hierarchy>`;
+const control = (bounds: string) =>
+	`<android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" resource-id="com.android.chrome:id/control_container" bounds="${bounds}"/>`;
+
+test("Chrome's content view is the page's view when Chrome lists no WebView, less its bars", () => {
+	// The address bar at the top, at the bottom, and scrolled away (not listed).
+	assert.deepEqual(pageView(parseHierarchy(contentView(control('[132,48][1184,162]'))), 'com.android.chrome'), { left: 132, top: 162, right: 1184, bottom: 720 });
+	assert.deepEqual(pageView(parseHierarchy(contentView(control('[132,606][1184,720]'))), 'com.android.chrome'), { left: 132, top: 48, right: 1184, bottom: 606 });
+	assert.deepEqual(pageView(parseHierarchy(contentView('')), 'com.android.chrome'), { left: 132, top: 48, right: 1184, bottom: 720 });
+	// Another app's content view is not this browser's page.
+	assert.equal(pageView(parseHierarchy(contentView('')), 'com.opera.browser'), null);
+	// A WebView, when listed, is still the page's view (Chrome 138 on API 28).
+	assert.deepEqual(pageView(parseHierarchy(CHROME), 'com.android.chrome'), { left: 0, top: 280, right: 1080, bottom: 2200 });
 });
 
 test("answering declines the browser's question, never the page's buttons", () => {
@@ -183,26 +210,45 @@ test("a popup menu's list is the one scrolled: not another app's, not the empty 
 	assert.equal(nodes[item.parent!].id, 'org.mozilla.firefox:id/mozac_browser_menu_recyclerView');
 });
 
-test("a menu list that never says it scrolls is still scrolled: BrowserMenu's own accessibility delegate", () => {
-	// What CI run 50856409011 shows of the menu (Firefox 115 to 144): its rows on screen, and no node
-	// that says it scrolls ("lists to scroll: none"). The rest is assumed, not from a dump: the list
-	// keeps its view id, and its class may read as RecyclerView or as ViewGroup (unknown which).
-	// Replace with a captured dump once a run keeps one (browserUi.ts `shown`, `<label>-<n>-screen.xml`).
-	const xml = LEGACY_MENU.replace(/ scrollable="true"/g, '').replace('androidx.recyclerview.widget.RecyclerView', 'android.view.ViewGroup');
-	const nodes = parseHierarchy(xml);
+/** A captured dump in ./fixtures (see each file's first line for where it was taken). */
+const captured = (name: string) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
+
+test("Firefox 115's menu list never says it scrolls, and is still scrolled (a captured dump)", () => {
+	const nodes = parseHierarchy(captured('firefox-115-menu-landscape.xml'));
 	assert.deepEqual(scrollables(nodes, 'org.mozilla.firefox'), []);
+	const found = lists(nodes, 'org.mozilla.firefox');
 	assert.deepEqual(
-		lists(nodes, 'org.mozilla.firefox').map((n) => n.id),
-		['org.mozilla.firefox:id/mozac_browser_menu_recyclerView']
+		found.map((n) => [n.id, n.cls]),
+		[['org.mozilla.firefox:id/mozac_browser_menu_recyclerView', 'androidx.recyclerview.widget.RecyclerView']]
 	);
-	// By its class, with no id; never the layout around the page, nor another app's list.
-	const byClass = parseHierarchy(xml.replace(' resource-id="org.mozilla.firefox:id/mozac_browser_menu_recyclerView"', '').replace('android.view.ViewGroup', 'androidx.recyclerview.widget.RecyclerView'));
-	assert.deepEqual(
-		lists(byClass, 'org.mozilla.firefox').map((n) => n.cls),
-		['androidx.recyclerview.widget.RecyclerView']
-	);
-	// A list that says it scrolls comes first.
+	// Run off the bottom of the landscape screen: Settings is under the last row shown, where no
+	// scroll reaches (browserUi.ts `withMenuUpright`).
+	assert.equal(found[0].bounds.bottom, 720);
+	assert.equal(named(nodes, javaPattern('(?i)^(settings|impostazioni)$')).length, 0);
+	assert.ok(named(nodes, /^add to shortcuts$/i)[0].bounds.bottom >= 720);
+	// Its desktop site item is a switch of its own, which says whether it is on.
+	const desktop = named(nodes, /^desktop site$/i)[0];
+	assert.equal(checkedState(nodes, desktop), false);
+});
+
+test('a list by its class or id alone; one that says it scrolls comes first', () => {
+	// The captured dump's list, with its id or its class taken away (modelled, not captured).
+	const xml = captured('firefox-115-menu-landscape.xml');
+	const byClass = parseHierarchy(xml.replace(' resource-id="org.mozilla.firefox:id/mozac_browser_menu_recyclerView"', ''));
+	assert.deepEqual(lists(byClass, 'org.mozilla.firefox').map((n) => n.cls), ['androidx.recyclerview.widget.RecyclerView']);
+	const byId = parseHierarchy(xml.replace(/class="androidx\.recyclerview\.widget\.RecyclerView"/, 'class="android.view.ViewGroup"'));
+	assert.deepEqual(lists(byId, 'org.mozilla.firefox').map((n) => n.id), ['org.mozilla.firefox:id/mozac_browser_menu_recyclerView']);
 	assert.equal(lists(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox').length, 1);
+});
+
+test("a dialog of the browser's own hides the page: Firefox 162's long-press menu (a captured dump)", () => {
+	const nodes = parseHierarchy(captured('firefox-162-link-menu.xml'));
+	// The browser's window is not in the dump while its dialog is up: no page view at all.
+	assert.equal(pageView(nodes, 'org.mozilla.firefox'), null);
+	assert.deepEqual(ownDialog(nodes, 'org.mozilla.firefox')?.slice(1, 3), ['Open link in new tab', 'Open link in private tab']);
+	// Not with the page's view there, nor for another app's dialog.
+	assert.equal(ownDialog(parseHierarchy(FIREFOX), 'org.mozilla.firefox'), null);
+	assert.equal(ownDialog(nodes, 'com.android.chrome'), null);
 });
 
 test("a preference's switch, in its row though level with neither its title nor its summary", () => {
@@ -243,7 +289,7 @@ test('the system\'s "isn\'t responding" dialog: another app closed, the browser 
 	assert.equal(launcher?.node.text, 'Close app');
 	assert.equal(launcher?.title, "Pixel Launcher isn't responding");
 	assert.equal(notResponding(parseHierarchy(ANR('Firefox')), ['firefox'])?.node.text, 'Wait');
-	assert.equal(notResponding(parseHierarchy(ANR('Samsung Internet')), ['samsung', 'Samsung Internet'])?.node.text, 'Wait');
+	assert.equal(notResponding(parseHierarchy(ANR('Chrome')), ['chrome', 'Chrome'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(LEGACY_MENU), ['firefox']), null);
 });
 

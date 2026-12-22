@@ -1,9 +1,9 @@
 // The browser's own bars: as the page is swiped up and down they fold and come back, and in each of the
 // three states (as it opened, swiped up, swiped down) the app's tab bar is pressable, measured and
 // pictured; then a tab leads where it says. And every position the browser lets its address or tab bar
-// take on this screen (config/schema.ts's barPositions: Chrome, Firefox, Samsung Internet and Edge on
-// phone-sized Android screens; Safari's tab bar on iPhone and iPad; Firefox's toolbar on iOS) gets the
-// dialog used in it, the configuration's own position put back when the scenario ends.
+// take on this screen (config/schema.ts's barPositions: Chrome and Firefox on phone-sized Android
+// screens; Safari's tab bar on iPhone and iPad; Firefox's toolbar on iOS) gets the dialog used in it,
+// the configuration's own position put back when the scenario ends.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { barPositions } from '../../config/schema.ts';

@@ -17,7 +17,8 @@ export function estimate(target: Target): number {
 		case 'ios':
 			return 150;
 		case 'android':
-			return 45 * target.screens.length;
+			// One configuration took 102 to 162 minutes on API 29 to 31, 270 on API 28 (CI run 50965071702).
+			return 150 * target.screens.length;
 		case 'desktop':
 			return 75;
 		case 'sweep':

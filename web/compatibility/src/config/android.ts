@@ -3,8 +3,8 @@
 import type { z } from 'zod';
 import { MOVABLE_BARS, type Screen, type Target } from './schema.ts';
 import { seed } from './runners.ts';
-import { lowest, oldestSamsung, snapshot } from './support.ts';
-import { FIREFOX_CURRENT, SAMSUNG_CURRENT } from './pins.ts';
+import { lowest, snapshot } from './support.ts';
+import { FIREFOX_CURRENT } from './pins.ts';
 
 type Input = z.input<typeof Target>;
 type AndroidInput = Extract<Input, { kind: 'android' }>;
@@ -31,8 +31,8 @@ const NEWEST = ANDROID_LEVELS[ANDROID_LEVELS.length - 1];
  * feature, but the system image does not support"), so earlier levels have phones and tablets only.
  */
 const FOLDABLE_FROM = 34;
-/** Samsung Internet, Edge and Opera are built for ARM: Android 11's image translates ARM on x86. */
-const ARM = '30';
+/** Opera's level: Android 11, whose x86_64 image also runs its pinned x86 build. */
+const OPERA_API = '30';
 /** The oldest level the current WebView and Custom Tabs' Chrome install on (Android 10). */
 const IN_APP_OLDEST = '29';
 /**
@@ -114,10 +114,16 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 	});
 }
 
+/**
+ * One target, and so one job, per screen configuration, as on iOS: `<id>-1`, `-2`, `-3`. A job running
+ * all three took 102 to 272 minutes a configuration (CI run 50965071702), past the 340-minute job limit
+ * and GitHub's six hours. The screens are still chosen together, from the id without the number, so
+ * the three differ as they did in one job and every pair of values still meets across jobs.
+ */
 function android(target: Omit<AndroidInput, 'runner' | 'id' | 'screens' | 'device'>, name: string) {
 	const id = `android-${target.api}-${target.family}-${name}`;
 	const t = { ...target, device: DEVICE[target.family] };
-	raw.push({ ...t, runner: 'ubuntu-24.04', id, screens: androidScreens(id, t) });
+	androidScreens(id, t).forEach((screen, i) => raw.push({ ...t, runner: 'ubuntu-24.04', id: `${id}-${i + 1}`, screens: [screen] }));
 }
 const families = (level: string) =>
 	api(level) >= FOLDABLE_FROM
@@ -164,28 +170,16 @@ for (const family of families(OLDEST))
 		},
 		'chrome-image'
 	);
-// Samsung Internet, current and the oldest on a Chromium the app supports, on phones and tablets: its
-// ARM-translating image (Android 11) is below the Pixel Fold's Android 14. Edge the same; Opera too.
-for (const family of families(ARM)) {
-	for (const [which, version] of [
-		['oldest', String(oldestSamsung())],
-		['current', SAMSUNG_CURRENT]
-	] as const)
-		android(
-			{
-				kind: 'android',
-				browser: 'samsung',
-				api: ARM,
-				family,
-				image: 'google_apis',
-				browserVersion: version
-			},
-			`samsung-${which}`
-		);
-	android({ kind: 'android', browser: 'edge', api: ARM, family, image: 'google_apis' }, 'edge');
-}
+// Opera on phones and tablets: its level (Android 11) is below the Pixel Fold's Android 14.
+// Not tested, as no x86 build of theirs runs on an x86 emulator and no ARM emulator runs here (GitHub's
+// arm64 runners have no /dev/kvm, and Google ships no Linux arm64 emulator):
+// - Samsung Internet: Samsung publishes it for ARM only (Google Play and the Galaxy Store offer no x86
+//   build), and Android 11's ARM translation stops both its releases with SIGILL (CI run 50965071702).
+// - Edge: Microsoft publishes Edge 159 for arm64 only. API 30's ARM translation stops it with SIGILL;
+//   the API 31 to 33 images translate no ARM (INSTALL_FAILED_NO_MATCHING_ABIS); on API 34 it crashes
+//   with SIGSEGV in libchrome.so, and on API 37 its renderers cannot load libchrome.so.
 for (const family of ['phone', 'tablet'] as const)
-	android({ kind: 'android', browser: 'opera', api: ARM, family, image: 'google_apis' }, 'opera');
+	android({ kind: 'android', browser: 'opera', api: OPERA_API, family, image: 'google_apis' }, 'opera');
 // The in-app views, on the oldest level they install on and the newest: Chrome's Custom Tabs, and the
 // system WebView, pinned (its x86 builds need API 32).
 for (const level of [IN_APP_OLDEST, NEWEST])

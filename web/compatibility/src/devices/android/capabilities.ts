@@ -9,6 +9,7 @@
 // own activity). Firefox, once proven, gets a geckodriver session of its own, and so does a Chromium
 // browser whose DevTools socket Appium does not list (Opera's `com.opera.browser.devtools`): a
 // chromedriver session of its own, attached to that socket by name.
+import { usesBidi } from '../desktop/capabilities.ts';
 import { FIREFOX_EXTRAS, FIREFOX_PREFS, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
 
 /** Appium closes a session after this long without a command; longer than any job. */
@@ -142,7 +143,11 @@ interface ChromedriverPlan {
 /**
  * chromedriver's own session for a Chromium browser on a socket Appium does not list: it attaches to
  * the browser started through adb (`androidUseRunningApp`), with its flags in place, over the socket
- * named here, which chromedriver takes whatever its name (`androidDeviceSocket`).
+ * named here (`androidDeviceSocket`). chromedriver keeps that socket for a package it does not know
+ * only with an exec name of ASCII letters (`androidExecName`; device_manager.cc `Device::SetUp`), and
+ * otherwise looks for a WebView's `@webview_devtools_remote_*<pid>`, as it did for Opera in CI run
+ * 50965071702: the table's exec name, or the app's name. It writes no command-line file for a running
+ * app.
  */
 export function chromedriverCapabilities(plan: ChromedriverPlan): Record<string, unknown> {
 	return {
@@ -152,7 +157,7 @@ export function chromedriverCapabilities(plan: ChromedriverPlan): Record<string,
 			androidDeviceSerial: plan.serial,
 			androidUseRunningApp: true,
 			androidDeviceSocket: plan.socket,
-			...(plan.app.execName && { androidExecName: plan.app.execName })
+			androidExecName: plan.app.execName ?? plan.app.name
 		}
 	};
 }
@@ -160,6 +165,8 @@ export function chromedriverCapabilities(plan: ChromedriverPlan): Record<string,
 interface GeckoPlan {
 	serial: string;
 	package: string;
+	/** Firefox's major release: before 128 the session stays classic WebDriver (`usesBidi`). */
+	major: number;
 }
 
 /** geckodriver's session for Firefox for Android (the prototype, then MYBICOCCA_DRIVERS=firefox). */
@@ -167,6 +174,10 @@ export function geckoCapabilities(plan: GeckoPlan): Record<string, unknown> {
 	return {
 		browserName: 'firefox',
 		pageLoadStrategy: 'eager',
+		// Before 128, Firefox lacks the BiDi events WebdriverIO waits on: on Android 115 refused
+		// `browsingContext.navigationStarted` (forward) and 122 timed every navigation out waiting for a
+		// request payload (CI run 50965071702's prototypes), as on the desktop (desktop/capabilities.ts).
+		...(!usesBidi('firefox', plan.major) && { 'wdio:enforceWebDriverClassic': true }),
 		'moz:firefoxOptions': {
 			androidPackage: plan.package,
 			androidDeviceSerial: plan.serial,

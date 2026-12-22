@@ -1,6 +1,6 @@
-// Chrome's and Edge's offers to translate, save passwords, fill addresses, sign in and so on have no
-// flag in every version (Chrome 138 removed the `Translate` feature), but obey enterprise policies,
-// which Android hands to apps through a device owner: Google's sample one, TestDPC, pinned in pins.ts.
+// Chrome's offers to translate, save passwords, fill addresses, sign in and so on have no flag in
+// every version (Chrome 138 removed the `Translate` feature), but obey enterprise policies, which
+// Android hands to apps through a device owner: Google's sample one, TestDPC, pinned in pins.ts.
 // The policies outlive clearing the app's data and rebooting. `chrome://policy` shows whether they
 // took effect (Device.inspect, checked once per run by the suite).
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,7 +10,7 @@ import { TESTDPC } from './pins.ts';
 
 const RECEIVER = 'com.afwsamples.testdpc/.DeviceAdminReceiver';
 
-/** The policies Chrome and Edge get through the device owner. TestDPC hands every value over as a string. */
+/** The policies Chrome gets through the device owner. TestDPC hands every value over as a string. */
 export const CHROMIUM_POLICIES: Readonly<Record<string, string>> = {
 	TranslateEnabled: 'false',
 	PasswordManagerEnabled: 'false',

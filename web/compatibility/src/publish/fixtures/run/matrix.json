@@ -74,9 +74,9 @@
 		},
 		{
 			"kind": "android",
-			"id": "android-30-samsung-tablet",
+			"id": "android-30-opera-tablet",
 			"runner": "ubuntu-24.04",
-			"browser": "samsung",
+			"browser": "opera",
 			"api": "30",
 			"family": "tablet",
 			"image": "google_apis",

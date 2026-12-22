@@ -1,7 +1,6 @@
 // Starts the target's browser on the emulator in one screen configuration, on the blank page: once
 // per configuration, each in its own process (src/cli/screen.ts).
 import type { Screen } from '../../config/schema.ts';
-import { messageOf } from '../../errors.ts';
 import type { Site } from '../../site/contract.ts';
 import type { Device, DeviceInfo, WindowMode } from '../device.ts';
 import { Emulator } from './adb.ts';
@@ -36,8 +35,8 @@ async function windowModes(emulator: Emulator, target: AndroidTarget): Promise<W
 
 /**
  * Starts the target's browser on the emulator in one screen configuration, on the blank page. The
- * site must serve the probe (`probe: true`) for browsers that use it: Firefox and Samsung Internet
- * until MYBICOCCA_DRIVERS names them.
+ * site must serve the probe (`probe: true`) for browsers that use it: Firefox until MYBICOCCA_DRIVERS
+ * names it.
  */
 export async function launch(target: AndroidTarget, screen: Screen, { site, results, cache }: LaunchOptions): Promise<Device> {
 	const emulator = await Emulator.connect();
@@ -72,7 +71,7 @@ export async function launch(target: AndroidTarget, screen: Screen, { site, resu
 			cache
 		});
 		await device.boot();
-		const agent = (await device.userAgent()) ?? (app?.socket ? await devtoolsAgent(emulator, app.socket) : undefined);
+		const agent = await device.userAgent();
 		const engine = agent?.match(/Chrome\/(\d+)/)?.[1];
 		if (engine && app?.name !== 'chrome') info.basedOn = `Chromium ${engine}`;
 		if (target.browser === 'customtabs' && app) info.basedOn = `${app.label} ${info.browserVersion}`;
@@ -83,16 +82,3 @@ export async function launch(target: AndroidTarget, screen: Screen, { site, resu
 	}
 }
 
-/**
- * The user agent a Chromium browser reports on its DevTools socket (`/json/version`), for browsers
- * driven through the probe (Samsung Internet): read only, the page is not driven through it.
- */
-async function devtoolsAgent(emulator: Emulator, socket: string): Promise<string | undefined> {
-	try {
-		const version = (await emulator.devtools(socket, '/json/version')) as Record<string, string>;
-		return version['User-Agent'];
-	} catch (error) {
-		console.warn(`No user agent on ${socket}: ${messageOf(error)}`);
-		return undefined;
-	}
-}

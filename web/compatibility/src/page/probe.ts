@@ -1,6 +1,6 @@
-// The probe's page half: for browsers without WebDriver page access (Samsung Internet and Firefox on
-// Android), the top document connects to the site's WebSocket and serves `api` over birpc. Only the
-// functions of `api` itself can be called; nothing is evaluated. The site's half is src/site.
+// The probe's page half: for browsers without WebDriver page access (Firefox on Android), the top
+// document connects to the site's WebSocket and serves `api` over birpc. Only the functions of `api`
+// itself can be called; nothing is evaluated. The site's half is src/site.
 import { createBirpc } from 'birpc';
 import { message } from './dom.ts';
 import { PROBE_DOC_PARAM, PROBE_PATH } from './options.ts';

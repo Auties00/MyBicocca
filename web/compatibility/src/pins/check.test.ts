@@ -54,8 +54,8 @@ test('the check passes what resolves and lists every broken pin with its reason'
 			sha256: HASH,
 			evidence: { kind: 'package-index', url: 'https://h/Packages', filename: 'pool/edge.deb' }
 		}),
-		{ kind: 'apkmirror', id: 'samsung', source: 'test', page: 'https://apk/samsung/', sha256: HASH },
-		{ kind: 'apkmirror', id: 'edge', source: 'test', page: 'https://apk/edge/', sha256: HASH },
+		{ kind: 'apkmirror', id: 'chrome-138', source: 'test', page: 'https://apk/chrome-138/', sha256: HASH },
+		{ kind: 'apkmirror', id: 'webview-158', source: 'test', page: 'https://apk/webview-158/', sha256: HASH },
 		{ kind: 'image', id: 'edge 104', source: 'test', repository: 'selenium/standalone-edge', digest: `sha256:${HASH}` },
 		{ kind: 'image', id: 'edge 109', source: 'test', repository: 'selenium/standalone-edge', digest: `sha256:${OTHER}` }
 	];
@@ -97,8 +97,8 @@ test('the check passes what resolves and lists every broken pin with its reason'
 			}
 		},
 		{
-			'https://apk/samsung/': `<span>SHA-256: ${HASH}</span><a href="download/?key=0123abcd">Download</a>`,
-			'https://apk/edge/': `<span>SHA-256: ${OTHER}</span><a href="download/?key=0123abcd">Download</a>`
+			'https://apk/chrome-138/': `<span>SHA-256: ${HASH}</span><a href="download/?key=0123abcd">Download</a>`,
+			'https://apk/webview-158/': `<span>SHA-256: ${OTHER}</span><a href="download/?key=0123abcd">Download</a>`
 		}
 	);
 	const results = await checkPins(pins, net, fast, undefined);
@@ -119,8 +119,8 @@ test('the check passes what resolves and lists every broken pin with its reason'
 	assert.deepEqual(verdict('a.tar.xz'), [true, 'HTTP 200, SHA-256 as published']);
 	assert.deepEqual(verdict('b.tar.xz'), [false, 'https://h/ff/SHA256SUMS lists no b.tar.xz']);
 	assert.deepEqual(verdict('edge.deb'), [false, 'serves 99 bytes, 100 expected'], 'the index’s size is compared too');
-	assert.deepEqual(verdict('samsung'), [true, 'page shows the pinned SHA-256 and a download link']);
-	assert.deepEqual(verdict('edge'), [false, `the page no longer shows SHA-256 ${HASH}`]);
+	assert.deepEqual(verdict('chrome-138'), [true, 'page shows the pinned SHA-256 and a download link']);
+	assert.deepEqual(verdict('webview-158'), [false, `the page no longer shows SHA-256 ${HASH}`]);
 	assert.deepEqual(verdict('edge 104'), [true, 'digest served by the registry']);
 	assert.deepEqual(verdict('edge 109'), [false, 'registry answers HTTP 404']);
 

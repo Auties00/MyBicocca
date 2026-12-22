@@ -1,16 +1,15 @@
 // One Android browser (or in-app view) on one emulator, as the suite's Device.
 //
 // Per browser:
-// - Chrome, Edge, Opera, the WebView test app, Custom Tabs hosted by Chrome or Edge: the page through
+// - Chrome, Opera, the WebView test app, Custom Tabs hosted by Chrome: the page through
 //   chromedriver in the UiAutomator2 session's web context; native presses predicted with
 //   `mobile: viewportElementRect`. A browser whose DevTools socket Appium does not list (Opera's
 //   `com.opera.browser.devtools`) gets chromedriver in a session of its own on that socket, and its
 //   presses are predicted as geckodriver's are.
-// - Firefox and Samsung Internet (and Custom Tabs they host): the in-page probe, the browser started
-//   through adb and navigated by the page's own `go`; presses predicted from
-//   the page's own rectangle and the page view's place in the accessibility tree. With
-//   MYBICOCCA_DRIVERS naming them, Firefox goes through geckodriver and Samsung Internet through
-//   chromedriver instead.
+// - Firefox (and Custom Tabs it hosts): the in-page probe, the browser started through adb and
+//   navigated by the page's own `go`; presses predicted from the page's own rectangle and the page
+//   view's place in the accessibility tree. With MYBICOCCA_DRIVERS naming it, Firefox goes through
+//   geckodriver instead.
 // Every press is a native tap (adb input), proven by the marker pixels (devices/native.ts, searched
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
@@ -57,14 +56,14 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { desktopSite, firefoxAutomaticFonts, menu, placeBars, samsungTextSize, type BrowserUi } from './browserUi.ts';
+import { desktopSite, firefoxAutomaticFonts, menu, placeBars, type BrowserUi } from './browserUi.ts';
 import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { Claims, classify, isDead, openedDocument, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, pageView, parseHierarchy, sheets, shownNames, taskOf, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -83,7 +82,12 @@ const KEYCODES: Record<string, number> = {
 };
 const BACK = 4;
 const PASTE = 279;
+/** KEYCODE_V and META_CTRL_ON | META_CTRL_LEFT_ON: Ctrl+V. */
+const KEY_V = 50;
+const META_CTRL = 0x1000 | 0x2000;
 const MOVE_END = 123;
+/** How long a control that moved or was half covered is left to settle before it is proven again. */
+const SETTLE = 600;
 const DEL = 67;
 
 /**
@@ -154,8 +158,9 @@ export class AndroidDevice implements Device {
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
 	#deaths = 0;
-	/** Screens kept so far (`#keepScreen`), numbering their files. */
+	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
+	#keptOf = new Map<string, number>();
 	/** What the device is set to now, so a reset only changes what a scenario changed. */
 	#state: Settings;
 	#turned: boolean;
@@ -193,7 +198,9 @@ export class AndroidDevice implements Device {
 			mobile: (name, args) => this.#mobile(name, args),
 			tree: () => this.#tree(),
 			sleep: (ms) => this.#sleep(ms),
-			keep: (label) => this.#keepScreen(label)
+			keep: (label) => this.#keepScreen(label),
+			turned: () => this.#turned,
+			upright: (work) => this.#upright(work)
 		};
 		this.#hinge = { e: this.#e, physical: setup.physical, sleep: (ms) => this.#sleep(ms) };
 		this.#film = new AppiumFilm((work) => {
@@ -221,9 +228,9 @@ export class AndroidDevice implements Device {
 		};
 		this.posture = setup.target.family === 'foldable' ? { set: (to) => this.#fold(to) } : undefined;
 		this.keyboard = { shown: () => this.#e.keyboardShown(), hide: () => this.#hideKeyboard() };
-		// Samsung Internet and Edge move their bar in their settings; Chrome and Firefox too. Custom Tabs
-		// and in-app views have their own bars, which do not move.
-		const movable = ['chrome', 'firefox', 'samsung', 'edge'].includes(this.#app?.name ?? '') && setup.target.browser !== 'customtabs';
+		// Chrome and Firefox move their bar in their settings. Custom Tabs and in-app views have their
+		// own bars, which do not move.
+		const movable = ['chrome', 'firefox'].includes(this.#app?.name ?? '') && setup.target.browser !== 'customtabs';
 		this.bars = {
 			measure: () => this.#measureBars(),
 			fold: () => this.#foldBars(),
@@ -390,8 +397,8 @@ export class AndroidDevice implements Device {
 		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
 		if (this.posture) await this.#fold(screen.posture ?? 'open');
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
-		// Firefox's automatic font sizing and Samsung Internet's own text size, as the configuration's.
-		if (this.#app?.name === 'firefox' || this.#app?.name === 'samsung') await this.#textSize(screen.text);
+		// Firefox's automatic font sizing, as the configuration's text size needs it.
+		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
 	}
 
 	/** The browser's user agent, where a WebDriver session reaches the page. */
@@ -405,7 +412,8 @@ export class AndroidDevice implements Device {
 		const { driving, site } = this.#setup;
 		if (driving === 'geckodriver') {
 			// geckodriver starts Firefox itself, with the prefs in its config file.
-			const version = geckodriverFor(Number.parseInt(this.info.browserVersion, 10));
+			const major = Number.parseInt(this.info.browserVersion, 10);
+			const version = geckodriverFor(major);
 			if (!pinnedGeckodriver(version)) throw Error(`geckodriver ${version} is not pinned for Android (pins.ts GECKODRIVER)`);
 			const driver = await startGeckodriver(version, this.#setup.cache);
 			try {
@@ -413,7 +421,7 @@ export class AndroidDevice implements Device {
 					hostname: '127.0.0.1',
 					port: driver.port,
 					path: '/',
-					capabilities: geckoCapabilities({ serial: this.#setup.emulator.serial, package: this.#pkg() }) as WebdriverIO.Capabilities,
+					capabilities: geckoCapabilities({ serial: this.#setup.emulator.serial, package: this.#pkg(), major }) as WebdriverIO.Capabilities,
 					connectionRetryCount: 0,
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'
@@ -446,18 +454,16 @@ export class AndroidDevice implements Device {
 		}
 		await this.#e.sh(this.#intent(url, true), 120_000);
 		if (this.#app && this.#app.socket !== 'chrome_devtools_remote') {
-			// Opera (no socket in the table) and Samsung Internet: the DevTools socket the browser opened,
-			// found while it runs. The table's name when it is there; otherwise the browser's own
+			// Opera (no socket in the table): the DevTools socket the browser opened, found while it runs
 			// (socketFrom), whatever it is named: Opera's own name is not one Appium lists (below).
 			// Waited for on every start: a browser started again (restart, reopen) opens it anew, and
 			// chromedriver asked before it listens fails. Once found, that name is the one waited for.
 			const found = this.#socket;
-			const table = this.#app.socket;
 			let socket: string | undefined;
 			for (let i = 0; i < 40 && !socket; i++) {
 				const unix = await this.#e.expr('cat /proc/net/unix');
 				if (found) socket = unix.includes(`@${found}`) ? found : undefined;
-				else socket = table && unix.includes(`@${table}`) ? table : socketFrom(unix, [this.#app.package]);
+				else socket = socketFrom(unix, [this.#app.package]);
 				if (!socket) await this.#sleep(500);
 			}
 			if (!socket)
@@ -504,8 +510,7 @@ export class AndroidDevice implements Device {
 	 * as `#answer` does, then the address sent again (a browser past its welcome shows its own start
 	 * page, not the one it was opened on); a browser no longer running started again. One that never
 	 * gets there fails naming what it answered and what the screen showed, which is kept in the results
-	 * (`#keepScreen`) with the crash and process logs: Samsung Internet 16 reached no page in any of
-	 * its three tries in CI run 50856409011, and the log said nothing of why.
+	 * (`#keepScreen`) with the crash and process logs.
 	 */
 	async #firstDocument(probe: NonNullable<Site['probe']>, generation: number, url: string): Promise<void> {
 		const end = Date.now() + 90_000;
@@ -531,8 +536,8 @@ export class AndroidDevice implements Device {
 			const running = await this.#running();
 			if (!answered.length && running) continue;
 			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
-			// `am start -W` waits for the activity to draw, which a browser stuck starting never does
-			// (Samsung Internet 16's first one took 100 s in CI): the wait goes on, the probe tells.
+			// `am start -W` waits for the activity to draw, which a browser stuck starting never does:
+			// the wait goes on, the probe tells.
 			await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
 				if (isDead(error)) throw error;
 			});
@@ -545,9 +550,8 @@ export class AndroidDevice implements Device {
 
 	/**
 	 * For the error of a browser that did not start: whether it runs, its first crash (a Java
-	 * exception's or a native signal's line, such as ARM translation's SIGILL that killed Edge on API
-	 * 30 in CI run 50856409011), what the screen shows, and the screen, crash.log and processes.log
-	 * kept in the results (`#keepScreen`, `#saveLogs`).
+	 * exception's or a native signal's line), what the screen shows, and the screen, crash.log and
+	 * processes.log kept in the results (`#keepScreen`, `#saveLogs`).
 	 */
 	async #startEvidence(): Promise<string> {
 		const running = await this.#running().catch(() => false);
@@ -568,11 +572,15 @@ export class AndroidDevice implements Device {
 	 * Keeps the screen in the configuration's results, for a failure the names on screen do not
 	 * explain: its accessibility tree as Appium dumps it (every window's, with ids, classes and what
 	 * each says of itself, such as whether it scrolls), as `<label>-<n>-screen.xml`, and a screenshot,
-	 * as `<label>-<n>-screen.png`. What to add to the error: where they are, or nothing.
+	 * as `<label>-<n>-screen.png`. The first five of a label only: a failure that repeats on every
+	 * scenario (no page view, 212 times in a configuration) is told by its first. What to add to the
+	 * error: where they are, or nothing.
 	 */
 	async #keepScreen(label: string): Promise<string> {
 		const results = this.#setup.results;
-		if (!results) return '';
+		const count = (this.#keptOf.get(label) ?? 0) + 1;
+		if (!results || count > 5) return '';
+		this.#keptOf.set(label, count);
 		const name = `${label}-${++this.#kept}-screen`;
 		const [xml, png] = [
 			await this.#native((s) => s.getPageSource()).catch(() => ''),
@@ -661,7 +669,7 @@ export class AndroidDevice implements Device {
 	 * The tab the last action opened, as a device of its own once its document is interactive: the
 	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
 	 * tab (brought to the front, so native input reaches it) under the same lease.
-	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome or Edge, whose new tab opens
+	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome, whose new tab opens
 	 *   in the host browser): window handles.
 	 * - The probe: the document that connected after the action and that no device holds; the new
 	 *   device is bound to it, and this one keeps its own, so both stay drivable while the tab is open
@@ -714,7 +722,13 @@ export class AndroidDevice implements Device {
 		return sameLease(this as Device, (work) => tabs.run({ channel: child }, work));
 	}
 
-	/** Closes the tabs the scenario opened (between scenarios), back on this device's own. */
+	/**
+	 * Closes the tabs the scenario opened (between scenarios), back on this device's own. A tab that
+	 * does not close holds a renderer that stopped answering ("failed to close window in 20 seconds",
+	 * "Timed out receiving message from renderer"): the browser is taken for dead, once, and restarted,
+	 * rather than every later reset waiting 20 s on it again (CI run 50965071702: 526 resets on
+	 * android-32-phone-chrome, from a scenario on, each 20 s longer).
+	 */
 	async #closeOpened() {
 		const page = this.#page;
 		if (page instanceof WebDriverChannel && this.#mainHandle) {
@@ -723,6 +737,7 @@ export class AndroidDevice implements Device {
 			for (const handle of extra)
 				await tabs.run({ handle }, () => this.#web((b) => b.closeWindow())).catch((error) => {
 					if (isDead(error)) throw error;
+					throw new DeviceDied(`A tab the last scenario opened does not close: ${firstLine(error)}`, { cause: error });
 				});
 			this.#currentHandle = undefined;
 			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
@@ -834,6 +849,11 @@ export class AndroidDevice implements Device {
 		else throw Error(`Opening ${url}: the opened tab's document is gone`);
 		await page.next(before, 60_000).catch(async (error: Error) => {
 			if (!(await this.#running())) throw new DeviceDied(`The browser stopped while opening ${url}`);
+			// The suite's own blank page needs neither the app nor the network: a tab that does not
+			// leave for it is wedged, and stays so (Firefox 115 after the map: 204 scenarios of 60 s
+			// each, to the job's timeout, in CI run 50965071702). The browser is restarted instead.
+			if (new URL(url).pathname === '/__ci/blank')
+				throw new DeviceDied(`The tab does not leave for the blank page: ${error.message}${await this.#keepScreen('wedged')}`);
 			throw Error(`Opening ${url}: ${error.message}`);
 		});
 		const at = (await page.call('url', [], { again: true, timeout: 30_000 })) as string;
@@ -953,6 +973,11 @@ export class AndroidDevice implements Device {
 				await this.#hideKeyboard();
 				return this.#prove(what, true);
 			}
+			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more.
+			if (!retried && 'covered' in markers) {
+				await this.#sleep(SETTLE);
+				return this.#prove(what, true);
+			}
 			throw Error(`${name}: ${explainMarkers(markers)}`);
 		}
 		const found = markers.found;
@@ -964,8 +989,15 @@ export class AndroidDevice implements Device {
 			await this.#sleep(200);
 		}
 		const after = await this.call('target', []);
-		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1)
+		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
+			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
+			// 50965071702): proven again once it is still; one that keeps moving fails.
+			if (!retried && after) {
+				await this.#sleep(SETTLE);
+				return this.#prove(what, true);
+			}
 			throw Error(`${name}: the control moved before the press`);
+		}
 		return found;
 	}
 
@@ -981,14 +1013,17 @@ export class AndroidDevice implements Device {
 
 	/**
 	 * Types text: printable ASCII a key at a time through `input text`; anything else (accents,
-	 * Italian names) through the clipboard and a paste, which `input text` cannot carry.
+	 * Italian names) through the clipboard and a paste, which `input text` cannot carry. Firefox
+	 * pastes on Ctrl+V, as a hardware keyboard sends it: GeckoView 115 ignored KEYCODE_PASTE ("Università"
+	 * typed, "Universit" held, in each of CI run 50965071702's three prototype starts).
 	 */
 	async #typeText(text: string) {
 		for (const run of text.match(/[\x20-\x7e]+|[^\x20-\x7e]+/g) ?? []) {
 			if (/^[\x20-\x7e]+$/.test(run)) await this.#e.type(run);
 			else {
 				await this.#mobile('setClipboard', { content: Buffer.from(run).toString('base64'), contentType: 'plaintext' });
-				await this.#e.keyevent(PASTE);
+				if (this.#app?.engine === 'gecko') await this.#mobile('pressKey', { keycode: KEY_V, metastate: META_CTRL });
+				else await this.#e.keyevent(PASTE);
 				await this.#sleep(200);
 			}
 		}
@@ -1065,13 +1100,11 @@ export class AndroidDevice implements Device {
 
 	/**
 	 * Text size, as each browser takes it:
-	 * - Chrome, Edge, Opera and the WebView scale text by the system font size (their own text
+	 * - Chrome, Opera and the WebView scale text by the system font size (their own text
 	 *   scaling follows it unless changed in their settings, which provisioning never does): the
 	 *   system's `font_scale` is their text size.
 	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
 	 *   accessibility settings and turned on if off.
-	 * - Samsung Internet has a text size of its own (Settings › Accessibility › Text size), set to the
-	 *   same percentage and read back from its label.
 	 */
 	async #textSize(scale: number): Promise<void> {
 		await this.#e.setting('system', 'font_scale', scale);
@@ -1081,7 +1114,6 @@ export class AndroidDevice implements Device {
 			await firefoxAutomaticFonts(this.#ui);
 			this.#automaticFonts = true;
 		}
-		if (app === 'samsung' && this.#setup.target.browser !== 'customtabs') await samsungTextSize(this.#ui, Math.round(scale * 100));
 	}
 
 	/** Waits until the page sees a system setting (the browser passes it on a moment later). */
@@ -1207,6 +1239,20 @@ export class AndroidDevice implements Device {
 		await this.#sleep(1200);
 	}
 
+	/**
+	 * Runs `work` with the screen upright, as a person turns a phone to reach a menu longer than the
+	 * landscape screen is tall, and turns it back after. `work` as it is on an upright screen.
+	 */
+	async #upright<T>(work: () => Promise<T>): Promise<T> {
+		if (!this.#turned) return work();
+		await this.#turn(false);
+		try {
+			return await work();
+		} finally {
+			await this.#turn(true);
+		}
+	}
+
 	/** Folds or unfolds the hinge; the page answers over several frames. */
 	async #fold(to: 'closed' | 'half' | 'open'): Promise<void> {
 		await fold(this.#hinge, to);
@@ -1231,16 +1277,39 @@ export class AndroidDevice implements Device {
 		return parseHierarchy(await this.#native((s) => s.getPageSource()));
 	}
 
+	/**
+	 * The page's view on screen; a dialog of the browser's own over it (ui.ts `ownDialog`, such as a
+	 * link's long-press menu a swipe left behind) is closed with Back first, and reported.
+	 */
+	async #pageView(): Promise<Bounds | null> {
+		const nodes = await this.#tree();
+		const view = pageView(nodes, this.#pkg());
+		if (view || !(await this.#closeOwnDialog(nodes))) return view;
+		return pageView(await this.#tree(), this.#pkg());
+	}
+
+	/** Closes a dialog of the browser's own over the page (ui.ts `ownDialog`) with Back. Whether one was. */
+	async #closeOwnDialog(nodes: UiNode[]): Promise<string | undefined> {
+		const dialog = ownDialog(nodes, this.#pkg());
+		if (!dialog) return undefined;
+		const kept = await this.#keepScreen('own-dialog');
+		await this.#e.keyevent(BACK);
+		await this.#sleep(700);
+		const what = `${this.info.browser}: its own dialog over the page closed with Back (${dialog.join(' | ')})`;
+		console.log(`::warning title=Browser dialog::${what}${kept}`);
+		return what;
+	}
+
 	async #measureBars(): Promise<{ top: number; bottom: number }> {
-		const view = pageView(await this.#tree(), this.#pkg());
-		if (!view) throw Error('No page view on screen to measure the bars around');
+		const view = await this.#pageView();
+		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#keepScreen('no-page-view')}`);
 		const { height } = await display(this.#e);
 		return { top: view.top, bottom: height - view.bottom };
 	}
 
 	async #foldBars(): Promise<boolean> {
-		const view = pageView(await this.#tree(), this.#pkg());
-		if (!view) throw Error('No page view on screen to swipe');
+		const view = await this.#pageView();
+		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
 		const before = view.top + (screen - view.bottom);
 		const x = (view.left + view.right) / 2;
@@ -1285,6 +1354,14 @@ export class AndroidDevice implements Device {
 				await this.#sleep(1500);
 				continue;
 			}
+			// A dialog of the browser's own hiding the page (a link's long-press menu): once per round of answers.
+			if (!answered.some((a) => a.includes('its own dialog'))) {
+				const closed = await this.#closeOwnDialog(nodes);
+				if (closed) {
+					answered.push(closed);
+					continue;
+				}
+			}
 			const found = answerable(nodes, pkgs);
 			if (!found) break;
 			const at = middle(found.node.bounds);
@@ -1300,14 +1377,26 @@ export class AndroidDevice implements Device {
 		return [...otherWindows(windows, this.#pkg()), ...sheets(await this.#tree(), this.#pkg())];
 	}
 
-	/** The text of one of the browser's own pages, shadow roots included; the tab goes back after. */
+	/**
+	 * The text of one of the browser's own pages, shadow roots included; the tab goes back after.
+	 * chrome://policy fills its table after loading, over WebUI messages: the text is read until two
+	 * readings a second apart agree (as devices/desktop's readPage does), up to 20 s. One reading 1.5 s
+	 * after an eager load found no policy on API 28's slower emulator while chrome://version, which
+	 * loads whole, was read (CI run 50965071702).
+	 */
 	async #inspect(url: string): Promise<string> {
-		if (!/^(chrome|edge|internet|about):/.test(url)) throw Error(`inspect reads the browser's own pages only, not ${url}`);
+		if (!/^(chrome|about):/.test(url)) throw Error(`inspect reads the browser's own pages only, not ${url}`);
 		const back = await this.#web((b) => b.getUrl());
 		try {
 			await this.#web((b) => b.url(url));
-			await this.#sleep(1500);
-			return await this.#web((b) => b.execute(BROWSER_PAGE_TEXT) as Promise<string>);
+			const end = Date.now() + 20_000;
+			let text = '';
+			for (;;) {
+				await this.#sleep(1000);
+				const now = await this.#web((b) => b.execute(BROWSER_PAGE_TEXT) as Promise<string>);
+				if ((now && now === text) || Date.now() > end) return now;
+				text = now;
+			}
 		} finally {
 			await this.#web((b) => b.url(back)).catch(() => {});
 		}

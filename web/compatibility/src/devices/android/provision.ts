@@ -10,7 +10,7 @@
 // - the browser holds the BROWSER role, so it never asks to become the default;
 // - notifications granted, so Chrome's notification sheet never asks (API 33+);
 // - Chromium flags and Firefox prefs read as the debug app (browsers.ts);
-// - TestDPC policies for Chrome and Edge (policies.ts);
+// - TestDPC policies for Chrome (policies.ts);
 // - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run.
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir } from 'node:fs/promises';
@@ -21,7 +21,6 @@ import { promisify } from 'node:util';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
 import {
-	APPS,
 	TEST_APP,
 	WEBVIEW_PACKAGE,
 	appOf,
@@ -173,7 +172,8 @@ async function checkPackaging(pin: Pin, file: string) {
 }
 
 /**
- * Installs a pin, after its Trichrome library; an ARM-only app only where the image translates ARM.
+ * Installs a pin, after its Trichrome library; one built for another ABI than x86_64 (Opera's x86)
+ * only where the image runs it.
  * A Google Play pin's base APK and splits are installed together (`adb install-multiple`).
  */
 async function installPin(emulator: Emulator, pin: Pin, cache: string) {
@@ -218,35 +218,6 @@ async function writeFlags(emulator: Emulator, app: BrowserApp) {
 	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name)));
 	else return;
 	await emulator.sh(['am', 'set-debug-app', '--persistent', app.package]);
-}
-
-/**
- * Edge with no data shows its new tab page over the tab it was started on, and asks for notifications
- * over the page. Opened once, it saves a normal tab and opens that afterwards (browsertime's routine).
- * Started without `-W`: Edge is an ARM build on the Android 11 image's ARM translation, and its first
- * start there outlasted adb's 90 s while `am start -W` waited for the launch to report complete (CI
- * run 50828125237); its tabbed activity is waited for instead, for up to 3 minutes, and a warning says
- * when it never showed (its new tab page and notification question may then come back over pages).
- */
-async function warmEdge(emulator: Emulator) {
-	const pkg = APPS.edge.package;
-	await emulator.sh(['am', 'force-stop', pkg]);
-	// A port nothing listens on: Edge shows its error page at once and uses no network.
-	await emulator.sh(['am', 'start', '-a', 'android.intent.action.VIEW', '-p', pkg, '-d', 'http://127.0.0.1:1/']);
-	const end = Date.now() + 180_000;
-	let tabbed = false;
-	while (!tabbed && Date.now() < end) {
-		tabbed = (await emulator.sh(['dumpsys', 'window', 'displays']).catch(() => '')).includes('ChromeTabbedActivity');
-		if (!tabbed) await delay(1000);
-	}
-	if (!tabbed) {
-		const focus = (await emulator.sh(['dumpsys', 'window', 'windows']).catch(() => '')).match(/mCurrentFocus=.*/)?.[0] ?? 'no focus line';
-		console.log(`::warning title=Popups::Edge showed no tab within 3 minutes of its first start, so it saved none to open later (${focus})`);
-	}
-	await delay(2000);
-	await emulator.keyevent(3);
-	await delay(2000);
-	await emulator.sh(['am', 'force-stop', pkg]);
 }
 
 /** Whether a package is installed. */
@@ -297,8 +268,7 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 			console.log(`::warning title=Popups::${app.package} was not granted notifications: ${e.message}`)
 		);
 	await writeFlags(emulator, app);
-	if (app.name === 'edge') await warmEdge(emulator);
-	if (app.name === 'chrome' || app.name === 'edge') {
+	if (app.name === 'chrome') {
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);
 	}

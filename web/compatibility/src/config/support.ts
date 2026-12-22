@@ -158,24 +158,3 @@ export const old: readonly OldRelease[] = OLD_BROWSERS.flatMap((b) => oldRelease
 export function snapshotAge(now = Date.now(), from: Snapshot = snapshot): number {
 	return Math.floor((now - Date.parse(from.fetched)) / 86_400_000);
 }
-
-/**
- * The Chromium each Samsung Internet major is built on, around the app's lowest Chrome. The oldest
- * Samsung Internet in the matrix is the first one on a Chromium the app supports.
- */
-export const SAMSUNG_CHROMIUM: Readonly<Record<number, number>> = {
-	14: 87,
-	15: 90,
-	16: 92,
-	17: 96
-};
-
-export function oldestSamsung(): number {
-	const found = Object.entries(SAMSUNG_CHROMIUM)
-		.map(([samsung, chromium]) => [+samsung, chromium] as const)
-		.sort(([a], [b]) => a - b)
-		.find(([, chromium]) => chromium >= lowest.chrome);
-	if (!found)
-		throw Error(`No Samsung Internet in SAMSUNG_CHROMIUM is on Chromium ${lowest.chrome}+`);
-	return found[0];
-}

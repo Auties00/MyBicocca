@@ -53,7 +53,7 @@ export async function ensureAppium(log = join(tmpdir(), 'appium.log')): Promise<
  * Ends an Appium server `ensureAppium` started, and waits until it has exited and its port no longer
  * answers: the next `ensureAppium` (the prototype's next cold start, the next configuration) would
  * otherwise find the dying server still answering /status, start none, and have its session refused
- * (ECONNREFUSED, CI run 50828125237's Samsung and Opera prototypes).
+ * (ECONNREFUSED, CI run 50828125237's Opera prototype).
  */
 export async function stopAppium(server: ChildProcess | undefined): Promise<void> {
 	if (!server) return;

@@ -82,11 +82,46 @@ export function parseHierarchy(xml: string): UiNode[] {
 export const area = (b: Bounds) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
 export const middle = (b: Bounds) => ({ x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) });
 
-/** The page's view on screen: the largest page-view node, or null when none is shown. */
+/**
+ * The page's view on screen: the largest page-view node; else a Chromium browser's content view, less
+ * the browser's controls over it; or null when none is shown.
+ */
 export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
-	const views = nodes.filter((n) => isPageView(n.cls, n.id) && !n.inPage && (!pkg || !n.pkg || n.pkg === pkg));
+	const ours = (n: UiNode) => !pkg || !n.pkg || n.pkg === pkg;
+	const views = nodes.filter((n) => isPageView(n.cls, n.id) && !n.inPage && ours(n));
 	views.sort((a, b) => area(b.bounds) - area(a.bounds));
-	return views.length && area(views[0].bounds) > 0 ? views[0].bounds : null;
+	if (views.length && area(views[0].bounds) > 0) return views[0].bounds;
+	const content = nodes.find((n) => ours(n) && isContentView(nodes, n));
+	return content ? belowControls(content.bounds, nodes.filter(ours)) : null;
+}
+
+/**
+ * Chromium's content view (Chrome's): the described child of `compositor_view_holder`, which
+ * the browser lists without the page's own tree when its renderer keeps no accessibility tree. Chrome
+ * 159 on API 29 to 32 showed only this, `content-desc="Web View"` and no `android.webkit.WebView`
+ * (CI run 50965071702: "No page view on screen to swipe" in every scenario that looked for one).
+ */
+function isContentView(nodes: UiNode[], n: UiNode): boolean {
+	const parent = n.parent !== undefined && n.parent >= 0 ? nodes[n.parent] : undefined;
+	return !!parent && /:id\/compositor_view_holder$/.test(parent.id) && /FrameLayout$/.test(n.cls) && n.desc !== '' && area(n.bounds) > 0;
+}
+
+/**
+ * A content view's part the page shows in: the content view spans the browser's controls, which are
+ * drawn over it (`control_container`, at the top or, the address bar moved, the bottom;
+ * `bottom_controls`, a bottom toolbar). Controls scrolled away are not listed, and take nothing.
+ */
+function belowControls(view: Bounds, nodes: UiNode[]): Bounds {
+	const shown = { ...view };
+	const half = (view.top + view.bottom) / 2;
+	for (const c of nodes) {
+		if (!/:id\/(control_container|bottom_controls)$/.test(c.id) || area(c.bounds) === 0) continue;
+		const b = c.bounds;
+		if (b.right <= view.left || b.left >= view.right || b.bottom <= view.top || b.top >= view.bottom) continue;
+		if ((b.top + b.bottom) / 2 < half) shown.top = Math.max(shown.top, b.bottom);
+		else shown.bottom = Math.min(shown.bottom, b.top);
+	}
+	return shown;
 }
 
 /**
@@ -232,8 +267,7 @@ export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
 
 /**
  * What declines or goes past a browser's or the system's own question, never anything that accepts
- * an offer: saving a password, translating, notifications, a welcome that needs going past. Samsung
- * Internet's welcome is only gone past by agreeing.
+ * an offer: saving a password, translating, notifications, a welcome that needs going past.
  */
 const DECLINE =
 	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start)$/i;
@@ -261,6 +295,24 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 		.filter((n) => !DECLINE.test(n.text.trim()))
 		.sort((a, b) => distance(a) - distance(b))[0]?.text;
 	return { node, label, context: context ? context.slice(0, 80) : '' };
+}
+
+/**
+ * A dialog of the browser's own over the page, which hides the page's view from the accessibility
+ * tree: no page view in the dump, and the browser's largest node a box smaller than the screen (the
+ * extent of everything dumped). Firefox 162 on Android 9 left a link's long-press menu ("Open link in
+ * new tab", over /elearning) up, and every scenario after it failed on "No page view" (CI run
+ * 50965071702, evidence 006 and ui-1-screen.xml). What it shows, or null when there is none.
+ */
+export function ownDialog(nodes: UiNode[], pkg: string): string[] | null {
+	if (pageView(nodes, pkg)) return null;
+	const own = nodes.filter((n) => n.pkg === pkg && !n.inPage && area(n.bounds) > 0);
+	if (!own.length) return null;
+	const width = Math.max(...nodes.map((n) => n.bounds.right));
+	const height = Math.max(...nodes.map((n) => n.bounds.bottom));
+	const largest = Math.max(...own.map((n) => area(n.bounds)));
+	if (largest >= 0.8 * width * height) return null;
+	return shownNames(own, 6);
 }
 
 /**

@@ -57,7 +57,7 @@ async function siteOptions(target: Target, env: Env): Promise<SiteOptions> {
 	if (fake) return fake.siteOptions?.(target) ?? {};
 	if (target.kind === 'ios') return (await import('../devices/ios/index.ts')).siteOptions(target);
 	if (target.kind === 'android') {
-		// The probe serves the browsers not yet driven through their driver (Samsung, Firefox).
+		// The probe serves the browsers not yet driven through their driver (Firefox).
 		const { driving } = await import('../devices/android/index.ts');
 		return { probe: driving(target) === 'probe' };
 	}

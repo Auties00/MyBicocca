@@ -3,13 +3,19 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { targets } from '../config/matrix.ts';
-import type { Screen, Target } from '../config/schema.ts';
+import { CheckedTarget, type Screen, type Target } from '../config/schema.ts';
 import { lowest } from '../config/support.ts';
 import { below } from '../config/ios.ts';
 
+/** Targets the process tests add (MYBICOCCA_TEST_TARGETS), checked as the matrix's are. */
+function testTargets(): Target[] {
+	const json = process.env.MYBICOCCA_TEST_TARGETS;
+	return json ? (JSON.parse(json) as unknown[]).map((t) => CheckedTarget.parse(t)) : [];
+}
+
 export function findTarget(id: string | undefined): Target {
 	if (!id) throw Error('Name a target: node src/cli/run.ts <target-id> (the ids are in src/config/matrix.ts, ios.ts and android.ts)');
-	const target = targets.find((t) => t.id === id);
+	const target = [...targets, ...testTargets()].find((t) => t.id === id);
 	if (!target) {
 		const near = targets.filter((t) => t.id.includes(id) || id.includes(t.id)).map((t) => t.id);
 		throw Error(`No target is named ${id}${near.length ? `; did you mean ${near.slice(0, 8).join(', ')}?` : ''}`);

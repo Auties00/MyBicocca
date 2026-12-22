@@ -5,7 +5,6 @@ import {
 	chromedriverMilestones,
 	CHROMEDRIVER_BEHIND,
 	durationsUpdate,
-	latestOnApkMirror,
 	lockAdditions
 } from './refresh.ts';
 
@@ -28,19 +27,6 @@ test('what lock.ts added is reported per release', () => {
 	assert.deepEqual(lockAdditions(before, after), ['chromedriver 161: 161.0.2', 'chrome 133: 133.0.3']);
 	assert.deepEqual(lockAdditions(after, after), []);
 	assert.deepEqual(lockAdditions(before, { linux: { chromedriver: { '159': release('159.0.9') } } }), ['chromedriver 159: re-pinned as 159.0.9']);
-});
-
-test("APKMirror's newest stable release is read from its app page", () => {
-	const app = 'microsoft-corporation/microsoft-edge';
-	const listing = [
-		`<a href="/apk/${app}/microsoft-edge-158-0-4370-61-release/">`,
-		`<a href="/apk/${app}/microsoft-edge-159-0-4402-56-release/">`,
-		`<a href="/apk/${app}/microsoft-edge-160-0-4420-1-beta-release/">`,
-		`<a href="/apk/${app}/microsoft-edge-1000-0-0-1-release/x">`,
-		'<a href="/apk/other/app/app-999-0-release/">'
-	].join('\n');
-	assert.equal(latestOnApkMirror(listing, app), '159.0.4402.56');
-	assert.equal(latestOnApkMirror('', app), undefined);
 });
 
 test("main's measured durations replace older ones, checked by the schema", () => {
