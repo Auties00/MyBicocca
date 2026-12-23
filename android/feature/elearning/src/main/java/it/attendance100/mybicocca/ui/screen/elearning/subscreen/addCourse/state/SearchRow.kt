@@ -12,6 +12,8 @@ import it.attendance100.mybicocca.domain.model.elearning.catalog.ElearningCatalo
  */
 private const val MAX_ROWS = 160
 
+private const val NO_MATCH = Int.MAX_VALUE
+
 /**
  * One row of the scoped search results: search is a pruned tree of the catalog subtree under
  * the CURRENT level (or the whole catalog at the root), not a flat global list. Courses and
@@ -75,12 +77,14 @@ sealed class SearchRow(
  * [QueryHighlighter]'s non-null result doubles as the match predicate, so the ranges that
  * drive the marker highlights are also what decides pruning. At the root scope every area with
  * hits renders as its own top-level subtree; inside a level only that level's descendants are
- * walked.
+ * walked. Categories match on their displayed name or on the catalog's own, so an Italian query
+ * still works in English; only a displayed match is highlighted.
  */
 fun buildSearchRows(
     catalog: ElearningCatalog,
     stack: List<CatalogStackEntry>,
     query: String,
+    names: CatalogNames,
 ): List<SearchRow> {
     val highlighter = QueryHighlighter(query)
     if (highlighter.isEmpty) return emptyList()
@@ -90,9 +94,10 @@ fun buildSearchRows(
         val areas = ArrayList<PrunedCategory>()
         for (section in catalog.sections) {
             for (area in section.nodes) {
-                pruneCategory(area, highlighter)?.let { areas += it }
+                pruneCategory(area, highlighter, names)?.let { areas += it }
             }
         }
+        areas.sortBy { it.matchDistance }
         areas.forEachIndexed { index, area ->
             emitCategory(
                 rows = rows,
@@ -106,7 +111,7 @@ fun buildSearchRows(
         }
     } else {
         val current = stack.last()
-        val children = current.node.children.mapNotNull { pruneCategory(it, highlighter) }
+        val children = current.node.children.mapNotNull { pruneCategory(it, highlighter, names) }.sortedBy { it.matchDistance }
         val courses = current.node.courses.mapNotNull { pruneCourse(it, highlighter) }
         emitChildren(
             rows = rows,
@@ -123,10 +128,20 @@ fun buildSearchRows(
 
 private class PrunedCategory(
     val node: CatalogNode,
+    val displayName: String,
     val nameRanges: List<IntRange>?,
     val children: List<PrunedCategory>,
     val courses: List<PrunedCourse>,
-)
+) {
+    /**
+     * Levels down to the nearest category that matches directly. Siblings sort by it, so course
+     * hits elsewhere can't use up [MAX_ROWS] before a matching area or category is reached.
+     */
+    val matchDistance: Int = when {
+        nameRanges != null -> 0
+        else -> children.minOfOrNull { it.matchDistance }?.takeIf { it < NO_MATCH }?.plus(1) ?: NO_MATCH
+    }
+}
 
 private class PrunedCourse(
     val course: CatalogCourse,
@@ -138,12 +153,14 @@ private class PrunedCourse(
  * A category survives when it matches directly or anything below it does. A directly-matching
  * category does NOT drag its whole subtree in — it renders as a tappable hit instead.
  */
-private fun pruneCategory(node: CatalogNode, highlighter: QueryHighlighter): PrunedCategory? {
-    val nameRanges = highlighter.rangesIn(node.name)
-    val children = node.children.mapNotNull { pruneCategory(it, highlighter) }
+private fun pruneCategory(node: CatalogNode, highlighter: QueryHighlighter, names: CatalogNames): PrunedCategory? {
+    val displayName = names.display(node.name)
+    val nameRanges = highlighter.rangesIn(displayName)
+        ?: emptyList<IntRange>().takeIf { displayName != node.name && highlighter.rangesIn(node.name) != null }
+    val children = node.children.mapNotNull { pruneCategory(it, highlighter, names) }.sortedBy { it.matchDistance }
     val courses = node.courses.mapNotNull { pruneCourse(it, highlighter) }
     if (nameRanges == null && children.isEmpty() && courses.isEmpty()) return null
-    return PrunedCategory(node, nameRanges, children, courses)
+    return PrunedCategory(node, displayName, nameRanges, children, courses)
 }
 
 private fun pruneCourse(course: CatalogCourse, highlighter: QueryHighlighter): PrunedCourse? {
@@ -170,7 +187,7 @@ private fun emitCategory(
         isLastChild = isLast,
         areaTileId = areaTileId,
         areaName = areaName,
-        name = category.node.name,
+        name = category.displayName,
         nameHighlights = category.nameRanges.orEmpty(),
         isMatch = category.nameRanges != null,
         path = nodePath,
