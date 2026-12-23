@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -42,7 +42,7 @@ jobs:
       # here (and left as JAVA_HOME) so Gradle finds it instead of downloading it: the download links
       # pinned in that file no longer resolve.
       - name: Set up the Gradle daemon JDK (JetBrains 21)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: jetbrains
           java-version: '21'
@@ -300,13 +300,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up the Gradle daemon JDK (JetBrains 21)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: jetbrains
           java-version: '21'
