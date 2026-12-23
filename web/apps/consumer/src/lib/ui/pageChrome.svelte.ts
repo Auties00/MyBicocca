@@ -5,6 +5,8 @@ import type { Href } from './types.ts';
 
 interface HeaderContent {
 	readonly title?: string;
+	/** Language of the title when it differs from the UI's. */
+	readonly titleLang?: string;
 	readonly back?: { readonly href: Href; readonly label: string };
 	/** The top bar names the page from the start, not once the title scrolls under it (phones). */
 	readonly inBar?: boolean;
@@ -69,6 +71,7 @@ export class PageChrome {
 		if (
 			header.path !== path ||
 			header.title !== content.title ||
+			header.titleLang !== content.titleLang ||
 			header.back?.href !== content.back?.href ||
 			header.back?.label !== content.back?.label ||
 			header.collapsed !== collapsed

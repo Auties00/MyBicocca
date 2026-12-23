@@ -114,7 +114,9 @@
 		{/if}
 		{#if header.title}
 			{#key header.title}
-				<span class="title" aria-hidden={!header.collapsed}>{header.title}</span>
+				<span class="title" lang={header.titleLang} aria-hidden={!header.collapsed}
+					>{header.title}</span
+				>
 			{/key}
 		{/if}
 	</div>

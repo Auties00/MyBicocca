@@ -86,6 +86,7 @@
 
 	const heading = chrome?.watchHeading(() => ({
 		title: titleBars ? undefined : (chromeTitle ?? title),
+		titleLang: titleBars || chromeTitle !== undefined ? undefined : titleLang,
 		back,
 		inBar: compact.current
 	}));
