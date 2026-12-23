@@ -3,6 +3,7 @@ import { accountKey } from '#lib/data/keys.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { idbPersistence, type RecordPersistence } from '#lib/data/queryStore.ts';
+import { toast } from '#lib/ui/toast.svelte.ts';
 import { isColorKey, nextFreeColorKey, type ColorKey } from './colors.ts';
 import { calendarName, MAX_COURSES, type CalendarCourse, type SharedCalendar } from './link.ts';
 import {
@@ -538,7 +539,7 @@ function defaultDeps(): ExternalCalendarRecordsDeps {
 		volatile: idbVolatile,
 		persistStorage: async () =>
 			typeof navigator !== 'undefined' && navigator.storage?.persist
-				? navigator.storage.persist()
+				? toast.holdFor(navigator.storage.persist())
 				: false
 	};
 }
