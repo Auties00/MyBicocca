@@ -1,7 +1,10 @@
 // Older releases of desktop browsers, each pinned with its driver in releases.lock.json by version
 // and SHA-256 (written by src/cli/lock.ts, which the weekly job runs): nothing is looked up at run time.
 //   Chrome 113 and later   Chrome for Testing, through @puppeteer/browsers
-//   Chrome before 113      the Chromium snapshot where the release branched, and its chromedriver
+//   Chrome before 113      the Chromium snapshot where the release branched, and its chromedriver;
+//                          where that snapshot has features the release shipped without, Debian's
+//                          build of the release and its driver, with the libraries they need of
+//                          the same Debian release beside them (DEBIAN_CHROMIUM)
 //   Firefox                archive.mozilla.org through @puppeteer/browsers, and the geckodriver of its time
 //   Edge 120 and later     packages.microsoft.com's package, and msedgedriver.microsoft.com's driver
 //   Edge 104 to 119        Selenium's image, pinned by digest: no driver for them is published anymore
@@ -33,8 +36,21 @@ export const PuppeteerArtifact = z.object({
 	sha256: z.string()
 });
 export type PuppeteerArtifact = z.infer<typeof PuppeteerArtifact>;
+/** One more archive of an artifact, unpacked into the same folder. */
+const Part = z.object({ url: z.string(), sha256: z.string() });
 /** A browser or driver downloaded from its own address; `path` is the executable inside the archive. */
-const UrlArtifact = z.object({ url: z.string(), sha256: z.string(), path: z.string() });
+const UrlArtifact = z.object({
+	url: z.string(),
+	sha256: z.string(),
+	path: z.string(),
+	/** The packages it links to that the runner lacks (a Debian build's libraries), unpacked beside it. */
+	with: z.array(Part).optional(),
+	/**
+	 * Folders of the install searched first for its libraries: it is then started through a launcher
+	 * that puts them on LD_LIBRARY_PATH, so that nothing is installed into the system.
+	 */
+	libraryPath: z.array(z.string()).optional()
+});
 const Artifact = z.union([PuppeteerArtifact, UrlArtifact]);
 export type Artifact = z.infer<typeof Artifact>;
 
@@ -89,6 +105,41 @@ export function resolveChromedriver(lock: Lock, milestone: number, platform = 'l
 	return driver;
 }
 
+/**
+ * Chrome releases taken from Debian's build instead of a Chromium snapshot, by major version. The
+ * snapshot where 109 branched draws oklch() and color-mix() and, through its field-trial testing
+ * config, the popover attribute: Chrome 109 shipped with none of them, and neither does Debian's
+ * 109.0.5414.119. Each comes with the packages of its own Debian release (bullseye) that it, its
+ * chromedriver or those packages link to and Ubuntu 24.04 lacks, as `name=version`; all of them
+ * are downloaded from snapshot.debian.org (src/pins/lock.ts).
+ */
+export const DEBIAN_CHROMIUM: Readonly<
+	Record<number, { version: string; libraries: readonly string[] }>
+> = {
+	109: {
+		version: '109.0.5414.119-1~deb11u1',
+		libraries: [
+			'libatomic1=10.2.1-6',
+			'libdouble-conversion3=3.1.5-6.1',
+			'libevent-2.1-7=2.1.12-stable-1',
+			'libflac8=1.3.3-2+deb11u2',
+			'libjpeg62-turbo=1:2.0.6-4',
+			'libjsoncpp24=1.9.4-4',
+			'libminizip1=1.1-8+deb11u1',
+			'libopenjp2-7=2.4.0-3',
+			'libre2-9=20210201+dfsg-1',
+			'libwebp6=0.6.1-2.1+deb11u2',
+			'libwebpdemux2=0.6.1-2.1+deb11u2',
+			'libwoff1=1.0.2-1+b1',
+			'libxnvctrl0=470.239.06-1',
+			'libxslt1.1=1.1.34-4+deb11u1'
+		]
+	}
+};
+
+/** Where Debian's amd64 packages keep their libraries, inside the folder they are unpacked into. */
+export const DEBIAN_LIBRARY_PATH = ['usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'];
+
 /** The oldest Edge any published driver or image drives. */
 const OLDEST_EDGE = 104;
 
@@ -115,9 +166,10 @@ export function resolveRelease(
 export function sourceFor(
 	browser: OldBrowser,
 	major: number
-): 'chrome-for-testing' | 'chromium' | 'firefox' | 'image' | 'package' {
+): 'chrome-for-testing' | 'chromium' | 'debian' | 'firefox' | 'image' | 'package' {
 	if (browser === 'firefox') return 'firefox';
-	if (browser === 'chrome') return major >= 113 ? 'chrome-for-testing' : 'chromium';
+	if (browser === 'chrome')
+		return major >= 113 ? 'chrome-for-testing' : major in DEBIAN_CHROMIUM ? 'debian' : 'chromium';
 	if (major < OLDEST_EDGE) throw new Unsupported(`Edge ${major} cannot be driven`);
 	return major < 120 ? 'image' : 'package';
 }
@@ -187,6 +239,31 @@ function intact(folder: string, marker: string): boolean {
 	);
 }
 
+/** A shell word holding the text as it is. */
+const quoted = (text: string) => "'" + text.replaceAll("'", "'\\''") + "'";
+
+/**
+ * The launcher of an install that brings its own libraries: a script that puts them first on
+ * LD_LIBRARY_PATH and runs the executable with every argument. The browser's helpers, and the
+ * browser chromedriver starts, inherit that environment.
+ */
+export function launcher(executable: string, libraries: readonly string[]): string {
+	return [
+		'#!/bin/sh',
+		`LD_LIBRARY_PATH=${libraries.map(quoted).join(':')}\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}`,
+		'export LD_LIBRARY_PATH',
+		`exec ${quoted(executable)} "$@"`,
+		''
+	].join('\n');
+}
+
+/** The libraries an executable links to that cannot be found with an environment, as ldd names them. */
+function missingLibraries(executable: string, env: NodeJS.ProcessEnv): string[] {
+	const done = spawnSync('ldd', [executable], { encoding: 'utf8', env });
+	if (done.error) throw done.error;
+	return [...done.stdout.matchAll(/^\s*(\S+) => not found/gm)].map((m) => m[1]!);
+}
+
 /** Installs one artifact into the cache folder (once, then checked) and returns its executable. */
 export async function installArtifact(
 	artifact: Artifact,
@@ -211,19 +288,42 @@ export async function installArtifact(
 		if (!existsSync(marker)) writeFileSync(marker, treeHash(installed.path));
 		return installed.executablePath;
 	}
-	const folder = join(cacheDir, 'pinned', artifact.sha256.slice(0, 16));
+	const parts = [artifact, ...(artifact.with ?? [])];
+	// Named by every archive's hash: another set of packages is another install.
+	const key = artifact.with?.length
+		? createHash('sha256')
+				.update(parts.map((p) => p.sha256).join('\n'))
+				.digest('hex')
+		: artifact.sha256;
+	const folder = join(cacheDir, 'pinned', key.slice(0, 16));
 	const files = join(folder, 'files');
 	const marker = join(folder, '.unpacked');
 	if (!intact(files, marker)) {
 		rmSync(folder, { recursive: true, force: true });
-		const archive = await downloadPinned(
-			artifact.url,
-			artifact.sha256,
-			join(folder, 'archive', basename(new URL(artifact.url).pathname))
-		);
-		unpack(archive, files);
+		for (const part of parts) {
+			const archive = await downloadPinned(
+				part.url,
+				part.sha256,
+				join(folder, 'archive', decodeURIComponent(basename(new URL(part.url).pathname)))
+			);
+			unpack(archive, files);
+		}
 		rmSync(join(folder, 'archive'), { recursive: true, force: true });
 		writeFileSync(marker, treeHash(files));
 	}
-	return join(files, artifact.path);
+	const executable = join(files, artifact.path);
+	if (!artifact.libraryPath?.length) return executable;
+	const libraries = artifact.libraryPath.map((path) => join(files, path));
+	const missing = missingLibraries(executable, {
+		...process.env,
+		LD_LIBRARY_PATH: [...libraries, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
+	});
+	if (missing.length)
+		throw Error(
+			`${artifact.url}: ${artifact.path} links to ${missing.join(', ')}, which neither this machine nor the packages pinned with it in releases.lock.json carry`
+		);
+	// Written on every use, from the checked files: it is not part of what was downloaded.
+	const launch = join(folder, 'launch');
+	writeFileSync(launch, launcher(executable, libraries), { mode: 0o755 });
+	return launch;
 }

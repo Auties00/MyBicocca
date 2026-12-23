@@ -112,8 +112,12 @@ export function desktopPins(lock: Lock): Pinned[] {
 				}
 				for (const role of ['browser', 'driver'] as const) {
 					const artifact = release[role];
-					if (artifact)
-						out.push(urlPin(`${id} ${role}`, LOCK_SOURCE, artifactUrl(artifact, platform), artifact.sha256));
+					if (!artifact) continue;
+					out.push(urlPin(`${id} ${role}`, LOCK_SOURCE, artifactUrl(artifact, platform), artifact.sha256));
+					// The packages unpacked beside it, each by its own file name.
+					if (!isPuppeteer(artifact))
+						for (const part of artifact.with ?? [])
+							out.push(urlPin(`${id} ${role} ${decodeURIComponent(part.url.split('/').at(-1)!)}`, LOCK_SOURCE, part.url, part.sha256));
 				}
 			}
 	return out;
