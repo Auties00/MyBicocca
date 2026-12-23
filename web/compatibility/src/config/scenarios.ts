@@ -34,6 +34,8 @@ export const DIALOG = 'dialog[open]';
 const confirm = press(DIALOG + ' .buttons button:last-child');
 const primary = press(DIALOG + ' footer button:last-child');
 const LIBRARY = 'services/library/4912615d-501b-4c4e-a2a7-ccaec81c5429';
+/** An event's details as a popover beside its card (wide layouts; a phone opens a sheet instead). */
+const EVENT_BESIDE = { panel: '[data-event-details]', anchor: 'button.card.selected[data-event]' };
 const startQuiz = [
 	press('main button', 'Inizia il tentativo'),
 	confirm,
@@ -185,7 +187,18 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'event',
 		uses: ['calendar/components/EventOverlay', 'calendar/components/EventPopover'],
 		route: 'calendar?view=day',
-		open: [press('button.card', 'Basi di Dati')]
+		open: [press('button.card', 'Basi di Dati')],
+		beside: EVENT_BESIDE
+	},
+	{
+		// The week's details, where the strip of weeks scrolls under them (Chrome 133 to 138 placed them
+		// a week to the right, Firefox 162 half out of the window).
+		name: 'event-week',
+		uses: ['calendar/components/EventPopover'],
+		route: 'calendar?view=week',
+		open: [press('button.card', 'Basi di Dati')],
+		wide: true,
+		beside: EVENT_BESIDE
 	},
 	{
 		name: 'quiz-start',
