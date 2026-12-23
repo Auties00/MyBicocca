@@ -13,12 +13,15 @@ test('every pin from the four sources is collected, once, with an address to che
 	const ids = pins.map((p) => p.id);
 	assert.equal(new Set(ids).size, ids.length, 'pin ids are unique');
 
-	// Desktop: an entry per browser, driver and image in the lockfile.
+	// Desktop: an entry per browser, driver and image in the lockfile, and per package beside one.
 	let artifacts = 0;
 	for (const browsers of Object.values(sources.lock))
 		for (const releases of Object.values(browsers ?? {}))
-			for (const release of Object.values(releases ?? {}))
+			for (const release of Object.values(releases ?? {})) {
 				artifacts += Number(!!release.browser) + Number(!!release.driver) + Number(!!release.image);
+				for (const artifact of [release.browser, release.driver])
+					if (artifact && 'with' in artifact) artifacts += artifact.with?.length ?? 0;
+			}
 	assert.equal(pins.filter((p) => p.source.endsWith('releases.lock.json')).length, artifacts);
 	// Android: every APK (TestDPC among them) and every geckodriver.
 	assert.equal(
@@ -62,6 +65,17 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 					browser: { source: 'chromium', buildId: '870763', sha256: HASH },
 					driver: { url: 'https://storage.googleapis.com/x/chromedriver_linux64.zip', sha256: HASH, path: 'c' }
 				},
+				'109': {
+					version: '109.0.5414.119',
+					browser: {
+						url: 'https://snapshot.debian.org/archive/debian-security/20230126T183010Z/pool/updates/main/c/chromium/chromium_109.0.5414.119-1~deb11u1_amd64.deb',
+						sha256: HASH,
+						path: 'usr/lib/chromium/chromium',
+						with: [{ url: 'https://snapshot.debian.org/archive/debian-security/20230918T213615Z/pool/updates/main/f/flac/libflac8_1.3.3-2%2Bdeb11u2_amd64.deb', sha256: HASH }],
+						libraryPath: ['usr/lib/x86_64-linux-gnu']
+					},
+					driver: { url: 'https://snapshot.debian.org/d/chromium-driver.deb', sha256: HASH, path: 'usr/bin/chromedriver' }
+				},
 				'157': {
 					version: '157.0.8103.78',
 					browser: { source: 'chrome', buildId: '157.0.8103.78', sha256: HASH },
@@ -93,6 +107,9 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 	assert.deepEqual(Object.keys(pins), [
 		'desktop linux chrome 91 browser',
 		'desktop linux chrome 91 driver',
+		'desktop linux chrome 109 browser',
+		'desktop linux chrome 109 browser libflac8_1.3.3-2+deb11u2_amd64.deb',
+		'desktop linux chrome 109 driver',
 		'desktop linux chrome 157 browser',
 		'desktop linux chrome 157 driver',
 		'desktop linux firefox 115 browser',
@@ -102,6 +119,10 @@ test('desktop artifacts resolve to the addresses @puppeteer/browsers downloads, 
 		'desktop linux msedge 120 driver'
 	]);
 	const url = (id: string) => (pins[id] as Extract<Pinned, { kind: 'url' }>).url;
+	assert.equal(
+		url('desktop linux chrome 109 browser libflac8_1.3.3-2+deb11u2_amd64.deb'),
+		'https://snapshot.debian.org/archive/debian-security/20230918T213615Z/pool/updates/main/f/flac/libflac8_1.3.3-2%2Bdeb11u2_amd64.deb'
+	);
 	assert.equal(url('desktop linux chrome 91 browser'), 'https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/870763/chrome-linux.zip');
 	assert.equal(
 		url('desktop linux chrome 157 driver'),

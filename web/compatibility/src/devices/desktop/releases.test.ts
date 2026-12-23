@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { Unsupported } from '../device.ts';
 import { byVersion, googleMd5 } from '../../pins/lock.ts';
 import { geckodriverFor } from '../geckodriver.ts';
+import { spawnSync } from 'node:child_process';
 import {
+	DEBIAN_CHROMIUM,
 	isPuppeteer,
+	launcher,
 	readLock,
 	resolveChromedriver,
 	resolveRelease,
@@ -60,8 +63,28 @@ describe('releases', () => {
 		);
 	});
 
+	it('starts an install that brings its libraries with them first on its library path', {
+		skip: process.platform === 'win32' && 'needs a POSIX shell'
+	}, () => {
+		const folder = mkdtempSync(join(tmpdir(), "launch it's "));
+		try {
+			const program = join(folder, 'program');
+			writeFileSync(program, '#!/bin/sh\nprintf "%s|" "$LD_LIBRARY_PATH" "$@"\n', { mode: 0o755 });
+			const launch = join(folder, 'launch');
+			writeFileSync(launch, launcher(program, [join(folder, 'a'), join(folder, 'b')]), { mode: 0o755 });
+			const run = (env: NodeJS.ProcessEnv) =>
+				spawnSync(launch, ['one', 'two words', "it's"], { encoding: 'utf8', env }).stdout;
+			assert.equal(run({}), `${folder}/a:${folder}/b|one|two words|it's|`);
+			assert.equal(run({ LD_LIBRARY_PATH: '/x' }), `${folder}/a:${folder}/b:/x|one|two words|it's|`);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
 	it('takes each release from where it is published', () => {
 		assert.equal(sourceFor('chrome', 112), 'chromium');
+		assert.equal(sourceFor('chrome', 91), 'chromium');
+		assert.equal(sourceFor('chrome', 109), 'debian');
 		assert.equal(sourceFor('chrome', 113), 'chrome-for-testing');
 		assert.equal(sourceFor('msedge', 104), 'image');
 		assert.equal(sourceFor('msedge', 119), 'image');
@@ -117,7 +140,20 @@ describe('releases', () => {
 			}
 			for (const artifact of [release.browser!, release.driver!]) {
 				assert.match(artifact.sha256, /^[0-9a-f]{64}$/, name);
-				if (!isPuppeteer(artifact)) assert.match(artifact.url, /^https:\/\//, name);
+				if (isPuppeteer(artifact)) continue;
+				assert.match(artifact.url, /^https:\/\//, name);
+				for (const part of artifact.with ?? []) {
+					assert.match(part.sha256, /^[0-9a-f]{64}$/, name);
+					assert.match(part.url, /^https:\/\/snapshot\.debian\.org\/archive\//, name);
+				}
+				assert.equal(!!artifact.with?.length, !!artifact.libraryPath?.length, `${name}: packages beside it go with a library path`);
+			}
+			if (browser === 'chrome' && Number(major) in DEBIAN_CHROMIUM) {
+				// Debian's build: the browser with chromium-common and every library, the driver with the libraries.
+				const libraries = DEBIAN_CHROMIUM[Number(major)]!.libraries.length;
+				assert.equal(release.version, DEBIAN_CHROMIUM[Number(major)]!.version.replace(/-[^-]+$/, ''), name);
+				assert.equal((release.browser as { with: unknown[] }).with.length, libraries + 1, name);
+				assert.equal((release.driver as { with: unknown[] }).with.length, libraries, name);
 			}
 			assert.equal(
 				sourceFor(browser as 'chrome', Number(major)) === 'chromium',

@@ -1,7 +1,8 @@
 // Pins older desktop releases in releases.lock.json: the newest build of each major version asked
 // for, the driver of its time, and the SHA-256 of every archive, read from the publisher where it
 // publishes one (Firefox's SHA256SUMS, Microsoft's package index, Docker Hub's digests) and hashed
-// from the download where it does not (Chrome for Testing, Chromium snapshots, drivers). The weekly
+// from the download where it does not (Chrome for Testing, Chromium snapshots, drivers; Debian's
+// packages, checked against the SHA-1 snapshot.debian.org names each by). The weekly
 // job runs it (src/cli/lock.ts) with the versions config/support.ts picks and opens a PR with the
 // result.
 import { createHash } from 'node:crypto';
@@ -9,6 +10,8 @@ import { writeFileSync } from 'node:fs';
 import type { OldBrowser } from '../config/support.ts';
 import { geckodriverFor } from '../devices/geckodriver.ts';
 import {
+	DEBIAN_CHROMIUM,
+	DEBIAN_LIBRARY_PATH,
 	LOCK_FILE,
 	sourceFor,
 	type Chromedriver,
@@ -34,17 +37,22 @@ export function googleMd5(header: string | null): string | undefined {
 
 /**
  * The SHA-256 of what an address serves, hashed as it streams. Where the server declares an MD5
- * (Google Cloud Storage: Chrome for Testing, Chromium snapshots), the download must match it too.
+ * (Google Cloud Storage: Chrome for Testing, Chromium snapshots), the download must match it too,
+ * and so it must match the SHA-1 given for it (snapshot.debian.org's own name for each file).
  */
-export async function hashOf(url: string): Promise<string> {
+export async function hashOf(url: string, sha1?: string): Promise<string> {
 	const response = await fetch(url);
 	if (!response.ok || !response.body) throw Error(`${url}: HTTP ${response.status}`);
 	const sha256 = createHash('sha256');
 	const md5 = createHash('md5');
+	const sha1sum = createHash('sha1');
 	for await (const chunk of response.body) {
 		sha256.update(chunk);
 		md5.update(chunk);
+		sha1sum.update(chunk);
 	}
+	const sha1Got = sha1sum.digest('hex');
+	if (sha1 && sha1 !== sha1Got) throw Error(`${url}: SHA-1 ${sha1Got}, but it is listed as ${sha1}`);
 	const declared = googleMd5(response.headers.get('x-goog-hash'));
 	const got = md5.digest('base64');
 	if (declared && declared !== got)
@@ -114,6 +122,67 @@ async function chromiumSnapshot(major: number): Promise<Release> {
 		};
 	}
 	throw Error(`No Chromium snapshot with a chromedriver near ${base} (Chrome ${major})`);
+}
+
+const SNAPSHOT = 'https://snapshot.debian.org';
+
+/** An address with the characters Debian's file names carry escaped (`~`, `+`, `:`). */
+const escaped = (path: string) => path.replace(/[~+:]/g, (c) => encodeURIComponent(c));
+
+/**
+ * A Debian package's amd64 build (or its build for every architecture) on snapshot.debian.org: the
+ * address in the archive that first carried it, and its SHA-256, checked against snapshot's SHA-1.
+ */
+export async function debianPackage(name: string, version: string): Promise<{ url: string; sha256: string }> {
+	const { result: versions } = JSON.parse(
+		await text(`${SNAPSHOT}/mr/binary/${encodeURIComponent(name)}/`)
+	) as { result: { binary_version: string; source: string; version: string }[] };
+	const found = versions.find((v) => v.binary_version === version);
+	if (!found) throw Error(`snapshot.debian.org has no ${name} ${version}`);
+	const files = JSON.parse(
+		await text(
+			`${SNAPSHOT}/mr/package/${encodeURIComponent(found.source)}/${encodeURIComponent(found.version)}/binfiles/${encodeURIComponent(name)}/${encodeURIComponent(version)}?fileinfo=1`
+		)
+	) as {
+		result: { architecture: string; hash: string }[];
+		fileinfo: Record<string, { archive_name: string; first_seen: string; path: string; name: string }[]>;
+	};
+	const build =
+		files.result.find((r) => r.architecture === 'amd64') ??
+		files.result.find((r) => r.architecture === 'all');
+	const seen = build && files.fileinfo[build.hash]?.toSorted((a, b) => a.first_seen.localeCompare(b.first_seen))[0];
+	if (!build || !seen) throw Error(`snapshot.debian.org has no amd64 build of ${name} ${version}`);
+	const url = `${SNAPSHOT}/archive/${seen.archive_name}/${seen.first_seen}${escaped(`${seen.path}/${seen.name}`)}`;
+	return { url, sha256: await hashOf(url, build.hash) };
+}
+
+/** Debian's build of a Chrome release (DEBIAN_CHROMIUM): the browser and its driver, each with its libraries. */
+async function debianChromium(major: number): Promise<Release> {
+	const release = DEBIAN_CHROMIUM[major];
+	if (!release) throw Error(`DEBIAN_CHROMIUM names no Chrome ${major}`);
+	const libraries = [];
+	for (const spec of release.libraries) {
+		const at = spec.indexOf('=');
+		libraries.push(await debianPackage(spec.slice(0, at), spec.slice(at + 1)));
+	}
+	const browser = await debianPackage('chromium', release.version);
+	const common = await debianPackage('chromium-common', release.version);
+	const driver = await debianPackage('chromium-driver', release.version);
+	return {
+		version: release.version.replace(/-[^-]+$/, ''),
+		browser: {
+			...browser,
+			path: 'usr/lib/chromium/chromium',
+			with: [common, ...libraries],
+			libraryPath: DEBIAN_LIBRARY_PATH
+		},
+		driver: {
+			...driver,
+			path: 'usr/bin/chromedriver',
+			with: libraries,
+			libraryPath: DEBIAN_LIBRARY_PATH
+		}
+	};
 }
 
 async function firefox(major: number): Promise<Release> {
@@ -202,6 +271,8 @@ export async function pin(browser: OldBrowser, major: number): Promise<Release> 
 			return chromeForTesting(major);
 		case 'chromium':
 			return chromiumSnapshot(major);
+		case 'debian':
+			return debianChromium(major);
 		case 'firefox':
 			return firefox(major);
 		case 'image':
