@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'common/**'
+      # Nothing builds the navigation engine yet; drop this once the apps load it.
+      - '!common/navigation-engine/**'
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
@@ -19,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'common/**'
+      - '!common/navigation-engine/**'
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).

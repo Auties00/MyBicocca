@@ -6,12 +6,15 @@ on:
     paths:
       - 'android/**'
       - 'common/**'
+      # Nothing builds the navigation engine yet; drop this once the apps load it.
+      - '!common/navigation-engine/**'
       - '.github/workflows/android-ci.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
     paths:
       - 'android/**'
       - 'common/**'
+      - '!common/navigation-engine/**'
       - '.github/workflows/android-ci.yml'
   workflow_dispatch:
 
