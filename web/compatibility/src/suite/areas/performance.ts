@@ -29,11 +29,13 @@ const LIGHTHOUSE: { route: string; build: 'prod' | 'demo' }[] = [
 ];
 const FLOOR = { accessibility: 0.9, 'best-practices': 0.9 } as const;
 /**
- * The oldest Chromium Lighthouse drives, as its documentation states it (Lighthouse 13.9.1, readme,
- * `--chrome-path`: "Requires Chromium version 66.0 or later"). Every Chromium of the matrix is newer;
- * the check keeps a future old release from being audited by a Lighthouse that cannot drive it.
+ * The oldest Chromium Lighthouse 13.9.1 drives, as tried: its readme says 66 (`--chrome-path`), but
+ * on Ubuntu 24.04, auditing the sign-in page through chrome-launcher, Chromium 91 refuses the
+ * Target.getTargetInfo it asks of every target it attaches to ("Not allowed", which failed CI run
+ * 51100995406's audits and left the browser down), and 106, 109, 113 and 114 never answer within its
+ * 30 s ("Timed out after waiting 30000ms", chrome-109 on CI too); 115, 120, 125 and 159 audit it.
  */
-const LIGHTHOUSE_OLDEST_CHROMIUM = 66;
+const LIGHTHOUSE_OLDEST_CHROMIUM = 115;
 
 /** The system's own browser, for targets that run it (stable desktop channels). */
 function systemBinary(browser: string): string | undefined {

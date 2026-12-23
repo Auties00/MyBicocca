@@ -136,6 +136,7 @@ test('a page, layer or flow that breaks the schema fails when it is read', async
 test('a page that goes on by design does so at the widths it says, to the address with its query', () => {
 	// The course beside the list: open, from 1280 px; narrower a page of its own, never the plain list.
 	assert.deepEqual(landing('profile/exams/25001', 1280), { to: '/profile/exams?course=25001', must: true });
+	assert.deepEqual(landing('profile/exams/25001', 1280, false), { must: false });
 	assert.deepEqual(landing('profile/exams/25001', 1279), { must: false });
 	assert.deepEqual(landing('profile/exams/25001', 390), { must: false });
 	// Settings: always from 1280 px, by its layout's own measure from 960, never narrower.

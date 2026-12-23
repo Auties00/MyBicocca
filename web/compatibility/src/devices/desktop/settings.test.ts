@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { clipped } from './input.ts';
-import { BrowserSettings } from './settings.ts';
+import { Unsupported } from '../device.ts';
+import { BrowserSettings, forcedColorsNotApplied } from './settings.ts';
 
 /** A window of a browser as settings.ts drives it: every command it gets, in order. */
 function fakeWindow(
@@ -110,5 +111,20 @@ describe('a viewport the screen cannot hold', () => {
 		);
 		assert.equal(await clipped(window({ width: 844, height: 390 }) as never), undefined);
 		assert.equal(await clipped(window() as never), undefined);
+	});
+});
+
+describe('forced colours not applied', () => {
+	it('is unsupported only where it is known not to apply: Chrome 91', () => {
+		assert.ok(forcedColorsNotApplied(91) instanceof Unsupported);
+		assert.ok(forcedColorsNotApplied(105) instanceof Unsupported);
+	});
+
+	it('fails on a Chromium that applies it, and on one of unknown version', () => {
+		for (const major of [106, 109, 159, undefined]) {
+			const error = forcedColorsNotApplied(major);
+			assert.ok(!(error instanceof Unsupported), String(major));
+			assert.match(error.message, /forced-colors: none/);
+		}
 	});
 });

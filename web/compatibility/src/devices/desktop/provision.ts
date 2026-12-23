@@ -27,7 +27,16 @@ import {
 	type Display,
 	type Size
 } from './display.ts';
-import { ensureScreen, killTree, stopScreen } from './processes.ts';
+import {
+	ensureScreen,
+	holding,
+	killTree,
+	listProcessesLater,
+	ownChild,
+	processAt,
+	processesWith,
+	stopScreen
+} from './processes.ts';
 import { NoVirtualDisplay, virtualScreen } from './virtualDisplay.ts';
 import {
 	installArtifact,
@@ -279,7 +288,10 @@ async function engineOf(binary: string): Promise<number> {
 		}
 		throw Error(`${binary} never told DevTools its engine`);
 	} finally {
-		killTree(child.pid);
+		// Only while it runs: an ended child's pid may be anyone's now. What it started, by the profile.
+		if (child.exitCode === null && child.signalCode === null) killTree(processAt(child.pid), ownChild);
+		const list = await listProcessesLater();
+		for (const leftover of processesWith(profile, list)) killTree(leftover, holding(profile), () => list);
 		// The probe's own screen: each configuration's process starts the one it films.
 		if (started) stopScreen();
 		rmSync(profile, { recursive: true, force: true, maxRetries: 5 });

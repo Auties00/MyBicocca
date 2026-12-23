@@ -1,6 +1,6 @@
 // A desktop browser's windows besides the page's: those its device owns (installed app windows, tabs
 // the page opened), found by what is new against the windows before an action, and every other one,
-// which is a popup to name and close.
+// which is a popup to name and close. Handles that are the browser's own interface are no windows.
 import { setTimeout as delay } from 'node:timers/promises';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { isDead } from './errors.ts';
@@ -21,6 +21,14 @@ interface PageWindow {
 	home(): Promise<void>;
 	/** Declines the dialog over the page, if one is open; returns its text. */
 	dismissDialog(): Promise<string | undefined>;
+	/**
+	 * Which of these handles are the browser's own interface rather than windows: chromedriver lists
+	 * DevTools targets of type `other` among the windows, and Opera's address bar dropdown and its
+	 * preloaded start page are such targets, there all along. Not ours to close: closing the dropdown
+	 * takes chromedriver 20 s and leaves it there, and the start page comes back under a new handle
+	 * (Opera 142, three times a scenario).
+	 */
+	surfaces(handles: string[]): Promise<Set<string>>;
 }
 
 /** A window the device owns beside its page, or a browser of its own an installed app got. */
@@ -52,13 +60,20 @@ export class BrowserWindows<W extends OwnedWindow> {
 
 	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
 	async snapshot() {
-		this.#known = new Set(await this.#page.live().getWindowHandles());
+		this.#known = new Set(await this.#handles());
+	}
+
+	/** The handles of the browser's windows, without those of its own interface (see `surfaces`). */
+	async #handles(): Promise<string[]> {
+		const handles = await this.#page.live().getWindowHandles();
+		const surfaces = await this.#page.surfaces(handles);
+		return handles.filter((h) => !surfaces.has(h));
 	}
 
 	/** Every window of this session other than the page's and its app windows, by title and address. */
 	async others(): Promise<{ handle: string; name: string }[]> {
 		const s = this.#page.live();
-		const handles = await s.getWindowHandles();
+		const handles = await this.#handles();
 		const mine = new Set([this.#page.handle, ...this.appHandles()]);
 		const found: { handle: string; name: string }[] = [];
 		try {
@@ -111,13 +126,12 @@ export class BrowserWindows<W extends OwnedWindow> {
 	 * path the step expects the tab at.
 	 */
 	async opened(expect?: RegExp): Promise<string> {
-		const s = this.#page.live();
 		const mine = new Set([this.#page.handle, ...this.appHandles()]);
 		let chosen: NewTab | undefined;
 		let fresh: string[] = [];
 		for (let i = 0; i < 40 && !chosen; i++) {
 			checkpoint();
-			fresh = (await s.getWindowHandles()).filter((h) => !this.#known.has(h) && !mine.has(h));
+			fresh = (await this.#handles()).filter((h) => !this.#known.has(h) && !mine.has(h));
 			chosen =
 				fresh.length > 1
 					? pickOpened(await this.#addresses(fresh), expect)
@@ -153,13 +167,12 @@ export class BrowserWindows<W extends OwnedWindow> {
 
 	/** The window `open` makes the browser show, or nothing if none came; `open` false: none asked for. */
 	async added(open: () => boolean | Promise<boolean>): Promise<string | undefined> {
-		const s = this.#page.live();
-		const before = new Set(await s.getWindowHandles());
+		const before = new Set(await this.#handles());
 		if (!(await open())) return undefined;
 		for (let i = 0; i < 60; i++) {
 			checkpoint();
 			await delay(250);
-			const added = (await s.getWindowHandles()).find((h) => !before.has(h));
+			const added = (await this.#handles()).find((h) => !before.has(h));
 			if (added) return added;
 		}
 		return undefined;

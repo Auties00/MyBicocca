@@ -1,6 +1,6 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
-import { describe, documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, within, type Control } from './dom.ts';
+import { belongs, describe, documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
 const MARKER = 'data-ci-marker';
@@ -8,6 +8,103 @@ const MARKER = 'data-ci-marker';
 const KEPT = 'data-ci-style';
 /** Elements that hold no marks of their own: the marks go in their parent, over their box. */
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IMG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
+/** Where `paint` puts the column of marks, across the control: its middle first, else a quarter in. */
+const COLUMNS = [0.5, 0.25, 0.75];
+/** The column `paint` chose, on the marked control, for `aimed`. */
+const COLUMN = 'data-ci-column';
+
+/**
+ * Where `paint` puts the three marks in `control` with its column `column` across: the window's points,
+ * in its document's own coordinates. A tall control, or one partly hidden, is marked around the middle
+ * of what of it shows; a mark on a cut edge is only half there.
+ */
+function markPoints(control: HTMLElement, column: number) {
+	const field = FIELDS.has(control.tagName);
+	const box = control.getBoundingClientRect();
+	// What of the control shows: the boxes that clip it (a timeline that scrolls) and the visible part
+	// of the window (an open keyboard, a control half out of it). A mark outside it is not drawn.
+	let seen = [box.top, box.bottom];
+	for (let p = control.parentElement; p; p = p.parentElement)
+		if (styleOf(p).overflow !== 'visible') {
+			const r = p.getBoundingClientRect();
+			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
+		}
+	// In a frame's coordinates where the control is in one.
+	const visual = viewport().visual;
+	const top = visual.offsetTop - frameOffset(control).y;
+	seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
+	const tall = !field && box.height > 88;
+	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
+	const middle = (seen[0] + seen[1]) / 2 - box.top;
+	const spread = Math.max(8, Math.min(22, (seen[1] - seen[0]) / 2 - 10));
+	const offsets = tall || partly ? [middle - spread, middle, middle + spread] : [4, box.height / 2, box.height - 4];
+	const x = box.left + box.width * (field ? 0.5 : column);
+	return { field, box, tall, partly, offsets, points: offsets.map((offset) => [x, box.top + offset] as const) };
+}
+
+/** What a point hits in a document, down through open shadow roots. */
+function hitAt(doc: Document, x: number, y: number): Element | null {
+	let hit = doc.elementFromPoint(x, y);
+	while (hit?.shadowRoot) {
+		const inner = hit.shadowRoot.elementFromPoint(x, y);
+		if (!inner || inner === hit) break;
+		hit = inner;
+	}
+	return hit;
+}
+
+/**
+ * Whether a point of the control's document is in the visual viewport: what the screen shows. Firefox
+ * on Android hit-tests points below it too (as far down as its toolbar could slide away), so a point
+ * the page answers for may still be off the screen.
+ */
+function inView(control: HTMLElement, x: number, y: number) {
+	const visual = viewport().visual;
+	const at = frameOffset(control);
+	const left = visual.offsetLeft - at.x,
+		top = visual.offsetTop - at.y;
+	return x >= left && x < left + visual.width && y >= top && y < top + visual.height;
+}
+
+/** What a finger at a point of the control's document meets: the control, inside it, or its label. */
+function reaches(control: HTMLElement, x: number, y: number) {
+	return inView(control, x, y) && belongs(hitAt(control.ownerDocument, x, y), control);
+}
+
+/** Whether a finger reaches the control at each mark of a column. */
+function clearAt(control: HTMLElement, column: number) {
+	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
+}
+
+/** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
+function middleReached(control: HTMLElement) {
+	const r = control.getBoundingClientRect();
+	return reaches(control, r.left + r.width / 2, r.top + r.height / 2);
+}
+
+/**
+ * The first column the control can be pressed in, as things stand: one whose three marks a finger
+ * reaches (a person taps the part of a card a floating button leaves free). Undefined when none.
+ */
+function reachableColumn(control: HTMLElement) {
+	return (FIELDS.has(control.tagName) ? [0.5] : COLUMNS).find((column) => clearAt(control, column));
+}
+
+/**
+ * What the page says a finger meets where the marked control is to be pressed (the middle mark of
+ * the column `paint` chose): null when it is the control, inside it, or its label; else what it is.
+ * Next to the marks, which prove what is drawn, this is the page's own word on who takes the tap.
+ */
+export function aimed(): string | null {
+	const control = marked();
+	if (!control) return 'nothing marked';
+	const column = Number(control.getAttribute(COLUMN) ?? '0.5');
+	const [x, y] = markPoints(control, column).points[1];
+	if (!inView(control, x, y)) return 'nothing: the point is off the screen';
+	const hit = hitAt(control.ownerDocument, x, y);
+	if (belongs(hit, control)) return null;
+	return hit ? describe(hit) : 'nothing (outside the window)';
+}
 
 /** The control `seek` marked, if it is still in the document or one of its frames. */
 export function marked() {
@@ -94,7 +191,11 @@ function searched(where: Within | undefined): Document[] {
  * `within` narrows that to the page, or to the frames it selects. Busy while a view transition runs.
  */
 export function seek(what: { css: string; text?: string; within?: Within }): Sought {
-	for (const doc of documents()) for (const old of doc.querySelectorAll('[' + TARGET + ']')) old.removeAttribute(TARGET);
+	for (const doc of documents())
+		for (const old of doc.querySelectorAll('[' + TARGET + ']')) {
+			old.removeAttribute(TARGET);
+			old.removeAttribute(COLUMN);
+		}
 	if (transitioning()) return 'busy';
 	let sought: Sought = 'missing';
 	for (const doc of searched(what.within)) {
@@ -135,8 +236,10 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 			unavailable = 'disabled';
 			continue;
 		}
-		// A control busy with what it started (its spinner showing) takes no press until it is done.
-		if (e.getAttribute('aria-busy') === 'true') {
+		// A control busy with what it started (its spinner showing), or in a part of the page still
+		// changing (a list of results that the next answers reorder), takes no press until it is done:
+		// a person waits for it.
+		if (e.closest('[aria-busy="true"]')) {
 			unavailable ??= 'busy';
 			continue;
 		}
@@ -145,14 +248,18 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	if (!found.length) return unavailable ?? 'missing';
 	// Some controls have a twin parked out of sight, in a bar that slides in as the page scrolls. A
 	// person presses the one in reach, and scrolls only when there is none.
+	// In reach: its middle (where a press without marks lands: desktops, a control half out of a low
+	// window), and every mark of one of its columns (a control whose middle shows above a floating bar
+	// while its lower edge is under it is scrolled clear too).
+	const reach = (target: HTMLElement) => middleReached(target) && reachableColumn(target) !== undefined;
 	const scrolled = (target: HTMLElement) => {
 		reveal(target, 'center', 'nearest');
-		return within(target);
+		return reach(target);
 	};
-	const one = (found.length > 1 && (found.find(within) || found.find(scrolled))) || found[0];
+	const one = (found.length > 1 && (found.find(reach) || found.find(scrolled))) || found[0];
 	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
 	// the scroll can come over a control scrolled to for nothing.
-	if (found.length === 1 && !within(one)) scrolled(one);
+	if (found.length === 1 && !reach(one)) scrolled(one);
 	one.setAttribute(TARGET, '');
 	return 'found';
 }
@@ -191,6 +298,10 @@ export async function paint(): Promise<void> {
 	const field = FIELDS.has(control.tagName);
 	const holder = field ? control.parentElement : control;
 	if (!holder) throw Error('The marked field has no parent to hold the marks');
+	// The column a finger reaches, its middle first; where none does, the middle, which the screen
+	// then shows covered.
+	const column = reachableColumn(control) ?? 0.5;
+	control.setAttribute(COLUMN, String(column));
 	// Only the attribute is touched, never the style object: Blink writes back an emptied style object
 	// as `style=""` after the attribute was removed.
 	const own = holder.getAttribute('style') ?? '';
@@ -199,34 +310,14 @@ export async function paint(): Promise<void> {
 		holder.setAttribute('style', (own.trim() ? own.replace(/;?\s*$/, ';') : '') + 'position:relative');
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
 	// tall parent is not the parent's middle.
-	const box = control.getBoundingClientRect(),
-		around = holder.getBoundingClientRect();
+	const { box, tall, partly, offsets } = markPoints(control, column);
+	const around = holder.getBoundingClientRect();
 	const y = (offset: number) =>
 		field ? box.top - around.top - holder.clientTop + holder.scrollTop + offset + 'px' : null;
 	const left = field
 		? box.left - around.left - holder.clientLeft + holder.scrollLeft + box.width / 2 + 'px'
-		: '50%';
-	// What of the control shows: the boxes that clip it (a timeline that scrolls) and the visible part
-	// of the window (an open keyboard, a control half out of it). A mark outside it is not drawn.
-	let seen = [box.top, box.bottom];
-	for (let p = control.parentElement; p; p = p.parentElement)
-		if (styleOf(p).overflow !== 'visible') {
-			const r = p.getBoundingClientRect();
-			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
-		}
-	// In a frame's coordinates where the control is in one.
-	const visual = viewport().visual;
-	const top = visual.offsetTop - frameOffset(control).y;
-	seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
-	// A tall control (an event's card), or one partly hidden, is pressed around the middle of what of it
-	// shows; a mark on a cut edge is only half there.
-	const tall = !field && box.height > 88;
-	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
-	const middle = (seen[0] + seen[1]) / 2 - box.top;
-	const spread = Math.max(8, Math.min(22, (seen[1] - seen[0]) / 2 - 10));
-	const nearMiddle = [middle - spread, middle, middle + spread];
-	const offsets = tall || partly ? nearMiddle : [4, box.height / 2, box.height - 4];
-	const css = tall || partly ? nearMiddle.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
+		: column * 100 + '%';
+	const css = tall || partly ? offsets.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
 	const tops = offsets.map((offset, i) => y(offset) ?? css[i]);
 	MARKERS.forEach((color, i) => {
 		const mark = holder.ownerDocument.createElement('span');

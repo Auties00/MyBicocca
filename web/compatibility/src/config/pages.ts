@@ -99,13 +99,16 @@ export const pages: readonly Page[] = z
  * Where a page goes on to by design at some window widths: `at`, the address with its query as the
  * app writes it. From `from` px wide (the viewport's) it always goes there; from `mayFrom` it may
  * already, where its layout decides by a measure of its own; narrower, it stays at its own address.
- * Where it shows inside `stays` (a CSS selector) it stays at its own address at any width.
+ * Where it shows inside `stays` (a CSS selector) it stays at its own address at any width, and where
+ * the browser lacks `needs` (a CSS feature, as `CSS.supports` takes it), which the layout it goes on
+ * to is built with, too.
  */
 export interface Landing {
 	at: string;
 	from: number;
 	mayFrom?: number;
 	stays?: string;
+	needs?: string;
 }
 
 /** The pages that go on to another address of the app's own at some widths, by design. */
@@ -116,16 +119,24 @@ export const LANDS: Readonly<Record<string, Landing>> = {
 	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail), the
 	// course still the one open; narrower it stays a page of its own. Only as a page: in the Profile's
 	// pane over the calendar (opened beside the rail, and still open once the window widened past
-	// 1280 px) the course is docked and stays at its own address.
-	'profile/exams/25001': { at: '/profile/exams?course=25001', from: 1280, stays: 'dialog[open] .profile' }
+	// 1280 px) the course is docked and stays at its own address. Container queries split the list
+	// and the course (ListDetail): without them (Chrome before 105) the list stands alone at any
+	// width, and the course stays a page of its own.
+	'profile/exams/25001': {
+		at: '/profile/exams?course=25001',
+		from: 1280,
+		stays: 'dialog[open] .profile',
+		needs: 'container-type: inline-size'
+	}
 };
 
 /**
  * Where a page is to be once it has shown at a viewport `width` px wide: `to`, the address it goes
  * on to, if it may there; `must`, whether it has to. With no `to` it stays at its own address.
+ * `supported`: whether the browser has what the landing `needs`.
  */
-export function landing(route: string, width: number): { to?: string; must: boolean } {
+export function landing(route: string, width: number, supported = true): { to?: string; must: boolean } {
 	const lands = LANDS[route];
-	if (!lands || width < (lands.mayFrom ?? lands.from)) return { must: false };
+	if (!lands || !supported || width < (lands.mayFrom ?? lands.from)) return { must: false };
 	return { to: lands.at, must: width >= lands.from };
 }

@@ -86,24 +86,58 @@ export async function sought(d: Device, what: { css: string; text?: string }, ti
  */
 export async function steady(d: Device, what: { css: string; text?: string }, timeout = 20_000) {
 	let last = '';
+	// The readings before the last, each once in a row, for the error of one that never held still.
+	const seen: string[] = [];
+	const note = (state: string) => {
+		if (seen.at(-1) !== state) seen.push(state);
+		if (seen.length > 6) seen.shift();
+		return state;
+	};
+	const read = async () => {
+		const state = await d.call('seek', [what]);
+		if (state === 'missing') {
+			const why = await d.call('unseen', [what]);
+			return note(why ? `not pressable: ${why}` : 'not found');
+		}
+		if (state !== 'found') return note(state);
+		const target = await d.call('target', []);
+		const box = target ? [target.rect.x, target.rect.y, target.rect.width, target.rect.height].map(Math.round).join() : '';
+		const still = box !== '' && box === last;
+		const was = last;
+		last = box;
+		if (still) return 'still';
+		return note(was ? `moving (${was} to ${box})` : `first reading (${box})`);
+	};
+	let readings = 0;
+	let slowest = 0;
 	await until(
 		async () => {
-			const state = await d.call('seek', [what]);
-			if (state === 'missing') {
-				const why = await d.call('unseen', [what]);
-				return why ? `not pressable: ${why}` : 'not found';
+			readings++;
+			const started = Date.now();
+			try {
+				return await read();
+			} catch (error) {
+				if (!fatal(error)) note(`error: ${messageOf(error).split('\n')[0]}`);
+				throw error;
+			} finally {
+				slowest = Math.max(slowest, Date.now() - started);
 			}
-			if (state !== 'found') return state;
-			const target = await d.call('target', []);
-			const box = target ? [target.rect.x, target.rect.y, target.rect.width, target.rect.height].map(Math.round).join() : '';
-			const still = box !== '' && box === last;
-			last = box;
-			return still ? 'still' : `moving (${box})`;
 		},
 		(state) => state === 'still',
 		`${describeControl(what)} to hold still`,
 		timeout
-	);
+	).catch((error: unknown) => {
+		if (!(error instanceof Error) || !error.message.startsWith('Timed out')) throw error;
+		// One reading cannot tell a control that moves from one that stands still: what was slow is said.
+		if (readings < 2)
+			throw Error(
+				`Timed out after ${Math.round(timeout / 1000)} s waiting for ${describeControl(what)} to hold still: ` +
+					`the page took ${Math.round(slowest / 1000)} s to answer, too slow for a second reading (${seen.join(' | ') || 'no answer'})`
+			);
+		const before = seen.slice(0, -1);
+		const took = `${readings} readings, the slowest in ${slowest} ms`;
+		throw Error(`${error.message}; ${took}${before.length ? `, before the last: ${before.join(' | ')}` : ''}`);
+	});
 }
 
 /** The page's path (and query, which some steps' patterns name). */
@@ -216,9 +250,11 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					break;
 				case 'gone':
 					// In the page's own document, or in the frame the step names: a frame's match is not the page's.
+					// Gone only when no match is shown: one disabled, or in a part of the page still busy, is
+					// still there.
 					await until(
 						() => d.call('seek', [{ css: step.css, within: step.frame ?? 'page' }]),
-						(s) => s !== 'found',
+						(s) => s === 'missing',
 						`${step.css} to go`,
 						step.timeout ?? 20_000
 					);
@@ -326,7 +362,9 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 export async function arrived(d: Device, site: Site, route: string, options: { build?: 'prod' | 'demo'; wait?: boolean; timeout?: number } = {}) {
 	const own = new URL(site.url(options.build ?? 'demo', route)).pathname;
 	const width = (await d.call('viewport', [], { again: true })).innerWidth;
-	let { to, must } = landing(route, width);
+	const needs = LANDS[route]?.needs;
+	const supported = needs === undefined || (await d.call('supports', [needs], { again: true }));
+	let { to, must } = landing(route, width, supported);
 	// Shown where it stays (a course in the Profile's pane, kept open as the window widened), only
 	// its own address is right.
 	const stays = LANDS[route]?.stays;

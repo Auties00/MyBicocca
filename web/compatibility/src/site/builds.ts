@@ -47,7 +47,17 @@ export function cacheControl(path: string) {
 const WORKER_NOTES = `(() => {
 	const note = (what) => fetch('${WORKER_PATH}?' + what).catch(() => {});
 	let settled = false;
-	const alive = setInterval(() => (settled ? clearInterval(alive) : note('alive')), 5000);
+	// Which worker is alive, in what state, and which pages it controls: a waiting worker that never
+	// takes over says what still holds the old one.
+	const alive = setInterval(async () => {
+		if (settled) return clearInterval(alive);
+		const state = (self.serviceWorker && self.serviceWorker.state) || 'unknown';
+		const held = await clients.matchAll({ type: 'window' }).then(
+			(list) => list.map((client) => new URL(client.url).pathname + ' ' + (client.frameType || '') + (client.visibilityState ? ' ' + client.visibilityState : '')),
+			(error) => ['unknown: ' + error]
+		);
+		note('alive ' + state + (held.length ? ' controlling ' + held.join(', ') : ''));
+	}, 5000);
 	const waitUntil = ExtendableEvent.prototype.waitUntil;
 	ExtendableEvent.prototype.waitUntil = function (promise) {
 		if (this.type === 'install' || this.type === 'activate') {

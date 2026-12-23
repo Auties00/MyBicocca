@@ -27,8 +27,8 @@ export interface Viewport {
 
 /**
  * What `seek` found: one control marked with `data-ci-target`, or why there is none. `busy`: the
- * control is busy with what it started (`aria-busy`), or a view transition covers the page; both end
- * by themselves, unlike `disabled`.
+ * control is busy with what it started, or is in a part of the page still changing (`aria-busy` on
+ * it or around it), or a view transition covers the page; these end by themselves, unlike `disabled`.
  */
 export type Sought = 'found' | 'missing' | 'disabled' | 'busy';
 
@@ -51,6 +51,11 @@ export interface PageCore {
 	paint(): Promise<void>;
 	/** Removes the markers and restores the control's own style. */
 	erase(): void;
+	/**
+	 * What the page says a finger meets where the marked control is to be pressed (the middle of the
+	 * column `paint` marked): null when it is the control, inside it or its label; else what it is.
+	 */
+	aimed(): string | null;
 	/** The page's address. */
 	url(): string;
 }

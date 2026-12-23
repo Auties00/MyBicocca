@@ -322,3 +322,57 @@ export function openedDocument(live: { id: string; connectedAt: number }[], clai
 	if (fresh.length > 1) throw Error(`${fresh.length} new documents appeared, not one: ${fresh.map((d) => d.id).join(', ')}`);
 	return fresh[0]?.id;
 }
+
+/** The page's address now, or undefined when no document answers; a dead browser throws. */
+export function addressOf(page: PageChannel): Promise<string | undefined> {
+	return page.call('url', [], { again: true, timeout: 5000 }).then(
+		(url) => String(url),
+		(error: unknown) => {
+			if (isDead(error)) throw error;
+			return undefined;
+		}
+	);
+}
+
+/**
+ * Waits for Back or Forward to reach its entry, as a person's Back does: a new document, or the same
+ * document at another address (an app that routes on its own, SvelteKit here, keeps one document
+ * across its own history entries: the onboarding's steps, the calendar's views; waiting for a new
+ * document there failed every such Back on Chrome, the WebView and Firefox). Desktop and iOS mean
+ * the same. A same-document move counts once it has settled: the same address `settle` ms apart and
+ * no new document meanwhile (a route that redirects, or a page that is replaced, is waited out).
+ * Whether it reached the right entry is for the step after it, which checks the address it wants.
+ */
+export async function traversed(
+	page: PageChannel,
+	before: string,
+	from: string | undefined,
+	what: string,
+	{ timeout = 30_000, settle = 500 } = {}
+): Promise<void> {
+	const end = Date.now() + timeout;
+	const moved = async (ms: number) =>
+		page.next(before, ms).then(
+			() => true,
+			(error: unknown) => {
+				if (isDead(error)) throw error;
+				return false;
+			}
+		);
+	let seen: string | undefined;
+	for (;;) {
+		if (await moved(Math.min(1000, Math.max(100, end - Date.now())))) return;
+		const now = await addressOf(page);
+		if (now !== undefined && from !== undefined && now !== from) {
+			// Moved within the document: once more after `settle`, still there and no new document.
+			if (now === seen) return;
+			seen = now;
+			if (await moved(settle)) return;
+			const again = await addressOf(page);
+			if (again === now) return;
+			seen = again;
+		}
+		if (Date.now() > end)
+			throw Error(`${what}: no new document and no new address in this tab within ${timeout} ms (still at ${now ?? 'an address no document says'})`);
+	}
+}

@@ -57,12 +57,29 @@ interface SettingsWindow {
 	devtools?(): Promise<{ send<T>(method: string, params?: object, timeout?: number): Promise<T> }>;
 }
 
+/** The oldest Chromium seen to apply DevTools' forced-colors override: 106 does, 91 does not. */
+export const FORCED_COLORS_OLDEST_CHROMIUM = 106;
+
+/**
+ * A Chromium whose pages still match (forced-colors: none) after DevTools' override. Chrome 91 knows
+ * the media feature and takes the override without a word, yet does not apply it (91 tried, 106, 109,
+ * 113, 114, 115, 120, 125 and 159 apply it): there, nothing to test with. Any later one: a failure.
+ */
+export function forcedColorsNotApplied(major: number | undefined): Error {
+	const what = "DevTools' forced-colors override was taken but not applied: the page still matches (forced-colors: none)";
+	return major !== undefined && major < FORCED_COLORS_OLDEST_CHROMIUM
+		? new Unsupported(`Chromium ${major}: ${what}`)
+		: Error(`Chromium ${major ?? '(version unknown)'}: ${what}`);
+}
+
 /** The settings of one browser, shared by its windows. */
 export class BrowserSettings {
 	readonly #engine: Engine;
 	readonly #defaults: Settings;
 	/** Whether this is a Firefox that overrides settings through BiDi. */
 	readonly #bidiFirefox: boolean;
+	/** The engine's major version, when known before the start. */
+	readonly #major: number | undefined;
 	current: Settings;
 	/** The settings this browser reads only at start: a change to one relaunches it. */
 	readonly launchOnly = new Set<keyof Settings>();
@@ -81,6 +98,7 @@ export class BrowserSettings {
 
 	constructor(engine: Engine, major: number | undefined, settings: Partial<Settings> | undefined, scale: number) {
 		this.#engine = engine;
+		this.#major = major;
 		this.#defaults = { ...DEFAULT_SETTINGS, ...settings };
 		this.current = { ...this.#defaults };
 		this.baseRatio = scale;
@@ -108,7 +126,27 @@ export class BrowserSettings {
 					{ name: 'forced-colors', value: s.forcedColors ? 'active' : 'none' }
 				]
 			});
-			await w.cdp('Emulation.setTimezoneOverride', { timezoneId: s.timeZone });
+			if (s.forcedColors) {
+				const seen = await w.cdp<{ result?: { value?: unknown } }>('Runtime.evaluate', {
+					expression: "matchMedia('(forced-colors: active)').matches",
+					returnByValue: true
+				});
+				if (seen.result?.value !== true) throw forcedColorsNotApplied(this.#major);
+			}
+			try {
+				await w.cdp('Emulation.setTimezoneOverride', { timezoneId: s.timeZone });
+			} catch (error) {
+				// Chrome 91 and 109 keep one time zone override per renderer process (CI run 51100995406),
+				// and a tab the page opened shares its opener's: the override is the opener's already. It
+				// must be the one asked for.
+				if (!/Timezone override is already in effect/i.test(String(error))) throw error;
+				const zone = await w.cdp<{ result?: { value?: unknown } }>('Runtime.evaluate', {
+					expression: 'Intl.DateTimeFormat().resolvedOptions().timeZone',
+					returnByValue: true
+				});
+				if (zone.result?.value !== s.timeZone)
+					throw Error(`The window's time zone is ${String(zone.result?.value)}, not ${s.timeZone}, and another override holds it`, { cause: error });
+			}
 			const coarse = s.pointer === 'coarse';
 			const touch = { enabled: coarse, ...(coarse && { maxTouchPoints: 5 }) };
 			// Through the suite's own connection, which holds it while the window lives: sent through

@@ -37,6 +37,9 @@ export function map() {
 /** Whether a service worker controls the page. */
 export const controlled = () => !!navigator.serviceWorker?.controller;
 
+/** Whether the browser knows a CSS feature (`CSS.supports`), as the app's layout depends on it. */
+export const supports = (condition: string) => CSS.supports(condition);
+
 /**
  * What became of the service worker, for an offline check that waited in vain. Where nothing is
  * registered it asks for the app's worker once, to say why it does not register.
