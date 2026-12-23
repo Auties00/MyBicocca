@@ -10,6 +10,8 @@ import kotlin.math.exp
 import kotlin.math.abs
 import android.os.SystemClock
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.VectorConverter
@@ -405,7 +407,7 @@ private fun MapContent(
 ) {
     val density = LocalDensity.current
     // While locating, the map follows the engine's floor.
-    val fixFloor = locator.fix?.floor
+    val fixFloor = locator.fix?.shownFloor
     LaunchedEffect(fixFloor, locator.shown) {
         if (locator.shown && fixFloor != null && fixFloor != floor) onFollowFloor(fixFloor)
     }
@@ -693,7 +695,7 @@ private fun MapContent(
                     drawCheckpoint(cp, cpScreen.getValue(cp.id), color, markerPx * 0.22f)
                 }
             }
-            locator.fix?.takeIf { locator.shown && it.floor == floor }?.let { LiveFixLayer(it, v, plan) }
+            locator.fix?.takeIf { locator.shown && it.shownFloor == floor }?.let { LiveFixLayer(it, v, plan) }
             placed.forEach { tile ->
                 val (px, py) = positionOf(tile) ?: return@forEach
                 val center = if (tile.tileKey == draggingKey) dragCenter else v.toScreen(plan, px.toFloat(), py.toFloat())
@@ -860,24 +862,35 @@ private fun DrawScope.drawRooms(plan: FloorPlan, v: PlanView, color: Color) {
 private val FIX_BLUE = Color(0xFF3B82F6)
 
 /**
- * The live position, easing between updates; a long jump is not eased. It animates in a canvas of its own,
- * so its frames don't redraw the plan.
+ * The live position, following each update with a spring that keeps its speed, so polls a quarter of a
+ * second apart read as one movement; a long jump is not eased. It animates in a canvas of its own, so its
+ * frames don't redraw the plan.
  */
 @Composable
 private fun LiveFixLayer(fix: LiveFix, view: PlanView, plan: FloorPlan) {
-    val at = remember(fix.floor) { Animatable(Offset(fix.x.toFloat(), fix.y.toFloat()), Offset.VectorConverter) }
+    val at = remember(fix.shownFloor) { Animatable(Offset(fix.shownX.toFloat(), fix.shownY.toFloat()), Offset.VectorConverter) }
+    val heading = remember { Animatable(fix.headingRad?.toFloat() ?: 0f) }
     val radius = animateFloatAsState(fix.radius68.toFloat(), tween(GLIDE_MS), label = "radius")
-    LaunchedEffect(fix.x, fix.y, fix.floor) {
-        val to = Offset(fix.x.toFloat(), fix.y.toFloat())
-        if ((to - at.value).getDistance() > GLIDE_MAX_M) at.snapTo(to) else at.animateTo(to, tween(GLIDE_MS))
+    LaunchedEffect(fix.shownX, fix.shownY, fix.shownFloor) {
+        val to = Offset(fix.shownX.toFloat(), fix.shownY.toFloat())
+        if ((to - at.value).getDistance() > GLIDE_MAX_M) at.snapTo(to) else at.animateTo(to, glide())
+    }
+    LaunchedEffect(fix.headingRad) {
+        val h = fix.headingRad?.toFloat() ?: return@LaunchedEffect
+        // The short way round.
+        val d = ((h - heading.value) % TWO_PI + TWO_PI + PI_F) % TWO_PI - PI_F
+        heading.animateTo(heading.value + d, glide())
     }
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val eased = fix.copy(radius68 = radius.value.toDouble())
+        val eased = fix.copy(radius68 = radius.value.toDouble(), headingRad = fix.headingRad?.let { heading.value.toDouble() })
         drawLiveFix(eased, view.toScreen(plan, at.value.x, at.value.y), view, plan)
     }
 }
 
 private const val GLIDE_MS = 400
+private fun <T> glide() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+private const val PI_F = kotlin.math.PI.toFloat()
+private const val TWO_PI = 2f * PI_F
 private const val GLIDE_MAX_M = 8f
 
 // The map scrolls back to the live position this long after the last touch, once it nears the edge.

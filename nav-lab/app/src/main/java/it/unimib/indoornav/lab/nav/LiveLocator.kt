@@ -40,6 +40,10 @@ data class LiveFix(
     val biasDb: Double,
     val steps: Int,
     val ageMs: Long,
+    /** Where to draw it: corrections eased in, quick floor flips on the stairs held back. */
+    val shownX: Double = x,
+    val shownY: Double = y,
+    val shownFloor: String = floor,
 )
 
 /** Who needs the engine: it runs while at least one of them does. */
@@ -69,7 +73,7 @@ class LiveLocator(private val context: Context) {
     private var handle = 0L
     private var packets = 0
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val out = DoubleArray(9)
+    private val out = DoubleArray(12)
     private var replay: SessionReplay? = null
     private val users = mutableSetOf<LocatorUser>()
 
@@ -204,6 +208,9 @@ class LiveLocator(private val context: Context) {
                     biasDb = out[7],
                     steps = out[8].toInt(),
                     ageMs = ageMs,
+                    shownX = out[9],
+                    shownY = out[10],
+                    shownFloor = floorId(out[11].toInt()),
                 )
                 _state.update { if (it.running) it.copy(fix = fix, packets = packets) else it }
                 onFix?.invoke(fix, _state.value.shown)

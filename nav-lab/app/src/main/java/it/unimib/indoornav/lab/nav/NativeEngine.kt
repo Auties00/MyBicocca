@@ -14,6 +14,6 @@ internal object NativeEngine {
     external fun pushPressure(handle: Long, tNs: Long, hpa: Double)
     external fun pushBeacon(handle: Long, tNs: Long, id: String, rssi: Double)
 
-    /** Fills [out] (9 values) with the latest estimate; false before the first one. */
+    /** Fills [out] (12 values: the estimate, then where to draw it) with the latest; false before the first one. */
     external fun latest(handle: Long, out: DoubleArray): Boolean
 }
