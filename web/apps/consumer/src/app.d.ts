@@ -9,6 +9,8 @@ declare global {
 			 * error page offers to load it again.
 			 */
 			codeNotLoaded?: boolean;
+			/** The address of the code that did not load, when the browser named it. */
+			failedCode?: string;
 		}
 		// interface Locals {}
 		// interface PageData {}

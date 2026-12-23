@@ -152,6 +152,40 @@
 		else closedAt = performance.now();
 	}
 
+	/*
+	 * An early popover fires its own events instead of `toggle`: `popovershow` and `popoverhide` in
+	 * Chromium 109 drawn on a screen (the build the suite tests; headless it has no popover, so the
+	 * polyfill's `toggle` comes). Unheard, the menu opened with nothing knowing it: the focus stayed
+	 * on its button and the next press closed nothing. `popovershow` comes before the popover is
+	 * drawn, when nothing in it takes the focus yet: heard a frame later.
+	 */
+	$effect(() => {
+		const element = surface;
+		if (!element) return;
+		const shown = () =>
+			requestAnimationFrame(() => {
+				if (isPopoverOpen(element)) ontoggle({ newState: 'open' } as ToggleEvent);
+			});
+		/* Nor does it put the focus back on the trigger as the others do: where the closing left it in
+		   the hidden popover or on nothing (Escape), it goes back; where a press took it elsewhere, it
+		   stays there. */
+		const hidden = () => {
+			ontoggle({ newState: 'closed' } as ToggleEvent);
+			const back = opener;
+			requestAnimationFrame(() => {
+				const active = document.activeElement;
+				if (!back?.isConnected) return;
+				if (!active || active === document.body || element.contains(active)) back.focus();
+			});
+		};
+		element.addEventListener('popovershow', shown);
+		element.addEventListener('popoverhide', hidden);
+		return () => {
+			element.removeEventListener('popovershow', shown);
+			element.removeEventListener('popoverhide', hidden);
+		};
+	});
+
 	$effect(() => {
 		if (!surface) return;
 		const shown = isPopoverOpen(surface);

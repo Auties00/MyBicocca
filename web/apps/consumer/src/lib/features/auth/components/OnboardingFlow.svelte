@@ -275,8 +275,10 @@
 		}
 	});
 
+	/* As `min-` and `max-`: Chrome before 104 matches no range, and the build rewrites only CSS's. No
+	   parentheses around the second query: Chrome 91 reads `((a) and (b))` as `not all`. */
 	const splitMedia = new MediaQuery(
-		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',
+		'(min-width: 1024px), (min-width: 760px) and (orientation: landscape) and (max-height: 759.98px)',
 		false
 	);
 

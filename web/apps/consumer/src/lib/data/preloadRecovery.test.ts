@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+	AUTO_RELOAD_WINDOW_MS,
+	claimAutoReload,
+	failedCode,
 	installPreloadRecovery,
 	isCodeLoadError,
 	LEAVE_CAP_MS,
+	MAX_AUTO_RELOADS,
+	markStarted,
+	MAX_START_RELOADS,
 	reloadIfStarting,
+	NEW_VERSION,
+	START_RELOAD_STEP_MS,
 	reloadUnlessLeaving,
 	type Leaving,
 	type PreloadRecoveryOptions
@@ -25,6 +33,16 @@ function page(leaving: Leaving = { since: 0, gone: false }) {
 		for (const run of inputs) run();
 	};
 	return { leaving, timers, options, input };
+}
+
+/** A history entry whose state a reload keeps. */
+function entry() {
+	return {
+		state: null as unknown,
+		replaceState(state: unknown) {
+			this.state = state;
+		}
+	};
 }
 
 function memoryStorage() {
@@ -53,6 +71,7 @@ function setup(options: Partial<PreloadRecoveryOptions> = {}) {
 		isStarting: () => false,
 		reload,
 		now: () => 100_000,
+		history: entry(),
 		...options,
 		isStale
 	});
@@ -148,6 +167,132 @@ describe('installPreloadRecovery', () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
+	/** The starts of one tab, each a page of its own sharing the tab's storage; timers run at once. */
+	function starts() {
+		const storage = memoryStorage();
+		const reload = vi.fn();
+		const waits: number[] = [];
+		const leaving = {
+			leaving: () => ({ since: 0, gone: false }),
+			now: () => 100_000,
+			later: (run: () => void, ms: number) => {
+				waits.push(ms);
+				run();
+			},
+			staying: () => undefined
+		};
+		const start = () => setup({ isStarting: () => true, storage, reload, leaving });
+		return { start, reload, waits, storage };
+	}
+	const missing = (file: string) =>
+		new TypeError(`Failed to fetch dynamically imported module: http://127.0.0.1/_app/${file}.js`);
+
+	it('reloads a start again in the cooldown for code further on, never twice for the same', async () => {
+		const { start, reload } = starts();
+		await start().fail(missing('start'));
+		expect(reload).toHaveBeenCalledTimes(1);
+		await start().fail(missing('start'));
+		expect(reload).toHaveBeenCalledTimes(1);
+		await start().fail(missing('layout'));
+		expect(reload).toHaveBeenCalledTimes(2);
+		await start().fail(missing('page'));
+		expect(reload).toHaveBeenCalledTimes(3);
+		for (const file of ['four', 'five', 'six']) await start().fail(missing(file));
+		expect(reload).toHaveBeenCalledTimes(MAX_START_RELOADS);
+		await start().fail(missing('seven'));
+		expect(reload).toHaveBeenCalledTimes(MAX_START_RELOADS);
+	});
+
+	it('does not restart a start for good on a line where a file fails 31 s in each time', async () => {
+		const storage = memoryStorage();
+		const reload = vi.fn();
+		let time = 100_000;
+		const leaving = {
+			leaving: () => ({ since: 0, gone: false }),
+			later: (run: () => void) => run(),
+			staying: () => undefined
+		};
+		for (let start = 0; start < 10; start++) {
+			time += 31_000;
+			await setup({ isStarting: () => true, storage, reload, now: () => time, leaving }).fail(
+				missing('slow')
+			);
+		}
+		expect(reload).toHaveBeenCalledTimes(1);
+		// Another file each time, still a few minutes apart: no more than the cap.
+		for (let start = 0; start < 10; start++) {
+			time += 120_000;
+			await setup({ isStarting: () => true, storage, reload, now: () => time, leaving }).fail(
+				missing('other-' + start)
+			);
+		}
+		expect(reload).toHaveBeenCalledTimes(MAX_START_RELOADS);
+	});
+
+	it('begins a new list once a start succeeds, and forgets the reload marked in history', () => {
+		const storage = { ...memoryStorage(), removeItem: vi.fn() };
+		const replaceState = vi.fn();
+		vi.stubGlobal('window', { sessionStorage: storage });
+		vi.stubGlobal('history', { state: { kept: 1, mybicoccaStartReload: 1 }, replaceState });
+		try {
+			markStarted();
+			expect(storage.removeItem).toHaveBeenCalledWith('mybicocca:preload-reload-for');
+			expect(replaceState).toHaveBeenCalledWith({ kept: 1 }, '');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('reloads a start once for the files that fail together, the first named', async () => {
+		const { start, reload } = starts();
+		const one = start();
+		await one.fail(missing('a'));
+		await one.fail(missing('b'));
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('waits longer before each reload of a start in the cooldown', async () => {
+		const { start, reload, waits } = starts();
+		for (const file of ['a', 'b', 'c', 'd', 'e', 'f']) await start().fail(missing(file));
+		expect(reload).toHaveBeenCalledTimes(MAX_START_RELOADS);
+		expect(waits.filter((ms) => ms > 0)).toEqual(
+			[1, 2, 3, 4, 5].map((n) => n * START_RELOAD_STEP_MS)
+		);
+	});
+
+	it('gives a new version its own list of the code reloaded for, its start recovered', async () => {
+		const { start, reload, storage } = starts();
+		await start().fail(missing('a'));
+		expect(storage.getItem('mybicocca:preload-reload-for')).toBe('http://127.0.0.1/_app/a.js');
+		// Later, a lazy chunk of the old version gone: reloaded for the new one.
+		let time = 200_000;
+		await setup({ storage, now: () => time, reload }).fail();
+		expect(reload).toHaveBeenCalledTimes(2);
+		expect(storage.getItem('mybicocca:preload-reload-for')).toBe(NEW_VERSION);
+		// The new version's start cut, the old list's code among it: reloaded all the same.
+		time += 1000;
+		const newStart = setup({
+			storage,
+			now: () => time,
+			reload,
+			isStarting: () => true,
+			leaving: {
+				leaving: () => ({ since: 0, gone: false }),
+				later: (run) => run(),
+				staying: () => undefined
+			}
+		});
+		await newStart.fail(missing('a'));
+		expect(reload).toHaveBeenCalledTimes(3);
+	});
+
+	it('does not reload a start again in the cooldown for code it cannot name', async () => {
+		const { fail, reload } = setup({ isStarting: () => true });
+		await fail();
+		await fail(new TypeError('Importing a module script failed.'));
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
 	it('reloads once a new version is deployed', async () => {
 		const { fail, reload } = setup();
 		await fail();
@@ -234,6 +379,18 @@ describe('isCodeLoadError', () => {
 	});
 });
 
+describe('failedCode', () => {
+	it('names the code each browser says did not load', () => {
+		expect(
+			failedCode(new TypeError('Failed to fetch dynamically imported module: http://h/_app/a.js'))
+		).toBe('http://h/_app/a.js');
+		expect(failedCode(new Error('Unable to preload CSS for /_app/immutable/assets/b.css'))).toBe(
+			'/_app/immutable/assets/b.css'
+		);
+		expect(failedCode(new TypeError('Importing a module script failed.'))).toBe('');
+	});
+});
+
 describe('reloadUnlessLeaving', () => {
 	it('reloads at once a page that is not leaving', () => {
 		const reload = vi.fn();
@@ -312,6 +469,21 @@ describe('reloadIfStarting', () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
+	it('reloads a start again in the cooldown for code further on, as the error page names it', () => {
+		const reload = vi.fn();
+		const { timers, options: leaving } = page();
+		const options = { ...base, storage: memoryStorage(), reload, isStarting: () => true, leaving };
+		expect(reloadIfStarting({ ...options, code: '/_app/a.js' })).toBe(true);
+		expect(reloadIfStarting({ ...options, code: '/_app/a.js' })).toBe(false);
+		expect(reloadIfStarting({ ...options, code: '/_app/b.js' })).toBe(true);
+		// The second reload of the cooldown a step later than the first.
+		expect(reload).toHaveBeenCalledTimes(1);
+		expect(timers.map((t) => t.ms)).toEqual([START_RELOAD_STEP_MS]);
+		timers[0].run();
+		expect(reload).toHaveBeenCalledTimes(2);
+		expect(reloadIfStarting({ ...options })).toBe(false);
+	});
+
 	it('leaves a started app, an offline one and one that cannot remember it alone', () => {
 		const reload = vi.fn();
 		const denied = () => {
@@ -338,5 +510,44 @@ describe('reloadIfStarting', () => {
 			})
 		).toBe(false);
 		expect(reload).not.toHaveBeenCalled();
+	});
+});
+
+describe('claimAutoReload', () => {
+	it('allows six reloads of its own in ten minutes, and the seventh only once the first is older', () => {
+		const storage = memoryStorage();
+		const history = entry();
+		let time = 1_000_000;
+		for (let n = 0; n < MAX_AUTO_RELOADS; n++)
+			expect(claimAutoReload(storage, history, (time += 1000))).toBe(true);
+		expect(claimAutoReload(storage, history, (time += 1000))).toBe(false);
+		time += AUTO_RELOAD_WINDOW_MS - MAX_AUTO_RELOADS * 1000;
+		expect(claimAutoReload(storage, history, time)).toBe(true);
+	});
+
+	it('counts in the history entry where storage is blocked, and in either when one is lost', () => {
+		const denied = () => {
+			throw new Error('denied');
+		};
+		const blocked = { getItem: denied, setItem: denied };
+		const history = entry();
+		for (let n = 0; n < MAX_AUTO_RELOADS; n++)
+			expect(claimAutoReload(blocked, history, 1000 + n)).toBe(true);
+		expect(claimAutoReload(blocked, history, 2000)).toBe(false);
+		// Storage cleared (another script, a new list): the history entry still holds the count.
+		const storage = memoryStorage();
+		expect(claimAutoReload(storage, history, 3000)).toBe(false);
+		// Nowhere to keep it: no reload.
+		expect(claimAutoReload(blocked, null, 4000)).toBe(false);
+	});
+
+	it('keeps what else the history entry holds', () => {
+		const history = entry();
+		history.state = { 'sveltekit:metadata': { index: 3 } };
+		claimAutoReload(memoryStorage(), history, 1000);
+		expect(history.state).toMatchObject({
+			'sveltekit:metadata': { index: 3 },
+			mybicoccaAutoReloads: [1000]
+		});
 	});
 });

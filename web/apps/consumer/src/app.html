@@ -56,6 +56,47 @@
 					}
 				}
 			}
+			/* Over the whole window, whatever the app's own styles that did load make of the body. */
+			#start-failed {
+				position: fixed;
+				inset: 0;
+				z-index: 2147483647;
+				display: grid;
+				place-content: center;
+				gap: 12px;
+				padding: 24px;
+				overflow: auto;
+				background: #faf7f7;
+				color: #1b1717;
+				font:
+					16px/1.5 system-ui,
+					sans-serif;
+			}
+			#start-failed[hidden] {
+				display: none;
+			}
+			#start-failed > * {
+				max-inline-size: 32rem;
+				margin: 0;
+			}
+			#start-failed a {
+				justify-self: start;
+				padding: 8px 16px;
+				border: 1px solid #8f8787;
+				border-radius: 999px;
+				color: inherit;
+				text-decoration: none;
+			}
+			html[data-theme='dark'] #start-failed {
+				background: #121010;
+				color: #f2eeee;
+			}
+			@media (prefers-color-scheme: dark) {
+				html:not([data-theme='light']) #start-failed {
+					background: #121010;
+					color: #f2eeee;
+				}
+			}
 		</style>
 		<script>
 			/* The page leaving, followed from the very start for the guard below and preloadRecovery.ts
@@ -81,39 +122,111 @@
 			addEventListener('pointerdown', staying, true);
 			addEventListener('keydown', staying, true);
 			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page
-			   stays blank. Reload once, within the cooldown preloadRecovery.ts keeps (same key), and as its
-			   reloadUnlessLeaving does: held while the page is leaving, until it is found to stay (still
-			   here 30 s later, or taking a press or a key), and never once it has gone. */
+			   stays blank. Reload, as preloadRecovery.ts does (same keys): once, and again only for code
+			   further on (startMayReload there, six at most until a start succeeds, whatever the time
+			   between), each reload half a second later than the one before (START_RELOAD_STEP_MS), once
+			   for the files that fail together, and as its reloadUnlessLeaving does: held while the page is
+			   leaving, until it is found to stay (still here 30 s later, or taking a press or a key), and
+			   never once it has gone. With storage blocked, once, remembered in the tab's history entry.
+			   Every reload counted with the app's others (claimAutoReload there: six in ten minutes at most,
+			   in storage and the history entry, cleared by nothing). Offline, none: the page says so, and
+			   starts again once the network is back. Given up, the page says so, with a link to load it
+			   again (#start-failed). */
 			addEventListener('unhandledrejection', function (event) {
 				var reason = event.reason;
 				var message = String((reason && reason.message) || reason);
 				var key = 'mybicocca:preload-reload-at';
+				var triedKey = 'mybicocca:preload-reload-for';
+				var autoKey = 'mybicocca:auto-reloads';
+				var autoMark = 'mybicoccaAutoReloads';
+				var marker = 'mybicoccaStartReload';
 				if (window.__mybicoccaStarted) return;
 				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
+				if (window.__mybicoccaReloading) return event.preventDefault();
+				var giveUp = function () {
+					var failed = document.getElementById('start-failed');
+					if (failed) failed.hidden = false;
+				};
+				var entry = function () {
+					return history.state && typeof history.state === 'object' ? history.state : {};
+				};
+				var recent = function () {
+					var now = Date.now();
+					var times = [];
+					var take = function (list) {
+						if (!list || !list.length) return;
+						for (var i = 0; i < list.length; i++)
+							if (
+								typeof list[i] === 'number' &&
+								now - list[i] < 600000 &&
+								times.indexOf(list[i]) < 0
+							)
+								times.push(list[i]);
+					};
+					try {
+						take(JSON.parse(sessionStorage.getItem(autoKey) || '[]'));
+					} catch (e) {}
+					take(entry()[autoMark]);
+					return times;
+				};
+				if (recent().length >= 6) return giveUp();
+				var code = (/(https?:\/\/[^\s'"]+|\/[^\s'"]+\.(?:m?js|css))/.exec(message) || [])[1] || '';
+				var tried = [];
+				var storage = true;
 				try {
-					var last = Number(sessionStorage.getItem(key));
-					if (last && Date.now() - last < 30000) return;
+					tried = (sessionStorage.getItem(triedKey) || '').split(' ').filter(Boolean);
+					if (tried.length && (!code || tried.length >= 6 || tried.indexOf(code) >= 0))
+						return giveUp();
 					sessionStorage.setItem(key, sessionStorage.getItem(key) || '0');
 				} catch (e) {
-					return;
+					// No storage: one reload, marked in this tab's history entry, which a reload keeps.
+					storage = false;
+					if (entry()[marker]) return giveUp();
 				}
 				event.preventDefault();
+				window.__mybicoccaReloading = true;
 				var done = false;
 				var reload = function () {
 					if (done || leaving.gone) return;
-					done = true;
+					var times = recent();
+					if (times.length >= 6) return giveUp();
+					times.push(Date.now());
+					var kept = false;
 					try {
-						sessionStorage.setItem(key, String(Date.now()));
-					} catch (e) {
-						return;
-					}
+						if (storage) {
+							sessionStorage.setItem(key, String(Date.now()));
+							sessionStorage.setItem(triedKey, tried.concat(code || '-').join(' '));
+							sessionStorage.setItem(autoKey, JSON.stringify(times));
+							kept = true;
+						}
+					} catch (e) {}
+					try {
+						var next = {};
+						var state = entry();
+						for (var name in state) next[name] = state[name];
+						next[autoMark] = times;
+						if (!storage) next[marker] = 1;
+						history.replaceState(next, '');
+						kept = true;
+					} catch (e) {}
+					if (!kept) return giveUp();
+					done = true;
 					location.reload();
 				};
-				var wait = leaving.since ? 30000 - (Date.now() - leaving.since) : 0;
-				if (wait <= 0 && !leaving.gone) return reload();
-				setTimeout(reload, Math.max(wait, 0));
-				addEventListener('pointerdown', reload, true);
-				addEventListener('keydown', reload, true);
+				var start = function () {
+					if (navigator.onLine === false) {
+						giveUp();
+						addEventListener('online', start, { once: true });
+						return;
+					}
+					var wait = leaving.since ? 30000 - (Date.now() - leaving.since) : 0;
+					if (wait <= 0 && !leaving.gone) return reload();
+					setTimeout(reload, Math.max(wait, 0));
+					addEventListener('pointerdown', reload, true);
+					addEventListener('keydown', reload, true);
+				};
+				if (tried.length) setTimeout(start, tried.length * 500);
+				else start();
 			});
 			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
 			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and
@@ -206,5 +319,19 @@
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+		<!-- Shown by the guard above once the app's start has failed for good: plain HTML, readable
+		     with no style sheet or script of the app, and a link that loads the page again without one. -->
+		<div id="start-failed" role="alert" hidden>
+			<p lang="it">
+				MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
+				riprova.
+			</p>
+			<p lang="en">
+				MyBicocca did not start: part of the app did not arrive. Check your connection and try
+				again.
+			</p>
+			<!-- The address as it is, query included: a GET form would drop the query. -->
+			<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
+		</div>
 	</body>
 </html>

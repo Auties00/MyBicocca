@@ -259,9 +259,10 @@
 		{#if amountMilli === null}
 			<p>{m.coffeecapp_amount_pick()}</p>
 		{:else if currentMethods === null}
+			<!-- As tall as the buttons that take their place: 44 px on touch, 36 with a mouse. -->
 			<div class="method-grid" aria-busy="true">
-				<Skeleton height="2.75rem" />
-				<Skeleton height="2.75rem" />
+				<Skeleton height="var(--control-h)" />
+				<Skeleton height="var(--control-h)" />
 			</div>
 		{:else if currentMethods.length > 0}
 			<div class="method-grid">

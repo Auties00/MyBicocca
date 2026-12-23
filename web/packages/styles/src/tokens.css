@@ -465,53 +465,158 @@
 }
 
 /*
- * Chrome before 111 has no oklch(), which the whole palette is written in. System colours stay
- * legible there and follow the colour scheme. light-dark() needs nothing here: the build translates
- * it, so Safari 15.5 to 17.4 keep the real colours.
+ * Chrome before 111 has no oklch(), which the whole palette is written in: plain colours in its
+ * place, each pair at 4.5:1 or more with the surfaces it sits on, in both schemes. Not system
+ * colours: Chrome 91 keeps their light values in a dark scheme for some (LinkText #00e on its black
+ * Canvas, ButtonText #aaa on ButtonFace #444). light-dark() needs nothing here: the build
+ * translates it, so Safari 15.5 to 17.4 keep the real colours.
  */
 @supports not (color: oklch(50% 0.1 10)) {
+	/* Each palette's colours, as Chrome 159 draws its oklch() ones in sRGB; picked below, where the
+	   scheme is known. */
+	:root,
+	[data-palette='bicocca'] {
+		--fb-accent-light: #9c0d35;
+		--fb-accent-dark: #cf284f;
+		--fb-accent-hover-light: #84012a;
+		--fb-accent-hover-dark: #c01243;
+		--fb-accent-text-light: #a6163b;
+		--fb-accent-text-dark: #fc9c9f;
+		--fb-container-light: #ffe7e7;
+		--fb-container-dark: #3d161b;
+		--fb-container-hover-light: #ffd9d9;
+		--fb-container-hover-dark: #4e1921;
+		--fb-container-press-light: #ffc9ca;
+		--fb-container-press-dark: #5f1e28;
+		--fb-on-container-light: #560c1d;
+		--fb-on-container-dark: #ffdddc;
+		--fb-focus-light: #9c0d35;
+		--fb-focus-dark: #fc9c9f;
+		--fb-brand-light: #9c0d35;
+		--fb-brand-dark: #cf284f;
+		--fb-brand-deep-light: #590126;
+		--fb-brand-deep-dark: #761838;
+		--fb-brand-text-light: #9c0d35;
+		--fb-brand-text-dark: #f06f7f;
+	}
+
+	[data-palette='oceano'] {
+		--fb-accent-light: #094fa8;
+		--fb-accent-dark: #1b6dda;
+		--fb-accent-hover-light: #02408f;
+		--fb-accent-hover-dark: #0760cc;
+		--fb-accent-text-light: #1056b3;
+		--fb-accent-text-dark: #94bbff;
+		--fb-container-light: #e5eeff;
+		--fb-container-dark: #13253f;
+		--fb-container-hover-light: #d6e5ff;
+		--fb-container-hover-dark: #142d52;
+		--fb-container-press-light: #c4daff;
+		--fb-container-press-dark: #183764;
+		--fb-on-container-light: #082c5d;
+		--fb-on-container-dark: #dae7fe;
+		--fb-focus-light: #094fa8;
+		--fb-focus-dark: #94bbff;
+		--fb-brand-light: #094fa8;
+		--fb-brand-dark: #1b6dda;
+		--fb-brand-deep-light: #002e61;
+		--fb-brand-deep-dark: #00437e;
+		--fb-brand-text-light: #094fa8;
+		--fb-brand-text-dark: #629ff9;
+	}
+
+	[data-palette='bosco'] {
+		--fb-accent-light: #0c6604;
+		--fb-accent-dark: #17820d;
+		--fb-accent-hover-light: #025500;
+		--fb-accent-hover-dark: #007600;
+		--fb-accent-text-light: #146e0c;
+		--fb-accent-text-dark: #92cc93;
+		--fb-container-light: #e5f2e5;
+		--fb-container-dark: #152b13;
+		--fb-container-hover-light: #d5ebd6;
+		--fb-container-hover-dark: #173614;
+		--fb-container-press-light: #c4e3c4;
+		--fb-container-press-dark: #1c4218;
+		--fb-on-container-light: #0b3807;
+		--fb-on-container-dark: #d9edda;
+		--fb-focus-light: #0c6604;
+		--fb-focus-dark: #92cc93;
+		--fb-brand-light: #0c6604;
+		--fb-brand-dark: #17820d;
+		--fb-brand-deep-light: #183700;
+		--fb-brand-deep-dark: #284e00;
+		--fb-brand-text-light: #0c6604;
+		--fb-brand-text-dark: #69b461;
+	}
+
 	:root,
 	[data-theme],
 	[data-palette] {
-		--bg: Canvas;
-		--surface: Canvas;
-		--surface-raised: Canvas;
-		--surface-sunken: ButtonFace;
-		--surface-hover: ButtonFace;
-		--text: CanvasText;
-		--text-muted: CanvasText;
-		--text-subtle: CanvasText;
-		--accent: #9c0c35;
-		--accent-hover: #780026;
-		--accent-text: LinkText;
+		--bg: light-dark(#faf7f7, #121010);
+		--surface: light-dark(#ffffff, #1b1818);
+		--surface-raised: light-dark(#ffffff, #221e1e);
+		--surface-sunken: light-dark(#f0eded, #0d0b0b);
+		--surface-hover: light-dark(#f0eded, #2a2626);
+		--text: light-dark(#1b1717, #f2eeee);
+		--text-muted: light-dark(#5c5454, #b8b0b0);
+		--text-subtle: light-dark(#5c5454, #b8b0b0);
+		--accent: light-dark(var(--fb-accent-light), var(--fb-accent-dark));
+		--accent-hover: light-dark(var(--fb-accent-hover-light), var(--fb-accent-hover-dark));
+		--accent-text: light-dark(var(--fb-accent-text-light), var(--fb-accent-text-dark));
 		--on-accent: white;
-		--container: ButtonFace;
-		--container-hover: ButtonFace;
-		--container-press: ButtonFace;
-		--on-container: ButtonText;
-		--border: GrayText;
-		--border-strong: GrayText;
-		--hairline: GrayText;
-		--hairline-strong: GrayText;
-		--track: GrayText;
-		--focus: LinkText;
+		--container: light-dark(var(--fb-container-light), var(--fb-container-dark));
+		--container-hover: light-dark(var(--fb-container-hover-light), var(--fb-container-hover-dark));
+		--container-press: light-dark(var(--fb-container-press-light), var(--fb-container-press-dark));
+		--on-container: light-dark(var(--fb-on-container-light), var(--fb-on-container-dark));
+		--border: light-dark(#cfc8c8, #4a4444);
+		--border-strong: light-dark(#8f8787, #7a7272);
+		--hairline: light-dark(#e2dcdc, #353030);
+		--hairline-strong: light-dark(#cfc8c8, #4a4444);
+		--track: light-dark(#e2dcdc, #353030);
+		--focus: light-dark(var(--fb-focus-light), var(--fb-focus-dark));
 		--scrim: rgba(0, 0, 0, 0.45);
-		--veil: Canvas;
-		--veil-raised: Canvas;
-		--danger: CanvasText;
+		--veil: var(--bg);
+		--veil-raised: var(--surface-raised);
+		--danger: light-dark(#a32012, #ffa594);
 		--danger-solid: #a32012;
-		--danger-container: ButtonFace;
-		--on-danger-container: ButtonText;
-		--brand: #9c0c35;
-		--brand-deep: #590126;
-		--brand-text: LinkText;
+		--danger-container: light-dark(#fbe3df, #3d1c17);
+		--on-danger-container: light-dark(#6b1409, #ffd5cd);
+		--brand: light-dark(var(--fb-brand-light), var(--fb-brand-dark));
+		--brand-deep: light-dark(var(--fb-brand-deep-light), var(--fb-brand-deep-dark));
+		--brand-text: light-dark(var(--fb-brand-text-light), var(--fb-brand-text-dark));
+		/* The semantic hues, as their oklch() values come out in sRGB. */
+		--danger-solid-hover: #b53700;
+		--warning: light-dark(#825100, #efb062);
+		--warning-graphic: light-dark(#bb7400, #efb062);
+		--warning-solid: #fba100;
+		--on-warning-solid: #271c0e;
+		--warning-container: light-dark(#ffedd7, #372103);
+		--on-warning-container: light-dark(#5d3100, #f8d8b4);
+		--success: light-dark(#007132, #83d494);
+		--success-solid: #0a7e3a;
+		--success-container: light-dark(#e0f7e4, #0f2e17);
+		--on-success-container: light-dark(#004b1e, #c3eac9);
+		--info: light-dark(#00629d, #80c5ff);
+		--info-solid: #006eb3;
+		--info-container: light-dark(#ddf3ff, #0b293f);
+		--on-info-container: light-dark(#00406d, #bee3ff);
+		--gold: light-dark(#7b5a2e, #e9c28c);
+		--gold-container: light-dark(#feedd7, #352206);
+		--on-gold-container: light-dark(#53360a, #f6d9b2);
+		--violet: light-dark(#6646a8, #c2b1f8);
+		--violet-container: light-dark(#f1ecff, #29203e);
+		--on-violet-container: light-dark(#432d70, #e0d7ff);
+		--band-offline: light-dark(#a0340b, #852b09);
+		--band-online: light-dark(#007132, #0b5d2a);
+		--on-band: #ffffff;
 	}
 
 	[data-course] {
-		--course-container: ButtonFace;
-		--course-container-hover: ButtonFace;
+		--course-container: var(--container);
+		--course-container-hover: var(--container-hover);
 		--course-bar: var(--accent);
-		--course-ink: CanvasText;
+		--course-ink: var(--on-container);
 	}
 }
 

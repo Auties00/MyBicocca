@@ -12,7 +12,7 @@
 	 * well, and a reload then would undo the leaving.
 	 */
 	onMount(() => {
-		if (page.error?.codeNotLoaded) reloadIfStarting();
+		if (page.error?.codeNotLoaded) reloadIfStarting({ code: page.error.failedCode ?? '' });
 	});
 	const message = $derived(
 		page.error?.codeNotLoaded

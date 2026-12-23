@@ -391,7 +391,14 @@
 				{/if}
 			</div>
 		{/if}
-		<div bind:this={list} id="{id}-list" role="listbox" aria-label={m.shell_palette_label()}>
+		<!-- Busy while the index loads: its answers rescore and reorder the rows. -->
+		<div
+			bind:this={list}
+			id="{id}-list"
+			role="listbox"
+			aria-label={m.shell_palette_label()}
+			aria-busy={loading}
+		>
 			{#each sections as section (section.top ? '' : section.name)}
 				<div class={['group', { top: section.top }]} role="group" aria-label={section.name}>
 					<p class="group-name" aria-hidden="true">{section.name}</p>

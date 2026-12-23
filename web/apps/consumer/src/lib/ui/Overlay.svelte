@@ -407,8 +407,13 @@
 			margin: auto;
 			inline-size: min(100% - 48px, var(--w));
 			block-size: fit-content;
+			/* Its margins give way on a visible height too small for them (a phone on its side, its
+			   keyboard up): half of it stays the dialog's. */
 			max-block-size: min(
-				var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--safe-bottom),
+				max(
+					var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--safe-bottom),
+					var(--vv-height, 100dvh) / 2
+				),
 				800px
 			);
 			border-radius: var(--r-xl);
@@ -422,7 +427,10 @@
 		}
 
 		.wide-dialog.xl {
-			max-block-size: calc(var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--safe-bottom));
+			max-block-size: max(
+				var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--safe-bottom),
+				var(--vv-height, 100dvh) / 2
+			);
 		}
 
 		.wide-dialog[open] {

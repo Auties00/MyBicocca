@@ -1529,37 +1529,42 @@
 					</section>
 				{/if}
 
-				{#if orderAvailability.kind === 'already_booked'}
-					<Banner tone="info" message={m.mensa_order_already_booked()}>
-						{#snippet actions()}
-							<Button
-								size="sm"
-								variant="tonal"
-								onclick={() => openReservationDetail(orderAvailability.reservation)}
-								>{m.mensa_orders_view_order()}</Button
-							>
-						{/snippet}
-					</Banner>
-				{:else if orderAvailability.kind === 'signed_out'}
-					<div class="sign-in-banner">
-						<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+				<!-- The day and meal pickers above come with the schedule: the order's banner waits for it
+				     too, or the pickers would push it down as they arrive. No schedule coming (it failed):
+				     no pickers to wait for. -->
+				{#if schedule.data || schedule.error}
+					{#if orderAvailability.kind === 'already_booked'}
+						<Banner tone="info" message={m.mensa_order_already_booked()}>
 							{#snippet actions()}
-								<Button size="sm" variant="tonal" onclick={scrollToSignIn}
-									>{m.mensa_sign_in()}</Button
+								<Button
+									size="sm"
+									variant="tonal"
+									onclick={() => openReservationDetail(orderAvailability.reservation)}
+									>{m.mensa_orders_view_order()}</Button
 								>
 							{/snippet}
 						</Banner>
-					</div>
-				{:else if orderAvailability.kind === 'services_error'}
-					<Banner tone="warning" message={m.mensa_order_failed()}>
-						{#snippet actions()}
-							<Button size="sm" variant="outline" onclick={() => services.refresh()}
-								>{m.mensa_refresh()}</Button
-							>
-						{/snippet}
-					</Banner>
-				{:else if orderAvailability.kind === 'unavailable' && currentDay}
-					<Banner tone="neutral" message={m.mensa_order_unavailable()} />
+					{:else if orderAvailability.kind === 'signed_out'}
+						<div class="sign-in-banner">
+							<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+								{#snippet actions()}
+									<Button size="sm" variant="tonal" onclick={scrollToSignIn}
+										>{m.mensa_sign_in()}</Button
+									>
+								{/snippet}
+							</Banner>
+						</div>
+					{:else if orderAvailability.kind === 'services_error'}
+						<Banner tone="warning" message={m.mensa_order_failed()}>
+							{#snippet actions()}
+								<Button size="sm" variant="outline" onclick={() => services.refresh()}
+									>{m.mensa_refresh()}</Button
+								>
+							{/snippet}
+						</Banner>
+					{:else if orderAvailability.kind === 'unavailable' && currentDay}
+						<Banner tone="neutral" message={m.mensa_order_unavailable()} />
+					{/if}
 				{/if}
 
 				{#if schedule.error && !schedule.data}
