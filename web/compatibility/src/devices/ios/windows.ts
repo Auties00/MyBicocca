@@ -93,6 +93,9 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied || !/Timed out/.test(String(error))) throw error;
 		if (handedOver) throw Error('SFSafariViewController handed the new window to Safari: the app has no second window, and the page lost its opener');
+		// A window may have opened all the same, in front of the page, without reaching the inspector
+		// in time: `closeTabs` cannot see it, so the next reset starts the browser afresh.
+		core.unseenTab = true;
 		throw Error(
 			`No new page in the web inspector 30 s after the last action (${core.target.browser}): the window did not open, opened in the same view, or is not inspectable`
 		);
@@ -118,8 +121,11 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 export async function closeTabs(d: View) {
 	const { core } = d;
 	const pages = (await d.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && core.page(c) && (!c.url || /^https?:/.test(c.url)));
-	if (pages.length > 1 || core.extra.size) await d.reopenNow(core.blank);
+	// A tab the inspector never listed stayed in front of the page for every later scenario (CI run
+	// 51154186076, iOS 17.5: the university's sign-in page over 22 presses and fills, "no marker").
+	if (pages.length > 1 || core.extra.size || core.unseenTab) await d.reopenNow(core.blank);
 	core.extra.clear();
+	core.unseenTab = false;
 }
 
 /** iOS 26 and later: the page added to the Home Screen and opened from there, as a device of its own. */

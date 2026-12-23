@@ -11,9 +11,10 @@
 // The builds (WDA, Firefox, the test apps) run one after the other: the hosted Mac has 3 cores.
 import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, release, tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
@@ -37,7 +38,6 @@ import {
 	cameraSchemaOk,
 	defaultsEqual,
 	defaultsArgs,
-	noWebGL,
 	runtimeId,
 	runtimeSource,
 	screenCommands,
@@ -89,9 +89,9 @@ function host<T>(token: Token | undefined, what: string, command: () => Promise<
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const appiumHome = () => process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 
-/** The site's options this target needs: no WebGL where the simulator's GPU stand-in cannot draw the map. */
-export function siteOptions(target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
-	return { noWebGL: noWebGL(target.device, Number(release().split('.')[0]), target.version) };
+/** The site's options for every iOS target: no WebGL, so the map shows its fallback (config/ios.ts IOS_DRAWS_MAP). */
+export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
+	return { noWebGL: !IOS_DRAWS_MAP };
 }
 
 /**
@@ -521,6 +521,22 @@ export async function removeWebClips(udid: string, token?: Token): Promise<boole
 	})).filter((name) => name.endsWith('.webclip'));
 	for (const name of old) await host(token, 'rm', () => rm(join(clips, name), { recursive: true, force: true }));
 	return old.length > 0;
+}
+
+/**
+ * The crash report of the simulator's GPU stand-in (SimMetalHost) or of WebKit's GPU process written
+ * since then, if any: its name. After one, the page draws and answers nothing more (iOS 18.6 and 26.5
+ * on macOS 26 hosts, CI run 51154186076: reports within seconds of the map page's start, the scenario
+ * given up only 15 minutes later).
+ */
+export async function gpuCrashSince(since: Date): Promise<string | undefined> {
+	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
+	for (const name of await readdir(reports).catch(() => [] as string[])) {
+		if (!/^(SimMetalHost|com\.apple\.WebKit\.GPU)-.*\.ips$/.test(name)) continue;
+		const info = await stat(join(reports, name)).catch(() => undefined);
+		if (info?.isFile() && info.mtime >= since) return name;
+	}
+	return undefined;
 }
 
 /**

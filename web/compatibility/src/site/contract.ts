@@ -21,7 +21,7 @@ export interface SiteOptions {
 	language?: string;
 	/** Serves the in-page probe: for browsers without WebDriver page access. */
 	probe?: boolean;
-	/** Draws no WebGL: the map shows its fallback (the iPad Pro simulator). */
+	/** Draws no WebGL: the map shows its fallback (every iOS simulator, config/ios.ts IOS_DRAWS_MAP). */
 	noWebGL?: boolean;
 }
 

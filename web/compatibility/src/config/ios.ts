@@ -20,13 +20,22 @@ export const below = (a: string, b: string) => {
 };
 // iOS 27 runtimes come with Xcode 27, on GitHub's hosted `xcode-27` image (runner names "GitHub
 // Actions <n>", as the other hosted images): the macos-26 image has no iOS 27 simulator runtime.
-// Every older iOS runs on macos-26 too: on macOS 15 hosts the simulator's GPU stand-in crashes on the
-// map's WebGL (27 of 29 crash reports), and Apple's old runtime packages install up to Xcode 26.99.
-// On macOS 26 hosts it crashes as well for runtimes before iOS 18 (15.5 and 17.5, runs 50716138970
-// and 50828125237), so they and the iPad Pro run with WebGL off and the map's fallback is checked
-// there; iOS 18 and later draw the map (devices/ios/versions.ts noWebGL). Decided with the user.
+// Every older iOS runs on macos-26 too: Apple's old runtime packages install up to Xcode 26.99.
 // 18.6 and 26.5 are the newest simulator runtimes Apple publishes for iOS 18 and 26.
 const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27' : 'macos-26');
+
+/**
+ * Whether the map draws its graphics (WebGL) on the iOS simulators: never, on every target (the
+ * owner's decision). The simulator's stand-in for the GPU (SimMetalHost, on the hosted Macs'
+ * paravirtual GPU) aborts on the map's WebGL whatever the iOS version, taking Safari's GPU process
+ * and the page with it: every map page of iOS 18.6 and 26.5 in CI run 51154186076, as of 15.5 and
+ * 17.5 before, with crash reports in AppleParavirtGPUMetal; each page was given up after 15 minutes
+ * and the restarts they cost ended the jobs. The map pages are still opened and checked on iOS: they
+ * show what the app shows a browser without WebGL (suite/areas/pages.ts), and the report says that
+ * iOS does not draw the map (the configuration's words, devices/ios/device.ts describe).
+ * Android emulators and desktop browsers draw it.
+ */
+export const IOS_DRAWS_MAP = false;
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version

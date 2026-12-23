@@ -209,8 +209,11 @@ export function defaultsArgs(values: Record<string, number | boolean | string>):
 export const PREVENT: { domain: string; values: Record<string, boolean> }[] = [
 	// The sheets that offer to save or suggest a password.
 	{ domain: 'com.apple.WebUI', values: { AutoFillPasswords: false } },
-	// The keyboard's introduction to sliding to type.
-	{ domain: 'com.apple.keyboard.preferences', values: { DidShowContinuousPathIntroduction: true } }
+	// The keyboard's introduction to sliding to type. And the keyboard kept whole: with automatic
+	// minimization on (the simulator's default) iPadOS showed only its shortcut bar for every field
+	// once it took a hardware keyboard to be there (CI run 51154186076, iPadOS 15.5:
+	// AutomaticMinimizationEnabled = 1 read back from this domain).
+	{ domain: 'com.apple.keyboard.preferences', values: { DidShowContinuousPathIntroduction: true, AutomaticMinimizationEnabled: false } }
 ];
 
 /**
@@ -242,27 +245,14 @@ export function screenCommands(udid: string, screen: Screen): string[][] {
 
 /**
  * The screen configuration in words, for the report: the shared words, after the content size it
- * comes to, and without a bar position that does not exist on this browser.
+ * comes to, and without a bar position that does not exist on this browser. With `noMap`, it says
+ * that the map draws no graphics there (config/ios.ts IOS_DRAWS_MAP), so that no pass on a map page
+ * reads as the map working.
  */
-export function describeScreen(target: IosTarget, screen: Screen) {
+export function describeScreen(target: IosTarget, screen: Screen, noMap = false) {
 	const bars = screen.bars && !('unsupported' in barsPlan(target, target.version, screen.bars)) ? screen.bars : undefined;
-	return inWords({ ...screen, bars }, { lead: [`content size ${contentSize(screen.text)}`] });
-}
-
-/**
- * Whether the map draws no WebGL here. The map's WebGL brings down the hosted Mac's stand-in for
- * the GPU (SimMetalHost on a paravirtual GPU), and Safari's GPU and web content processes with it;
- * the page then never answers, and the scenario is given up after 15 minutes:
- * - the iPad Pro's large canvas, on any host;
- * - every simulator on macOS 15 hosts (Darwin 24), on the map's WebGL 2 uniform blocks;
- * - runtimes before iOS 18 on macOS 26 hosts (26.7.3, Darwin 25): iOS 15.5 (iPhones and the 9th
- *   generation iPad) and 17.5 (iPhones), every map page in runs 50716138970 and 50828125237, with
- *   SimMetalHost aborting in AppleParavirtGPUMetal while it decodes argument buffers, or faulting
- *   in MTLSimImplementation (one in its `_DEPRECATED` path, kept for older guests). Only the map's
- *   pages left crash reports, and the iPad Pro with WebGL off drew every map page in 11 s there.
- */
-export function noWebGL(device: string, darwinMajor: number, version: string) {
-	return device.startsWith('iPad Pro') || darwinMajor < 25 || parseVersion(version).major < 18;
+	const words = inWords({ ...screen, bars }, { lead: [`content size ${contentSize(screen.text)}`] });
+	return noMap ? `${words}; map not drawn (no WebGL on the simulator)` : words;
 }
 
 /**

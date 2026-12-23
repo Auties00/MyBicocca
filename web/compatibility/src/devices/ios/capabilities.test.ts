@@ -6,7 +6,8 @@ import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
-import { crashSummary } from './provision.ts';
+import { crashSummary, siteOptions } from './provision.ts';
+import { iosTargets } from '../../config/ios.ts';
 import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
@@ -97,6 +98,10 @@ test("the focused field's text is read from form fields and editable elements", 
 	assert.equal(inPage(FOCUSED_VALUE, { activeElement: { contentDocument: { activeElement: { isContentEditable: false } } } }), null);
 });
 
+test('no iOS simulator draws the map: every target serves the map without WebGL, its fallback checked', () => {
+	for (const t of iosTargets) assert.equal(siteOptions(t as IosTarget).noWebGL, true, t.id);
+});
+
 test("a test app's crash report says why it ended, or its start when it is not one", () => {
 	const header = JSON.stringify({ app_name: 'WKWebView', bug_type: '309' });
 	const body = JSON.stringify({
@@ -139,6 +144,13 @@ test('a control is under the keyboard when its middle is outside the visual view
 	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(0, 96) }), true);
 	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(150, 96) }), false);
 	assert.equal(underKeyboard({ rect: { y: 100, height: 20 }, viewport: viewport(150, 96) }), true);
+});
+
+test('a page whose query changed is still told apart from a window opened beside it', () => {
+	const welcome = { id: 'WEBVIEW_1', url: 'http://127.0.0.1:4/login?step=welcome' };
+	const remote = { id: 'WEBVIEW_2', url: 'http://127.0.0.1:4/login/moodle-remote?state=x' };
+	assert.equal(pickContext([welcome, remote], 'http://127.0.0.1:4/login'), welcome);
+	assert.throws(() => pickContext([welcome, { ...welcome, id: 'WEBVIEW_3' }], 'http://127.0.0.1:4/login'), /2 pages could be the browser/);
 });
 
 test('which errors mean the browser died: driver and transport errors only', () => {

@@ -17,6 +17,14 @@ hung before establishing connection", every 16.4 job of run 50965071702), and Ap
 xcodebuild (`usePreinstalledWDA`) needs iOS 17 or later. To be tried again with a newer Xcode; the
 reason is kept with the iOS releases in `src/config/ios.ts` (`IOS_LEFT_OUT`).
 
+The map is not drawn on iOS: no iOS simulator gets WebGL, so the map pages there show, and are
+checked as, what the app shows a browser without WebGL. A pass on an iOS map page says nothing of the
+map's drawing, and every iOS configuration's description in the report ends "map not drawn (no WebGL
+on the simulator)". The simulator's stand-in for the GPU aborts on the map's WebGL whatever the iOS
+version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 17.5 before), and
+the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
+desktop browsers draw the map.
+
 ## Running a target
 
 ```bash

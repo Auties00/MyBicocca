@@ -86,8 +86,8 @@ area(() => {
 				}
 			}
 			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows: the
-			// emulators draw in software, and the iOS simulators where WebGL brings down the GPU stand-in
-			// run with it off (devices/ios/versions.ts noWebGL), where the fallback is all there is.
+			// emulators draw in software, and every iOS simulator runs with it off (WebGL brings down its
+			// GPU stand-in: config/ios.ts IOS_DRAWS_MAP), where the fallback is all there is.
 			if (route.split(/[/?]/)[0] === 'map') {
 				const map = await d.call('map', [], { again: true });
 				if (map.webgl2 && !c.site.noWebGL)
