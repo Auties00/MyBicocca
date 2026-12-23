@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.elearning.component
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +52,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -56,7 +60,9 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseYearChip
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningTestTags
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val ButtonHeight = 44.dp
@@ -197,6 +203,12 @@ private fun CareerPickerPill(
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
+    // In dark the selected chip is already primaryContainer, so the pill takes a softer tint of it.
+    val activeContainer = if (LocalDarkTheme.current) {
+        scheme.primaryContainer.copy(alpha = 0.5f).compositeOver(scheme.surfaceContainerHighest)
+    } else {
+        scheme.primaryContainer
+    }
     var expanded by remember { mutableStateOf(false) }
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -212,8 +224,8 @@ private fun CareerPickerPill(
             },
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (yearFilterActive) scheme.secondaryContainer else scheme.surfaceContainerHighest,
-                contentColor = if (yearFilterActive) scheme.onSecondaryContainer else scheme.onSurface,
+                containerColor = if (yearFilterActive) activeContainer else scheme.surfaceContainerHighest,
+                contentColor = if (yearFilterActive) scheme.onPrimaryContainer else scheme.onSurface,
             ),
             contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
             modifier = Modifier
@@ -321,5 +333,32 @@ private fun FilterToggle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private val PreviewYears = listOf(
+    CourseYearChip(CareerId(1), 1, "Matematica L"),
+    CourseYearChip(CareerId(2), 3, "Informatica L"),
+)
+
+@Preview(name = "Year selected", showBackground = true)
+@Preview(name = "Year selected, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HomeFilterBarYearPreview() {
+    HomeFilterBarPreview(selected = PreviewYears.first().filter)
+}
+
+@Preview(name = "All selected", showBackground = true)
+@Preview(name = "All selected, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HomeFilterBarAllPreview() {
+    HomeFilterBarPreview(selected = CourseFilter.All)
+}
+
+@Composable
+private fun HomeFilterBarPreview(selected: CourseFilter) {
+    val dark = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    BicoccaTheme(dark = dark) {
+        HomeFilterBar(selected = selected, options = CourseFilterOptions(years = PreviewYears), onSelect = {})
     }
 }
