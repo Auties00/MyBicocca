@@ -234,8 +234,12 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 		}
 		return (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
 	};
+	// What the browser showed before the first tap: a menu that opens late, after the wait for the first
+	// tap, is open all the same, and its popup covers the button a second tap would look for (Firefox
+	// 136 on a just booted API 34 emulator: "shows no menu button" with the menu on screen).
+	const before = own(await ui.tree());
 	for (let tap = 1; tap <= 2; tap++) {
-		const before = own(await ui.tree());
+		if (tap === 2 && own(await ui.tree()) !== before) return;
 		let tapped = false;
 		while (!(tapped = await find()) && Date.now() < end) await ui.sleep(1000);
 		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);

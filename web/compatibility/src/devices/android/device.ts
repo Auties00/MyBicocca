@@ -59,11 +59,11 @@ import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, type BrowserUi } from './browserUi.ts';
 import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { Claims, classify, isDead, openedDocument, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
+import { Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, tabsOpen, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -303,21 +303,35 @@ export class AndroidDevice implements Device {
 				if (!session) throw new DeviceDied('The Appium session is gone');
 				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
 				if (!this.#inWeb) {
-					await session.switchAppiumContext(this.#webContext);
+					await session.switchAppiumContext(this.#webContext).catch((error: unknown) => {
+						throw this.#lost(error, true);
+					});
 					// A switch that finishes after the session was replaced says nothing about the new one.
 					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
 					this.#inWeb = true;
 				}
 				browser = session;
 			}
-			// The tab this call is for: switching brings it to the front, where native input reaches it.
-			if (want && want !== this.#currentHandle) {
-				await browser.switchToWindow(want);
-				if (epoch === this.#epoch) this.#currentHandle = want;
+			// A lost page is a dead browser: the scenario fails on it, and the browser is restarted.
+			const ownTab = !want || want === this.#mainHandle;
+			try {
+				// The tab this call is for: switching brings it to the front, where native input reaches it.
+				if (want && want !== this.#currentHandle) {
+					await browser.switchToWindow(want);
+					if (epoch === this.#epoch) this.#currentHandle = want;
+				}
+				return await work(browser);
+			} catch (error) {
+				throw this.#lost(error, ownTab);
 			}
-			return work(browser);
 		}, limit);
 	};
+
+	/** A WebDriver error as DeviceDied when it means the device's page is gone (page.ts `pageGone`). */
+	#lost(error: unknown, ownTab: boolean): unknown {
+		const why = pageGone(error, ownTab);
+		return why ? new DeviceDied(`${this.info.browser}: ${why}`, { cause: error }) : error;
+	}
 
 	#native<T>(work: (session: WebdriverIO.Browser) => Promise<T>, limit?: number): Promise<T> {
 		const session = this.#session;
@@ -1073,17 +1087,24 @@ export class AndroidDevice implements Device {
 	 * Italian names) through the clipboard and a paste, which `input text` cannot carry. Firefox
 	 * pastes on Ctrl+V, as a hardware keyboard sends it: GeckoView 115 ignored KEYCODE_PASTE ("Università"
 	 * typed, "Universit" held, in each of CI run 50965071702's three prototype starts).
+	 * A field's whole value (`whole`) goes to Firefox in one paste, ASCII too: typed a key at a time, a
+	 * busy GeckoView put keys where its keyboard connection last saw the caret, not where it was, and
+	 * the field held "m.rossi9@campus.u9nimib.it", ".rossi99@campus.unimib.itm" or "prov-cia" (Firefox
+	 * 136 on the API 34 emulator, both attempts, in 3 of 5 sign-ins).
 	 */
-	async #typeText(text: string) {
+	async #typeText(text: string, whole = false) {
+		if (whole && this.#app?.engine === 'gecko') return this.#paste(text);
 		for (const run of text.match(/[\x20-\x7e]+|[^\x20-\x7e]+/g) ?? []) {
 			if (/^[\x20-\x7e]+$/.test(run)) await this.#e.type(run);
-			else {
-				await this.#mobile('setClipboard', { content: Buffer.from(run).toString('base64'), contentType: 'plaintext' });
-				if (this.#app?.engine === 'gecko') await this.#mobile('pressKey', { keycode: KEY_V, metastate: META_CTRL });
-				else await this.#e.keyevent(PASTE);
-				await this.#sleep(200);
-			}
+			else await this.#paste(run);
 		}
+	}
+
+	async #paste(text: string) {
+		await this.#mobile('setClipboard', { content: Buffer.from(text).toString('base64'), contentType: 'plaintext' });
+		if (this.#app?.engine === 'gecko') await this.#mobile('pressKey', { keycode: KEY_V, metastate: META_CTRL });
+		else await this.#e.keyevent(PASTE);
+		await this.#sleep(200);
 	}
 
 	async fill(what: { css: string }, text: string): Promise<void> {
@@ -1097,7 +1118,7 @@ export class AndroidDevice implements Device {
 		await this.#sleep(400);
 		// A slow emulator now and then loses a letter: the field is read back, as a person looks at it.
 		for (let attempt = 1; ; attempt++) {
-			await this.#typeText(text);
+			await this.#typeText(text, true);
 			await this.#sleep(500);
 			const value = await this.call('written', [what.css], { again: true });
 			if (value === text) return;
@@ -1187,6 +1208,7 @@ export class AndroidDevice implements Device {
 	async reset(): Promise<void> {
 		// The logs of a failure then hold only this scenario.
 		await this.#e.clearLogs();
+		await this.#leaveAddressBar();
 		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
 		if (this.#window !== 'full') await this.#setWindow('full');
 		await this.#closeOpened();
@@ -1317,15 +1339,42 @@ export class AndroidDevice implements Device {
 		await this.#sleep(1200);
 	}
 
+	/**
+	 * Puts the keyboard away with BACK. A keyboard still up 10 s on is one BACK does not reach: it went
+	 * past the keyboard to the browser, which left its page. In CI run 51154186076 (API 34, Chrome 159)
+	 * the keyboard stayed on screen over no field of Chrome's, and each later reset pressed BACK again,
+	 * 49 times, until Chrome left its first page, closed the tab and stopped. So the browser is restarted
+	 * at once (DeviceDied), which takes such a keyboard down with it.
+	 */
 	async #hideKeyboard(): Promise<void> {
 		if (!(await this.#e.keyboardShown())) return;
 		await this.#e.keyevent(BACK);
 		const end = Date.now() + 10_000;
 		while (await this.#e.keyboardShown()) {
-			if (Date.now() > end) throw Error('The keyboard stayed up');
+			if (Date.now() > end) throw new DeviceDied('The keyboard stayed up 10 s after BACK: BACK does not reach it, and goes to the browser instead');
 			await this.#sleep(250);
 		}
 		await this.#sleep(400);
+	}
+
+	/**
+	 * Leaves a Chromium browser's address bar in edit mode, as a person does: BACK takes its keyboard
+	 * down, and BACK again leaves the bar. Its suggestions lie over the whole page, and the page opened
+	 * under them is not reached. A Tab out of the page puts Chrome 159 so: after "focus in folder" in all
+	 * five API 34 Chrome jobs of CI run 51154186076 (and "focus in pin-create" before it in two), the
+	 * phones' presses found their controls hidden for 33 to 41 scenarios running, and the reset's one
+	 * BACK for the keyboard left the bar editing. A bar still editing after two fails the reset by name.
+	 */
+	async #leaveAddressBar(): Promise<void> {
+		const app = this.#app;
+		if (app?.engine !== 'chromium' || this.#setup.target.browser === 'customtabs') return;
+		const id = `${app.package}:id/${SUGGESTIONS_ID}`;
+		const editing = async () => (await this.#native((s) => s.findElements('id', id))).length > 0;
+		for (let press = 0; await editing(); press++) {
+			if (press === 2) throw new DeviceDied(`${app.label}'s address bar stays in edit mode after two BACKs, its suggestions over the page`);
+			await this.#e.keyevent(BACK);
+			await this.#sleep(700);
+		}
 	}
 
 	// ----- The browser's own windows and bars -----------------------------------------------------
