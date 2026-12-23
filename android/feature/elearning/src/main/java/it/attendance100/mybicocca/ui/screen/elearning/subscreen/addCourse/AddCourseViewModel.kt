@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.domain.usecase.elearning.catalog.LoadElearning
 import it.attendance100.mybicocca.domain.usecase.elearning.course.EnrolIntoCourseUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveEnrolledCoursesUseCase
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.AddCourseOneShotEvent
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.CatalogNames
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.CatalogStackEntry
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.SearchRow
@@ -48,7 +49,7 @@ import javax.inject.Inject
  * per-course status). One-shot: [oneShotEvents] (enrol outcomes and sign-in requests).
  *
  * Actions: [ensureCatalogLoaded], [retryCatalog], [open], [openPath], [back], [resetStack],
- * [setSearch], [enrol].
+ * [setSearch], [setNames], [enrol].
  */
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -94,6 +95,8 @@ class AddCourseViewModel @Inject constructor(
 
     val searchQuery = MutableStateFlow("")
 
+    private val names = MutableStateFlow(CatalogNames.Original)
+
     /** Transient statuses driven by the user's own enrol taps this session. */
     private val _localEnrolment = MutableStateFlow<Map<CourseId, EnrolmentStatus>>(emptyMap())
 
@@ -125,11 +128,14 @@ class AddCourseViewModel @Inject constructor(
         searchQuery.debounce(120).map { it.trim() }.distinctUntilChanged(),
         _catalog,
         _stack,
-    ) { query, cat, stack -> Triple(query, cat, stack) }
-        .mapLatest { (query, cat, stack) ->
+        names,
+    ) { query, cat, stack, names ->
+        suspend {
             if (query.isEmpty() || cat !is Loadable.Loaded) emptyList()
-            else withContext(Dispatchers.Default) { buildSearchRows(cat.value, stack, query) }
+            else withContext(Dispatchers.Default) { buildSearchRows(cat.value, stack, query, names) }
         }
+    }
+        .mapLatest { search -> search() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var loadJob: Job? = null
@@ -173,6 +179,11 @@ class AddCourseViewModel @Inject constructor(
     fun resetStack() {
         _stack.value = emptyList()
         searchQuery.value = ""
+    }
+
+    /** The names search shows and matches, alongside the catalog's own. */
+    fun setNames(names: CatalogNames) {
+        this.names.value = names
     }
 
     fun setSearch(query: String) {
