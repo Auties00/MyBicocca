@@ -8,6 +8,7 @@ import { axe } from './axe.ts';
 import { englishUi } from './english.ts';
 import {
 	controlled,
+	keptOffline,
 	hasCamera,
 	map,
 	paintFailures,
@@ -119,6 +120,7 @@ export const api = {
 	map,
 	controlled,
 	supports,
+	keptOffline,
 	workerState,
 	playsVideo,
 	hasCamera,

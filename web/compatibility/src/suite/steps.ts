@@ -433,6 +433,23 @@ export async function controlled(d: Device, site: Site) {
 	);
 }
 
+/**
+ * Waits until a service worker controls the page and keeps the whole of the version `build` serves now.
+ * What the app promises offline holds from then on: the worker controls the page as soon as it has
+ * what the app starts from, and fetches every other page's files after, once the app is idle.
+ */
+export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo') {
+	await controlled(d, site);
+	const answer = await fetch(site.url(build, '_app/version.json'));
+	const { version } = (await answer.json()) as { version: string };
+	await until(() => d.call('keptOffline', [], { again: true }), (kept) => kept.includes(version), `the whole app (version ${version}) to be kept for offline use`, 120_000, 500).catch(
+		async (error: unknown) => {
+			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
+			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; worker said ${site.worker.slice(-8).join(', ')}`);
+		}
+	);
+}
+
 /** Waits until the page shows its content (no skeletons, the map ready). */
 export async function shown(d: Device, what: string, timeout = 45_000) {
 	await until(() => d.call('pending', [], { again: true, timeout: 15_000 }), (state) => state === true, what, timeout, 250);
