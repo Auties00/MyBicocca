@@ -310,6 +310,8 @@ pub fn write_estimates(path: &Path, est: &[Estimate]) -> Res<()> {
 }
 
 pub struct Args {
+    /// A navigation data file to take beacons and grids from, instead of venue/layout/walkable.
+    pub data: Option<(String, String)>,
     pub venue: String,
     pub layout: String,
     pub walkable: String,
@@ -350,10 +352,23 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
                 .map_err(|_| format!("invalid value for --{k}: {s}")),
         }
     }
+    let data = match (m.get("data"), m.get("building")) {
+        (Some(d), Some(b)) => Some((d.clone(), b.clone())),
+        (Some(_), None) => return Err("--data needs --building".into()),
+        _ => None,
+    };
+    let from_files = |k: &str| {
+        if data.is_some() {
+            Ok(String::new())
+        } else {
+            req(k)
+        }
+    };
     let a = Args {
-        venue: req("venue")?,
-        layout: req("layout")?,
-        walkable: req("walkable")?,
+        venue: from_files("venue")?,
+        layout: from_files("layout")?,
+        walkable: from_files("walkable")?,
+        data,
         sessions: req("sessions")?,
         out: req("out")?,
         seed: num(&m, "seed", 1)?,
@@ -370,15 +385,20 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
 }
 
 pub fn run(a: &Args) -> Res<()> {
-    let beacons = keep_every(
-        read_beacons(Path::new(&a.venue), &a.layout, a.p1m, a.n)?,
-        a.keep_every,
-    );
-    if beacons.is_empty() {
-        return Err(format!("no mounted beacons for layout {}", a.layout));
-    }
-    let (areas, grids) = read_walkable(Path::new(&a.walkable))?;
-    let venue = Venue::new(beacons, areas).with_grids(grids);
+    let venue = match &a.data {
+        Some((path, name)) => venue_from_data(path, name, a.keep_every)?,
+        None => {
+            let beacons = keep_every(
+                read_beacons(Path::new(&a.venue), &a.layout, a.p1m, a.n)?,
+                a.keep_every,
+            );
+            if beacons.is_empty() {
+                return Err(format!("no mounted beacons for layout {}", a.layout));
+            }
+            let (areas, grids) = read_walkable(Path::new(&a.walkable))?;
+            Venue::new(beacons, areas).with_grids(grids)
+        }
+    };
     let entries =
         fs::read_dir(&a.sessions).map_err(|e| format!("cannot read {}: {e}", a.sessions))?;
     let mut dirs: Vec<_> = entries
@@ -410,6 +430,25 @@ pub fn run(a: &Args) -> Res<()> {
         return Err(format!("{failed} session(s) could not be replayed"));
     }
     Ok(())
+}
+
+/// One building of a data file as the engine's venue, with every `keep`-th beacon.
+pub fn venue_from_data(path: &str, building: &str, keep: usize) -> Res<Venue> {
+    let bytes = fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let df = navigation_format::DataFile::from_bytes(&bytes).map_err(|e| e.to_string())?;
+    let b = df
+        .buildings
+        .get(building)
+        .ok_or_else(|| format!("{path} has no building {building}"))?;
+    let v = b.venue().map_err(|e| e.to_string())?;
+    let beacons = keep_every(v.beacons.clone(), keep);
+    let grids = b
+        .geometry
+        .iter()
+        .flat_map(|g| &g.grids)
+        .map(FloorGrid::from_source)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Venue::new(beacons, vec![]).with_grids(grids))
 }
 
 /// Replays one session folder; `None` when its test doesn't match `--filter`.

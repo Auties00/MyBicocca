@@ -7,5 +7,6 @@ publish.workspace = true
 
 [dependencies]
 navigation-core = { path = "../core" }
+navigation-format = { path = "../format" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

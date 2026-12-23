@@ -1,0 +1,16 @@
+[package]
+name = "navigation-format"
+description = "Reader, writer and checker of the indoor navigation data file"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+navigation-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+rand_core.workspace = true
+rand_chacha.workspace = true
