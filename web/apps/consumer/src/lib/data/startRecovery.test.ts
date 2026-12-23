@@ -10,19 +10,25 @@ import { createContext, runInContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const APP_HTML = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
+/** The root layout, whose call of startWhenShown this model plays as `layout`. */
+const ROOT_LAYOUT = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
 /** The head's script: the leaving, the guard of the start, and the rest it holds. */
 const HEAD_SCRIPT = /<script>([\s\S]*?)<\/script>/.exec(APP_HTML)![1];
 
 type Failing = 'start' | 'layout' | 'route' | 'dynamic';
 type Mode = 'permanent' | 'once' | 'after 31 s';
 type Network = 'online' | 'offline' | 'offline, then online';
+type Deploy = 'none' | 'once' | 'every check';
 
 interface Case {
 	failing: Failing;
 	mode: Mode;
 	storage: 'working' | 'blocked';
 	network: Network;
-	deploy: boolean;
+	/** A new version: none, deployed once after the first load, or reported at every check. */
+	deploy: Deploy;
+	/** What fails at each load, where it is not `failing` as `mode` says. */
+	plan?: (load: number) => Failing | undefined;
 }
 
 /** What the student sees at the end. */
@@ -66,17 +72,20 @@ const blockedStorage = () => {
 /** One tab: what outlives a reload (sessionStorage, the history entry) and how often it loaded. */
 async function runTab(
 	c: Case,
-	/** The old layout: the error page counted as a start the moment it mounted. */
-	startsOnErrorPage = false
-): Promise<{ loads: number; end: End; times: number[] }> {
+	/** A layout that counts the error page as a start (the hole of round 3): for the ceiling alone. */
+	startsOnErrorPage = false,
+	/** Reloads the app already made by itself in this tab, by time: in storage and the history entry. */
+	earlier: number[] = []
+): Promise<{ loads: number; end: End; times: number[]; started: boolean }> {
 	const clock = new Clock();
 	const storage = memoryStorage();
 	const entry = {
-		state: null as unknown,
+		state: (earlier.length ? { mybicoccaAutoReloads: earlier } : null) as unknown,
 		replaceState(state: unknown) {
 			this.state = JSON.parse(JSON.stringify(state));
 		}
 	};
+	if (earlier.length) storage.setItem('mybicocca:auto-reloads', JSON.stringify(earlier));
 	const server = { version: 1 };
 	let online = c.network === 'online';
 	const times: number[] = [];
@@ -152,6 +161,9 @@ async function runTab(
 		const stop = () => reloaded;
 
 		const fails = c.mode === 'permanent' || c.mode === 'after 31 s' ? true : /* once */ load === 1;
+		const failing = c.plan ? c.plan(load) : fails ? c.failing : undefined;
+		// The files of a level fail together, and whichever fails first is named: one of three.
+		const nth = load % 3;
 		const delay = c.mode === 'after 31 s' ? 31_000 : 100;
 		const missing = (file: string) =>
 			new TypeError(`Failed to fetch dynamically imported module: http://h/_app/immutable/${file}`);
@@ -159,44 +171,58 @@ async function runTab(
 			target.dispatchEvent(
 				Object.assign(new Event('vite:preloadError'), { payload: missing(file) })
 			);
-		/** SvelteKit's page: shown, and counted as a start once it stays (routes/+layout.svelte). */
+		/** routes/+layout.svelte's own call, as the page shown changes. */
+		const layout = (error: unknown) =>
+			recovery.startWhenShown(
+				error,
+				(run, ms) => clock.at(ms, run),
+				() => undefined
+			);
+		/** SvelteKit's page, shown. */
 		const showPage = () => {
 			shown = true;
-			clock.at(recovery.STARTED_AFTER_MS, () => recovery.markStarted());
+			layout(undefined);
 		};
-		/** The error page, drawn inside the root layout: no start, and its own call to reload. */
+		/** The error page, drawn inside the root layout, and its own call to reload. */
 		const showError = (file: string) => {
 			errorPage = true;
+			// The round-3 hole, for the ceiling alone: the error page counted as a start at once.
 			if (startsOnErrorPage) recovery.markStarted();
+			else layout(new Error('500'));
 			recovery.reloadIfStarting({ ...options, code: `http://h/_app/immutable/${file}` });
 		};
 
-		if (c.failing === 'start' && fails) {
+		if (failing === 'start') {
 			clock.at(delay, () =>
-				dispatch('unhandledrejection', { reason: missing('entry/start.js'), preventDefault() {} })
+				dispatch('unhandledrejection', {
+					reason: missing(`entry/start-${nth}.js`),
+					preventDefault() {}
+				})
 			);
 		} else {
-			// The start ran: the hooks install the recovery (hooks.client.ts).
+			// The start ran: the hooks install the recovery (hooks.client.ts), and SvelteKit writes its
+			// own state over the history entry's (what Edge did with storage blocked, round 4).
 			clock.at(50, () =>
 				recovery.installPreloadRecovery({
 					...options,
 					target,
-					isStale: async () => server.version !== version
+					isStale: async () => c.deploy === 'every check' || server.version !== version
 				})
 			);
-			if ((c.failing === 'layout' || c.failing === 'route') && fails) {
-				const file = c.failing === 'layout' ? 'nodes/0.js' : 'nodes/7.js';
+			clock.at(60, () => (entry.state = { 'sveltekit:metadata': { historyIndex: load } }));
+			if (failing === 'layout' || failing === 'route') {
+				const file = failing === 'layout' ? `nodes/0-${nth}.js` : `nodes/${7 + nth}.js`;
 				clock.at(delay, () => {
 					preloadError(file);
 					showError(file);
 				});
 			} else {
 				clock.at(80, showPage);
-				if (c.failing === 'dynamic' && fails)
+				if (failing === 'dynamic')
 					clock.at(c.mode === 'after 31 s' ? 31_000 : 2000, () => preloadError('chunks/lazy.js'));
 			}
 		}
-		if (c.deploy && load === 1) clock.at(delay + 10, () => (server.version = 2));
+		if (c.deploy === 'once' && load === 1) clock.at(delay + 10, () => (server.version = 2));
 		if (c.network === 'offline, then online')
 			clock.at(60_000, () => {
 				online = true;
@@ -212,12 +238,12 @@ async function runTab(
 		vi.unstubAllGlobals();
 		if (!reloaded) {
 			end = !failed.hidden ? 'message' : errorPage ? 'error page' : shown ? 'started' : 'blank';
-			return { loads: load, end, times };
+			return { loads: load, end, times, started: win.__mybicoccaStarted === true };
 		}
 		// A reload: the next document, a moment later.
 		clock.now += 300;
 	}
-	return { loads: 41, end, times };
+	return { loads: 41, end, times, started: false };
 }
 
 const cases: Case[] = [];
@@ -225,10 +251,11 @@ for (const failing of ['start', 'layout', 'route', 'dynamic'] as const)
 	for (const mode of ['permanent', 'once', 'after 31 s'] as const)
 		for (const storage of ['working', 'blocked'] as const)
 			for (const network of ['online', 'offline', 'offline, then online'] as const)
-				for (const deploy of [false, true]) cases.push({ failing, mode, storage, network, deploy });
+				for (const deploy of ['none', 'once', 'every check'] as const)
+					cases.push({ failing, mode, storage, network, deploy });
 
 const named = (c: Case) =>
-	`${c.failing} ${c.mode}, storage ${c.storage}, ${c.network}${c.deploy ? ', a deploy between' : ''}`;
+	`${c.failing} ${c.mode}, storage ${c.storage}, ${c.network}, new version: ${c.deploy}`;
 
 describe('the recovery of a start whose code did not arrive', () => {
 	afterEach(() => vi.unstubAllGlobals());
@@ -236,7 +263,9 @@ describe('the recovery of a start whose code did not arrive', () => {
 	it.each(cases.map((c) => [named(c), c] as const))('%s', async (_name, c) => {
 		// Two tabs: each keeps its own count, so each is bounded on its own.
 		for (const tab of [1, 2]) {
-			const { loads, end, times } = await runTab(c);
+			const { loads, end, times, started } = await runTab(c);
+			// An error page is never a start: it would clear the list of the code reloaded for.
+			if (end === 'error page' || end === 'message') expect(started).toBe(false);
 			// Never more than six reloads by itself in any ten minutes (the loads after the first).
 			expect(loads, `tab ${tab}`).toBeLessThanOrEqual(7);
 			for (let i = 7; i < times.length; i++)
@@ -253,6 +282,11 @@ describe('the recovery of a start whose code did not arrive', () => {
 					c.storage === 'working' && c.network === 'online' ? 'started' : 'error page'
 				);
 			if (c.failing === 'dynamic') expect(end).toBe('started');
+			// Each start's code reloaded for once, and three files to fail: four loads at most, where
+			// nothing counts a failed start as one that succeeded.
+			if (c.failing !== 'dynamic') expect(loads).toBeLessThanOrEqual(4);
+			// Started, storage blocked: no reload of its own, whatever the server says (round 4).
+			if (c.failing === 'dynamic' && c.storage === 'blocked') expect(loads).toBe(1);
 		}
 	});
 
@@ -261,10 +295,52 @@ describe('the recovery of a start whose code did not arrive', () => {
 		// of the code reloaded for. The count of the app's own reloads holds on its own.
 		for (const failing of ['layout', 'route'] as const)
 			for (const mode of ['permanent', 'after 31 s'] as const) {
-				const c: Case = { failing, mode, storage: 'working', network: 'online', deploy: false };
+				const c: Case = { failing, mode, storage: 'working', network: 'online', deploy: 'none' };
 				const { loads, end } = await runTab(c, true);
 				expect(loads).toBe(7);
 				expect(end).toBe('error page');
 			}
+	});
+
+	it('shares the ceiling between every path that reloads by itself', async () => {
+		// Five loads that start, each reloaded 31 s in for a version the server calls newer
+		// (preloadRecovery.ts), then starts whose own code never arrives (app.html's guard): one more
+		// reload, not six more, as the five count.
+		const c: Case = {
+			failing: 'dynamic',
+			mode: 'after 31 s',
+			storage: 'working',
+			network: 'online',
+			deploy: 'every check',
+			plan: (load) => (load <= 5 ? 'dynamic' : 'start')
+		};
+		const { loads, end } = await runTab(c);
+		expect(loads).toBe(7);
+		expect(end).toBe('message');
+	});
+
+	it("keeps app.html's guard to the ceiling the others counted, storage working or blocked", async () => {
+		for (const storage of ['working', 'blocked'] as const) {
+			const recent = Array.from({ length: 6 }, (_, i) => 1_800_000_000_000 - 60_000 + i * 1000);
+			const c: Case = {
+				failing: 'start',
+				mode: 'permanent',
+				storage,
+				network: 'online',
+				deploy: 'none'
+			};
+			const { loads, end } = await runTab(c, false, recent);
+			expect(loads, storage).toBe(1);
+			expect(end, storage).toBe('message');
+		}
+	});
+
+	it("is fed by the root layout as modelled: SvelteKit's page.error, at each page shown", () => {
+		// The model's layout hands startWhenShown the error page's error (runTab): so must the real
+		// one, or an error page would count as a start (null) or no page would (a constant).
+		const calls = [...ROOT_LAYOUT.matchAll(/startWhenShown\(([^)]*)\)/g)].map((m) => m[1]);
+		expect(calls).toEqual(['page.error']);
+		expect(ROOT_LAYOUT).toMatch(/\$effect\(\(\) => startWhenShown\(page\.error\)\)/);
+		expect(ROOT_LAYOUT).toMatch(/import \{ page \} from '\$app\/state'/);
 	});
 });
