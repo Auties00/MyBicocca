@@ -48,3 +48,34 @@ export function targetOfJob(name: string): string | undefined {
 	const group = GROUPS.find((g) => name.startsWith(jobName(g, '')));
 	return group && name.slice(jobName(group, '').length);
 }
+
+/** What of a job these functions read: its name, how it ended, and the runner that took it. */
+interface Attempt {
+	name: string;
+	conclusion?: string | null;
+	runner_name?: string | null;
+}
+
+/**
+ * Whether GitHub cancelled the job before any runner took it ("The job was not acquired by Runner of
+ * type hosted even after multiple attempts": macOS jobs left waiting for a Mac, CI run 51154186076).
+ * Nothing of the target ran: it is not a result, and a later wave runs the target again.
+ */
+export const neverRan = (job: Attempt) =>
+	// GitHub lists no runner (null or empty); a job given without the field says nothing of it.
+	job.conclusion === 'cancelled' && job.runner_name !== undefined && !job.runner_name;
+
+/**
+ * Each target's job: a macOS target can have one per wave (web-app.yml), all named alike. The one a
+ * runner took stands for the target; while none did, the last one.
+ */
+export function jobsByTarget<J extends Attempt>(jobs: readonly J[]): Map<string, J> {
+	const chosen = new Map<string, J>();
+	for (const job of jobs) {
+		const id = targetOfJob(job.name);
+		if (!id) continue;
+		const before = chosen.get(id);
+		if (!before || job.runner_name || !before.runner_name) chosen.set(id, job);
+	}
+	return chosen;
+}

@@ -35,7 +35,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
-import { targetOfJob } from '../config/groups.ts';
+import { jobsByTarget } from '../config/groups.ts';
 import { Durations, type Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
@@ -336,7 +336,7 @@ async function recordReference(input: {
 		errors.push(`The check history was not updated: ${firstLine(error)}`);
 		return input.history;
 	});
-	const ended = new Map((jobList ?? []).map((j) => [targetOfJob(j.name), j]));
+	const ended = jobsByTarget(jobList ?? []);
 	const unfinished = targets.filter((t) => {
 		const job = ended.get(t.id);
 		return !job || job.status !== 'completed' || !job.conclusion || job.conclusion === 'cancelled';

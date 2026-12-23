@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type CTRFReport, type Test, parse } from 'ctrf';
 import { z } from 'zod';
-import { targetOfJob } from '../config/groups.ts';
+import { jobsByTarget, neverRan } from '../config/groups.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { DeviceExtra, ScenarioExtra } from '../report/contract.ts';
@@ -99,6 +99,7 @@ const fromArtifact = (artifact: string) => artifact.replace(/^report-/, '');
 function status(target: Target | undefined, job: Job | undefined, configurations: Configuration[]): { status: Status; why?: string } {
 	const conclusion = job?.conclusion ?? undefined;
 	if (!configurations.length) {
+		if (job && neverRan(job)) return { status: 'not run', why: 'no runner took it, in any wave' };
 		if (conclusion === 'cancelled') return { status: 'cancelled', why: 'cancelled before any check' };
 		if (!job || !conclusion || conclusion === 'skipped')
 			return { status: 'not run', why: job?.status && job.status !== 'completed' ? job.status.replace('_', ' ') : 'did not run' };
@@ -123,11 +124,7 @@ export function collect(root: string, input: { jobs?: Job[]; matrix?: Target[] }
 		const id = c.device?.target ?? fromArtifact(c.artifact);
 		byTarget.set(id, [...(byTarget.get(id) ?? []), c]);
 	}
-	const jobs = new Map<string, Job>();
-	for (const job of input.jobs ?? []) {
-		const id = targetOfJob(job.name);
-		if (id) jobs.set(id, job);
-	}
+	const jobs = jobsByTarget(input.jobs ?? []);
 	const targets = new Map((input.matrix ?? []).map((t) => [t.id, t]));
 	const ids = [...targets.keys()];
 	for (const id of [...jobs.keys(), ...byTarget.keys()].sort()) if (!ids.includes(id)) ids.push(id);

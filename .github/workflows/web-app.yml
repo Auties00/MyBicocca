@@ -244,6 +244,42 @@ jobs:
           retention-days: 14
           overwrite: true
 
+  # The same build when no Mac took the first job (GitHub cancels a hosted job no runner takes within
+  # about an hour: "The job was not acquired by Runner of type hosted even after multiple attempts",
+  # CI run 51154186076). It uploads the same artifact.
+  firefox-ios-again:
+    name: Build Firefox for iOS (again)
+    needs: [changes, firefox-ios]
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.result == 'cancelled' }}
+    runs-on: xcode-27
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/firefox
+          key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
+      - name: Build it
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          TAG: ${{ needs.changes.outputs.firefox-tag }}
+          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
+        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}/Fennec.tgz
+          retention-days: 14
+          overwrite: true
+
   # The groups the targets are listed in (src/config/groups.ts), one call each: GitHub folds a call's
   # jobs under its name. Each has slots of its own (src/config/plan.ts), which together keep to the
   # account's concurrent-job limit.
@@ -264,12 +300,153 @@ jobs:
 
   compatibility-macos:
     name: ${{ matrix.group }}
-    needs: [changes, check, firefox-ios]
+    needs: [changes, check, firefox-ios, firefox-ios-again]
     # Firefox for iOS failing to build fails only the jobs that run it, which say why.
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.check.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 2: the macOS targets no runner took in the waves before (src/cli/waves.ts), with their
+  # groups' slots. A Mac's queue is not ours to shorten: GitHub cancels a job no Mac takes within
+  # about an hour, whatever its place in the matrix (26 of 44 in CI run 51154186076, while as few as 2
+  # of the 5 slots ran). Nothing of such a target ran; a target no wave runs is reported as not run.
+  macos-wave-2:
+    name: macOS targets left for wave 2
+    needs: [check, compatibility-macos]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-2:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-2]
+    if: ${{ !cancelled() && needs.macos-wave-2.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-2.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 3: as wave 2, for what no runner took in waves 1 to 2.
+  macos-wave-3:
+    name: macOS targets left for wave 3
+    needs: [check, compatibility-macos-2]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-3:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-3]
+    if: ${{ !cancelled() && needs.macos-wave-3.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-3.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 4: as wave 2, for what no runner took in waves 1 to 3.
+  macos-wave-4:
+    name: macOS targets left for wave 4
+    needs: [check, compatibility-macos-3]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-4:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-4]
+    if: ${{ !cancelled() && needs.macos-wave-4.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-4.outputs.groups-macos) }}
     uses: ./.github/workflows/web-compatibility-group.yml
     with:
       targets: ${{ matrix.targets }}
@@ -292,7 +469,7 @@ jobs:
   # on R2, the comparison of pictures with main's, and visual.json for the gate.
   report:
     name: Publish the compatibility report
-    needs: [changes, check, compatibility, compatibility-macos]
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
@@ -357,7 +534,7 @@ jobs:
   verified:
     name: Web compatibility gate
     if: always() && github.event.action != 'closed'
-    needs: [changes, check, compatibility, compatibility-macos, report]
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
