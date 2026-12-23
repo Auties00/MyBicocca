@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import type { ErrorReport } from '../page/options.ts';
 import { NOW, type Site } from './contract.ts';
@@ -482,6 +483,27 @@ describe('collection', () => {
 		site.reset();
 		await get('demo', '__ci/sw?activate-settled');
 		assert.equal(since().length, 2);
+	});
+
+	it('holds the answers asked for until they are let go, the browser gives up, or the next scenario', async () => {
+		site.reset();
+		site.hold = /version\.json$/;
+		assert.equal((await get('demo', '')).status, 200, 'others are answered');
+		const waits = async (count: number) => {
+			for (let i = 0; i < 100 && site.holding !== count; i++) await delay(20);
+			assert.equal(site.holding, count);
+		};
+		const answer = get('demo', '_app/version.json');
+		await waits(1);
+		const given = new AbortController();
+		const left = fetch(site.url('demo', '_app/version.json'), { signal: given.signal }).catch(() => 'gave up');
+		await waits(2);
+		given.abort();
+		assert.equal(await left, 'gave up');
+		await waits(1);
+		site.reset();
+		assert.equal((await answer).status, 200);
+		await waits(0);
 	});
 
 	it('keeps the newest 2,000 requests', async () => {

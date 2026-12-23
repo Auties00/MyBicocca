@@ -33,8 +33,13 @@ export function defaultBuilds(): Builds {
 
 type Name = keyof Builds;
 
-/** What the host sends: files whose name carries a content hash are kept for good. */
+/**
+ * What the host sends: files whose name carries a content hash are kept for good. But the bundles the
+ * service worker keeps are asked for each time, so that a scenario can hold them (`Site.hold`): the
+ * browser's own cache would answer for those it has had before.
+ */
 export function cacheControl(path: string) {
+	if (path.startsWith('/_app/immutable/bundles/')) return 'no-cache';
 	return path.startsWith('/_app/immutable/') || path.startsWith('/map-assets/')
 		? 'public, max-age=31536000, immutable'
 		: 'no-cache';

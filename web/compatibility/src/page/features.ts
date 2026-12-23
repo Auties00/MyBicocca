@@ -53,6 +53,16 @@ export async function keptOffline() {
 	return kept;
 }
 
+/** As on a first visit: no service worker, and nothing kept for offline use. */
+export async function dropWorker() {
+	for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
+	for (const name of await caches.keys()) await caches.delete(name);
+}
+
+/** The version of the app this page is, from the script that starts it: a worker's page says its own. */
+export const pageVersion = () =>
+	Array.from(document.scripts, (script) => /\bversion: "([^"]+)"/.exec(script.textContent ?? '')?.[1]).find(Boolean) ?? '';
+
 /**
  * What became of the service worker, for an offline check that waited in vain. Where nothing is
  * registered it asks for the app's worker once, to say why it does not register.

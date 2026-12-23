@@ -70,6 +70,13 @@ export interface Site {
 	 * back.
 	 */
 	remoteBrowserDown: boolean;
+	/**
+	 * Requests whose path matches are left without an answer, as on a network that stalls, until it is
+	 * undefined again (`reset` does so) or the browser gives up on them. `holding` says how many wait.
+	 */
+	hold?: RegExp;
+	/** How many requests are being held now. */
+	readonly holding: number;
 
 	/**
 	 * Same-origin requests that failed (4xx/5xx, aborted), uncaught exceptions and console.error the
@@ -89,7 +96,7 @@ export interface Site {
 	listenToWorker(): () => string[];
 	/**
 	 * Before each scenario: network ok, normal fixture, clock, language and WebGL as the options gave
-	 * them, no storage loss or blocking, windows opening, errors cleared.
+	 * them, no storage loss or blocking, windows opening, nothing held, errors cleared.
 	 */
 	reset(): void;
 	/** Serves a newer build of the demo, for the service worker's update across a deploy. */
