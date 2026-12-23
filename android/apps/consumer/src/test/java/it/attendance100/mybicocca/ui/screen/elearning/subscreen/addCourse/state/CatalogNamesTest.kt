@@ -3,9 +3,11 @@ package it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import it.attendance100.mybicocca.data.repository.ElearningCatalogRepositoryImpl
+import it.attendance100.mybicocca.domain.model.elearning.catalog.CatalogCourse
 import it.attendance100.mybicocca.domain.model.elearning.catalog.CatalogNode
 import it.attendance100.mybicocca.domain.model.elearning.catalog.CatalogSection
 import it.attendance100.mybicocca.domain.model.elearning.catalog.ElearningCatalog
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.util.Locale
@@ -81,5 +83,41 @@ class CatalogNamesTest {
         val italian = search("sociologica")
         assertThat(italian.isMatch).isTrue()
         assertThat(italian.nameHighlights).isEmpty()
+    }
+
+    @Test
+    fun `searching an area's name lists that area before the row limit`() = runTest {
+        val catalog = catalog()
+        catalog.sections.flatMap { it.nodes }.forEach { area ->
+            listOf(area.name, CatalogNames.English.display(area.name)).forEach { query ->
+                val matches = buildSearchRows(catalog, emptyList(), query, CatalogNames.English)
+                    .filterIsInstance<SearchRow.Category>()
+                    .filter { it.isMatch }
+                assertWithMessage(query).that(matches.map { it.path.last().id }).contains(area.id)
+            }
+        }
+    }
+
+    @Test
+    fun `siblings with a matching category come before those with only course hits`() {
+        fun node(id: String, name: String, children: List<CatalogNode> = emptyList(), courses: List<CatalogCourse> = emptyList()) =
+            CatalogNode(id, name, url = null, children = children, courses = courses)
+        val hit = CatalogCourse(CourseId(1), "Sociologia", "S1", "https://demo.invalid/1")
+        val catalog = ElearningCatalog(
+            sections = listOf(
+                CatalogSection(
+                    "Didattica online",
+                    listOf(
+                        node("courses", "Area Giuridica", courses = listOf(hit)),
+                        node("nested", "Area di Scienze", children = listOf(node("deep", "Sociologia"))),
+                        node("direct", "Sociologia"),
+                    ),
+                ),
+            ),
+        )
+
+        val rows = buildSearchRows(catalog, emptyList(), "sociologia", CatalogNames.Original)
+
+        assertThat(rows.map { it.areaTileId }).containsExactly("direct", "nested", "nested", "courses", "courses").inOrder()
     }
 }
