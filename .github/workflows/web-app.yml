@@ -199,6 +199,41 @@ jobs:
           retention-days: 14
           overwrite: true
 
+      # The suite's Android test app (the WebView and Custom Tabs targets), built once for all their
+      # jobs: each building it fetched the same libraries from Maven Central, which answered some with
+      # 429 Too Many Requests (CI runs 51154186076 and 51320866412). A job without it builds its own, so
+      # a failure here is only a warning.
+      - uses: actions/setup-java@v4
+        if: needs.changes.outputs.compat == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache the test app's Gradle downloads
+        if: needs.changes.outputs.compat == 'true'
+        uses: actions/cache@v4
+        with:
+          # As .github/actions/android-host has it.
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-test-app-${{ runner.os }}-${{ hashFiles('web/compatibility/src/devices/android/apps/gradle/wrapper/gradle-wrapper.properties', 'web/compatibility/src/devices/android/apps/**/*.gradle.kts', 'web/compatibility/src/devices/android/apps/gradle.properties') }}
+      - name: Build the suite's Android test app
+        if: needs.changes.outputs.compat == 'true'
+        continue-on-error: true
+        working-directory: web/compatibility
+        run: node -e "import('./src/devices/android/apps/build.ts').then((m) => m.testApp()).then(console.log)"
+      - name: Upload the suite's Android test app
+        if: needs.changes.outputs.compat == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-app
+          path: web/compatibility/src/devices/android/apps/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+
       - name: Upload the compatibility suite's demo
         uses: actions/upload-artifact@v4
         with:
@@ -216,11 +251,17 @@ jobs:
     if: needs.changes.outputs.compat == 'true'
     runs-on: xcode-27
     timeout-minutes: 180
+    outputs:
+      # Whether a Mac took the job: `firefox-ios-again` runs when none did.
+      taken: ${{ steps.taken.outputs.taken }}
     defaults:
       run:
         shell: bash
         working-directory: web/compatibility
     steps:
+      - id: taken
+        working-directory: .
+        run: echo taken=true >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -246,11 +287,12 @@ jobs:
 
   # The same build when no Mac took the first job (GitHub cancels a hosted job no runner takes within
   # about an hour: "The job was not acquired by Runner of type hosted even after multiple attempts",
-  # CI run 51154186076). It uploads the same artifact.
+  # CI run 51154186076). Such a job is `cancelled` in the API but not in `needs` (this one was skipped
+  # in CI run 51320866412): what tells is that none of its steps ran. It uploads the same artifact.
   firefox-ios-again:
     name: Build Firefox for iOS (again)
     needs: [changes, firefox-ios]
-    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.result == 'cancelled' }}
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.taken != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 180
     defaults:

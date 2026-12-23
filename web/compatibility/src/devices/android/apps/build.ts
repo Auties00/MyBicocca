@@ -2,7 +2,8 @@
 // Android SDK and the Gradle wrapper next to it (Gradle 9.3.1, its download checked by hash; the
 // wrapper is the repository's app's own, copied). Built on the runner
 // rather than kept as a binary: the sources are the whole app, and a debug build is debuggable, which
-// is what lets chromedriver reach the WebView. Provisioning builds it (provision.ts).
+// is what lets chromedriver reach the WebView. CI builds it once for all jobs (web-app.yml) and puts it
+// where it would be built; provisioning (provision.ts) builds it when it is not there.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';

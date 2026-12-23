@@ -83,6 +83,14 @@ jobs:
           appium: ${{ inputs.appium }}
           uiautomator2: ${{ inputs.uiautomator2 }}
           test-app: ${{ matrix.browser == 'webview' || matrix.browser == 'customtabs' }}
+      # Where src/devices/android/apps/build.ts looks before building it; without it the job builds it.
+      - name: The suite's test app
+        if: matrix.kind == 'android' && (matrix.browser == 'webview' || matrix.browser == 'customtabs')
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: android-test-app
+          path: web/compatibility/src/devices/android/apps/app/build/outputs/apk/debug
       - name: Run the target on its emulator
         if: matrix.kind == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
