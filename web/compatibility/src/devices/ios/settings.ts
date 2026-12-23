@@ -64,25 +64,36 @@ export async function change(d: View, settings: Partial<Settings>) {
 	}
 	if (relaunch) await d.reopenNow((await d.doc()).url);
 	await proveSettings(d, settings);
+	const perSite = (settings.zoom !== undefined && settings.zoom !== core.state.zoom.percent) || (settings.desktopSite !== undefined && settings.desktopSite !== core.state.desktopSite.on);
+	if (!perSite) return;
+	if (!safari)
+		throw new Unsupported(`${core.target.browser} on iOS has ${settings.zoom !== undefined ? 'no page zoom' : 'no desktop site'} this suite can set`);
+	// Set on the site's blank page, then the page opened again: Safari 15 offers to translate a page in
+	// another language than the system's, and its page menu's button then asks to enable translation
+	// instead of opening (CI run 51275412276: every Page Zoom asked on the Italian services page). The
+	// blank page has no text to translate; both settings are the site's, not the page's.
+	const page = (await d.doc()).url;
+	const origin = new URL(page).origin;
+	const blank = `${origin}/__ci/blank`;
+	if (page !== blank) await d.open(blank);
 	if (settings.zoom !== undefined && settings.zoom !== core.state.zoom.percent) {
-		if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no page zoom this suite can set`);
 		const width = (await d.viewport()).innerWidth;
 		const was = core.state.zoom;
-		core.state.zoom = { percent: settings.zoom, origin: new URL((await d.doc()).url).origin };
+		core.state.zoom = { percent: settings.zoom, origin };
 		const from = await ui.zoom(d.native, settings.zoom).catch((error: unknown) => untouched(error, () => (core.state.zoom = was)));
 		core.mappings.clear();
 		await d.ready();
 		await proveZoom(d, width, from, settings.zoom);
 	}
 	if (settings.desktopSite !== undefined && settings.desktopSite !== core.state.desktopSite.on) {
-		if (!safari) throw new Unsupported(`${core.target.browser} on iOS has no desktop site this suite can ask for`);
 		const was = core.state.desktopSite;
-		core.state.desktopSite = { on: settings.desktopSite, origin: new URL((await d.doc()).url).origin };
+		core.state.desktopSite = { on: settings.desktopSite, origin };
 		await ui.desktopSite(d.native, settings.desktopSite).catch((error: unknown) => untouched(error, () => (core.state.desktopSite = was)));
 		core.mappings.clear();
 		await d.ready();
 		await proveDesktopSite(d, settings.desktopSite);
 	}
+	if (page !== blank) await d.open(page);
 }
 
 /**

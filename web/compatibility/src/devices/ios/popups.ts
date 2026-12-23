@@ -103,6 +103,8 @@ export interface WebContext {
 }
 
 const withoutHash = (url: string) => url.split('#')[0];
+/** A page's origin and path, without its query and fragment. */
+const pathOf = (url: string) => url.split(/[?#]/)[0];
 
 /**
  * The page to drive among the web views a device may drive: the only one; else the one at the address
@@ -115,5 +117,10 @@ export function pickContext(candidates: WebContext[], expected?: string): WebCon
 	if (pool.length <= 1) return pool[0];
 	const matching = expected ? pool.filter((c) => c.url && withoutHash(c.url) === withoutHash(expected)) : [];
 	if (matching.length === 1) return matching[0];
+	// The page may have changed its own query since it was opened (the app's `/login` became
+	// `/login?step=welcome` while a sign-in window opened beside it: CI run 51261790314): the one page
+	// still at the same path is it.
+	const samePath = expected && !matching.length ? pool.filter((c) => c.url && pathOf(c.url) === pathOf(expected)) : [];
+	if (samePath.length === 1) return samePath[0];
 	throw Error(`${pool.length} pages could be the browser's (${pool.map((c) => c.url ?? c.id).join(', ')})${expected ? `, ${matching.length} of them at ${expected}` : ''}`);
 }

@@ -61,6 +61,9 @@ export async function press(ui: Native, predicate: string, what: string, timeout
 /** A finger's flick or scroll, in points: pressed briefly, moved at a speed, let go. */
 export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
 	const distance = Math.hypot(to.x - from.x, to.y - from.y);
+	const asked = Date.now();
+	// One flick took 110 s on iOS 27.2, XCTest silent the while (CI run 51255977538): logged when slow.
+	const slow = setTimeout(() => console.log(`A flick has taken over 10 s (from ${Math.round(from.y)} to ${Math.round(to.y)})`), 10000);
 	await ui.browser.execute('mobile: dragFromToWithVelocity', {
 		fromX: Math.round(from.x),
 		fromY: Math.round(from.y),
@@ -69,6 +72,9 @@ export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
 		pressDuration: 0.05,
 		holdDuration: 0,
 		velocity: Math.max(100, (distance * 1000) / Math.max(ms, 50))
+	}).finally(() => {
+		clearTimeout(slow);
+		if (Date.now() - asked > 10000) console.log(`The flick took ${Date.now() - asked} ms`);
 	});
 }
 
@@ -199,7 +205,7 @@ async function contents(ui: Native) {
 	return seen.join(', ') || 'nothing';
 }
 
-/** The percentage Page Zoom shows, from its label or its value ("100%", "100 %"). */
+/** The percentage Page Zoom shows as its label ("100%", "100 %"). */
 const PERCENT = '^[0-9]+ ?%$';
 
 async function closePageMenu(ui: Native) {
@@ -221,37 +227,44 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 	if (!ZOOM_STEPS.includes(percent)) throw new Unsupported(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
 	let first: number | undefined;
+	let tapped = 0;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
-			// Looked for as a text and as a button, by label or value: what the menu makes it is not
-			// documented, and Safari 15.5's showed none of the first guess (CI, run 51100995406).
-			const texts = await displayed(
-				ui,
-				`type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton", "XCUIElementTypeOther"} AND (label MATCHES "${PERCENT}" OR value MATCHES "${PERCENT}")`
-			);
-			if (!texts[0]) {
-				const message = `Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`;
-				throw first === undefined ? new Untouched(message) : Error(message);
+			// The percentage between the two buttons: a text labelled with it (iOS 16 and later), or Safari
+			// 15's "Reset" button with it as its value (between "Decrement" and "Increment", CI run
+			// 51261790314). Only one of Page Zoom's steps counts: Safari 17.5 also lists a "0%" by value
+			// outside the menu (CI run 51154186076).
+			let middle: string | undefined;
+			let current = NaN;
+			const percents = `type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"} AND (label MATCHES "${PERCENT}" OR value MATCHES "${PERCENT}")`;
+			for (const id of await displayed(ui, percents)) {
+				const label = await labelOf(ui, id);
+				current = parseInt(new RegExp(PERCENT).test(label) ? label : String((await ui.browser.getElementAttribute(id, 'value')) ?? ''), 10);
+				if (ZOOM_STEPS.includes(current)) {
+					middle = id;
+					break;
+				}
 			}
-			const shown = new RegExp(PERCENT).test(await labelOf(ui, texts[0]))
-				? await labelOf(ui, texts[0])
-				: String(await ui.browser.getElementAttribute(texts[0], 'value'));
-			const current = parseInt(shown, 10);
+			// Nothing pressed yet leaves the zoom as it was: nothing for `reset` to put back.
+			const failed = (message: string) => (tapped ? Error(message) : new Untouched(message));
+			if (!middle) throw failed(`Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`);
 			first ??= current;
 			if (current === percent) return first;
-			const middle = await rectOf(ui, texts[0]);
+			const box = await rectOf(ui, middle);
 			const row: { id: string; x: number }[] = [];
 			for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
-				if (id === texts[0]) continue;
+				if (id === middle) continue;
 				const r = await rectOf(ui, id);
-				if (Math.abs(r.y + r.height / 2 - (middle.y + middle.height / 2)) < middle.height) row.push({ id, x: r.x + r.width / 2 });
+				if (Math.abs(r.y + r.height / 2 - (box.y + box.height / 2)) < box.height) row.push({ id, x: r.x + r.width / 2 });
 			}
-			const centre = middle.x + middle.width / 2;
-			const side = row
-				.filter((b) => (current < percent ? b.x > centre : b.x < centre))
-				.sort((a, b) => Math.abs(a.x - centre) - Math.abs(b.x - centre))[0];
-			if (!side) throw Error(`Safari's Page Zoom has no button to go from ${current}% to ${percent}%`);
+			const centre = box.x + box.width / 2;
+			const [named] = await displayed(ui, labelled([current < percent ? 'Increment' : 'Decrement']));
+			const side =
+				(named && row.find((b) => b.id === named)) ||
+				row.filter((b) => (current < percent ? b.x > centre : b.x < centre)).sort((a, b) => Math.abs(a.x - centre) - Math.abs(b.x - centre))[0];
+			if (!side) throw failed(`Safari's Page Zoom has no button to go from ${current}% to ${percent}%; the menu shows ${await contents(ui)}`);
 			await ui.browser.elementClick(side.id);
+			tapped++;
 			await delay(500);
 		}
 		throw Error(`Safari's Page Zoom did not reach ${percent}%`);

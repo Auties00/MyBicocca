@@ -18,6 +18,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
+import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { Viewport } from '../../page/contract.ts';
@@ -61,6 +62,7 @@ import {
 	clearSafariTabs,
 	collectCrashes,
 	collectWdaFailure,
+	gpuCrashSince,
 	provisioned,
 	reboot,
 	type Provisioned
@@ -85,6 +87,12 @@ export interface LaunchOptions {
 type Chooser = (context: WebContext) => boolean;
 
 const NATIVE = 'NATIVE_APP';
+/** A host command or gesture slower than this is logged, with its time. */
+const SLOW_MS = 5000;
+/** How often a command looks for a crash of the GPU stand-in while it waits. */
+const GPU_POLL_MS = 10000;
+/** Commands that run while the crash is known and its evidence collected: not cut short by it. */
+const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
 
@@ -120,6 +128,8 @@ export class Core {
 	before?: Set<string>;
 	/** Tabs the page opened and `opened` followed: not the browser's main page. */
 	readonly extra = new Set<string>();
+	/** Whether a window the page opened may be open without the inspector listing it (`openedTab`). */
+	unseenTab = false;
 	state: State;
 	film?: Film;
 	installed?: IosDevice;
@@ -249,7 +259,7 @@ async function describe(core: Core): Promise<DeviceInfo> {
 		...(target.browser === 'safari' ? {} : { basedOn: `WebKit (iOS ${sim.version})` }),
 		system: `iOS ${sim.version}`,
 		device: target.device,
-		screen: describeScreen(target, core.screen),
+		screen: describeScreen(target, core.screen, !IOS_DRAWS_MAP),
 		touch: true
 	};
 }
@@ -361,12 +371,34 @@ export class IosDevice implements Device {
 	/** Checks the lease; errors that say the browser or driver is gone become DeviceDied. */
 	private async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
 		this.token.check(what);
+		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
 		try {
-			return await work();
+			return await (watch ? Promise.race([work(), watch.crashed]) : work());
 		} catch (error) {
 			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
 			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
+		} finally {
+			watch?.stop();
 		}
+	}
+
+	/**
+	 * Rejects with DeviceDied once the simulator's GPU stand-in or WebKit's GPU process left a crash
+	 * report since the browser's evidence was last collected: the command waiting on the page then
+	 * ends within seconds, and the browser is restarted, where it waited for the scenario's 15 minutes.
+	 */
+	private gpuWatch(what: string) {
+		let stopped = false;
+		const crashed = (async (): Promise<never> => {
+			for (;;) {
+				await delay(GPU_POLL_MS);
+				if (stopped) return new Promise<never>(() => {});
+				const report = await gpuCrashSince(this.core.since);
+				if (report && !stopped) throw new DeviceDied(`${what}: the simulator's GPU stand-in crashed (${report}): the page cannot draw or answer`);
+			}
+		})();
+		crashed.catch(() => {});
+		return { crashed, stop: () => (stopped = true) };
 	}
 
 	/** simctl for this simulator, after the lease is checked. */
@@ -569,10 +601,13 @@ export class IosDevice implements Device {
 		const file = join(core.results, `.simulator-${++core.shots}.png`);
 		try {
 			// A busy simulator refuses a picture now and then.
+			const asked = Date.now();
 			await retry(3, 1500, () => {
 				this.token.check('screenshot');
 				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
 			});
+			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
+			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
 			const png = await orient(await readFile(file), core.state.orientation === 'landscape');
 			return { png, size: pngSize(png), scale: await this.pixelScale() };
 		} finally {
@@ -669,7 +704,18 @@ export class IosDevice implements Device {
 			if (!after || !same(before.rect, after.rect)) continue;
 			if ('found' in result) {
 				if (map) this.core.mappings.set(this.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
+				// The marks prove what is drawn, not who takes the tap: the page's own word on the point to
+				// be pressed, next to them (page `aimed`, as on Android).
+				const elsewhere = await this.call('aimed', []);
+				if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
 				return { at: result.found, scale };
+			}
+			// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS
+			// 17.5 turned, the page's visible part not shrunk by them: 14 fields in CI run 51154186076).
+			// A person puts the keyboard away, then looks again.
+			if (attempt < 3 && 'missing' in result && (await this.keyboardShown())) {
+				await this.hideKeyboard();
+				continue;
 			}
 			throw Error(`${name}: ${explainMarkers(result)}`);
 		}
@@ -792,24 +838,39 @@ export class IosDevice implements Device {
 		} catch (error) {
 			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
 			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
-			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} on the shortcut bar)` : ''}; ${kept}`, { cause: error });
+			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} for the minimized keyboard)` : ''}; ${kept}`, { cause: error });
 		}
 		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
 	}
 
-	/** The minimized keyboard's own button that brings the keys up, pressed; its label, or nothing. */
+	/**
+	 * The minimized keyboard brought back as a person does: the shortcut bar's "Keyboard" button opens
+	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
+	 * "Show Keyboard" brings the keys. Returns what was pressed, or nothing.
+	 */
 	private async raiseKeys(): Promise<string | undefined> {
-		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-		const { height } = await this.native.window();
-		for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
-			if (page.has(id)) continue;
-			const r = (await this.driver.getElementRect(id)) as { y: number };
-			if (r.y < height / 2) continue;
-			const label = (await ui.labelOf(this.native, id)) || 'its keyboard button';
-			await this.driver.elementClick(id);
-			return `"${label}"`;
+		const pressed: string[] = [];
+		for (const step of [0, 1]) {
+			const [show] = await ui.displayed(this.native, ui.labelled(['Show Keyboard']));
+			if (show) {
+				await this.driver.elementClick(show);
+				return [...pressed, '"Show Keyboard"'].join(', then ');
+			}
+			if (step) break;
+			const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+			const { height } = await this.native.window();
+			for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
+				if (page.has(id)) continue;
+				const r = (await this.driver.getElementRect(id)) as { y: number };
+				if (r.y < height / 2) continue;
+				pressed.push(`"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"`);
+				await this.driver.elementClick(id);
+				await delay(700);
+				break;
+			}
+			if (!pressed.length) return undefined;
 		}
-		return undefined;
+		return pressed.join(', then ');
 	}
 
 	/**
@@ -993,6 +1054,10 @@ export class IosDevice implements Device {
 			});
 			await Promise.race([this.driver.deleteSession().catch(() => {}), delay(15000)]);
 			this.token.check('restart');
+			// A server whose old session still holds it refuses the next ("Maximum occupation time is
+			// exceeded in queue 1", CI run 51154186076, after a map page hung WebDriverAgent on iOS 18.6):
+			// the next session starts on a server of its own.
+			await core.appium.stop();
 			core.installed = undefined;
 			core.scale = undefined;
 			await reboot(core.sim.udid, core.configured, this.token);

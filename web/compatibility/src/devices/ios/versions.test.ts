@@ -12,7 +12,6 @@ import {
 	contentSize,
 	defaultsArgs,
 	describeScreen,
-	noWebGL,
 	parseVersion,
 	runtimeId,
 	runtimeSource,
@@ -101,17 +100,8 @@ test('the screen in words', () => {
 	assert.equal(describeScreen(pad, { ...phone.screen, turned: true, dark: true }), 'content size large, text 100%, dark, landscape, bars top');
 	// A position that does not exist there is not claimed.
 	assert.equal(describeScreen(pad, { ...phone.screen, bars: 'bottom' }), 'content size large, text 100%, light');
-});
-
-test('WebGL is off on the iPad Pro, on macOS 15 hosts and on runtimes before iOS 18', () => {
-	assert.equal(noWebGL('iPad Pro 13-inch (M4)', 25, '26.0'), true);
-	assert.equal(noWebGL('iPhone 16', 24, '18.6'), true);
-	assert.equal(noWebGL('iPhone 16', 25, '18.6'), false);
-	assert.equal(noWebGL('iPad Air 11-inch (M3)', 25, '26.0'), false);
-	for (const version of ['15.5', '16.4', '17.5']) {
-		assert.equal(noWebGL('iPhone 13', 25, version), true, version);
-		assert.equal(noWebGL('iPad (9th generation)', 25, version), true, version);
-	}
+	// Where the map draws nothing, the report says so.
+	assert.equal(describeScreen(phone, phone.screen, true), 'content size large, text 100%, light, bars top; map not drawn (no WebGL on the simulator)');
 });
 
 test('window modes per iPadOS version and iPad: Stage Manager only where the iPad has it', () => {
