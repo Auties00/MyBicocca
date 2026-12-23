@@ -159,9 +159,19 @@ async function scrollTo(ui: Native, predicate: string, what: string) {
 
 /**
  * Safari's page menu: the "aA" button beside the address before iOS 26, the page menu after. Its
- * identifier and labels across versions; the first that shows is pressed.
+ * identifier and labels across versions: by its name where Safari gives it one, else by its label. Never the
+ * menu's "Website Settings" item (name WebsiteSettings, iPadOS 15): matched by its label, it was
+ * pressed to close the menu after "page zoom 80%" and opened the site's settings, which then covered
+ * Safari for every later scenario (CI run 51320866412, ios-15.5-tablet-2: Page Zoom, the desktop and
+ * mobile sites, Split View and the app-lock switch).
  */
-const PAGE_MENU = `type == "XCUIElementTypeButton" AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR label IN {"Page Menu", "Page Settings", "Website Settings", "Format Options", "Reader View Options"})`;
+const PAGE_MENU = `type == "XCUIElementTypeButton" AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR (label IN {"Page Menu", "Page Settings", "Website Settings", "Format Options", "Reader View Options"} AND NOT (name IN {"WebsiteSettings"})))`;
+const PAGE_MENU_NAMED = 'type == "XCUIElementTypeButton" AND name IN {"PageFormatMenuButton", "PageMenuButton"}';
+
+/** The page menu's button on the screen: the one Safari names first. */
+async function menuButton(ui: Native): Promise<string | undefined> {
+	return (await displayed(ui, PAGE_MENU_NAMED))[0] ?? (await displayed(ui, PAGE_MENU))[0];
+}
 
 /**
  * Safari 15 says "Translation Available" in its address field for a while after a page in another
@@ -190,7 +200,7 @@ async function openPageMenu(ui: Native) {
 		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
 		await delay(500);
 	}
-	await press(ui, PAGE_MENU, "Safari's page menu").catch((error: Error) => {
+	await press(ui, (await displayed(ui, PAGE_MENU_NAMED)).length ? PAGE_MENU_NAMED : PAGE_MENU, "Safari's page menu").catch((error: Error) => {
 		throw new Untouched(error.message, { cause: error });
 	});
 	if ((await displayed(ui, TRANSLATION_ALERT)).length) {
@@ -236,7 +246,7 @@ const PERCENT = '^[0-9]+ ?%$';
 async function closePageMenu(ui: Native) {
 	for (let presses = 0; presses < 2; presses++) {
 		if (!(await menuOpen(ui))) return;
-		const [button] = await displayed(ui, PAGE_MENU);
+		const button = await menuButton(ui);
 		if (!button) break;
 		await ui.browser.elementClick(button);
 		if (await menuBecomes(ui, false)) return;

@@ -12,9 +12,13 @@ const STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 /** Safari 15's menu: `stuck` presses of its button leave an open menu open. */
 function safari(state: { open: boolean; percent: number; stuck: number }) {
 	const clicks: string[] = [];
-	const shown = (): string[] => (state.open ? ['dec', 'pct', 'inc', 'site', 'menu'] : ['menu']);
+	const shown = (): string[] => (state.open ? ['dec', 'pct', 'inc', 'site', 'ws', 'menu'] : ['menu']);
 	const find = (predicate: string): string[] => {
-		if (predicate.includes('PageFormatMenuButton')) return ['menu'];
+		// iPadOS 15's menu holds a "Website Settings" item (name WebsiteSettings), which a label alone matches.
+		if (predicate.includes('PageFormatMenuButton')) {
+			if (predicate.includes('label IN') && !predicate.includes('NOT (name IN {"WebsiteSettings"})') && state.open) return ['ws', 'menu'];
+			return ['menu'];
+		}
 		if (predicate.includes('Request Desktop Website')) return state.open ? ['site'] : [];
 		if (predicate.includes('MATCHES')) return state.open ? ['pct'] : [];
 		if (predicate.includes('Decrement')) return state.open ? ['dec'] : [];
@@ -23,13 +27,14 @@ function safari(state: { open: boolean; percent: number; stuck: number }) {
 		if (predicate.includes('XCUIElementTypeButton') || predicate.includes('XCUIElementTypeStaticText')) return shown();
 		return [];
 	};
-	const labels: Record<string, string> = { menu: 'Page Settings', dec: 'Decrement', pct: 'Reset', inc: 'Increment', site: 'Request Desktop Website' };
+	const labels: Record<string, string> = { menu: 'Page Settings', dec: 'Decrement', pct: 'Reset', inc: 'Increment', site: 'Request Desktop Website', ws: 'Website Settings' };
 	const rects: Record<string, { x: number; y: number; width: number; height: number }> = {
 		menu: { x: 10, y: 10, width: 40, height: 40 },
 		dec: { x: 100, y: 100, width: 60, height: 40 },
 		pct: { x: 200, y: 100, width: 60, height: 40 },
 		inc: { x: 300, y: 100, width: 60, height: 40 },
-		site: { x: 100, y: 200, width: 260, height: 40 }
+		site: { x: 100, y: 200, width: 260, height: 40 },
+		ws: { x: 100, y: 250, width: 260, height: 40 }
 	};
 	const browser = {
 		findElements: async (_using: string, value: string) => find(value).map((id) => ({ ELEMENT: id })),
@@ -39,6 +44,7 @@ function safari(state: { open: boolean; percent: number; stuck: number }) {
 		getElementRect: async (id: string) => rects[id],
 		elementClick: async (id: string) => {
 			clicks.push(id);
+			if (id === 'ws') throw Error("The menu's Website Settings item was pressed: the site's settings now cover Safari");
 			if (id === 'menu') {
 				if (state.open && state.stuck > 0) state.stuck--;
 				else state.open = !state.open;
@@ -81,4 +87,12 @@ test('a page menu that does not open leaves the zoom untouched', async () => {
 	// The button does nothing: the menu never shows.
 	(ui.browser as unknown as { elementClick: (id: string) => Promise<void> }).elementClick = async () => {};
 	await assert.rejects(zoom(ui, 125), (error: Error) => error instanceof Untouched && /did not open/.test(error.message));
+});
+
+test("closing the page menu presses its button, never the menu's Website Settings item (iPadOS 15)", async () => {
+	const state = { open: false, percent: 100, stuck: 0 };
+	const { ui, clicks } = safari(state);
+	assert.equal(await zoom(ui, 85), 100);
+	assert.equal(state.open, false);
+	assert.ok(!clicks.includes('ws'));
 });
