@@ -80,8 +80,13 @@ export interface Site {
 	readonly requests: string[];
 	/** How many university API answers were served. */
 	readonly answers: number;
-	/** What the service worker said it did. */
+	/** What the service worker said it did: the newest notes, for a report. */
 	readonly worker: string[];
+	/**
+	 * Listens to the service worker from now on: the function returned gives what it has said since, in
+	 * this scenario only. For anything that waits for a note, since `worker` drops its oldest entries.
+	 */
+	listenToWorker(): () => string[];
 	/**
 	 * Before each scenario: network ok, normal fixture, clock, language and WebGL as the options gave
 	 * them, no storage loss or blocking, windows opening, errors cleared.

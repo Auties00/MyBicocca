@@ -21,7 +21,7 @@ export const clip = (text: string, length: number) =>
 	text.length > length ? text.slice(0, length) + '…' : text;
 
 /** Adds to a list that keeps only its newest entries. */
-export function keep(list: string[], entry: string, most: number) {
+export function keep<T>(list: T[], entry: T, most: number) {
 	list.push(entry);
 	if (list.length > most) list.splice(0, list.length - most);
 }
