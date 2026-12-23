@@ -24,11 +24,11 @@
 // - `errors`: same-origin answers of 4xx and 5xx; a page the browser gave up on with no other document
 //   asked for within 2 s after (a page that never loaded); and what the pages reported. Other aborts
 //   (scripts, styles, fetches, a player's segments, a map's tiles) are only in `requests`, as `aborted`,
-//   or `aborted by navigation` when a new document was asked for (on any build) within 2 s before: a
-//   script that matters fails visibly in the page, which reports it. Not either: the university's
-//   refusals (they are its answers, relayed), the site's own cuts, icons browsers look for by
-//   themselves, and anything from an earlier scenario. The newest 1,000 are kept; past that the first
-//   entry says how many earlier ones were dropped.
+//   or `aborted by navigation` when a new document was asked for (on any build) within 2 s before, or
+//   within 1 s after: a script that matters fails visibly in the page, which reports it. Not either:
+//   the university's refusals (they are its answers, relayed), the site's own cuts, icons browsers look
+//   for by themselves, and anything from an earlier scenario. The newest 1,000 are kept; past that the
+//   first entry says how many earlier ones were dropped.
 // - `worker`: what the service worker said, the newest 200; a note repeated in a row is counted on
 //   the entry before rather than added.
 // - `answers`: how many answers the university stand-in gave (`/relay/…`), refusals included.
@@ -82,6 +82,8 @@ const REQUESTS_KEPT = 2000;
 const ERRORS_KEPT = 1000;
 /** How long after a new document's request the aborts it causes may still end. */
 const NAVIGATION_WINDOW = 2000;
+/** How long before it they may: Firefox closes the old page's connections first, then asks. */
+const NAVIGATION_LEAD = 1000;
 const WORKER_KEPT = 200;
 /** The suite's own traffic: neither the page's requests nor its failures. */
 const QUIET = new Set([SETUP_PATH, ERROR_PATH, WORKER_PATH, UI_STRINGS_PATH]);
@@ -156,6 +158,8 @@ class TestSite implements Site {
 	#droppedErrors = 0;
 	/** When recent documents were asked for (performance.now()), any build. */
 	readonly #navigations: number[] = [];
+	/** Requests the browser gave up on with no new document asked for yet, as `requests` has them. */
+	#aborted: { entry: string; ended: number }[] = [];
 	#answers = 0;
 	#closing?: Promise<void>;
 	/** The scenario: one more at every `reset()`. */
@@ -333,6 +337,7 @@ class TestSite implements Site {
 		const started = performance.now();
 		if (kind === 'document') {
 			this.#navigations.push(started);
+			this.#leaveFor(started);
 			if (this.#navigations.length > 20) this.#navigations.shift();
 		}
 		outgoing.once('close', () => {
@@ -354,7 +359,9 @@ class TestSite implements Site {
 					: navigated
 						? 'aborted by navigation'
 						: 'aborted';
-			keep(this.requests, `${tag} ${build} ${outcome} ${method} ${shown}`, REQUESTS_KEPT);
+			const entry = `${tag} ${build} ${outcome} ${method} ${shown}`;
+			keep(this.requests, entry, REQUESTS_KEPT);
+			if (outcome === 'aborted') this.#aborted.push({ entry, ended });
 			const relay = url.pathname.startsWith(RELAY);
 			if (relay && finished) this.#answers++;
 			if (late || cut || navigated || relay || ICON_PROBE.test(url.pathname)) return;
@@ -434,6 +441,15 @@ class TestSite implements Site {
 		}
 		this.#lastNote = { what: said, times: 1 };
 		keep(this.worker, `#${this.#generation} ${seconds} s ${said}`, WORKER_KEPT);
+	}
+
+	/** A new document is asked for: what was given up on just before it was given up on for it. */
+	#leaveFor(started: number) {
+		for (const { entry, ended } of this.#aborted) {
+			const at = started - ended <= NAVIGATION_LEAD ? this.requests.lastIndexOf(entry) : -1;
+			if (at >= 0) this.requests[at] = entry.replace(' aborted ', ' aborted by navigation ');
+		}
+		this.#aborted = [];
 	}
 
 	/** Adds an error; past ERRORS_KEPT the oldest go, and the first entry says how many did. */

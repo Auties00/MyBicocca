@@ -363,6 +363,27 @@ describe('collection', () => {
 		site.reset();
 	});
 
+	it('takes an abort for a navigation’s when the new document is asked for just after it', async () => {
+		site.reset();
+		site.network = 'slow';
+		const controller = new AbortController();
+		const script = get('demo', '_app/immutable/entry/app.js?first', {
+			signal: controller.signal,
+			headers: { 'sec-fetch-dest': 'script' }
+		});
+		await pause(100);
+		controller.abort();
+		await assert.rejects(script);
+		const entry = (outcome: string) =>
+			site.requests.some((r) => r.endsWith(` demo ${outcome} GET /_app/immutable/entry/app.js?first`));
+		await pause(50);
+		assert.ok(entry('aborted'), site.requests.slice(-5).join('\n'));
+		await get('prod', '__ci/blank', { headers: { 'sec-fetch-dest': 'document' } });
+		assert.ok(entry('aborted by navigation'), site.requests.slice(-5).join('\n'));
+		assert.ok(!entry('aborted'));
+		site.reset();
+	});
+
 	it('keeps what ends after reset out of the next scenario’s errors, marked late', async () => {
 		site.reset();
 		site.network = 'slow';

@@ -1,13 +1,13 @@
 // The site with the page's real bundles in real browsers (headless Edge and Firefox through
 // WebdriverIO): the injections run, errors the page throws reach `errors`, the probe calls the page's
 // real `api`, a page the service worker keeps gets the settings of now, and a redeploy updates the
-// worker. Each browser's tests skip, with the reason, where it cannot be started (and those that need
-// the real bundles with SITE_BUNDLE_STAND_IN=1).
+// worker. On a person's machine each browser's tests skip, with the reason, where it cannot be started
+// (and those that need the real bundles with SITE_BUNDLE_STAND_IN=1); on CI that is a failure.
 import assert from 'node:assert/strict';
 import { after, before, describe, it, type TestContext } from 'node:test';
 import { remote } from 'webdriverio';
 import { ProbeError, type Site } from './contract.ts';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveWith } from './server.ts';
@@ -31,6 +31,16 @@ after(async () => {
 });
 
 /**
+ * The runner image's own driver, for WebdriverIO to use rather than download one: the test files run
+ * at once, and two downloads to one place broke each other (`spawn ETXTBSY`, CI run 51314842555).
+ */
+function installed(variable: string, name: string) {
+	const folder = process.env[variable];
+	const binary = folder && join(folder, name + (process.platform === 'win32' ? '.exe' : ''));
+	return binary && existsSync(binary) ? { binary } : {};
+}
+
+/**
  * The browsers, headless. Without the back/forward cache, a page left keeps nothing loading: its
  * requests are cut, as on browsers that do not keep such pages.
  */
@@ -39,6 +49,7 @@ const BROWSERS = [
 		name: 'Edge',
 		capabilities: {
 			browserName: 'MicrosoftEdge',
+			'wdio:edgedriverOptions': installed('EDGEWEBDRIVER', 'msedgedriver'),
 			'ms:edgeOptions': {
 				args: ['--headless=new', '--no-first-run', '--disable-features=BackForwardCache']
 			}
@@ -48,6 +59,7 @@ const BROWSERS = [
 		name: 'Firefox',
 		capabilities: {
 			browserName: 'firefox',
+			'wdio:geckodriverOptions': installed('GECKOWEBDRIVER', 'geckodriver'),
 			'moz:firefoxOptions': {
 				args: ['-headless'],
 				prefs: { 'browser.sessionhistory.max_total_viewers': 0 }
@@ -86,6 +98,7 @@ for (const { name, capabilities } of BROWSERS)
 					capabilities: capabilities as unknown as WebdriverIO.Capabilities
 				});
 			} catch (error) {
+				if (process.env.CI) throw error;
 				unavailable = `${name} could not be started here: ` + String(error).split('\n')[0];
 			}
 		});
