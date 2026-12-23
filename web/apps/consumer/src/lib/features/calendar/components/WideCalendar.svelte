@@ -584,6 +584,26 @@
 		}
 	}
 
+	/*
+	 * Without container queries (Chrome before 105) the month stacked its grid over the day's agenda
+	 * at any width, the grid's rows as tall as the day chips that load into them: the agenda below
+	 * jumped down by 200 px (Chrome 91, 1280 px wide, layout shift 0.16). Side by side wherever the
+	 * window leaves the calendar 880 px with the sidebar open (1280 px less 353).
+	 */
+	@supports not (container-type: inline-size) {
+		@media (min-width: 1240px) {
+			.month.split {
+				grid-template-rows: none;
+				grid-template-columns: minmax(0, 1fr) 300px;
+				overflow-y: visible;
+			}
+
+			.month.split .month-grid {
+				min-block-size: 0;
+			}
+		}
+	}
+
 	.month-column {
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;

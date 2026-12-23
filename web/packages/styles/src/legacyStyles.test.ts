@@ -1,6 +1,6 @@
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
-import { legacyStyles, plainRanges } from './legacyStyles.ts';
+import { legacyStyles, PLAIN_TOKENS, plainRanges, unmixed } from './legacyStyles.ts';
 
 /** One space between things: only the styles count here, not how they are laid out. */
 const tidy = (css: string) =>
@@ -98,6 +98,33 @@ describe('legacyStyles', () => {
 		);
 	});
 
+	it('applies a narrow container query where container queries are unknown', () => {
+		expect(build('@container page (width < 860px) { .a { order: -1 } }')).toBe(
+			tidy(
+				'@container page (width < 860px) { .a { order: -1 } } @supports not (container-type: inline-size) { .a { order: -1 } }'
+			)
+		);
+		for (const kept of [
+			'@container page (width >= 860px) { .a { order: -1 } }',
+			'@container (width < 360px) { .a { order: -1 } }',
+			'@container (width < 860px) and (height > 1px) { .a { order: -1 } }'
+		])
+			expect(build(kept)).toBe(tidy(kept));
+	});
+
+	it('gives a mixed colour the one that weighs more where color-mix() is unknown', () => {
+		expect(
+			build(
+				'.today { background: color-mix(in oklch, var(--accent) calc(var(--f, 1) * 100%), transparent) }'
+			)
+		).toBe(
+			tidy(
+				'.today { background: color-mix(in oklch, var(--accent) calc(var(--f, 1) * 100%), transparent); @supports not (color: color-mix(in srgb, red, red)) { background: var(--accent) } }'
+			)
+		);
+		expect(build('.a { color: red }')).toBe(tidy('.a { color: red }'));
+	});
+
 	it('repeats the layers an older browser would ignore', () => {
 		expect(build('@layer base { a { color: red } }')).toBe(
 			tidy(
@@ -120,5 +147,75 @@ describe('plainRanges', () => {
 		['(prefers-reduced-motion: reduce)', '(prefers-reduced-motion: reduce)']
 	])('writes %s as %s', (query, plain) => {
 		expect(plainRanges(query)).toBe(plain);
+	});
+});
+
+describe('unmixed', () => {
+	it('keeps the colour with the greater weight, the first when they are even or not numbers', () => {
+		expect(unmixed('color-mix(in oklch, var(--heat) 70%, var(--surface))')).toBe('var(--heat)');
+		expect(unmixed('color-mix(in oklch, var(--surface), var(--text) 12%)')).toBe('var(--surface)');
+		expect(unmixed('color-mix(in oklch, var(--surface), 60% var(--text))')).toBe('var(--text)');
+		expect(unmixed('color-mix(in oklch, red, blue)')).toBe('red');
+		expect(unmixed('color-mix(in oklch, var(--a) calc(var(--f) * 100%), var(--b))')).toBe(
+			'var(--a)'
+		);
+	});
+
+	it('never makes a mix with transparent transparent, in either order', () => {
+		// A disabled button's label: the text at 40%, as tokens.css gives it to Chrome 91, in each scheme.
+		const label = 'light-dark(rgba(27, 23, 23, 0.4), rgba(242, 238, 238, 0.4))';
+		expect(unmixed('color-mix(in oklch, var(--text) 40%, transparent)')).toBe(label);
+		expect(unmixed('color-mix(in oklch, transparent, var(--text) 40%)')).toBe(label);
+		expect(unmixed('color-mix(in oklch, transparent 60%, var(--text))')).toBe(label);
+		// A veil over what is under it stays a veil.
+		expect(unmixed('color-mix(in oklch, var(--surface) 55%, transparent)')).toBe(
+			'light-dark(rgba(255, 255, 255, 0.55), rgba(27, 24, 24, 0.55))'
+		);
+		// A palette's colour, unknown here: a grey at that alpha below 50%.
+		expect(unmixed('color-mix(in oklch, var(--accent) 22%, transparent)')).toBe(
+			'rgba(128, 128, 128, 0.22)'
+		);
+		// A hover tint stays a tint; a shadow stays dark.
+		expect(unmixed('color-mix(in oklch, currentColor 8%, transparent)')).toBe(
+			'rgba(128, 128, 128, 0.08)'
+		);
+		expect(unmixed('color-mix(in oklch, var(--shadow-color) 6%, transparent)')).toBe(
+			'rgba(0, 0, 0, 0.06)'
+		);
+		// Mostly the colour: the colour.
+		expect(unmixed('color-mix(in oklch, var(--accent) 80%, transparent)')).toBe('var(--accent)');
+		expect(
+			unmixed('color-mix(in oklch, var(--accent) calc(var(--f, 1) * 100%), transparent)')
+		).toBe('var(--accent)');
+		// A colour written out: at the mix's alpha.
+		expect(unmixed('color-mix(in srgb, white 20%, transparent)')).toBe('rgba(255, 255, 255, 0.2)');
+		expect(unmixed('color-mix(in srgb, #d81648 25%, transparent)')).toBe('rgba(216, 22, 72, 0.25)');
+		expect(unmixed('color-mix(in srgb, rgb(1 2 3), transparent)')).toBe('rgba(1, 2, 3, 0.5)');
+		for (const value of [
+			'color-mix(in oklch, var(--x) 1%, transparent)',
+			'color-mix(in srgb, transparent, black 2%)',
+			'color-mix(in oklch, transparent 99%, currentColor)'
+		])
+			expect(unmixed(value)).not.toMatch(/transparent|, 0\)$/);
+	});
+
+	it('reads the colours that are the same in every palette from tokens.css', () => {
+		expect(PLAIN_TOKENS.get('--surface')).toEqual(['#ffffff', '#1b1818']);
+		expect(PLAIN_TOKENS.has('--text')).toBe(true);
+		expect(PLAIN_TOKENS.has('--accent')).toBe(false);
+	});
+
+	it('takes mixes inside others and among other values', () => {
+		expect(
+			unmixed('color-mix(in srgb, color-mix(in srgb, #f3e7e9 20%, #d81648) 70%, transparent)')
+		).toBe('rgba(216, 22, 72, 0.7)');
+		expect(
+			unmixed(
+				'0 1px color-mix(in oklch, var(--x) 6%, transparent), 0 2px color-mix(in oklch, red 60%, blue)'
+			)
+		).toBe('0 1px rgba(128, 128, 128, 0.06), 0 2px red');
+		expect(
+			unmixed('linear-gradient(color-mix(in srgb, var(--h) 50%, transparent) 38px, red)')
+		).toBe('linear-gradient(var(--h) 38px, red)');
 	});
 });

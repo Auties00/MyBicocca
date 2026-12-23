@@ -82,11 +82,15 @@
 	/*
 	 * Where the Profile's page is wide enough to hold the libretto and a course side by side (from
 	 * 1280 px, beside the sidebar), a course opens beside the list: the address of one on a page of
-	 * its own gives way to the list with it open.
+	 * its own gives way to the list with it open. As `min-width`: Chrome before 104 matches no range
+	 * (`width >= …`), and the build rewrites the style sheets' ranges, not this one. And only where
+	 * container queries are known, which split the Profile's list and detail (ListDetail): without
+	 * them (Chrome before 105) its list stays alone, and the course would not open beside it.
 	 */
-	const roomBeside = new MediaQuery('(width >= 1280px)', false);
+	const roomBeside = new MediaQuery('(min-width: 1280px)', false);
+	const panesSplit = typeof CSS !== 'undefined' && CSS.supports('container-type: inline-size');
 	$effect(() => {
-		if (frame.docked || !valid || !roomBeside.current || !profileIsPage()) return;
+		if (frame.docked || !valid || !panesSplit || !roomBeside.current || !profileIsPage()) return;
 		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';
 		void goto(resolve(`profile/exams?${credits}course=${id}`), { replaceState: true });
 	});

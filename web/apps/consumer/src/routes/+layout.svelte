@@ -2,8 +2,9 @@
 	import '#lib/styles/index.css';
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { markStarted } from '#lib/data/preloadRecovery.ts';
+	import { markStarted, STARTED_AFTER_MS } from '#lib/data/preloadRecovery.ts';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
 	import { firstScreen } from '#lib/telemetry/loads.ts';
@@ -37,7 +38,17 @@
 		registerServiceWorker();
 		return trackViewportMetrics();
 	});
-	onMount(markStarted);
+	/*
+	 * The app has started once a page of its own is shown and stays a moment: not the error page,
+	 * which is drawn inside this layout too when a page's own code did not arrive (a stale
+	 * index.html after a deploy): counted as a start, its reloads would begin a fresh list each time
+	 * (preloadRecovery.ts) and the page would restart for ever.
+	 */
+	$effect(() => {
+		if (page.error) return;
+		const shown = setTimeout(markStarted, STARTED_AFTER_MS);
+		return () => clearTimeout(shown);
+	});
 
 	/*
 	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and

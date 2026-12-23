@@ -3,7 +3,7 @@ import '#lib/features/settings/languageStrategy.ts';
 import '#lib/polyfills.ts';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';
-import { installPreloadRecovery, isCodeLoadError } from '#lib/data/preloadRecovery.ts';
+import { failedCode, installPreloadRecovery, isCodeLoadError } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
@@ -44,7 +44,11 @@ export const init: ClientInit = async () => {
 export const handleError: HandleClientError = (caught) => {
 	if (caught.kind !== 'unknown') return;
 	if (isCodeLoadError(caught.error))
-		return { message: m.common_error_network(), codeNotLoaded: true };
+		return {
+			message: m.common_error_network(),
+			codeNotLoaded: true,
+			failedCode: failedCode(caught.error)
+		};
 	// Kit logs it only without this hook, and the page says no more than "500".
 	console.error(caught.error);
 	reportCaughtByKit(caught.error);

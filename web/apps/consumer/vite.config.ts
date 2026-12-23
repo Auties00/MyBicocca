@@ -108,12 +108,17 @@ const CLIENT_MANIFEST = fileURLToPath(
 	new URL('.svelte-kit/output/client/.vite/manifest.json', import.meta.url)
 );
 
+/** The demo's own modules (its transport, fixtures and seeds), as the manifest names them. */
+const DEMO_MODULE = /^src\/(?:lib\/demo\/|.*\/demo[A-Z]?\w*\.ts$)/;
+
 /**
  * `virtual:precache`: the files every page starts from (the entries and route nodes, their static
  * imports, styles and assets), for the service worker to keep ahead of use. What pages import on
- * demand (MapLibre, PDF.js, hls.js, the SDK, the demo) is kept the first time it is used.
+ * demand (MapLibre, PDF.js, hls.js, the SDK) is kept the first time it is used. The demo build also
+ * keeps its own modules ahead of use, which pages import on demand too: the demo works offline, and
+ * a page first opened offline (E-Learning seeding the demo's calendars) has its data there.
  */
-function precachePlugin(): Plugin {
+function precachePlugin(demo: boolean): Plugin {
 	const virtualId = 'virtual:precache';
 	return {
 		name: 'mybicocca-precache',
@@ -129,6 +134,7 @@ function precachePlugin(): Plugin {
 					files.add(chunk.file);
 					for (const file of [...(chunk.css ?? []), ...(chunk.assets ?? [])]) files.add(file);
 					chunk.imports?.forEach(visit);
+					if (demo) chunk.dynamicImports?.filter((next) => DEMO_MODULE.test(next)).forEach(visit);
 				};
 				for (const [key, chunk] of Object.entries(manifest)) if (chunk.isEntry) visit(key);
 			}
@@ -254,7 +260,7 @@ export default defineConfig(({ mode }) => ({
 		Icons({ compiler: 'svelte' }),
 		relayPlugin(),
 		mapAssetsPlugin(),
-		precachePlugin()
+		precachePlugin(mode === 'demo')
 	],
 	environments: {
 		client: {

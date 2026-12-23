@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { computeDialogBottomOcclusion, computeViewportMetrics } from './viewport.ts';
 
 describe('computeViewportMetrics', () => {
+	it('keeps a visible height under 100 pixels as it is', () => {
+		expect(
+			computeViewportMetrics({ fixedHeight: 83, vvHeight: 83, vvOffsetTop: 0, vvScale: 1 }).vvHeight
+		).toBe(83);
+	});
+
+	it('never makes a visible height of a fraction of a pixel 0', () => {
+		expect(
+			computeViewportMetrics({ fixedHeight: 83, vvHeight: 0.3, vvOffsetTop: 0, vvScale: 1 })
+				.vvHeight
+		).toBe(1);
+	});
+
 	it('reports zero occlusion when fixed and visual viewports match', () => {
 		expect(
 			computeViewportMetrics({

@@ -25,6 +25,15 @@
 		CSS.supports('anchor-name', '--a') &&
 		CSS.supports('position-area', 'block-end');
 
+	/*
+	 * Chrome 133 to 138 place an anchored popover from where the card would be with the week
+	 * strip not scrolled: a card of the week on screen gets its details a week's width to the
+	 * right, out of the window (CI and locally, 136: the card at x 490, the details at 1570). Seen
+	 * once, they are placed by hand from then on.
+	 */
+	let misplaced = $state(false);
+	const manual = $derived(!anchored || misplaced);
+
 	let surface = $state<HTMLElement>();
 	let x = $state<number>();
 	let y = $state<number>();
@@ -42,6 +51,14 @@
 		y = Math.min(Math.max(8, rect.top), window.innerHeight - surface.offsetHeight - 8);
 	}
 
+	/** Whether anchored details left the window while their card is in it (`misplaced`). */
+	function outOfWindow(box: HTMLElement, source: HTMLElement) {
+		const card = source.getBoundingClientRect();
+		const details = box.getBoundingClientRect();
+		const cardShown = card.right > 0 && card.left < window.innerWidth;
+		return cardShown && (details.left >= window.innerWidth || details.right <= 0);
+	}
+
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
 	$effect(() => {
 		if (!surface) return;
@@ -53,7 +70,13 @@
 				surface.showPopover({ source });
 				surface.focus({ preventScroll: true });
 			}
-			if (!anchored) place(id);
+			if (manual) place(id);
+			else {
+				const open = surface;
+				requestAnimationFrame(() => {
+					if (isPopoverOpen(open) && outOfWindow(open, source)) misplaced = true;
+				});
+			}
 		} else if (shown) {
 			surface.hidePopover();
 		}
@@ -107,7 +130,7 @@
 
 <div
 	bind:this={surface}
-	class={['popover', { manual: !anchored }]}
+	class={['popover', { manual }]}
 	popover="manual"
 	role="dialog"
 	aria-label={event ? displayTitle(event) : m.calendar_detail_title_fallback()}
@@ -173,5 +196,7 @@
 	.manual {
 		margin: 0;
 		inset: var(--y) auto auto var(--x);
+		position-area: none;
+		position-try-fallbacks: none;
 	}
 </style>

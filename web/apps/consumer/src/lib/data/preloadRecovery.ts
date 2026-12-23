@@ -1,5 +1,102 @@
 const STORAGE_KEY = 'mybicocca:preload-reload-at';
+/** The code each reload of a start in the cooldown was made for, space-separated (app.html's too). */
+const TRIED_KEY = 'mybicocca:preload-reload-for';
+/** The history entry's mark of app.html's one reload of a start with storage blocked. */
+const START_RELOAD_MARK = 'mybicoccaStartReload';
 const DEFAULT_COOLDOWN_MS = 30_000;
+/**
+ * The most reloads one cooldown allows a start that each time fails further on. Chrome 91 met four
+ * levels of the start's code one after the other, each cut the first time it was asked for (the
+ * suite's "interrupted network"), and started after the fourth reload.
+ */
+export const MAX_START_RELOADS = 6;
+
+/**
+ * How much longer each reload of a start in the cooldown waits than the one before: the first runs
+ * at once, the n-th n × this later. Code that is gone for good fails a different file of the same
+ * level at each start (they are asked for together, and the first to fail is named), so the cap is
+ * what ends it; spaced out, its six reloads take 7.5 s rather than under 2. A network that cut the
+ * start's files once costs the four reloads Chrome 91 needed 3 s.
+ */
+export const START_RELOAD_STEP_MS = 500;
+
+/**
+ * Every reload the app makes by itself, whatever for (a start's code, a new version, app.html's
+ * guard): their times in this tab, in sessionStorage and in the history entry, which a reload keeps
+ * where storage is blocked. MAX_AUTO_RELOADS in AUTO_RELOAD_WINDOW_MS at most, and nothing clears
+ * them: a start that seems to succeed (an error page drawn inside the root layout) must not let the
+ * page reload for ever. A person's own reload is not one of them, and is never held back.
+ */
+const AUTO_KEY = 'mybicocca:auto-reloads';
+const AUTO_MARK = 'mybicoccaAutoReloads';
+export const MAX_AUTO_RELOADS = 6;
+export const AUTO_RELOAD_WINDOW_MS = 10 * 60_000;
+
+/** The history entry's state, read and replaced; null where there is none (tests, a worker). */
+export type HistoryLike = Pick<History, 'state' | 'replaceState'>;
+
+function pageHistory(): HistoryLike | null {
+	return typeof history === 'undefined' ? null : history;
+}
+
+/** The times of this tab's own reloads within the window, from storage and the history entry. */
+export function autoReloads(
+	storage: Pick<Storage, 'getItem'> | null,
+	entry: HistoryLike | null,
+	now: number
+): number[] {
+	const times = new Set<number>();
+	const add = (list: unknown) => {
+		if (Array.isArray(list))
+			for (const time of list)
+				if (typeof time === 'number' && now - time < AUTO_RELOAD_WINDOW_MS) times.add(time);
+	};
+	try {
+		add(JSON.parse(storage?.getItem(AUTO_KEY) ?? '[]'));
+	} catch {
+		// Blocked, or not ours: the history entry may still say.
+	}
+	try {
+		const state = entry?.state as Record<string, unknown> | null | undefined;
+		if (state && typeof state === 'object') add(state[AUTO_MARK]);
+	} catch {
+		// No history: storage alone.
+	}
+	return [...times].sort((a, b) => a - b);
+}
+
+/**
+ * Counts a reload the app is about to make by itself, if the ceiling allows one more and it can be
+ * remembered (in storage, the history entry, or both); false: no reload.
+ */
+export function claimAutoReload(
+	storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+	entry: HistoryLike | null,
+	now: number
+): boolean {
+	const recent = autoReloads(storage, entry, now);
+	if (recent.length >= MAX_AUTO_RELOADS) return false;
+	const times = [...recent, now];
+	let kept = false;
+	try {
+		if (storage) {
+			storage.setItem(AUTO_KEY, JSON.stringify(times));
+			kept = true;
+		}
+	} catch {
+		// Blocked: the history entry keeps it.
+	}
+	try {
+		if (entry) {
+			const state = entry.state && typeof entry.state === 'object' ? entry.state : {};
+			entry.replaceState({ ...(state as object), [AUTO_MARK]: times }, '');
+			kept = true;
+		}
+	} catch {
+		// Not kept there either: then no reload.
+	}
+	return kept;
+}
 
 let started = false;
 
@@ -15,6 +112,12 @@ const CODE_NOT_LOADED =
 export function isCodeLoadError(error: unknown): boolean {
 	const message = error instanceof Error ? error.message : String(error);
 	return CODE_NOT_LOADED.test(message);
+}
+
+/** The address of the code an error says did not load, or '' when it names none. */
+export function failedCode(error: unknown): string {
+	const message = error instanceof Error ? error.message : String(error);
+	return /(https?:\/\/[^\s'"]+|\/[^\s'"]+\.(?:m?js|css))/.exec(message)?.[1] ?? '';
 }
 
 /**
@@ -82,9 +185,33 @@ export function reloadUnlessLeaving(reload: () => void, options: LeavingOptions 
 	(options.staying ?? nextInput)(stay);
 }
 
-/** Called once the first page has mounted: from then on a page is left by navigating. */
+/** How long a page of the app must stay shown, with no error, for the app to count as started. */
+export const STARTED_AFTER_MS = 1000;
+
+/**
+ * Called once a page of the app, not the error page, has been shown for STARTED_AFTER_MS
+ * (routes/+layout.svelte): from then on a page is left by navigating. Clears the list of the code a
+ * start reloaded for, never the count of the app's own reloads (`claimAutoReload`).
+ */
 export function markStarted(): void {
 	started = true;
+	// The next start's reloads begin a list of their own (startMayReload).
+	try {
+		window.sessionStorage.removeItem(TRIED_KEY);
+	} catch {
+		// Nothing kept.
+	}
+	// And the reload a start with storage blocked made, marked in the history entry (app.html).
+	try {
+		const state = history.state as Record<string, unknown> | null;
+		if (state && typeof state === 'object' && START_RELOAD_MARK in state) {
+			const rest = { ...state };
+			delete rest[START_RELOAD_MARK];
+			history.replaceState(rest, '');
+		}
+	} catch {
+		// Left as it is: the next start that fails says so instead of reloading.
+	}
 	// For the page's own guard in app.html, which reloads a start that failed to load.
 	(window as Window & { __mybicoccaStarted?: boolean }).__mybicoccaStarted = true;
 }
@@ -102,6 +229,8 @@ export interface PreloadRecoveryOptions {
 	cooldownMs?: number;
 	/** The page leaving and the timer a held reload waits on (`reloadUnlessLeaving`). */
 	leaving?: LeavingOptions;
+	/** The history entry where the reloads are counted too (`claimAutoReload`); the page's own by default. */
+	history?: HistoryLike | null;
 }
 
 /**
@@ -133,30 +262,40 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 	const now = options.now ?? Date.now;
 	const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
 	const isStarting = options.isStarting ?? (() => !started);
+	const entry = options.history !== undefined ? options.history : pageHistory();
 
 	let checking = false;
+	/** A start's reload is on its way: the other code failing meanwhile is the same start's. */
+	let startReloading = false;
 	const onPreloadError = async (event: Event) => {
 		if (checking || !isOnline()) return;
-		if (!isCodeLoadError((event as Event & { payload?: unknown }).payload)) return;
+		const payload = (event as Event & { payload?: unknown }).payload;
+		if (!isCodeLoadError(payload)) return;
+
+		/* Starting, the page is reloaded, if the reload can be remembered. */
+		if (isStarting()) {
+			const code = failedCode(payload);
+			if (startReloading) return;
+			if (!startMayReload(storage, code) || !canWrite(storage)) return;
+			if (autoReloads(storage, entry, now()).length >= MAX_AUTO_RELOADS) return;
+			startReloading = true;
+			reloadStart(storage, entry, code, reload, now, options.leaving);
+			return;
+		}
 
 		const lastReload = readTimestamp(storage);
 		if (lastReload !== null && now() - lastReload < cooldownMs) return;
-
-		/* Starting, the page is reloaded at once, if the reload can be remembered. */
-		if (isStarting()) {
-			if (!canWrite(storage)) return;
-			reloadUnlessLeaving(() => {
-				if (writeTimestamp(storage, now())) reload();
-			}, options.leaving);
-			return;
-		}
 		checking = true;
 		const stale = await options.isStale().catch(() => false);
 		checking = false;
 		if (!stale) return;
 		reloadUnlessLeaving(() => {
-			// A new version: the reload brings it, so it cannot repeat, remembered or not.
-			writeTimestamp(storage, now());
+			// A new version: the reload brings it. Its start begins a list of its own of the code
+			// reloaded for, this reload in it: a start of the new version that fails is reloaded as one
+			// further on. Counted, as every reload the app makes by itself: a server that keeps saying
+			// it has a new version does not restart the page for ever.
+			if (!claimAutoReload(storage, entry, now())) return;
+			if (writeTimestamp(storage, now())) startTried(storage);
 			reload();
 		}, options.leaving);
 	};
@@ -185,6 +324,86 @@ function readTimestamp(storage: Pick<Storage, 'getItem'> | null): number | null 
 	}
 }
 
+/**
+ * Whether a start may reload for `code` that did not load: the first time, and again only for code
+ * no reload was made for since the app last started, MAX_START_RELOADS at most, however long ago
+ * the last one was (a file that fails 31 s into each start, on a slow line, would otherwise restart
+ * the page every 31 s for good). A browser that asks for the start's modules a level at a time
+ * (Chrome 91 and 109: each level once the one above it has loaded) meets a level's failure only
+ * after reloading for the one above (CI run 51100995406: the start's chunks cut, reloaded, then the
+ * next ones cut, and the page left blank). Code gone for good names a new file at each start too (a
+ * level's files fail together, any of them first): only the cap ends that, the reloads spaced out
+ * by START_RELOAD_STEP_MS. The list is cleared once a start succeeds (`markStarted`).
+ */
+function startMayReload(storage: Pick<Storage, 'getItem'> | null, code: string): boolean {
+	const tried = readTried(storage);
+	if (tried.length === 0) return true;
+	return code !== '' && tried.length < MAX_START_RELOADS && !tried.includes(code);
+}
+
+/**
+ * Remembers a start's reload, and the code it was made for; false where it cannot be, or where the
+ * ceiling of the app's own reloads is reached (`claimAutoReload`).
+ */
+function rememberStartReload(
+	storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+	entry: HistoryLike | null,
+	now: number,
+	code: string
+): boolean {
+	const tried = readTried(storage);
+	if (!canWrite(storage) || !claimAutoReload(storage, entry, now)) return false;
+	if (!writeTimestamp(storage, now)) return false;
+	try {
+		// An unnamed code still counts: the next failure that names none is not reloaded for.
+		storage?.setItem(TRIED_KEY, [...tried, code || '-'].join(' '));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Reloads a start for `code`, after START_RELOAD_STEP_MS for each reload of the cooldown before it,
+ * and as `reloadUnlessLeaving` lets it.
+ */
+function reloadStart(
+	storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+	entry: HistoryLike | null,
+	code: string,
+	reload: () => void,
+	now: () => number,
+	leaving: LeavingOptions | undefined
+): void {
+	const before = readTried(storage).length;
+	const go = () =>
+		reloadUnlessLeaving(() => {
+			if (rememberStartReload(storage, entry, now(), code)) reload();
+		}, leaving);
+	if (before === 0) go();
+	else
+		(leaving?.later ?? ((run, ms) => void setTimeout(run, ms)))(go, before * START_RELOAD_STEP_MS);
+}
+
+/** What the list of a cooldown begun by a reload for a new version holds: that reload. */
+export const NEW_VERSION = 'new-version';
+
+function startTried(storage: Pick<Storage, 'setItem'> | null): void {
+	try {
+		storage?.setItem(TRIED_KEY, NEW_VERSION);
+	} catch {
+		// Nothing kept: the next failure in the cooldown waits it out.
+	}
+}
+
+function readTried(storage: Pick<Storage, 'getItem'> | null): string[] {
+	try {
+		return (storage?.getItem(TRIED_KEY) ?? '').split(' ').filter(Boolean);
+	} catch {
+		return [];
+	}
+}
+
 /** Whether a reload could be remembered: storage there and writable (what it holds written back). */
 function canWrite(storage: Pick<Storage, 'getItem' | 'setItem'> | null): boolean {
 	if (!storage) return false;
@@ -209,27 +428,29 @@ function writeTimestamp(storage: Pick<Storage, 'setItem'> | null, timestamp: num
 
 /**
  * For the error page of a start whose code did not load (SvelteKit loads some of it without Vite's
- * event): reloads once, as the start's own recovery does, within the same cooldown and only where
- * it can be remembered, and not while the start is being left (`reloadUnlessLeaving`). Never once
- * the app has started: a navigation may be under way.
+ * event): reloads as the start's own recovery does (again only for `code` further on,
+ * `startMayReload`) and only where it can be remembered, and not while the start is
+ * being left (`reloadUnlessLeaving`). Never once the app has started: a navigation may be under way.
  */
 export function reloadIfStarting(
 	options: Pick<
 		PreloadRecoveryOptions,
-		'storage' | 'isOnline' | 'isStarting' | 'reload' | 'now' | 'cooldownMs' | 'leaving'
-	> = {}
+		'storage' | 'isOnline' | 'isStarting' | 'reload' | 'now' | 'leaving' | 'history'
+	> & {
+		/** The address of the code that did not load: '' when it is not known. */
+		code?: string;
+	} = {}
 ): boolean {
 	const storage = options.storage !== undefined ? options.storage : safeSessionStorage();
 	const now = options.now ?? Date.now;
+	const code = options.code ?? '';
 	if (!(options.isStarting ?? (() => !started))()) return false;
 	if (!(options.isOnline ?? (() => navigator.onLine !== false))()) return false;
-	const lastReload = readTimestamp(storage);
-	if (lastReload !== null && now() - lastReload < (options.cooldownMs ?? DEFAULT_COOLDOWN_MS))
-		return false;
+	if (!startMayReload(storage, code)) return false;
 	if (!canWrite(storage)) return false;
+	const entry = options.history !== undefined ? options.history : pageHistory();
+	if (autoReloads(storage, entry, now()).length >= MAX_AUTO_RELOADS) return false;
 	const reload = options.reload ?? (() => window.location.reload());
-	reloadUnlessLeaving(() => {
-		if (writeTimestamp(storage, now())) reload();
-	}, options.leaving);
+	reloadStart(storage, entry, code, reload, now, options.leaving);
 	return true;
 }

@@ -160,7 +160,6 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		};
 		const close = () => {
 			if (options.open()) options.close();
-			options.closed?.();
 			const back = opener;
 			opener = null;
 			/*
@@ -171,12 +170,18 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			 */
 			const navigated = () => navigating.to !== null || page.url.href !== openedAt;
 			const navigatedBefore = navigated();
-			/* After the updates the closing set off, and after a `returnFocus` of the caller's. */
+			/*
+			 * After the updates the closing set off. Asked for before the caller hears of the closing, so
+			 * that this runs before a `returnFocus` of the caller's, which is for an opener that is gone:
+			 * browsers put the focus back on an opener still there themselves as the dialog closes, but
+			 * Chrome 91 leaves it in the closed dialog, and the caller's would take the opener's place.
+			 */
 			requestAnimationFrame(() => {
 				if (dialog.open || !back?.isConnected || back.getClientRects().length === 0) return;
 				if (navigatedBefore || navigated()) return;
 				if (focusLost()) back.focus();
 			});
+			options.closed?.();
 		};
 
 		dialog.addEventListener('pointerdown', pointerdown);

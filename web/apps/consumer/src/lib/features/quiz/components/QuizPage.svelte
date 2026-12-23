@@ -185,7 +185,19 @@
 <Page width="dashboard">
 	<div class="quiz" data-course={course.slot}>
 		{#if quiz && name}
-			<PageHeader eyebrow={course.title} title={name} {subtitle} {back} sans />
+			<!-- The course's name can come after the quiz's: its line held while it is asked for, or the
+			     title moves; with both answers in and no name, no line. -->
+			<PageHeader
+				eyebrow={course.title}
+				loading={course.title === undefined &&
+				(course.enrolled.status === 'pending' || course.record.status === 'pending')
+					? { subtitle: false }
+					: false}
+				title={name}
+				{subtitle}
+				{back}
+				sans
+			/>
 
 			{#if staleFailure}
 				<ErrorState

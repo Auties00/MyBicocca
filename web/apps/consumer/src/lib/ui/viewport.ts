@@ -34,7 +34,10 @@ export const KEYBOARD_OCCLUSION_THRESHOLD_PX = 140;
  * Firefox) and virtual keyboards without double-counting when the browser already shrinks `fixed`.
  */
 export function computeViewportMetrics(input: ViewportMetricsInput): ViewportMetrics {
-	const vvHeight = Math.max(100, Math.round(input.vvHeight));
+	// The visible height as it is, however small (a phone on its side with its keyboard up leaves 83
+	// pixels): a floor would size what fills it (a tiny dialog) past the bottom of the screen. Never
+	// 0 px (0.3 would round to it), and a viewport with no height yet (not laid out) is given 100.
+	const vvHeight = input.vvHeight > 0 ? Math.max(1, Math.round(input.vvHeight)) : 100;
 	// While pinch-zoomed, avoid shifting fixed surfaces unpredictably.
 	if (input.vvScale > PINCH_ZOOM_SCALE) {
 		return { vvTop: 0, vvBottom: 0, vvHeight, chromeBottom: 0, keyboardOpen: false };
