@@ -145,6 +145,7 @@ class TestSite implements Site {
 	noWebGL!: boolean;
 	noWindows!: boolean;
 	remoteBrowserDown!: boolean;
+	hold?: RegExp;
 
 	readonly errors: string[] = [];
 	readonly requests: string[] = [];
@@ -172,6 +173,7 @@ class TestSite implements Site {
 	/** What the service worker said, each with its number (every note ever has its own) and scenario. */
 	readonly #notes: WorkerNote[] = [];
 	#noted = 0;
+	#holding = 0;
 	/** The last worker note, to count repeats instead of adding them. */
 	#lastNote?: { what: string; times: number };
 	/** Scripts already asked for on a flaky network, by build and path. */
@@ -260,6 +262,7 @@ class TestSite implements Site {
 		| 'noWebGL'
 		| 'noWindows'
 		| 'remoteBrowserDown'
+		| 'hold'
 	> {
 		return {
 			network: 'ok',
@@ -272,7 +275,8 @@ class TestSite implements Site {
 			seedLanguage: false,
 			noWebGL: this.#options.noWebGL ?? false,
 			noWindows: false,
-			remoteBrowserDown: false
+			remoteBrowserDown: false,
+			hold: undefined
 		};
 	}
 
@@ -395,6 +399,7 @@ class TestSite implements Site {
 
 	/** The network as the scenario set it, for everything but the suite's own paths. */
 	async #shape(build: Name, c: Context<Env>, next: Next) {
+		if (!(await this.#held(c))) return RESPONSE_ALREADY_SENT;
 		switch (this.network) {
 			case 'offline':
 				return this.#cutOff(c);
@@ -450,6 +455,20 @@ class TestSite implements Site {
 			this.#notes
 				.filter((note) => note.number > after && note.generation === generation)
 				.map((note) => note.text);
+	}
+
+	get holding() {
+		return this.#holding;
+	}
+
+	/** Leaves a request without an answer while it is held; false once the browser has given up on it. */
+	async #held(c: Context<Env>) {
+		const { incoming } = c.env;
+		if (!this.hold?.test(c.req.path)) return true;
+		this.#holding++;
+		while (this.hold?.test(c.req.path) && !incoming.socket.destroyed) await delay(100);
+		this.#holding--;
+		return !incoming.socket.destroyed;
 	}
 
 	#note(build: Name, what: string) {

@@ -9,6 +9,8 @@ import { englishUi } from './english.ts';
 import {
 	controlled,
 	keptOffline,
+	pageVersion,
+	dropWorker,
 	hasCamera,
 	map,
 	paintFailures,
@@ -121,6 +123,8 @@ export const api = {
 	controlled,
 	supports,
 	keptOffline,
+	pageVersion,
+	dropWorker,
 	workerState,
 	playsVideo,
 	hasCamera,

@@ -433,6 +433,12 @@ export async function controlled(d: Device, site: Site) {
 	);
 }
 
+/** The version of the app `build` serves now. */
+export async function deployed(site: Site, build: 'prod' | 'demo') {
+	const answer = await fetch(site.url(build, '_app/version.json'));
+	return ((await answer.json()) as { version: string }).version;
+}
+
 /**
  * Waits until a service worker controls the page and keeps the whole of the version `build` serves now.
  * What the app promises offline holds from then on: the worker controls the page as soon as it has
@@ -440,8 +446,7 @@ export async function controlled(d: Device, site: Site) {
  */
 export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo') {
 	await controlled(d, site);
-	const answer = await fetch(site.url(build, '_app/version.json'));
-	const { version } = (await answer.json()) as { version: string };
+	const version = await deployed(site, build);
 	await until(() => d.call('keptOffline', [], { again: true }), (kept) => kept.includes(version), `the whole app (version ${version}) to be kept for offline use`, 120_000, 500).catch(
 		async (error: unknown) => {
 			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
