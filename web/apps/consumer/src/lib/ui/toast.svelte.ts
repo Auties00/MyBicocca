@@ -25,12 +25,38 @@ export interface Toast extends ToastOptions {
 const defaultDuration = 5000;
 const undoDuration = 8000;
 const maxQueued = 5;
+/** The longest a browser's question keeps the toasts: some leave one unanswered for good. */
+const longestQuestion = 30_000;
 
 class Toaster {
 	items = $state<Toast[]>([]);
 	/** Text for the polite live region: the latest toast. */
 	announcement = $state('');
 	#next = 1;
+	#questions = $state(0);
+
+	/** Whether the browser is asking the user something: no toast's time runs meanwhile. */
+	get held(): boolean {
+		return this.#questions > 0;
+	}
+
+	/**
+	 * Keeps the toasts until the browser's own question is answered (Firefox asks before it keeps a
+	 * site's data, over the page): one shown as it appears would be gone before it could be read.
+	 */
+	holdFor<T>(question: Promise<T>): Promise<T> {
+		this.#questions++;
+		let held = true;
+		const release = () => {
+			if (held) this.#questions--;
+			held = false;
+		};
+		const timer = setTimeout(release, longestQuestion);
+		return question.finally(() => {
+			clearTimeout(timer);
+			release();
+		});
+	}
 
 	show(options: ToastOptions): number {
 		const toast: Toast = {

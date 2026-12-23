@@ -46,13 +46,13 @@
 		return sum;
 	}
 
-	/** Each toast's own timer, paused while the stack is expanded or the page is hidden. */
+	/** Each toast's own timer, paused while the stack is expanded, the page hidden or the browser asking. */
 	function lifetime(item: Toast): Attachment<HTMLElement> {
 		return () => {
 			if (item.duration === 0) return;
 			let remaining = item.duration;
 			$effect(() => {
-				if (expanded || pageHidden) return;
+				if (expanded || pageHidden || toast.held) return;
 				const started = performance.now();
 				const timer = setTimeout(() => toast.dismiss(item.id), remaining);
 				return () => {
