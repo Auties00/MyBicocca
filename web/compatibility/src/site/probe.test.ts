@@ -167,6 +167,27 @@ describe('the probe', () => {
 		await drop(opener);
 	});
 
+	it('waits for a newer document after a newer one left, never at once (an opener after its sign-in tab closed)', async () => {
+		const probe = site.probe!;
+		const opener = await page({ url: () => 'http://opener/' }, 'demo', 'opener-1');
+		const tab = await page({ url: () => 'http://tab/' }, 'prod', 'signin-1');
+		tab.close(1001, 'Going away');
+		await settle();
+		assert.equal(probe.newest, 'opener-1');
+		// The newest live document is older than the counter: nothing new has connected since.
+		const start = performance.now();
+		await rejectsWith(probe.next(probe.generation, 300), 'silent');
+		assert.ok(performance.now() - start >= 250, 'it waited instead of answering at once');
+		// The next document does count.
+		const generation = probe.generation;
+		const waiting = probe.next(generation, 3000);
+		const next = await page({ url: () => 'http://next/' }, 'demo', 'next-1');
+		await waiting;
+		assert.equal(probe.newest, 'next-1');
+		await drop(next);
+		await drop(opener);
+	});
+
 	it('takes a dropped socket coming back from the same document as that document', async () => {
 		const probe = site.probe!;
 		const first = await page({ paint: never, url: () => 'before' }, 'demo', 'doc-a');
