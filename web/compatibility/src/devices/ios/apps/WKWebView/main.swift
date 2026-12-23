@@ -5,24 +5,68 @@
 import UIKit
 import WebKit
 
-final class WebViewController: UIViewController, WKUIDelegate {
+/**
+ * A line in `Library/Caches/ci.log` of the app's data container: what the suite keeps when the page
+ * never shows (the simulator's own log cannot render an ad hoc app's messages).
+ */
+func say(_ message: String) {
+	let line = "\(Date()) \(message)\n"
+	guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+	let file = caches.appendingPathComponent("ci.log")
+	if let handle = try? FileHandle(forWritingTo: file) {
+		handle.seekToEndOfFile()
+		handle.write(Data(line.utf8))
+		handle.closeFile()
+	} else {
+		try? Data(line.utf8).write(to: file)
+	}
+}
+
+final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate {
 	let web: WKWebView = {
 		let configuration = WKWebViewConfiguration()
 		configuration.allowsInlineMediaPlayback = true
 		configuration.mediaTypesRequiringUserActionForPlayback = []
 		let view = WKWebView(frame: .zero, configuration: configuration)
 		view.allowsBackForwardNavigationGestures = true
-		if #available(iOS 16.4, *) { view.isInspectable = true }
+		if #available(iOS 16.4, *) {
+			view.isInspectable = true
+			say("web view made, inspectable \(view.isInspectable)")
+		} else {
+			say("web view made, inspectable through get-task-allow")
+		}
 		return view
 	}()
 
 	override func loadView() {
 		web.uiDelegate = self
+		web.navigationDelegate = self
 		view = web
 	}
 
 	func open(_ url: URL) {
+		say("opening \(url.absoluteString)")
 		web.load(URLRequest(url: url))
+	}
+
+	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+		if #available(iOS 16.4, *) {
+			say("loaded \(webView.url?.absoluteString ?? "nothing"), inspectable \(webView.isInspectable)")
+		} else {
+			say("loaded \(webView.url?.absoluteString ?? "nothing")")
+		}
+	}
+
+	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+		say("failed \(webView.url?.absoluteString ?? "nothing"): \(error)")
+	}
+
+	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+		say("failed to start \(webView.url?.absoluteString ?? "nothing"): \(error)")
+	}
+
+	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+		say("web content process ended")
 	}
 
 	// A link to a new window opens in this one: the app has a single view.
@@ -66,6 +110,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	let controller = WebViewController()
 
 	func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+		say("scene connecting, arguments \(CommandLine.arguments)")
 		guard let scene = scene as? UIWindowScene else { return }
 		let window = UIWindow(windowScene: scene)
 		window.rootViewController = controller
@@ -75,6 +120,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			controller.open(url)
 		} else if let given = UserDefaults.standard.string(forKey: "url"), let url = URL(string: given) {
 			controller.open(url)
+		} else {
+			say("started with no page to open (arguments \(CommandLine.arguments))")
 		}
 	}
 

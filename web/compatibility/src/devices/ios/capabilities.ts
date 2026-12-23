@@ -91,7 +91,10 @@ export function capabilities(target: IosTarget, inputs: SessionInputs): Record<s
 				...common,
 				'appium:bundleId': APPS.wkwebview.bundle,
 				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
-				'appium:autoWebview': true
+				// The device waits for the page itself (WEBVIEW_TIMEOUT). Appium's own wait, at session
+				// start, gives up after webviewConnectRetries (17 s on iOS 27.2 while the app's page was
+				// still loading: "Empty page dictionary received", run 51190861449).
+				'appium:autoWebview': false
 			};
 		case 'sfsafariviewcontroller':
 			return {
