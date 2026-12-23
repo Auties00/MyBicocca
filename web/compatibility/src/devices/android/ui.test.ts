@@ -30,7 +30,8 @@ import {
 	sheets,
 	shellCommands,
 	shownNames,
-	taskOf
+	taskOf,
+	welcomeStep
 } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
@@ -434,3 +435,15 @@ test("Chrome's address bar being edited, its suggestions over the page, and not 
 	assert.equal(addressBarEditing(parseHierarchy(contentView(control('[132,48][1184,162]'))), 'com.android.chrome'), false);
 });
 
+test("Opera 105's welcome is gone past declining what it offers, a step at a time", () => {
+	const step = (name: string) => welcomeStep(parseHierarchy(captured(`opera-105-welcome-${name}.xml`)), 'com.opera.browser')?.label;
+	assert.equal(step('terms'), 'Next');
+	// Its data consent: "Customize", never "Allow"; there everything deselected before "Confirm".
+	assert.equal(step('consent'), 'Customize');
+	assert.equal(step('collection'), 'Deselect all');
+	assert.equal(step('collection-deselected'), 'Confirm');
+	assert.equal(step('setup'), 'Start browsing');
+	// Another browser's screen, or another package's "Next", is no step of Opera's welcome.
+	assert.equal(welcomeStep(parseHierarchy(captured('opera-105-welcome-terms.xml')), 'com.android.chrome'), null);
+	assert.equal(welcomeStep(parseHierarchy(CHROME), 'com.android.chrome'), null);
+});

@@ -349,6 +349,28 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 }
 
 /**
+ * The step that takes a browser's first-run welcome further, declining what it offers, as a person
+ * does. Asked only while the browser has no page yet: a welcome's "Next" is no answer anywhere else.
+ * Opera 105 (fixtures/opera-105-welcome-*.xml), whose welcome opens no tab, so chromedriver found
+ * none to attach to ("unable to discover open pages", every Opera job since CI run 51069894446):
+ * "Next" past its terms; on "Help us make Opera better", "Customize" rather than "Allow"; there
+ * "Deselect all", then "Confirm" once nothing is selected (its toggle then offers "Select all");
+ * "Start browsing" past its wallpaper and interests. Null when no such step shows.
+ */
+export function welcomeStep(nodes: UiNode[], pkg: string): { node: UiNode; label: string } | null {
+	const own = nodes.filter((n) => n.pkg === pkg && !n.inPage && area(n.bounds) > 0);
+	const byId = (name: string) => own.find((n) => n.id === `${pkg}:id/${name}`);
+	const toggle = byId('menu_item_toggle');
+	if (toggle && /^deselect all$/i.test(toggle.desc.trim())) return { node: toggle, label: 'Deselect all' };
+	const confirm = byId('confirm_button');
+	if (confirm && toggle && /^select all$/i.test(toggle.desc.trim())) return { node: confirm, label: 'Confirm' };
+	const customize = byId('customize_button');
+	if (customize && byId('allow_button')) return { node: customize, label: customize.text.trim() || 'Customize' };
+	const past = own.find((n) => /^(next|start browsing)$/i.test(n.text.trim()));
+	return past ? { node: past, label: past.text.trim() } : null;
+}
+
+/**
  * A dialog of the browser's own over the page, which hides the page's view from the accessibility
  * tree: no page view in the dump, and the browser's largest node a box smaller than the screen (the
  * extent of everything dumped). Firefox 162 on Android 9 left a link's long-press menu ("Open link in

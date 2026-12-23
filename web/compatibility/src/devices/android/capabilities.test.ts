@@ -18,7 +18,8 @@ import {
 	devtoolsSockets,
 	geckoCapabilities,
 	pickContext,
-	socketFrom
+	socketFrom,
+	targetsText
 } from './capabilities.ts';
 import { geckodriverArgs } from './drivers.ts';
 import { readLock, resolveChromedriver } from '../desktop/releases.ts';
@@ -140,6 +141,19 @@ test('which DevTools sockets Appium offers a context for', () => {
 0000: 00000002 00000000 00010000 0001 01 12347 @chrome_devtools_remote
 0000: 00000002 00000000 00010000 0001 01 12348 @jdwp-control`;
 	assert.deepEqual(devtoolsSockets(unix), ['webview_devtools_remote_4321', 'chrome_devtools_remote']);
+});
+
+test("a socket's targets, told by type and address for chromedriver's error", () => {
+	assert.equal(targetsText([]), 'no targets');
+	assert.equal(
+		targetsText([
+			{ type: 'other', url: 'opera://startpage' },
+			{ type: 'page', url: `http://127.0.0.1:8080/__ci/blank?${'x'.repeat(120)}` },
+			{ type: 'service_worker' }
+		]),
+		`other opera://startpage, page http://127.0.0.1:8080/__ci/blank?${'x'.repeat(67)}…, service_worker`
+	);
+	assert.equal(targetsText({ error: 'timeout' }), 'not a list: {"error":"timeout"}');
 });
 
 test('Chrome 138 on Android 9: the pinned chromedriver, with the build check off', () => {
