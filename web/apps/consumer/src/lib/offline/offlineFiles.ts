@@ -4,8 +4,8 @@ import { type Bundle, openBundle, parseIndex, UnknownFormat } from './bundle.ts'
 /*
  * The files the service worker keeps, and which of them answers a request.
  *
- * They arrive in two steps. Installing saves what the app starts from: the page and
- * the large scripts it starts from in a cache per version, and the other files as one bundle. Once the app is idle, `fill`
+ * They arrive in two steps. Installing saves what the app starts from: the page and the large
+ * scripts in a cache per version, and the other files as one bundle. Once the app is idle, `fill`
  * fetches everything else as bundles too, and then marks the version complete: from there on the
  * whole app opens offline. After an update a bundle is put together from the older ones and the files
  * that changed, where that costs less.
@@ -72,6 +72,8 @@ export interface OfflineBrowser {
 	room(): Promise<number | undefined>;
 	/** Whether another version of the worker is installing or waiting: its files are not to be touched. */
 	replacing(): boolean;
+	/** Aborted once a newer version waits to take over: what is downloaded to be kept is of no use then. */
+	stop: AbortSignal;
 }
 
 /** Keeps the worker running until the work given is done (`event.waitUntil`). */
@@ -132,6 +134,7 @@ export class OfflineFiles {
 	}
 
 	async #fill(alone: () => Promise<boolean>): Promise<boolean> {
+		if (this.#browser.stop.aborted) return false;
 		// First, for the room it gives.
 		await this.#tidy(false).catch(() => undefined);
 		await this.install();
@@ -219,7 +222,7 @@ export class OfflineFiles {
 	}
 
 	async #download(path: string): Promise<Response> {
-		const response = await this.#browser.fetch(path);
+		const response = await this.#browser.fetch(path, { signal: this.#browser.stop });
 		if (!response.ok || (isPage(response) && path !== this.#plan.base))
 			throw new Error(`${path} answered ${response.status}`);
 		return response;
@@ -241,7 +244,11 @@ export class OfflineFiles {
 
 	async #fetchWhole({ url, integrity }: KeptBundle): Promise<Response> {
 		const get = async (cache: RequestCache) => {
-			const response = await this.#browser.fetch(url, { integrity, cache });
+			const response = await this.#browser.fetch(url, {
+				integrity,
+				cache,
+				signal: this.#browser.stop
+			});
 			if (!response.ok) throw new Error(`${url} answered ${response.status}`);
 			return response;
 		};

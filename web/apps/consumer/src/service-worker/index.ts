@@ -3,6 +3,7 @@ import { self } from '$app/service-worker';
 import { mapAssetsBase } from 'virtual:map-assets';
 import { bundles, onDemand, scripts, statics } from 'virtual:offline';
 import { OfflineFiles } from '#lib/offline/offlineFiles.ts';
+import { Handover } from '#lib/offline/handover.ts';
 import { isKeepOffline } from '#lib/offline/message.ts';
 import { pageFirstFromNetwork } from '#lib/offline/navigation.ts';
 
@@ -32,6 +33,8 @@ const staticFolders = new Set(
 		.map((path) => at(path.slice(0, path.indexOf('/') + 1)))
 );
 
+const handover = new Handover(() => !!self.registration.waiting);
+
 const files = new OfflineFiles(
 	{
 		version,
@@ -54,7 +57,8 @@ const files = new OfflineFiles(
 			const { quota, usage } = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
 			return quota === undefined ? undefined : quota - (usage ?? 0);
 		},
-		replacing: () => !!(self.registration.installing || self.registration.waiting)
+		replacing: () => !!(self.registration.installing || self.registration.waiting),
+		stop: handover.signal
 	}
 );
 
@@ -62,6 +66,7 @@ if (!dev) {
 	self.addEventListener('install', (event) => event.waitUntil(files.install()));
 
 	self.addEventListener('activate', (event) => {
+		handover.inCharge = true;
 		event.waitUntil(
 			(async () => {
 				// Firefox shows its own error page when a preload fails, whatever is answered here: a
@@ -77,19 +82,24 @@ if (!dev) {
 	self.addEventListener('message', (event) => {
 		const { data, ports } = event;
 		if (!isKeepOffline(data)) return;
+		if (!data.waiting) handover.inCharge = true;
 		// Older versions' files can go once no page of theirs is open: this one's is the only page.
 		const alone = async () =>
 			data.version === version &&
 			(await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length <= 1;
 		event.waitUntil(
-			files.fill(alone).then(
-				(complete) => ports[0]?.postMessage(complete),
-				() => ports[0]?.postMessage(false)
+			handover.hold(
+				files.fill(alone).then(
+					(complete) => ports[0]?.postMessage(complete),
+					() => ports[0]?.postMessage(false)
+				)
 			)
 		);
 	});
 
 	self.addEventListener('fetch', (event) => {
+		// Pages are only ever given to the worker in charge.
+		handover.inCharge = true;
 		const { request } = event;
 		const { origin, pathname } = new URL(request.url);
 		if (request.method !== 'GET' || origin !== scope.origin) return;
@@ -100,7 +110,7 @@ if (!dev) {
 		// cache leaves the app's start blank.
 		const kept = (answer: Promise<Response>) =>
 			event.respondWith(answer.catch(() => fetch(request)));
-		const later = (work: Promise<unknown>) => event.waitUntil(work);
+		const later = (work: Promise<unknown>) => event.waitUntil(handover.hold(work));
 		if (request.mode === 'navigate')
 			event.respondWith(
 				pageFirstFromNetwork(

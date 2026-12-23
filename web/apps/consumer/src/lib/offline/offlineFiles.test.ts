@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeCaches } from '#lib/testing/fakeCaches.ts';
 import { type BundleFile, joinBundle, packIndex } from './bundle.ts';
 import { type KeptBundle, OfflineFiles } from './offlineFiles.ts';
@@ -98,11 +98,25 @@ class World {
 	room?: number;
 	/** Cuts the next answer for a path in half. */
 	damage = new Set<string>();
+	/** What the next request gets, in place of the host's answer. */
+	answer?: Response;
+	/** A path whose answer never comes. */
+	hang?: string;
+	/** Aborted: a newer version waits. */
+	newer = new AbortController();
 
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const path = input instanceof Request ? new URL(input.url).pathname : String(input);
 		if (!this.host) throw new TypeError('Failed to fetch');
 		this.fetched.push(path);
+		init?.signal?.throwIfAborted();
+		const { answer } = this;
+		this.answer = undefined;
+		if (answer) return answer;
+		if (path === this.hang)
+			return new Promise((_, refuse) =>
+				init?.signal?.addEventListener('abort', () => refuse(init.signal?.reason))
+			);
 		// As the host does for what it lacks: the app's page.
 		const { body, type } = this.host.files.get(path) ?? {
 			body: this.host.files.get('/')?.body ?? '',
@@ -130,7 +144,8 @@ class World {
 				caches: this.caches.asCacheStorage(),
 				fetch: this.fetch,
 				room: async () => this.room,
-				replacing: () => this.replacing
+				replacing: () => this.replacing,
+				stop: this.newer.signal
 			}
 		);
 	}
@@ -256,6 +271,21 @@ describe('a first visit', () => {
 		expect(world.caches.paths('bundles')).toEqual([]);
 	});
 
+	it('keeps nothing of a file cut on the way', async () => {
+		const worker = await installed(v1);
+		const cut = new ReadableStream({
+			start(body) {
+				body.enqueue(bytes('mapl'));
+				body.error(new TypeError('Cut'));
+			}
+		});
+		world.answer = new Response(cut, { headers: { 'Content-Type': 'text/javascript' } });
+		const kept: Promise<unknown>[] = [];
+		await worker.code(ask(`${CODE}maplibre.js`), (work) => kept.push(work));
+		await Promise.all(kept);
+		expect(world.caches.paths('on-demand')).toEqual([]);
+	});
+
 	it('keeps code no bundle holds from its first use, and never a page as code', async () => {
 		const worker = await installed(v1);
 		await worker.code(ask(`${CODE}maplibre.js`), (work) => void work);
@@ -345,6 +375,20 @@ describe('an update', () => {
 		expect(await offline(old, v1)).toEqual({ page: 'v1', missing: [] });
 		world.replacing = false;
 		expect(await offline(next, v2)).toEqual({ page: 'v2', missing: [] });
+	});
+
+	it('stops its own download once a newer version waits, and leaves what was whole', async () => {
+		await installed(v1);
+		const next = await installed(v2, false);
+		world.hang = v2.bundles[1].url;
+		const filling = next.fill(alone);
+		await vi.waitFor(() => expect(world.fetched).toContain(world.hang));
+		world.newer.abort();
+		await expect(filling).rejects.toThrow();
+		const asked = world.fetched.length;
+		expect(await next.fill(alone)).toBe(false);
+		expect(world.fetched).toHaveLength(asked);
+		expect(await offline(next, v1)).toEqual({ page: 'v1', missing: [] });
 	});
 
 	it('taking over before its bundles are here, opens the older version offline', async () => {

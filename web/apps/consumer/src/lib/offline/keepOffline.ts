@@ -36,7 +36,11 @@ export function keepOffline(
 				if (data === true) complete = worker;
 				port1.close();
 			};
-			const message: KeepOffline = { type: 'keep-offline', version };
+			const message: KeepOffline = {
+				type: 'keep-offline',
+				version,
+				waiting: worker === registration.waiting
+			};
 			worker.postMessage(message, [port2]);
 		});
 	const follow = (worker: Worker | null) =>
