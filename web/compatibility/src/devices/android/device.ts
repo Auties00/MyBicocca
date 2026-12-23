@@ -49,6 +49,7 @@ import {
 	geckoCapabilities,
 	pickContext,
 	socketFrom,
+	targetsText,
 	type SessionPlan
 } from './capabilities.ts';
 import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
@@ -63,7 +64,7 @@ import { addressOf, Claims, classify, isDead, openedDocument, pageGone, ProbeCha
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -523,9 +524,11 @@ export class AndroidDevice implements Device {
 			// Appium neither lists nor switches to a socket not named `<name>_devtools_remote` (Opera's
 			// `com.opera.browser.devtools`, CI run 50856409011): chromedriver attaches to it by name in a
 			// session of its own, as geckodriver does for Firefox, and the UiAutomator2 session stays for
-			// native input, the film and the accessibility tree.
-			await this.#ownChromedriver(this.#app, this.#socket);
+			// native input, the film and the accessibility tree. That session comes first: what is in
+			// front of the page until it has one (Opera's welcome) is gone past on the screen.
 			await this.#newSession();
+			await this.#pageOnSocket(this.#socket, url);
+			await this.#ownChromedriver(this.#app, this.#socket);
 			const channel = new WebDriverChannel(this.#web);
 			this.#page = channel;
 			if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
@@ -676,8 +679,84 @@ export class AndroidDevice implements Device {
 			this.#own = { browser, process: server.process, name: 'chromedriver' };
 		} catch (error) {
 			server.process.kill();
-			throw new DeviceDied(`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}`, { cause: error });
+			throw new DeviceDied(
+				`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`,
+				{ cause: error }
+			);
 		}
+	}
+
+	/**
+	 * Waits up to 90 s for a page on a DevTools socket chromedriver attaches to by itself, which it
+	 * gives up on after 60 s without one ("unable to discover open pages"), looking every 2 s: a
+	 * browser's first-run welcome gone past declining what it offers (`welcomeStep`: Opera's opens no
+	 * tab until it is), any other question over the page answered as `#answer` does, then the address
+	 * sent again; a browser no longer running started again. What was done is said, never silent; one
+	 * that never shows a page fails with what the socket and the screen showed.
+	 * - 90 s, the probe's first-document wait (`#firstDocument`): Opera's welcome is five steps, one a
+	 *   round (each 2 s apart at least, plus the screen's dump), after Opera's own start, and a browser
+	 *   that died in it is started again within the same wait. A page there ends the wait at once: the
+	 *   time is spent only where the start would otherwise fail, and chromedriver's own 60 s come after.
+	 */
+	async #pageOnSocket(socket: string, url: string): Promise<void> {
+		const end = Date.now() + 90_000;
+		const done: string[] = [];
+		const pkg = this.#pkg();
+		// Rounds with nothing to answer since the last answer: the address goes again after two of
+		// them (a browser past its welcome may open it by itself: Opera 105 does).
+		let quiet = 0;
+		for (;;) {
+			const list = await this.#e.devtools(socket, '/json/list').catch(() => []);
+			if (Array.isArray(list) && list.some((t) => (t as { type?: unknown }).type === 'page')) break;
+			if (Date.now() > end)
+				throw new DeviceDied(
+					`${this.info.browser} showed no page on @${socket} in 90 s${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`
+				);
+			const step = welcomeStep(await this.#tree().catch(() => [] as UiNode[]), pkg);
+			const answered = step
+				? [`${this.info.browser}'s welcome: "${step.label}"`]
+				: await this.#answer().catch((error: unknown) => {
+						if (isDead(error)) throw error;
+						return [] as string[];
+					});
+			if (step) {
+				const at = middle(step.node.bounds);
+				await this.#e.tap(at.x, at.y);
+			}
+			const running = await this.#running();
+			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
+			quiet = answered.length ? 0 : quiet + 1;
+			if (!running || (done.length && quiet === 2))
+				await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
+					if (isDead(error)) throw error;
+				});
+			await this.#sleep(2000);
+		}
+		if (done.length) {
+			const kept = await this.#keepScreen('start').catch(() => '');
+			console.log(`::warning title=Browser start::${this.info.browser} on ${this.info.system} showed its page only after: ${done.join(', ')}${kept}`);
+		}
+	}
+
+	/**
+	 * For chromedriver failing on a socket, read the moment it gave up: the engine the socket names
+	 * (`/json/version`) and the targets it lists (`/json/list`; chromedriver attaches only to a
+	 * `page`), both kept whole in the results as `devtools-<n>.json`, and told in short.
+	 */
+	async #socketEvidence(socket: string): Promise<string> {
+		const read = (path: string) => this.#e.devtools(socket, path).catch((error: unknown) => ({ error: firstLine(error) }));
+		const version = (await read('/json/version')) as Record<string, unknown>;
+		const list = await read('/json/list');
+		let kept = '';
+		const results = this.#setup.results;
+		if (results) {
+			const name = `devtools-${++this.#kept}.json`;
+			await mkdir(results, { recursive: true });
+			await writeFile(join(results, name), JSON.stringify({ socket, version, list }, null, 2));
+			kept = `, kept as ${name}`;
+		}
+		const engine = [version.Browser, version['User-Agent']].filter((v) => typeof v === 'string').join('; ');
+		return `; @${socket} names ${engine || JSON.stringify(version)} and lists ${targetsText(list)}${kept}`;
 	}
 
 	/**

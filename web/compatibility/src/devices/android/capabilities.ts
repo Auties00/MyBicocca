@@ -111,6 +111,23 @@ export function devtoolsSockets(procNetUnix: string): string[] {
 }
 
 /**
+ * The targets a DevTools socket's `/json/list` holds, for an error: each one's type and address
+ * (shortened). chromedriver attaches only to one of type `page`, and after 60 s without one fails
+ * "unable to discover open pages".
+ */
+export function targetsText(list: unknown): string {
+	if (!Array.isArray(list)) return `not a list: ${JSON.stringify(list)?.slice(0, 200)}`;
+	if (!list.length) return 'no targets';
+	return list
+		.map((target) => {
+			const { type, url } = (target ?? {}) as Record<string, unknown>;
+			const address = typeof url === 'string' ? (url.length > 100 ? `${url.slice(0, 100)}…` : url) : '';
+			return `${String(type)}${address ? ` ${address}` : ''}`;
+		})
+		.join(', ');
+}
+
+/**
  * Whether Appium (appium-android-driver's `webviewsFromProcs`) can offer a context for a socket: it
  * lists only names its DEVTOOLS_SOCKET_PATTERN takes, `<name>_devtools_remote` (with a pid or a
  * package after it, or none: the Crosswalk form), and `setContext` refuses a name it did not list.
