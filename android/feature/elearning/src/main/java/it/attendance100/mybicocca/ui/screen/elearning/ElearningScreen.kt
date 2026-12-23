@@ -1,6 +1,11 @@
 package it.attendance100.mybicocca.ui.screen.elearning
 
+import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
+import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
+import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
+import android.content.res.Configuration
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -38,8 +43,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -159,6 +166,7 @@ fun ElearningScreen(
     val pullState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
     val haptic = rememberHapticManager()
+    val fabExpansion = rememberFabExpansion(active = isActive)
 
     LaunchedEffect(listState) {
         viewModel.revealCourse.collect { courseId ->
@@ -176,7 +184,8 @@ fun ElearningScreen(
     ProvideCourseAccentPalette {
         Box(modifier = modifier
             .testTag(ElearningTestTags.ROOT)
-            .fillMaxSize()) {
+            .fillMaxSize()
+            .collapseFabOnTouch(fabExpansion)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (initialFetch is InitialFetchState.Settled) {
                     HomeFilterBar(
@@ -248,10 +257,12 @@ fun ElearningScreen(
                     haptic.tap()
                     navigator?.navigate(SheetRoute.AddCourse)
                 },
+                expanded = fabExpansion.expanded,
                 modifier = Modifier
                     .testTag(ElearningTestTags.ADD_COURSE_FAB)
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp),
+                    .padding(16.dp)
+                    .fabTouchBounds(fabExpansion),
             )
         }
     }
@@ -263,16 +274,18 @@ fun ElearningScreen(
 private fun AddCourseFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    expanded: Boolean = true,
 ) {
     ExtendedFloatingActionButton(
         onClick = onClick,
+        expanded = expanded,
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         icon = {
             Icon(
                 imageVector = Icons.Outlined.Add,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.elearning_add_course),
             )
         },
         text = { Text(stringResource(R.string.elearning_add_course)) },
@@ -437,3 +450,12 @@ private fun Throwable.friendlyMessage(): Int = when (this) {
     else -> R.string.elearning_error_unexpected
 }
 
+@Preview(name = "Add course FAB, extended")
+@Preview(name = "Add course FAB, collapsed, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AddCourseFabPreview() {
+    val dark = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    BicoccaTheme(dark = dark) {
+        Box(modifier = Modifier.padding(16.dp)) { AddCourseFab(onClick = {}, expanded = !dark) }
+    }
+}

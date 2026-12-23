@@ -56,7 +56,7 @@ fun CalendarsFab(
 @Composable
 private fun CalendarSettingsIcon(badgeColor: Color) {
     Box(modifier = Modifier.size(24.dp)) {
-        Icon(imageVector = Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(22.dp))
+        Icon(imageVector = Icons.Outlined.CalendarToday, contentDescription = stringResource(R.string.calendars_edit), modifier = Modifier.size(22.dp))
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

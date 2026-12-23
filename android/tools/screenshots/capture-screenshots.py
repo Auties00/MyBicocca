@@ -41,6 +41,8 @@ STATUS_BAR_TIME = "1030"
 GRANTED_PERMISSIONS = ("POST_NOTIFICATIONS", "CAMERA")
 # Swipes each way that bring any label of a sideways-scrolling row into view.
 ROW_SWIPES = 2
+# Longer than a tab's floating button keeps its label before folding (FAB_EXPANDED_MS, 3 s, in FabExpansion.kt).
+FAB_FOLD_SECONDS = 3.5
 # Titles of the windows Android shows for an unresponsive or crashed app.
 ERROR_DIALOG = "Application Not Responding|Application Error"
 NODE = re.compile(r'text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
@@ -453,7 +455,8 @@ def capture(device, shot, folder, where, strings, plurals, args, problems):
         print(f"  {shot['name']} (crashed)")
         launch(device, args.launch_wait)
         return
-    frame = steady_frame(device)
+    # A tab's button may still be open, and the screen looks settled until it folds.
+    frame = steady_frame(device) if shot.get("routes") else steady_frame(device, gap=FAB_FOLD_SECONDS)
     # Checked after the frame is taken, so a dialog that appeared meanwhile can't slip into the file.
     if device.blocked():
         problems.append(f"{where}: a system dialog covered the screen; shot skipped")

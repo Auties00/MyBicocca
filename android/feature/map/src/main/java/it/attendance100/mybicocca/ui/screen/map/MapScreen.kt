@@ -1,5 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.map
 
+import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
+import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
+import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
+import it.attendance100.mybicocca.ui.screen.map.component.BuildingsFab
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import android.graphics.PointF
 import androidx.compose.animation.core.Animatable
@@ -15,15 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apartment
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -507,19 +506,21 @@ fun MapScreen(
             }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val fabExpansion = rememberFabExpansion(active = isActive)
+
+    Box(modifier = modifier.fillMaxSize().collapseFabOnTouch(fabExpansion)) {
         AndroidView(
             factory = { mapView },
             modifier = Modifier.fillMaxSize(),
         )
 
-        ExtendedFloatingActionButton(
+        BuildingsFab(
             onClick = { haptic.tap(); viewModel.showBuildingsList() },
-            icon = { Icon(Icons.Outlined.Apartment, contentDescription = null) },
-            text = { Text(stringResource(R.string.map_view_buildings)) },
+            expanded = fabExpansion.expanded,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
+                .padding(16.dp)
+                .fabTouchBounds(fabExpansion),
         )
     }
 
