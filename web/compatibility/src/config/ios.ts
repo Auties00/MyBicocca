@@ -38,6 +38,15 @@ const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27
 export const IOS_DRAWS_MAP = false;
 
 /**
+ * iOS versions whose targets run as several jobs, and how many: each job one part of the scenarios,
+ * dealt out in turn (suite/context.ts), so none runs long. None yet. For iOS 27.2 if its hosted Mac is
+ * still lost with no system log stream (owner's decision): the runner went silent 78 and 165 minutes
+ * into two full jobs (CI run 51343538369), while a job of 62 minutes of scenarios ended well (CI run
+ * 51275412276). Each part starts the simulator and the browser again: about 12 minutes of a Mac more.
+ */
+export const IOS_PARTS: Readonly<Record<string, number>> = {};
+
+/**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
  * has each position its system offers; theme, orientation and text size come from the id's seed, so
  * none of them goes with another or with a model.
@@ -58,7 +67,13 @@ function ios(
 	bars?: Screen['bars']
 ) {
 	const id = `ios-${target.version}-${target.family}-${name}`;
-	raw.push({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, bars) });
+	raw.push(...inParts({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, bars) }, IOS_PARTS[target.version] ?? 1));
+}
+
+/** A target as the jobs of its parts: the same screen in each, the target's own (seeded by its id). */
+export function inParts<T extends { id: string }>(target: T, parts: number): (T & { part?: { index: number; of: number } })[] {
+	if (parts < 2) return [target];
+	return Array.from({ length: parts }, (_, i) => ({ ...target, id: `${target.id}-part${i + 1}`, part: { index: i + 1, of: parts } }));
 }
 
 /**

@@ -239,6 +239,13 @@ export function area(define: (c: Context) => void) {
 	if (current) define(current);
 }
 
+/**
+ * Whether the `n`-th scenario (from 0, in the order the areas define them) is one of the part's: dealt
+ * out in turn, so every part has some of each area (config/ios.ts IOS_PARTS).
+ */
+export const partHas = (n: number, part?: { index: number; of: number }) => !part || n % part.of === part.index - 1;
+let dealt = 0;
+
 /** The scenarios `MYBICOCCA_ONLY` keeps (all when unset), read once through the validated environment. */
 let only: RegExp | null | undefined;
 function wanted(name: string): boolean {
@@ -313,6 +320,7 @@ export function scenario(
 	const c = current;
 	if (!c) return;
 	if (!wanted(name)) return;
+	if (!partHas(dealt++, c.target.kind === 'ios' ? c.target.part : undefined)) return;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
 	const testOptions = {

@@ -126,6 +126,8 @@ export class Core {
 	page!: Chooser;
 	/** The web views there before the last press or navigation: what `opened` compares with. */
 	before?: Set<string>;
+	/** The web views listed when the suite last chose its web context, or last saw it kept. */
+	listed = new Set<string>();
 	/** Tabs the page opened and `opened` followed: not the browser's main page. */
 	readonly extra = new Set<string>();
 	/** Whether a window the page opened may be open without the inspector listing it (`openedTab`). */
@@ -424,18 +426,20 @@ export class IosDevice implements Device {
 	 */
 	async toWeb(timeout = WEBVIEW_TIMEOUT) {
 		const { core } = this;
-		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return;
+		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context);
 		const end = Date.now() + timeout;
 		let gone: number | undefined;
 		for (;;) {
+			const listed = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW'));
 			const chosen = pickContext(
-				(await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && this.chooser(c)),
+				listed.filter((c) => this.chooser(c)),
 				core.expected
 			);
 			if (chosen) {
 				await this.driver.switchAppiumContext(chosen.id);
 				core.context = chosen.id;
 				core.owner = this.chooser;
+				core.listed = new Set(listed.map((c) => c.id));
 				return;
 			}
 			if (this.app) {
@@ -452,6 +456,24 @@ export class IosDevice implements Device {
 			}
 			await delay(1000);
 		}
+	}
+
+	/**
+	 * Appium follows a page the web inspector newly lists on its own, under the name of the context in
+	 * use and without being asked (CI runs 51295858416 and 51320866412, iOS 15.5: the sign-in window's
+	 * page answered for the page that opened it, so the suite took the window for the page itself, and
+	 * reading back what was typed there in the page's own context found nothing). A web view listed since
+	 * the suite chose its context puts that context back, and the log says so. The new page itself
+	 * stays listed: `opened`, and the checks that no window opened, still find it.
+	 */
+	private async keepPage(context: string) {
+		const { core } = this;
+		const ids = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW')).map((c) => c.id);
+		const added = ids.filter((id) => !core.listed.has(id));
+		core.listed = new Set(ids);
+		if (!added.length || !ids.includes(context)) return;
+		console.log(`The web inspector lists ${added.join(', ')} since ${context} was chosen: Appium may have followed it, ${context} is chosen again`);
+		await this.driver.switchAppiumContext(context);
 	}
 
 	/**

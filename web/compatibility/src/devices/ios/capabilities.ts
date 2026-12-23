@@ -57,6 +57,10 @@ export function capabilities(target: IosTarget, inputs: SessionInputs): Record<s
 		'appium:wdaLaunchTimeout': 300000,
 		'appium:wdaStartupRetries': 1,
 		'appium:showXcodeLog': true,
+		// No stream of the simulator's system log for the session: nothing reads it (the evidence asks
+		// `log show` and the crash reports themselves, provision.ts), and on iOS 27.2 the stream and the
+		// log daemon serving it took 59% of a core of the host's 3 on average (CI run 51343538369).
+		'appium:skipLogCapture': true,
 		'appium:newCommandTimeout': QUIET,
 		'appium:webviewConnectTimeout': WEBVIEW_TIMEOUT,
 		// The final budget of any script in the page; Device.call keeps its own, shorter, timeouts.

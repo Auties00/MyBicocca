@@ -181,6 +181,10 @@ export class Untouched extends Error {
 }
 
 async function openPageMenu(ui: Native) {
+	// A menu still open is the menu: its button would close it. One stayed open after the press meant
+	// to close it once Page Zoom reached 50%, and every later open then closed it instead (CI run
+	// 51320866412, iOS 15.5: 537 scenarios failed on "no Page Zoom" under an open menu).
+	if (await menuOpen(ui)) return;
 	const end = Date.now() + 15000;
 	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
 		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
@@ -192,6 +196,23 @@ async function openPageMenu(ui: Native) {
 	if ((await displayed(ui, TRANSLATION_ALERT)).length) {
 		await press(ui, labelled(['Not Now']), "The translation alert's Not Now");
 		throw new Untouched("Safari's page menu button asked to enable translation instead of opening the menu");
+	}
+	if (!(await menuBecomes(ui, true))) throw new Untouched(`Safari's page menu did not open; the screen shows ${await contents(ui)}`);
+}
+
+/** The site's desktop or mobile site, which every version's page menu offers. */
+const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website"}';
+
+/** Whether Safari's page menu is open: it shows its site item, or Page Zoom's percentage. */
+async function menuOpen(ui: Native) {
+	return (await displayed(ui, SITE_ITEM)).length > 0 || (await zoomShown(ui)) !== undefined;
+}
+
+/** Waits up to 5 s for the page menu to be open, or closed; whether it is. */
+async function menuBecomes(ui: Native, open: boolean) {
+	for (const end = Date.now() + 5000; ; await delay(300)) {
+		if ((await menuOpen(ui)) === open) return true;
+		if (Date.now() > end) return false;
 	}
 }
 
@@ -208,11 +229,33 @@ async function contents(ui: Native) {
 /** The percentage Page Zoom shows as its label ("100%", "100 %"). */
 const PERCENT = '^[0-9]+ ?%$';
 
+/**
+ * Closes the page menu by pressing its own button again, without a tap that could reach the page, and
+ * sees it closed: a press while the menu redraws Page Zoom can leave it open (CI run 51320866412).
+ */
 async function closePageMenu(ui: Native) {
-	// Pressing the menu's own button again closes it, without a tap that could reach the page.
-	const [button] = await displayed(ui, PAGE_MENU);
-	if (button) await ui.browser.elementClick(button);
-	await delay(500);
+	for (let presses = 0; presses < 2; presses++) {
+		if (!(await menuOpen(ui))) return;
+		const [button] = await displayed(ui, PAGE_MENU);
+		if (!button) break;
+		await ui.browser.elementClick(button);
+		if (await menuBecomes(ui, false)) return;
+	}
+	throw Error(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
+}
+
+/** Page Zoom's percentage in the open menu, and the element showing it; none outside a step. */
+async function zoomShown(ui: Native): Promise<{ id: string; percent: number } | undefined> {
+	// A text labelled with it (iOS 16 and later), or Safari 15's "Reset" button with it as its value
+	// (between "Decrement" and "Increment", CI run 51261790314). Only one of Page Zoom's steps counts:
+	// Safari 17.5 also lists a "0%" by value outside the menu (CI run 51154186076).
+	const percents = `type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"} AND (label MATCHES "${PERCENT}" OR value MATCHES "${PERCENT}")`;
+	for (const id of await displayed(ui, percents)) {
+		const label = await labelOf(ui, id);
+		const percent = parseInt(new RegExp(PERCENT).test(label) ? label : String((await ui.browser.getElementAttribute(id, 'value')) ?? ''), 10);
+		if (ZOOM_STEPS.includes(percent)) return { id, percent };
+	}
+	return undefined;
 }
 
 /** The steps of Safari's Page Zoom, in percent. */
@@ -230,26 +273,17 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 	let tapped = 0;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
-			// The percentage between the two buttons: a text labelled with it (iOS 16 and later), or Safari
-			// 15's "Reset" button with it as its value (between "Decrement" and "Increment", CI run
-			// 51261790314). Only one of Page Zoom's steps counts: Safari 17.5 also lists a "0%" by value
-			// outside the menu (CI run 51154186076).
-			let middle: string | undefined;
-			let current = NaN;
-			const percents = `type IN {"XCUIElementTypeStaticText", "XCUIElementTypeButton"} AND (label MATCHES "${PERCENT}" OR value MATCHES "${PERCENT}")`;
-			for (const id of await displayed(ui, percents)) {
-				const label = await labelOf(ui, id);
-				current = parseInt(new RegExp(PERCENT).test(label) ? label : String((await ui.browser.getElementAttribute(id, 'value')) ?? ''), 10);
-				if (ZOOM_STEPS.includes(current)) {
-					middle = id;
-					break;
-				}
-			}
+			// The percentage between the two buttons.
+			const shown = await zoomShown(ui);
 			// Nothing pressed yet leaves the zoom as it was: nothing for `reset` to put back.
 			const failed = (message: string) => (tapped ? Error(message) : new Untouched(message));
-			if (!middle) throw failed(`Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`);
+			if (!shown) throw failed(`Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`);
+			const { id: middle, percent: current } = shown;
 			first ??= current;
-			if (current === percent) return first;
+			if (current === percent) {
+				await closePageMenu(ui);
+				return first;
+			}
 			const box = await rectOf(ui, middle);
 			const row: { id: string; x: number }[] = [];
 			for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
@@ -268,8 +302,10 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 			await delay(500);
 		}
 		throw Error(`Safari's Page Zoom did not reach ${percent}%`);
-	} finally {
-		await closePageMenu(ui);
+	} catch (error) {
+		// What failed is the error; a menu left open is found open by the next `openPageMenu`.
+		await closePageMenu(ui).catch(() => {});
+		throw error;
 	}
 }
 
