@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
@@ -78,7 +77,7 @@ fun <T> SheetFilterDropdown(
             )
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1), contentPadding = SelectableMenuPadding) {
                 options.forEachIndexed { index, option ->
                     val isSelected = option == selected
                     DropdownMenuItem(
@@ -90,11 +89,8 @@ fun <T> SheetFilterDropdown(
                         },
                         text = { Text(label(option)) },
                         shapes = MenuDefaults.itemShape(index, options.size),
-                        leadingIcon = if (isSelected) {
-                            { Icon(Icons.Outlined.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
+                        colors = selectableMenuItemColors(),
+                        modifier = Modifier.heightIn(min = SelectableMenuItemMinHeight),
                         trailingIcon = { Text(count(option).toString()) },
                     )
                 }

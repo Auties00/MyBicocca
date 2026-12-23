@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ButtonDefaults
@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,6 +60,10 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseYearChip
+import it.attendance100.mybicocca.ui.component.button.SelectableMenuItemMinHeight
+import it.attendance100.mybicocca.ui.component.button.SelectableMenuPadding
+import it.attendance100.mybicocca.ui.component.button.selectableMenuItemColors
+import it.attendance100.mybicocca.ui.component.button.softAccentContainer
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningTestTags
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -203,12 +206,6 @@ private fun CareerPickerPill(
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    // In dark the selected chip is already primaryContainer, so the pill takes a softer tint of it.
-    val activeContainer = if (LocalDarkTheme.current) {
-        scheme.primaryContainer.copy(alpha = 0.5f).compositeOver(scheme.surfaceContainerHighest)
-    } else {
-        scheme.primaryContainer
-    }
     var expanded by remember { mutableStateOf(false) }
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -224,7 +221,7 @@ private fun CareerPickerPill(
             },
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (yearFilterActive) activeContainer else scheme.surfaceContainerHighest,
+                containerColor = if (yearFilterActive) softAccentContainer else scheme.surfaceContainerHighest,
                 contentColor = if (yearFilterActive) scheme.onPrimaryContainer else scheme.onSurface,
             ),
             contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
@@ -251,7 +248,7 @@ private fun CareerPickerPill(
         }
 
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1), contentPadding = SelectableMenuPadding) {
                 careers.forEachIndexed { index, (careerId, careerName) ->
                     val isSelected = careerId == selectedCareerId
                     DropdownMenuItem(
@@ -263,11 +260,8 @@ private fun CareerPickerPill(
                         },
                         text = { Text(careerName) },
                         shapes = MenuDefaults.itemShape(index, careers.size),
-                        leadingIcon = if (isSelected) {
-                            { Icon(Icons.Outlined.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
+                        colors = selectableMenuItemColors(),
+                        modifier = Modifier.heightIn(min = SelectableMenuItemMinHeight),
                     )
                 }
             }
