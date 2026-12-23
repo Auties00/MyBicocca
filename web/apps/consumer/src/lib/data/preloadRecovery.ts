@@ -189,6 +189,21 @@ export function reloadUnlessLeaving(reload: () => void, options: LeavingOptions 
 export const STARTED_AFTER_MS = 1000;
 
 /**
+ * For routes/+layout.svelte, as the page shown changes: the app starts once a page with no error
+ * has stayed STARTED_AFTER_MS (`markStarted`), never on the error page drawn inside the layout.
+ * Returns what cancels the wait, for the next page.
+ */
+export function startWhenShown(
+	error: unknown,
+	later: (run: () => void, ms: number) => unknown = setTimeout,
+	cancel: (timer: unknown) => void = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)
+): () => void {
+	if (error) return () => undefined;
+	const timer = later(markStarted, STARTED_AFTER_MS);
+	return () => cancel(timer);
+}
+
+/**
  * Called once a page of the app, not the error page, has been shown for STARTED_AFTER_MS
  * (routes/+layout.svelte): from then on a page is left by navigating. Clears the list of the code a
  * start reloaded for, never the count of the app's own reloads (`claimAutoReload`).
@@ -283,6 +298,10 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 			return;
 		}
 
+		// Started, with storage blocked: no reload of its own. Its count would live in the history
+		// entry alone, which SvelteKit writes over at each start (Edge reloaded /map every 8 to 10 s
+		// for a version the server kept calling newer): the error goes to whoever asked for the code.
+		if (!canWrite(storage)) return;
 		const lastReload = readTimestamp(storage);
 		if (lastReload !== null && now() - lastReload < cooldownMs) return;
 		checking = true;

@@ -343,13 +343,15 @@ describe('installPreloadRecovery', () => {
 		expect(reload).toHaveBeenCalledTimes(2);
 	});
 
-	it('tolerates unavailable sessionStorage without throwing', async () => {
+	it('with storage blocked, never reloads by itself once started, whatever the server says', async () => {
 		const denied = () => {
 			throw new Error('denied');
 		};
-		const { fail, reload } = setup({ storage: { getItem: denied, setItem: denied } });
+		const { fail, reload, isStale } = setup({ storage: { getItem: denied, setItem: denied } });
 		await fail();
-		expect(reload).toHaveBeenCalledTimes(1);
+		await fail();
+		expect(isStale).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
 	});
 
 	it('stops listening once disposed', async () => {

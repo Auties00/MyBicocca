@@ -224,6 +224,18 @@ function chunkGroups(): Rolldown.CodeSplittingOptions {
 	};
 }
 
+/**
+ * The stream the demo plays its lessons from, where a build names one (`VITE_DEMO_STREAM`): a path
+ * on the site or an http(s) address. Git Bash turns a path given on its command line into one under
+ * its own folder (`/__ci/stream` became `C:/Program Files/Git/__ci/stream`), and the demo then
+ * played nothing: refused here rather than built in.
+ */
+const demoStream = process.env.VITE_DEMO_STREAM;
+if (demoStream && !/^(\/(?!\/)|https?:\/\/)/.test(demoStream))
+	throw Error(
+		`VITE_DEMO_STREAM is "${demoStream}": give a path on the site (/__ci/stream) or an http(s) address. From Git Bash, set MSYS_NO_PATHCONV=1, which keeps a path as it is written.`
+	);
+
 export default defineConfig(({ mode }) => ({
 	css: { postcss: { plugins: [legacyStyles()] } },
 	// The oldest browsers a student may have, from one file the compatibility suite reads too. Vite's

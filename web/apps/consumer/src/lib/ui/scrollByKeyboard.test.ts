@@ -5,14 +5,19 @@ import { scrollByKeyboard } from './scrollByKeyboard.ts';
 function observers() {
 	const resized: (() => void)[] = [];
 	const changed: (() => void)[] = [];
+	const watched = new Set<Element>();
 	vi.stubGlobal(
 		'ResizeObserver',
 		class {
 			constructor(run: () => void) {
 				resized.push(run);
 			}
-			observe() {}
-			disconnect() {}
+			observe(target: Element) {
+				watched.add(target);
+			}
+			disconnect() {
+				watched.clear();
+			}
 		}
 	);
 	vi.stubGlobal(
@@ -26,6 +31,7 @@ function observers() {
 		}
 	);
 	return {
+		watched,
 		resize: () => resized.forEach((run) => run()),
 		change: () => changed.forEach((run) => run())
 	};
@@ -94,5 +100,32 @@ describe('scrollByKeyboard', () => {
 		(block('#later').querySelector('button') as HTMLButtonElement).setAttribute('disabled', '');
 		change();
 		expect(block('#later').getAttribute('tabindex')).toBe('0');
+	});
+
+	it('notices a table growing wider in a box that keeps its size, its cells being watched', () => {
+		const { resize, watched } = observers();
+		const { root, size, block } = prose(
+			'<table id="t"><tbody><tr><td id="cell">x</td></tr></tbody></table>'
+		);
+		size(block('#t'), 300, 320);
+		scrollByKeyboard(root);
+		resize();
+		expect(block('#t').hasAttribute('tabindex')).toBe(false);
+		expect(watched.has(block('#cell'))).toBe(true);
+		// The cell grew (its text, a font): the table did not, its content did.
+		size(block('#t'), 700, 320);
+		resize();
+		expect(block('#t').getAttribute('tabindex')).toBe('0');
+	});
+
+	it('gives none to a block inside a summary, which is pressed as a whole', () => {
+		const { resize } = observers();
+		const { root, size, block } = prose(
+			'<details><summary><table id="t"><tr><td>x</td></tr></table></summary></details>'
+		);
+		size(block('#t'), 800, 320);
+		scrollByKeyboard(root);
+		resize();
+		expect(block('#t').hasAttribute('tabindex')).toBe(false);
 	});
 });

@@ -4,7 +4,7 @@
 	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { markStarted, STARTED_AFTER_MS } from '#lib/data/preloadRecovery.ts';
+	import { startWhenShown } from '#lib/data/preloadRecovery.ts';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
 	import { firstScreen } from '#lib/telemetry/loads.ts';
@@ -44,11 +44,7 @@
 	 * index.html after a deploy): counted as a start, its reloads would begin a fresh list each time
 	 * (preloadRecovery.ts) and the page would restart for ever.
 	 */
-	$effect(() => {
-		if (page.error) return;
-		const shown = setTimeout(markStarted, STARTED_AFTER_MS);
-		return () => clearTimeout(shown);
-	});
+	$effect(() => startWhenShown(page.error));
 
 	/*
 	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and

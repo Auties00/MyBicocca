@@ -7,6 +7,7 @@
 	import { displayTitle } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import DetailPanel from './DetailPanel.svelte';
+	import { followWhileOpen, placeBeside } from './eventPlacement.ts';
 
 	interface Props {
 		/** The open event's id: the card carrying it is the anchor. Null when closed. */
@@ -26,10 +27,11 @@
 		CSS.supports('position-area', 'block-end');
 
 	/*
-	 * Chrome 133 to 138 place an anchored popover from where the card would be with the week
-	 * strip not scrolled: a card of the week on screen gets its details a week's width to the
-	 * right, out of the window (CI and locally, 136: the card at x 490, the details at 1570). Seen
-	 * once, they are placed by hand from then on.
+	 * Browsers that anchor do not all anchor well where the week strip scrolls under the cards:
+	 * Chrome 133 to 138 put the details a week's width to the right, out of the window (136: the
+	 * card at x 490, the details at 1570), and Firefox 162 some 520 px too far right, part of them
+	 * out of it (4 of 10 events, one with 22 of its 380 px showing). Details that cross the window's
+	 * edge or stand away from their card are placed by hand, from then on.
 	 */
 	let misplaced = $state(false);
 	const manual = $derived(!anchored || misplaced);
@@ -41,22 +43,41 @@
 	const card = (id: string) =>
 		document.querySelector<HTMLElement>(`[data-event="${CSS.escape(id)}"]`);
 
-	/* Without CSS anchor positioning: beside the card, inside the window. */
+	/* By hand: beside the card, inside the window (eventPlacement.ts). */
 	function place(id: string) {
 		const rect = card(id)?.getBoundingClientRect();
 		if (!rect || !surface) return;
-		const width = surface.offsetWidth;
-		const right = rect.right + 8 + width <= window.innerWidth;
-		x = right ? rect.right + 8 : Math.max(8, rect.left - 8 - width);
-		y = Math.min(Math.max(8, rect.top), window.innerHeight - surface.offsetHeight - 8);
+		({ x, y } = placeBeside(
+			rect,
+			{ width: surface.offsetWidth, height: surface.offsetHeight },
+			{ width: window.innerWidth, height: window.innerHeight }
+		));
 	}
 
-	/** Whether anchored details left the window while their card is in it (`misplaced`). */
-	function outOfWindow(box: HTMLElement, source: HTMLElement) {
-		const card = source.getBoundingClientRect();
-		const details = box.getBoundingClientRect();
-		const cardShown = card.right > 0 && card.left < window.innerWidth;
-		return cardShown && (details.left >= window.innerWidth || details.right <= 0);
+	/** How far details may stand from their card: their 8 px margin, and the opening's scale. */
+	const BESIDE = 24;
+
+	/**
+	 * Whether anchored details, their card in the window, cross the window's edge or are not next
+	 * to the card: on one side of it and overlapping it the other way (`misplaced`).
+	 */
+	function notBeside(box: HTMLElement, source: HTMLElement) {
+		const c = source.getBoundingClientRect();
+		const d = box.getBoundingClientRect();
+		if (c.right <= 0 || c.left >= window.innerWidth || c.bottom <= 0 || c.top >= window.innerHeight)
+			return false;
+		if (d.left < 0 || d.top < 0 || d.right > window.innerWidth || d.bottom > window.innerHeight)
+			return true;
+		const overlap = (a0: number, a1: number, b0: number, b1: number) =>
+			Math.min(a1, b1) > Math.max(a0, b0);
+		const near = (gap: number) => Math.abs(gap) <= BESIDE;
+		const sideways =
+			overlap(d.top, d.bottom, c.top, c.bottom) &&
+			(near(d.left - c.right) || near(c.left - d.right));
+		const stacked =
+			overlap(d.left, d.right, c.left, c.right) &&
+			(near(d.top - c.bottom) || near(c.top - d.bottom));
+		return !sideways && !stacked;
 	}
 
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
@@ -74,12 +95,25 @@
 			else {
 				const open = surface;
 				requestAnimationFrame(() => {
-					if (isPopoverOpen(open) && outOfWindow(open, source)) misplaced = true;
+					if (isPopoverOpen(open) && notBeside(open, source)) misplaced = true;
 				});
 			}
 		} else if (shown) {
 			surface.hidePopover();
 		}
+	});
+
+	/*
+	 * Placed by hand, the details follow their card while they are open: as the page or the week
+	 * strip scrolls, and as the window changes size. Anchored ones follow by themselves.
+	 */
+	$effect(() => {
+		const id = event ? eventId : null;
+		const open = surface;
+		if (!id || !manual || !open) return;
+		return followWhileOpen(() => {
+			if (isPopoverOpen(open)) place(id);
+		});
 	});
 
 	/*
@@ -132,6 +166,7 @@
 	bind:this={surface}
 	class={['popover', { manual }]}
 	popover="manual"
+	data-event-details
 	role="dialog"
 	aria-label={event ? displayTitle(event) : m.calendar_detail_title_fallback()}
 	tabindex="-1"
