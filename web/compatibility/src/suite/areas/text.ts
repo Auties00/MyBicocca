@@ -12,23 +12,27 @@ import { messageOf } from '../../errors.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
 
-/** The height of the first visible element `css` finds on the page, in CSS pixels. */
-async function heightOf(d: Device, css: string) {
+/**
+ * The size the page's text is drawn at on the screen (page `textSize`: the median height of the first
+ * line of each text in `main`, in the screen's pixels), once `css` shows. One heading alone could be a
+ * visually hidden one, 1 px high whatever the text size (the Services page's).
+ */
+async function drawnSize(d: Device, css: string) {
 	await sought(d, { css });
-	const target = await d.call('target', []);
-	if (!target) throw Error(`${css} is no longer marked`);
-	return target.rect.height;
+	const size = await d.call('textSize', []);
+	if (size === null) throw Error('The page shows no text in its main part to measure');
+	return size;
 }
 
 /** Text measured before and after a setting, on one page: it must grow by `least` times at least. */
 async function grows(d: Device, site: Site, css: string, settings: Partial<Settings>, least: number, route = 'services') {
 	await visit(d, site, route);
-	const before = await heightOf(d, css);
+	const before = await drawnSize(d, css);
 	await apply(d, settings);
 	await visit(d, site, route);
-	const after = await heightOf(d, css);
+	const after = await drawnSize(d, css);
 	if (after < before * least)
-		throw Error(`${JSON.stringify(settings)} did not reach the page: ${css} is ${after.toFixed(1)}px high, ${before.toFixed(1)}px before`);
+		throw Error(`${JSON.stringify(settings)} did not reach the page: its text is drawn ${after.toFixed(1)} screen px high, ${before.toFixed(1)} before`);
 }
 
 async function auditAll(d: Device, site: Site, what: string) {
@@ -47,8 +51,8 @@ area(() => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			const textScale = (c.screen?.text ?? 1) * factor;
-			// Headings are set in rem: they follow the text size as the body does. Growth is measured
-			// against the configuration's own size, and asked to be a third of the factor's at least.
+			// The page's text is set in rem: it follows the text size. Growth is measured against the
+			// configuration's own size, and asked to be a third of the factor's at least.
 			await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3);
 			await auditAll(d, c.site, `text ${Math.round(textScale * 100)}%`);
 		});

@@ -214,6 +214,35 @@ export function appearance() {
 	};
 }
 
+/**
+ * The size the page's text is drawn at on the screen: the median height of the first line of each
+ * text in `main` (a text node with letters, in an element at least 4 px each way, not hidden), in
+ * the screen's pixels (devicePixelRatio and the visual viewport's scale). What is drawn, not what is
+ * styled: Firefox on Android follows the system's text size by scaling the page (its devicePixelRatio
+ * grows and CSS sizes stay; a layout that would be narrower than 320 CSS px is zoomed out to fit),
+ * which no computed font size shows. Visually hidden headings (1 px boxes kept for screen readers) are left out, and no single
+ * text decides. Null when `main` shows no text.
+ */
+export function textSize(): number | null {
+	const root = document.querySelector('main') ?? document.body;
+	const heights: number[] = [];
+	const range = document.createRange();
+	for (const e of root.querySelectorAll<HTMLElement>('*')) {
+		const text = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && /\p{L}/u.test(n.textContent ?? ''));
+		if (!text) continue;
+		const r = e.getBoundingClientRect();
+		if (r.width < 4 || r.height < 4) continue;
+		const style = getComputedStyle(e);
+		if (style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) continue;
+		range.selectNodeContents(text);
+		const line = range.getClientRects()[0];
+		if (line && line.height >= 4) heights.push(line.height);
+	}
+	if (!heights.length) return null;
+	heights.sort((x, y) => x - y);
+	return heights[Math.floor(heights.length / 2)] * devicePixelRatio * (visualViewport?.scale ?? 1);
+}
+
 /** Whether a media query matches. */
 export const media = (query: string) => matchMedia(query).matches;
 

@@ -1,7 +1,7 @@
 // The processes a desktop run owns besides the browser: the virtual screen on Linux, Safari's own
 // driver per session, and Selenium's Edge image. Each is started and stopped here, and nothing else
 // on the machine is touched. The browser's own processes are found here by the profile they use.
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { version as osVersion } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -30,11 +30,143 @@ async function waitReady(url: string, ms: number, process?: ChildProcess): Promi
 	throw Error(`${url} was not ready in ${ms} ms: ${last}`);
 }
 
-/** Ends a process and everything it started. */
-export function killTree(pid: number | undefined) {
-	if (!pid) return;
+/** A process as the system lists it; `started`: when it began, in ms since 1970. */
+export interface ProcessEntry {
+	pid: number;
+	ppid: number;
+	started: number;
+	command: string;
+}
+
+/**
+ * How far apart two readings of one process's start may be: `ps` gives whole seconds, Windows
+ * 100 ns. A process that took over a pid started later than that, or it would have had another.
+ */
+const SAME_START_MS = 1000;
+
+/**
+ * PowerShell writes in the console's code page unless told otherwise: a profile folder with an
+ * accent in its path ("Niccolò") would not be found in what it says.
+ */
+export const POWERSHELL_UTF8 = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ';
+
+/** How the processes are listed: Windows through CIM, elsewhere through `ps`. */
+function listing(): [string, string[], NodeJS.ProcessEnv?] {
 	if (process.platform === 'win32')
-		spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+		return [
+			'powershell',
+			[
+				'-NoProfile',
+				'-Command',
+				POWERSHELL_UTF8 +
+					'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })`t$(if ($_.CommandLine) { $_.CommandLine } else { $_.Name })" }'
+			]
+		];
+	// The start in English (LC_TIME=C), the command lines in UTF-8: the C locale writes `?` for
+	// every byte past ASCII.
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		LC_TIME: 'C',
+		LC_CTYPE: process.platform === 'darwin' ? 'UTF-8' : 'C.UTF-8'
+	};
+	delete env.LC_ALL;
+	return ['ps', ['-A', '-o', 'pid=,ppid=,lstart=,args='], env];
+}
+
+function parsed(out: string): ProcessEntry[] {
+	return process.platform === 'win32' ? windowsProcesses(out) : psProcesses(out);
+}
+
+/** Every process running. */
+export function listProcesses(): ProcessEntry[] {
+	const [command, args, env] = listing();
+	return parsed(spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env }).stdout ?? '');
+}
+
+/** Every process running, without holding up the event loop while the system lists them. */
+export function listProcessesLater(): Promise<ProcessEntry[]> {
+	const [command, args, env] = listing();
+	return new Promise((done) =>
+		execFile(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env }, (_error, stdout) =>
+			done(parsed(stdout ?? ''))
+		)
+	);
+}
+
+/** The lines of the CIM listing: pid, parent, creation as a Windows file time, command line. */
+export function windowsProcesses(out: string): ProcessEntry[] {
+	return out.split(/\r?\n/).flatMap((line) => {
+		const [pid, ppid, filetime, ...command] = line.split('\t');
+		if (!/^\d+$/.test(pid ?? '') || !/^\d+$/.test(ppid ?? '')) return [];
+		// 100 ns since 1601.
+		const started = Number(filetime) > 0 ? Number(BigInt(filetime) / 10_000n) - 11_644_473_600_000 : 0;
+		return [{ pid: Number(pid), ppid: Number(ppid), started, command: command.join('\t') }];
+	});
+}
+
+/** The lines of `ps -o pid=,ppid=,lstart=,args=` in the C locale (`Wed Dec 23 04:31:03 2026`). */
+export function psProcesses(out: string): ProcessEntry[] {
+	return out.split('\n').flatMap((line) => {
+		const m = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]{8}\s+\d{4})\s?(.*)$/.exec(line);
+		if (!m) return [];
+		const started = Date.parse(m[3].replace(/\s+/g, ' '));
+		return [{ pid: Number(m[1]), ppid: Number(m[2]), started: Number.isNaN(started) ? 0 : started, command: m[4] }];
+	});
+}
+
+/** The process `pid` as it is now, to know it again when it is to be ended (`killTree`). */
+export function processAt(pid: number | undefined, list: ProcessEntry[] = pid ? listProcesses() : []): ProcessEntry | undefined {
+	return pid ? list.find((p) => p.pid === pid) : undefined;
+}
+
+/** Whether a process is a child of this one, as the drivers WebdriverIO starts are. */
+export const ownChild = (p: ProcessEntry) => p.ppid === process.pid;
+
+/**
+ * The pids `killTree` ends: `target`, if the process with its pid is still the one it was (started
+ * when it did) and `ours` says it is the suite's, then its descendants, each started after its
+ * parent: a process whose recorded parent ended before it began is a stranger that took the pid
+ * over (Windows keeps a dead parent's pid in its children, and reuses pids).
+ */
+export function treeOf(
+	target: ProcessEntry | undefined,
+	ours: (p: ProcessEntry) => boolean,
+	list: ProcessEntry[]
+): number[] {
+	if (!target) return [];
+	const root = list.find((p) => p.pid === target.pid);
+	if (!root || Math.abs(root.started - target.started) > SAME_START_MS || !ours(root)) return [];
+	const found = [root];
+	for (let i = 0; i < found.length; i++) {
+		const parent = found[i];
+		for (const child of list)
+			if (
+				child.ppid === parent.pid &&
+				child.pid !== parent.pid &&
+				child.started >= parent.started - SAME_START_MS &&
+				!found.includes(child)
+			)
+				found.push(child);
+	}
+	return found.map((p) => p.pid);
+}
+
+/**
+ * Ends a process the suite started and everything it started, only while it is still that process
+ * (`treeOf`): a pid the suite read once may since belong to anyone. One already gone: nothing.
+ */
+export function killTree(
+	target: ProcessEntry | undefined,
+	ours: (p: ProcessEntry) => boolean = () => true,
+	list: () => ProcessEntry[] = listProcesses,
+	kill: (pid: number) => void = killPid
+) {
+	if (!target) return;
+	for (const pid of treeOf(target, ours, list())) kill(pid);
+}
+
+function killPid(pid: number) {
+	if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/F'], { stdio: 'ignore' });
 	else
 		try {
 			process.kill(pid, 'SIGKILL');
@@ -80,7 +212,8 @@ export function childDrivers(): number[] {
 			[
 				'-NoProfile',
 				'-Command',
-				`Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`
+				POWERSHELL_UTF8 +
+					`Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`
 			],
 			{ encoding: 'utf8' }
 		).stdout;
@@ -101,30 +234,30 @@ export function childDrivers(): number[] {
 }
 
 /** Processes whose command line names a folder, with whether each is a browser's main process. */
-export function processesWith(folder: string): { pid: number; main: boolean; command: string }[] {
-	const lines =
-		process.platform === 'win32'
-			? spawnSync(
-					'powershell',
-					[
-						'-NoProfile',
-						'-Command',
-						'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'
-					],
-					{ encoding: 'utf8', maxBuffer: 1 << 26 }
-				).stdout
-			: spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-	const found: { pid: number; main: boolean; command: string }[] = [];
-	for (const line of lines.split('\n')) {
-		const m = line.trim().match(/^(\d+) (.*)$/);
-		if (!m || !m[2].includes(folder)) continue;
-		found.push({
-			pid: Number(m[1]),
-			main: !/--type=|-contentproc|chromedriver|msedgedriver|geckodriver/.test(m[2]),
-			command: m[2]
-		});
-	}
-	return found;
+export function processesWith(
+	folder: string,
+	list: ProcessEntry[] = listProcesses()
+): (ProcessEntry & { main: boolean })[] {
+	return list
+		.filter(holding(folder))
+		.map((p) => ({ ...p, main: !/--type=|-contentproc|chromedriver|msedgedriver|geckodriver/.test(p.command) }));
+}
+
+/**
+ * Whether a process names a folder in its command line (a browser of the suite's own profile): the
+ * folder itself, not one whose name only begins with it (`profile-j` is not `profile-j2`), its
+ * slashes either way and, on Windows, in any case.
+ */
+export function holding(folder: string, platform: NodeJS.Platform = process.platform) {
+	const windows = platform === 'win32';
+	const plain = (text: string) => {
+		const slashes = windows ? text.replaceAll('\\', '/') : text;
+		return windows ? slashes.toLowerCase() : slashes;
+	};
+	const wanted = plain(folder).replace(/\/+$/, '');
+	const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const named = new RegExp(`(?:^|[\\s"'=])${escaped}(?=$|[\\s"'/])`);
+	return (p: ProcessEntry) => named.test(plain(p.command));
 }
 
 /**
@@ -178,7 +311,8 @@ export function killDriversOnExit() {
 	if (driversHooked) return;
 	driversHooked = true;
 	onExit(() => {
-		for (const pid of childDrivers()) killTree(pid);
+		const list = listProcesses();
+		for (const pid of childDrivers()) killTree(processAt(pid, list), ownChild, () => list);
 	});
 }
 
@@ -218,7 +352,11 @@ export async function ensureScreen({ width, height } = VIRTUAL_SCREEN): Promise<
 		if (child.exitCode !== null) throw Error(`Xvfb ${display} exited (${child.exitCode})`);
 		await delay(100);
 	}
-	if (!existsSync(`/tmp/.X11-unix/X${number}`)) throw Error(`Xvfb ${display} did not start`);
+	if (!existsSync(`/tmp/.X11-unix/X${number}`)) {
+		// Not left behind holding its lock (one whose socket folder is read-only goes on running).
+		child.kill();
+		throw Error(`Xvfb ${display} did not start: no socket /tmp/.X11-unix/X${number}`);
+	}
 	screen = { child, display, forget: onExit(() => child.kill()) };
 	process.env.DISPLAY = display;
 }

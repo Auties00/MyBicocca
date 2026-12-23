@@ -11,7 +11,7 @@ import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, runSteps } from './steps.ts';
+import { arrived, runSteps, steady } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -232,6 +232,32 @@ describe('gone', () => {
 			{ css: '.error', within: 'iframe' }
 		]);
 	});
+
+	it('waits out a match that is busy or disabled: it is still shown', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		const answers: string[] = ['busy', 'disabled', 'busy', 'missing'];
+		const asked: string[] = [];
+		const call = page.device.call;
+		page.device.call = (async (fn: string, args: unknown[], options?: unknown) => {
+			if (fn === 'seek') {
+				const answer = answers.length > 1 ? answers.shift()! : answers[0];
+				asked.push(answer);
+				return answer;
+			}
+			return (call as (...a: unknown[]) => Promise<unknown>)(fn, args, options);
+		}) as Device['call'];
+		await runSteps(page.device, [{ do: 'gone', css: '.results button' }]);
+		assert.deepEqual(asked, ['busy', 'disabled', 'busy', 'missing']);
+	});
+
+	it('fails while a match stays busy', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		page.seek['.results button'] = 'busy';
+		await assert.rejects(
+			runSteps(page.device, [{ do: 'gone', css: '.results button', timeout: 1200 }]),
+			/\.results button to go/
+		);
+	});
 });
 
 describe('arrived', () => {
@@ -241,11 +267,14 @@ describe('arrived', () => {
 	 * Profile shown in its pane over the calendar.
 	 */
 	const at = (width: number, ...urls: string[]) => shown(false, width, ...urls);
-	const shown = (pane: boolean, width: number, ...urls: string[]) =>
+	const shown = (pane: boolean, width: number, ...urls: string[]) => browser(true, pane, width, ...urls);
+	/** As `shown`, in a browser that knows container queries or not. */
+	const browser = (queries: boolean, pane: boolean, width: number, ...urls: string[]) =>
 		({
 			info: { browser: 'page', system: 'Test' },
 			call: async (fn: string, args: [{ css: string }]) => {
 				if (fn === 'viewport') return { innerWidth: width };
+				if (fn === 'supports') return queries;
 				if (fn === 'url') return 'http://127.0.0.1' + (urls.length > 1 ? urls.shift()! : urls[0]);
 				if (fn === 'seek') return pane && args[0].css === 'dialog[open] .profile' ? 'found' : 'missing';
 				throw Error(`no ${fn}`);
@@ -258,6 +287,11 @@ describe('arrived', () => {
 			arrived(at(1280, '/profile/exams'), site, 'profile/exams/25001', { timeout: 400 }),
 			/profile\/exams\?course=25001, where it goes on to at 1280 px wide \(last: \/profile\/exams\)/
 		);
+	});
+
+	it('keeps a course at its own address where container queries are unknown, the list never beside it', async () => {
+		await arrived(browser(false, false, 1280, '/profile/exams/25001'), site, 'profile/exams/25001');
+		await assert.rejects(arrived(browser(false, false, 1280, '/profile/exams?course=25001'), site, 'profile/exams/25001'), /redirected to \/profile\/exams\?course=25001, not at \/profile\/exams\/25001$/);
 	});
 
 	it("keeps a course at its own address in the Profile's pane, kept open as the window widened", async () => {
@@ -276,5 +310,36 @@ describe('arrived', () => {
 		await arrived(at(1024, '/settings'), site, 'settings');
 		await arrived(at(1024, '/settings/appearance'), site, 'settings');
 		await assert.rejects(arrived(at(820, '/settings/appearance'), site, 'settings'), /redirected/);
+	});
+});
+
+describe('steady', () => {
+	const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+	const device = (rect: () => { x: number; y: number }, slow = 0) =>
+		({
+			call: async (fn: string) => {
+				await after(slow);
+				if (fn === 'seek') return 'found';
+				if (fn === 'target') return { rect: { ...rect(), width: 100, height: 40 }, viewport: {} };
+				throw Error(`no ${fn}`);
+			}
+		}) as unknown as Device;
+
+	it('takes a control that holds still between two readings', async () => {
+		await steady(device(() => ({ x: 10, y: 10 })), { css: '#go' }, 2000);
+	});
+
+	it('names the movement of one that never holds still', async () => {
+		let y = 0;
+		await assert.rejects(steady(device(() => ({ x: 10, y: (y += 5) })), { css: '#go' }, 600), /to hold still \(last: moving \(10,\d+,100,40 to 10,\d+,100,40\)\); \d+ readings/);
+	});
+
+	it('says the page was too slow to answer when there was no second reading, never that the control moved', async () => {
+		const error = await steady(device(() => ({ x: 10, y: 10 }), 400), { css: '#go' }, 300).then(
+			() => assert.fail('a single reading passed'),
+			(e: Error) => e
+		);
+		assert.match(error.message, /to hold still: the page took \d+ s to answer, too slow for a second reading \(first reading \(10,10,100,40\)\)$/);
+		assert.doesNotMatch(error.message, /moving/);
 	});
 });

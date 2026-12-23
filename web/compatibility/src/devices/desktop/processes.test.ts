@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { describe, it } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { targetIdOf } from './cdp.ts';
 import { inactivePolicies, missingPolicies } from './browserPages.ts';
 import {
@@ -7,7 +9,15 @@ import {
 	driversIn,
 	executableOf,
 	FIRST_DISPLAY,
-	seleniumArgs
+	holding,
+	killTree,
+	listProcesses,
+	listProcessesLater,
+	psProcesses,
+	seleniumArgs,
+	treeOf,
+	windowsProcesses,
+	type ProcessEntry
 } from './processes.ts';
 
 describe('the Selenium image', () => {
@@ -103,5 +113,90 @@ describe('desktop helpers', () => {
 			),
 			[12, 14, 15]
 		);
+	});
+});
+
+describe('ending a process the suite started', () => {
+	const at = (seconds: number) => Date.UTC(2026, 11, 23, 4, 0, seconds);
+	const ours = (pid: number, ppid: number, started: number, command = 'chromedriver'): ProcessEntry => ({
+		pid,
+		ppid,
+		started: at(started),
+		command
+	});
+	// The driver the suite started at 0 s, its browser and a renderer; a stranger's process whose
+	// recorded parent is the driver's pid but which began before it (Windows keeps dead parents' pids).
+	const driver = ours(100, 1, 0);
+	const list = [
+		driver,
+		ours(200, 100, 2, 'chrome --user-data-dir=/p/x'),
+		ours(300, 200, 3, 'chrome --type=renderer --user-data-dir=/p/x'),
+		ours(400, 100, -50, 'stranger.exe'),
+		ours(500, 1, 30, 'emulator.exe')
+	];
+
+	it('ends it and what it started, not a process older than its parent', () => {
+		assert.deepEqual(treeOf(driver, () => true, list), [100, 200, 300]);
+	});
+
+	it('ends nothing once its pid belongs to another process, or to one that is not ours', () => {
+		// The driver ended; the emulator, started later, got its pid.
+		const reused = [{ ...list[4], pid: 100 }, ...list.slice(1)];
+		const killed: number[] = [];
+		killTree(driver, () => true, () => reused, (pid) => killed.push(pid));
+		assert.deepEqual(killed, []);
+		assert.deepEqual(treeOf(driver, (p) => p.ppid === 999, list), []);
+		assert.deepEqual(treeOf(undefined, () => true, list), []);
+		assert.deepEqual(treeOf(ours(600, 1, 0), () => true, list), []);
+	});
+
+	it('ends the processes left by a browser whose launcher ended, by its profile', () => {
+		const left = list.filter(holding('/p/x'));
+		assert.deepEqual(left.flatMap((p) => treeOf(p, holding('/p/x'), list)), [200, 300, 300]);
+		assert.deepEqual(treeOf(list[4], holding('/p/x'), list), []);
+	});
+
+	it('reads when each process started, on Windows and from ps', () => {
+		// 2026-12-23T03:00:00Z as a Windows file time.
+		const filetime = (BigInt(Date.UTC(2026, 11, 23, 3)) + 11_644_473_600_000n) * 10_000n;
+		assert.deepEqual(windowsProcesses(`4\t0\t0\tSystem\r\n812\t4\t${filetime}\t"C:\\x\\a.exe" --flag\r\n`), [
+			{ pid: 4, ppid: 0, started: 0, command: 'System' },
+			{ pid: 812, ppid: 4, started: Date.UTC(2026, 11, 23, 3), command: '"C:\\x\\a.exe" --flag' }
+		]);
+		const [entry] = psProcesses('  812     1 Wed Dec 23 04:31:03 2026 /usr/bin/chrome --type=gpu\n');
+		assert.equal(entry.pid, 812);
+		assert.equal(entry.ppid, 1);
+		assert.equal(entry.command, '/usr/bin/chrome --type=gpu');
+		assert.equal(entry.started, new Date(2026, 11, 23, 4, 31, 3).getTime());
+	});
+});
+
+describe('finding the suite\'s processes', () => {
+	it('knows a profile folder by its whole name, its slashes either way, in any case on Windows', () => {
+		const at = (command: string) => ({ pid: 1, ppid: 0, started: 0, command });
+		const linux = holding('/tmp/profiles/opera-j', 'linux');
+		assert.ok(linux(at('opera --user-data-dir=/tmp/profiles/opera-j --type=gpu')));
+		assert.ok(linux(at('crashpad --database=/tmp/profiles/opera-j/Crash Reports')));
+		assert.ok(!linux(at('opera --user-data-dir=/tmp/profiles/opera-j2')));
+		assert.ok(!linux(at('opera --user-data-dir=/tmp/profiles/OPERA-J')));
+		const windows = holding('C:\\Users\\Niccolò\\profiles\\edge-j', 'win32');
+		assert.ok(windows(at('"msedge.exe" --user-data-dir="C:\\Users\\Niccolò\\profiles\\edge-j" --flag')));
+		assert.ok(windows(at('msedge.exe --user-data-dir=c:/users/niccolò/profiles/EDGE-J')));
+		assert.ok(!windows(at('msedge.exe --user-data-dir=C:\\Users\\Niccolò\\profiles\\edge-j2')));
+	});
+
+	it('reads a command line with letters past ASCII as it was given', async () => {
+		const mark = `Niccolò-${process.pid}-${Date.now()}`;
+		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)', mark], { stdio: 'ignore' });
+		try {
+			await delay(1000);
+			for (const list of [listProcesses(), await listProcessesLater()]) {
+				const found = list.filter((p) => p.command.includes(mark));
+				assert.deepEqual(found.map((p) => p.pid), [child.pid]);
+				assert.ok(holding(mark)(found[0]) || found[0].command.endsWith(mark));
+			}
+		} finally {
+			child.kill();
+		}
 	});
 });

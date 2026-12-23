@@ -10,7 +10,7 @@ import { DeviceDied, Unsupported, type CallOptions, type Device } from '../devic
 import { launch, policyCheck, type DesktopDevice, type DesktopTarget } from './device.ts';
 import { typeIntoMarked, type InputWindow } from './input.ts';
 import { serve, type TestSite } from './fixtures/site.ts';
-import { childDrivers, killTree } from './processes.ts';
+import { childDrivers, killTree, processAt } from './processes.ts';
 
 type State = {
 	path: string;
@@ -454,7 +454,7 @@ for (const browser of ['msedge', 'firefox'] as const)
 				assert.equal((await state(device)).stored, 'kept');
 				const pid = await device.browserPid();
 				assert.ok(pid, 'the browser’s process is known');
-				killTree(pid);
+				killTree(processAt(pid));
 				for (const until = Date.now() + 15_000; await device.alive(); ) {
 					assert.ok(Date.now() < until, 'the browser still answers 15 s after it was killed');
 					await delay(200);

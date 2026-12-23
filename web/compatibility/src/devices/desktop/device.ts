@@ -52,9 +52,15 @@ import {
 	executableOf,
 	killDriversOnExit,
 	killSafari,
+	holding,
 	killTree,
+	listProcesses,
+	listProcessesLater,
+	ownChild,
 	ownsScreen,
+	processAt,
 	processesWith,
+	type ProcessEntry,
 	startSafaridriver,
 	startSelenium,
 	stopScreen,
@@ -110,6 +116,13 @@ type Session = WebdriverIO.Browser;
 
 /** Browsers that tell their pages a made-up screen by default (Desktop.#screenMetrics). */
 const MADE_UP_SCREEN = new Set<DesktopName>(['brave']);
+
+/**
+ * Tabs' contents of the browser's own that are no tabs (Desktop.surfaces): Opera's Speed Dial, kept
+ * loaded once its tab is closed (#ownTab), the start page it preloads, and its address bar dropdown,
+ * of type `page` once it has been shown.
+ */
+const OWN_PAGE = /^chrome:\/\/(?:startpage|startpageshared|address-bar-dropdown)\//;
 
 /** A screen as DevTools' Emulation.getScreenInfos gives it, in CSS pixels as the page's `screen`. */
 interface ScreenInfo {
@@ -171,6 +184,8 @@ class Desktop implements DesktopDevice {
 	/** The screen in words, before what each start measures. */
 	#screenBase = '';
 	#gecko?: string;
+	/** Firefox's main process as it was at the start (`moz:processID`). */
+	#browserProcess?: ProcessEntry;
 
 	constructor(
 		target: DesktopTarget,
@@ -499,20 +514,29 @@ class Desktop implements DesktopDevice {
 		// WebdriverIO starts the driver before the session: a session that fails leaves it running.
 		const before = new Set(this.#driver ? [] : childDrivers());
 		const session = await this.connect(caps, results).catch((error: unknown) => {
-			if (!this.#driver) for (const pid of childDrivers()) if (!before.has(pid)) killTree(pid);
+			if (!this.#driver) {
+				const list = listProcesses();
+				for (const pid of childDrivers()) if (!before.has(pid)) killTree(processAt(pid, list), ownChild, () => list);
+			}
 			throw error;
 		});
 		// A start given up on meanwhile: this late session is ended, not used.
 		if (id !== this.#starts) {
 			await within(() => session.deleteSession(), 15_000, 'Ending the late session').catch(() => {
 				killTree(
-					session.capabilities['wdio:driverPID' as keyof typeof session.capabilities] as
-						number | undefined
+					processAt(
+						session.capabilities['wdio:driverPID' as keyof typeof session.capabilities] as
+							number | undefined
+					),
+					ownChild
 				);
 			});
 			throw Error('A start given up on');
 		}
 		this.#session = session;
+		// Firefox's own process, known again by its start should it have to be ended (stop()).
+		const firefox = session.capabilities['moz:processID' as keyof typeof session.capabilities];
+		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox) : undefined;
 		await session.setTimeouts(0, 60_000, 30_000);
 		await this.#calls.follow(session);
 	}
@@ -548,14 +572,23 @@ class Desktop implements DesktopDevice {
 			: false;
 		// A dead or hung browser: its driver, its main process and whatever still holds its profile.
 		if (!ended) {
+			// Each only while it is still the process the suite started (killTree): Windows reuses pids.
 			if (s) {
 				killTree(
-					s.capabilities['wdio:driverPID' as keyof typeof s.capabilities] as number | undefined
+					processAt(
+						s.capabilities['wdio:driverPID' as keyof typeof s.capabilities] as number | undefined
+					),
+					ownChild
 				);
-				killTree(await this.pidOf(s).catch(() => undefined));
+				killTree(this.#browserProcess);
 			}
-			if (this.#profile && !this.options.installed?.image)
-				for (const leftover of processesWith(this.#profile)) killTree(leftover.pid);
+			// Chromium's processes, and those of a browser whose launcher ended first: by its profile,
+			// from one listing of the processes (a PowerShell one takes seconds), not one per process.
+			if (this.#profile && !this.options.installed?.image) {
+				const list = await listProcessesLater();
+				for (const leftover of processesWith(this.#profile, list))
+					killTree(leftover, holding(this.#profile), () => list);
+			}
 		}
 		if (this.engine === 'safari') await killSafari();
 		await this.#driver?.stop();
@@ -606,6 +639,7 @@ class Desktop implements DesktopDevice {
 	 * it is, as before, saying why.
 	 */
 	async #blankTab(s: Session) {
+		if (this.target.browser === 'opera') return this.#ownTab(s);
 		const address = this.#debuggerAddress(s);
 		const id = targetIdOf(this.#handle);
 		const urlOf = async () => (await CdpTarget.targets(address)).find((t) => t.id === id)?.url;
@@ -637,6 +671,38 @@ class Desktop implements DesktopDevice {
 		console.log(
 			`${this.target.browser} started on ${shown.size ? [...shown].join(', then ') + ', put on about:blank' : 'about:blank'}`
 		);
+	}
+
+	/**
+	 * Opera starts on its Speed Dial, and that tab's own contents, moved to a page from outside (by
+	 * DevTools or the driver), take the browser down (SIGTRAP) once the page opens a tab: the flows'
+	 * E-Learning sign-in, Opera 142 on CI and locally, also with DevTools alone. A person never moves
+	 * them: an address typed there loads in Opera's preloaded start page instead, whose tab opens
+	 * tabs as any (xdotool, Opera 142). So the page gets a tab of its own, as a person's next one,
+	 * and the Speed Dial tab is closed; its contents stay loaded out of sight (Desktop.surfaces).
+	 */
+	async #ownTab(s: Session) {
+		const address = this.#debuggerAddress(s);
+		const start = targetIdOf(this.#handle);
+		const first = await CdpTarget.connect(address, this.#handle);
+		let made: string;
+		try {
+			({ targetId: made } = await first.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' }, 15_000));
+		} finally {
+			first.close();
+		}
+		const own = await CdpTarget.connect(address, made);
+		try {
+			await own.send('Target.closeTarget', { targetId: start }, 15_000);
+		} finally {
+			own.close();
+		}
+		const handle = (await s.getWindowHandles()).find((h) => targetIdOf(h) === made);
+		if (!handle) throw Error(`Opera's new tab ${made} is not among the driver's windows`);
+		this.#handle = handle;
+		await s.switchToWindow(handle);
+		this.#owner.#current = handle;
+		console.log('opera started on its Speed Dial: the page has a tab of its own, the Speed Dial tab closed');
 	}
 
 	/** Our own DevTools connection to this device's window (Chromium). */
@@ -940,6 +1006,23 @@ class Desktop implements DesktopDevice {
 	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
 	snapshotWindows() {
 		return this.#windows.snapshot();
+	}
+
+	/**
+	 * The handles among these whose DevTools target is the browser's own interface: of type `other`
+	 * (Opera's address bar dropdown, in no window), or Opera's shared start page, a tab's Speed Dial
+	 * kept loaded beside the window's tabs once the first one leaves it, of type `page` but in no tab
+	 * strip, and loaded again under a new handle as soon as it is closed.
+	 */
+	async surfaces(handles: string[]): Promise<Set<string>> {
+		if (this.engine !== 'chromium') return new Set();
+		const targets = await CdpTarget.targets(this.#debuggerAddress(this.live()));
+		const own = new Set(
+			targets
+				.filter((t) => t.type === 'other' || (t.type === 'page' && OWN_PAGE.test(t.url)))
+				.map((t) => t.id)
+		);
+		return new Set(handles.filter((h) => own.has(targetIdOf(h))));
 	}
 
 	/** Declines the dialog over this window, if one is open; returns its text. */

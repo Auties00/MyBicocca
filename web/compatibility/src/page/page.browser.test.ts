@@ -924,6 +924,121 @@ for (const browserName of browsers)
 			await call('erase');
 		});
 
+		test('textSize: the median height main\u2019s text is drawn at, a visually hidden heading left out', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				document.body.innerHTML =
+					'<main><h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);font-size:40px">Servizi</h1>' +
+					'<p style="font-size:1rem">Esami e appelli</p><p style="font-size:1rem">Tasse</p><span style="font-size:0.75rem">nota</span></main>';
+				document.documentElement.style.fontSize = '16px';
+			});
+			const small = await call('textSize');
+			assert.ok(small !== null && small >= 14 && small <= 24, `the paragraphs' line, not the hidden 40 px heading: ${small}`);
+			await browser.execute(() => (document.documentElement.style.fontSize = '24px'));
+			const large = await call('textSize');
+			assert.ok(large !== null && large > small! * 1.3, `text set in rem follows the root size: ${small} to ${large}`);
+			await browser.execute(() => (document.body.innerHTML = '<main><div style="width:10px;height:10px"></div></main>'));
+			assert.equal(await call('textSize'), null, 'no text to measure');
+		});
+
+		test('a low window: a control cut by its bottom edge is scrolled until its middle is in it', async () => {
+			await browser.setWindowSize(1024, 420);
+			try {
+				await open('checks');
+				await browser.execute(() => {
+					const art = Object.assign(document.createElement('button'), { id: 'art', textContent: 'PIN' });
+					// Its top shows, its middle is below the window, as the PIN switch's picture on a 300 px window.
+					art.style.cssText = `position:absolute;left:20px;top:${innerHeight - 60}px;width:300px;height:200px`;
+					const room = document.createElement('div');
+					room.style.cssText = `position:absolute;left:0;top:0;width:1px;height:${innerHeight + 1500}px`;
+					document.body.append(room, art);
+					scrollTo(0, 0);
+				});
+				assert.equal(await call('seek', { css: '#art' }), 'found');
+				const t = (await call('target'))!;
+				const middle = t.rect.y + t.rect.height / 2;
+				assert.ok(middle > 0 && middle < t.viewport.innerHeight, `its middle in the window: ${JSON.stringify(t.rect)} in ${t.viewport.innerHeight}`);
+				assert.equal(await call('aimed'), null);
+			} finally {
+				await browser.setWindowSize(1024, 900);
+			}
+		});
+
+		test('a control taller than the room the window leaves is taken around its middle, never pressed outside it', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const tall = Object.assign(document.createElement('button'), { id: 'tall', textContent: 'Lunga' });
+				tall.style.cssText = `position:absolute;left:20px;top:${innerHeight - 100}px;width:300px;height:${innerHeight * 2}px`;
+				const room = document.createElement('div');
+				room.style.cssText = `position:absolute;left:0;top:0;width:1px;height:${innerHeight * 4}px`;
+				document.body.append(room, tall);
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('seek', { css: '#tall' }), 'found');
+			const t = (await call('target'))!;
+			const middle = t.rect.y + t.rect.height / 2;
+			assert.ok(middle > 0 && middle < t.viewport.innerHeight, `its middle in the window: ${JSON.stringify(t.rect)}`);
+			await call('paint');
+			const scale = t.viewport.devicePixelRatio;
+			const marks = markersIn(await screenshot());
+			marks.forEach((mark, i) => assert.ok(mark && mark.y / scale > 0 && mark.y / scale < t.viewport.innerHeight, `marker ${i} in the window`));
+			await call('erase');
+			assert.equal(await call('aimed'), null);
+		});
+
+		test('a control whose lower edge is under a floating bar is scrolled clear, not taken where it is', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const bar = document.createElement('nav');
+				bar.id = 'floating';
+				bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:80px;background:#334;z-index:10';
+				const button = Object.assign(document.createElement('button'), { id: 'edge', textContent: 'Accetta' });
+				// Its middle just above the bar, its lower half under it; the page long enough to scroll it up.
+				button.style.cssText = `position:absolute;left:20px;top:${innerHeight - 120}px;height:60px;width:200px`;
+				const room = Object.assign(document.createElement('div'));
+				room.style.cssText = `position:absolute;left:0;top:0;width:1px;height:${innerHeight + 1500}px`;
+				document.body.append(room, button, bar);
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('seek', { css: '#edge' }), 'found');
+			const shown = await call('target');
+			assert.ok(shown);
+			const barTop = shown.viewport.visual.height - 80;
+			assert.ok(shown.rect.y + shown.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(shown.rect)}`);
+			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
+		});
+
+		test('paint marks the column of a card a floating button leaves free; aimed says who takes the tap', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const card = Object.assign(document.createElement('button'), { id: 'card', textContent: 'Basi di Dati' });
+				card.style.cssText = 'position:fixed;left:20px;top:100px;width:300px;height:100px';
+				// Over the card's middle column, as "Vedi calendari" is over the calendar's first event.
+				const fab = Object.assign(document.createElement('div'), { id: 'fab' });
+				fab.style.cssText = 'position:fixed;left:140px;top:90px;width:60px;height:120px;background:#a00;z-index:5';
+				document.body.append(card, fab);
+			});
+			assert.equal(await call('seek', { css: '#card' }), 'found');
+			await call('paint');
+			const column = await browser.execute(() => document.querySelector('#card')!.getAttribute('data-ci-column'));
+			assert.equal(column, '0.25', 'the first free column, a quarter in');
+			const scale = (await call('target'))!.viewport.devicePixelRatio;
+			const marks = markersIn(await screenshot());
+			marks.forEach((mark, i) => assert.ok(mark && mark.x / scale < 140, `marker ${i} drawn left of the button: ${JSON.stringify(mark)}`));
+			await call('erase');
+			assert.equal(await call('aimed'), null);
+			// Covered all across: no column is free, and the page names what takes the tap.
+			await browser.execute(() => {
+				const fab = document.querySelector<HTMLElement>('#fab')!;
+				fab.style.left = '0px';
+				fab.style.width = '400px';
+			});
+			assert.equal(await call('seek', { css: '#card' }), 'found', 'shown, so found: covered is for the press to say');
+			await call('paint');
+			await call('erase');
+			assert.match(String(await call('aimed')), /^div/, 'the covering element, named');
+		});
+
 		test('layers: depth, lowest, closer and where the dialog\u2019s parts are', async () => {
 			await open('checks');
 			assert.equal(await call('depth'), 0);

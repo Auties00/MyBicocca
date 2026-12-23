@@ -59,7 +59,7 @@ import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, type BrowserUi } from './browserUi.ts';
 import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
+import { addressOf, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
@@ -87,6 +87,16 @@ const KEY_V = 50;
 const META_CTRL = 0x1000 | 0x2000;
 const MOVE_END = 123;
 /** The time between two looks at a control that moved or was half covered, to see it hold still. */
+/** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
+function viewMoved(a: Viewport, b: Viewport) {
+	return (
+		Math.abs(a.visual.offsetTop - b.visual.offsetTop) > 1 ||
+		Math.abs(a.visual.height - b.visual.height) > 1 ||
+		Math.abs(a.innerHeight - b.innerHeight) > 1
+	);
+}
+const viewText = (v: Viewport) => `${Math.round(v.innerHeight)} high, visual ${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetTop)}`;
+
 const SETTLE = 600;
 /** How long a control that moved or was half covered may take to hold still before it fails. */
 const SETTLE_LIMIT = 5000;
@@ -919,8 +929,9 @@ export class AndroidDevice implements Device {
 		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
 		const page = this.#channel();
 		const before = await page.document();
+		const from = await addressOf(page);
 		await this.#e.keyevent(BACK);
-		await page.next(before, 30_000);
+		await traversed(page, before, from, 'Back');
 		checkLease('Going back');
 	}
 
@@ -932,8 +943,9 @@ export class AndroidDevice implements Device {
 			return;
 		}
 		const before = await page.document();
+		const from = await addressOf(page);
 		await menu(this.#ui, '(?i)^(forward|avanti)$');
-		await page.next(before, 30_000);
+		await traversed(page, before, from, 'Forward');
 		checkLease('Going forward');
 	}
 
@@ -1033,6 +1045,16 @@ export class AndroidDevice implements Device {
 			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more, once
 			// it holds still (`#stillAgain`).
 			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true);
+			// A question of the browser's over the page (Firefox asking whether the site may keep its data,
+			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
+			// silent.
+			if (!retried) {
+				const answered = await this.#answer();
+				if (answered.length) {
+					console.log(`::warning title=Browser question::${this.info.browser} asked over the page before a press: ${answered.join('; ')}`);
+					return this.#prove(what, true);
+				}
+			}
 			throw Error(`${name}: ${explainMarkers(markers)}`);
 		}
 		const found = markers.found;
@@ -1044,12 +1066,22 @@ export class AndroidDevice implements Device {
 			await this.#sleep(200);
 		}
 		const after = await this.call('target', []);
+		// The page view itself can move on the screen with the control's box unchanged (Firefox's toolbar
+		// sliding away or back after a scroll): the visual viewport says so.
+		if (after && viewMoved(before.viewport, after.viewport)) {
+			if (!retried && (await this.#stillAgain())) return this.#prove(what, true);
+			throw Error(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})`);
+		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
 			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
 			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true);
 			throw Error(`${name}: the control moved before the press`);
 		}
+		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
+		// pressed, next to them (a floating bar can let marks drawn above it show while it takes the tap).
+		const elsewhere = await this.call('aimed', []);
+		if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
 		return found;
 	}
 
@@ -1066,7 +1098,8 @@ export class AndroidDevice implements Device {
 		while (Date.now() < end) {
 			await this.#sleep(SETTLE);
 			const now = await this.call('target', []);
-			if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1) return true;
+			if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1 && !viewMoved(last.viewport, now.viewport))
+				return true;
 			last = now;
 		}
 		return false;

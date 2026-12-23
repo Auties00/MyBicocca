@@ -13,12 +13,13 @@ import {
 	paintFailures,
 	playsVideo,
 	states,
+	supports,
 	workerState
 } from './features.ts';
 import { focusState, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
-import { erase, paint, seek, target, unseen } from './seek.ts';
+import { aimed, erase, paint, seek, target, unseen } from './seek.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	appearance,
@@ -46,6 +47,7 @@ import {
 	reachable,
 	source,
 	store,
+	textSize,
 	trace,
 	url,
 	written
@@ -59,6 +61,7 @@ export const api = {
 	target,
 	paint,
 	erase,
+	aimed,
 	url,
 	// Why `seek` found nothing to press, for a failure's message.
 	unseen,
@@ -67,6 +70,7 @@ export const api = {
 
 	// Steps and their waits.
 	viewport,
+	textSize,
 	still,
 	inspect,
 	pending,
@@ -114,6 +118,7 @@ export const api = {
 	// What the browser offers, and what failed.
 	map,
 	controlled,
+	supports,
 	workerState,
 	playsVideo,
 	hasCamera,

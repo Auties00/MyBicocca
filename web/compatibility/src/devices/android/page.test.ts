@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
-import { classify, isDead, pageGone, WebDriverChannel } from './page.ts';
+import { classify, isDead, pageGone, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 
 // The drivers' words in CI run 51154186076, after Chrome closed the device's tab and then stopped.
 const noContext = () => Object.assign(Error('No such context found.'), { name: 'WebDriverError' });
@@ -34,4 +34,52 @@ test('a device whose own tab or web context is gone is not alive, so the suite r
 	// Between two documents the page is still alive.
 	assert.equal(await channel(Error('Execution context was destroyed')).alive(), true);
 	assert.equal(await new WebDriverChannel((async () => 1) as never).alive(), true);
+});
+
+/**
+ * A tab whose document and address follow a script of [after ms, document, address]: the latest step
+ * reached is the tab's state. `next` resolves once the document differs, as the channels do.
+ */
+function tab(script: [number, string, string][]): PageChannel {
+	const start = Date.now();
+	const now = () => script.filter(([at]) => Date.now() - start >= at).at(-1)!;
+	return {
+		kind: 'probe',
+		call: async () => now()[2],
+		document: async () => now()[1],
+		next: async (after, timeout = 1000) => {
+			const end = Date.now() + timeout;
+			while (now()[1] === after) {
+				if (Date.now() > end) throw Error('No new document');
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+		},
+		alive: async () => true
+	};
+}
+
+test('Back that brings a new document is done', async () => {
+	await traversed(tab([[0, 'doc-1', '/elearning/5101'], [100, 'doc-2', '/calendar']]), 'doc-1', '/elearning/5101', 'Back', { timeout: 2000 });
+});
+
+test("Back within the app's own history (one document, another address) is done once the address holds", async () => {
+	const page = tab([[0, 'doc-1', '/login?step=elearning'], [100, 'doc-1', '/login?step=courses']]);
+	const start = Date.now();
+	await traversed(page, 'doc-1', '/login?step=elearning', 'Back', { timeout: 3000, settle: 200 });
+	assert.ok(Date.now() - start < 2500);
+});
+
+test('an address that changes and then becomes a new document is waited out, not taken at once', async () => {
+	// The address changes just before the first second's wait ends, then a new document replaces it
+	// (a route that redirects): taken as it stands, Back would end on the document about to go.
+	const page = tab([[0, 'doc-1', '/a'], [950, 'doc-1', '/b'], [1150, 'doc-2', '/d']]);
+	await traversed(page, 'doc-1', '/a', 'Back', { timeout: 3000, settle: 300 });
+	assert.equal(await page.document(), 'doc-2');
+});
+
+test('Back that changes nothing fails, saying where the tab still is', async () => {
+	await assert.rejects(
+		traversed(tab([[0, 'doc-1', '/calendar?view=week']]), 'doc-1', '/calendar?view=week', 'Back', { timeout: 600 }),
+		/Back: no new document and no new address in this tab within 600 ms \(still at \/calendar\?view=week\)/
+	);
 });
