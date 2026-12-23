@@ -19,6 +19,12 @@ the first proof of concept: Bluetooth beacons, steps, walking direction, walls a
   client can fetch the index and then one section. `to_text` and `from_text` convert it to JSON
   and back without loss. A section's payload is compact JSON until the encoding is chosen by
   measuring, as the specification leaves it open.
+- `routing/` finds routes between rooms or points across floors: A* on the floor grids, rooms
+  crossed only to reach one, stairs and lifts joining only the floors they are drawn on, a
+  step-free mode by lift, paths smoothed to straight lines, and language-neutral steps (walk,
+  turn, stairs, lift, arrive). Lift shafts drawn walled in are entered from corridor cells within
+  1 m, and stair cells within 2.5 m of a lift count as its landing. A climb adds no length yet:
+  a flight is treated as a shaft.
 - `ffi/` is the JNI bridge for Android clients.
 - `replay/` runs recorded Lab sessions through the engine and writes `est.csv` per session. It is
   a local development tool, not shipped.
@@ -45,6 +51,9 @@ cargo run --release -p navigation-replay --bin navigation-data -- build --venue 
     --layout L2 --walkable <walkable.json> --plans <plans dir> --building U14 --out u14.navdata
 cargo run --release -p navigation-replay --bin navigation-data -- check u14.navdata
 ```
+
+`navigation-data route <file> --building U14 --from 2001 --to 1:25,7 [--step-free 1]` prints a
+route; a place is a room code or `<floor>:<x>,<y>`.
 
 A data file built with beacon positions stays out of this repository like the venue files.
 

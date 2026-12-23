@@ -1,0 +1,12 @@
+[package]
+name = "navigation-routing"
+description = "Routes between places in a building, across floors"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+navigation-core = { path = "../core" }
+navigation-format = { path = "../format" }
+libm.workspace = true
