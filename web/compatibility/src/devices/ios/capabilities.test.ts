@@ -54,6 +54,9 @@ test('the apps start with their page, Firefox with its onboarding skipped', () =
 	assert.equal(firefox.browserName, undefined);
 	const web = capabilities(target('wkwebview'), inputs);
 	assert.deepEqual(web['appium:processArguments'], { args: ['-url', inputs.blank] });
+	// No app waits for its page inside session creation: the device does, for as long as it takes.
+	for (const browser of ['firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
+		assert.equal(capabilities(target(browser), inputs)['appium:autoWebview'], false, browser);
 	const sheet = capabilities(target('sfsafariviewcontroller'), inputs);
 	assert.deepEqual(sheet['appium:additionalWebviewBundleIds'], ['com.apple.SafariViewService', '*']);
 	assert.deepEqual(launchArguments(target('safari'), inputs.blank), []);

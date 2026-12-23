@@ -69,7 +69,7 @@ import { BLUR, DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, typ
 import { change, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
-import { SAFARI, describeScreen, isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
+import { APPS, SAFARI, describeScreen, isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
 import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
 
 export interface LaunchOptions {
@@ -136,6 +136,8 @@ export class Core {
 	pageTimeZone?: string;
 	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
 	keyboardEvidence = 0;
+	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
+	inspectorEvidence = 0;
 	readonly appium: Appium;
 	readonly target: IosTarget;
 	readonly screen: Screen;
@@ -411,12 +413,37 @@ export class IosDevice implements Device {
 				if (gone && Date.now() - gone > 10000) throw new DeviceDied(`${this.app} is not running`);
 			}
 			if (Date.now() > end) {
-				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2)`;
+				const kept = await this.inspectorEvidence().catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
+				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2); ${kept}`;
 				if (this.app) throw new DeviceDied(`${message}: the browser is treated as dead`);
 				throw Error(message);
 			}
 			await delay(1000);
 		}
+	}
+
+	/**
+	 * What the simulator logged of the browser's process, the web inspector's daemon and WebKit's own
+	 * processes while the page did not show, and the screen: kept as `inspector-<n>.log` and `.png`.
+	 * The test apps log their web view's life (apps/WKWebView/main.swift). Returns where.
+	 */
+	private async inspectorEvidence() {
+		const { core } = this;
+		const n = ++core.inspectorEvidence;
+		const process = core.target.browser === 'wkwebview' || core.target.browser === 'sfsafariviewcontroller' ? APPS[core.target.browser].name : 'MobileSafari';
+		const predicate = `process == "${process}" OR process == "webinspectord" OR process BEGINSWITH "com.apple.WebKit" OR eventMessage CONTAINS "ci.compat"`;
+		const log = await xcrun(['simctl', 'spawn', core.sim.udid, 'log', 'show', '--last', '15m', '--style', 'compact', '--predicate', predicate], {
+			timeout: 180000
+		}).catch((e: unknown) => `log show: ${messageOf(e)}`);
+		const file = join(core.results, `inspector-${n}.log`);
+		// The test apps' own account of their web view (apps/WKWebView/main.swift).
+		const own = await this.sim()
+			.getAppContainer(core.bundle, 'data')
+			.then((dir) => readFile(join(String(dir).trim(), 'Library/Caches/ci.log'), 'utf8'))
+			.catch((e: unknown) => `no ci.log: ${messageOf(e)}`);
+		await writeFile(file, `${own}\n\n${log.split('\n').slice(-4000).join('\n')}`);
+		await writeFile(join(core.results, `inspector-${n}.png`), (await this.frame()).png).catch(() => {});
+		return `the simulator's log and the screen are in ${file}`;
 	}
 
 	/** Checks that the web context in use is still listed before work that must not run twice. */

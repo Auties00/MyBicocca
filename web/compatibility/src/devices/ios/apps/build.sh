@@ -30,7 +30,21 @@ entitlement() {
 EOF
 }
 entitlement signed com.apple.security.get-task-allow
-entitlement simulated get-task-allow
+# Inside the simulator an app is known by its application identifier, which Xcode writes beside
+# get-task-allow as "<team>.<bundle>" (a device app's signature always carries one). Without it the web
+# inspector named the app after its process ("process-WKWebView", iOS 15.5 webinspectord), the bundle
+# Appium looks for was never listed, and no page could be driven (CI run 51207903562). An ad hoc app
+# has no team: a placeholder one stands in.
+team=FAKETEAMID
+cat >"$out/$name.simulated.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+ <key>application-identifier</key><string>$team.$bundle</string>
+ <key>com.apple.developer.team-identifier</key><string>$team</string>
+ <key>get-task-allow</key><true/>
+</dict></plist>
+EOF
 xcrun derq query -f xml -i "$out/$name.simulated.plist" -o "$out/$name.simulated.der" --raw
 # Swift libraries the app carries itself are found through @rpath in its Frameworks folder, as in an
 # app Xcode builds.
