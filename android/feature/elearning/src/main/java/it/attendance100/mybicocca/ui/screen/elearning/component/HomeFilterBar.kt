@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.elearning.component
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,13 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -56,7 +59,13 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseYearChip
+import it.attendance100.mybicocca.ui.component.button.SelectableMenuItemMinHeight
+import it.attendance100.mybicocca.ui.component.button.SelectableMenuPadding
+import it.attendance100.mybicocca.ui.component.button.selectableMenuItemColors
+import it.attendance100.mybicocca.ui.component.button.softAccentContainer
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningTestTags
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val ButtonHeight = 44.dp
@@ -212,8 +221,8 @@ private fun CareerPickerPill(
             },
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (yearFilterActive) scheme.secondaryContainer else scheme.surfaceContainerHighest,
-                contentColor = if (yearFilterActive) scheme.onSecondaryContainer else scheme.onSurface,
+                containerColor = if (yearFilterActive) softAccentContainer else scheme.surfaceContainerHighest,
+                contentColor = if (yearFilterActive) scheme.onPrimaryContainer else scheme.onSurface,
             ),
             contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
             modifier = Modifier
@@ -239,7 +248,7 @@ private fun CareerPickerPill(
         }
 
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1), contentPadding = SelectableMenuPadding) {
                 careers.forEachIndexed { index, (careerId, careerName) ->
                     val isSelected = careerId == selectedCareerId
                     DropdownMenuItem(
@@ -251,11 +260,8 @@ private fun CareerPickerPill(
                         },
                         text = { Text(careerName) },
                         shapes = MenuDefaults.itemShape(index, careers.size),
-                        leadingIcon = if (isSelected) {
-                            { Icon(Icons.Outlined.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
+                        colors = selectableMenuItemColors(),
+                        modifier = Modifier.heightIn(min = SelectableMenuItemMinHeight),
                     )
                 }
             }
@@ -321,5 +327,32 @@ private fun FilterToggle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private val PreviewYears = listOf(
+    CourseYearChip(CareerId(1), 1, "Matematica L"),
+    CourseYearChip(CareerId(2), 3, "Informatica L"),
+)
+
+@Preview(name = "Year selected", showBackground = true)
+@Preview(name = "Year selected, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HomeFilterBarYearPreview() {
+    HomeFilterBarPreview(selected = PreviewYears.first().filter)
+}
+
+@Preview(name = "All selected", showBackground = true)
+@Preview(name = "All selected, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HomeFilterBarAllPreview() {
+    HomeFilterBarPreview(selected = CourseFilter.All)
+}
+
+@Composable
+private fun HomeFilterBarPreview(selected: CourseFilter) {
+    val dark = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    BicoccaTheme(dark = dark) {
+        HomeFilterBar(selected = selected, options = CourseFilterOptions(years = PreviewYears), onSelect = {})
     }
 }
