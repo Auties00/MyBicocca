@@ -200,6 +200,22 @@ pub fn read_beacons(venue_dir: &Path, layout: &str, p1m: f64, n: f64) -> Res<Vec
 }
 
 /// Keeps beacons whose index in label order (`B1..B18`, by number) satisfies `i % k == 0`.
+/// Keeps one packet in `k` from each beacon id, counting from its first.
+pub fn thin_packets(events: Vec<SensorEvent>, k: usize) -> Vec<SensorEvent> {
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    events
+        .into_iter()
+        .filter(|e| match e {
+            SensorEvent::Beacon { id, .. } => {
+                let n = seen.entry(id.clone()).or_insert(0);
+                *n += 1;
+                (*n - 1) % k == 0
+            }
+            _ => true,
+        })
+        .collect()
+}
+
 pub fn keep_every(mut beacons: Vec<Beacon>, k: usize) -> Vec<Beacon> {
     let num = |b: &Beacon| {
         b.label
@@ -344,6 +360,8 @@ pub struct Args {
     pub out: String,
     pub seed: u64,
     pub keep_every: usize,
+    /// Keep one packet in this many from each beacon, as if they advertised that much less often.
+    pub keep_packets: usize,
     pub filter: String,
     pub p1m: f64,
     pub n: f64,
@@ -401,6 +419,7 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
         out: req("out")?,
         seed: num(&m, "seed", 1)?,
         keep_every: num(&m, "keep-every", 1)?,
+        keep_packets: num(&m, "keep-packets", 1)?,
         filter: m.get("filter").cloned().unwrap_or_else(|| "E5".into()),
         p1m: num(&m, "p1m", -60.0)?,
         n: num(&m, "n", 2.0)?,
@@ -495,7 +514,7 @@ fn replay_one(a: &Args, venue: &Venue, dir: &Path, name: &str) -> Res<Option<Out
     if !read_test_id(dir)?.starts_with(&a.filter) {
         return Ok(None);
     }
-    let events = read_session(dir)?;
+    let events = thin_packets(read_session(dir)?, a.keep_packets.max(1));
     let mut config = EngineConfig::default();
     config.floors.storey_m = a.storey;
     config.filter.storey_m = a.storey;
