@@ -295,6 +295,22 @@ export function addressBar(nodes: UiNode[], pkg: string): UiNode | undefined {
 		.sort((a, b) => area(b.bounds) - area(a.bounds))[0];
 }
 
+/**
+ * The list of suggestions a Chromium browser (Chrome, Edge) lays over the whole page while its address
+ * bar is being edited, by its resource id under the browser's package: there only in edit mode.
+ */
+export const SUGGESTIONS_ID = 'omnibox_suggestions_dropdown';
+
+/**
+ * Whether the browser's address bar is being edited, its suggestions over the page. A Tab out of the
+ * page put Chrome 159's address bar so (android-34-phone-chrome-2 and foldable-chrome-1, CI run
+ * 51154186076, "focus in pin-create"); BACK took its keyboard down and left it editing, and every
+ * press in the next 50 scenarios found its control hidden.
+ */
+export function addressBarEditing(nodes: UiNode[], pkg: string): boolean {
+	return nodes.some((n) => n.id === `${pkg}:id/${SUGGESTIONS_ID}` && area(n.bounds) > 0);
+}
+
 /** Where a bar sits on a screen of this height. */
 export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
 	return (bar.top + bar.bottom) / 2 > height / 2 ? 'bottom' : 'top';

@@ -25,8 +25,29 @@ const UNLOADED =
 	/__ci is not ready|Execution context was destroyed|Inspected target navigated or closed|target frame detached|cannot determine loading status|document unloaded|Document was unloaded|navigated|no such execution context|Cannot find context with specified id|unexpected alert open|JavaScript execution context|frame was detached|Node with given id does not belong to the document/i;
 
 export function isDead(error: unknown): boolean {
-	return error instanceof DeviceDied || driverGone(error, DEAD);
+	return error instanceof DeviceDied || driverGone(error, DEAD) || CONTEXT_GONE.test(messageOf(error));
 }
+
+/** Appium lists no web context for the browser any more: its DevTools socket closed with it. */
+const CONTEXT_GONE = /No such context found/i;
+/** The tab a command was for is gone (chromedriver's words, and its cause on Android). */
+const TAB_GONE = /no such window|target window already closed|web view not found/i;
+
+/**
+ * Why a WebDriver error means the device's page is gone, or nothing when it does not. The web
+ * context gone means the browser closed its last tab or stopped; the device's own tab gone means
+ * its page is (`ownTab`); a tab the scenario opened that closed is the scenario's business. Both
+ * were left for live in CI run 51154186076, so the reset after them failed in every later
+ * scenario (Escape on Android 9's Chrome 138; on Android 14, BACK pressed for a keyboard it did not reach).
+ */
+export function pageGone(error: unknown, ownTab: boolean): string | undefined {
+	const words = messageOf(error);
+	if (CONTEXT_GONE.test(words)) return `Appium lists no web context for the browser any more: it closed its tab or stopped (${firstWords(words)})`;
+	if (ownTab && TAB_GONE.test(words)) return `The browser's own tab is gone (${firstWords(words)})`;
+	return undefined;
+}
+
+const firstWords = (text: string) => text.split('\n')[0].slice(0, 200);
 
 export function isUnloaded(error: unknown): boolean {
 	return UNLOADED.test(messageOf(error));
@@ -135,8 +156,9 @@ export class WebDriverChannel implements PageChannel {
 			await this.web((b) => b.execute('return 1'), 15_000);
 			return true;
 		} catch (error) {
-			// A page between documents is alive; a dead session, or one that does not answer, is not.
-			return !isDead(error) && !(error instanceof Timeout);
+			// A page between documents is alive; a dead session, one that does not answer, or the
+			// device's own tab gone (alive is asked of the device itself, never of a tab it opened) is not.
+			return !isDead(error) && !(error instanceof Timeout) && !pageGone(error, true);
 		}
 	}
 }

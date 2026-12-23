@@ -23,7 +23,7 @@ import {
 import { geckodriverArgs } from './drivers.ts';
 import { readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
-import { missingPolicies, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
+import { missingPolicies, ownerIn, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 
 /** A target as the matrix would write it: checked by the schema, so tests use valid values only. */
 const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
@@ -204,6 +204,14 @@ test('TestDPC policies: the command, and reading back what took', () => {
 	const held = '2 app restrictionsDevicePolicyManager for com.android.chrome\n  TranslateEnabled = false\n  BrowserSignin = 0\n';
 	assert.deepEqual(missingPolicies(held, { TranslateEnabled: 'false', BrowserSignin: '0' }), []);
 	assert.deepEqual(missingPolicies('No app restrictions', { TranslateEnabled: 'false' }), ['TranslateEnabled']);
+});
+
+test("TestDPC as device owner, read from the device policy dump (Android 9's dpm has no list-owners)", () => {
+	// Android 9's `dumpsys device_policy`, cut down, after a first provisioning.
+	const owned = 'Current Device Policy Manager state:\n  Device Owner: \n    admin=ComponentInfo{com.afwsamples.testdpc/com.afwsamples.testdpc.DeviceAdminReceiver}\n    name=\n';
+	assert.equal(ownerIn(owned), true);
+	assert.equal(ownerIn('Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n'), false);
+	assert.equal(ownerIn(owned.replace('com.afwsamples.testdpc/', 'com.example.dpc/')), false);
 });
 
 test('TestDPC policies: a dump before its DeviceAdminService runs never reached it', () => {

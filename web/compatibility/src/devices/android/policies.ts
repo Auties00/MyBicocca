@@ -85,10 +85,25 @@ async function testDpc(emulator: Emulator, args: string[], timeout = 120_000): P
 	}
 }
 
+/**
+ * Whether TestDPC is the device owner already: from `dpm list-owners` (Android 10 on), or the device
+ * policy service's dump, since Android 9's `dpm` has no `list-owners` ("unknown command") and a second
+ * provisioning there was refused ("device owner is already set").
+ */
+async function testDpcOwns(emulator: Emulator): Promise<boolean> {
+	const listed = await emulator.sh(['dpm', 'list-owners']).catch(() => '');
+	if (listed.includes('com.afwsamples.testdpc')) return true;
+	return ownerIn(await emulator.sh(['dumpsys', 'device_policy']).catch(() => ''));
+}
+
+/** Whether a `dumpsys device_policy` names TestDPC as the device owner. */
+export function ownerIn(dump: string): boolean {
+	return /Device Owner:[^\n]*\n\s*admin=ComponentInfo\{com\.afwsamples\.testdpc\//.test(dump);
+}
+
 /** Installs TestDPC as the device owner (once per emulator) and hands the policies to the packages. */
 export async function applyPolicies(emulator: Emulator, packages: string[], cache: string) {
-	const owner = await emulator.sh(['dpm', 'list-owners']).catch(() => '');
-	if (!owner.includes('com.afwsamples.testdpc')) {
+	if (!(await testDpcOwns(emulator))) {
 		await emulator.install([await fetchPinned(TESTDPC, cache)]);
 		// Fails once any account exists on the device: the images come without one.
 		await emulator.retry('Making TestDPC the device owner', () => emulator.sh(['dpm', 'set-device-owner', RECEIVER]));
