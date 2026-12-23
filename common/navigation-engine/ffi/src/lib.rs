@@ -107,6 +107,10 @@ impl Session {
         self.engine.current()
     }
 
+    pub fn shown(&mut self) -> Option<Estimate> {
+        self.engine.display()
+    }
+
     pub fn steps(&self) -> u64 {
         self.engine.steps_taken()
     }
@@ -223,7 +227,8 @@ pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_pushBeacon(
 }
 
 /// Fills `out` with t_ns, x, y, floor, heading (NaN when unknown), radius68, confidence, bias_db,
-/// steps; false while there is no estimate yet.
+/// steps, then the position to draw: x, y, floor. A shorter `out` gets the first values only.
+/// False while there is no estimate yet.
 #[no_mangle]
 pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_latest(
     env: JNIEnv,
@@ -232,6 +237,7 @@ pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_latest(
     out: JDoubleArray,
 ) -> jboolean {
     let v = with(handle, |s| {
+        let shown = s.shown()?;
         s.latest().map(|e| {
             [
                 e.t_ns as f64,
@@ -243,12 +249,22 @@ pub extern "system" fn Java_it_unimib_indoornav_lab_nav_NativeEngine_latest(
                 e.confidence,
                 e.bias_db,
                 s.steps() as f64,
+                shown.x,
+                shown.y,
+                shown.floor as f64,
             ]
         })
     })
     .flatten();
+    let len = env.get_array_length(&out).unwrap_or(0).max(0) as usize;
     match v {
-        Some(vals) if env.set_double_array_region(&out, 0, &vals).is_ok() => JNI_TRUE,
+        Some(vals)
+            if env
+                .set_double_array_region(&out, 0, &vals[..len.min(vals.len())])
+                .is_ok() =>
+        {
+            JNI_TRUE
+        }
         _ => JNI_FALSE,
     }
 }
@@ -272,5 +288,6 @@ mod tests {
         }
         let e = s.latest().expect("estimate");
         assert!((e.x - 2.0).abs() < 6.0, "x = {}", e.x);
+        assert_eq!(s.shown().expect("shown").floor, e.floor);
     }
 }

@@ -134,7 +134,7 @@ struct Particle {
 }
 
 /// The filter's answer at one moment.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estimate {
     pub t_ns: i64,
     pub x: f64,
