@@ -37,6 +37,7 @@ import {
 	processesWith,
 	stopScreen
 } from './processes.ts';
+import { macScreen } from './macDisplay.ts';
 import { NoVirtualDisplay, virtualScreen } from './virtualDisplay.ts';
 import {
 	installArtifact,
@@ -412,6 +413,8 @@ export async function provision(
 			installed,
 			await windowsScreen(target.kind === 'desktop' ? target.scale : 1, cacheDir)
 		);
+	// A Mac's display, set to a mode that holds the suite's windows; none does, and the target fails here (macDisplay.ts).
+	if (system && process.platform === 'darwin') installed.screen = macScreen(target.id);
 	if (system) {
 		writePolicies(
 			policySteps(
