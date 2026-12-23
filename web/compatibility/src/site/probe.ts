@@ -359,10 +359,18 @@ export class ProbeServer implements Probe {
 		return outcome.value;
 	}
 
+	/**
+	 * Waits for a document newer than generation `after` to connect. Only a newer one counts: once a
+	 * newer document has left (a sign-in tab that closed), the newest still live is older than the
+	 * generation counter, and taking "not `after`" for new resolved every wait at once. A caller looping
+	 * on it then spun on microtasks for its whole timeout and starved the event loop, and with it this
+	 * site in the same process: the tab's next page waited 60 s for its own request to be read (the
+	 * Firefox onboarding after the sign-in flow, "The tab does not leave for the blank page").
+	 */
 	async next(after: number, timeout = TIMEOUT): Promise<void> {
 		const found = await this.#wait(() => {
 			const newest = this.#newest();
-			return newest?.live && newest.generation !== after ? newest.connection : undefined;
+			return newest?.live && newest.generation > after ? newest.connection : undefined;
 		}, Date.now() + timeout);
 		if (!found)
 			throw new ProbeError(
