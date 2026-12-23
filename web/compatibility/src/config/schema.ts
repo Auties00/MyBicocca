@@ -63,7 +63,12 @@ export const Layer = z.object({
 	/** Only where the app shows its desktop layout. */
 	wide: z.boolean().optional(),
 	/** Only on the phone layout. */
-	phone: z.boolean().optional()
+	phone: z.boolean().optional(),
+	/**
+	 * A panel drawn beside what opened it (an event's details beside its card): where it opens as
+	 * such, the whole panel must be in the window and next to its anchor, not merely open.
+	 */
+	beside: z.object({ panel: z.string(), anchor: z.string() }).optional()
 });
 export type Layer = z.infer<typeof Layer>;
 

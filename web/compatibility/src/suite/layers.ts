@@ -32,6 +32,34 @@ export async function openPin(d: Device, site: Site) {
 	await settled(d);
 }
 
+/** How far a panel may stand from its anchor and still be beside it: its margin and a little. */
+const BESIDE_GAP = 24;
+
+/**
+ * Where the layer shows a panel beside what opened it (Layer.beside), that the whole panel is in the
+ * window and next to its anchor, on one side and overlapping it on the other axis: open is not
+ * enough (Firefox 162 opened an event's details with 22 of their 380 pixels in the window).
+ * Nothing to check where the panel is not shown as such (a phone's sheet).
+ */
+export async function besideItsAnchor(d: Device, layer: Layer): Promise<string | undefined> {
+	if (!layer.beside) return undefined;
+	const panel = await d.call('inspect', [layer.beside.panel], { again: true });
+	const anchor = await d.call('inspect', [layer.beside.anchor], { again: true });
+	if (!panel.rect || !anchor.rect) return undefined;
+	const [pl, pt, pr, pb] = panel.rect;
+	if (pr - pl < 1 || pb - pt < 1) return undefined;
+	const [al, at, ar, ab] = anchor.rect;
+	const where = `the panel at ${[pl, pt, pr, pb].map(Math.round).join(',')}, its anchor at ${[al, at, ar, ab].map(Math.round).join(',')}, the window ${Math.round(panel.width)}×${Math.round(panel.height)}`;
+	if (pl < panel.left - 1 || pt < panel.top - 1 || pr > panel.left + panel.width + 1 || pb > panel.top + panel.height + 1)
+		return `${layer.beside.panel} is not whole in the window (${where})`;
+	const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 0;
+	const near = (gap: number) => gap >= -BESIDE_GAP && gap <= BESIDE_GAP;
+	const sideways = overlap(pt, pb, at, ab) && (near(pl - ar) || near(al - pr));
+	const stacked = overlap(pl, pr, al, ar) && (near(pt - ab) || near(at - pb));
+	if (!sideways && !stacked) return `${layer.beside.panel} is not beside its anchor (${where})`;
+	return undefined;
+}
+
 /** Opens a layer as `layers` describes it, filled in if it says so; the keyboard put away after. */
 export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await visit(d, site, layer.route);

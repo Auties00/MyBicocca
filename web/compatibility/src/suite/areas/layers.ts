@@ -6,7 +6,7 @@
 import { layers } from '../../config/scenarios.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, LANDSCAPE, named, PHONE, resize, SHORT_TABLET, type Box } from '../boxes.ts';
-import { cannotOpen, closeLayer, layerFits, openLayer } from '../layers.ts';
+import { besideItsAnchor, cannotOpen, closeLayer, layerFits, openLayer } from '../layers.ts';
 import { audit } from '../steps.ts';
 
 area((c) => {
@@ -25,6 +25,8 @@ area((c) => {
 				const why = await cannotOpen(d, layer);
 				if (why) skip(why);
 				await openLayer(d, c.site, layer);
+				const misplaced = await besideItsAnchor(d, layer);
+				if (misplaced) throw Error(misplaced);
 				await audit(d, `${layer.name} open`);
 				const lowest = await d.call('lowest', []);
 				// Proven drawn where a finger or the mouse reaches it: found in a screenshot on phones.
