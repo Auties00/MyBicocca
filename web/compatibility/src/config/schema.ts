@@ -230,7 +230,12 @@ export const Target = z.discriminatedUnion('kind', [
 		family: z.enum(['phone', 'tablet']),
 		/** The simulator's device type: `iPhone 16 Pro`. */
 		device: z.string(),
-		screen: Screen
+		screen: Screen,
+		/**
+		 * One of the jobs a target is run in (`IOS_PARTS`, ios.ts): the scenarios dealt out in turn,
+		 * the `index`-th of every `of` (suite/context.ts). Starting the browser runs in each.
+		 */
+		part: z.object({ index: z.number().int().min(1), of: z.number().int().min(2) }).optional()
 	}),
 	/** One Android emulator: its screen configurations run in turn. */
 	z.object({

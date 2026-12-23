@@ -31,6 +31,11 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
 });
 
+test('no iOS session streams the simulator\'s system log', () => {
+	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
+		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
+});
+
 test("Safari is driven through Appium's web context with a long connect timeout", () => {
 	const caps = capabilities(target('safari'), inputs);
 	assert.equal(caps.browserName, 'Safari');

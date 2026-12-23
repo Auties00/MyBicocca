@@ -142,3 +142,22 @@ test('opened(): the lease is checked, and what cannot open a second window says 
 	assert.deepEqual(sent, []);
 	void core;
 });
+
+test('a page the inspector newly lists does not take the context the suite chose', async () => {
+	const { core, device } = setup();
+	const switched: string[] = [];
+	let listed = [{ id: 'NATIVE_APP' }, { id: 'WEBVIEW_1.1', url: 'http://127.0.0.1:4000/login' }];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => listed,
+		switchAppiumContext: async (id: string) => void switched.push(id)
+	});
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1']);
+	// A window the page opened: Appium may now answer from it under WEBVIEW_1.1's name.
+	listed = [...listed, { id: 'WEBVIEW_1.2', url: 'http://127.0.0.1:4000/login/moodle-remote' }];
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+	// Seen once: no switch on every call after.
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+});

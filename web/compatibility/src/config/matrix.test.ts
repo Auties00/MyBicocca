@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
-import { below, IOS, IOS_LEFT_OUT, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { below, inParts, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
 import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, share } from './plan.ts';
@@ -555,4 +556,18 @@ test("the outputs carry each group's matrix and slots, and parse back to the tar
 		for (const t of JSON.parse(g.targets).include) ids.push(CheckedTarget.parse(t).id);
 	}
 	assert.deepEqual(ids.sort(), targets.map((t) => t.id).sort());
+});
+
+test('an iOS target run in parts: one job each, the same screen, every scenario in exactly one', () => {
+	const target = targets.find((t) => t.kind === 'ios' && !t.part);
+	if (target?.kind !== 'ios') throw Error('No iOS target');
+	const parts = inParts(target, 3);
+	assert.deepEqual(parts.map((p) => p.id), [1, 2, 3].map((k) => `${target.id}-part${k}`));
+	for (const part of parts) assert.deepEqual(part.screen, target.screen);
+	for (let n = 0; n < 50; n++) assert.equal(parts.filter((p) => partHas(n, p.part)).length, 1, `scenario ${n}`);
+	assert.deepEqual(inParts(target, 1), [target]);
+	assert.ok(partHas(7, undefined));
+	// None split until the owner's decision turns it on.
+	assert.deepEqual(IOS_PARTS, {});
+	assert.ok(targets.every((t) => t.kind !== 'ios' || !t.part));
 });
