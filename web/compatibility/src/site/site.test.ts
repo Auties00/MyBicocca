@@ -462,6 +462,28 @@ describe('collection', () => {
 		assert.match(site.worker.at(-1) ?? '', / demo note-209$/);
 	});
 
+	it('hears what the service worker says from now on, however much it said before', async () => {
+		site.reset();
+		for (let i = 0; i < 230; i++) await get('demo', `__ci/sw?before-${i}`);
+		await get('demo', '__ci/sw?install-settled');
+		const full = site.worker.length;
+		assert.equal(full, 200);
+		const since = site.listenToWorker();
+		assert.deepEqual(since(), []);
+		// The same words as the last note before, and still a note of its own.
+		await get('demo', '__ci/sw?install-settled');
+		assert.deepEqual(site.worker.slice(full), [], 'the full list has no place past its length');
+		assert.equal(since().length, 1);
+		assert.match(since()[0], / demo install-settled$/);
+		for (let i = 0; i < 3; i++) await get('demo', '__ci/sw?alive');
+		assert.match(since().at(-1) ?? '', / demo alive ×3 \(last at \d+ s\)$/);
+		assert.equal(since().length, 2);
+		// What is said in the next scenario is not this one's.
+		site.reset();
+		await get('demo', '__ci/sw?activate-settled');
+		assert.equal(since().length, 2);
+	});
+
 	it('keeps the newest 2,000 requests', async () => {
 		for (let batch = 0; batch < 41; batch++)
 			await Promise.all(

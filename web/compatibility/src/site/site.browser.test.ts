@@ -321,16 +321,16 @@ for (const { name, capabilities } of BROWSERS)
 			const b = edge(t);
 			if (!b) return;
 			site.reset();
-			const settled = (from: number) =>
-				site.worker.slice(from).some((note) => / demo install-settled( ×\d+.*)?$/.test(note));
-			const from = site.worker.length;
+			const settled = (said: () => string[]) =>
+				said().some((note) => / demo install-settled( ×\d+.*)?$/.test(note));
+			const first = site.listenToWorker();
 			await b.url(site.url('demo', '?worker'));
 			await controlled(b);
 			await until(
-				() => settled(from),
+				() => settled(first),
 				() => 'the install to settle: ' + site.worker.join('; ')
 			);
-			const updated = site.worker.length;
+			const updated = site.listenToWorker();
 			await site.redeploy();
 			await b.execute(() =>
 				navigator.serviceWorker.getRegistration().then((registration) => registration?.update())

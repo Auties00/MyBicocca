@@ -30,7 +30,8 @@
 //   for by themselves, and anything from an earlier scenario. The newest 1,000 are kept; past that the
 //   first entry says how many earlier ones were dropped.
 // - `worker`: what the service worker said, the newest 200; a note repeated in a row is counted on
-//   the entry before rather than added.
+//   the entry before rather than added. The list is full after a few scenarios and its length then
+//   stays the same, so what a scenario waits for is read with `listenToWorker()`, never by position.
 // - `answers`: how many answers the university stand-in gave (`/relay/…`), refusals included.
 //
 // The network applies to everything that reaches the network: a page the service worker controls
@@ -85,6 +86,11 @@ const NAVIGATION_WINDOW = 2000;
 /** How long before it they may: Firefox closes the old page's connections first, then asks. */
 const NAVIGATION_LEAD = 1000;
 const WORKER_KEPT = 200;
+interface WorkerNote {
+	readonly number: number;
+	readonly generation: number;
+	text: string;
+}
 /** The suite's own traffic: neither the page's requests nor its failures. */
 const QUIET = new Set([SETUP_PATH, ERROR_PATH, WORKER_PATH, UI_STRINGS_PATH]);
 /** Icons browsers look for by themselves: a 404 there is no failure of the page's. */
@@ -142,7 +148,6 @@ class TestSite implements Site {
 
 	readonly errors: string[] = [];
 	readonly requests: string[] = [];
-	readonly worker: string[] = [];
 	readonly probe?: ProbeServer;
 
 	readonly #options: SiteOptions;
@@ -164,6 +169,9 @@ class TestSite implements Site {
 	#closing?: Promise<void>;
 	/** The scenario: one more at every `reset()`. */
 	#generation = 1;
+	/** What the service worker said, each with its number (every note ever has its own) and scenario. */
+	readonly #notes: WorkerNote[] = [];
+	#noted = 0;
 	/** The last worker note, to count repeats instead of adding them. */
 	#lastNote?: { what: string; times: number };
 	/** Scripts already asked for on a flaky network, by build and path. */
@@ -429,18 +437,35 @@ class TestSite implements Site {
 		return c.body(null, 204);
 	}
 
+	get worker() {
+		return this.#notes.map((note) => note.text);
+	}
+
+	listenToWorker() {
+		const after = this.#noted;
+		const generation = this.#generation;
+		// The next note is one of its own, even where it repeats the last one said before.
+		this.#lastNote = undefined;
+		return () =>
+			this.#notes
+				.filter((note) => note.number > after && note.generation === generation)
+				.map((note) => note.text);
+	}
+
 	#note(build: Name, what: string) {
 		const seconds = Math.round((performance.now() - this.#started) / 1000);
 		const last = this.#lastNote;
+		const before = this.#notes.at(-1);
 		const said = `${build} ${clip(what, 500)}`;
-		if (last?.what === said && this.worker.length) {
+		if (last?.what === said && before) {
 			last.times++;
-			const entry = this.worker[this.worker.length - 1].replace(/ ×\d+ \(last at \d+ s\)$/, '');
-			this.worker[this.worker.length - 1] = `${entry} ×${last.times} (last at ${seconds} s)`;
+			const entry = before.text.replace(/ ×\d+ \(last at \d+ s\)$/, '');
+			before.text = `${entry} ×${last.times} (last at ${seconds} s)`;
 			return;
 		}
 		this.#lastNote = { what: said, times: 1 };
-		keep(this.worker, `#${this.#generation} ${seconds} s ${said}`, WORKER_KEPT);
+		const generation = this.#generation;
+		keep(this.#notes, { number: ++this.#noted, generation, text: `#${generation} ${seconds} s ${said}` }, WORKER_KEPT);
 	}
 
 	/** A new document is asked for: what was given up on just before it was given up on for it. */

@@ -116,8 +116,7 @@ area(() => {
 		}
 		await controlled(d, c.site);
 		await quiet(c.site);
-		const before = c.site.worker.length;
-		const since = () => c.site.worker.slice(before);
+		const since = c.site.listenToWorker();
 		const noted = (what: RegExp, wait: string) =>
 			until(async () => since().some((note) => what.test(note)), (done) => done, wait, 120_000, 500).catch((error: unknown) => {
 				throw Error(`${messageOf(error)}; the worker said: ${since().join(', ') || 'nothing'}`);
