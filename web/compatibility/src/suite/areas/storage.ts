@@ -5,7 +5,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
-import { audit, controlled, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, controlled, keptOffline, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
 /** Waits until the university stand-in has had no question for a while: the page has all its code. */
@@ -51,6 +51,8 @@ area(() => {
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 
+	// Offline once the worker keeps the whole app, which it says (the page itself may not have been
+	// loaded through it: the browser's own cache could hide what the worker lacks until then).
 	scenario('offline after a warm visit', async (t, c) => {
 		const d = c.device;
 		const login = c.site.url('prod', 'login');
@@ -66,7 +68,7 @@ area(() => {
 			await audit(d, 'the sign-in page without a service worker');
 			return t.diagnostic(`Nothing to load offline: ${none}`);
 		}
-		await controlled(d, c.site);
+		await keptOffline(d, c.site, 'prod');
 		// A slow device may still be loading the page: cutting it off there tests something else.
 		await shown(d, 'the sign-in page');
 		await quiet(c.site);
@@ -139,6 +141,13 @@ area(() => {
 		await shown(d, 'elearning after the update');
 		await controlled(d, c.site);
 		await audit(d, 'elearning after the update');
+		// The new version is whole, and opens a page not seen since the update with no network.
+		await keptOffline(d, c.site, 'demo');
+		await quiet(c.site);
+		c.site.network = 'offline';
+		await d.open(c.site.url('demo', 'services/exams'));
+		await shown(d, 'services/exams offline after the update');
+		await audit(d, 'services/exams offline after the update');
 		t.diagnostic(`Worker notes: ${since().join(', ')}`);
 	});
 });

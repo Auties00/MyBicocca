@@ -41,6 +41,19 @@ export const controlled = () => !!navigator.serviceWorker?.controller;
 export const supports = (condition: string) => CSS.supports(condition);
 
 /**
+ * The versions of the app kept whole for offline use. The service worker installs with what the app
+ * starts from only, and once a page is idle fetches the rest, after which it marks the version so (the
+ * app's lib/offline/offlineFiles.ts).
+ */
+export async function keptOffline() {
+	const kept: string[] = [];
+	for (const name of await caches.keys())
+		if (name.startsWith('start-') && (await (await caches.open(name)).match('/_app/kept-offline')))
+			kept.push(name.slice('start-'.length));
+	return kept;
+}
+
+/**
  * What became of the service worker, for an offline check that waited in vain. Where nothing is
  * registered it asks for the app's worker once, to say why it does not register.
  */
@@ -54,7 +67,7 @@ export async function workerState() {
 	);
 	let error = '';
 	if (!registrations.length)
-		error = await navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).then(
+		error = await navigator.serviceWorker.register('/service-worker.js').then(
 			() => 'registers when asked',
 			(e: unknown) => message(e)
 		);

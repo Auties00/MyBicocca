@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
-import { audit, controlled, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, keptOffline, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -54,10 +54,11 @@ area(() => {
 	});
 
 	// Going from page to page needs no network: the service worker keeps every page's code ahead of
-	// use (and the browser's cache the code it has run), and the demo's data is the app's own. Reloading
-	// does: the worker asks the network for the page first and answers with the kept one only when that
-	// fails, so the page's own request is cut. Offline use is the worker's: one that never controls
-	// the page fails here, with what became of it.
+	// use (and the browser's cache the code it has run), and the demo's data is the app's own. That holds
+	// once the worker has it all, which it fetches after the app has started: the network is cut then.
+	// Reloading does need it: the worker asks the network for the page first and answers with the kept
+	// one only when that fails, so the page's own request is cut. Offline use is the worker's: one that
+	// never controls the page, or never has every page's code, fails here, with what became of it.
 	// Without a worker (`workerless`), what the app has already loaded is all it has: it must say so,
 	// or show it, and stay usable; a reload then is the browser's own error page, not the app's.
 	scenario('offline while using the app', async (t, c) => {
@@ -65,7 +66,7 @@ area(() => {
 		const none = workerless(d);
 		await visit(d, c.site, 'services');
 		if (none) await uncontrolled(d, c.site, none);
-		else await controlled(d, c.site);
+		else await keptOffline(d, c.site, 'demo');
 		c.site.network = 'offline';
 		await d.call('click', [LINK]);
 		// The app says it is offline, or shows what it has: either way it stays usable.

@@ -57,7 +57,8 @@ offline; `src/lib/demo/router.ts` documents it.
 | `src/lib/format`     | Dates, numbers, grades, names, deadlines                                   |
 | `src/lib/demo`       | Demo persona, fixtures and transport                                       |
 | `src/lib/styles`     | Tokens (OKLCH colour ramps, type, spacing), base styles, fonts             |
-| `src/service-worker` | Offline start: the app shell precached, lazy code cached on first use      |
+| `src/lib/offline`    | What the service worker keeps, as bundles, and which file answers          |
+| `src/service-worker` | Offline use: the start as it installs, then the other pages' code and art  |
 | `messages/{it,en}`   | Translations, one file per area (Paraglide)                                |
 | `tools/screenshots`  | The screenshot catalogue (the Android shots' names) and its capture tool   |
 

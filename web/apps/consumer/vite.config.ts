@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,8 @@ import Icons from 'unplugin-icons/vite';
 import type { Manifest, Plugin, Rolldown } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { type BasemapTiles, unpackBasemap } from './scripts/basemapTiles.ts';
+import { type BundleFile, joinBundle, packIndex } from './src/lib/offline/bundle.ts';
+import { codeFiles, contentType, namedStatics } from './src/lib/offline/plan.ts';
 
 /** The Android app's offline basemap: PMTiles archive, style, glyphs and sprite. */
 const MAP_ASSETS = fileURLToPath(
@@ -34,19 +36,26 @@ function listFiles(root: string, dir = ''): string[] {
 		.sort();
 }
 
+/** The basemap's files, and the path they are served at, which changes with any of them. */
+function mapAssets() {
+	const all = existsSync(MAP_ASSETS) ? listFiles(MAP_ASSETS) : [];
+	const hash = createHash('sha256');
+	for (const file of all) hash.update(file).update(readFileSync(path.join(MAP_ASSETS, file)));
+	return {
+		base: `/map-assets/${hash.digest('hex').slice(0, 12)}/`,
+		files: all.filter((file) => file !== MAP_ARCHIVE)
+	};
+}
+
 /**
  * Serves the Android basemap at `/map-assets/<content hash>/` without copying it into the app: the
  * style, glyphs and sprite as they are, and the archive unpacked into `tiles/{z}/{x}/{y}.pbf`,
  * decompressed so hosts compress them like any file (static hosts can't answer the byte ranges an
- * archive is read by). The hashed path lets hosts cache it forever. The app and the service worker
- * read the path, the file list and the tiles' extent from `virtual:map-assets`.
+ * archive is read by). The hashed path lets hosts cache it forever. The app reads the path and the
+ * tiles' extent from `virtual:map-assets`, the service worker the path.
  */
 function mapAssetsPlugin(): Plugin {
-	const all = existsSync(MAP_ASSETS) ? listFiles(MAP_ASSETS) : [];
-	const hash = createHash('sha256');
-	for (const file of all) hash.update(file).update(readFileSync(path.join(MAP_ASSETS, file)));
-	const base = `/map-assets/${hash.digest('hex').slice(0, 12)}/`;
-	const files = all.filter((file) => file !== MAP_ARCHIVE);
+	const { base, files } = mapAssets();
 	const virtualId = 'virtual:map-assets';
 
 	let unpacked: Promise<BasemapTiles> | undefined;
@@ -82,7 +91,6 @@ function mapAssetsPlugin(): Plugin {
 			const { minzoom, maxzoom, bounds } = await basemap();
 			return (
 				`export const mapAssetsBase = ${JSON.stringify(base)};\n` +
-				`export const mapAssetFiles = ${JSON.stringify(files)};\n` +
 				`export const mapTiles = ${JSON.stringify({ minzoom, maxzoom, bounds })};`
 			);
 		},
@@ -103,42 +111,146 @@ function mapAssetsPlugin(): Plugin {
 	};
 }
 
-/** The client build's Vite manifest, written before the service worker is built. */
-const CLIENT_MANIFEST = fileURLToPath(
-	new URL('.svelte-kit/output/client/.vite/manifest.json', import.meta.url)
-);
+/** The client build, written before the service worker is built. */
+const CLIENT = fileURLToPath(new URL('.svelte-kit/output/client/', import.meta.url));
+const STATIC = fileURLToPath(new URL('static/', import.meta.url));
+const TEMPLATE = fileURLToPath(new URL('src/app.html', import.meta.url));
 
-/** The demo's own modules (its transport, fixtures and seeds), as the manifest names them. */
-const DEMO_MODULE = /^src\/(?:lib\/demo\/|.*\/demo[A-Z]?\w*\.ts$)/;
+/** The largest file Cloudflare serves. */
+const LARGEST_FILE = 25 * 1024 * 1024;
 
 /**
- * `virtual:precache`: the files every page starts from (the entries and route nodes, their static
- * imports, styles and assets), for the service worker to keep ahead of use. What pages import on
- * demand (MapLibre, PDF.js, hls.js, the SDK) is kept the first time it is used. The demo build also
- * keeps its own modules ahead of use, which pages import on demand too: the demo works offline, and
- * a page first opened offline (E-Learning seeding the demo's calendars) has its data there.
+ * The size from which a script the app starts from is kept as an entry of its own. Chromium keeps the
+ * compiled code of a script saved while the worker installs, and none of one cut out of a bundle:
+ * without any, Edge's first button came about 0.1 s later in a new process. Every entry in turn costs
+ * a slow phone's install up to most of a second. 50 kB takes the three that hold 96% of that code
+ * (676, 153 and 71 kB; the next has 31): with them alone the start is as quick as with every file an
+ * entry. A script that crosses the size changes sides at the next build, and an update finds it on
+ * whichever side the older version kept it (offline/offlineFiles.ts).
  */
-function precachePlugin(demo: boolean): Plugin {
-	const virtualId = 'virtual:precache';
+const OWN_ENTRY_FROM = 50_000;
+
+/**
+ * The most cache entries a version may be kept as; now 8, with the page, the mark that it is complete
+ * and three bundles. More undo what bundles are for: raise the size above first.
+ */
+const MOST_ENTRIES = 12;
+
+/**
+ * `virtual:offline`: what the service worker keeps for offline use (offline/offlineFiles.ts says how).
+ * The large scripts the app starts from are listed, to be kept one by one. The rest goes into bundles
+ * this emits: what else the app starts from, the pages' code, and the static files with the map's
+ * style, glyphs and sprite. These last apart from the code, which changes with nearly every deploy.
+ * They are named by their content, in the folder hosts let browsers keep forever.
+ */
+function offlinePlugin(demo: boolean): Plugin {
+	const virtualId = 'virtual:offline';
 	return {
-		name: 'mybicocca-precache',
+		name: 'mybicocca-offline',
 		resolveId: (id) => (id === virtualId ? `\0${virtualId}` : undefined),
 		load(id) {
 			if (id !== `\0${virtualId}`) return;
-			const files = new Set<string>();
+			const offline = {
+				scripts: [] as string[],
+				statics: [] as string[],
+				onDemand: [] as string[],
+				bundles: [] as {
+					file: string;
+					index: string;
+					size: number;
+					integrity: string;
+					first: boolean;
+					inMemory: boolean;
+				}[]
+			};
 			if (this.environment.config.command === 'build') {
-				const manifest = JSON.parse(readFileSync(CLIENT_MANIFEST, 'utf8')) as Manifest;
-				const visit = (key: string) => {
-					const chunk = manifest[key];
-					if (files.has(chunk.file)) return;
-					files.add(chunk.file);
-					for (const file of [...(chunk.css ?? []), ...(chunk.assets ?? [])]) files.add(file);
-					chunk.imports?.forEach(visit);
-					if (demo) chunk.dynamicImports?.filter((next) => DEMO_MODULE.test(next)).forEach(visit);
+				const manifest = JSON.parse(
+					readFileSync(path.join(CLIENT, '.vite/manifest.json'), 'utf8')
+				) as Manifest;
+				const code = codeFiles(manifest, demo);
+				// Not the licences, the host's own files, nor what only other sites ask for.
+				offline.statics = listFiles(STATIC).filter((file) => !/^[_.]|\.txt$/.test(file));
+				const text = (file: string) => readFileSync(file, 'utf8');
+				const startStatics = namedStatics(offline.statics, [
+					text(TEMPLATE),
+					...code.start
+						.filter((file) => /\.(js|css)$/.test(file))
+						.map((file) => text(path.join(CLIENT, file)))
+				]);
+
+				offline.scripts = code.start.filter(
+					(file) => file.endsWith('.js') && statSync(path.join(CLIENT, file)).size >= OWN_ENTRY_FROM
+				);
+
+				const bundled = new Set([...code.start, ...code.pages]);
+				offline.onDemand = listFiles(path.join(CLIENT, '_app/immutable'))
+					.map((file) => `_app/immutable/${file}`)
+					.filter((file) => !bundled.has(file));
+
+				const emit = (
+					name: 'start' | 'pages' | 'media',
+					files: [served: string, source: string][]
+				) => {
+					const contents = files.map(([served, source]): BundleFile => {
+						const body = readFileSync(source);
+						return {
+							// As a request's address spells it (the glyphs' folders have spaces).
+							path: encodeURI(served),
+							type: contentType(served),
+							body,
+							// The build's own files have one in their name.
+							hash: served.startsWith('_app/immutable/')
+								? undefined
+								: createHash('sha256').update(body).digest('hex').slice(0, 16)
+						};
+					});
+					const index = packIndex(contents);
+					const bundle = joinBundle(
+						index,
+						contents.map(({ body }) => body)
+					);
+					if (bundle.length > LARGEST_FILE)
+						this.error(`The ${name} bundle is ${bundle.length} bytes: over the host's limit`);
+					const hash = createHash('sha256').update(bundle).digest();
+					const file = `_app/immutable/bundles/${name}-${hash.toString('hex').slice(0, 12)}`;
+					this.emitFile({ type: 'asset', fileName: `${file}.bundle`, source: bundle });
+					this.emitFile({ type: 'asset', fileName: `${file}.json`, source: index });
+					offline.bundles.push({
+						file: `${file}.bundle`,
+						index: `${file}.json`,
+						first: name === 'start',
+						inMemory: name !== 'media',
+						size: bundle.length,
+						integrity: `sha256-${hash.toString('base64')}`
+					});
 				};
-				for (const [key, chunk] of Object.entries(manifest)) if (chunk.isEntry) visit(key);
+				emit('start', [
+					...code.start
+						.filter((file) => !offline.scripts.includes(file))
+						.map((file): [string, string] => [file, path.join(CLIENT, file)]),
+					...startStatics.map((file): [string, string] => [file, path.join(STATIC, file)])
+				]);
+				emit(
+					'pages',
+					code.pages.map((file) => [file, path.join(CLIENT, file)])
+				);
+				const map = mapAssets();
+				emit('media', [
+					...offline.statics
+						.filter((file) => !startStatics.includes(file))
+						.map((file): [string, string] => [file, path.join(STATIC, file)]),
+					...map.files.map((file): [string, string] => [
+						map.base.slice(1) + file,
+						path.join(MAP_ASSETS, file)
+					])
+				]);
+				const entries = 2 + offline.scripts.length + offline.bundles.length;
+				if (entries > MOST_ENTRIES)
+					this.error(`A version is kept as ${entries} cache entries: over ${MOST_ENTRIES}`);
 			}
-			return `export const precache = ${JSON.stringify([...files].sort())};`;
+			return Object.entries(offline)
+				.map(([name, value]) => `export const ${name} = ${JSON.stringify(value)};`)
+				.join('\n');
 		}
 	};
 }
@@ -272,7 +384,7 @@ export default defineConfig(({ mode }) => ({
 		Icons({ compiler: 'svelte' }),
 		relayPlugin(),
 		mapAssetsPlugin(),
-		precachePlugin(mode === 'demo')
+		offlinePlugin(mode === 'demo')
 	],
 	environments: {
 		client: {
