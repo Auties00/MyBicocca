@@ -4,9 +4,12 @@ import { isKeepOffline } from './message.ts';
 
 class FakeWorker extends EventTarget {
 	asked: MessagePort[] = [];
+	/** Whether it was last asked as the one waiting. */
+	asWaiting?: boolean;
 	state: ServiceWorkerState = 'installing';
 	postMessage(message: unknown, transfer?: unknown) {
 		if (!isKeepOffline(message) || message.version !== 'v2') throw new Error('Unknown message');
+		this.asWaiting = message.waiting;
 		this.asked.push((transfer as MessagePort[])[0]);
 	}
 	become(state: ServiceWorkerState) {
@@ -78,5 +81,6 @@ describe('keepOffline', () => {
 		registration.waiting = next;
 		next.become('installed');
 		expect([old.asked.length, next.asked.length]).toEqual([1, 1]);
+		expect([old.asWaiting, next.asWaiting]).toEqual([false, true]);
 	});
 });
