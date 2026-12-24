@@ -1692,7 +1692,7 @@ export class AndroidDevice implements Device {
 		for (let round = 0; round < 5; round++) {
 			const nodes = await this.#tree();
 			// Chrome's offer to translate sits over the top of the page and is swiped away, as a person does.
-			const translate = controls(nodes, /^translate (page|this page)|^tradurre/i)[0];
+			const translate = controls(nodes, /^translate (page|this page)|^tradurre|^traduci (la |questa )?pagina/i)[0];
 			if (translate) {
 				const at = middle(translate.bounds);
 				await this.#e.swipe(at.x, at.y, at.x, Math.max(0, at.y - 400), 250);

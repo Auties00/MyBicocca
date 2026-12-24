@@ -27,7 +27,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { TIME_ZONE_METHODS, badging, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, TIME_ZONE_METHODS, badging, setLocale, setTimeZone, staticLibraries } from './provision.ts';
 
 after(stopMarkers);
 
@@ -405,6 +405,50 @@ test('which document is a tab the page opened, and which took a tab\'s place', (
 	assert.equal(successor(live.slice(0, 2), claims, 5500), undefined);
 	claims.keepOnly('A');
 	assert.ok(!claims.has('B') && claims.has('A'));
+});
+
+/** An emulator whose Appium Settings sets `persist.sys.locale` once it may change the configuration. */
+function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
+	const commands: string[] = [];
+	let granted = false;
+	const emulator = {
+		api: async () => 28,
+		install: async (paths: string[]) => {
+			commands.push(`install ${paths.length}`);
+			installed = true;
+		},
+		sh: async (args: string[]) => {
+			const line = args.join(' ');
+			if (line === 'getprop persist.sys.locale') return locale + '\n';
+			commands.push(line);
+			if (line === 'pm path io.appium.settings') return installed ? 'package:/data/app/io.appium.settings/base.apk\n' : '';
+			if (line.startsWith('pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION')) granted = installed;
+			if (args[0] === 'am' && args[1] === 'broadcast') {
+				if (granted && takes) locale = `${args[args.indexOf('lang') + 1]}-${args[args.indexOf('country') + 1]}`;
+				return 'Broadcast completed: result=-1, data="it_IT"';
+			}
+			return '';
+		}
+	};
+	return { emulator, commands };
+}
+
+test("the system's language, Italian, through Appium Settings once it may change the configuration", async () => {
+	assert.deepEqual(SYSTEM_LOCALE, { language: 'it', country: 'IT' });
+	const works = localeEmulator(true);
+	await setLocale(works.emulator, SYSTEM_LOCALE, 0);
+	assert.deepEqual(works.commands, [
+		'pm path io.appium.settings',
+		'pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION',
+		'am broadcast -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang it --es country IT'
+	]);
+	// Already Italian: nothing to run.
+	const already = localeEmulator(true, true, 'it-IT');
+	await setLocale(already.emulator, SYSTEM_LOCALE, 0);
+	assert.deepEqual(already.commands, []);
+	// A broadcast that changes nothing fails, naming the language it stayed and the answer.
+	const stays = localeEmulator(true, false);
+	await assert.rejects(setLocale(stays.emulator, SYSTEM_LOCALE, 0), /stayed en-US, not it-IT, on API 28: Broadcast completed/);
 });
 
 /** An emulator whose shell runs `answer` for each command and keeps `persist.sys.timezone`. */

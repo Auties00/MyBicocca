@@ -318,10 +318,17 @@ export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
 
 /**
  * What declines or goes past a browser's or the system's own question, never anything that accepts
- * an offer: saving a password, translating, notifications, a welcome that needs going past.
+ * an offer: saving a password, translating, notifications, a welcome that needs going past. In English
+ * and Italian, the system's language on every emulator. The Italian words are what the pinned APKs
+ * give the English ones (`aapt2 dump resources`: Chrome 138 and 159, Firefox 136 and 162, Opera 105,
+ * and API 28's framework, System UI and package installer), and no more: "Annulla" and "Nascondi" are
+ * a browser's "Dismiss".
  */
 const DECLINE =
-	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start)$/i;
+	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start|no,? grazie|non adesso|non ora|mai|non salvare mai|non consentire|non permettere|nega|rifiuta|blocca|salta|ignora|più tardi|dopo|forse più tardi|chiudi|nascondi|annulla|capito|continua|accetta|accetto|avvia)$/i;
+
+/** Of those, what goes past a question rather than declining it. */
+const PAST = /^(continue|agree|accept|start|ok|got it|continua|accetta|accetto|avvia|capito)$/;
 
 /** The first control that answers a question over the page, with the question's words. */
 export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; label: string; context: string } | null {
@@ -330,7 +337,7 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 	// Prefer declining over going past: "Not now" before "OK".
 	const order = (n: UiNode) => {
 		const label = (n.text || n.desc).trim().toLowerCase();
-		return /^(continue|agree|accept|start|ok|got it)$/.test(label) ? 1 : 0;
+		return PAST.test(label) ? 1 : 0;
 	};
 	candidates.sort((a, b) => order(a) - order(b));
 	const node = candidates[0];
@@ -361,12 +368,13 @@ export function welcomeStep(nodes: UiNode[], pkg: string): { node: UiNode; label
 	const own = nodes.filter((n) => n.pkg === pkg && !n.inPage && area(n.bounds) > 0);
 	const byId = (name: string) => own.find((n) => n.id === `${pkg}:id/${name}`);
 	const toggle = byId('menu_item_toggle');
-	if (toggle && /^deselect all$/i.test(toggle.desc.trim())) return { node: toggle, label: 'Deselect all' };
+	if (toggle && /^(deselect all|deseleziona tutti)$/i.test(toggle.desc.trim())) return { node: toggle, label: 'Deselect all' };
 	const confirm = byId('confirm_button');
-	if (confirm && toggle && /^select all$/i.test(toggle.desc.trim())) return { node: confirm, label: 'Confirm' };
+	if (confirm && toggle && /^(select all|seleziona tutti)$/i.test(toggle.desc.trim())) return { node: confirm, label: 'Confirm' };
 	const customize = byId('customize_button');
 	if (customize && byId('allow_button')) return { node: customize, label: customize.text.trim() || 'Customize' };
-	const past = own.find((n) => /^(next|start browsing)$/i.test(n.text.trim()));
+	// In Italian as Opera 105's resources have them.
+	const past = own.find((n) => /^(next|start browsing|successivo|avanti|inizia a navigare)$/i.test(n.text.trim()));
 	return past ? { node: past, label: past.text.trim() } : null;
 }
 
@@ -413,10 +421,10 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
 /** The system's home and bars: waited on when they stop answering, never closed (`notResponding`). */
-const SYSTEM_SHELL = /launcher|system ui|interfaccia di sistema/i;
+const SYSTEM_SHELL = /launcher|system ui|ui sistema|interfaccia di sistema/i;
 
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
-	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|si .? interrott/i.test(n.text));
+	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|continua a interrompersi|si .? interrott/i.test(n.text));
 	if (!title) return null;
 	const own = names.some((name) => name && title.text.toLowerCase().includes(name.toLowerCase()));
 	if (own && !/(isn.t|is not) responding|non risponde/i.test(title.text)) return null;

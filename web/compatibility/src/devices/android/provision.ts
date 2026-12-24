@@ -11,10 +11,11 @@
 // - notifications granted, so Chrome's notification sheet never asks (API 33+);
 // - Chromium flags and Firefox prefs read as the debug app (browsers.ts);
 // - TestDPC policies for Chrome (policies.ts);
-// - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run.
+// - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run;
+// - the system in Italian, as our students have it (SYSTEM_LOCALE).
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, mkdtemp, readdir } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -69,6 +70,48 @@ export async function applyDeviceSettings(emulator: Emulator, target: AndroidTar
 			for (const [namespace, key, value] of WINDOWING_SETTINGS) await emulator.setting(namespace, key, value);
 	});
 	await setTimeZone(emulator, HOME_TIME_ZONE);
+	await setLocale(emulator, SYSTEM_LOCALE);
+}
+
+/**
+ * The system's language: Italian, as our students' phones are, the browsers' own words and the
+ * on-screen keyboard with it (Gboard in English turned "di" into "did" as the suite typed Italian).
+ */
+export const SYSTEM_LOCALE = { language: 'it', country: 'IT' } as const;
+
+/** Appium Settings, which UiAutomator2 installs: its APK where `appium driver install` put it. */
+async function settingsApk(): Promise<string> {
+	const home = process.env.APPIUM_HOME ?? join(homedir(), '.appium');
+	const tried = [
+		join(home, 'node_modules', 'appium-uiautomator2-driver', 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk'),
+		join(home, 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk')
+	];
+	for (const file of tried) if (await access(file).then(() => true, () => false)) return file;
+	throw Error(`No Appium Settings APK to set the system's language with: looked at ${tried.join(', ')}`);
+}
+
+/**
+ * Sets the system's language without root: the shell may not change the configuration itself, but it
+ * may grant CHANGE_CONFIGURATION to Appium Settings, whose receiver then does (API 28 locally: the
+ * configuration and `persist.sys.locale` read it-IT at once, no restart). The emulator's
+ * `-change-locale` changed nothing there. Only `persist.sys.locale` reading the locale counts.
+ */
+export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api'>, locale: { language: string; country: string }, settle = 5000) {
+	const wanted = `${locale.language}-${locale.country}`;
+	const current = async () => (await emulator.sh(['getprop', 'persist.sys.locale'])).trim();
+	if ((await current()) === wanted) return;
+	const pkg = 'io.appium.settings';
+	if (!(await installed(emulator, pkg))) await emulator.install([await settingsApk()]);
+	await emulator.sh(['pm', 'grant', pkg, 'android.permission.CHANGE_CONFIGURATION']);
+	const answer = await emulator.sh([
+		'am', 'broadcast', '-a', 'io.appium.settings.locale', '-n', `${pkg}/.receivers.LocaleSettingReceiver`,
+		'--es', 'lang', locale.language, '--es', 'country', locale.country
+	]);
+	for (const end = Date.now() + settle; ; await delay(250)) {
+		if ((await current()) === wanted) return;
+		if (Date.now() >= end) break;
+	}
+	throw Error(`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ${answer.trim()}`);
 }
 
 /**
@@ -221,7 +264,7 @@ async function writeFlags(emulator: Emulator, app: BrowserApp) {
 }
 
 /** Whether a package is installed. */
-async function installed(emulator: Emulator, pkg: string): Promise<boolean> {
+async function installed(emulator: Pick<Emulator, 'sh'>, pkg: string): Promise<boolean> {
 	return (await emulator.sh(['pm', 'path', pkg]).catch(() => '')).includes('package:');
 }
 
