@@ -441,6 +441,13 @@ for (const browserName of browsers)
 			assert.equal(await call('exists', '.card span'), false, 'no probe left in a card');
 		});
 
+		test('the audit reaches a head that sticks inside a scrolled box, not one covered there', async () => {
+			await open('sticky');
+			const problems = await call('audit');
+			assert.equal(problems.some((p) => p.includes('"Monday"')), false, problems.join(' | '));
+			assert.ok(problems.some((p) => p.startsWith('Covered: button "Buried day"')), problems.join(' | '));
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();

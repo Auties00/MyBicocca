@@ -121,9 +121,25 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 	return false;
 }
 
+/**
+ * Whether it stays put while its box scrolls (a calendar's day heads). Browsers centre such a control in
+ * its box first, though it cannot move there, and the page scrolls on as if it had: each try takes half a
+ * box off the box's scroll and leaves the control as far out as before. Asked only to bring it into view
+ * ('nearest'), they leave the box alone and scroll the page to it, as a person would.
+ */
+function sticks(e: Element) {
+	for (let a: Element | null = e; a; a = a.parentElement) if (styleOf(a).position === 'sticky') return true;
+	return false;
+}
+
 /** Scrolls a control into view and says what keeps a finger from it, if anything. */
-function look(e: Control, target: Element, explain = false): string | undefined {
-	reveal(target, 'center', 'center');
+function look(
+	e: Control,
+	target: Element,
+	explain = false,
+	block: ScrollLogicalPosition = 'center'
+): string | undefined {
+	reveal(target, block, 'center');
 	const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
 	if (!boxes.length) return undefined;
 	const v = view();
@@ -223,16 +239,16 @@ export async function audit(scope?: string): Promise<string[]> {
 			const target = pressedFor(e);
 			if (!shown(target)) continue;
 			const found = look(e, target);
-			if (found?.startsWith('Covered')) later.push([e, target]);
-			else if (found) problems.push(found);
+			if (found) later.push([e, target]);
 		}
 		// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
 		// once the page has caught up covers it.
 		for (const [e, target] of later) {
-			look(e, target);
+			const block = sticks(target) ? 'nearest' : 'center';
+			look(e, target, false, block);
 			await frames(2);
 			await pause(150);
-			const found = look(e, target, !problems.some((p) => p.startsWith('Covered')));
+			const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
 			if (found) problems.push(found);
 		}
 		const range = document.createRange();
