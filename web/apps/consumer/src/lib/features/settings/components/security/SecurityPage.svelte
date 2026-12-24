@@ -148,7 +148,7 @@
 					description={m.settings_lock_now_description()}
 					icon={IconLockSimple}
 					iconTone="accent"
-					onclick={() => appLock.lock()}
+					onclick={() => appLock.lockEverywhere()}
 				>
 					{#snippet trailing()}{/snippet}
 				</ListRow>

@@ -1,4 +1,5 @@
-import { idbVolatile } from '#lib/data/idb.ts';
+import { idbVolatile, storageAnswered } from '#lib/data/idb.ts';
+import { silent } from '#lib/data/silent.ts';
 import { accountKey } from '#lib/data/keys.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { keyString } from '#lib/data/queryCache.ts';
@@ -361,8 +362,14 @@ export abstract class ExternalCalendarRecords {
 		this.#hydrating ??= this.#serial(async () => {
 			try {
 				await this.#readAll();
-			} catch {
-				// Storage that can't be read leaves the external calendars empty for this visit.
+			} catch (error) {
+				// Storage that can't be read leaves the external calendars empty for this visit; storage
+				// that gives no answer, only until it answers: then they are read again.
+				if (silent(error))
+					void storageAnswered().then(() => {
+						this.#hydrating = undefined;
+						void this.#hydrate();
+					});
 			}
 			this.#volatile = await this.#deps.volatile().catch(() => false);
 			this.#loaded = true;

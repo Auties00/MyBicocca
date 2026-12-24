@@ -1,0 +1,199 @@
+import { storageAnswered } from './idb.ts';
+import { silent } from './silent.ts';
+import { atMost } from './accountWrites.ts';
+import { withLock } from './locks.ts';
+import { idbPersistence, type RecordPersistence } from './queryStore.ts';
+
+/** How long a write that got no answer waits before it is made again. */
+export const RETRY_WRITE_MS = 5000;
+
+export { silent };
+
+/**
+ * One stored record that is read before anything is written over it: a store the student adds to
+ * (favourites, search history, a course selection). Storage that does not answer (idb.ts) is not
+ * taken for an empty record: the changes made meanwhile are kept in memory and merged into what is
+ * stored once it answers, and if it never does, nothing on disk is touched. A read that fails
+ * otherwise (a record the vault key no longer opens) counts as nothing stored, as before.
+ */
+export class StoredRecord<T> {
+	#state: 'unread' | 'read' | 'unreadable' = 'unread';
+	#stored: T | undefined;
+	#reading: Promise<void> | undefined;
+	#changes: ((current: T | undefined) => T)[] = [];
+	readonly #onread: (stored: T | undefined) => void;
+
+	constructor(
+		readonly key: string,
+		options: {
+			encrypted?: boolean;
+			/** Told what is stored at each good read, late ones included. */
+			onread?: (stored: T | undefined) => void;
+			persistence?: RecordPersistence;
+			answered?: () => Promise<void>;
+			/** Runs a write holding the record's lock across tabs (locks.ts). */
+			lock?: (name: string, run: () => Promise<void>) => Promise<void>;
+		} = {}
+	) {
+		const persistence = options.persistence ?? idbPersistence;
+		const encrypted = options.encrypted ?? true;
+		const answered = options.answered ?? storageAnswered;
+		this.#onread = options.onread ?? (() => undefined);
+		this.#read = () =>
+			persistence.read(key, encrypted).then(
+				(entry) => {
+					this.#state = 'read';
+					this.#stored = entry?.data as T | undefined;
+					// What is stored with the changes kept meanwhile: what the screen shows, and what is written next.
+					let shown = this.#stored;
+					for (const apply of this.#changes) shown = apply(shown);
+					this.#onread(shown);
+				},
+				(error: unknown) => {
+					if (silent(error)) {
+						this.#state = 'unreadable';
+						// Read again once the storage answers, and write what was kept meanwhile.
+						void answered().then(() => {
+							this.#reading = undefined;
+							if (!this.#held) void this.#flush();
+						});
+						return;
+					}
+					this.#state = 'read';
+					this.#stored = undefined;
+				}
+			);
+		this.#write = (value: T) =>
+			persistence.write(key, { data: value, updatedAt: Date.now() }, encrypted);
+		this.#fresh = () =>
+			persistence.read(key, encrypted).then(
+				(entry) => entry?.data as T | undefined,
+				(error: unknown) => {
+					if (silent(error)) throw error;
+					return undefined;
+				}
+			);
+		const lock = options.lock ?? withLock;
+		this.#locked = (run) => lock(`record:${key}`, run);
+		records.add(this as StoredRecord<unknown>);
+	}
+
+	readonly #read: () => Promise<void>;
+	readonly #write: (value: T) => Promise<void>;
+	/** What is stored now, another tab's last write included. */
+	readonly #fresh: () => Promise<T | undefined>;
+	readonly #locked: (run: () => Promise<void>) => Promise<void>;
+
+	/** Reads the record once (again after storage that did not answer answers). */
+	load(): Promise<void> {
+		this.#reading ??= this.#read();
+		return this.#reading;
+	}
+
+	/** Whether the record could not be read because the storage gave no answer. */
+	get unreadable(): boolean {
+		return this.#state === 'unreadable';
+	}
+
+	/** A change made on what is stored; written only after a good read, kept in memory until then. */
+	async change(apply: (current: T | undefined) => T): Promise<void> {
+		this.#changes.push(apply);
+		// Held (its account signing out): kept, written on release, dropped by discard.
+		if (this.#held) return;
+		await this.#flush();
+	}
+
+	/** The write under way, if any (forgetRecords waits for it). */
+	get writing(): Promise<void> | undefined {
+		return this.#writing;
+	}
+
+	/** Stops writing (the account is signing out); the changes kept stay, the retry stops. */
+	hold() {
+		this.#held = true;
+		clearTimeout(this.#retry);
+		this.#retry = undefined;
+	}
+
+	/** Writes again after `hold`, what was kept included (the sign-out did not happen). */
+	release() {
+		this.#held = false;
+		if (this.#changes.length) void this.#flush();
+	}
+
+	/** Drops what was kept, once the sign-out is done; the record stays held. */
+	discard() {
+		this.#changes = [];
+	}
+
+	#held = false;
+	#writing: Promise<void> | undefined;
+	#retry: ReturnType<typeof setTimeout> | undefined;
+
+	/** One write at a time: a change made while one is under way is written after it. */
+	#flush(): Promise<void> {
+		const after = this.#writing ?? Promise.resolve();
+		const writing = after.then(() => this.#writeOnce());
+		this.#writing = writing;
+		void writing.finally(() => {
+			if (this.#writing === writing) this.#writing = undefined;
+		});
+		return writing;
+	}
+
+	/**
+	 * Writes the changes kept, applied to what is stored by now. They leave the queue only once
+	 * written: storage that gives no answer keeps them all, a later change with them, and the record
+	 * is written again on its own a moment later, not only at the next change.
+	 */
+	async #writeOnce(): Promise<void> {
+		await this.load();
+		if (this.#held || this.#state !== 'read' || !this.#changes.length) return;
+		const changes = this.#changes.slice();
+		try {
+			// Read again and written holding the record's lock, so that two tabs' changes (a star
+			// in each) both stay rather than the last one's alone.
+			await this.#locked(async () => {
+				let next: T | undefined = await this.#fresh();
+				for (const apply of changes) next = apply(next);
+				try {
+					await this.#write(next as T);
+				} catch (error) {
+					if (silent(error)) throw error;
+					// Refused otherwise (no room): kept in memory as written, as before.
+				}
+				// Written (a hold that came meanwhile changes nothing of that): what is stored now.
+				this.#changes.splice(0, changes.length);
+				this.#stored = next;
+			});
+		} catch (error) {
+			if (!silent(error)) throw error;
+			if (!this.#held)
+				this.#retry ??= setTimeout(() => {
+					this.#retry = undefined;
+					void this.#flush();
+				}, RETRY_WRITE_MS);
+		}
+	}
+}
+
+/** Every record made, to hold those of an account that signs out. */
+const records = new Set<StoredRecord<unknown>>();
+
+/**
+ * Holds the records under `prefix` (an account's, as it signs out): nothing kept is written while
+ * held, and the write under way has ended when this resolves. `release` lets them write again,
+ * what they kept included, should the sign-out fail; `discard` drops what they kept once it is done.
+ */
+export async function holdRecords(prefix: string): Promise<{ release(): void; discard(): void }> {
+	const held = [...records].filter(
+		(record) => record.key === prefix || record.key.startsWith(`${prefix}/`)
+	);
+	for (const record of held) record.hold();
+	// A write that never ends keeps the sign-out waiting 5 s at most.
+	await atMost(Promise.allSettled(held.map((record) => record.writing)));
+	return {
+		release: () => held.forEach((record) => record.release()),
+		discard: () => held.forEach((record) => record.discard())
+	};
+}

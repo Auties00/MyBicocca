@@ -13,8 +13,16 @@ import {
 } from './account.ts';
 import type { AccountApi, AccountSession } from './accountSession.ts';
 import { accountStore, readMeta, writeMeta } from './accountStore.ts';
+import { idbVolatile, StorageNotAnswering } from './idb.ts';
+import { holdRecords, silent } from './storedRecord.ts';
+import { withLock } from './locks.ts';
+import { ACCOUNTS_LOCK, sweepOrphans } from './orphans.ts';
+import { atMost } from './accountWrites.ts';
+import { toast } from '#lib/ui/toast.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { accountPrefix } from './keys.ts';
 import { cache } from './query.svelte.ts';
+import { keyString } from './queryCache.ts';
 import type { SignInFailure, VerifiedElearningSession, VerifiedEsse3Session } from './signIn.ts';
 
 export type { AccountApi } from './accountSession.ts';
@@ -69,12 +77,29 @@ class Session {
 	events = $state.raw<AccountEvent[]>([]);
 	/** Whether the stored accounts have been read; until then nobody is signed in or out. */
 	loaded = $state(false);
+	/**
+	 * The browser's storage did not answer (idb.ts): the accounts may well be there, so nobody is
+	 * signed out and nothing is written; the pages say so instead (routes/(app)/+layout.ts).
+	 */
+	storageNotAnswering = $state(false);
+	/**
+	 * The browser's storage refused to open and this tab keeps it in memory (idb.ts): what it reads
+	 * there is not what the browser keeps, so nothing kept outside it (the app lock's PIN) is
+	 * forgotten on it.
+	 */
+	storageInMemory = $state(false);
+	/** The start's sweep of what gone accounts left (orphans.ts): whose it was. */
+	swept: Promise<string[]> | undefined;
 
 	#apis = $state.raw<Readonly<Record<string, AccountSession>>>({});
 	readonly #opening = new Map<string, Promise<AccountSession>>();
 	#loading: Promise<void> | undefined;
 	/** Passwords not to remember, known to this tab only. */
 	#passwords: Record<string, string> = {};
+	/** Accounts signed out in this tab, or being: never saved again (#save). */
+	readonly #leaving = new Set<string>();
+	/** The student was just told that some saved data stays until the next start. */
+	#toldLeftovers = false;
 	#channel: BroadcastChannel | undefined;
 
 	readonly active: Account | undefined = $derived(
@@ -91,6 +116,18 @@ class Session {
 	load(): Promise<void> {
 		this.#loading ??= this.#load();
 		return this.#loading;
+	}
+
+	/**
+	 * Reads the accounts again after storage that gave no answer answers (lib/data/storageResume.ts);
+	 * true when it answered this time.
+	 */
+	async retryLoad(): Promise<boolean> {
+		if (!this.storageNotAnswering) return true;
+		this.storageNotAnswering = false;
+		this.#loading = undefined;
+		await this.load();
+		return !this.storageNotAnswering;
 	}
 
 	/**
@@ -181,10 +218,19 @@ class Session {
 	 */
 	async completeOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
 		await this.load();
+		// Under the lock the start's sweep takes: its secrets, written before its account record,
+		// are never taken for what a gone account left (orphans.ts).
+		return withLock(ACCOUNTS_LOCK, () => this.#commitOnboarding(input));
+	}
+
+	async #commitOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		const { esse3, elearning, remember, affluences, compassToken, coffeecApp } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
 		const id = existing?.id ?? input.accountId ?? randomUUID();
+		// Signed out before under the same id: written again from now on.
+		this.#leaving.delete(id);
+		accountStore.restore(id);
 		const now = Date.now();
 
 		const account: Account = {
@@ -219,7 +265,7 @@ class Session {
 			await libraryLinks.link(account, affluences.email, affluences.authToken);
 		}
 
-		await this.#save(account);
+		await this.#save(account, true);
 		this.#setApi(id, await this.#createApi(account, transport));
 		await this.#setMeta(id);
 		this.events = this.events.filter(
@@ -329,18 +375,69 @@ class Session {
 	 */
 	async signOut(accountId: string): Promise<void> {
 		await this.load();
+		// Storage that gives no answer: nothing can be removed, and nothing claims it was.
+		if (this.storageNotAnswering) throw new StorageNotAnswering();
 		if (!this.accounts.some((item) => item.id === accountId)) return;
 		if (__DEMO__) return this.#restartDemo(accountId);
-		this.#setApi(accountId, undefined);
-		delete this.#passwords[accountId];
+		// No write of the account's starts from now on (a save, a token renewed, a page fetched), and
+		// those under way end first, 5 s at most: none puts back what goes (accountWrites.ts).
+		this.#leaving.add(accountId);
+		// Nor does a record of its own (favourites, history) write the changes it keeps meanwhile.
+		const records = await holdRecords(keyString(accountPrefix(accountId)));
+		try {
+			await accountStore.retire(accountId);
+			// The vault part first (account, password, tokens): storage that fails or gives no answer
+			// here leaves the account signed in, nothing else touched, and the error goes to the caller.
+			// 5 s at most: past it the sign-out has failed, and says so (should the wipe still end later,
+			// the account is gone at the next start, all of it).
+			if (!(await atMost(accountStore.wipe(accountId))).ended) throw new StorageNotAnswering();
+		} catch (error) {
+			this.#leaving.delete(accountId);
+			accountStore.restore(accountId);
+			records.release();
+			throw error;
+		}
+		// The vault part is gone: the sign-out is done, whatever the pages and records do next. Those
+		// that will not go now go at the next start (orphans.ts), and the student is told so.
+		records.discard();
+		// 5 s at most for them too: past it they are left for the sweep, as a removal that fails is.
+		const removed = await atMost(
+			cache.remove(accountPrefix(accountId), { strict: true }).then(
+				() => true,
+				() => false
+			)
+		);
+		const leftOver = !(removed.ended && removed.value);
 		const remaining = this.accounts.filter((item) => item.id !== accountId);
 		const next = this.activeId === accountId ? (remaining[0]?.id ?? null) : this.activeId;
+		this.#setApi(accountId, undefined);
+		delete this.#passwords[accountId];
 		this.accounts = remaining;
 		this.events = this.events.filter((event) => event.accountId !== accountId);
-		await this.#setMeta(next);
-		await Promise.all([cache.remove(accountPrefix(accountId)), accountStore.wipe(accountId)]);
-		if (next !== null) await this.#open(next);
+		// A mark that gets no answer, or none in 5 s, still names the removed account: every start and
+		// every other tab passes over it (#load, #reload).
+		this.activeId = next;
+		// The mark alone: a write that ends late must not set the account in use back over a sign-in made since.
+		await atMost(writeMeta({ activeAccountId: next }).catch(() => undefined));
 		this.#broadcast();
+		// Told once, also where several accounts sign out together (the lock screen's "all accounts").
+		if (leftOver && !this.#toldLeftovers) {
+			this.#toldLeftovers = true;
+			setTimeout(() => (this.#toldLeftovers = false), 10_000);
+			toast.show({ message: m.common_signout_leftovers(), tone: 'info' });
+		}
+		if (next === null) return;
+		const opened = await atMost(
+			this.#open(next).then(
+				() => undefined,
+				(error: unknown) => error
+			)
+		);
+		if (opened.ended && opened.value === undefined) return;
+		// Not opened (no answer, a failure, or none in 5 s): the other account opens once storage
+		// answers again (retryLoad reads it as a start does).
+		this.activeId = null;
+		if (!opened.ended || silent(opened.value)) this.storageNotAnswering = true;
 	}
 
 	async switchAccount(accountId: string): Promise<void> {
@@ -386,12 +483,17 @@ class Session {
 	}
 
 	async #load(): Promise<void> {
+		let answered = true;
+		let read = false;
 		try {
 			const [accounts, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+			read = true;
 			this.accounts = byLastUse(accounts);
+			// No account in use that is still here, but others are: the most recently used (a sign-out
+			// that removed an account's data and not yet its mark).
 			const active = accounts.some((account) => account.id === meta.activeAccountId)
 				? meta.activeAccountId
-				: null;
+				: (this.accounts[0]?.id ?? null);
 			if (active !== null) {
 				await this.#openApi(active);
 				this.activeId = active;
@@ -399,11 +501,22 @@ class Session {
 			} else if (__DEMO__) {
 				await this.#signInDemo(true);
 			}
-		} catch {
+		} catch (error) {
 			// Storage that can't be read leaves the app signed out rather than blank; signing in works.
+			// Storage that does not answer is not known to be empty: nothing is decided on it.
+			if (silent(error)) {
+				answered = false;
+				this.storageNotAnswering = true;
+			}
 		} finally {
-			this.loaded = true;
+			if (answered) {
+				this.storageInMemory = await idbVolatile().catch(() => false);
+				this.loaded = true;
+			}
 		}
+		// What gone accounts left, swept once the accounts were read from storage that keeps them.
+		if (read && !this.storageInMemory) this.swept = sweepOrphans().catch(() => []);
+		if (!answered) return;
 		if (typeof BroadcastChannel !== 'undefined') {
 			this.#channel = new BroadcastChannel('mybicocca-session');
 			this.#channel.onmessage = () => void this.#reload();
@@ -416,13 +529,20 @@ class Session {
 		const ids = new Set(accounts.map((account) => account.id));
 		for (const id of Object.keys(this.#apis)) if (!ids.has(id)) this.#setApi(id, undefined);
 		this.accounts = byLastUse(accounts);
+		// A mark naming an account no longer here (its sign-out's mark got no answer): the most recent.
 		this.activeId =
-			meta.activeAccountId !== null && ids.has(meta.activeAccountId) ? meta.activeAccountId : null;
+			meta.activeAccountId !== null && ids.has(meta.activeAccountId)
+				? meta.activeAccountId
+				: (this.accounts[0]?.id ?? null);
 		if (this.activeId !== null) await this.apiFor(this.activeId);
 	}
 
 	/** Signs into the demo account, whose every request the demo fixtures answer. */
-	async #signInDemo(activates: boolean): Promise<void> {
+	#signInDemo(activates: boolean): Promise<void> {
+		return withLock(ACCOUNTS_LOCK, () => this.#commitDemo(activates));
+	}
+
+	async #commitDemo(activates: boolean): Promise<void> {
 		const demo = await demoTransport();
 		const { verifyEsse3SignIn, verifyMoodleTokens } = await import('./signIn.ts');
 		const [esse3, elearning] = await Promise.all([
@@ -432,6 +552,9 @@ class Session {
 		if (!esse3.ok || !elearning.ok) return;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.session.user.userId);
 		const id = existing?.id ?? randomUUID();
+		// Signed out before under the same id: written again from now on.
+		this.#leaving.delete(id);
+		accountStore.restore(id);
 		const now = Date.now();
 		const account: Account = {
 			id,
@@ -455,7 +578,7 @@ class Session {
 		}));
 		// MoodleSession is minted lazily via mobile autologin on first web-session use.
 		await accountStore.saveJar(id, 'moodleWeb', []);
-		await this.#save(account);
+		await this.#save(account, true);
 		this.#setApi(id, await this.#createApi(account, demo.demoTransport));
 		if (activates) await this.#setMeta(id);
 		this.#broadcast();
@@ -549,14 +672,22 @@ class Session {
 		this.#apis = next;
 	}
 
-	async #save(account: Account): Promise<void> {
+	/**
+	 * Stores the account and shows it. An account signed out, or being signed out, is never written
+	 * back; nor one that is no longer here, unless `adding` it (another tab signed it out).
+	 */
+	async #save(account: Account, adding = false): Promise<void> {
+		const id = account.id;
+		if (this.#leaving.has(id) || (!adding && !this.accounts.some((item) => item.id === id))) return;
 		await accountStore.saveAccount(account);
-		this.accounts = byLastUse([...this.accounts.filter((item) => item.id !== account.id), account]);
+		if (this.#leaving.has(id)) return;
+		this.accounts = byLastUse([...this.accounts.filter((item) => item.id !== id), account]);
 	}
 
+	/** Stored first, then shown: storage that gives no answer leaves the account in use as it was. */
 	async #setMeta(activeId: string | null): Promise<void> {
-		this.activeId = activeId;
 		await writeMeta({ activeAccountId: activeId });
+		this.activeId = activeId;
 	}
 
 	#broadcast(): void {

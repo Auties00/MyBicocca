@@ -1,4 +1,6 @@
 import { deserialize, serialize } from './codec.ts';
+import { guarded } from './accountWrites.ts';
+import { silent as unanswered } from './silent.ts';
 import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut } from './idb.ts';
 import type { PersistedEntry, QueryPersistence } from './queryCache.ts';
 import { seal, unseal, type Sealed } from './vault.ts';
@@ -25,11 +27,18 @@ export const idbPersistence: RecordPersistence = {
 		return stored === undefined ? undefined : open(stored, encrypted);
 	},
 
-	async write(key, entry, encrypted) {
-		const stored: Stored = encrypted
-			? { updatedAt: entry.updatedAt, sealed: await seal(entry.data) }
-			: { updatedAt: entry.updatedAt, plain: serialize(entry.data) };
-		await idbPut('cache', key, stored);
+	// Nothing of an account that is signing out, sealed or fetched while its data goes (accountWrites.ts).
+	write(key, entry, encrypted) {
+		return guarded(
+			key,
+			async () => {
+				const stored: Stored = encrypted
+					? { updatedAt: entry.updatedAt, sealed: await seal(entry.data) }
+					: { updatedAt: entry.updatedAt, plain: serialize(entry.data) };
+				await idbPut('cache', key, stored);
+			},
+			undefined
+		);
 	},
 
 	async remove(prefix) {
@@ -43,6 +52,11 @@ export const idbPersistence: RecordPersistence = {
 		const opened = await Promise.allSettled(
 			stored.map(async ([key, value]) => [key, await open(value, encrypted)] as const)
 		);
+		// The key gave no answer: nothing is known of the records, so none is left out as unreadable.
+		const silent = opened.find(
+			(result) => result.status === 'rejected' && unanswered(result.reason)
+		);
+		if (silent) throw (silent as PromiseRejectedResult).reason;
 		return opened.flatMap((result) =>
 			result.status === 'fulfilled' && result.value[1] !== undefined
 				? [[result.value[0], result.value[1]] as [string, PersistedEntry]]

@@ -1,4 +1,6 @@
 import { deserialize, serialize } from './codec.ts';
+import { guarded } from './accountWrites.ts';
+import { silent as unanswered } from './silent.ts';
 import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut } from './idb.ts';
 
 /** A value encrypted with the vault key. */
@@ -55,8 +57,9 @@ export const vault = {
 		return sealed === undefined ? undefined : unseal<T>(sealed);
 	},
 
-	async set(key: string, value: unknown): Promise<void> {
-		await idbPut('vault', key, await seal(value));
+	/** Writes, unless the account the key belongs to is signing out (accountWrites.ts). */
+	set(key: string, value: unknown): Promise<void> {
+		return guarded(key, async () => idbPut('vault', key, await seal(value)), undefined);
 	},
 
 	delete(key: string): Promise<void> {
@@ -73,6 +76,11 @@ export const vault = {
 		const opened = await Promise.allSettled(
 			sealed.map(async ([key, value]) => [key, await unseal<T>(value)] as [string, T])
 		);
+		// The key gave no answer: nothing is known of the records, so none is left out as unreadable.
+		const silent = opened.find(
+			(result) => result.status === 'rejected' && unanswered(result.reason)
+		);
+		if (silent) throw (silent as PromiseRejectedResult).reason;
 		return opened.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
 	}
 };
