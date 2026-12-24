@@ -40,7 +40,15 @@ export async function forget(): Promise<void> {
 		await new Promise<void>((done) => {
 			try {
 				const request = indexedDB.deleteDatabase(name);
-				request.onsuccess = request.onerror = request.onblocked = () => done();
+				// A page left while it opened this database can hold it, frozen in the back/forward cache:
+				// a message on the app's channel makes Chrome drop that page (idb.ts, `whileOpening`).
+				const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(`mybicocca:open:${name}`);
+				const timer = setInterval(() => channel?.postMessage('waiting'), 500);
+				request.onsuccess = request.onerror = request.onblocked = () => {
+					clearInterval(timer);
+					channel?.close();
+					done();
+				};
 			} catch {
 				done();
 			}
