@@ -25,7 +25,10 @@ export const LINUX_CHROMIUM_FOLDERS = [
 	'/etc/opera',
 	'/etc/vivaldi'
 ];
-/** The macOS preference domains Chromium builds read their policies from. */
+/**
+ * The macOS preference domains Chromium builds read their policies from: one whole file each,
+ * `/Library/Managed Preferences/<domain>.plist`, owned by root (MAC_POLICY_FOLDER).
+ */
 const MAC_CHROMIUM_DOMAINS = [
 	'com.google.Chrome',
 	'com.google.chrome.for.testing',
@@ -36,6 +39,34 @@ const WINDOWS_CHROMIUM_KEYS = [
 	'HKLM\\SOFTWARE\\Policies\\Google\\Chrome',
 	'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge'
 ];
+/** Where macOS keeps the machine's managed preferences, which Chrome and Edge read as forced policies. */
+export const MAC_POLICY_FOLDER = '/Library/Managed Preferences';
+
+const xml = (text: string) =>
+	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** A flat dictionary as an XML property list, each value with its own type. */
+export function plist(values: Record<string, boolean | number | string>) {
+	const entry = ([key, value]: [string, boolean | number | string]) => {
+		const typed =
+			typeof value === 'boolean'
+				? `<${value}/>`
+				: typeof value === 'number'
+					? Number.isInteger(value)
+						? `<integer>${value}</integer>`
+						: `<real>${value}</real>`
+					: `<string>${xml(value)}</string>`;
+		return `\t<key>${xml(key)}</key>\n\t${typed}\n`;
+	};
+	return (
+		'<?xml version="1.0" encoding="UTF-8"?>\n' +
+		'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+		'<plist version="1.0">\n<dict>\n' +
+		Object.entries(values).map(entry).join('') +
+		'</dict>\n</plist>\n'
+	);
+}
+
 /** Where the system's own Firefox reads policies.json. */
 export const FIREFOX_POLICY_FILES: Record<System, string> = {
 	linux: '/etc/firefox/policies/policies.json',
@@ -56,20 +87,14 @@ export function policySteps(system: System, firefoxBinaries: string[] = []): Ste
 		for (const folder of LINUX_CHROMIUM_FOLDERS)
 			steps.push({ write: `${folder}/policies/managed/ci.json`, content: chromium, root: true });
 	if (system === 'darwin') {
+		// Whole files, written at once: `defaults write` into these domains followed by a restart of the
+		// preference daemon never reached Chrome or Edge on GitHub's Macs ("the policies took effect"
+		// failed on macOS 15 and 26, runs 50716138970 and 51100995406), while the same policies as files
+		// read back on a rented Mac.
+		const policies = plist(CHROMIUM_POLICIES);
 		for (const domain of MAC_CHROMIUM_DOMAINS)
-			for (const [key, value] of Object.entries(CHROMIUM_POLICIES))
-				steps.push({
-					run: 'defaults',
-					args: [
-						'write',
-						`/Library/Managed Preferences/${domain}`,
-						key,
-						typeof value === 'boolean' ? '-bool' : '-int',
-						String(value)
-					],
-					root: true
-				});
-		// The preference daemon caches the domains: restarted, it reads them again.
+			steps.push({ write: `${MAC_POLICY_FOLDER}/${domain}.plist`, content: policies, root: true });
+		// The preference daemon may hold a domain it read before: restarted, it reads the files again.
 		steps.push({ run: 'killall', args: ['cfprefsd'], root: true, optional: true });
 	}
 	if (system === 'win32')

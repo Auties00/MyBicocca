@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
 	FIREFOX_POLICY_FILES,
 	LINUX_CHROMIUM_FOLDERS,
+	MAC_POLICY_FOLDER,
+	plist,
 	policySteps,
 	type Step
 } from './policies.ts';
@@ -27,26 +29,60 @@ describe('policies', () => {
 		assert.equal(runs(steps).length, 0);
 	});
 
-	it('writes Managed Preferences on macOS with their types, then restarts the preference daemon', () => {
+	it('writes each Chromium domain on macOS as one whole property list, then restarts the preference daemon', () => {
 		const steps = policySteps('darwin');
-		const translate = runs(steps).find(
-			(s) => s.args.includes('TranslateEnabled') && s.args[1]!.endsWith('com.google.Chrome')
-		)!;
-		assert.deepEqual(translate.args, [
-			'write',
-			'/Library/Managed Preferences/com.google.Chrome',
-			'TranslateEnabled',
-			'-bool',
-			'false'
-		]);
-		const notifications = runs(steps).find((s) => s.args.includes('DefaultNotificationsSetting'))!;
-		assert.deepEqual(notifications.args.slice(-2), ['-int', '2']);
-		assert.equal(runs(steps).at(-1)!.run, 'killall');
+		const files = writes(steps).filter((s) => s.write.startsWith(`${MAC_POLICY_FOLDER}/`));
+		assert.deepEqual(
+			files.map((s) => s.write),
+			[
+				'/Library/Managed Preferences/com.google.Chrome.plist',
+				'/Library/Managed Preferences/com.google.chrome.for.testing.plist',
+				'/Library/Managed Preferences/com.microsoft.Edge.plist'
+			]
+		);
+		for (const file of files) {
+			assert.equal(file.root, true);
+			assert.equal(file.content, plist(CHROMIUM_POLICIES));
+			assert.match(file.content, /\t<key>TranslateEnabled<\/key>\n\t<false\/>\n/);
+			assert.match(
+				file.content,
+				/\t<key>DefaultNotificationsSetting<\/key>\n\t<integer>2<\/integer>\n/
+			);
+			assert.match(file.content, /\t<key>SyncDisabled<\/key>\n\t<true\/>\n/);
+			for (const key of Object.keys(CHROMIUM_POLICIES))
+				assert.ok(file.content.includes(`<key>${key}</key>`), key);
+		}
+		assert.deepEqual(
+			runs(steps).map((s) => s.run),
+			['killall'],
+			'no `defaults write`: its values went through the daemon and never reached the browsers'
+		);
+		assert.equal(runs(steps)[0]!.optional, true);
+		const order = steps.map((s) => ('run' in s ? s.run : s.write));
+		assert.ok(
+			order.indexOf('killall') >
+				order.indexOf('/Library/Managed Preferences/com.microsoft.Edge.plist')
+		);
 		const firefox = writes(steps).find((s) => s.write === FIREFOX_POLICY_FILES.darwin)!;
 		assert.equal(
 			firefox.when,
 			'/Applications/Firefox.app/Contents/Resources',
 			'only where Firefox is installed'
+		);
+	});
+
+	it('writes a property list with each value’s own type, its text escaped', () => {
+		assert.equal(
+			plist({ On: true, Off: false, Count: 2, Ratio: 1.5, Name: 'a<b&c' }),
+			'<?xml version="1.0" encoding="UTF-8"?>\n' +
+				'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+				'<plist version="1.0">\n<dict>\n' +
+				'\t<key>On</key>\n\t<true/>\n' +
+				'\t<key>Off</key>\n\t<false/>\n' +
+				'\t<key>Count</key>\n\t<integer>2</integer>\n' +
+				'\t<key>Ratio</key>\n\t<real>1.5</real>\n' +
+				'\t<key>Name</key>\n\t<string>a&lt;b&amp;c</string>\n' +
+				'</dict>\n</plist>\n'
 		);
 	});
 
