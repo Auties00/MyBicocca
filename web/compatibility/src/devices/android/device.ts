@@ -64,7 +64,7 @@ import { addressOf, Claims, classify, isDead, openedDocument, pageGone, ProbeCha
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -90,6 +90,8 @@ const META_CTRL = 0x1000 | 0x2000;
 const KEY_TAB = 61;
 const META_SHIFT = 0x1 | 0x40;
 const MOVE_END = 123;
+/** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
+const GUEST_SETTLED = 8;
 /** The time between two looks at a control that moved or was half covered, to see it hold still. */
 /** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
 function viewMoved(a: Viewport, b: Viewport) {
@@ -147,6 +149,9 @@ export class AndroidDevice implements Device {
 	readonly bars: NonNullable<Device['bars']>;
 	readonly popups: NonNullable<Device['popups']>;
 	readonly inspect: Device['inspect'];
+	readonly startNotes: Device['startNotes'];
+	/** What the last start needed besides opening the address, for the report (`startNotes`). */
+	#startNotes: string[] = [];
 	readonly windowing: Device['windowing'];
 	readonly film: NonNullable<Device['film']>;
 	readonly opened: NonNullable<Device['opened']>;
@@ -255,6 +260,7 @@ export class AndroidDevice implements Device {
 		};
 		this.popups = { answer: () => this.#answer(), windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
+		this.startNotes = () => [...this.#startNotes];
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
 		this.opened = (expect) => this.#opened(expect);
@@ -462,6 +468,30 @@ export class AndroidDevice implements Device {
 	async #start(url: string): Promise<void> {
 		const { driving, site } = this.#setup;
 		await this.#forgetTabs();
+		this.#startNotes = [];
+		// The home screen drawn first (`am start -W` returns once it is): a launcher still starting when
+		// the browser is opened came to the front over it (CI run 51320866412, three Firefox jobs). Only
+		// with the browser not running (every caller stops it first), never under a scenario's page.
+		if (!(await this.#running())) {
+			// The activity manager answering first: just past `sys.boot_completed` an API 34 emulator under
+			// load still said "Can't find service: activity", and nothing it was asked then held.
+			let ready = false;
+			for (let end = Date.now() + 60_000; !ready && Date.now() < end; ) {
+				ready = !/can't find service/i.test(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch((error: unknown) => messageOf(error)));
+				if (!ready) await this.#sleep(2000);
+			}
+			if (!ready) this.#startNotes.push('The activity manager did not answer within 60 s of the start: the browser was started anyway');
+			// The guest settled: at a load average of 25 after a boot beside other work, Firefox reached its
+			// page but the probe did not answer from it within 90 s. Waited for, bounded, and said.
+			const load = async () => Number.parseFloat((await this.#e.sh(['cat', '/proc/loadavg'], 15_000).catch(() => '0')).split(' ')[0]) || 0;
+			let busy = await load();
+			for (let end = Date.now() + 180_000; busy >= GUEST_SETTLED && Date.now() < end; busy = await load()) await this.#sleep(5000);
+			if (busy >= GUEST_SETTLED) this.#startNotes.push(`The emulator stayed busy (load average ${busy}) for 3 minutes before the start: the browser was started anyway`);
+			await this.#e.sh(['am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'], 60_000).catch((error: unknown) => {
+				if (isDead(error)) throw error;
+				this.#startNotes.push(`The home screen was not drawn within 60 s (${firstLine(error)}): the browser was started anyway`);
+			});
+		}
 		if (driving === 'geckodriver') {
 			// geckodriver starts Firefox itself, with the prefs in its config file.
 			const major = Number.parseInt(this.info.browserVersion, 10);
@@ -569,6 +599,9 @@ export class AndroidDevice implements Device {
 	async #firstDocument(probe: NonNullable<Site['probe']>, generation: number, url: string): Promise<void> {
 		const end = Date.now() + 90_000;
 		const done: string[] = [];
+		// What was in front at each round the browser ran unanswered, and how often it was brought forward.
+		const looks: (string | null)[] = [];
+		let forward = 0;
 		while (Date.now() < end) {
 			const wait = Math.min(5000, Math.max(250, end - Date.now()));
 			if (await probe.next(generation, wait).then(() => true, () => false)) {
@@ -588,8 +621,32 @@ export class AndroidDevice implements Device {
 				return [] as string[];
 			});
 			const running = await this.#running();
-			if (!answered.length && running) continue;
+			const stuck = repeatedDialog([...done, ...answered]);
+			if (stuck)
+				throw new DeviceDied(`${this.info.browser} did not start: the system kept answering "${stuck}" (waited on three times)${await this.#startEvidence()}`);
+			if (!answered.length && running) {
+				// Running behind another app (the launcher, as a person would see it): brought forward as a
+				// person does, opening it again, at most twice and only after two looks agree; said with
+				// what was in front and what the system logged just before.
+				looks.push(resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => '')));
+				// Said once: on a version whose dumpsys this does not read, the browser is never brought forward.
+				if (looks.length === 2 && looks.every((look) => look === null))
+					this.#startNotes.push(`What is in front could not be read from dumpsys on ${this.info.system}: the browser is not brought forward`);
+				if (!bringForward(looks, this.#pkg(), forward)) continue;
+				forward++;
+				const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '200'], 30_000).catch(() => '');
+				const why = logged.split('\n').filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish)_activity/.test(l)).slice(-4).map((l) => l.trim().slice(0, 160));
+				const note = `${this.info.browser} ran behind ${looks.at(-1)}: brought forward (${forward} of 2)${why.length ? `; the system logged before: ${why.join(' | ')}` : ''}`;
+				this.#startNotes.push(note);
+				done.push(note);
+				looks.length = 0;
+				await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
+					if (isDead(error)) throw error;
+				});
+				continue;
+			}
 			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
+			this.#startNotes.push(...answered, ...(running ? [] : ['started again, no longer running']));
 			// `am start -W` waits for the activity to draw, which a browser stuck starting never does:
 			// the wait goes on, the probe tells.
 			await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {

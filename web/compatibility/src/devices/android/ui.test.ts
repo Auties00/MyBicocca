@@ -31,7 +31,10 @@ import {
 	shellCommands,
 	shownNames,
 	taskOf,
-	welcomeStep
+	welcomeStep,
+	resumedPackage,
+	bringForward,
+	repeatedDialog
 } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
@@ -299,10 +302,13 @@ const ANR = (app: string) => `<hierarchy><node class="android.widget.FrameLayout
 <node class="android.widget.Button" resource-id="android:id/aerr_wait" text="Wait" package="android" clickable="true" bounds="[140,1120][940,1220]"/>
 </node></hierarchy>`;
 
-test('the system\'s "isn\'t responding" dialog: another app closed, the browser waited on', () => {
+test('the system\'s "isn\'t responding" dialog: another app closed; the browser, the launcher and System UI waited on', () => {
+	// Closed, the launcher came back to the front over the browser just started (CI run 51320866412).
 	const launcher = notResponding(parseHierarchy(ANR('Pixel Launcher')), ['firefox']);
-	assert.equal(launcher?.node.text, 'Close app');
+	assert.equal(launcher?.node.text, 'Wait');
 	assert.equal(launcher?.title, "Pixel Launcher isn't responding");
+	assert.equal(notResponding(parseHierarchy(ANR('System UI')), ['firefox'])?.node.text, 'Wait');
+	assert.equal(notResponding(parseHierarchy(ANR('Gmail')), ['firefox'])?.node.text, 'Close app');
 	assert.equal(notResponding(parseHierarchy(ANR('Firefox')), ['firefox'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(ANR('Chrome')), ['chrome', 'Chrome'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(LEGACY_MENU), ['firefox']), null);
@@ -446,4 +452,37 @@ test("Opera 105's welcome is gone past declining what it offers, a step at a tim
 	// Another browser's screen, or another package's "Next", is no step of Opera's welcome.
 	assert.equal(welcomeStep(parseHierarchy(captured('opera-105-welcome-terms.xml')), 'com.android.chrome'), null);
 	assert.equal(welcomeStep(parseHierarchy(CHROME), 'com.android.chrome'), null);
+});
+
+test('the activity in front, from dumpsys, on API 28, 30 and 34', () => {
+	// Opera30 locally; the launcher as android-34-phone-firefox-2 started behind it.
+	assert.equal(resumedPackage('    mResumedActivity: ActivityRecord{c7b8069 u0 com.opera.browser/com.opera.android.startup.WelcomeActivity t10}'), 'com.opera.browser');
+	// Real lines from local emulators just past boot (24 Dec): API 34 phone and tablet, API 28 tablet.
+	assert.equal(resumedPackage(' topResumedActivity=ActivityRecord{c885e7d u0 com.android.settings/.FallbackHome t5}'), 'com.android.settings');
+	assert.equal(resumedPackage(' topResumedActivity=ActivityRecord{8602cc3 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}'), 'com.google.android.apps.nexuslauncher');
+	assert.equal(resumedPackage(' mResumedActivity: ActivityRecord{94a94ed u0 com.google.android.sdksetup/.DefaultActivity t4}'), 'com.google.android.sdksetup');
+	assert.equal(resumedPackage('nothing resumed'), null);
+});
+
+test('a browser behind another app is brought forward after two looks agree, at most twice', () => {
+	const firefox = 'org.mozilla.firefox';
+	const launcher = 'com.google.android.apps.nexuslauncher';
+	// One look is not enough: a slow start may still be drawing.
+	assert.equal(bringForward([launcher], firefox, 0), false);
+	assert.equal(bringForward([launcher, launcher], firefox, 0), true);
+	// The browser in front at either look, or nothing read: left alone.
+	assert.equal(bringForward([launcher, firefox], firefox, 0), false);
+	assert.equal(bringForward([null, launcher], firefox, 0), false);
+	// Twice at most.
+	assert.equal(bringForward([launcher, launcher], firefox, 2), false);
+});
+
+test('a system dialog that keeps coming back ends the start, named', () => {
+	const wait = 'android: "Wait" to "Pixel Launcher isn\'t responding"';
+	// Answered twice, as #answer writes it: still waited on.
+	assert.equal(repeatedDialog([wait, 'firefox\'s welcome: "Next"', wait]), null);
+	// The third time: the start's failure, with the dialog's words.
+	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
+	// Different dialogs are counted apart.
+	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
 });
