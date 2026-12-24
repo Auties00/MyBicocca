@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Heads that stick inside a scrolled box</title>
+<!-- As the calendar's week in a low window: the box is taller than the window's room under the bar, opens
+     scrolled to its end, and its heads stay at its top however far it is scrolled. -->
+<style>
+	html { scroll-padding-top: 64px; }
+	body { margin: 0; font: 16px sans-serif; }
+	.bar { position: fixed; inset: 0 0 auto; height: 56px; z-index: 2; background: #ddd; }
+	main { padding-top: 120px; }
+	.box { height: 160vh; overflow-y: auto; background: #eef; }
+	.heads { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; background: #fff; }
+	button { width: 120px; height: 48px; }
+	.under { position: relative; }
+	.under i { position: absolute; inset: 0; background: #c00; }
+	.hours { height: 500vh; display: flex; align-items: flex-end; }
+	.after { height: 60vh; }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<main>
+	<div class="box">
+		<div class="heads">
+			<button>Monday</button>
+			<span class="under"><button>Buried day</button><i></i></span>
+		</div>
+		<div class="hours"><button>Evening</button></div>
+	</div>
+	<div class="after"></div>
+</main>
+<script>document.querySelector('.box').scrollTop = 1e6;</script>
+</body>
+</html>
