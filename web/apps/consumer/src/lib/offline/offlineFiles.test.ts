@@ -94,6 +94,8 @@ class World {
 	caches = new FakeCaches();
 	host?: Deploy;
 	fetched: string[] = [];
+	/** Those of them asked for past the browser's own cache. */
+	reloaded: string[] = [];
 	replacing = false;
 	room?: number;
 	/** Cuts the next answer for a path in half. */
@@ -109,6 +111,7 @@ class World {
 		const path = input instanceof Request ? new URL(input.url).pathname : String(input);
 		if (!this.host) throw new TypeError('Failed to fetch');
 		this.fetched.push(path);
+		if (init?.cache === 'reload') this.reloaded.push(path);
 		init?.signal?.throwIfAborted();
 		const { answer } = this;
 		this.answer = undefined;
@@ -269,6 +272,15 @@ describe('a first visit', () => {
 		world.host = { ...v1, files };
 		await expect(world.worker(v1).install()).rejects.toThrow();
 		expect(world.caches.paths('bundles')).toEqual([]);
+	});
+
+	it('asks past the browser’s cache for a file it has the page in place of', async () => {
+		world.host = v1;
+		world.answer = new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
+		await world.worker(v1).install();
+		expect(world.fetched.filter((path) => path === v1.scripts[0])).toHaveLength(2);
+		expect(world.reloaded).toEqual([v1.scripts[0]]);
+		expect(await (await world.caches.match(v1.scripts[0]))?.text()).toBe('start app.v1.js');
 	});
 
 	it('keeps nothing of a file cut on the way', async () => {
