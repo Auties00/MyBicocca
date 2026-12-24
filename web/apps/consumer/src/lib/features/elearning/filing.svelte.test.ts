@@ -7,12 +7,15 @@ import type { FiledList } from './filing.svelte.ts';
 
 const app = vi.hoisted(() => ({
 	session: {} as { current: unknown },
+	calendars: { settled: true, calendars: [], load: async () => undefined },
+	/** The accounts whose plans were to be read again, and how often the index was asked by then. */
+	invalidated: [] as [account: string, asked: number][],
 	asked: [] as { account: string; answer: (index: CourseIndex) => void; fail: () => void }[]
 }));
 
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: app.session }));
 vi.mock('#lib/features/calendars/store.svelte.ts', () => ({
-	externalCalendarsStore: () => ({ settled: true, calendars: [], load: async () => undefined })
+	externalCalendarsStore: () => app.calendars
 }));
 vi.mock('#lib/features/courseSelection/courseIndex.ts', () => ({
 	courseIndexQuery: (scope: { account: { id: string } }) => ({
@@ -26,7 +29,9 @@ vi.mock('#lib/features/courseSelection/courseIndex.ts', () => ({
 				});
 			}),
 		policy: { staleMs: 0 }
-	})
+	}),
+	invalidatePlans: (scope: { account: { id: string } }) =>
+		app.invalidated.push([scope.account.id, app.asked.length])
 }));
 
 const { cache } = await import('#lib/data/query.svelte.ts');
@@ -103,6 +108,8 @@ const settle = async (ms = 0) => {
 beforeEach(async () => {
 	vi.useFakeTimers();
 	app.asked.length = 0;
+	app.invalidated.length = 0;
+	app.calendars.settled = true;
 	await cache.remove(['acct']);
 	signIn('a');
 });
@@ -127,11 +134,11 @@ describe('CourseFiling', () => {
 		const { value: list } = mounted(() => filing.list(() => true));
 		await settle(INDEX_WAIT_MS - 1);
 		expect(page(list)).toBeUndefined();
-		expect(filing.refreshing).toBe(true);
+		expect(list.refreshing).toBe(true);
 		app.asked[0].answer(INDEX);
 		await settle();
 		expect(page(list)).toEqual(ORDER);
-		expect(filing.refreshing).toBe(false);
+		expect(list.refreshing).toBe(false);
 	});
 
 	it('lets the courses through at the limit, and a late answer moves nothing', async () => {
@@ -139,7 +146,7 @@ describe('CourseFiling', () => {
 		const { value: list } = mounted(() => filing.list(() => true));
 		await settle(INDEX_WAIT_MS);
 		expect(page(list)).toEqual(MOODLE);
-		expect(filing.refreshing).toBe(false);
+		expect(list.refreshing).toBe(false);
 		app.asked[0].answer(INDEX);
 		await settle();
 		expect(page(list)).toEqual(MOODLE);
@@ -184,7 +191,7 @@ describe('CourseFiling', () => {
 		app.asked[0].answer(CHANGED);
 		await settle();
 		expect(page(list)).toEqual(ORDER);
-		expect(first.value.refreshing).toBe(false);
+		expect(list.refreshing).toBe(false);
 		close();
 		first.close();
 		const { value: filing } = mounted(() => new CourseFiling());
@@ -197,14 +204,15 @@ describe('CourseFiling', () => {
 		await settle(INDEX_WAIT_MS);
 		app.asked[0].fail();
 		await settle();
-		const refreshed = filing.refresh();
+		const refreshed = list.refresh();
+		expect(app.invalidated).toEqual([['a', 1]]);
 		await settle(INDEX_WAIT_MS);
-		expect(filing.refreshing).toBe(true);
+		expect(list.refreshing).toBe(true);
 		expect(page(list)).toEqual(MOODLE);
 		app.asked[1].answer(INDEX);
 		await refreshed;
 		await settle();
-		expect(filing.refreshing).toBe(false);
+		expect(list.refreshing).toBe(false);
 		expect(page(list)).toEqual(ORDER);
 	});
 
@@ -219,10 +227,62 @@ describe('CourseFiling', () => {
 		const pane = mounted(() => filing.list(() => true));
 		await settle();
 		expect(beside(pane.value)).toEqual(MOODLE);
-		await Promise.all([filing.refresh(), settle().then(() => app.asked.at(-1)!.answer(INDEX))]);
+		await Promise.all([pane.value.refresh(), settle().then(() => app.asked.at(-1)!.answer(INDEX))]);
 		await settle();
 		expect(beside(pane.value)).toEqual(ORDER);
 		expect(page(mounted(() => filing.list(() => true)).value)).toEqual(ORDER);
+	});
+
+	it('leaves a refresh that ends beside a course for the next visit', async () => {
+		const { value: filing, close } = mounted(() => new CourseFiling());
+		const onPage = mounted(() => filing.list(() => true));
+		await settle(INDEX_WAIT_MS);
+		app.asked[0].fail();
+		await settle();
+		const refreshed = onPage.value.refresh();
+		await settle(2_000);
+		onPage.close();
+		const pane = mounted(() => filing.list(() => true));
+		expect(beside(pane.value)).toEqual(MOODLE);
+		expect(pane.value.refreshing).toBe(false);
+		app.asked[1].answer(INDEX);
+		await refreshed;
+		await settle();
+		expect(beside(pane.value)).toEqual(MOODLE);
+		pane.close();
+		close();
+		const { value: next } = mounted(() => new CourseFiling());
+		expect(page(mounted(() => next.list(() => true)).value)).toEqual(ORDER);
+	});
+
+	it('keeps the courses on screen after a refresh with nothing to read', async () => {
+		app.calendars.settled = false;
+		const { value: filing } = mounted(() => new CourseFiling());
+		const { value: list } = mounted(() => filing.list(() => true));
+		await settle(INDEX_WAIT_MS);
+		expect(page(list)).toEqual(MOODLE);
+		await list.refresh();
+		await settle();
+		expect(page(list)).toEqual(MOODLE);
+	});
+
+	it("moves nothing in another account when the last one's refresh ends", async () => {
+		const { value: filing } = mounted(() => new CourseFiling());
+		const { value: list } = mounted(() => filing.list(() => true));
+		await settle();
+		app.asked[0].answer(INDEX);
+		await settle();
+		const refreshed = list.refresh();
+		await settle();
+		signIn('b');
+		await settle(INDEX_WAIT_MS);
+		expect(page(list)).toEqual(MOODLE);
+		app.asked.at(-1)!.answer(INDEX);
+		await settle();
+		app.asked[1].answer(CHANGED);
+		await refreshed;
+		await settle();
+		expect(page(list)).toEqual(MOODLE);
 	});
 
 	it("waits anew for another account, never with the last one's index", async () => {

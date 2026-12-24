@@ -4,7 +4,11 @@ import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { QuerySnapshot } from '#lib/data/queryCache.ts';
 import { session, type SessionScope } from '#lib/data/session.svelte.ts';
 import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
-import { courseIndexQuery, type CourseIndex } from '#lib/features/courseSelection/courseIndex.ts';
+import {
+	courseIndexQuery,
+	invalidatePlans,
+	type CourseIndex
+} from '#lib/features/courseSelection/courseIndex.ts';
 import type { CourseShelves, EnrolledCourse } from './courses.ts';
 import { courseOwners } from './owners.ts';
 
@@ -71,6 +75,14 @@ export interface FiledList {
 	readonly settled: boolean;
 	/** Where `courses` go. */
 	shelves(courses: readonly EnrolledCourse[]): CourseShelves;
+	/** Whether the order can still change: the list waits for it, or for its refresh. */
+	readonly refreshing: boolean;
+	/**
+	 * Reads the plans again, as the student asked, and files the courses by what comes. An answer
+	 * that finds the list gone waits for the next visit: the list on screen then isn't the one the
+	 * student refreshed.
+	 */
+	refresh(): Promise<void>;
 }
 
 /**
@@ -91,7 +103,6 @@ export class CourseFiling {
 	readonly #shown = $derived(this.#lists > 0);
 	/** The refreshes done. */
 	#round = $state(0);
-	#refreshes = $state(0);
 	readonly #visit = $derived.by(() => {
 		void this.#round;
 		void this.#accountId;
@@ -115,19 +126,19 @@ export class CourseFiling {
 		});
 	}
 
-	/** Whether the order can still change: the lists wait for it, or a refresh is on its way. */
-	get refreshing(): boolean {
-		return this.#refreshes > 0 || (this.#shown && this.#visit?.waiting === true);
-	}
-
 	/**
 	 * A list on the page, called while its component initializes. `ready` says whether the rest of
 	 * what it waits for is there: until then, a newer index still counts.
 	 */
 	list(ready: () => boolean): FiledList {
+		let gone = false;
+		let refreshes = $state(0);
 		$effect(() => {
 			untrack(() => this.#lists++);
-			return () => untrack(() => this.#lists--);
+			return () => {
+				gone = true;
+				untrack(() => this.#lists--);
+			};
 		});
 		const held = $derived(ready() ? this.#visit?.hold() : undefined);
 		const shelves = (courses: readonly EnrolledCourse[]): CourseShelves => ({
@@ -136,27 +147,29 @@ export class CourseFiling {
 			calendars: this.calendars.map((calendar) => calendar.id),
 			lead: leadCareer(this.careers)?.id
 		});
+		const waiting = $derived(this.#visit?.waiting === true);
+		const refresh = async () => {
+			const visit = this.#visit;
+			const scope = session.current;
+			if (!visit || !scope) return;
+			const { key } = indexQuery(scope);
+			invalidatePlans(scope, this.careers);
+			refreshes++;
+			await cache.refresh(key);
+			refreshes--;
+			/* Without an answer, as while the calendars are read, a new visit would wait all over. */
+			if (!gone && visit === this.#visit && cache.peek(key).data !== undefined) this.#round++;
+		};
 		return {
 			get settled() {
 				return held !== undefined;
 			},
-			shelves
+			get refreshing() {
+				return refreshes > 0 || waiting;
+			},
+			shelves,
+			refresh
 		};
-	}
-
-	/** Loads the index again, as the student asked, and files the courses by what comes. */
-	async refresh(): Promise<void> {
-		const visit = this.#visit;
-		const scope = session.current;
-		if (!visit || !scope) return;
-		const { key } = indexQuery(scope);
-		this.#refreshes++;
-		try {
-			await cache.refresh(key);
-		} finally {
-			this.#refreshes--;
-		}
-		if (visit === this.#visit && cache.peek(key).data !== undefined) this.#round++;
 	}
 }
 
