@@ -148,8 +148,14 @@ function look(
 		right = Math.min(r.right, v.left + v.width),
 		top = Math.max(r.top, v.top),
 		bottom = Math.min(r.bottom, v.top + v.height);
+	// Where it ended up and what showed, in the message: on iOS 26.0 a page's back link, whose page was
+	// scrolled to its top, could not say why (CI run 51320866412, ios-26.0-phone-2, 43 pages).
 	if (right - left < Math.min(r.width, 24) - 1 || bottom - top < Math.min(r.height, 24) - 1)
-		return 'Cannot be scrolled into view: ' + describe(e);
+		return (
+			'Cannot be scrolled into view: ' +
+			describe(e) +
+			` (at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}; shown ${Math.round(v.left)},${Math.round(v.top)} ${Math.round(v.width)}x${Math.round(v.height)}; scrolled to ${Math.round(scrollY)})`
+		);
 	const x = (left + right) / 2,
 		y = (top + bottom) / 2;
 	const hit = document.elementFromPoint(x, y);
