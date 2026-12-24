@@ -11,7 +11,7 @@ import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, runSteps, steady } from './steps.ts';
+import { arrived, runSteps, steady, uncontrolled } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -341,5 +341,23 @@ describe('steady', () => {
 		);
 		assert.match(error.message, /to hold still: the page took \d+ s to answer, too slow for a second reading \(first reading \(10,10,100,40\)\)$/);
 		assert.doesNotMatch(error.message, /moving/);
+	});
+});
+
+describe('uncontrolled', () => {
+	it('hears a worker that speaks although the list of notes is full', async () => {
+		const notes = Array.from({ length: 200 }, (_, i) => `note ${i}`);
+		let heard: string[] = [];
+		const site = { worker: notes, listenToWorker: () => ((heard = []), () => heard) } as unknown as Site;
+		const device = {
+			info: { browser: 'webview' },
+			call: async () => {
+				notes.shift();
+				notes.push('v1 install');
+				heard.push('v1 install');
+				return false;
+			}
+		} as unknown as Device;
+		await assert.rejects(uncontrolled(device, site, 'it has none'), /should run none \(it has none\): v1 install/);
 	});
 });
