@@ -212,8 +212,11 @@ export interface Device {
 	bars?: {
 		/** Screen pixels the browser's and system's bars take at the top and bottom. */
 		measure(): Promise<{ top: number; bottom: number }>;
-		/** Swipes the page so that bars that fold, fold. Returns whether they did. */
-		fold(): Promise<boolean>;
+		/**
+		 * Swipes the page so that bars that fold, fold. Returns whether they did; with `check` false
+		 * the bars are not measured (where it is costly) and it returns true.
+		 */
+		fold(check?: boolean): Promise<boolean>;
 		/** Moves the address or tab bar, where the browser lets it move; relaunches if it must. */
 		place?: (where: 'top' | 'bottom' | 'compact') => Promise<void>;
 	};

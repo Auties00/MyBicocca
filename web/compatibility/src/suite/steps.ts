@@ -472,7 +472,9 @@ async function noAlerts(d: Device, where: string) {
  * wrong after a while is wrong.
  */
 export async function audit(d: Device, where: string, scope?: string) {
-	if (d.bars) await d.bars.fold();
+	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
+	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412).
+	if (d.bars) await d.bars.fold(false);
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {

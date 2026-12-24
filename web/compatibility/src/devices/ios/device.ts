@@ -16,7 +16,8 @@
 // fixed scripts of scripts.ts; films are film.ts's.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { timed, wait as delay, writeTiming } from './timing.ts';
 import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
@@ -113,6 +114,36 @@ interface State {
 	bars?: 'top' | 'bottom' | 'compact';
 }
 
+/**
+ * Page-to-screen mappings, per viewport (`mappingKey`: the orientation and the viewport's size, so a
+ * page zoom or a window of another size has a key of its own). `calibrated` holds the keys Appium's
+ * calibration measured; any other mapping set under a key (a first estimate, or one the markers taught)
+ * takes the key out of it. Everything that moves the page on the screen (bars placed, page zoom or
+ * desktop site, a window mode or size, a turn, a new session) clears them all; folding the bars drops
+ * only what is not calibrated, as the next scenario starts on the blank page with the bars out again.
+ * A mapping only tells the markers where to look first: what is pressed is where they are found.
+ */
+export class Mappings extends Map<string, Mapping> {
+	readonly calibrated = new Set<string>();
+	override set(key: string, mapping: Mapping, calibrated = false) {
+		if (calibrated) this.calibrated?.add(key);
+		else this.calibrated?.delete(key);
+		return super.set(key, mapping);
+	}
+	override delete(key: string) {
+		this.calibrated.delete(key);
+		return super.delete(key);
+	}
+	override clear() {
+		this.calibrated.clear();
+		super.clear();
+	}
+	/** Drops every mapping that is not Appium's own calibration (after the bars fold). */
+	dropGuesses() {
+		for (const key of [...this.keys()]) if (!this.calibrated.has(key)) super.delete(key);
+	}
+}
+
 /** The simulator, the session and what every view of the device shares. */
 export class Core {
 	browser!: WebdriverIO.Browser;
@@ -123,7 +154,9 @@ export class Core {
 	expected?: string;
 	scale?: number;
 	statusBar = 0;
-	readonly mappings = new Map<string, Mapping>();
+	readonly mappings = new Mappings();
+	/** The screen in points by orientation (`screenPoints`): its size changes with nothing else. */
+	readonly screens = new Map<string, { width: number; height: number }>();
 	/** The browser's own pages, whatever tab. */
 	page!: Chooser;
 	/** The web views there before the last press or navigation: what `opened` compares with. */
@@ -324,7 +357,7 @@ export class IosDevice implements Device {
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
 		this.bars = {
 			measure: () => this.guard('bars', async () => this.inPixels((await this.screenPoints()).bars)),
-			fold: () => this.guard('bars', () => fold(this)),
+			fold: (check?: boolean) => this.guard('bars', () => fold(this, check)),
 			...(movable ? { place: (where: 'top' | 'bottom' | 'compact') => this.guard('bars', () => place(this, where)) } : {})
 		};
 		this.popups = {
@@ -332,8 +365,8 @@ export class IosDevice implements Device {
 			windows: () => this.guard('popups', () => this.windows())
 		};
 		this.film = {
-			start: (file) => this.guard('film', () => filmStart(this, file)),
-			stop: () => this.guard('film', () => filmStop(this))
+			start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
+			stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
 		};
 		this.apply = (settings) => this.guard('apply', () => change(this, settings));
 		const major = parseVersion(core.sim.version).major;
@@ -399,7 +432,8 @@ export class IosDevice implements Device {
 		let stopped = false;
 		const crashed = (async (): Promise<never> => {
 			for (;;) {
-				await delay(GPU_POLL_MS);
+				// Beside the work it watches: not one of the suite's waits.
+				await sleep(GPU_POLL_MS);
 				if (stopped) return new Promise<never>(() => {});
 				const report = await gpuCrashSince(this.core.since);
 				if (report && !stopped) throw new DeviceDied(`${what}: the simulator's GPU stand-in crashed (${report}): the page cannot draw or answer`);
@@ -654,7 +688,8 @@ return true;`,
 		try {
 			for (let look = 0; look < 3; look++) {
 				if (look) await delay(300);
-				if ('found' in findMarkers((await this.frame()).png)) return true;
+				const { png } = await this.frame();
+				if ('found' in (await timed('markers', () => findMarkers(png)))) return true;
 			}
 			return false;
 		} finally {
@@ -665,7 +700,11 @@ return true;`,
 	// ---- The screen -------------------------------------------------------------------------------
 
 	/** The upright screenshot, its pixels per point and its size. */
-	private async frame() {
+	private frame() {
+		return timed('screenshots', () => this.screenshotNow());
+	}
+
+	private async screenshotNow() {
 		const { core } = this;
 		const file = join(core.results, `.simulator-${++core.shots}.png`);
 		try {
@@ -704,6 +743,7 @@ return true;`,
 		const { webViews } = nativeElements(xml);
 		const bars = nativeBars(xml, screen, this.core.statusBar);
 		const webView = webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+		this.core.screens.set(this.core.state.orientation, screen);
 		return { frame, screen, bars, webView };
 	}
 
@@ -722,8 +762,12 @@ return true;`,
 	 */
 	private async calibrate() {
 		if ((await this.doc()).url !== this.core.blank) throw Error('Calibration runs on the blank page only');
+		const key = this.mappingKey(await this.viewport());
+		// Measured for this shape already, and nothing since moved the page on the screen (`Mappings`):
+		// it took 1.5 s a scenario on iOS 15.5 and 14 s on 18.6 (CI run 51320866412).
+		if (this.core.mappings.calibrated.has(key)) return;
 		const mapping = await this.inWeb(() => this.driver.execute('mobile: calibrateWebToRealCoordinatesTranslation') as Promise<Mapping>, false);
-		this.core.mappings.set(this.mappingKey(await this.viewport()), mapping);
+		this.core.mappings.set(key, mapping, true);
 	}
 
 	/** The mapping known for this viewport, or a first estimate from the web view and the bars. */
@@ -802,7 +846,7 @@ return true;`,
 				if (look) await delay(300);
 				const frame = await this.frame();
 				scale = frame.scale;
-				result = findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale));
+					result = await timed('markers', () => findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale)));
 			}
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
@@ -820,7 +864,7 @@ return true;`,
 		let marks: ReturnType<typeof markerBlobs>;
 		try {
 			const { png } = await this.frame();
-			marks = markerBlobs(png);
+			marks = await timed('markers', () => markerBlobs(png));
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
 		}
@@ -847,7 +891,8 @@ return true;`,
 			await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 			await delay(300);
 			// The markers were erased before the press: none may be left over the screen after it.
-			if (!markersGone((await this.frame()).png)) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
+			const { png } = await this.frame();
+			if (!(await timed('markers', () => markersGone(png)))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
 		});
 	}
 
@@ -1152,6 +1197,8 @@ return true;`,
 	reset() {
 		return this.guard('reset', async () => {
 			const { core } = this;
+			// What the scenario before took, by kind of work (timing.ts).
+			await writeTiming(core.results);
 			// A scenario that ended in failure may have left something of the browser's own over the page:
 			// closed first, so that one mistake costs one scenario, not every later one.
 			const left = core.clear ? [] : await this.uncover();
@@ -1272,14 +1319,15 @@ return true;`,
 		this.token.check('close');
 		if (this.onClose) return this.onClose();
 		const { core } = this;
-		await filmStop(this).catch((error: Error) => {
+		await timed('film', () => filmStop(this)).catch((error: Error) => {
 			if (error instanceof Abandoned) throw error;
 			console.warn(`The last film was not finished: ${error.message}`);
 		});
 		// The Mac's own time zone, which the last scenario may have changed, as it was.
 		if (core.state.timeZone !== undefined)
 			await hostZone(this, undefined).catch((error: Error) => console.warn(`The Mac's time zone was not put back: ${error.message}`));
-		await Promise.race([this.driver.deleteSession().catch(() => {}), delay(30000)]);
+		await writeTiming(core.results);
+		await Promise.race([this.driver.deleteSession().catch(() => {}), sleep(30000)]);
 		this.token.check('close');
 		await core.appium.stop();
 	}
