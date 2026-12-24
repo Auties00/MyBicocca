@@ -26,8 +26,10 @@ export async function setWindow(d: View, mode: WindowMode) {
 	core.state.window = mode;
 	core.mappings.clear();
 	if (parseVersion(core.sim.version).major >= 26) {
-		const option = { full: 'Full Screen Apps', 'ipados-windows': 'Windowed Apps', 'stage-manager': 'Stage Manager' }[mode as 'full'];
-		await ui.settings(d.native, 'Multitasking & Gestures', option).catch((error: Error) => {
+		// Each by its names across 26.x: "Full-Screen Apps" on 26.5 (rented Mac, 24 Dec 2026).
+		const option = { full: ['Full-Screen Apps', 'Full Screen Apps'], 'ipados-windows': ['Windowed Apps'], 'stage-manager': ['Stage Manager'] }[mode as 'full'];
+		// A row of Settings' own list: its search does not always find the page (ui.ts `settings`).
+		await ui.settings(d.native, 'Multitasking & Gestures', option, true).catch((error: Error) => {
 			// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
 			if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
 				throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
@@ -41,8 +43,15 @@ export async function setWindow(d: View, mode: WindowMode) {
 		else if (mode !== 'full') await ui.multitask(d.native, mode as 'split-half');
 	}
 	await delay(1000);
-	const own = await ui.appWindow(d.native);
+	let own = await ui.appWindow(d.native);
 	const { screen } = await d.screenPoints();
+	// iPadOS 26 gives an app the window it last had, which may be as large as the screen (the 26.5 iPad on
+	// the rented Mac, 24 Dec 2026: Windowed Apps on, Safari's window 820x1180 on an 820x1180 screen, only
+	// its corner showing): made smaller as a person does it, by that corner.
+	if (parseVersion(core.sim.version).major >= 26 && mode !== 'full' && windowFits('full', own, screen)) {
+		await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4));
+		own = await ui.appWindow(d.native);
+	}
 	if (!windowFits(mode, own, screen))
 		throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
 	core.context = undefined;
