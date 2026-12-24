@@ -240,16 +240,36 @@ export function scrollWindow(options: { left?: number; top?: number }) {
 	}
 }
 
+/**
+ * Where the part of the window that shows starts, in the coordinates of client rects: the visual
+ * viewport's page position less the window's scroll, which the standard makes equal to its
+ * offsetTop and offsetLeft. Safari on iOS gives client rects and scrollY from the visible part itself
+ * while its offsetTop still says how far that part is moved: pageTop - scrollY 0 where offsetTop said
+ * 135 and 205 (iOS 26.0, a phone turned, the keys up) and 202 and 190 (iOS 15.5 upright), a fixed box
+ * at top 0 reading minus that offset (rented Mac, 24 Dec 2026). Taking offsetTop off again put the
+ * visible part where it was not: a field in view outside it, a button under the keys inside it. The
+ * values a fake keyboard sets (state.ts `fakeKeyboard`) are taken as they are.
+ */
+export function visibleOffset(
+	vv: Pick<VisualViewport, 'offsetLeft' | 'offsetTop' | 'pageLeft' | 'pageTop'> | null | undefined,
+	scroll: { x: number; y: number }
+): { left: number; top: number } {
+	if (!vv) return { left: 0, top: 0 };
+	if (Object.prototype.hasOwnProperty.call(vv, 'offsetTop')) return { left: vv.offsetLeft, top: vv.offsetTop };
+	return { left: vv.pageLeft - scroll.x, top: vv.pageTop - scroll.y };
+}
+
 /** The viewport as the contract describes it. */
 export function viewport(): Viewport {
 	const vv = window.visualViewport;
+	const offset = visibleOffset(vv, { x: scrollX, y: scrollY });
 	return {
 		innerWidth,
 		innerHeight,
 		devicePixelRatio,
 		visual: {
-			offsetLeft: vv?.offsetLeft ?? 0,
-			offsetTop: vv?.offsetTop ?? 0,
+			offsetLeft: offset.left,
+			offsetTop: offset.top,
 			width: vv?.width ?? innerWidth,
 			height: vv?.height ?? innerHeight,
 			scale: vv?.scale ?? 1

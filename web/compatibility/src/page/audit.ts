@@ -17,14 +17,16 @@ import {
 	splits,
 	styleOf,
 	topLayer,
+	visibleOffset,
 	type Control
 } from './dom.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
 function view() {
 	const vv = window.visualViewport;
+	const offset = visibleOffset(vv, { x: scrollX, y: scrollY });
 	return vv && vv.width > innerWidth - 2
-		? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
+		? { left: offset.left, top: offset.top, width: vv.width, height: vv.height }
 		: { left: 0, top: 0, width: innerWidth, height: innerHeight };
 }
 
