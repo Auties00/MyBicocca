@@ -71,8 +71,10 @@ area(() => {
 		if (moved !== placed) throw Error(`The dialog moved: ${placed} became ${moved}`);
 		// pixelmatch (suite/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
 		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
-		// of the dialog, whose places are compared to the hundredth of a pixel above.
-		const same = restored(before, after);
+		// of the dialog, whose places are compared to the hundredth of a pixel above. iOS 15 draws the
+		// edges of the dialog's parts again a pixel aside after a turn (CI run 51497325102: 0.48%, the
+		// parts in place): there an edge counts only where neither picture has its colour within a pixel.
+		const same = restored(before, after, { redrawn: c.target.kind === 'ios' && /^15\./.test(c.target.version) });
 		if (!same.same) {
 			await mkdir(join(c.results, 'turning'), { recursive: true });
 			await writeFile(join(c.results, 'turning', 'before.png'), before);

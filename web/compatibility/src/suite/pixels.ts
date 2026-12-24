@@ -1,6 +1,9 @@
 // Whether a page is restored after turning the device and back: two viewport screenshots compared
 // with pixelmatch. For the suite's turning scenarios; anti-aliased pixels do not count, since text is
-// never drawn twice in exactly the same way.
+// never drawn twice in exactly the same way. With `redrawn`, nor do edges drawn again a pixel aside:
+// a pixel counts only if neither picture has a pixel of nearly its colour within one pixel around it
+// in the other (iOS 15 redraws the edges of a dialog's fields, buttons and icons so after a turn, its
+// parts in place to the hundredth of a pixel: 0.48% of the picture, CI run 51497325102).
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
@@ -18,17 +21,60 @@ export interface Restored {
 	picture?: Buffer;
 }
 
-export function restored(before: Buffer, after: Buffer, options: { threshold?: number; noticeable?: number } = {}): Restored {
+export function restored(
+	before: Buffer,
+	after: Buffer,
+	options: { threshold?: number; noticeable?: number; redrawn?: boolean } = {}
+): Restored {
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return { same: false, share: 1, otherSize: true };
+	const threshold = options.threshold ?? 0.1;
 	const out = new PNG({ width: a.width, height: a.height });
-	const changed = pixelmatch(a.data, b.data, out.data, a.width, a.height, {
-		threshold: options.threshold ?? 0.1,
-		includeAA: false,
-		diffColor: [214, 20, 48],
-		alpha: 0.3
-	});
+	let changed = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold, includeAA: false, diffColor: DIFF, alpha: 0.3 });
+	if (options.redrawn) {
+		// The pixels pixelmatch painted in DIFF: those drawn again a pixel aside go back to the page's
+		// own colour, pale as the rest, and are not counted.
+		const most = MAX_DELTA * threshold * threshold;
+		for (let y = 0; y < a.height; y++)
+			for (let x = 0; x < a.width; x++) {
+				const i = 4 * (y * a.width + x);
+				if (out.data[i] !== DIFF[0] || out.data[i + 1] !== DIFF[1] || out.data[i + 2] !== DIFF[2]) continue;
+				if (!nearby(a, i, b, x, y, most) || !nearby(b, i, a, x, y, most)) continue;
+				const grey = 255 + ((0.299 * b.data[i] + 0.587 * b.data[i + 1] + 0.114 * b.data[i + 2] - 255) * 0.3);
+				out.data.fill(Math.round(grey), i, i + 3);
+				changed--;
+			}
+	}
 	const share = changed / (a.width * a.height || 1);
 	return { same: share < (options.noticeable ?? NOTICEABLE), share, otherSize: false, picture: PNG.sync.write(out) };
+}
+
+const DIFF: [number, number, number] = [214, 20, 48];
+/** pixelmatch's largest colour difference (YIQ): its threshold is a share of it, squared. */
+const MAX_DELTA = 35215;
+
+/** Whether the pixel at byte `i` of `from` has one of nearly its colour within one pixel around (x, y) in `to`. */
+function nearby(from: PNG, i: number, to: PNG, x: number, y: number, most: number) {
+	for (let dy = -1; dy <= 1; dy++)
+		for (let dx = -1; dx <= 1; dx++) {
+			const nx = x + dx,
+				ny = y + dy;
+			if (nx < 0 || ny < 0 || nx >= to.width || ny >= to.height) continue;
+			if (delta(from.data, i, to.data, 4 * (ny * to.width + nx)) <= most) return true;
+		}
+	return false;
+}
+
+/** pixelmatch's colour difference (YIQ, squared), blending each pixel on white by its alpha. */
+function delta(a: Buffer, i: number, b: Buffer, j: number) {
+	const blend = (c: number, alpha: number) => 255 + (c - 255) * alpha;
+	const [r1, g1, b1] = [0, 1, 2].map((k) => blend(a[i + k], a[i + 3] / 255));
+	const [r2, g2, b2] = [0, 1, 2].map((k) => blend(b[j + k], b[j + 3] / 255));
+	const y = (r: number, g: number, bl: number) => r * 0.29889531 + g * 0.58662247 + bl * 0.11448223;
+	const iq = (r: number, g: number, bl: number) => [r * 0.59597799 - g * 0.2741761 - bl * 0.32180189, r * 0.21147017 - g * 0.52261711 + bl * 0.31114694];
+	const dy = y(r1, g1, b1) - y(r2, g2, b2);
+	const [i1, q1] = iq(r1, g1, b1);
+	const [i2, q2] = iq(r2, g2, b2);
+	return 0.5053 * dy * dy + 0.299 * (i1 - i2) ** 2 + 0.1957 * (q1 - q2) ** 2;
 }
