@@ -20,6 +20,10 @@ area(() => {
 		scenario('after the policies', async (_t, c) => {
 			await c.device.open('after the policies');
 		});
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'deadline')
+		scenario('after the deadline', async (_t, c) => {
+			await c.device.open('after the deadline');
+		});
 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'hang')
 		scenario('hangs', async (_t, c) => {
 			await c.device.open('hanging');

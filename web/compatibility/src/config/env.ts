@@ -33,6 +33,12 @@ export const Env = z.object({
 	 * pin's hash is checked as for any download. Absent locally, where APKMirror is asked directly.
 	 */
 	MYBICOCCA_APK_MIRROR: z.url().optional(),
+	/**
+	 * When the job must have written its report (ISO 8601): its own time limit less the report's
+	 * margin, which the workflow sets. A scenario that would start after it is not run and counts as
+	 * failed, named, rather than lost with a job the runner cancels (suite/context.ts).
+	 */
+	MYBICOCCA_DEADLINE: z.iso.datetime({ offset: true }).optional(),
 	/** Desktop browsers with no window (local runs; CI is headful, for films and stills). */
 	MYBICOCCA_HEADLESS: z.enum(['0', '1']).optional(),
 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */

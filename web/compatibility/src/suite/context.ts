@@ -239,6 +239,12 @@ export function area(define: (c: Context) => void) {
 	if (current) define(current);
 }
 
+/** The job's deadline (`MYBICOCCA_DEADLINE`) in ms, if it has one. */
+export function jobDeadline(env: NodeJS.ProcessEnv = process.env): number | undefined {
+	const at = Env.parse(env).MYBICOCCA_DEADLINE;
+	return at === undefined ? undefined : Date.parse(at);
+}
+
 /**
  * Whether the `n`-th scenario (from 0, in the order the areas define them) is one of the part's: dealt
  * out in turn, so every part has some of each area (config/ios.ts IOS_PARTS).
@@ -330,6 +336,10 @@ export function scenario(
 	};
 	test(name, testOptions, async (t) => {
 		await c.restarting;
+		// The job's time is up: not run, and failed, so the report names it and the job does not pass.
+		const deadline = jobDeadline();
+		if (deadline !== undefined && Date.now() >= deadline)
+			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
 		if (c.stopped) return t.skip(c.stopped);
 		if (!c.device) return t.skip('The browser did not start');
 		const real = c.device;

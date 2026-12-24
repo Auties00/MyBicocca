@@ -110,6 +110,22 @@ test("a desktop's policy check runs on the browser itself, through the desktop m
 	assert.ok(lines().some((l) => l.endsWith(' policies checked')), lines().join('\n'));
 });
 
+test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
+	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
+	const code = await exited;
+	assert.notEqual(code, 0, output());
+	assert.notEqual(code, 143, 'failed, not stopped');
+	const r = report(1);
+	assert.ok(validate(r).valid);
+	// The start itself is the browser's launch, not a scenario: the deadline holds for the scenarios.
+	for (const name of ['the policies took effect', 'after the deadline']) {
+		const entry = r.results.tests.find((t: { name: string }) => t.name === name);
+		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
+		assert.match(entry.message, /Not run: the job's time ran out/);
+	}
+	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');
+});
+
 test('a stopped job starts no further configuration; the one running reports, closes and ends', { timeout: 300_000 }, async () => {
 	const { child, exited, lines, screen, report, output } = job('hang');
 	for (let i = 0; !lines().includes('screen-1 open hanging'); i++) {
