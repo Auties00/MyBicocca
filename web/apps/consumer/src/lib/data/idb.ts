@@ -26,6 +26,14 @@
 export type StoreName = 'keys' | 'vault' | 'meta' | 'cache';
 
 const NAME = __DEMO__ ? 'mybicocca-demo' : 'mybicocca';
+/**
+ * Raising it shuts out the older version of the app: a browser refuses to open a database with a lower
+ * number than it has. The older version can still run after the newer one has raised it: offline, it
+ * opens until the newer one has all its files (page() in offline/offlineFiles.ts), and a rollback
+ * brings it back. It then keeps its data in memory and finds no account, as if signed out; nothing
+ * stored is lost. So keep the number while both can read a change; where they can't, first release a
+ * version that copes with the higher number.
+ */
 const VERSION = 1;
 const STORES: readonly StoreName[] = ['keys', 'vault', 'meta', 'cache'];
 /** Far beyond a healthy open, which takes milliseconds; past it the open is tried once more. */
