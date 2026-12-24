@@ -131,6 +131,11 @@ export interface Device {
 	press(what: { css: string; text?: string }): Promise<void>;
 	/** Presses the field and types the text with the device's keyboard. */
 	fill(what: { css: string }, text: string): Promise<void>;
+	/**
+	 * The system's side when a scenario failed (Android): what is resumed in front, the windows on the
+	 * screen, and the last activity events. Asked only for a failure's evidence (report/evidence.ts).
+	 */
+	systemState?: () => Promise<{ browser: string; resumed: string | null; windows: string[]; events: string[] }>;
 	/** What the browser's start needed besides opening the address (a question answered, the browser brought forward), for the report. */
 	startNotes?: () => string[];
 	/** One key (`Enter`, `Escape`, `Tab`, `Shift+Tab`, `Backspace`, a character), where there is a keyboard with keys. */

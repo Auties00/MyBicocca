@@ -94,6 +94,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		popups: wrap(d.popups),
 		inspect: optional(d.inspect),
 		startNotes: d.startNotes && (() => d.startNotes!()),
+		systemState: optional(d.systemState),
 		windowing: wrap(d.windowing),
 		cpu: optional(d.cpu),
 		print: optional(d.print),
