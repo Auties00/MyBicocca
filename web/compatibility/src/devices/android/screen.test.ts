@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { apiLevel } from './pins.ts';
-import { cutoutsOf, densityFor, describeScreen, deviceName, overrideSize, physicalSize, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
+import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
 
 const pixel5 = { width: 1080, height: 2340 };
 const base: Screen = { text: 1, dark: false, turned: false };
@@ -130,4 +130,14 @@ test('a touch lands on the panel where the display shows the point, however it i
 	assert.deepEqual(touchAt({ x: 2900, y: 100 }, 3, pixel5, display), upright);
 	// A display of the panel's own size covers it.
 	assert.deepEqual(touchAt({ x: 1080, y: 2340 }, 0, pixel5), { x: 32767, y: 32767 });
+});
+
+test("a display's shape follows its rotation, not its screenshot's: a tablet's panel is wide when upright", () => {
+	// android-28-tablet-firefox-1: a 1200x1920 display, upright, on a panel that lies on its side.
+	assert.deepEqual(displayShape({ width: 1200, height: 1920 }, 0), { width: 1200, height: 1920 });
+	assert.deepEqual(displayShape({ width: 1200, height: 1920 }, 1), { width: 1920, height: 1200 });
+	assert.deepEqual(displayShape({ width: 1200, height: 1920 }, 2), { width: 1200, height: 1920 });
+	assert.deepEqual(displayShape({ width: 1200, height: 1920 }, 3), { width: 1920, height: 1200 });
+	// A phone's panel stands upright: its turned display lies on its side, as its picture did.
+	assert.deepEqual(displayShape({ width: 720, height: 1280 }, 1), { width: 1280, height: 720 });
 });
