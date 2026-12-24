@@ -366,6 +366,13 @@
 		overflow: auto;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
+		/*
+		 * Nothing drawn in it reaches outside it: the badge's 3D card, in perspective, otherwise leaks
+		 * out, and Safari before 16, which has no overflow: clip on the dialog (hidden there), scrolls
+		 * the dialog to it on Tab and carries the header away (24 px in WebKit at 667x375). What is
+		 * fixed inside it is in the top layer (menus, dialogs) or moved out (the popover polyfill).
+		 */
+		contain: paint;
 	}
 
 	/* Its own Tab stop while it scrolls with only text in it (scrollStop). */
@@ -553,5 +560,6 @@
 
 	.overlay:global([data-short]) .body {
 		overflow: visible;
+		contain: none;
 	}
 </style>
