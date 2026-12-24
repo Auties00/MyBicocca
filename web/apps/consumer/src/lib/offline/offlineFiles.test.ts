@@ -416,6 +416,28 @@ describe('an update', () => {
 		]);
 	});
 
+	it('is not complete with a bundle gone since it was opened, and keeps the older version', async () => {
+		await installed(v1);
+		const v3 = deploy('v3', { art: 'pasta' });
+		const next = await installed(v3, false);
+		await next.fill(crowded);
+		world.caches.stores.get('bundles')!.delete(v3.bundles[2].url);
+		expect(await next.fill(alone)).toBe(false);
+		expect(await offline(next, v1)).toEqual({ page: 'v1', missing: [] });
+		expect(await next.fill(alone)).toBe(true);
+		expect(await offline(next, v3)).toEqual({ page: 'v3', missing: [] });
+	});
+
+	it('gives the older version’s page its own pictures, whatever other versions left', async () => {
+		await installed(deploy('v0', { art: 'pasta' }));
+		await installed(v1, false).then((worker) => worker.fill(crowded));
+		const next = await installed(deploy('v3', { art: 'risotto' }), false);
+		// As left by a version never completed: its bundle was kept, and comes first.
+		const bundles = world.caches.stores.get('bundles')!;
+		expect([...bundles.keys()].some((url) => url.includes('media'))).toBe(true);
+		expect(await offline(next, v1)).toEqual({ page: 'v1', missing: [] });
+	});
+
 	it('fetches the media again only when it changed', async () => {
 		await installed(v1);
 		world.fetched = [];

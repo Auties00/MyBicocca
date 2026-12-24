@@ -143,11 +143,19 @@ export class OfflineFiles {
 		const needed = [...bundles.map(({ url }) => url), ...scripts];
 		const shell = await this.#caches.open(this.#shell);
 		await shell.put(this.#mark, new Response(JSON.stringify(needed)));
+		// A bundle opened before may be gone from the caches since: the older version is still needed then.
+		if (!(await this.#isComplete(this.#shell))) {
+			this.#opened.clear();
+			return false;
+		}
 		if (await alone()) await this.#tidy(true).catch(() => undefined);
 		return true;
 	}
 
-	/** The page to open offline: this version's once complete, else the last complete one's. */
+	/**
+	 * The page to open offline: this version's once complete, else the last complete one's. So the older
+	 * version may run after this one has already stored data (see VERSION in data/idb.ts).
+	 */
 	async page(): Promise<Response | undefined> {
 		const { base } = this.#plan;
 		const cacheName = (await this.#isComplete(this.#shell))
@@ -183,7 +191,8 @@ export class OfflineFiles {
 
 	/**
 	 * A static file, whose name says nothing of its content: this version's copy, then the network, and
-	 * only without one an older version's.
+	 * only without one an older version's, first of all the one whose page opens offline. That page may
+	 * still get this version's copy of a file the app starts from (a font), kept as this one installed.
 	 */
 	async static(request: Request): Promise<Response> {
 		const path = pathOf(request);
@@ -192,7 +201,10 @@ export class OfflineFiles {
 		try {
 			return await this.#browser.fetch(request);
 		} catch (error) {
-			const older = (await this.#caches.match(path)) ?? (await this.#fromAny(path));
+			const older =
+				(await this.#fromLastComplete(path)) ??
+				(await this.#caches.match(path)) ??
+				(await this.#fromAny(path));
 			if (older) return older;
 			throw error;
 		}
@@ -308,6 +320,19 @@ export class OfflineFiles {
 		return url === undefined ? undefined : this.#read(url, path);
 	}
 
+	/** The file as the last complete version has it. */
+	async #fromLastComplete(path: string): Promise<Response | undefined> {
+		const shell = await this.#lastComplete();
+		if (shell === undefined) return undefined;
+		const entry = await this.#caches.match(path, { cacheName: shell });
+		if (entry) return entry;
+		for (const url of (await this.#neededBy(shell)) ?? []) {
+			const file = await this.#read(url, path);
+			if (file) return file;
+		}
+		return undefined;
+	}
+
 	/** The file from any bundle kept: an older version's, or a newer one's that is on its way. */
 	async #fromAny(path: string): Promise<Response | undefined> {
 		if (!(await this.#caches.has(BUNDLES))) return undefined;
@@ -408,7 +433,9 @@ export class OfflineFiles {
 	/**
 	 * Deletes what no version can use: always the versions before the last complete one, and once this
 	 * one is complete with no other's page open (`done`) that one too, with the files only it needed.
-	 * Nothing while another worker is on its way, which these caches also serve.
+	 * Nothing while another worker is on its way, which these caches also serve. The app opened offline
+	 * at the very moment the older version goes may get its page and miss its code; opened again, it
+	 * gets this one's.
 	 */
 	async #tidy(done: boolean): Promise<void> {
 		const names = await this.#caches.keys();
