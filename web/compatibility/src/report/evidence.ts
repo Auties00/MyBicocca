@@ -29,6 +29,15 @@ import { slug } from './names.ts';
 /** How long one piece of evidence may take before it is given up on. */
 export const EVIDENCE_TIMEOUT = 30_000;
 
+/**
+ * How long stopping a film may take: a minute, and a second for every ten it ran, as it is made small
+ * then (a 2-hour film was given up after 60 s, its encoder killed and the film left broken beside its
+ * 2.1 GB raw recording: CI run 51478606835, ios-15.5-tablet-2).
+ */
+export function filmStopLimit(ranMs: number) {
+	return EVIDENCE_TIMEOUT * 2 + Math.max(0, ranMs) / 10;
+}
+
 /** One run of a scenario as the hooks saw it. */
 export interface Entry {
 	name: string;
@@ -301,7 +310,7 @@ export class Recorder {
 
 	private async stop(part: Part) {
 		part.stopped = true;
-		await within(() => part.device.film!.stop(), EVIDENCE_TIMEOUT * 2, 'Stopping the film').catch((e: unknown) => {
+		await within(() => part.device.film!.stop(), filmStopLimit(this.now() - part.started), 'Stopping the film').catch((e: unknown) => {
 			process.stderr.write(`The film ${part.file} may be incomplete: ${firstLine(e)}\n`);
 		});
 	}

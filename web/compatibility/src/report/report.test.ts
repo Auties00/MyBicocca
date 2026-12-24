@@ -10,7 +10,7 @@ import { type CTRFReport, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
-import { Recorder, install } from './evidence.ts';
+import { EVIDENCE_TIMEOUT, Recorder, filmStopLimit, install } from './evidence.ts';
 import { classify, fromMachinery } from './kind.ts';
 import { clock, readable, slug } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
@@ -345,3 +345,8 @@ describe('what GitHub is told', () => {
 	});
 });
 
+test('stopping a film may take a minute, and a second for every ten it ran: a 2-hour film 13 minutes', () => {
+	assert.equal(filmStopLimit(0), EVIDENCE_TIMEOUT * 2);
+	assert.equal(filmStopLimit(2 * 3600_000), 60_000 + 720_000);
+	assert.equal(filmStopLimit(-5), EVIDENCE_TIMEOUT * 2);
+});

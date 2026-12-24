@@ -126,11 +126,16 @@ export async function filmStop(d: View) {
 		child.kill('SIGINT');
 		await exited(child, 20000);
 	}
+	// Made beside the film's name, and given it only whole: an encoder stopped half way leaves no film
+	// that will not play, and the raw recording takes its place.
+	const making = `${film.out}.making.mp4`;
 	try {
 		const size = videoSize(await runFfmpeg(['-hide_banner', '-i', film.raw], 60000, true));
-		await runFfmpeg(encodeArgs(film.raw, film.out, needsTurn(size, film.landscape)));
+		await runFfmpeg(encodeArgs(film.raw, making, needsTurn(size, film.landscape)));
+		await rename(making, film.out);
 		await rm(film.raw, { force: true });
 	} catch (error) {
+		await rm(making, { force: true }).catch(() => {});
 		await rename(film.raw, film.out).catch(() => {});
 		throw Error(`The film was kept as simctl recorded it: ${messageOf(error)}`);
 	}
