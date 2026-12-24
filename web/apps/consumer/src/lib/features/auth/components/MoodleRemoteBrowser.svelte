@@ -451,7 +451,15 @@
 </div>
 
 <style>
+	/*
+	 * Pinned to what the screen shows: with the keyboard up, iOS scrolls the page to the focused field
+	 * while this takes the visible height, and left at the page's top it was scrolled out of sight
+	 * (iOS 15.5 turned: the sign-in gone, a caret over an empty page).
+	 */
 	.remote-browser {
+		position: fixed;
+		inset-inline: 0;
+		inset-block-start: var(--vv-top, 0px);
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
