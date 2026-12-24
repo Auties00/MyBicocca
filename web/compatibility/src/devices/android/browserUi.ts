@@ -213,7 +213,7 @@ async function step(ui: BrowserUi, pattern: string, where: string) {
 }
 
 /** The browser's menu button by its label (text or description), and by its resource id. */
-const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|menu principale)$';
+const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti)$';
 const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
@@ -275,7 +275,7 @@ async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
 
 /** Asks for the desktop or mobile site from the menu, after reading whether it is on already. */
 export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean): Promise<void> {
-	const label = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop)$/i;
+	const label = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop)$/i;
 	let instead = '';
 	// Found, read and tapped in one go: upright, the item is where the upright screen shows it.
 	const done = await withMenuUpright(ui, async () => {
@@ -349,7 +349,8 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 			await ui.mobile('longClickGesture', { ...middle(bar.bounds), duration: 1000 });
 			await ui.sleep(700);
 			// A two-item popup: nothing to scroll to, and a list scrolled behind it would move the page's.
-			if (!(await tapText(ui, `(?i)^move (the )?(address|search) bar to (the )?${where}$`, false))) await back(1);
+			const italian = where === 'top' ? 'alto' : 'basso';
+			if (!(await tapText(ui, `(?i)^(move (the )?(address|search) bar to (the )?${where}|sposta la barra degli indirizzi in ${italian})$`, false))) await back(1);
 		}
 		if ((await barAt(ui, app.package)) !== where) {
 			await menu(ui, settings);

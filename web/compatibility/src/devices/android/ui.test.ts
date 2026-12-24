@@ -104,6 +104,17 @@ test('declining comes before going past', () => {
 	assert.equal(answerable(parseHierarchy(xml), ['android'])?.label, "Don't allow");
 });
 
+test('in Italian, as the pinned APKs word them, declining still comes before going past', () => {
+	const buttons = (...texts: string[]) =>
+		`<hierarchy>${texts.map((t, i) => `<node class="android.widget.Button" text="${t}" package="android" bounds="[0,${i * 20}][10,${i * 20 + 10}]"/>`).join('')}</hierarchy>`;
+	assert.equal(answerable(parseHierarchy(buttons('Continua', 'Non adesso')), ['android'])?.label, 'Non adesso');
+	assert.equal(answerable(parseHierarchy(buttons('Ok', 'Non consentire')), ['android'])?.label, 'Non consentire');
+	assert.equal(answerable(parseHierarchy(buttons('Accetta', 'No, grazie')), ['android'])?.label, 'No, grazie');
+	assert.equal(answerable(parseHierarchy(buttons('Più tardi')), ['android'])?.label, 'Più tardi');
+	// What accepts an offer is never pressed, in either language.
+	assert.equal(answerable(parseHierarchy(buttons('Consenti', 'Traduci')), ['android']), null);
+});
+
 test('windows other than the page, and sheets inside the browser', () => {
 	const windows = [
 		{ packageName: 'com.android.chrome', rect: { left: 0, top: 0, right: 1080, bottom: 2340 } },
@@ -312,6 +323,11 @@ test('the system\'s "isn\'t responding" dialog: another app closed; the browser,
 	assert.equal(notResponding(parseHierarchy(ANR('Firefox')), ['firefox'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(ANR('Chrome')), ['chrome', 'Chrome'])?.node.text, 'Wait');
 	assert.equal(notResponding(parseHierarchy(LEGACY_MENU), ['firefox']), null);
+	// In Italian, with API 28's framework and System UI words: System UI is "UI sistema".
+	const italian = (app: string) =>
+		ANR(app).replace(`${app} isn't responding`, `L'app ${app} non risponde`).replace('"Close app"', '"Chiudi app"').replace('"Wait"', '"Attendi"');
+	assert.equal(notResponding(parseHierarchy(italian('UI sistema')), ['firefox'])?.node.text, 'Attendi');
+	assert.equal(notResponding(parseHierarchy(italian('Gmail')), ['firefox'])?.node.text, 'Chiudi app');
 });
 
 // Firefox 136's menu on a turned 1080×2340 phone, bar at the bottom, text 1.15 (android-34-phone-firefox-2),
@@ -452,6 +468,19 @@ test("Opera 105's welcome is gone past declining what it offers, a step at a tim
 	// Another browser's screen, or another package's "Next", is no step of Opera's welcome.
 	assert.equal(welcomeStep(parseHierarchy(captured('opera-105-welcome-terms.xml')), 'com.android.chrome'), null);
 	assert.equal(welcomeStep(parseHierarchy(CHROME), 'com.android.chrome'), null);
+});
+
+test("Opera 105's welcome in Italian, its captured screens given the words of Opera's own Italian resources", () => {
+	const step = (name: string, from: string, to: string) => {
+		const xml = captured(`opera-105-welcome-${name}.xml`);
+		assert.ok(xml.includes(from), `${name} holds ${from}`);
+		return welcomeStep(parseHierarchy(xml.replace(from, to)), 'com.opera.browser')?.label;
+	};
+	assert.equal(step('terms', 'text="Next"', 'text="Successivo"'), 'Successivo');
+	assert.equal(step('terms', 'text="Next"', 'text="Avanti"'), 'Avanti');
+	assert.equal(step('collection', 'content-desc="Deselect all"', 'content-desc="Deseleziona tutti"'), 'Deselect all');
+	assert.equal(step('collection-deselected', 'content-desc="Select all"', 'content-desc="Seleziona tutti"'), 'Confirm');
+	assert.equal(step('setup', 'text="Start browsing"', 'text="Inizia a navigare"'), 'Inizia a navigare');
 });
 
 test('the activity in front, from dumpsys, on API 28, 30 and 34', () => {
