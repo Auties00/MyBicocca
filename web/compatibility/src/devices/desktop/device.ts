@@ -69,7 +69,7 @@ import {
 	systemName,
 	type Driver
 } from './processes.ts';
-import { ABORT, DOCUMENT, keyCode, metrics, RELOAD } from './scripts.ts';
+import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { BrowserWindows, untilInteractive } from './windows.ts';
 
@@ -239,8 +239,12 @@ class Desktop implements DesktopDevice {
 			emulated: this.engine !== 'safari'
 		};
 		// A chord (Shift+Tab) holds its first keys while the last is pressed; `+` alone is a character.
-		this.key = (key) =>
-			this.guard(() => (key.length > 1 && key.includes('+') ? input.chord(this, key.split('+').map(keyCode)) : input.keys(this, [keyCode(key)])));
+		this.key = (asked) =>
+			this.guard(() => {
+				// What this browser's users press for it: Option+Tab in Safari (scripts.ts `focusKey`).
+				const key = focusKey(this.engine, asked);
+				return key.length > 1 && key.includes('+') ? input.chord(this, key.split('+').map(keyCode)) : input.keys(this, [keyCode(key)]);
+			});
 		const sameBrowserApp = !!app?.owner;
 		if (this.engine !== 'safari') this.print = () => this.guard(() => this.pdf());
 		if (this.engine === 'chromium') this.devtoolsCommand = (command: string, params?: object) => this.guard(() => this.cdp(command, params ?? {}));

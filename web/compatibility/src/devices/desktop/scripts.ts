@@ -143,8 +143,24 @@ const KEYS: Record<string, string> = {
 	End: '\uE010',
 	PageUp: '\uE00E',
 	PageDown: '\uE00F',
-	Shift: '\uE008'
+	Shift: '\uE008',
+	Alt: '\uE00A'
 };
+
+/**
+ * The keys a person presses to move the focus, for a browser's engine. Safari's plain Tab leaves out
+ * the links and buttons, until "Press Tab to highlight each item" is turned on, which it is not by
+ * default; its users press Option+Tab, which goes round every control. Measured on Safari 27.3.1, macOS 26.7.5 (rented
+ * Mac, 24 Dec 2026): in the sign-out, quiz-start, exam-book, pin-create and folder dialogs Tab went from
+ * the first button to Chiudi and stayed there, and Option+Tab went round all of each dialog's stops, in
+ * order. Other keys, and other engines, are pressed as asked.
+ */
+export function focusKey(engine: string, key: string): string {
+	if (engine !== 'safari') return key;
+	if (key === 'Tab') return 'Alt+Tab';
+	if (key === 'Shift+Tab') return 'Shift+Alt+Tab';
+	return key;
+}
 
 export function keyCode(key: string): string {
 	const code = KEYS[key] ?? ([...key].length === 1 ? key : undefined);
