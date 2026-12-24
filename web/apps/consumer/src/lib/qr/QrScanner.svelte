@@ -5,6 +5,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { openCamera, type CameraFailure } from './camera.ts';
 	import { qrReader, type QrReader } from './reader.ts';
@@ -98,6 +99,12 @@
 	}
 
 	let dialogElement: HTMLDialogElement | undefined;
+	/* Tab goes round inside it, never out to the browser's interface. */
+	let releaseTab: (() => void) | null = null;
+	const letTabGo = () => {
+		releaseTab?.();
+		releaseTab = null;
+	};
 
 	/*
 	 * Opening focuses the dialog's first button, whose tooltip reads state: untracked, so the
@@ -107,9 +114,11 @@
 		dialogElement = dialog;
 		untrack(() => {
 			dialog.showModal();
+			releaseTab = keepTabInside(dialog);
 			void start();
 		});
 		return () => {
+			letTabGo();
 			open = false;
 			stop();
 		};
@@ -135,6 +144,7 @@
 
 	/* Every way out goes through the dialog's close: Escape, the buttons, a scan. */
 	function closed() {
+		letTabGo();
 		open = false;
 		stop();
 		(ending ?? onclose)();

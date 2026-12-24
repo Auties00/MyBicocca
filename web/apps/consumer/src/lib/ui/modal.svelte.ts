@@ -1,6 +1,9 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
+import { focusBack, focusFell, openerFor } from './opener.ts';
 import { containOverscroll } from './overscroll.ts';
+import { keepPageScroll } from './pageScroll.ts';
+import { keepTabInside } from './tabWrap.ts';
 import { computeDialogBottomOcclusion, syncViewportMetrics } from './viewport.ts';
 
 interface ModalOptions {
@@ -17,36 +20,25 @@ interface ModalOptions {
 }
 
 /**
- * The control a dialog returns the focus to: the focused one as it opens, or, when that is inside a
- * popover the dialog closes as it opens (a menu whose item opened it), the control that opened the
- * popover, for the item will be gone.
+ * The control a dialog returns the focus to: the one that opened it (see openerFor), or, when that
+ * is inside a popover the dialog closes as it opens (a menu whose item opened it), the control that
+ * opened the popover, for the item will be gone.
  */
 function openerOf(dialog: HTMLDialogElement): HTMLElement | null {
-	const active = document.activeElement;
-	if (!(active instanceof HTMLElement) || active === document.body) return null;
-	const popover = active.closest<HTMLElement>('[popover]');
-	if (!popover?.id || popover.contains(dialog)) return active;
+	const control = openerFor(dialog);
+	if (!control) return null;
+	const popover = control.closest<HTMLElement>('[popover]');
+	if (!popover?.id || popover.contains(dialog)) return control;
 	return (
-		document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popover.id)}"]`) ?? active
-	);
-}
-
-/** Whether the focus has fallen to the page, or sits on something no longer drawn. */
-function focusLost(): boolean {
-	const active = document.activeElement;
-	return (
-		!(active instanceof HTMLElement) ||
-		active === document.body ||
-		!active.isConnected ||
-		active.getClientRects().length === 0 ||
-		!!active.closest('dialog:not([open]), [inert]')
+		document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popover.id)}"]`) ?? control
 	);
 }
 
 /**
  * Drives a native `<dialog>` from an `open` flag: modal, top layer, focus returns to the opener on
  * close. Escape and a click on the backdrop close it unless it is not dismissible. Initial focus
- * goes to `[autofocus]` if present, else to the dialog itself so its title is announced.
+ * goes to `[autofocus]` if present, else to the dialog itself so its title is announced. Tab goes
+ * round inside it while it is open (see tabWrap).
  */
 export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 	return (dialog) => {
@@ -55,11 +47,21 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		let opener: HTMLElement | null = null;
 		/* The address as it opened: another one when it closes means a navigation has run. */
 		let openedAt = '';
+		let releaseTab: (() => void) | null = null;
+		const letTabGo = () => {
+			releaseTab?.();
+			releaseTab = null;
+		};
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
 		// pull area of its own the browser's pull-to-refresh would reload the app and lose what was typed.
 		$effect(() => {
 			if (options.open()) return containOverscroll();
+		});
+
+		/* The page behind keeps its scroll as the screen turns or the window changes size (see pageScroll). */
+		$effect(() => {
+			if (options.open()) return keepPageScroll();
 		});
 
 		const clearDialogInset = () => {
@@ -101,6 +103,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				opener = openerOf(dialog);
 				openedAt = page.url.href;
 				dialog.showModal();
+				releaseTab ??= keepTabInside(dialog);
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
 				syncViewportMetrics();
@@ -159,6 +162,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			}
 		};
 		const close = () => {
+			letTabGo();
 			if (options.open()) options.close();
 			const back = opener;
 			opener = null;
@@ -179,7 +183,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			requestAnimationFrame(() => {
 				if (dialog.open || !back?.isConnected || back.getClientRects().length === 0) return;
 				if (navigatedBefore || navigated()) return;
-				if (focusLost()) back.focus();
+				if (focusFell(back)) focusBack(back);
 			});
 			options.closed?.();
 		};
@@ -193,6 +197,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			dialog.removeEventListener('click', click);
 			dialog.removeEventListener('cancel', cancel);
 			dialog.removeEventListener('close', close);
+			letTabGo();
 			if (dialog.open) dialog.close();
 		};
 	};

@@ -7,6 +7,7 @@ import { failedCode, installPreloadRecovery, isCodeLoadError } from '#lib/data/p
 import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
+import { installOpenerTracking } from '#lib/ui/opener.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -19,6 +20,7 @@ export const init: ClientInit = async () => {
 	installTelemetry();
 	installPreloadRecovery({ isStale: () => updated.check() });
 	installPressWhileTyping();
+	installOpenerTracking();
 	void session.load();
 	/* What an E-Learning sign-in left and nobody took (expired, or of a state no longer known). */
 	void sweepHandoffs(Date.now());
