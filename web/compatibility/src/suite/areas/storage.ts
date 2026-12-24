@@ -5,7 +5,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
-import { audit, controlled, shown, until, visit } from '../steps.ts';
+import { audit, controlled, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
 /** Waits until the university stand-in has had no question for a while: the page has all its code. */
@@ -51,12 +51,21 @@ area(() => {
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 
-	scenario('offline after a warm visit', async (_t, c) => {
+	scenario('offline after a warm visit', async (t, c) => {
 		const d = c.device;
 		const login = c.site.url('prod', 'login');
 		// A fresh start with only this page: Safari may run a worker in an older, suspended process of
 		// the same site, whose install then never ends.
 		await d.reopen(login);
+		// Without a worker (`workerless`) nothing is kept for offline: the app works, and says nothing
+		// wrong, without one.
+		const none = workerless(d);
+		if (none) {
+			await uncontrolled(d, c.site, none);
+			await shown(d, 'the sign-in page');
+			await audit(d, 'the sign-in page without a service worker');
+			return t.diagnostic(`Nothing to load offline: ${none}`);
+		}
 		await controlled(d, c.site);
 		// A slow device may still be loading the page: cutting it off there tests something else.
 		await shown(d, 'the sign-in page');
@@ -92,6 +101,17 @@ area(() => {
 		await d.call('go', [services, true]);
 		await until(() => d.call('url', [], { again: true }), (url) => samePage(url, services), 'the services page in place of the blank one');
 		await shown(d, 'services');
+		// Without a worker (`workerless`) a redeploy reaches the page with its next load: the app
+		// works, and says nothing wrong, with the new build and no worker.
+		const none = workerless(d);
+		if (none) {
+			await uncontrolled(d, c.site, none);
+			await c.site.redeploy();
+			await d.reload();
+			await shown(d, 'services after the redeploy');
+			await audit(d, 'services after the redeploy, without a service worker');
+			return t.diagnostic(`No worker to update: ${none}`);
+		}
 		await controlled(d, c.site);
 		await quiet(c.site);
 		const before = c.site.worker.length;

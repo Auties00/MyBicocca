@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { Abandoned, type DeviceInfo } from '../device.ts';
-import { internals } from './device.ts';
+import { internals, offsetAlone } from './device.ts';
 import { desktopAgent, zoomed } from './settings.ts';
 import { Token } from './lease.ts';
 import { cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
@@ -160,4 +160,17 @@ test('a page the inspector newly lists does not take the context the suite chose
 	// Seen once: no switch on every call after.
 	await device.toWeb();
 	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+});
+
+test("iOS 15: a control outside the visible part by Safari's offset alone is looked for on the screen; one really outside is not", () => {
+	const outside = 'Control outside visible viewport';
+	// CI run 51320866412, iOS 15.5: the PIN field drawn whole above the keys, by the screen.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 58, 507.5, 102] }), true);
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 203, width: 667, height: 116.5, rect: [185.5, 66.5, 507.5, 110.5] }), true);
+	// Below the visible height, or beside it: outside whatever the offset.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 90, 507.5, 134] }), false);
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [600, 58, 700, 102] }), false);
+	// No offset to blame, or another violation: the page's word stands.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 0, width: 667, height: 107.5, rect: [185.5, 120, 507.5, 160] }), false);
+	assert.equal(offsetAlone({ violation: 'Horizontal page overflow', left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 58, 507.5, 102] }), false);
 });
