@@ -417,10 +417,10 @@ export function workerless(d: Device): string | undefined {
  * app's worker says nothing. One that does proves the rule wrong.
  */
 export async function uncontrolled(d: Device, site: Site, why: string) {
-	const said = site.worker.length;
+	const said = site.listenToWorker();
 	for (const end = Date.now() + 10_000; Date.now() < end; await delay(1000))
-		if ((await d.call('controlled', [], { again: true })) || site.worker.length > said)
-			throw Error(`A service worker ran in ${d.info.browser}, which should run none (${why}): ${site.worker.slice(said).join(', ') || 'it controls the page'}`);
+		if ((await d.call('controlled', [], { again: true })) || said().length)
+			throw Error(`A service worker ran in ${d.info.browser}, which should run none (${why}): ${said().join(', ') || 'it controls the page'}`);
 }
 
 /** Waits until a service worker controls the page; says what became of it when none does. */
