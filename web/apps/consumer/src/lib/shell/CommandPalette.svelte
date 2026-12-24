@@ -37,6 +37,12 @@
 	let activeId = $state<string>();
 	/** On phones a row is highlighted, and opened by Enter, only once the arrow keys are used. */
 	let arrowed = $state(false);
+	/**
+	 * Tab or Shift+Tab pressed since it opened: the field shows its ring once the focus has been moved
+	 * round to it, and not as it opens, with the caret already in it. The arrow keys move through the
+	 * results, not the focus, and leave it off.
+	 */
+	let tabbed = $state(false);
 	/** Enter pressed before the list answered the field: the query it opens the best row of. */
 	let submitted = $state<string>();
 	let input = $state<HTMLInputElement>();
@@ -144,6 +150,7 @@
 		query = '';
 		activeId = undefined;
 		arrowed = false;
+		tabbed = false;
 		submitted = undefined;
 		dictation.cancel();
 	});
@@ -291,6 +298,9 @@
 <dialog
 	class={['palette', { typed: text !== '' }]}
 	aria-label={m.shell_palette_label()}
+	onkeydown={(event) => {
+		if (event.key === 'Tab') tabbed = true;
+	}}
 	{@attach modal({
 		open: () => shell.paletteOpen,
 		dismissible: () => true,
@@ -309,6 +319,7 @@
 		<input
 			bind:this={input}
 			bind:value={query}
+			class={{ tabbed }}
 			type="text"
 			role="combobox"
 			aria-label={m.shell_palette_label()}
@@ -572,6 +583,22 @@
 		background: none;
 		outline: none;
 		font: 400 1.0625rem / 1.4 var(--font-ui);
+	}
+
+	/* The ring of the app's fields (TextField, SearchField), round the whole field and its corners. */
+	.field:has(> input.tabbed:focus-visible) {
+		border-start-start-radius: inherit;
+		border-start-end-radius: inherit;
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+
+	/* Without :has (Firefox before 121): round the text itself. */
+	@supports not selector(:has(*)) {
+		input.tabbed:focus-visible {
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
 	}
 
 	.esc,

@@ -53,6 +53,8 @@
 		border: 0;
 		background: #fff;
 		color: #1a1414;
+		/* The sheet is white in either theme: the light theme's focus ring shows on it. */
+		--focus: var(--c9);
 		opacity: 0;
 		transition:
 			opacity var(--dur-base) var(--ease-out),
@@ -106,8 +108,9 @@
 		cursor: zoom-out;
 	}
 
+	/* The ring every control has, drawn inside: the sheet fills the screen, so a ring outside it is cut off. */
 	.sheet:focus-visible {
-		outline: none;
+		outline-offset: -6px;
 	}
 
 	.title {

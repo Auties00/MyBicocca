@@ -1,16 +1,21 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
+	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
 
 	let dialog = $state<HTMLDialogElement>();
 	/** Where focus was when the lock came down, to give it back on unlock. */
 	let returnTo: HTMLElement | null = null;
+	/* Tab goes round inside it, never out to the browser's interface. */
+	let releaseTab: (() => void) | null = null;
 
 	$effect(() => appLock.watch());
 
 	function show() {
-		dialog?.showModal();
-		dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+		if (!dialog) return;
+		dialog.showModal();
+		releaseTab ??= keepTabInside(dialog);
+		dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 	}
 
 	// A modal dialog: the app behind it is inert and hidden until the PIN is right.
@@ -33,6 +38,8 @@
 			show();
 			return;
 		}
+		releaseTab?.();
+		releaseTab = null;
 		const target = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
 		if (target instanceof HTMLElement) target.focus({ preventScroll: true });
 		returnTo = null;

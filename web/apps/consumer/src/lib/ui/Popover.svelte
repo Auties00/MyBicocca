@@ -15,6 +15,7 @@
 
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
+	import { focusBack, focusFell } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 
 	interface Props {
@@ -59,6 +60,8 @@
 	let built = $state(false);
 	let opener: HTMLElement | null = null;
 	let closedAt = 0;
+	/* Whether the focus was in it as it began to close (Escape), rather than gone elsewhere (a press). */
+	let focusWasInside = false;
 	let x = $state<number>();
 	let y = $state<number>();
 
@@ -146,45 +149,32 @@
 		out.to?.focus();
 	}
 
+	function onbeforetoggle(event: ToggleEvent) {
+		if (event.newState === 'closed') focusWasInside = !!surface?.contains(document.activeElement);
+	}
+
 	function ontoggle(event: ToggleEvent) {
 		open = event.newState === 'open';
 		if (open && surface) onopen?.(surface);
-		else closedAt = performance.now();
+		else {
+			closedAt = performance.now();
+			if (focusWasInside) restore();
+		}
+		focusWasInside = false;
 	}
 
 	/*
-	 * An early popover fires its own events instead of `toggle`: `popovershow` and `popoverhide` in
-	 * Chromium 109 drawn on a screen (the build the suite tests; headless it has no popover, so the
-	 * polyfill's `toggle` comes). Unheard, the menu opened with nothing knowing it: the focus stayed
-	 * on its button and the next press closed nothing. `popovershow` comes before the popover is
-	 * drawn, when nothing in it takes the focus yet: heard a frame later.
+	 * Closing puts the focus back on what had it as it opened; in Safari, which does not focus a
+	 * button that is clicked, that is the page or what holds the trigger (see focusFell): the trigger
+	 * takes it, unless the focus has moved on.
 	 */
-	$effect(() => {
-		const element = surface;
-		if (!element) return;
-		const shown = () =>
-			requestAnimationFrame(() => {
-				if (isPopoverOpen(element)) ontoggle({ newState: 'open' } as ToggleEvent);
-			});
-		/* Nor does it put the focus back on the trigger as the others do: where the closing left it in
-		   the hidden popover or on nothing (Escape), it goes back; where a press took it elsewhere, it
-		   stays there. */
-		const hidden = () => {
-			ontoggle({ newState: 'closed' } as ToggleEvent);
-			const back = opener;
-			requestAnimationFrame(() => {
-				const active = document.activeElement;
-				if (!back?.isConnected) return;
-				if (!active || active === document.body || element.contains(active)) back.focus();
-			});
-		};
-		element.addEventListener('popovershow', shown);
-		element.addEventListener('popoverhide', hidden);
-		return () => {
-			element.removeEventListener('popovershow', shown);
-			element.removeEventListener('popoverhide', hidden);
-		};
-	});
+	function restore() {
+		const back = opener;
+		requestAnimationFrame(() => {
+			if (!back?.isConnected || back.getClientRects().length === 0) return;
+			if (focusFell(back)) focusBack(back);
+		});
+	}
 
 	$effect(() => {
 		if (!surface) return;
@@ -220,6 +210,7 @@
 		style:inline-size={width}
 		style:--x={x === undefined ? undefined : `${x}px`}
 		style:--y={y === undefined ? undefined : `${y}px`}
+		{onbeforetoggle}
 		{ontoggle}
 		onkeydown={keydown}
 	>
