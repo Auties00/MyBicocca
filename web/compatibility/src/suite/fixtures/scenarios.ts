@@ -56,6 +56,10 @@ class Fake {
 	restart = async () => {
 		log('restart begins');
 		await delay(400);
+		if (which === 'restart-fails') {
+			log('restart fails');
+			throw Error('the restart broke');
+		}
 		this.dead = false;
 		this.restarts++;
 		log('restart ends');
@@ -266,7 +270,7 @@ const fromDevices = (error: Error) => {
 /** A failure the device side declares its own (devices/device.ts `DeviceFault`), thrown there. */
 const deviceSide = (message: string) => fromDevices(new DeviceFault(message));
 
-if (which === 'cascade')
+if (which === 'cascade' || which === 'restart-fails')
 	for (let n = 1; n <= 8; n++)
 		scenario(`menu ${n}`, async (_t, c) => {
 			await c.device.open(`menu ${n}`);

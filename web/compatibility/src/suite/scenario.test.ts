@@ -1,7 +1,7 @@
 // How `scenario()` (src/suite/context.ts) behaves, with a fake device: a dead browser fails its
-// scenario and is restarted within the job's budget, which is written back; with none left the rest
-// are skipped; a scenario that runs over its time is given up, its lease abandoned and the browser
-// restarted before the next begins; a browser that never started skips everything after; evidence
+// scenario and is restarted within the job's budget, which is written back; with none left, or a
+// restart that fails, the rest fail as "Not run"; a scenario that runs over its time is given up, its lease abandoned and the browser
+// restarted before the next begins; a browser that never started fails everything after as "Not run"; evidence
 // that fails never hides the real error; the page's exceptions fail; skips are skips; MYBICOCCA_ONLY
 // filters. Each case runs fixtures/scenarios.ts in a process of its own.
 import assert from 'node:assert/strict';
@@ -67,13 +67,25 @@ test('a dead browser fails its scenario, is restarted once, and the next scenari
 	assert.ok(lines.indexOf('hook failed dies: dead') < lines.indexOf('restart begins'));
 });
 
-test('with no restart left, the remaining scenarios are skipped as the browser keeps dying', async () => {
+test('with no restart left, the remaining scenarios fail as not run: the browser keeps dying', async () => {
 	const { by, left } = await runCase('budget', { MYBICOCCA_FIXTURE_RESTARTS: '1' });
 	assert.equal(by('dies')?.status, 'fail');
 	assert.equal(by('dies again')?.status, 'fail');
-	assert.equal(by('after')?.status, 'skip');
-	assert.match(by('after')!.reason!, /keeps dying/);
+	assert.equal(by('after')?.status, 'fail');
+	assert.match(by('after')!.error!, /^Not run: The browser keeps dying/);
 	assert.equal(left, 0);
+});
+
+test('a restart that fails ends the rest as failed "Not run", never as skipped', async () => {
+	const { by, results, lines } = await runCase('restart-fails');
+	for (let n = 1; n <= 5; n++) assert.match(by(`menu ${n}`)!.error!, /^Safari's page menu shows no Page Zoom/, `menu ${n}`);
+	assert.ok(lines.includes('restart fails'), lines.join('\n'));
+	for (const n of [6, 7, 8]) {
+		assert.equal(by(`menu ${n}`)?.status, 'fail', `menu ${n}`);
+		assert.match(by(`menu ${n}`)!.error!, /^Not run: The browser could not be restarted after menu 5: .*the restart broke/, `menu ${n}`);
+	}
+	assert.ok(!results.some((r) => r.status === 'skip'), 'nothing skipped');
+	assert.ok(!lines.includes('open menu 6'), 'not run');
 });
 
 test('a browser that no longer answers after an ordinary failure is restarted too', async () => {
@@ -99,11 +111,11 @@ test('a scenario over its time is given up: lease abandoned, browser restarted, 
 	assert.equal(left, 2);
 });
 
-test('a browser that did not start fails the first scenario and skips the rest with the reason', async () => {
+test('a browser that did not start fails the first scenario and the rest as not run, with the reason', async () => {
 	const { by } = await runCase('stopped');
 	assert.equal(by('the browser starts')?.status, 'fail');
-	assert.equal(by('never runs')?.status, 'skip');
-	assert.match(by('never runs')!.reason!, /did not start: no browser here/);
+	assert.equal(by('never runs')?.status, 'fail');
+	assert.match(by('never runs')!.error!, /^Not run: .*did not start: no browser here/);
 });
 
 test('a browser whose first start fails is started once more, before any scenario, and only once', async () => {

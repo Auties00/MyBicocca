@@ -7,7 +7,7 @@
 // in its own process with node:test (`isolation: 'none'`) and the report's reporter.
 //
 // Starting the browser is the suite's first scenario (suite/areas/start.ts), so a browser that will
-// not start is a failed scenario in a written report, and the rest are skipped with that reason.
+// not start is a failed scenario in a written report, and the rest fail as "Not run" with that reason.
 //
 // A scenario is a node:test test wrapped by `scenario`, which does for every one:
 // - before: waits for any restart still running, then the site's and the device's `reset` (network,
@@ -18,8 +18,8 @@
 // - when the browser died (DeviceDied, or `alive()` false after any failure): the scenario fails and
 //   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
 //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
-//   With none left, the remaining scenarios are skipped as "the browser keeps dying". A check is
-//   never run twice.
+//   With none left, or a restart that fails, the remaining scenarios fail as "Not run", with the
+//   reason: a run that stopped never looks like skips. A check is never run twice.
 // - on timeout: node:test gives up on a test without stopping its code. Each scenario therefore runs
 //   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
 //   through it throws), the browser is restarted (ending the old session, which counts against the
@@ -282,7 +282,7 @@ export function saveRestarts(c: Context) {
 
 /**
  * Restarts the browser after a scenario it failed in, charged to the job's restarts; the next scenario
- * waits for it. With none left, or a restart that fails, the remaining scenarios are skipped.
+ * waits for it. With none left, or a restart that fails, the remaining scenarios fail as "Not run".
  */
 export function restart(c: Context, why: string, then: Restore[] = []): Promise<void> {
 	const device = c.device;
@@ -359,8 +359,8 @@ function view(c: Context, lease: Device, live: () => boolean): Running {
 }
 
 /**
- * The suite's first scenario: starts the browser. When it fails, every later scenario is skipped with
- * the reason. Not filtered by MYBICOCCA_ONLY. A start that fails is tried once more, before any
+ * The suite's first scenario: starts the browser. When it fails, every later scenario fails as "Not
+ * run" with the reason. Not filtered by MYBICOCCA_ONLY. A start that fails is tried once more, before any
  * scenario has run, and the first failure is said: one failed session start or screenshot lost whole
  * targets (CI run 51320866412: iOS 27.0 phones 1 and 3, WebDriver's socket at the session's start;
  * iPadOS 26.5, a screenshot), and nothing was tested yet to repeat. Not when provisioning failed:
@@ -432,8 +432,11 @@ export function scenario(
 		const deadline = jobDeadline();
 		if (deadline !== undefined && Date.now() >= deadline)
 			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
-		if (c.stopped) return t.skip(c.stopped);
-		if (!c.device) return t.skip('The browser did not start');
+		// A run that stopped (no browser, no restart left, a restart that failed) is not a skip: each
+		// scenario after it fails as not run, so the report and the gate count it (ios-26.5-tablet-1 on the
+		// rented Mac, 24 Dec 2026: 585 scenarios skipped after a restart that failed).
+		if (c.stopped) throw Error(`Not run: ${c.stopped}`);
+		if (!c.device) throw Error('Not run: the browser did not start');
 		if (c.cascade?.ended) throw Error(cascadeEnded(c.cascade));
 		const real = c.device;
 		const lease = real.lease();
