@@ -230,6 +230,10 @@ export class Recorder {
 				(e: unknown) => `unknown (${firstLine(e)})`
 			);
 			const site = c.site;
+			// The system's side (Android): what was in front when it failed, and what moved it.
+			const system = device.systemState
+				? await within(() => device.systemState!(), EVIDENCE_TIMEOUT, 'The system state').catch((e: unknown) => `unknown (${firstLine(e)})`)
+				: undefined;
 			const trace = {
 				scenario: name,
 				at: new Date(this.now()).toISOString(),
@@ -239,8 +243,11 @@ export class Recorder {
 				worker: [...site.worker],
 				answers: site.answers,
 				network: site.network,
-				fixture: site.fixture
+				fixture: site.fixture,
+				...(system ? { system } : {})
 			};
+			if (system && typeof system === 'object' && system.resumed !== system.browser)
+				entry.notes.push(`In front when it failed: ${system.resumed ?? 'nothing read'}, not the browser (${system.browser})`);
 			await writeFile(join(c.results, base + '.json'), JSON.stringify(trace, null, '\t'));
 			entry.trace = base + '.json';
 		} catch (e) {

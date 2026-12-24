@@ -150,6 +150,7 @@ export class AndroidDevice implements Device {
 	readonly popups: NonNullable<Device['popups']>;
 	readonly inspect: Device['inspect'];
 	readonly startNotes: Device['startNotes'];
+	readonly systemState: Device['systemState'];
 	/** What the last start needed besides opening the address, for the report (`startNotes`). */
 	#startNotes: string[] = [];
 	readonly windowing: Device['windowing'];
@@ -261,6 +262,17 @@ export class AndroidDevice implements Device {
 		this.popups = { answer: () => this.#answer(), windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...this.#startNotes];
+		// Whether the browser was still in front when a scenario failed, and what moved it if not
+		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
+		this.systemState = async () => {
+			const resumed = resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
+			const windows = await this.#mobile<WindowInfo[]>('listWindows', { skipScreenshots: true })
+				.then((list) => list.map((w) => w.packageName ?? 'unknown'))
+				.catch((error: unknown) => [`not listed: ${firstLine(error)}`]);
+			const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '300'], 30_000).catch(() => '');
+			const events = logged.split('\n').filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish|on_paused|on_stop)_?\w*/.test(l)).slice(-8).map((l) => l.trim().slice(0, 200));
+			return { browser: this.#pkg(), resumed, windows, events };
+		};
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
 		this.opened = (expect) => this.#opened(expect);

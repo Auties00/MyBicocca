@@ -154,6 +154,32 @@ describe('the hooks', () => {
 		}
 	});
 
+	test('keep with a failure what was in front of the browser, and say when it was not the browser', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'system-'));
+		try {
+			const device = fakeDevice({ platform: 'android' });
+			const state = {
+				browser: 'org.mozilla.firefox',
+				resumed: 'com.google.android.apps.nexuslauncher',
+				windows: ['com.android.systemui', 'com.google.android.apps.nexuslauncher'],
+				events: ['12-23 11:20:01.1 I wm_set_resumed_activity: [0,com.google.android.apps.nexuslauncher/.NexusLauncherActivity,…]']
+			};
+			Object.assign(device, { systemState: async () => state });
+			const c = fakeContext(folder, device);
+			c.device = device;
+			const recorder = new Recorder(c, { chapters: false });
+			await recorder.start('one', c);
+			await recorder.failed('one', Error('menu has no item'), c);
+			await recorder.finished('one', c);
+			await recorder.finish();
+			const [one] = recorder.entries;
+			assert.deepEqual(JSON.parse(readFileSync(join(folder, one.trace!), 'utf8')).system, state);
+			assert.ok(one.notes.includes('In front when it failed: com.google.android.apps.nexuslauncher, not the browser (org.mozilla.firefox)'), one.notes.join(' | '));
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
 	test('never throw into the scenario, even when the device throws at once', async () => {
 		const folder = mkdtempSync(join(tmpdir(), 'total-'));
 		try {
