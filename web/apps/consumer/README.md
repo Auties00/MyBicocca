@@ -42,6 +42,18 @@ The demo build runs the same SDK against fixtures in each service's wire format
 `localStorage['mybicocca:demo-scenarios']` makes any service or request slow, empty, failing or
 offline; `src/lib/demo/router.ts` documents it.
 
+### Offline
+
+The service worker (`src/service-worker`, `src/lib/offline`) takes pages from the network and falls
+back to the copy it keeps. A new version installs beside the old one and takes over once the old
+one's pages are closed; downloads the old one still has in the background don't hold it back.
+
+Known limit: if the host never answers a page load and that tab is closed, the old worker stays in
+charge. Opening the app again does show the new version. Measured on Windows with the app opened and
+closed about every 36 seconds, Edge switched workers 301 seconds after the tab was closed, and
+Firefox still hadn't after 13 minutes and 20 openings. The worker from before the bundles has the
+same limit: 319 seconds in Edge, and no switch in Firefox in the 2 minutes it was followed.
+
 ## Layout
 
 | Folder               | What's in it                                                               |
