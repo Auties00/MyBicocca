@@ -28,6 +28,8 @@ concurrency:
 
 jobs:
   unit-tests:
+    # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -295,6 +297,7 @@ jobs:
           fi
 
   instrumented-ui-tests:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Instrumented UI tests (emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 90

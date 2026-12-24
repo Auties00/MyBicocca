@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   check:
+    # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
     name: Check, test & build
     runs-on: ubuntu-latest
     timeout-minutes: 15
