@@ -25,7 +25,7 @@ import { freePort } from '../../net.ts';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
 import { unfitOff } from './markers.ts';
-import { overrideSize, physicalSize, touchAt } from './screen.ts';
+import { displayShape, overrideSize, physicalSize, touchAt } from './screen.ts';
 import { defaultPhysicalDisplay, displayRotation, severalDisplays } from './ui.ts';
 
 /** Gives up on an appium-adb call a little after its own limit, should that limit not hold. */
@@ -135,11 +135,10 @@ export class Emulator {
 	async screenshot(): Promise<Buffer> {
 		const png = await this.#capture();
 		if ((await this.api()) > 28) return png;
-		const size = overrideSize(await this.sh(['wm', 'size'], 15_000));
+		const [wm, rotation] = await Promise.all([this.sh(['wm', 'size'], 15_000), this.rotation()]);
+		const size = overrideSize(wm);
 		if (!size) return png;
-		const turned = png.readUInt32BE(16) > png.readUInt32BE(20);
-		const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
-		return unfitOff(png, turned ? { width: long, height: short } : { width: short, height: long });
+		return unfitOff(png, displayShape(size, rotation));
 	}
 
 	async #capture(): Promise<Buffer> {

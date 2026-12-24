@@ -155,6 +155,17 @@ export function overrideSize(wmSize: string): Physical | undefined {
 	return size ? parseSize(size) : undefined;
 }
 
+/**
+ * The display's shape as it is turned now: the size `wm size` overrides it with, on its side for a
+ * quarter or three-quarter turn (`rotation`, as `dumpsys display` counts). Not the screenshot's own
+ * shape: Android 9 gives the panel's pixels, and a tablet's panel lies on its side by nature, so its
+ * picture is wide even when the display is upright (android-28-tablet-firefox-1, CI run 51320866412:
+ * every tap of the layers missed, the pictures they were aimed in still fitted in the panel's).
+ */
+export function displayShape(override: Physical, rotation: number): Physical {
+	return rotation % 2 === 1 ? { width: override.height, height: override.width } : override;
+}
+
 /** The touch panel's own coordinates run from 0 to this, whatever its pixels (the emulator's virtio screen). */
 const TOUCH_MAX = 32767;
 

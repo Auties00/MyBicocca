@@ -2,7 +2,7 @@
 // system reports and by the screenshot's shape, a fold by `cmd device_state` (API 31 on) or, on API
 // 30, which has none, by the hinge sensor read back and the display's size.
 import type { Emulator } from './adb.ts';
-import type { Physical } from './screen.ts';
+import { overrideSize, type Physical } from './screen.ts';
 import { hingeAngle } from './ui.ts';
 
 /** What turning and folding need of the device. */
@@ -27,14 +27,26 @@ export function orientationOf(rotation: number, natural: Physical): 'portrait' |
 	return (rotation % 2 === 1) !== naturallyWide ? 'landscape' : 'portrait';
 }
 
+/**
+ * The display's shape unturned: the size `wm size` overrides it with, which Android lays out at no
+ * rotation, else the panel's own. A Pixel Tablet's panel is wide by nature, 2560x1600; overridden to
+ * 1200x1920 it is upright unturned, and a quarter turn, taken for upright from the panel, laid it on
+ * its side (android-34-tablet-firefox-1, CI run 51320866412: "The screen did not turn to portrait").
+ */
+export async function naturalShape(h: Hinged): Promise<Physical> {
+	return overrideSize(await h.e.sh(['wm', 'size'])) ?? h.physical;
+}
+
 /** From the default display's rotation (`dumpsys display`), turned from its natural orientation. */
 export async function orientation(h: Hinged): Promise<'portrait' | 'landscape'> {
-	return orientationOf(await h.e.rotation(), h.physical);
+	const [rotation, natural] = await Promise.all([h.e.rotation(), naturalShape(h)]);
+	return orientationOf(rotation, natural);
 }
 
 /** Turns the screen; checked on the screenshot, and asked again once if the emulator let it go by. */
 export async function turn(h: Hinged, landscape: boolean): Promise<void> {
-	const natural = h.physical.width > h.physical.height;
+	const unturned = await naturalShape(h);
+	const natural = unturned.width > unturned.height;
 	const rotation = landscape === natural ? '0' : '1';
 	for (let attempt = 1; ; attempt++) {
 		await h.e.setting('system', 'accelerometer_rotation', 0);
