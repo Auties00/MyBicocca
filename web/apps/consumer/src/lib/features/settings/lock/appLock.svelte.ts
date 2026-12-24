@@ -24,7 +24,7 @@ interface Failures {
 
 const CONFIG_KEY = 'mybicocca:app-lock';
 const FAILURES_KEY = 'mybicocca:app-lock-failures';
-/** Per tab: when the app was last in use, so a reload within the idle time stays unlocked. */
+/** Per tab: when the app was last in use, so a reload within the idle time stays unlocked. None while locked. */
 const ACTIVE_KEY = 'mybicocca:app-lock-active';
 
 function readJson<T>(storage: () => Storage, key: string): T | undefined {
@@ -77,7 +77,7 @@ class AppLock {
 		const config = this.config;
 		if (config !== undefined) {
 			const last = readJson<number>(tab, ACTIVE_KEY);
-			this.locked = idleExpired(last, Date.now(), config.timeout);
+			if (idleExpired(last, Date.now(), config.timeout)) this.lock();
 		}
 		this.#lastActive = Date.now();
 		// The PIN belongs to the people signed in on this browser: once the last of them signs out,
@@ -125,8 +125,11 @@ class AppLock {
 		return result;
 	}
 
+	/** Locks, and a reload doesn't open the app again: the tab's last use is forgotten. */
 	lock(): void {
-		if (this.enabled) this.locked = true;
+		if (!this.enabled) return;
+		this.locked = true;
+		writeJson(tab, ACTIVE_KEY, undefined);
 	}
 
 	/** Drops the lock without its PIN, once every account has signed out of this browser. */
@@ -143,11 +146,13 @@ class AppLock {
 	watch(): () => void {
 		const controller = new AbortController();
 		const { signal } = controller;
-		const away = () => writeJson(tab, ACTIVE_KEY, this.#lastActive);
+		const away = () => {
+			if (!this.locked) writeJson(tab, ACTIVE_KEY, this.#lastActive);
+		};
 		const check = () => {
 			const config = this.config;
 			if (config && !this.locked && idleExpired(this.#lastActive, Date.now(), config.timeout)) {
-				this.locked = true;
+				this.lock();
 			}
 		};
 		let throttle = 0;
