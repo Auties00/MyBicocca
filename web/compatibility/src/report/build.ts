@@ -6,6 +6,7 @@ import { release } from 'node:os';
 import { join, relative } from 'node:path';
 import { type Attachment, type CTRFReport, type Test, type TestStatus, calculateSummary, generateReportId, generateTestId } from 'ctrf';
 import type { Context } from '../suite/context.ts';
+import { cascadeEnded } from './cascade.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { internal, type Location } from '../suite/locations.ts';
 import type { Entry, Recorder } from './evidence.ts';
@@ -53,7 +54,10 @@ export function deviceExtra(c: Context, recorder: Recorder, ended?: number) {
 		...(ended !== undefined ? { ended } : {}),
 		died: [...recorder.died],
 		unprevented: [...c.unprevented],
-		...(recorder.film ? { film: recorder.film } : {})
+		...(recorder.film ? { film: recorder.film } : {}),
+		...(c.cascade?.ended
+			? { cascade: { said: c.cascade.said, first: c.cascade.first, ended: c.cascade.ended, count: c.cascade.count } }
+			: {})
 	} satisfies DeviceExtra;
 }
 
@@ -126,6 +130,8 @@ export function buildReport(
 	const errors = (options.errors ?? []).map((message) => ({ message }));
 	if (!parsed.success) errors.push({ message: `The device's details are not valid: ${parsed.error.message}` });
 	if (c.stopped) errors.push({ message: c.stopped });
+	// First of all: what ended the rest of the run, so that its "Not run" failures are read as one.
+	if (c.cascade?.ended) errors.unshift({ message: cascadeEnded(c.cascade) });
 	const env = process.env;
 	const repository = env.GITHUB_REPOSITORY;
 	const server = env.GITHUB_SERVER_URL ?? 'https://github.com';

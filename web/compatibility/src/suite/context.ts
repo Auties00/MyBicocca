@@ -53,8 +53,10 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
 import type { Screen, Target } from '../config/schema.ts';
-import { Abandoned, Unsupported, type Device } from '../devices/device.ts';
+import { Abandoned, Unsupported, isDeviceFault, type Device } from '../devices/device.ts';
 import { firstLine } from '../errors.ts';
+import { cascadeEnded } from '../report/cascade.ts';
+import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { within } from '../time.ts';
 import { callerLocation, remember } from './locations.ts';
 import type { Site } from '../site/contract.ts';
@@ -85,7 +87,78 @@ export interface Context {
 	restarting?: Promise<void>;
 	/** Popups still answered over the page, named once at the end. */
 	unprevented: Set<string>;
+	/** The same failure of the browser's side in a row (`cascade`); once it ended the rest, what did. */
+	cascade?: Cascade;
 }
+
+/**
+ * The same failure of the device side in consecutive scenarios: one the device side declares its own
+ * where it throws it (devices/device.ts `DeviceFault`: Safari's menus, settings, provisioning,
+ * windowing, native lookups), or a session or runner lost (report/kind.ts INFRASTRUCTURE, thrown in
+ * the device layer or a driver). Nothing else counts: not a failed check of the app (overflow, audit,
+ * contrast, a missing text, a picture), however many pages in a row have it, each page a finding of
+ * its own; nor what the device layer reports about the page (a control it cannot scroll into view, a
+ * page that does not answer). One such failure left over the browser failed hundreds of scenarios after
+ * it (CI run 51320866412: 534 on "Safari's page menu shows no Page Zoom" on iOS 15.5).
+ */
+export interface Cascade {
+	/** The failure, its numbers and quoted words taken out: what makes two of them the same. */
+	cause: string;
+	/** Its message as the first scenario had it. */
+	said: string;
+	first: string;
+	count: number;
+	/** The browser was restarted for it, once. */
+	restarted: boolean;
+	/** The scenario it failed again in after the restart: every scenario after it is not run, and fails. */
+	ended?: string;
+}
+
+/** In a row, the same device-side failure that restarts the browser; once more after that ends the rest. */
+export const CASCADE = 5;
+
+/** A failure with its numbers and quoted words taken out, so that the same one in two scenarios compares equal. */
+export function causeOf(message: string): string {
+	return message
+		.replace(/"[^"]*"|“[^”]*”|'[^']*'/g, '"…"')
+		.replace(/\d+(\.\d+)?/g, 'N')
+		.slice(0, 300);
+}
+
+/** Whether a failure is the device side's own (`Cascade`): declared so, or a lost session or runner. */
+export function deviceFault(error: unknown): boolean {
+	if (isDeviceFault(error)) return true;
+	if (!fromMachinery(error)) return false;
+	const said: string[] = [];
+	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) said.push(e.message);
+	return INFRASTRUCTURE.some((sign) => sign.test(said.join('\n')));
+}
+
+/**
+ * The cascade after a scenario: `error` when it failed (what threw is the scenario's failure),
+ * undefined when it passed. Returns whether the browser is to be restarted for it now.
+ */
+export function noteCascade(c: Pick<Context, 'cascade'>, name: string, error: unknown): boolean {
+	if (c.cascade?.ended) return false;
+	if (error === undefined || !deviceFault(error)) {
+		c.cascade = undefined;
+		return false;
+	}
+	const said = firstLine(error);
+	const cause = causeOf(said);
+	if (c.cascade?.cause !== cause) c.cascade = { cause, said, first: name, count: 0, restarted: false };
+	const cascade = c.cascade;
+	cascade.count++;
+	if (cascade.restarted) {
+		cascade.ended = name;
+		return false;
+	}
+	if (cascade.count < CASCADE) return false;
+	cascade.restarted = true;
+	return true;
+}
+
+
 
 /** The context as a scenario sees it: `device` is the scenario's own lease. */
 export type Running = Context & { device: Device };
@@ -361,6 +434,7 @@ export function scenario(
 			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
 		if (c.stopped) return t.skip(c.stopped);
 		if (!c.device) return t.skip('The browser did not start');
+		if (c.cascade?.ended) throw Error(cascadeEnded(c.cascade));
 		const real = c.device;
 		const lease = real.lease();
 		let started = false;
@@ -404,6 +478,7 @@ export function scenario(
 		let restartFor: string | undefined;
 		try {
 			await Promise.race([body, givenUp]);
+			noteCascade(c, name, undefined);
 		} catch (error) {
 			if (error instanceof Skip || error instanceof Unsupported) {
 				t.skip(error.message);
@@ -411,6 +486,7 @@ export function scenario(
 			}
 			await begun();
 			if (error instanceof GivenUp) {
+				noteCascade(c, name, error);
 				// Its code may still run: nothing it does reaches the browser or the site from now on.
 				live = false;
 				lease.abandon();
@@ -424,6 +500,10 @@ export function scenario(
 				(!(error instanceof Abandoned) &&
 					!(await within(() => real.alive(), ALIVE_TIMEOUT, 'Asking whether the browser lives').catch(() => false)));
 			if (died) restartFor = `${name}: ${firstLine(error)}`;
+			// The same failure of the browser's side in a row: the browser started again, once; then the
+			// rest is not run, and fails.
+			else if (noteCascade(c, name, error))
+				restartFor = `${name}: the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
 			throw error;
 		} finally {
 			live = false;

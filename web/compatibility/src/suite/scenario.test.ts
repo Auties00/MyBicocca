@@ -115,6 +115,45 @@ test('a browser whose first start fails is started once more, before any scenari
 	assert.deepEqual(stopped.lines.filter((l) => l.startsWith('launch ')), ['launch 1', 'launch 2'], 'twice, never more');
 });
 
+test('the same failure of the browser\'s side 5 times restarts it once; once more after that, the rest fail "Not run"', async () => {
+	const { by, lines } = await runCase('cascade');
+	for (let n = 1; n <= 6; n++) assert.match(by(`menu ${n}`)!.error!, /^Safari's page menu shows no Page Zoom/, `menu ${n}`);
+	for (const n of [7, 8]) {
+		assert.equal(by(`menu ${n}`)?.status, 'fail');
+		assert.match(by(`menu ${n}`)!.error!, /^Not run: the same failure of the browser's side failed 6 scenarios in a row, from "menu 1" to "menu 6"/);
+	}
+	assert.equal(lines.filter((l) => l === 'restart begins').length, 1, 'one restart');
+	assert.ok(lines.indexOf('restart begins') > lines.indexOf('open menu 5') && lines.indexOf('restart begins') < lines.indexOf('open menu 6'), lines.join('\n'));
+	assert.ok(!lines.includes('open menu 7'), 'not run');
+});
+
+test('the same failed check of the app on every page ends nothing: each page is a finding of its own', async () => {
+	const { by, lines } = await runCase('app-checks');
+	for (let n = 1; n <= 10; n++) assert.match(by(`page ${n}`)!.error!, /^Horizontal page overflow/, `page ${n}`);
+	assert.ok(!lines.includes('restart begins'));
+});
+
+test('what the device layer reports about the page, unmarked, ends nothing: a control it cannot scroll into view, a page call that does not answer', async () => {
+	const { by, lines } = await runCase('page-findings');
+	for (let n = 1; n <= 10; n++) {
+		assert.equal(by(`finding ${n}`)?.status, 'fail');
+		assert.doesNotMatch(by(`finding ${n}`)!.error!, /^Not run/, `finding ${n}`);
+	}
+	assert.ok(!lines.includes('restart begins'));
+});
+
+test('a lost session, said by the driver in the device layer, is the device side\'s own: it ends the rest too', async () => {
+	const { by, lines } = await runCase('session-lost');
+	assert.equal(lines.filter((l) => l === 'restart begins').length, 1);
+	for (const n of [7, 8]) assert.match(by(`session ${n}`)!.error!, /^Not run: the same failure of the browser's side/);
+});
+
+test('two failures of the browser\'s side in turn are no cascade', async () => {
+	const { by, lines } = await runCase('alternating');
+	for (let n = 1; n <= 10; n++) assert.doesNotMatch(by(`step ${n}`)!.error!, /^Not run/, `step ${n}`);
+	assert.ok(!lines.includes('restart begins'));
+});
+
 test('evidence that fails never hides the real error', async () => {
 	const { by } = await runCase('evidence');
 	assert.equal(by('fails with its own error')?.status, 'fail');

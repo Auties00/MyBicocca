@@ -3,7 +3,7 @@
 // site) and then proven in the page: what the page does not see as asked for throws. `reset` puts
 // back only what a scenario changed (State), per-site settings on their site.
 import { setTimeout as delay } from 'node:timers/promises';
-import { Abandoned, DeviceDied, Unsupported, type Settings } from '../device.ts';
+import { Abandoned, DeviceDied, DeviceFault, Unsupported, type Settings } from '../device.ts';
 import { place } from './bars.ts';
 import type { IosDevice } from './device.ts';
 import { unwriteBars } from './provision.ts';
@@ -117,7 +117,7 @@ async function proveZoom(d: View, before: number, from: number, to: number) {
 		});
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-		throw Error(`Page Zoom ${to}%: the page is ${width} CSS pixels wide, not about ${Math.round(expected)}`);
+		throw new DeviceFault(`Page Zoom ${to}%: the page is ${width} CSS pixels wide, not about ${Math.round(expected)}`);
 	}
 }
 
@@ -131,7 +131,7 @@ async function proveDesktopSite(d: View, desktop: boolean) {
 		});
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-		throw Error(`Asked for the ${desktop ? 'desktop' : 'mobile'} site, the page says it runs in ${agent}`);
+		throw new DeviceFault(`Asked for the ${desktop ? 'desktop' : 'mobile'} site, the page says it runs in ${agent}`);
 	}
 }
 
@@ -151,7 +151,7 @@ async function proveSettings(d: View, settings: Partial<Settings>) {
 		});
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-		throw Error(`The page does not see the settings applied: ${JSON.stringify(settings)}; it sees ${JSON.stringify(seen)}`);
+		throw new DeviceFault(`The page does not see the settings applied: ${JSON.stringify(settings)}; it sees ${JSON.stringify(seen)}`);
 	}
 }
 
@@ -170,7 +170,7 @@ export async function hostZone(d: Pick<View, 'core' | 'token'>, zone: string | u
 	const to = zone ?? core.hostZone;
 	d.token.check('time zone');
 	const said = await run('sudo', ['systemsetup', '-settimezone', to]);
-	if (!said.includes(to)) throw Error(`The Mac's time zone was not set to ${to}: ${said.trim()}`);
+	if (!said.includes(to)) throw new DeviceFault(`The Mac's time zone was not set to ${to}: ${said.trim()}`);
 }
 
 /** Puts back what a scenario changed: per-site settings on their site, the rest anywhere. */

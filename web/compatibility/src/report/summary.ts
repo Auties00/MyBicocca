@@ -4,7 +4,8 @@
 //   nine, one more counts the rest);
 // - a warning per browser restart;
 // - one warning naming every popup still answered over the page although setup should have prevented
-//   it.
+//   it;
+// - first of all, the failure of the browser's side that ended the rest of the run, if one did.
 //
 // The job summary comes from ctrf-io/github-test-reporter (.github/actions/compatibility-results),
 // with `annotate: false` because annotations are written here, with the configuration in the title.
@@ -20,8 +21,15 @@ export const ANNOTATIONS = 10;
 export function github(report: CTRFReport) {
 	const d = DeviceExtra.safeParse(report.results.environment?.extra).data;
 	const where = d ? [d.target, d.screen].filter(Boolean).join(' · ') : (report.results.environment?.reportName ?? '');
+	if (d?.cascade)
+		core.error(
+			shorten(`${d.cascade.count} scenarios in a row, from "${d.cascade.first}" to "${d.cascade.ended}", failed on the same failure of the browser's side, the last after a restart for it; every scenario after them failed "Not run": ${d.cascade.said}`, 1000),
+			{ title: shorten(`${where}: the rest not run`, 250) }
+		);
 	const failed = report.results.tests.filter((t) => t.status === 'failed');
-	const shown = failed.length > ANNOTATIONS ? ANNOTATIONS - 1 : failed.length;
+	// One annotation is the cascade's; the rest share what GitHub shows.
+	const room = d?.cascade ? ANNOTATIONS - 1 : ANNOTATIONS;
+	const shown = failed.length > room ? room - 1 : failed.length;
 	for (const t of failed.slice(0, shown)) core.error(shorten(readable(t.message) || 'failed', 1000), { title: shorten(`${where}: ${t.name}`, 250) });
 	if (failed.length > shown) core.error(`${failed.length - shown} more scenarios failed: see the job summary.`, { title: where });
 	for (const why of d?.died ?? []) core.warning(shorten(why, 1000), { title: `${where}: the browser was restarted` });
