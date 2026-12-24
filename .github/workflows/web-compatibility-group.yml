@@ -59,6 +59,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # The job's time limit is 340 minutes. The suite stops starting scenarios 295 minutes in
+      # (MYBICOCCA_DEADLINE): the 45 left are the longest a scenario runs before it is given up (30) and
+      # the results' upload. What it did not start counts as failed, named in the report, instead of a
+      # cancelled job that loses everything not yet written.
+      - name: The suite's deadline
+        run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
       # The key also hashes the system's own pins: Android's APKs on Linux, the virtual display's
       # driver and tools on Windows.
       - uses: ./.github/actions/compatibility-setup
