@@ -1,0 +1,103 @@
+import type { Attachment } from 'svelte/attachments';
+
+/*
+ * An area that scrolls (a dialog's body on a small screen or at a large text size) must be scrollable
+ * from the keyboard. Arrow keys scroll the area around the focus, so one with a control in it needs
+ * nothing more; one with only text gets a Tab stop of its own, named for screen readers, for as long
+ * as it really scrolls and has no control. Otherwise it is left as it is: no stop where there is
+ * nothing to scroll.
+ */
+
+/** What Tab can stop on inside it, by which the keyboard can scroll it already. */
+const CONTROL =
+	'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, ' +
+	'audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]';
+
+/** What can change whether a control in it takes the focus, or whether it scrolls, with no change of size. */
+const ATTRIBUTES = ['disabled', 'inert', 'hidden', 'class', 'style', 'tabindex', 'open', 'href'];
+
+/** Whether `area` overflows in a direction it scrolls in. */
+export function scrolls(area: Element): boolean {
+	const down = area.scrollHeight > area.clientHeight + 1;
+	const across = area.scrollWidth > area.clientWidth + 1;
+	if (!down && !across) return false;
+	const { overflowX, overflowY } = getComputedStyle(area);
+	return (down && /auto|scroll/.test(overflowY)) || (across && /auto|scroll/.test(overflowX));
+}
+
+/** Whether a control inside `area` takes the focus with Tab, by which arrow keys scroll it already. */
+export function hasControl(area: Element): boolean {
+	return [...area.querySelectorAll<HTMLElement>(CONTROL)].some(
+		(element) =>
+			element.tabIndex >= 0 &&
+			element.getAttribute('tabindex') !== '-1' &&
+			!element.matches(':disabled') &&
+			!element.closest('[inert]') &&
+			element.getClientRects().length > 0
+	);
+}
+
+/**
+ * Gives `area` a Tab stop, named by the element `labelledby` names (the dialog's title), while it
+ * scrolls with no control inside; takes it away when that ends, unless it has the focus then.
+ */
+export function scrollStop(labelledby: () => string | undefined): Attachment<HTMLElement> {
+	return (area) => {
+		let given = false;
+		const give = () => {
+			area.setAttribute('tabindex', '0');
+			area.setAttribute('role', 'region');
+			const label = labelledby();
+			if (label) area.setAttribute('aria-labelledby', label);
+			given = true;
+		};
+		const take = () => {
+			area.removeAttribute('tabindex');
+			area.removeAttribute('role');
+			area.removeAttribute('aria-labelledby');
+			given = false;
+		};
+		const check = () => {
+			const needs = scrolls(area) && !hasControl(area);
+			if (needs && !given) give();
+			/* Not while it has the focus: taking the stop away then would drop the focus to the page. */
+			else if (!needs && given && document.activeElement !== area) take();
+		};
+		let frame = 0;
+		const later = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(check);
+		};
+
+		check();
+		const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+		resize?.observe(area);
+		for (const child of area.children) resize?.observe(child);
+		const mutation = new MutationObserver(() => {
+			for (const child of area.children) resize?.observe(child);
+			later();
+		});
+		/*
+		 * A control that only changes state (enabled, disabled, made inert, hidden) changes whether the
+		 * area needs a stop with no change of size. The area's own tabindex, which give and take set, is
+		 * among these: one more check, which changes nothing, and it settles.
+		 */
+		mutation.observe(area, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+			attributes: true,
+			attributeFilter: ATTRIBUTES
+		});
+		area.addEventListener('focusout', later);
+		window.addEventListener('resize', later);
+		return () => {
+			cancelAnimationFrame(frame);
+			resize?.disconnect();
+			mutation.disconnect();
+			area.removeEventListener('focusout', later);
+			window.removeEventListener('resize', later);
+			if (given) take();
+		};
+	};
+}

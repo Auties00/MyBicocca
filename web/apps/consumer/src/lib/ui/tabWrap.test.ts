@@ -312,6 +312,29 @@ describe('keepTabInside', () => {
 		expect(focused).toBe(get('d'));
 	});
 
+	it('ends the press with a click or another key: the dialog focused then keeps the focus', () => {
+		const { Event } = page.defaultView as unknown as { Event: typeof globalThis.Event };
+		keepTabInside(get('d'));
+		get('first').focus();
+		tab();
+		/* A click on the dialog's text, which focuses the dialog. */
+		page.dispatchEvent(new Event('pointerdown'));
+		get('d').focus();
+		expect(focused).toBe(get('d'));
+		get('first').focus();
+		tab();
+		/* Enter on a control whose action focuses the dialog. */
+		page.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }));
+		get('d').focus();
+		expect(focused).toBe(get('d'));
+		/* Shift held for Shift+Tab is part of the press. */
+		get('first').focus();
+		tab(true);
+		page.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Shift' }));
+		get('d').focus();
+		expect(focused).toBe(get('last'));
+	});
+
 	it('with nothing to stop on, keeps the focus on the dialog', () => {
 		load(`<dialog id="d" tabindex="-1"><p>only text</p></dialog>`);
 		keepTabInside(get('d'));

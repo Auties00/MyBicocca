@@ -219,6 +219,17 @@ export function keepTabInside(dialog: HTMLElement, apple = isApple): () => void 
 		steer(forward ? start : end);
 	};
 
+	/*
+	 * Anything else the person does ends the press: a press of a pointer (a click on the dialog's text
+	 * focuses the dialog), or another key (Enter on a control whose action focuses the dialog). The
+	 * focus put on the dialog then stays there. Shift, held for Shift+Tab, does not.
+	 */
+	const endPress = (event: Event) => {
+		const key = (event as KeyboardEvent).key;
+		if (key === 'Tab' || key === 'Shift') return;
+		pressing = null;
+	};
+
 	/* The browser moved out of the content: round to the other end. */
 	const caught = (forward: boolean) => () => {
 		if (steering) return;
@@ -236,12 +247,16 @@ export function keepTabInside(dialog: HTMLElement, apple = isApple): () => void 
 	end.addEventListener('focus', fromEnd);
 	dialog.addEventListener('keydown', keydown);
 	dialog.addEventListener('focus', throughDialog);
+	document.addEventListener('pointerdown', endPress, true);
+	document.addEventListener('keydown', endPress, true);
 	dialog.addEventListener('focusin', focusin);
 	return () => {
 		start.removeEventListener('focus', fromStart);
 		end.removeEventListener('focus', fromEnd);
 		dialog.removeEventListener('keydown', keydown);
 		dialog.removeEventListener('focus', throughDialog);
+		document.removeEventListener('pointerdown', endPress, true);
+		document.removeEventListener('keydown', endPress, true);
 		clearTimeout(lifting);
 		dialog.removeEventListener('focusin', focusin);
 		start.remove();
