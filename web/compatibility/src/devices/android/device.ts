@@ -86,6 +86,9 @@ const PASTE = 279;
 /** KEYCODE_V and META_CTRL_ON | META_CTRL_LEFT_ON: Ctrl+V. */
 const KEY_V = 50;
 const META_CTRL = 0x1000 | 0x2000;
+/** KEYCODE_TAB and META_SHIFT_ON | META_SHIFT_LEFT_ON: Shift+Tab. */
+const KEY_TAB = 61;
+const META_SHIFT = 0x1 | 0x40;
 const MOVE_END = 123;
 /** The time between two looks at a control that moved or was half covered, to see it hold still. */
 /** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
@@ -231,7 +234,8 @@ export class AndroidDevice implements Device {
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
 			const code = KEYCODES[key];
-			if (code) await this.#e.keyevent(code);
+			if (key === 'Shift+Tab') await this.#mobile('pressKey', { keycode: KEY_TAB, metastate: META_SHIFT });
+			else if (code) await this.#e.keyevent(code);
 			else if ([...key].length === 1) await this.#typeText(key);
 			else throw Error(`No such key on Android: ${key}`);
 		};

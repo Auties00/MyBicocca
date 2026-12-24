@@ -131,7 +131,7 @@ export interface Device {
 	press(what: { css: string; text?: string }): Promise<void>;
 	/** Presses the field and types the text with the device's keyboard. */
 	fill(what: { css: string }, text: string): Promise<void>;
-	/** One key (`Enter`, `Escape`, `Tab`, `Backspace`, a character), where there is a keyboard with keys. */
+	/** One key (`Enter`, `Escape`, `Tab`, `Shift+Tab`, `Backspace`, a character), where there is a keyboard with keys. */
 	key?: (key: string) => Promise<void>;
 	/** A native drag from one point to another, in screen pixels. */
 	swipe(from: Point, to: Point, ms?: number): Promise<void>;

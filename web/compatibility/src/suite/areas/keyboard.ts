@@ -12,6 +12,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { cannotOpen, layerFits, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, runSteps, settled, steady, until, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
+import { walkDialog } from '../focusWalk.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
 
@@ -112,42 +113,55 @@ area((c) => {
 				else if (!back.opener) problems.push(`Escape did not return the focus to the control that opened the layer, or to the control of the closed menu it was in (it is on ${back.active ?? 'nothing'})`);
 			} else if (!opener) t.diagnostic(`No control opens it (${steps.map(describeStep).join(', ') || 'its address does'}): where the focus returns is not checked`);
 
-			// Opened afresh, Tab goes round it. A dialog holds the focus: a native modal dialog may let it
-			// pass once through the browser's own bars between its last stop and its first (nothing in the
-			// page has it then), never to the page. A menu, popover or sheet may let Tab move on, as the
-			// ARIA menu pattern does, but only by closing: the focus never sits outside a layer still open.
+			// Opened afresh, Tab goes round it. A modal dialog (a sheet too) holds the focus, by the rule of
+			// focusWalk.ts: Tab and Shift+Tab go round inside it, never out to the page behind or the browser's
+			// own interface, every stop reached each way with its ring; Escape then closes it. A menu or a
+			// popover may let Tab move on, as the ARIA menu pattern does, but only by closing: the focus never
+			// sits outside a layer still open.
 			await visit(d, c.site, layer.route);
 			await runSteps(d, steps);
 			await until(() => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const start = await focusSettled(d);
 			const depth = await d.call('depth', []);
-			const stops = Math.max(1, start.stops);
-			let throughBrowser = false;
-			let ring: boolean | undefined;
-			for (let i = 0; i < stops + 1; i++) {
-				await key('Tab');
-				const state = await focusSettled(d);
-				if (state.inside) {
-					if (ring === undefined) {
-						ring = state.ring.visible;
-						if (!ring) problems.push(`No focus ring after Tab: ${state.ring.how}`);
+			if (start.layer === 'dialog') {
+				const walker = { key: (k: 'Tab' | 'Shift+Tab') => key(k), focus: () => focusSettled(d) };
+				const walked = await walkDialog(walker, start);
+				problems.push(...walked.problems);
+				if (walked.inside) {
+					// The walk ends where it began, which may be a field with text in it (the palette's, filled
+					// above): there the first Escape empties the field, and the next one closes the dialog.
+					const depthNow = () => d.call('depth', [], { again: true });
+					await key('Escape');
+					const shut = await until(depthNow, (now) => now < depth, 'Escape to close the dialog after the walk', 3000).then(
+						() => true,
+						() => false
+					);
+					if (!shut) {
+						await key('Escape');
+						await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000).then(
+							() => t.diagnostic('The first Escape after the walk did not close the dialog (it emptied a field); the second did'),
+							(e: unknown) => problems.push(messageOf(e))
+						);
 					}
-					continue;
 				}
-				if (start.layer === 'dialog') {
-					if (state.active === null && !throughBrowser) {
-						throughBrowser = true;
+			} else {
+				let ring: boolean | undefined;
+				for (let i = 0; i < Math.max(1, start.stops) + 1; i++) {
+					await key('Tab');
+					const state = await focusSettled(d);
+					if (state.inside) {
+						if (ring === undefined) {
+							ring = state.ring.visible;
+							if (!ring) problems.push(`No focus ring after Tab: ${state.ring.how}`);
+						}
 						continue;
 					}
-					problems.push(`Tab ${i + 1} of ${stops + 1} left the dialog for ${state.active ?? 'nothing'}`);
-				} else if ((await d.call('depth', [])) >= depth)
-					problems.push(`Tab ${i + 1} left the open ${start.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
-				break;
-			}
-			if (ring === undefined) {
-				if (start.layer === 'dialog') problems.push('Tab never reached a control of the dialog');
-				else t.diagnostic(`Tab closed the ${start.layer ?? 'layer'} at once: its focus ring is not checked`);
+					if ((await d.call('depth', [])) >= depth)
+						problems.push(`Tab ${i + 1} left the open ${start.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
+					break;
+				}
+				if (ring === undefined) t.diagnostic(`Tab closed the ${start.layer ?? 'layer'} at once: its focus ring is not checked`);
 			}
 			if (problems.length) throw Error(problems.join(' | '));
 		});

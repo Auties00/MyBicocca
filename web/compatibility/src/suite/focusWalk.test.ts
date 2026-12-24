@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { walkDialog, type Focus, type Walker } from './focusWalk.ts';
+
+// A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
+// stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
+type Place = number | string;
+let NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"'];
+
+function dialog(moves: { tab: (at: Place) => Place; shiftTab: (at: Place) => Place }, opts: { ringless?: number[]; start?: Place; noRingWithin?: boolean } = {}) {
+	let at: Place = opts.start ?? 0;
+	// Where the last press left the focus: a press that stays on it moved within the stop.
+	let before: Place | undefined;
+	const pressed: string[] = [];
+	const focus = (): Focus =>
+		({
+			inside: typeof at === 'number' || at.startsWith('in:') || at.startsWith('rest:'),
+			resting: typeof at === 'string' && at.startsWith('rest:'),
+			stop: typeof at === 'number' ? at : null,
+			names: NAMES,
+			active: at === 'browser' ? null : typeof at === 'number' ? NAMES[at] : at.replace(/^(in|rest):/, ''),
+			pageFocused: at !== 'browser',
+			ring: { visible: !(typeof at === 'number' && (opts.ringless?.includes(at) || (opts.noRingWithin && at === before))), how: '' }
+		}) as unknown as Focus;
+	const walker: Walker = {
+		key: async (key) => {
+			pressed.push(key);
+			before = at;
+			at = key === 'Tab' ? moves.tab(at) : moves.shiftTab(at);
+		},
+		focus: async () => focus()
+	};
+	return { walker, start: focus(), pressed };
+}
+
+/** Round inside, as the ARIA dialog pattern has it. */
+const round = {
+	tab: (at: Place) => (typeof at === 'number' ? (at + 1) % 3 : 0),
+	shiftTab: (at: Place) => (typeof at === 'number' ? (at + 2) % 3 : 2)
+};
+
+test('a dialog Tab goes round both ways passes, ending inside', async () => {
+	const { walker, start, pressed } = dialog(round);
+	assert.deepEqual(await walkDialog(walker, start), { problems: [], inside: true });
+	assert.deepEqual(pressed, ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']);
+});
+
+test('it goes round from where the dialog opened: on a later stop, or on the dialog itself', async () => {
+	const later = dialog(round, { start: 1 });
+	assert.deepEqual((await walkDialog(later.walker, later.start)).problems, []);
+	const itself = dialog(round, { start: 'in:dialog' });
+	assert.deepEqual((await walkDialog(itself.walker, itself.start)).problems, []);
+});
+
+test('what takes the focus without being a stop (a scroller, a date field’s parts) is gone by', async () => {
+	const { walker, start } = dialog({
+		tab: (at) => (at === 1 ? 'in:scroller' : at === 'in:scroller' ? 2 : round.tab(at)),
+		shiftTab: (at) => (at === 2 ? 'in:scroller' : at === 'in:scroller' ? 1 : round.shiftTab(at))
+	});
+	assert.deepEqual((await walkDialog(walker, start)).problems, []);
+});
+
+test("leaving for the browser's interface fails, and nothing more is pressed into it", async () => {
+	const { walker, start, pressed } = dialog({ tab: (at) => (at === 2 ? 'browser' : round.tab(at)), shiftTab: round.shiftTab });
+	const walked = await walkDialog(walker, start);
+	assert.deepEqual(walked.problems, [`Tab left the dialog for the browser's interface, from button "Avanti", where it should go round inside`]);
+	assert.equal(walked.inside, false);
+	assert.deepEqual(pressed, ['Tab', 'Tab', 'Tab']);
+});
+
+test('Shift+Tab out of the first stop fails too, as does Tab into the page behind', async () => {
+	const back = dialog({ tab: round.tab, shiftTab: (at) => (at === 0 ? 'browser' : round.shiftTab(at)) });
+	assert.match((await walkDialog(back.walker, back.start)).problems[0]!, /^Shift\+Tab left the dialog for the browser's interface, from input "PIN"/);
+	const behind = dialog({ tab: (at) => (at === 2 ? 'link "Behind"' : round.tab(at)), shiftTab: round.shiftTab });
+	assert.match((await walkDialog(behind.walker, behind.start)).problems[0]!, /^Tab left the dialog for link "Behind", in the page behind it, from button "Avanti"/);
+});
+
+test('a stop Tab skips is named, each way', async () => {
+	const { walker, start } = dialog({ tab: (at) => (at === 0 ? 2 : round.tab(at)), shiftTab: round.shiftTab });
+	assert.deepEqual((await walkDialog(walker, start)).problems, ['Tab went round the dialog without reaching: button "Annulla"']);
+});
+
+test('a dialog Tab never gets round is named, with what it missed', async () => {
+	const { walker, start } = dialog({ tab: (at) => (at === 0 ? 1 : at === 1 ? 0 : at), shiftTab: round.shiftTab });
+	assert.match((await walkDialog(walker, start)).problems[0]!, /^Tab did not go round the dialog in 17 presses, from .*; never reached: button "Avanti"$/);
+});
+
+test("a press within a stop (a date field's parts) is not asked for a ring, Tab's arrival is", async () => {
+	let part = 0;
+	const parts = dialog(
+		{
+			tab: (at) => (at === 1 && part++ === 0 ? 1 : round.tab(at)),
+			shiftTab: round.shiftTab
+		},
+		{ noRingWithin: true }
+	);
+	assert.deepEqual((await walkDialog(parts.walker, parts.start)).problems, []);
+});
+
+test('a stop without its ring is named once, after a second look', async () => {
+	const { walker, start } = dialog(round, { ringless: [1] });
+	assert.deepEqual((await walkDialog(walker, start)).problems, ['No focus ring on: button "Annulla"']);
+});
+
+// The broken cases of a trap that keeps Tab inside yet takes it the wrong way.
+const FOUR = ['button "A"', 'button "B"', 'button "C"', 'button "D"'];
+/** A dialog of four stops whose Tab goes `order`, and Shift+Tab `back` (both as lists of stops, round). */
+function ordered(order: number[], back: number[], start: Place = 0) {
+	NAMES = FOUR;
+	const after = (list: number[], at: Place) => (typeof at === 'number' ? list[(list.indexOf(at) + 1) % list.length]! : list[0]!);
+	return dialog({ tab: (at) => after(order, at), shiftTab: (at) => after(back, at) }, { start });
+}
+
+test('a wrong order fails, each way it is wrong, naming the stop it should have gone to', async (t) => {
+	t.after(() => (NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"']));
+	const both = ordered([0, 2, 1, 3], [3, 1, 2, 0]);
+	assert.deepEqual((await walkDialog(both.walker, both.start)).problems, [
+		'Tab went from button "A" to button "C", not to button "B"',
+		'Shift+Tab went from button "D" to button "B", not to button "C"'
+	]);
+	const back = ordered([0, 1, 2, 3], [3, 1, 2, 0]);
+	assert.deepEqual((await walkDialog(back.walker, back.start)).problems, ['Shift+Tab went from button "D" to button "B", not to button "C"']);
+});
+
+test('a first Tab that goes to the last stop fails', async (t) => {
+	t.after(() => (NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"']));
+	const first = ordered([3, 0, 1, 2], [3, 2, 1, 0], 'in:dialog');
+	assert.match((await walkDialog(first.walker, first.start)).problems.join(' | '), /^Tab went from dialog to button "D", not to button "A"/);
+});
+
+test('Shift+Tab leaving from the second stop fails', async () => {
+	const { walker, start } = dialog({ tab: round.tab, shiftTab: (at) => (at === 1 ? 'browser' : round.shiftTab(at)) }, { start: 2 });
+	const walked = await walkDialog(walker, start);
+	assert.match(walked.problems[0]!, /^Shift\+Tab left the dialog for the browser's interface, from button "Annulla"/);
+});
+
+test('the focus resting on something that is no stop (an end stop of a trap) fails', async () => {
+	const { walker, start } = dialog({ tab: (at) => (at === 2 ? 'rest:span' : round.tab(at)), shiftTab: round.shiftTab });
+	const walked = await walkDialog(walker, start);
+	assert.deepEqual(walked.problems, ['Tab left the focus on span, no stop of the dialog, from button "Avanti"']);
+	assert.equal(walked.inside, true);
+});

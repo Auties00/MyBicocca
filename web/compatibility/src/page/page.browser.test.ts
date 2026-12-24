@@ -19,6 +19,7 @@ import { remote } from 'webdriverio';
 import { createBirpc } from 'birpc';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { bundle } from '../site/bundle.ts';
+import { walkDialog } from '../suite/focusWalk.ts';
 import { uiStrings } from '../site/strings.ts';
 import { MARKERS, type Rect } from './contract.ts';
 import type { PageApi } from './index.ts';
@@ -624,6 +625,52 @@ for (const browserName of browsers)
 			assert.equal(focus.opener, true, 'back on the opener: ' + focus.active);
 		});
 
+		test('the keyboard walk around a dialog: round inside both ways, every stop reached, never out', async () => {
+			const walk = async (which: string) => {
+				await open('walk');
+				await browser.$(`#open-${which}`).click();
+				await browser.waitUntil(async () => (await call('layer')) === 'dialog');
+				// Shift+Tab as the desktop device sends it (devices/desktop/input.ts `chord`): Shift held down.
+				const shiftTab = async () => {
+					await browser.performActions([
+						{
+							type: 'key',
+							id: 'keyboard',
+							actions: [
+								{ type: 'keyDown', value: '\uE008' },
+								{ type: 'keyDown', value: '\uE004' },
+								{ type: 'keyUp', value: '\uE004' },
+								{ type: 'keyUp', value: '\uE008' }
+							]
+						}
+					]);
+					await browser.releaseActions();
+				};
+				const walker = {
+					key: (key: 'Tab' | 'Shift+Tab') => (key === 'Tab' ? browser.keys('Tab') : shiftTab()),
+					focus: () => call('focusState')
+				};
+				return walkDialog(walker, await call('focusState'));
+			};
+			const good = await walk('good');
+			assert.deepEqual(good.problems, [], 'the good dialog');
+			assert.equal(good.inside, true, 'the good dialog ends inside');
+			const early = await walk('early');
+			assert.match(early.problems.join(' | '), /^Tab left the dialog for .*, in the page behind it, from button[^,|]*Terzo/, 'the dialog Tab leaves for the page behind');
+			const unreachable = await walk('unreachable');
+			assert.deepEqual(unreachable.problems.length, 1, unreachable.problems.join(' | '));
+			assert.match(unreachable.problems[0]!, /^Tab went round the dialog without reaching: button "Nascosto"$/, 'the dialog with a control Tab never reaches');
+			const leaky = await walk('leaky');
+			assert.match(leaky.problems.join(' | '), /^Tab left the dialog for the browser's interface, from button[^,|]*Ultimo/, 'the modal dialog Tab leaves for the browser');
+			assert.equal(leaky.inside, false, 'nothing more is pressed into the browser');
+			// Traps that keep Tab inside the wrong way.
+			assert.deepEqual((await walk('order')).problems, ['Tab went from button "A" to button "C", not to button "B"', 'Shift+Tab went from button "D" to button "B", not to button "C"'], 'a wrong order both ways');
+			assert.deepEqual((await walk('back-order')).problems, ['Shift+Tab went from button "D" to button "B", not to button "C"'], 'a wrong order with Shift+Tab only');
+			assert.match((await walk('first-last')).problems.join(' | '), /^Tab went from dialog[^|]* to button "D", not to button "A"/, 'a first Tab to the last stop');
+			assert.match((await walk('shift-leak')).problems.join(' | '), /^Shift\+Tab left the dialog for the browser's interface, from button "B"/, 'Shift+Tab out from the second stop');
+			assert.match((await walk('resting')).problems.join(' | '), /^Tab left the focus on span[^|]*, no stop of the dialog, from button "D"/, 'the focus resting on no stop');
+		});
+
 		test('still waits out an animation that ends, and not one that never does', async () => {
 			await open('checks');
 			await browser.execute(() => {
@@ -685,6 +732,43 @@ for (const browserName of browsers)
 				[...document.querySelectorAll<HTMLElement>('#skipped .row')].map((row) => row.style.getPropertyValue('content-visibility'))
 			);
 			assert.deepEqual(after, ['auto', 'auto', 'auto', 'auto']);
+		});
+
+		/** Scrolls so the element's top is `top` px down the viewport, and says how much of it the bar leaves visible. */
+		const under = (css: string, top: number) =>
+			browser.execute(
+				(css, top) => {
+					const e = document.querySelector(css)!;
+					scrollBy(0, e.getBoundingClientRect().top - top);
+					const box = e.getBoundingClientRect();
+					const bar = document.querySelector('header')!.getBoundingClientRect();
+					return { visible: box.bottom - Math.max(box.top, bar.bottom), scroll: scrollY };
+				},
+				css,
+				top
+			);
+
+		test('axe judges a target under a sticky bar again scrolled clear of it: of good size, it passes', async () => {
+			await open('bars');
+			const { visible, scroll } = await under('#good', 40);
+			assert.ok(visible > 0 && visible < 24, `the bar leaves ${visible}px of the link visible, too little as it is scrolled`);
+			const result = await call('axe', '#good-row');
+			assert.deepEqual(result.violations.filter((v) => v.rule === 'target-size'), []);
+			assert.equal(await browser.execute(() => scrollY), scroll, 'the page scrolled back as it was');
+		});
+
+		test('axe judges a target under a sticky bar again scrolled clear of it: too small there, it fails', async () => {
+			await open('bars');
+			const { visible } = await under('#small', 70);
+			assert.ok(visible > 0 && visible < 16, `the bar covers part of the link (${visible}px visible)`);
+			const sized = (await call('axe', '#smalls')).violations.find((v) => v.rule === 'target-size');
+			assert.ok(sized?.nodes.some((n) => n.target === '#small'), JSON.stringify(sized));
+		});
+
+		test('axe fails a target under a fixed bar wherever the page is scrolled', async () => {
+			await open('bars');
+			const sized = (await call('axe', '#pinned-row')).violations.find((v) => v.rule === 'target-size');
+			assert.ok(sized?.nodes.some((n) => n.target === '#pinned'), JSON.stringify(sized));
 		});
 
 		test('a dialog opened from a menu that closed may return the focus to the menu\u2019s button alone', async () => {

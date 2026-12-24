@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<title>bars</title>
+		<style>
+			body {
+				margin: 0;
+				font: 16px sans-serif;
+			}
+			/* The page's sticky bar of tabs, as the app's course tabs: what scrolls goes under it. axe's
+			   target-size counts a target obscured only by other targets, so the bars hold links. */
+			header {
+				position: sticky;
+				top: 0;
+				z-index: 2;
+				height: 80px;
+				background: #eee;
+			}
+			.tab {
+				display: inline-block;
+				width: 150px;
+				height: 100%;
+			}
+			.gap {
+				height: 1500px;
+			}
+			/* A neighbour right below: axe lets a small target pass when no other target is within 24 px. */
+			#good,
+			#good-next {
+				display: block;
+				width: 200px;
+				height: 48px;
+				line-height: 48px;
+			}
+			/* Too small wherever they are: 16 px, side by side, so no 24 px circle fits between them. */
+			.small {
+				display: inline-block;
+				width: 16px;
+				height: 16px;
+			}
+			/* Never clear of the banner: fixed, with the banner over most of it, wherever the page is. */
+			#pinned,
+			#pinned-next {
+				position: fixed;
+				left: 20px;
+				bottom: 10px;
+				z-index: 1;
+				width: 120px;
+				height: 48px;
+			}
+			#pinned-next {
+				bottom: 58px;
+			}
+			#banner {
+				position: fixed;
+				left: 0;
+				right: 0;
+				bottom: 0;
+				z-index: 3;
+				height: 40px;
+				background: #ddd;
+			}
+		</style>
+	</head>
+	<body>
+		<header><a class="tab" href="#one">One</a><a class="tab" href="#two">Two</a></header>
+		<main>
+			<div class="gap"></div>
+			<div id="good-row"><a id="good" href="#good">Good</a><a id="good-next" href="#next">Next</a></div>
+			<div class="gap"></div>
+			<p id="smalls"><a class="small" id="small" href="#a">a</a><a class="small" href="#b">b</a></p>
+			<div class="gap"></div>
+		</main>
+		<div id="pinned-row"><a id="pinned" href="#pinned">Pinned</a><a id="pinned-next" href="#pinned-next">Above</a></div>
+		<div id="banner"><a class="tab" href="#banner">Banner</a></div>
+	</body>
+</html>

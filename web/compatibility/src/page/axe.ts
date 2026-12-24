@@ -10,7 +10,7 @@ import type { AxeResults, ElementContext, NodeResult, Result, RunOptions } from 
 // eslint-disable-next-line es-x/no-json-modules, es-x/no-import-attributes
 import allowList from './contrast-allow.json' with { type: 'json' };
 import { AXE_PATH } from './options.ts';
-import { message, still, styleOf } from './dom.ts';
+import { message, reveal, scrollWindow, still, styleOf } from './dom.ts';
 
 interface Axe {
 	run(context: ElementContext, options: RunOptions): Promise<AxeResults>;
@@ -250,6 +250,11 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 			resultTypes: ['violations'],
 			elementRef: true
 		});
+		// A target partly under a fixed or sticky bar is small only where the page happens to be
+		// scrolled: a person scrolls. It is judged again scrolled clear of every bar; still too small
+		// there, or never clear of one, it fails as it did.
+		const sized = results.violations.find((r) => r.id === 'target-size');
+		if (sized) sized.nodes = await judgedClear(engine, sized.nodes);
 	} catch (error) {
 		throw Error('axe failed: ' + message(error));
 	} finally {
@@ -272,4 +277,90 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 		violations,
 		listed: allowed
 	};
+}
+
+/**
+ * What covers an element at each of a grid of points of its box inside the viewport: the fixed or
+ * sticky element (a bar) that what is drawn there is, or is inside, when it does not hold the element
+ * itself; null where the element shows, or something else does. No points: none inside the viewport.
+ */
+export function barsOver(e: Element): (Element | null)[] {
+	const box = e.getBoundingClientRect();
+	const width = document.documentElement.clientWidth;
+	const height = document.documentElement.clientHeight;
+	const found: (Element | null)[] = [];
+	for (let i = 0; i < 5; i++)
+		for (let j = 0; j < 5; j++) {
+			const x = box.left + 1 + ((box.width - 2) * i) / 4;
+			const y = box.top + 1 + ((box.height - 2) * j) / 4;
+			if (x < 0 || y < 0 || x >= width || y >= height) continue;
+			const hit = document.elementFromPoint(x, y);
+			let bar: Element | null = null;
+			if (hit && hit !== e && !e.contains(hit))
+				for (let n: Element | null = hit; n && !n.contains(e) && !bar; n = n.parentElement) {
+					const position = styleOf(n).position;
+					if (position === 'fixed' || position === 'sticky') bar = n;
+				}
+			found.push(bar);
+		}
+	return found;
+}
+
+/** Whether a bar covers an element somewhere in its box (`barsOver`). */
+export function underBar(e: Element): boolean {
+	return barsOver(e).some(Boolean);
+}
+
+/** The scroll offsets of an element's scrolling ancestors and the window, to be put back. */
+function scrolls(e: Element): () => void {
+	const kept: { box: Element; top: number; left: number }[] = [];
+	for (let n = e.parentElement; n; n = n.parentElement)
+		if (n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth) kept.push({ box: n, top: n.scrollTop, left: n.scrollLeft });
+	const top = scrollY;
+	const left = scrollX;
+	return () => {
+		for (const k of kept) {
+			k.box.scrollTop = k.top;
+			k.box.scrollLeft = k.left;
+		}
+		scrollWindow({ top, left });
+	};
+}
+
+/**
+ * The target-size findings that stand: each one under a bar is scrolled clear of every bar (centred,
+ * then at the top, the bottom, the nearest edge) and target-size runs again on it alone. Clear and
+ * then of good size, it passes; still too small, or under a bar wherever it is scrolled, it stays. The
+ * page is scrolled back as it was.
+ */
+async function judgedClear(engine: Axe, nodes: NodeResult[]): Promise<NodeResult[]> {
+	const standing: NodeResult[] = [];
+	for (const node of nodes) {
+		const e = node.element;
+		if (!e || !underBar(e)) {
+			standing.push(node);
+			continue;
+		}
+		const back = scrolls(e);
+		try {
+			let clear = false;
+			for (const block of ['center', 'start', 'end', 'nearest'] as const) {
+				reveal(e, block, 'nearest');
+				if ((clear = !underBar(e))) break;
+			}
+			if (!clear) {
+				standing.push(node);
+				continue;
+			}
+			const again = await engine.run(e, {
+				runOnly: { type: 'rule', values: ['target-size'] },
+				resultTypes: ['violations'],
+				elementRef: true
+			});
+			if (again.violations.some((r) => r.nodes.some((n) => n.element === e))) standing.push(node);
+		} finally {
+			back();
+		}
+	}
+	return standing;
 }
