@@ -24,8 +24,13 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
 }
 
 /**
- * A still picture of the dialog: once its parts hold still, and once the picture is as wide as the page
- * at its pixel ratio (a window or screen can lag behind what the page already knows of a turn).
+ * A still picture of the dialog: once its parts hold still, and once the picture is as wide as the part
+ * of the page the screen shows, in the screen's pixels (a window or screen can lag behind what the page
+ * already knows of a turn). That width is the visual viewport's, at its scale: `innerWidth` is rounded
+ * to whole CSS pixels (392 for the 392.7 of a 1080-pixel screen at 2.75), and on a screen narrower than
+ * 320 CSS pixels the app lays a 320-pixel page out at a smaller scale (app.html), so `innerWidth` times
+ * the pixel ratio missed the picture by 2 to 4 pixels, or by the page's scale, on 35 phones of CI run
+ * 51320866412.
  */
 async function still(d: Device): Promise<[Buffer, string]> {
 	let last: string | undefined;
@@ -41,8 +46,8 @@ async function still(d: Device): Promise<[Buffer, string]> {
 		'a still dialog',
 		30_000
 	);
-	const { innerWidth, devicePixelRatio } = await d.call('viewport', []);
-	const wide = Math.round(innerWidth * devicePixelRatio);
+	const { visual, devicePixelRatio } = await d.call('viewport', []);
+	const wide = Math.round(visual.width * visual.scale * devicePixelRatio);
 	const picture = await until(
 		() => d.screenshot('viewport'),
 		(png) => Math.abs(png.readUInt32BE(16) - wide) <= 1,
