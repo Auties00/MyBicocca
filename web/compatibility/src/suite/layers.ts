@@ -123,6 +123,34 @@ export async function closeLayer(d: Device, layer: Layer) {
  * height once the keyboard goes, and Cancel closing it. With `keyboard` the phone is turned while the
  * dialog is open, before Cancel.
  */
+/**
+ * Under 140 px of visible height the dialog scrolls as a whole, by design (the app's Dialog.svelte,
+ * `data-tiny`: actions held in place would fill what little the keys leave and hide what is typed).
+ * Its actions are then a scroll away, and a person scrolls the dialog to them with the keys still up:
+ * so does this, by slow drags up from where the field showed, each half of what shows, until the footer shows or the
+ * dialog moves no more (four at most). Then the footer must be in view whole and its buttons pressable
+ * (`useTheDialog`): that check is made once, after. Anywhere else the dialog is not touched: its footer
+ * must be in view without scrolling. Whether the footer shows is asked of `inspect`, which on iOS 15
+ * looks at the screen, the page's own offset being wrong there while the keys are up.
+ */
+async function toTinyFooter(d: Device) {
+	if (!(await d.call('exists', [PIN.dialog + '[data-tiny]']))) return;
+	// Where the field shows: the drags start there, inside the dialog, which takes all that shows.
+	const at = await d.locate({ css: PIN.field });
+	const { devicePixelRatio } = await d.call('viewport', []);
+	let last = '';
+	for (let drag = 0; drag < 4; drag++) {
+		const footer = await d.call('inspect', [PIN.submit]);
+		const place = JSON.stringify(footer.rect);
+		if (!footer.violation || place === last) break;
+		last = place;
+		// Slow, so that no fling carries the dialog on after the finger stops.
+		await d.swipe(at, { x: at.x, y: Math.round(at.y - (footer.height / 2) * devicePixelRatio) }, 1200);
+		await settled(d);
+	}
+	if (!(await d.keyboard!.shown())) throw Error('The keyboard went away while the dialog was scrolled to its actions');
+}
+
 export async function useTheDialog(d: Device, site: Site, options: { keyboard?: boolean } = {}) {
 	await openPin(d, site);
 	await inspect(d);
@@ -132,6 +160,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 		await until(() => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		await settled(d);
 		await inspect(d, PIN.field);
+		await toTinyFooter(d);
 	} else if (d.keyboard && (await d.keyboard.shown())) {
 		await d.keyboard.hide();
 		await settled(d);

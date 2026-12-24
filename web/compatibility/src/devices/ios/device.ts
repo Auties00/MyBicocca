@@ -750,7 +750,10 @@ return true;`,
 			if (!before) throw Error(`${name}: nothing marked`);
 			// A field under the on-screen keyboard can neither be seen nor scrolled to while the keys take the
 			// rest of the window (a phone turned): a person puts the keyboard away first, then presses it.
-			if (attempt < 3 && underKeyboard(before) && (await this.keyboardShown())) {
+			// Not on iOS 15, whose page places its visible part wrong while the keys are up: there the
+			// screen says (no mark shows, below), else a field in sight lost its keys (CI run 51497325102,
+			// iOS 15.5: the PIN dialog's keyboard put away by the press meant to scroll the dialog).
+			if (attempt < 3 && parseVersion(this.core.sim.version).major > 15 && underKeyboard(before) && (await this.keyboardShown())) {
 				await this.hideKeyboard();
 				continue;
 			}
