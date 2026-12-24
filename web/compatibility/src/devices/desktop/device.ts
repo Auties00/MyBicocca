@@ -16,6 +16,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { remote } from 'webdriverio';
 import type { Installed } from '../../config/env.ts';
+import type { Printed } from '../device.ts';
 import type { TargetOf } from '../../config/schema.ts';
 import { firstLine } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -40,6 +41,7 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { CdpTarget, targetIdOf } from './cdp.ts';
+import { printByWindow, printFolder, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, type Region } from './film.ts';
@@ -172,6 +174,8 @@ class Desktop implements DesktopDevice {
 	#driver?: Driver;
 	#current = '';
 	#profile = '';
+	/** Whether this browser has made its first print, which saves nothing (windowPrint.ts). */
+	#printWarm = false;
 	#profilesRoot = '';
 	readonly #profiles: string[] = [];
 	readonly #cdp = new Map<string, CdpTarget>();
@@ -1021,18 +1025,34 @@ class Desktop implements DesktopDevice {
 		return PNG.sync.write(out);
 	}
 
-	async pdf(): Promise<Buffer> {
+	async pdf(): Promise<Printed> {
 		const s = await this.on();
 		try {
 			return Buffer.from(await s.printPage('portrait', 1, true), 'base64');
 		} catch (error) {
 			if (this.engine !== 'chromium' || isDead(error)) throw error;
-			// Older drivers print only headless; CDP prints a window too.
+		}
+		// Older drivers print only headless; CDP prints a window too, from Chromium's headful printing on.
+		try {
 			const { data } = await this.cdp<{ data: string }>('Page.printToPDF', {
 				printBackground: true
 			});
 			return Buffer.from(data, 'base64');
+		} catch (error) {
+			if (!printsOnlyHeadless(error)) throw error;
 		}
+		// Before it (Chrome 91): as a person prints, window.print() saved as PDF (windowPrint.ts; the
+		// browser started for it, capabilities.ts).
+		const { pdf, ms } = await printByWindow({
+			address: this.#debuggerAddress(s),
+			folder: printFolder(this.#profile),
+			warm: this.#printWarm,
+			print: (expression) => this.cdp('Runtime.evaluate', { expression })
+		});
+		this.#printWarm = true;
+		const printed: Printed = pdf;
+		printed.how = `printed from the window (window.print(), saved as PDF) in ${(ms / 1000).toFixed(1)} s: ${this.info.browser} ${this.info.browserVersion} prints no window over DevTools`;
+		return printed;
 	}
 
 	// ---- windows ----

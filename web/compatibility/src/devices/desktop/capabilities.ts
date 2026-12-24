@@ -2,6 +2,7 @@
 // the machine, so that every browser, release and setting is covered by unit tests.
 import type { Browser, Settings } from '../device.ts';
 import { chromiumPrefs, firefoxPrefs, firefoxSettingPrefs } from './prefs.ts';
+import { printFolder, printsByWindow, windowPrintPrefs } from './windowPrint.ts';
 
 export type Engine = 'chromium' | 'firefox' | 'safari';
 export type DesktopName =
@@ -85,6 +86,8 @@ export function chromiumArgs(plan: LaunchPlan): string[] {
 	// it is drawn in reads the display's own scaling anyway.
 	if (plan.scale !== (plan.systemScale ?? 1)) args.push(`--force-device-scale-factor=${plan.scale}`);
 	if (plan.app) args.push(`--app=${plan.app}`);
+	// Printed through its window, without the print dialog (windowPrint.ts).
+	if (printsByWindow('chromium', plan.major, !!plan.headless)) args.push('--kiosk-printing');
 	// Ubuntu forbids the sandbox of browsers it did not install, and an old one's sandbox does not
 	// start on a current kernel.
 	if (plan.system === 'linux' && plan.binary) args.push('--no-sandbox', '--disable-dev-shm-usage');
@@ -172,7 +175,10 @@ export function capabilities(plan: LaunchPlan): Capabilities {
 	const options = {
 		...(plan.binary && { binary: plan.binary }),
 		args: chromiumArgs(plan),
-		prefs: chromiumPrefs(plan),
+		prefs: {
+			...chromiumPrefs(plan),
+			...(printsByWindow('chromium', plan.major, !!plan.headless) && windowPrintPrefs(printFolder(plan.profile)))
+		},
 		// No "controlled by automated software" bar over the page.
 		excludeSwitches: ['enable-automation']
 	};

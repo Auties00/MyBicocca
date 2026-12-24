@@ -22,6 +22,7 @@ area(() => {
 			const count = pdfPages(pdf);
 			if (!count) throw Error(`The print of ${route} has no page (print/${file})`);
 			t.diagnostic(`${count} pages, ${Math.round(pdf.length / 1024)} KB: print/${file}`);
+			if (pdf.how) t.diagnostic(pdf.how);
 		});
 
 	scenario('a PDF in the viewer', async (_t, c) => {
