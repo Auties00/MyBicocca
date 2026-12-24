@@ -8,7 +8,7 @@ import { Abandoned, type DeviceInfo } from '../device.ts';
 import { Mappings, internals, offsetAlone } from './device.ts';
 import { desktopAgent, zoomed } from './settings.ts';
 import { Token } from './lease.ts';
-import { cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
+import { SAFARI_TAB_FILES, cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
 import type { IosTarget } from './versions.ts';
 
 const target: IosTarget = {
@@ -227,4 +227,8 @@ test('a calibration is kept for its shape only while nothing moves the page on t
 	maps.clear();
 	assert.equal(maps.size, 0);
 	assert.equal(maps.calibrated.size, 0);
+});
+
+test("Safari's tabs are cleared from both of its databases: before Safari 15, and from it", () => {
+	for (const db of ['BrowserState.db', 'SafariTabs.db']) for (const end of ['', '-wal', '-shm']) assert.ok(SAFARI_TAB_FILES.includes(db + end), db + end);
 });

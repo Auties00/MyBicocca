@@ -506,9 +506,15 @@ export async function unwriteBars(udid: string, target: IosTarget, where: NonNul
 	return true;
 }
 
-/** Safari restores its tabs at launch: with the database of its tabs gone it starts with one. */
+/** The files Safari keeps its open tabs in: before Safari 15, and from it. */
+export const SAFARI_TAB_FILES = ['BrowserState.db', 'BrowserState.db-wal', 'BrowserState.db-shm', 'SafariTabs.db', 'SafariTabs.db-wal', 'SafariTabs.db-shm'];
+
+/** Safari restores its tabs at launch: with the databases of its tabs gone it starts with one. */
 export async function clearSafariTabs(udid: string, token?: Token) {
-	for (const name of ['BrowserState.db', 'BrowserState.db-wal', 'BrowserState.db-shm'])
+	// Safari 15 and later keep their tabs in SafariTabs.db (with tab groups); BrowserState.db alone left
+	// every tab of the run to come back at each start (CI run 51478606835, iPadOS 15.5: four and more
+	// tabs, a blank one in front of the app's page, "warm visit services" waiting for a heading).
+	for (const name of SAFARI_TAB_FILES)
 		for (const file of await containerFiles(udid, name, token)) await host(token, 'rm', () => rm(file, { force: true }));
 }
 
