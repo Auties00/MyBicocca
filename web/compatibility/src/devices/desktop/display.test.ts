@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+	barsOf,
 	changeMeaning,
 	chooseMode,
 	displayScript,
@@ -73,6 +74,13 @@ describe('the Windows display', () => {
 		assert.deepEqual(frameOf({ left: 12, top: 80 }), size('24x92'));
 		assert.deepEqual(windowFor(size('390x844'), frameOf({ left: 12, top: 80 })), size('414x936'));
 		assert.deepEqual(windowFor(size('1280x800'), frameOf({ left: 6.5, top: 84.5 })), size('1293x891'));
+	});
+
+	it('reads the bars from the window and its page, the side kept where only the height is known', () => {
+		assert.deepEqual(barsOf(size('1280x800'), size('1256x708')), { left: 12, top: 80 });
+		// An infobar 33 high, the width emulated: the side measured before.
+		assert.deepEqual(barsOf(size('1280x936'), { height: 811 }, 12), { left: 12, top: 113 });
+		assert.deepEqual(barsOf(size('1280x800'), size('1300x900')), { left: 0, top: 0 });
 	});
 
 	it('needs the usual window and each viewport the suite finds controls in on the screen', () => {

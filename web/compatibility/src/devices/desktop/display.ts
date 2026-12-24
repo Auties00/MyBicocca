@@ -32,6 +32,16 @@ export interface Bars {
 }
 
 /**
+ * The bars from a window's rect and the page it shows at its own size (no viewport emulated): as wide
+ * at the left as on the right, and below as at the side, the rest above. With only the page's height
+ * known (a width emulated), the side keeps the width measured before.
+ */
+export function barsOf(rect: Size, page: { width?: number; height: number }, side?: number): Bars {
+	const left = page.width === undefined ? (side ?? 0) : Math.max(0, (rect.width - page.width) / 2);
+	return { left, top: Math.max(0, rect.height - page.height - left) };
+}
+
+/**
  * The viewports the suite proves drawn on the screen: a layer's lowest control is found in a still
  * of the screen at a phone, a phone turned and a desktop window (suite/areas/layers.ts), and the
  * dialog's Send at a phone (suite/areas/dialogs.ts). Other sizes (a tablet 1180 high, 4K screens,
