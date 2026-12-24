@@ -106,6 +106,15 @@ test('a browser that did not start fails the first scenario and skips the rest w
 	assert.match(by('never runs')!.reason!, /did not start: no browser here/);
 });
 
+test('a browser whose first start fails is started once more, before any scenario, and only once', async () => {
+	const { by, lines } = await runCase('flaky-start');
+	assert.equal(by('the browser starts')?.status, 'pass');
+	assert.equal(by('runs after the second start')?.status, 'pass');
+	assert.deepEqual(lines.filter((l) => l.startsWith('launch ')), ['launch 1', 'launch 2']);
+	const stopped = await runCase('stopped');
+	assert.deepEqual(stopped.lines.filter((l) => l.startsWith('launch ')), ['launch 1', 'launch 2'], 'twice, never more');
+});
+
 test('evidence that fails never hides the real error', async () => {
 	const { by } = await runCase('evidence');
 	assert.equal(by('fails with its own error')?.status, 'fail');
