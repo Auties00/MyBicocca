@@ -687,19 +687,23 @@ export class AndroidDevice implements Device {
 	}
 
 	/**
-	 * Waits up to 90 s for a page on a DevTools socket chromedriver attaches to by itself, which it
-	 * gives up on after 60 s without one ("unable to discover open pages"), looking every 2 s: a
-	 * browser's first-run welcome gone past declining what it offers (`welcomeStep`: Opera's opens no
-	 * tab until it is), any other question over the page answered as `#answer` does, then the address
-	 * sent again; a browser no longer running started again. What was done is said, never silent; one
-	 * that never shows a page fails with what the socket and the screen showed.
-	 * - 90 s, the probe's first-document wait (`#firstDocument`): Opera's welcome is five steps, one a
-	 *   round (each 2 s apart at least, plus the screen's dump), after Opera's own start, and a browser
-	 *   that died in it is started again within the same wait. A page there ends the wait at once: the
-	 *   time is spent only where the start would otherwise fail, and chromedriver's own 60 s come after.
+	 * Waits for a page on a DevTools socket chromedriver attaches to by itself, which it gives up on
+	 * after 60 s without one ("unable to discover open pages"), looking every 2 s: a browser's first-run
+	 * welcome gone past declining what it offers (`welcomeStep`: Opera's opens no tab until it is), any
+	 * other question over the page answered as `#answer` does, then the address sent again; a browser
+	 * no longer running started again. What was done is said, never silent; one that never shows a
+	 * page fails with what the socket and the screen showed.
+	 * - The wait follows progress: 90 s without a new step (the probe's first-document wait,
+	 *   `#firstDocument`), at most `STEPS` steps. Opera 105's welcome took nine steps on a loaded
+	 *   emulator (System UI's "isn't responding" closed, "Next" four times, its data consent, "Start
+	 *   browsing"), 11 to 15 s a round with the screen's dump (Opera30 under WSL): about two minutes,
+	 *   over any fixed 90 s. A page ends the wait at once: the time is spent only where the start
+	 *   would otherwise fail, and chromedriver's own 60 s come after.
 	 */
 	async #pageOnSocket(socket: string, url: string): Promise<void> {
-		const end = Date.now() + 90_000;
+		/** The most steps a start may take: twice the nine of Opera's longest welcome seen. */
+		const STEPS = 18;
+		let end = Date.now() + 90_000;
 		const done: string[] = [];
 		const pkg = this.#pkg();
 		// Rounds with nothing to answer since the last answer: the address goes again after two of
@@ -708,11 +712,15 @@ export class AndroidDevice implements Device {
 		for (;;) {
 			const list = await this.#e.devtools(socket, '/json/list').catch(() => []);
 			if (Array.isArray(list) && list.some((t) => (t as { type?: unknown }).type === 'page')) break;
-			if (Date.now() > end)
+			if (Date.now() > end || done.length > STEPS)
 				throw new DeviceDied(
-					`${this.info.browser} showed no page on @${socket} in 90 s${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`
+					`${this.info.browser} showed no page on @${socket}${done.length > STEPS ? ` after ${done.length} steps` : ' in 90 s since its last step'}${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`
 				);
-			const step = welcomeStep(await this.#tree().catch(() => [] as UiNode[]), pkg);
+			// The system's "isn't responding" dialog first (`#answer`): Opera's welcome under it is still in
+			// the tree, and a tap meant for it lands on the dialog's dimmed backdrop.
+			const nodes = await this.#tree().catch(() => [] as UiNode[]);
+			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
+			const step = stuck ? null : welcomeStep(nodes, pkg);
 			const answered = step
 				? [`${this.info.browser}'s welcome: "${step.label}"`]
 				: await this.#answer().catch((error: unknown) => {
@@ -725,6 +733,7 @@ export class AndroidDevice implements Device {
 			}
 			const running = await this.#running();
 			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
+			if (answered.length || !running) end = Date.now() + 90_000;
 			quiet = answered.length ? 0 : quiet + 1;
 			if (!running || (done.length && quiet === 2))
 				await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
