@@ -9,11 +9,12 @@
 // plist it reads at launch; the device proves it took effect.
 //
 // The builds (WDA, Firefox, the test apps) run one after the other: the hosted Mac has 3 cores.
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Env } from '../../config/env.ts';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
@@ -73,7 +74,21 @@ export function provisioned(env: NodeJS.ProcessEnv = process.env): Provisioned {
 	return { udid, version, wda };
 }
 
-const temp = () => process.env.RUNNER_TEMP ?? tmpdir();
+/**
+ * Where provisioning builds and downloads (WDA, the test apps, a runtime package): the job's temporary
+ * folder, or a slot's own folder in it when runs share the Mac (config/env.ts MYBICOCCA_IOS_SLOT).
+ */
+export function tempFolder(env: NodeJS.ProcessEnv = process.env): string {
+	const base = env.RUNNER_TEMP ?? tmpdir();
+	const slot = Env.parse(env).MYBICOCCA_IOS_SLOT;
+	return slot === undefined ? base : join(base, `slot-${slot}`);
+}
+
+const temp = () => {
+	const folder = tempFolder();
+	mkdirSync(folder, { recursive: true });
+	return folder;
+};
 
 /**
  * simctl and host commands for a device's lease: with a token, each command checks it first, so an

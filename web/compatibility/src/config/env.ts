@@ -41,6 +41,13 @@ export const Env = z.object({
 	MYBICOCCA_DEADLINE: z.iso.datetime({ offset: true }).optional(),
 	/** Desktop browsers with no window (local runs; CI is headful, for films and stills). */
 	MYBICOCCA_HEADLESS: z.enum(['0', '1']).optional(),
+	/**
+	 * iOS targets run side by side on one Mac (not on CI, where each has its own): this run's slot, from
+	 * 0. It gives the run its own WebDriverAgent and MJPEG ports (devices/ios/capabilities.ts `slotPorts`)
+	 * and its own temporary folder (devices/ios/provision.ts `tempFolder`). Unset: one run, as on CI.
+	 * Runs that set the Mac's time zone must not share it with another (the zone is the Mac's own).
+	 */
+	MYBICOCCA_IOS_SLOT: z.coerce.number().int().min(0).max(49).optional(),
 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */
 	MYBICOCCA_TEST_DEVICES: z.string().optional(),
 	/** Tests only: the suite's files to run instead of the target's areas, separated by `;`. */
