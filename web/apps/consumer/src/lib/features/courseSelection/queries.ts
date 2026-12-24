@@ -8,7 +8,13 @@ import {
 import { LocalDate } from '@mybicocca/data-api/runtime';
 import { academicYear } from '#lib/data/academicYear.ts';
 import { accountKey, careerKey, publicKey } from '#lib/data/keys.ts';
-import { cache, policies, prefetch, type QueryOptions } from '#lib/data/query.svelte.ts';
+import {
+	cache,
+	policies,
+	prefetch,
+	type QueryKey,
+	type QueryOptions
+} from '#lib/data/query.svelte.ts';
 import type { CareerScope, SessionScope } from '#lib/data/session.svelte.ts';
 import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { addDays, toIsoDate, type IsoDate } from '#lib/format/days.ts';
@@ -178,6 +184,20 @@ export function ownPartitionsQuery(scope: CareerScope): QueryOptions<OwnPartitio
 			),
 		policy: policies.fresh(60)
 	};
+}
+
+/**
+ * What {@link planCoursesQuery} and {@link ownPartitionsQuery} are read from: four requests a
+ * career, one more for each further approved plan.
+ */
+export function planKeys(scope: CareerScope): QueryKey[] {
+	return [
+		approvedPlansQuery(scope).key,
+		careerKey(scope, 'esse3.plans.getStudentPlan'),
+		recordBookRowsQuery(scope).key,
+		planCoursesQuery(scope).key,
+		ownPartitionsQuery(scope).key
+	];
 }
 
 /** The partitions Esse3's logistics list for `adCod` offered in `year`. */

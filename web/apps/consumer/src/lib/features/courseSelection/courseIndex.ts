@@ -1,11 +1,17 @@
 import type { Career } from '#lib/data/account.ts';
 import { accountKey, careerKey } from '#lib/data/keys.ts';
-import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
+import { cache, invalidate, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { CareerScope, SessionScope } from '#lib/data/session.svelte.ts';
 import type { ExternalCalendar } from '#lib/features/calendars/model.ts';
 import { withUnitDetails } from './editions.ts';
 import { courseYearOffered, groupByCourseYear } from './plan.ts';
-import { fetchQuery, ownPartitionsQuery, planCoursesQuery, unitQuery } from './queries.ts';
+import {
+	fetchQuery,
+	ownPartitionsQuery,
+	planCoursesQuery,
+	planKeys,
+	unitQuery
+} from './queries.ts';
 import { selectionStore } from './store.svelte.ts';
 
 /*
@@ -148,4 +154,16 @@ export function courseIndexQuery(
 		},
 		policy: { ...policies.fresh(60), staleWhen: (index) => index.partial }
 	};
+}
+
+/**
+ * Has the next index read the careers' plans again, however recent, as a student who refreshes
+ * expects. Their units stay as read: they hardly change, and one request each would use up Esse3's
+ * 60 a minute.
+ */
+export function invalidatePlans(scope: SessionScope, careers: readonly Career[]): void {
+	for (const career of careers) {
+		const inCareer = { account: scope.account, api: scope.api, career };
+		invalidate(...planKeys(inCareer), careerIndexQuery(inCareer).key);
+	}
 }

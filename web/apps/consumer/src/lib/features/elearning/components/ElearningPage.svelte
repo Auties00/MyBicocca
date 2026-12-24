@@ -171,9 +171,9 @@
 	function refresh() {
 		if (!scope) return;
 		refreshCourses(scope);
-		void filing.refresh();
+		void filed.refresh();
 	}
-	const refreshing = $derived(courses.refreshing || deadlines.refreshing || filing.refreshing);
+	const refreshing = $derived(courses.refreshing || deadlines.refreshing || filed.refreshing);
 	/* The minute tick can trail a fresh load. */
 	const clock = $derived(new Date(Math.max(now.getTime(), deadlines.updatedAt ?? 0)));
 	const deadlinesUpdatedAt = $derived(
