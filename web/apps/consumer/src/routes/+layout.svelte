@@ -5,7 +5,12 @@
 	import { page } from '$app/state';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { startWhenShown } from '#lib/data/preloadRecovery.ts';
-	import { belongsHere, leaveDocument, onSlowToLeave } from '#lib/features/auth/signInDocument.ts';
+	import {
+		belongsHere,
+		leaveDocument,
+		onSlowToLeave,
+		retryLeaving
+	} from '#lib/features/auth/signInDocument.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
@@ -59,7 +64,13 @@
 	});
 	/* The other side's page is slow to come: said, with a retry, instead of a page that does nothing. */
 	let slow = $state(false);
+	let retrying = $state(false);
 	$effect(() => onSlowToLeave(() => (slow = true)));
+	async function retry() {
+		retrying = true;
+		await retryLeaving();
+		retrying = false;
+	}
 	beforeNavigate(({ to, willUnload, cancel }) => {
 		if (willUnload || !to || belongsHere(to.url.pathname)) return;
 		cancel();
@@ -89,11 +100,7 @@
 
 {#if slow}
 	<main class="slow">
-		<ErrorState
-			size="page"
-			message={m.common_error_timeout()}
-			onretry={() => window.location.reload()}
-		/>
+		<ErrorState size="page" message={m.common_error_timeout()} {retrying} onretry={retry} />
 	</main>
 {:else if fits}
 	{@render children()}

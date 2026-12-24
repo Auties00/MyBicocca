@@ -163,38 +163,88 @@ describe('the document of the E-Learning sign-in', () => {
 		expect(page.guard.leavingDocument()).toBe(false);
 	});
 
-	it('asks for the load again once, then says so and lets that one go on', async () => {
+	/** A load asked for and not come, the same page fetched beside it answering after `ms` (never: undefined). */
+	async function waiting(at: string, to: string, ms: number | undefined) {
+		const probe = vi.fn(
+			() => new Promise((done) => ms !== undefined && setTimeout(done, ms, new Response('')))
+		);
+		vi.stubGlobal('fetch', probe);
+		const page = await documentAt(at);
+		const slow = vi.fn();
+		page.guard.onSlowToLeave(slow);
+		page.guard.onForwardToSignIn(() => departure());
+		page.traverse(to);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(page.reload).toHaveBeenCalledTimes(1);
+		return { ...page, slow, probe };
+	}
+
+	it('asks once more for a load that was stopped: its page answers, the load has not come', async () => {
 		vi.useFakeTimers();
 		try {
-			/* A third press stopped the load and reached no page: this document hears nothing. */
 			for (const [at, to] of [
 				[ONBOARDING, SIGN_IN],
 				[SIGN_IN, ONBOARDING]
 			]) {
-				const page = await documentAt(at);
-				const slow = vi.fn();
-				page.guard.onSlowToLeave(slow);
-				page.guard.onForwardToSignIn(() => departure());
-				page.traverse(to);
-				await vi.advanceTimersByTimeAsync(0);
-				expect(page.reload).toHaveBeenCalledTimes(1);
-				await vi.advanceTimersByTimeAsync(3_999);
+				const page = await waiting(at, to, 200);
+				await vi.advanceTimersByTimeAsync(5_199);
+				expect(page.probe).toHaveBeenCalledExactlyOnceWith(to.replace('used', 'fresh'), {
+					cache: 'no-store'
+				});
 				expect(page.reload).toHaveBeenCalledTimes(1);
 				await vi.advanceTimersByTimeAsync(1);
 				expect(page.reload).toHaveBeenCalledTimes(2);
-				await vi.advanceTimersByTimeAsync(7_999);
-				expect(slow).not.toHaveBeenCalled();
-				await vi.advanceTimersByTimeAsync(1);
-				expect(slow).toHaveBeenCalledOnce();
-				/* An answer that takes minutes still arrives: nothing stops its load. */
 				await vi.advanceTimersByTimeAsync(600_000);
 				expect(page.reload).toHaveBeenCalledTimes(2);
-				/* A press stops it, though: it is asked for again. */
-				page.traverse(at);
-				await vi.advanceTimersByTimeAsync(0);
-				expect(page.reload).toHaveBeenCalledTimes(3);
 				vi.clearAllTimers();
 			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves a load alone while its page is slow for everyone, and says so at 12 s', async () => {
+		vi.useFakeTimers();
+		try {
+			const page = await waiting(ONBOARDING, SIGN_IN, undefined);
+			await vi.advanceTimersByTimeAsync(11_999);
+			expect(page.slow).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(page.slow).toHaveBeenCalledOnce();
+			/* Nor does the retry, until the page answers. */
+			void page.guard.retryLeaving();
+			await vi.advanceTimersByTimeAsync(600_000);
+			expect(page.probe).toHaveBeenCalledTimes(2);
+			expect(page.reload).toHaveBeenCalledTimes(1);
+
+			vi.stubGlobal('fetch', async () => new Response('{}'));
+			const retried = page.guard.retryLeaving();
+			await vi.advanceTimersByTimeAsync(1_000);
+			await retried;
+			expect(page.reload).toHaveBeenCalledTimes(2);
+
+			/* No network: nothing to ask again for. */
+			vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('offline')));
+			await page.guard.retryLeaving();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(page.reload).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves it to the last press which load is asked for again', async () => {
+		vi.useFakeTimers();
+		try {
+			const page = await waiting(ONBOARDING, SIGN_IN, 2_000);
+			await vi.advanceTimersByTimeAsync(5_000);
+			page.traverse(ONBOARDING);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(page.reload).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(6_999);
+			expect(page.reload).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(page.reload).toHaveBeenCalledTimes(3);
 		} finally {
 			vi.useRealTimers();
 		}

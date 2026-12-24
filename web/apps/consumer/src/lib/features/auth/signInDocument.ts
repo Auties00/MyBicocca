@@ -30,12 +30,15 @@ let leaving = false;
 /** The sign-in this tab is going to: until what it needs is sealed, this document may still stay. */
 let departure: Departure | undefined;
 let again: ReturnType<typeof setTimeout> | undefined;
-/**
- * How long the load is given before it is asked for again, once: that one goes on for as long as the
- * answer takes, and past its own time the page says so (`onSlowToLeave`).
- */
-const LOAD_AGAIN_MS = 4_000;
-const LOAD_LAST_MS = 8_000;
+/** How long the load is given before its page is asked for beside it (`askAgain`). */
+const ASK_MS = 4_000;
+/** What was asked for first is given this much more to come. */
+const ARRIVING_MS = 1_000;
+/** Past this the page says that the load is slow (`onSlowToLeave`). */
+const SLOW_MS = 12_000;
+let late: ReturnType<typeof setTimeout> | undefined;
+/** The load asked for last: what an earlier one still waits for no longer matters. */
+let turn = 0;
 let slow: (() => void) | undefined;
 let seal: (() => Departure | undefined) | undefined;
 
@@ -134,15 +137,36 @@ async function load(): Promise<void> {
 	reload();
 }
 
-/*
- * Asked for again: a press of back or forward can stop the load and, with no page to go to by then,
- * come to nothing itself, which nothing here hears of. Once, and not soon: asking stops a load too, and
- * the browser may wait for the answer to the one stopped before it asks again.
- */
-function reload(wait = LOAD_AGAIN_MS): void {
+function reload(): void {
+	const mine = ++turn;
 	clearTimeout(again);
-	again = setTimeout(() => (wait < LOAD_LAST_MS ? reload(LOAD_LAST_MS) : slow?.()), wait);
+	clearTimeout(late);
+	again = setTimeout(() => void askAgain(mine), ASK_MS);
+	late = setTimeout(() => slow?.(), SLOW_MS);
 	window.location.reload();
+}
+
+/*
+ * A press of back or forward can stop the load and, with no page to go to by then, come to nothing
+ * itself, which nothing here hears of. A load only slow must not be asked for again: that stops it,
+ * and the browser may wait for its answer before it asks anew. So the same page is fetched beside it,
+ * past the browser's cache and the service worker's: once that has come and the load, asked for
+ * seconds before it, still has not, the load was most likely stopped.
+ */
+async function askAgain(mine: number): Promise<void> {
+	try {
+		await fetch(window.location.pathname + window.location.search, { cache: 'no-store' });
+	} catch {
+		return;
+	}
+	await new Promise((done) => setTimeout(done, ARRIVING_MS));
+	if (mine === turn) window.location.reload();
+}
+
+/** The student's own retry: the same, so that it does not stop a load as slow as the page still is. */
+export function retryLeaving(): Promise<void> {
+	clearTimeout(again);
+	return askAgain(++turn);
 }
 
 /** Whether the page was opened at its address, rather than loaded again or gone back to. */
