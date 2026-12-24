@@ -156,6 +156,7 @@ export class AndroidDevice implements Device {
 	readonly windowing: Device['windowing'];
 	readonly film: NonNullable<Device['film']>;
 	readonly opened: NonNullable<Device['opened']>;
+	readonly replaceTab?: Device['replaceTab'];
 
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
@@ -276,6 +277,9 @@ export class AndroidDevice implements Device {
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
 		this.opened = (expect) => this.#opened(expect);
+		// geckodriver gives each start of Firefox a profile of its own, so `reopen` would lose the site's
+		// storage and workers there.
+		if (setup.driving === 'geckodriver') this.replaceTab = (url) => this.#replaceTab(url);
 	}
 
 	#defaults(): Settings {
@@ -1480,6 +1484,20 @@ export class AndroidDevice implements Device {
 			await this.#configure();
 		}
 		await this.#film.resume();
+	}
+
+	/** A new tab first, or closing the only one would leave the driver without a page. */
+	async #replaceTab(url: string): Promise<void> {
+		const old = this.#mainHandle!;
+		const { handle } = await this.#web((b) => b.createWindow('tab'));
+		await this.#web((b) => b.closeWindow());
+		this.#mainHandle = handle;
+		this.#currentHandle = undefined;
+		for (const handles of [this.#startHandles, this.#known]) {
+			handles.delete(old);
+			handles.add(handle);
+		}
+		await this.open(url);
 	}
 
 	async reopen(url: string): Promise<void> {

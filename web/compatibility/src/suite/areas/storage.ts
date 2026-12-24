@@ -94,33 +94,73 @@ area(() => {
 		await audit(d, 'offline');
 	});
 
-	scenario('service worker update across a redeploy', updated);
+	// The student closes the app and opens it again: the new version, with its worker in charge.
+	// Without a worker (`workerless`) a redeploy reaches the page with its next load.
+	scenario('service worker update across a redeploy', async (t, c) => {
+		const none = workerless(c.device);
+		if (none) return redeployedWithoutWorker(t, c, none);
+		const update = await newVersion(c);
+		await closed(t, c, update);
+		await inCharge(t, c, update);
+	});
 
 	// A phone on a stalled network: the old worker still waits for the files it fetches ahead for
 	// offline use when the app closes. A worker with work under way stays, so the new one would wait
 	// behind a download that may never end.
-	scenario('service worker update while a download hangs', (t, c) =>
-		updated(t, c, /\/immutable\/bundles\/(pages|media)/)
-	);
+	scenario('service worker update while a download hangs', async (t, c) => {
+		const update = await newVersion(c, /\/immutable\/bundles\/(pages|media)/);
+		await closed(t, c, update);
+		await inCharge(t, c, update);
+	});
+
+	// The student follows a link out of the app and comes back in the same tab. The browser may keep the
+	// page left in its back-forward cache, still held by the old worker, which then stays in charge for
+	// as long as the browser likes (Firefox 162: over a minute, with no client listed). So either worker
+	// may be in charge here. What must hold: the app opens as the new version, and with no network as
+	// one version, whole. And the old worker must not stay for good: closed after that, the app is the
+	// new worker's.
+	scenario('service worker update after leaving in the same tab', async (t, c) => {
+		const d = c.device;
+		const update = await newVersion(c, undefined, true);
+		const away = c.site.url('prod', '__ci/blank');
+		await d.open(away);
+		await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page");
+
+		await d.open(c.site.url('demo', 'elearning'));
+		await shown(d, 'elearning after coming back');
+		const page = await d.call('pageVersion', []);
+		if (page !== update.version) throw Error(`The app come back to is version ${page || 'unknown'}, not ${update.version}; ${update.said()}`);
+		await controlled(d, c.site);
+		await audit(d, 'elearning after coming back');
+		t.diagnostic(`Come back to in the same tab, the app has ${update.noted(/activate-settled/) ? 'the new' : 'the old'} worker`);
+
+		await quiet(c.site);
+		c.site.network = 'offline';
+		await d.open(c.site.url('demo', 'services/exams'));
+		await shown(d, 'services/exams offline after coming back');
+		const offline = await d.call('pageVersion', []);
+		if (offline !== update.version && offline !== update.before)
+			throw Error(`Offline the app is version ${offline || 'unknown'}, neither ${update.before} nor ${update.version}; ${update.said()}`);
+		await audit(d, 'services/exams offline after coming back');
+		c.site.network = 'ok';
+
+		await closed(t, c, update);
+		await inCharge(t, c, update);
+	});
 });
 
-/**
- * A new version arrives while the app is open, and is in charge once the app has been closed and
- * opened again, one time. With `held`, the old version's downloads of these files get no answer.
- *
- * The app's worker does not skip waiting: the new one installs beside the old, and takes over once
- * no page of the app is open, as when a student closes the tab and comes back. That can be before the
- * app opens again or just as it does: a browser that has stopped the waiting worker for being idle
- * starts it only then. So the scenario closes the app, opens it, and looks at what is in charge.
- */
-async function updated(t: TestContext, c: Running, held?: RegExp) {
+/** A new version that arrived while the app was open: the versions, and what the workers said since. */
+interface Update {
+	before: string;
+	version: string;
+	said(): string;
+	noted(what: RegExp): boolean;
+}
+
+/** The app opened at its services page as if for the first time; `held` as for `newVersion`. */
+async function openServices(c: Running, held?: RegExp) {
 	const d = c.device;
-	const none = workerless(d);
-	if (none && held) skip(`No worker to update: ${none}`);
 	const services = c.site.url('demo', 'services');
-	// A page of the app left for another in the same tab is not closed: Firefox keeps the last few in
-	// its back-forward cache, each still held by the old worker, which then never gives way. So the tab
-	// starts afresh with the app's page alone in its history, and that page is replaced when it is left.
 	await d.reopen(c.site.url('demo', '__ci/blank'));
 	await d.call('forget', []);
 	if (held) {
@@ -133,17 +173,31 @@ async function updated(t: TestContext, c: Running, held?: RegExp) {
 	await d.call('go', [services, true]);
 	await until(() => d.call('url', [], { again: true }), (url) => samePage(url, services), 'the services page in place of the blank one');
 	await shown(d, 'services');
-	// Without a worker (`workerless`) a redeploy reaches the page with its next load: the app
-	// works, and says nothing wrong, with the new build and no worker.
-	if (none) {
-		await uncontrolled(d, c.site, none);
-		await c.site.redeploy();
-		await d.reload();
-		await shown(d, 'services after the redeploy');
-		await audit(d, 'services after the redeploy, without a service worker');
-		return t.diagnostic(`No worker to update: ${none}`);
-	}
+}
+
+/** With no worker, the app works after a redeploy, and says nothing wrong, with the new build. */
+async function redeployedWithoutWorker(t: TestContext, c: Running, none: string) {
+	const d = c.device;
+	await openServices(c);
+	await uncontrolled(d, c.site, none);
+	await c.site.redeploy();
+	await d.reload();
+	await shown(d, 'services after the redeploy');
+	await audit(d, 'services after the redeploy, without a service worker');
+	t.diagnostic(`No worker to update: ${none}`);
+}
+
+/**
+ * The app open, and a new version of it installed beside the old. With `held`, the old version's
+ * downloads of these files get no answer; with `whole`, the old version has all its files first.
+ */
+async function newVersion(c: Running, held?: RegExp, whole = false): Promise<Update> {
+	const d = c.device;
+	const none = workerless(d);
+	if (none) skip(`No worker to update: ${none}`);
+	await openServices(c, held);
 	await controlled(d, c.site);
+	if (whole) await keptOffline(d, c.site, 'demo');
 	await quiet(c.site);
 	if (held)
 		await until(async () => c.site.holding, (count) => count > 0, 'the old version to fetch ahead for offline use', 60_000, 250);
@@ -151,6 +205,7 @@ async function updated(t: TestContext, c: Running, held?: RegExp) {
 	const since = c.site.listenToWorker();
 	const said = () => `the worker said: ${since().join(', ') || 'nothing'}`;
 	const noted = (what: RegExp) => since().some((note) => what.test(note));
+	const before = await deployed(c.site, 'demo');
 	await c.site.redeploy();
 	const version = await deployed(c.site, 'demo');
 	// The browser looks for a new worker on a navigation; the page goes on with the old one.
@@ -161,23 +216,44 @@ async function updated(t: TestContext, c: Running, held?: RegExp) {
 			throw Error(`${messageOf(error)}; ${said()}`);
 		}
 	);
+	return { before, version, said, noted };
+}
 
-	// The app closed: the other build's blank page, of another origin, in its place, and the browser
-	// left running. Some time passes before the app opens again. Opened at once, its page could be
-	// given to the old worker while the browser has yet to put the new one in charge, which it does a
-	// moment after the last page has gone.
+/**
+ * Closes the app as a person does: its tab where the driver can close one, the browser running on;
+ * elsewhere the whole browser, as swiped away on a phone. Another page put in its place in the same
+ * tab would not do: the browser may keep the app's in its back-forward cache, and that is not closed.
+ * Leaves the other build's blank page, of another origin, open.
+ *
+ * The app's worker does not skip waiting: the new one takes over once no page of the app is open. That
+ * can be before the app opens again or just as it does: a browser that has stopped the waiting worker
+ * for being idle starts it only then. So this gives it some time, but does not insist. Opened at once,
+ * the app's page could be given to the old worker while the browser has yet to put the new one in
+ * charge, which it does a moment after the last page has gone.
+ */
+async function closed(t: TestContext, c: Running, { noted }: Update) {
+	const d = c.device;
 	const away = c.site.url('prod', '__ci/blank');
-	await d.call('go', [away, true]);
-	await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page in place of the app's");
-	const closed = Date.now();
-	while (!noted(/activate-(settled|failed)/) && Date.now() - closed < CLOSED_FOR) await delay(250);
+	const already = noted(/activate-settled/);
+	if (d.replaceTab) await d.replaceTab(away);
+	else await d.reopen(away);
+	t.diagnostic(`The app was closed by ${d.replaceTab ? 'closing its tab, the browser running on' : 'ending the browser, which was then started again'}`);
+	await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page, the app closed");
+	const since = Date.now();
+	while (!noted(/activate-(settled|failed)/) && Date.now() - since < CLOSED_FOR) await delay(250);
 	t.diagnostic(
-		noted(/activate-settled/)
-			? `The new worker took over ${Date.now() - closed} ms after the app closed`
-			: 'The new worker had not taken over when the app opened again'
+		already
+			? 'The new worker had taken over before the app closed'
+			: noted(/activate-settled/)
+				? `The new worker took over ${Date.now() - since} ms after the app closed`
+				: 'The new worker had not taken over when the app opened again'
 	);
+}
 
-	// Opened once, and not reloaded: this very page is the new version, with the new worker in charge.
+/** Opens the closed app once: that very page is the new version, whole, with the new worker in charge. */
+async function inCharge(t: TestContext, c: Running, { version, said, noted }: Update) {
+	const d = c.device;
+	const opening = c.site.listenToWorker();
 	await d.open(c.site.url('demo', 'elearning'));
 	const opened = await d.call('documentId', [], { again: true });
 	await until(
@@ -191,10 +267,14 @@ async function updated(t: TestContext, c: Running, held?: RegExp) {
 		throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; ${said()}`);
 	});
 	c.site.hold = undefined;
-	const failed = since().filter((note) => /failed/.test(note));
-	if (failed.length) throw Error(`The new service worker failed: ${failed.join(', ')}`);
+	if (noted(/failed/)) throw Error(`The new service worker failed; ${said()}`);
 	await shown(d, 'elearning after the update');
 	await controlled(d, c.site);
+	// A worker installed only now is a first one: ending the browser took the others and the storage.
+	if (opening().some((note) => / install$/.test(note))) {
+		if (!d.replaceTab) skip(`${d.info.browser} on ${d.info.system} does not keep its service workers when it is ended here`);
+		throw Error(`The app opened again installed a worker anew; ${said()}`);
+	}
 	const page = await d.call('pageVersion', []);
 	if (page !== version) throw Error(`The app opened again is version ${page || 'unknown'}, not ${version}; ${said()}`);
 	if ((await d.call('documentId', [])) !== opened) throw Error('The app opened again loaded a second time');
@@ -207,5 +287,5 @@ async function updated(t: TestContext, c: Running, held?: RegExp) {
 	await d.open(c.site.url('demo', 'services/exams'));
 	await shown(d, 'services/exams offline after the update');
 	await audit(d, 'services/exams offline after the update');
-	t.diagnostic(`Worker notes: ${since().join(', ')}`);
+	t.diagnostic(`Worker notes: ${said()}`);
 }

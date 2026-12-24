@@ -85,6 +85,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		alive: guard(() => d.alive()),
 		restart: guard(() => d.restart()),
 		reopen: guard((url: string) => d.reopen(url)),
+		replaceTab: optional(d.replaceTab),
 		close: guard(() => d.close()),
 		window: wrap(d.window),
 		orientation: wrap(d.orientation),
