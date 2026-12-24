@@ -562,4 +562,21 @@
 			display: none;
 		}
 	}
+
+	/* The names wrap, and the tools keep to the screen. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .subtitle {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .tools {
+		gap: 0;
+		max-inline-size: calc(100vw - 24px);
+	}
+
+	:global(html[data-large-text]) .tools > :global(*) {
+		flex-shrink: 1;
+		min-inline-size: 44px;
+	}
 </style>

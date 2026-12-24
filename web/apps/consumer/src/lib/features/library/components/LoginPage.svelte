@@ -403,4 +403,11 @@
 			animation: none;
 		}
 	}
+
+	/* An address longer than the page wraps. */
+	:global(html[data-large-text]) .outcome {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		overflow-wrap: anywhere;
+	}
 </style>

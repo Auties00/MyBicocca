@@ -116,6 +116,18 @@
 		});
 	});
 
+	/* And as they grow, once open: larger text can take them past the window's edge. */
+	$effect(() => {
+		const id = event ? eventId : null;
+		const open = surface;
+		if (!id || !manual || !open) return;
+		const grown = new ResizeObserver(() => {
+			if (isPopoverOpen(open)) place(id);
+		});
+		grown.observe(open);
+		return () => grown.disconnect();
+	});
+
 	/*
 	 * Light dismiss by hand: a click on another event swaps the details instead of closing them.
 	 * Closed, it lets clicks be: the event may be open in a dialog instead.

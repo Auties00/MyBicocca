@@ -522,4 +522,23 @@
 	.stat-value {
 		inline-size: 2.5em;
 	}
+
+	/* The words go under the ring where they no longer fit beside it. */
+	:global(html[data-large-text]) .stat-label {
+		max-inline-size: 100%;
+	}
+
+	:global(html[data-large-text]) .compact {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .ring {
+		inline-size: auto;
+		min-inline-size: 88px;
+	}
+
+	:global(html[data-large-text]) .compact-text {
+		flex: 1 1 8rem;
+	}
 </style>

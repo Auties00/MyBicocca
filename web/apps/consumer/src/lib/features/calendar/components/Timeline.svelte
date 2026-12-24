@@ -805,8 +805,14 @@
 		opacity: var(--odd-alpha);
 	}
 
+	/*
+	 * As tall as its own days, never stretched to the hours beside it: their head follows this one's
+	 * height a moment later (`measureHead`, first in whole pixels), and this would then change size
+	 * while sizes are being told, which the browser reports as an error (large text: 83.5 px, not 84).
+	 */
 	.viewport {
 		position: relative;
+		align-self: start;
 		min-inline-size: 0;
 		overflow-x: clip;
 		touch-action: pan-y;
@@ -1035,5 +1041,11 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
 		z-index: 501;
+	}
+
+	/* As large as the hours' column holds on one line. */
+	:global(html[data-large-text]) .label {
+		font-size: min(0.6875rem, 17px);
+		white-space: nowrap;
 	}
 </style>

@@ -314,4 +314,15 @@
 			transition: none;
 		}
 	}
+
+	/* Seven names to a phone's width. */
+	:global(html[data-large-text]) th {
+		font-size: min(0.75rem, max(12px, 3.6vw));
+		letter-spacing: 0;
+	}
+
+	/* Seven numbers to a phone's width. */
+	:global(html[data-large-text]) .day {
+		font-size: min(0.875rem, 5.6vw);
+	}
 </style>

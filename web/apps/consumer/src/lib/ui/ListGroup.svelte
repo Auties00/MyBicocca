@@ -144,6 +144,19 @@
 		}
 	}
 
+	/* The actions go under the heading once it would hold few words beside them. */
+	:global(html[data-large-text]) .head {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .heading {
+		flex: 1 1 min(8rem, 100%);
+	}
+
+	:global(html[data-large-text]) .actions {
+		flex: 0 1 auto;
+	}
+
 	.lazy .rows > :global(li) {
 		content-visibility: auto;
 		contain-intrinsic-block-size: auto 64px;

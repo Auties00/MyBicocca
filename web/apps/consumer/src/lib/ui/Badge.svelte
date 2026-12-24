@@ -115,4 +115,9 @@
 	.outline.gold {
 		color: var(--gold);
 	}
+
+	/* Grows with its line. */
+	:global(html[data-large-text]) .badge {
+		padding-block: 3px;
+	}
 </style>

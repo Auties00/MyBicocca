@@ -83,4 +83,11 @@
 		outline: 2px solid var(--focus);
 		outline-offset: -2px;
 	}
+
+	/* The circle grows with the number, and the number with its column's room. */
+	:global(html[data-large-text]) .number {
+		inline-size: max(32px, 1.6em);
+		block-size: max(32px, 1.6em);
+		font-size: min(1rem, 6.4vw);
+	}
 </style>

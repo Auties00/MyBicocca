@@ -189,4 +189,14 @@
 			transform: none;
 		}
 	}
+
+	/* The amount and the status go under what they stand beside. */
+	:global(html[data-large-text]) .top,
+	:global(html[data-large-text]) .bottom {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .amount {
+		font-size: min(2rem, 45px);
+	}
 </style>

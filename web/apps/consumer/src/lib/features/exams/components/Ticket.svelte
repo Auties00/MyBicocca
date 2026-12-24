@@ -329,4 +329,22 @@
 			border-block-start: 1px solid var(--hairline);
 		}
 	}
+
+	/* One fact under the other once a column holds few words. */
+	@container (width < 17rem) {
+		:global(html[data-large-text]) .top {
+			flex-wrap: wrap;
+		}
+
+		:global(html[data-large-text]) .big,
+		:global(html[data-large-text]) .facts {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--sp-4);
+		}
+
+		:global(html[data-large-text]) .big .cell + .cell {
+			padding-inline-start: 0;
+			border-inline-start: 0;
+		}
+	}
 </style>

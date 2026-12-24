@@ -144,4 +144,16 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
+
+	/* Grows with its two lines. */
+	:global(html[data-large-text]) .number {
+		font-size: min(0.9375rem, 6.6vw, 28px);
+	}
+
+	:global(html[data-large-text]) .day,
+	:global(html[data-large-text]) .wide .day {
+		block-size: auto;
+		min-block-size: 60px;
+		padding-block: 6px;
+	}
 </style>

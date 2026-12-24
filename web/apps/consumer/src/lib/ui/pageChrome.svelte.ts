@@ -19,8 +19,8 @@ interface HeaderState extends HeaderContent {
 }
 
 /**
- * The top bar's height (`--topbar-h`, a constant), for a title watching when it passes under the
- * bar. Read when the module loads, before any page renders: read as a header mounts, it would force
+ * The top bar's height (`--topbar-h`), for a title watching when it passes under the bar. Only a title
+ * of three lines or more, in enlarged text, makes it taller (`fitTitle`), once it shows. Read when the module loads, before any page renders: read as a header mounts, it would force
  * a style recalculation of the whole page being built.
  */
 export const topbarHeight =

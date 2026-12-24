@@ -237,4 +237,14 @@
 			transform: none;
 		}
 	}
+
+	/* A tile as wide as the page stays low. */
+	:global(html[data-large-text]) .tile {
+		min-block-size: min(100cqi / var(--ratio), 180px);
+	}
+
+	:global(html[data-large-text]) .name,
+	:global(html[data-large-text]) .count {
+		overflow-wrap: anywhere;
+	}
 </style>

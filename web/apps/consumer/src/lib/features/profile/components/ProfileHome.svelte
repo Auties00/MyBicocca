@@ -399,4 +399,11 @@
 			align-self: stretch;
 		}
 	}
+
+	/* One figure to a row once two no longer fit. */
+	@container board (width < 16rem) {
+		:global(html[data-large-text]) .tiles {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

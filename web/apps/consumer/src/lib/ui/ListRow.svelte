@@ -444,4 +444,23 @@
 			font: var(--type-meta);
 		}
 	}
+
+	/* Nothing is cut short: a row grows. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .description {
+		display: block;
+	}
+
+	/* What stands beside the text goes under it once a row holds few words. */
+	@container (width < 14rem) {
+		:global(html[data-large-text]) .inner {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+		}
+
+		:global(html[data-large-text]) .meta,
+		:global(html[data-large-text]) .trailing {
+			justify-self: start;
+		}
+	}
 </style>

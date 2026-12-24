@@ -191,4 +191,19 @@
 			min-block-size: 36px;
 		}
 	}
+
+	/* The marks grow with their numbers, and a step's name wraps. */
+	:global(html[data-large-text]) .label {
+		font-size: min(0.875rem, 5.4vw);
+	}
+
+	:global(html[data-large-text]) .mark {
+		inline-size: max(22px, 1.125rem);
+		block-size: max(22px, 1.125rem);
+	}
+
+	:global(html[data-large-text]) .label,
+	:global(html[data-large-text]) .value {
+		white-space: normal;
+	}
 </style>

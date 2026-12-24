@@ -3,6 +3,7 @@
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import { openHeight } from './agendaHeight.ts';
 
 	interface Props {
 		/** Height of the collapsed sheet, in px: the room left under the month grid. */
@@ -18,10 +19,13 @@
 	const FLING = 0.8;
 
 	let viewport = $state(800);
+	/** The room the open sheet leaves above it for the top bar, and what is under it, in px. */
+	let above = $state(0);
+	let under = $state(0);
 	let dragging = $state(false);
 	let sheet = $state<HTMLElement>();
 
-	const expandedHeight = $derived(Math.round(viewport * 0.79));
+	const expandedHeight = $derived(openHeight(viewport, above, under));
 	const low = $derived(Math.min(collapsed, expandedHeight - 40));
 	const travel = $derived(Math.max(1, expandedHeight - low));
 	const expanded = $derived(progress === 1);
@@ -31,9 +35,16 @@
 		progress = target;
 	}
 
-	function measure() {
-		viewport = window.innerHeight;
-		return on(window, 'resize', () => (viewport = window.innerHeight));
+	function measure(presence: HTMLElement) {
+		const update = () => {
+			viewport = window.innerHeight;
+			// In px, as the browser resolves the styles below: a safe area has no other way to be read.
+			const { scrollMarginTop, bottom } = getComputedStyle(presence);
+			above = parseFloat(scrollMarginTop) || 0;
+			under = parseFloat(bottom) || 0;
+		};
+		update();
+		return on(window, 'resize', update);
 	}
 
 	/* Collapsed, the whole sheet drags; expanded, only its header does and the list scrolls. */
@@ -156,6 +167,8 @@
 		position: fixed;
 		inset-inline: 0;
 		inset-block-end: var(--chrome-bottom);
+		/* The top bar and a gap, which the open sheet stays clear of (`measure`). */
+		scroll-margin-block-start: calc(var(--topbar-h) + var(--safe-top) + 8px);
 		z-index: calc(var(--z-nav) - 1);
 		pointer-events: none;
 	}

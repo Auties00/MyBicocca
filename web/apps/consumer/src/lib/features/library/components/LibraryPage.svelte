@@ -372,8 +372,16 @@
 		}
 
 		.dock {
+			/*
+			 * What it leaves of the page between the bars, under 160px of which it isn't pinned: on a
+			 * phone on its side it would cover the links it floats over. Then the inset is far below the
+			 * window, where nothing sticks, and the button keeps its place at the page's end.
+			 */
+			--spare: calc(
+				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 74px - 160px
+			);
 			position: sticky;
-			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
+			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
 			z-index: var(--z-sticky);
 			display: grid;
 			padding: 8px;
@@ -545,5 +553,14 @@
 		a:hover {
 			text-decoration: underline;
 		}
+	}
+
+	/* The words go under the ring where they no longer fit beside it. */
+	:global(html[data-large-text]) .status-row {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .status-text {
+		flex-basis: 9rem;
 	}
 </style>

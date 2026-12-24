@@ -164,4 +164,9 @@
 	.closed .hours {
 		color: var(--text-muted);
 	}
+
+	/* The hours go under the day. */
+	:global(html[data-large-text]) .day {
+		flex-wrap: wrap;
+	}
 </style>

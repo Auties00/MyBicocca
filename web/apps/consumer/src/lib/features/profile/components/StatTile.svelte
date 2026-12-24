@@ -126,4 +126,18 @@
 			transition: none;
 		}
 	}
+
+	/* Up beside the label, where the lines below no longer leave it a corner. */
+	:global(html[data-large-text]) .icon {
+		inset-block: 8px auto;
+		inset-inline-end: 8px;
+	}
+
+	:global(html[data-large-text]) .caption {
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .glyph .caption {
+		padding-inline-end: 0;
+	}
 </style>

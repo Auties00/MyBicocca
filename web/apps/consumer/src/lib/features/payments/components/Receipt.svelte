@@ -275,4 +275,14 @@
 			padding: var(--sp-6) var(--sp-7) var(--sp-7);
 		}
 	}
+
+	/* The stamp goes under the issuer, and the total stays on one line. */
+	:global(html[data-large-text]) .head,
+	:global(html[data-large-text]) .sum {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .total {
+		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 15cqi);
+	}
 </style>

@@ -121,4 +121,9 @@
 		display: grid;
 		gap: var(--sp-3);
 	}
+
+	/* The amount stays on one line. */
+	:global(html[data-large-text]) .value {
+		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 11vw, 79px);
+	}
 </style>

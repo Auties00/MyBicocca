@@ -97,4 +97,13 @@
 			transform: translateX(3px);
 		}
 	}
+
+	/* What stands beside the title goes under it. */
+	:global(html[data-large-text]) .row {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
+	}
 </style>

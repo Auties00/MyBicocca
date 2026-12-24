@@ -970,4 +970,25 @@
 			transition: none;
 		}
 	}
+
+	/* The time leaves the buttons beside it their room. */
+	:global(html[data-large-text]) .time {
+		font-size: min(0.75rem, 4.4vw);
+	}
+
+	/* A failure's words stay in the frame. */
+	:global(html[data-large-text]) .error-title,
+	:global(html[data-large-text]) .error-detail {
+		font-size: min(1rem, 4.4vw);
+		line-height: 1.25;
+	}
+
+	:global(html[data-large-text]) .error {
+		gap: 6px;
+		padding: 12px;
+	}
+
+	:global(html[data-large-text]) .error :global(.error-icon) {
+		display: none;
+	}
 </style>

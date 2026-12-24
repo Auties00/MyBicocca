@@ -264,4 +264,10 @@
 			animation: none;
 		}
 	}
+
+	/* The number's line is no taller than its square. */
+	:global(html[data-large-text]) .badge {
+		font-size: min(0.875rem, 24px);
+		line-height: 1;
+	}
 </style>

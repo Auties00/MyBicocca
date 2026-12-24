@@ -107,4 +107,11 @@
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
+
+	/* Grows with its line. */
+	:global(html[data-large-text]) .chip {
+		block-size: auto;
+		min-block-size: var(--h);
+		padding-block: max(4px, 0.4em);
+	}
 </style>

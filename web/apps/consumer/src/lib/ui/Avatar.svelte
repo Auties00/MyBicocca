@@ -87,4 +87,9 @@
 			content: attr(data-initials);
 		}
 	}
+
+	/* The line the initials stand in is no taller than they are. */
+	:global(html[data-large-text]) .initials {
+		line-height: 0;
+	}
 </style>

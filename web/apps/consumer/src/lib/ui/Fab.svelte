@@ -78,9 +78,9 @@
 {/snippet}
 
 {#if !expanded.current}
-	{#if !secondary && spacer}
+	{#if spacer}
 		<!-- Room under the last row, so the button never covers it. -->
-		<div class="space" aria-hidden="true"></div>
+		<div class={['space', { second: secondary }]} aria-hidden="true"></div>
 	{/if}
 	{#if unavailable !== undefined}
 		<button
@@ -124,6 +124,12 @@
 <style>
 	.space {
 		block-size: var(--control-h-lg);
+	}
+
+	/* The page's own padding is room enough for the smaller one, but where text is enlarged. */
+	.space.second {
+		display: none;
+		block-size: var(--control-h);
 	}
 
 	.fab {
@@ -256,5 +262,14 @@
 		.label {
 			transition: none;
 		}
+	}
+
+	:global(html[data-large-text]) .space.second {
+		display: block;
+	}
+
+	/* Never wider than a phone. */
+	:global(html[data-large-text]) .fab {
+		font-size: min(0.875rem, 6.4vw);
 	}
 </style>

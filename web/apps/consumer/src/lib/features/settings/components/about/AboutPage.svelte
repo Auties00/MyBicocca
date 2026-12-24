@@ -183,4 +183,9 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 	}
+
+	/* The name stays on one line. */
+	:global(html[data-large-text]) .wordmark {
+		font-size: min(2rem, 45px);
+	}
 </style>

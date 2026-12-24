@@ -84,6 +84,10 @@
 					}
 				}
 			}
+			/* While the text changes size (the script above). */
+			html[data-text-resized] * {
+				container-type: normal !important;
+			}
 			/* Over the whole window, whatever the app's own styles that did load make of the body. */
 			#start-failed,
 			#unsupported {
@@ -102,7 +106,7 @@
 				background: #faf7f7;
 				color: #1b1717;
 				font:
-					16px/1.5 system-ui,
+					1rem / 1.5 system-ui,
 					sans-serif;
 			}
 			#start-failed[hidden] {
@@ -268,6 +272,187 @@
 				if (tried.length) setTimeout(start, tried.length * 500);
 				else start();
 			});
+			/* The text size asked of the system. Where the browser leaves it to the page, it is one scale on
+			   the root, which the type follows (it is in rem), set before the first paint. Two sources:
+			   - iPhone and iPad: the size WebKit gives `-apple-system-body`, 17 px as they ship. Only the
+			     size is read, on an element of its own: the shorthand also sets family, weight and line
+			     height. Known by the engine (`-webkit-touch-callout` is compiled for iOS alone), as an iPad
+			     asks for desktop sites as a Mac, and a Mac's 13 px body follows no setting;
+			   - a screen under 320 (fitScreen, below): what fitting the page takes from its text is given
+			     back to it, whether large text or a small screen made it narrow.
+			   At most twice the size (320 pixels hold no more), on iOS never under 14 px, in whole pixels,
+			   as WebKit's own `text-scale` rounds. Where neither applies the size is the browser's.
+			   Text can also be enlarged by the browser itself (Chrome on Android, a larger default or
+			   minimum size, a zoom of the text alone): `drawn` measures it, and only the layout follows.
+			   A zoom of the page or of the screen enlarges every pixel alike: there it finds nothing.
+			   `data-large-text` marks enlarged text, whoever enlarged it, and `data-small-text` text made
+			   smaller here, for the layout; `--text-scale` is the size of 1rem over 16 px, and
+			   `mybicocca:textsize` tells what measured text to measure it again. */
+			var fitted = 1;
+			var sizeText = function () {};
+			try {
+				var ios = !!window.CSS && !!CSS.supports && CSS.supports('-webkit-touch-callout', 'none');
+				var systemBody = function () {
+					var probe = document.createElement('span');
+					probe.style.font = '-apple-system-body';
+					if (!probe.style.length) return 17;
+					// Safari 15 fixes the size as it reads the style: a new element each time.
+					document.head.appendChild(probe);
+					var size = parseFloat(getComputedStyle(probe).fontSize);
+					document.head.removeChild(probe);
+					// An iPhone's smallest is 14: less is a Mac's, for an iPad app run there.
+					return size >= 14 ? size : 17;
+				};
+				/* How large 1rem of text is drawn, over 16 px: by its computed size, and by its width beside
+				   the same letters on a canvas, as some browsers enlarge the text and not its computed size.
+				   Several lines of it: Chrome's older enlarging leaves short text alone. */
+				var ruler;
+				var drawn = function () {
+					var root = document.documentElement;
+					var letters = 'mmmmmmmmmm';
+					var probe = document.createElement('div');
+					var word = document.createElement('span');
+					probe.style.cssText =
+						'all:initial;position:absolute;visibility:hidden;inline-size:100%;' +
+						'-webkit-text-size-adjust:100%;text-size-adjust:100%';
+					// Over the styles a reader may add for every element (more space between letters).
+					word.style.cssText =
+						'font:1rem/1 sans-serif!important;letter-spacing:0!important;white-space:nowrap';
+					word.textContent = letters;
+					probe.appendChild(word);
+					probe.appendChild(document.createTextNode(new Array(60).join(' ' + letters)));
+					root.appendChild(probe);
+					var size = parseFloat(getComputedStyle(word).fontSize) || 16;
+					var width = word.getBoundingClientRect().width;
+					root.removeChild(probe);
+					if (ruler === undefined) {
+						var context = document.createElement('canvas').getContext('2d');
+						if (context) context.font = '16px sans-serif';
+						ruler = context ? context.measureText(letters).width : 0;
+					}
+					return Math.max(size / 16, ruler ? width / ruler : 0);
+				};
+				/* What is read in the middle of the window stays there as the text changes size. Browsers
+				   that anchor the scroll do it themselves; Safari 26 does not, and left a course's line
+				   1700 px below. The smallest thing around the middle is followed: a tall one grows unevenly;
+				   and nothing pinned to the window. It returns what puts it back. */
+				var keepPlace = function () {
+					var middle = innerHeight / 2;
+					var read, box;
+					var look = function (x, y) {
+						var found = document.elementFromPoint(innerWidth * x, middle + y);
+						for (var up = found; up; up = up.parentElement)
+							if (/fixed|sticky/.test(getComputedStyle(up).position)) return;
+						var size = found && found.getBoundingClientRect();
+						if (size && size.height && (!box || size.height < box.height)) {
+							read = found;
+							box = size;
+						}
+					};
+					if (!CSS.supports('overflow-anchor', 'auto') && document.body && scrollY > 0)
+						[0, -24, 24].forEach(function (y) {
+							look(0.5, y);
+							look(0.25, y);
+							look(0.75, y);
+						});
+					if (!read) return function () {};
+					var part = (middle - box.top) / box.height;
+					return function () {
+						var now = read.getBoundingClientRect();
+						// Gone, or not shown at the new size: it has no place.
+						if (now.height) scrollBy(0, now.top + part * now.height - middle);
+					};
+				};
+				var sized = '';
+				var told = 1;
+				sizeText = function () {
+					var root = document.documentElement;
+					var scale = 1;
+					if (ios) scale = Math.min(32, Math.max(14, Math.round((systemBody() / 17) * 16))) / 16;
+					else if (fitted > 1) {
+						// Over the size the browser itself starts from, which may be scaled already (Chrome).
+						root.style.fontSize = '';
+						var own = parseFloat(getComputedStyle(root).fontSize) / 16 || 1;
+						scale = Math.max(1, Math.min(fitted, 2 / own));
+						root.style.fontSize = sized;
+					}
+					var size = scale === 1 ? '' : ios ? scale * 16 + 'px' : scale * 100 + '%';
+					var backInPlace = size === sized ? function () {} : keepPlace();
+					if (size !== sized) root.style.fontSize = sized = size;
+					var text = ios ? scale : Math.round(drawn() * 1000) / 1000;
+					// Less than any setting's step is only the rounding of the letters.
+					if (!ios && text < 1.05) text = 1;
+					if (text === told) return;
+					told = text;
+					if (text === 1) root.style.removeProperty('--text-scale');
+					else root.style.setProperty('--text-scale', String(text));
+					root.toggleAttribute('data-small-text', text < 1);
+					root.toggleAttribute('data-large-text', text > 1);
+					var tell = function () {
+						dispatchEvent(new Event('mybicocca:textsize'));
+					};
+					tell();
+					backInPlace();
+					// Chrome asks a container query in rem again only once the container's own size changes:
+					// for one layout, never painted, nothing is a container (the style below). After a frame
+					// at the new size, in which the browser scrolls to keep the reader's place: done at once,
+					// this layout would lose it. Then what measures text in a container does so again.
+					if (document.body)
+						requestAnimationFrame(function () {
+							requestAnimationFrame(function () {
+								root.toggleAttribute('data-text-resized', true);
+								document.body.getBoundingClientRect();
+								root.toggleAttribute('data-text-resized', false);
+								tell();
+								backInPlace();
+							});
+						});
+				};
+				// Elsewhere fitScreen does it, once it knows the screen.
+				if (ios) sizeText();
+				// Changed with the page open: heard at once from the size of an element set in that font,
+				// or, where the browser does not size it again, on coming back from the settings.
+				// Empty, but not hidden: WebKit tells no resize of what it has nothing to paint for.
+				document.addEventListener('DOMContentLoaded', function () {
+					if (!window.ResizeObserver) return;
+					var heard = document.createElement('div');
+					heard.setAttribute('aria-hidden', 'true');
+					heard.style.cssText =
+						'position:absolute;inset:0 auto auto 0;inline-size:1em;block-size:1px;pointer-events:none';
+					// Last: written out with the rest and read again, the system's font would lose its size.
+					heard.style.font = ios ? '-apple-system-body' : '1rem sans-serif';
+					document.body.appendChild(heard);
+					// In the next frame: resizing the page while sizes are being told, the browser would tell
+					// some of them late, and reports that as an error.
+					new ResizeObserver(function () {
+						requestAnimationFrame(sizeText);
+					}).observe(heard);
+				});
+				// iOS 27.2 is heard above; on 15.5 an element keeps the size it was given, and nothing tells
+				// an open page of a size changed over it (Control Center). A page come back to may read the
+				// old size at first (27.2, for a quarter of a second). So a moment after each touch, once
+				// the tap has landed, and after coming back, the size is looked at again.
+				var looking = false;
+				var lookAgain = function () {
+					if (!ios || looking) return;
+					looking = true;
+					setTimeout(function () {
+						looking = false;
+						sizeText();
+					}, 400);
+				};
+				var back = function () {
+					if (document.hidden) return;
+					sizeText();
+					lookAgain();
+				};
+				document.addEventListener('visibilitychange', back);
+				addEventListener('pageshow', back);
+				addEventListener('focus', back);
+				// A touch that scrolls ends in pointercancel.
+				addEventListener('pointerup', lookAgain, true);
+				addEventListener('pointercancel', lookAgain, true);
+			} catch (e) {}
 			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
 			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and
 			   to the same size once the phone lies on its side. */
@@ -287,6 +472,9 @@
 								', viewport-fit=cover'
 							: natural;
 					var held = natural + ', minimum-scale=1, maximum-scale=1';
+					// Only a phone's browser fits the page: a desktop's window zoomed to so few pixels does not.
+					fitted = narrow < 320 && /Android/.test(navigator.userAgent) ? 320 / narrow : 1;
+					sizeText();
 					// The same, or the same held at one scale for a moment (below).
 					if (viewport.content.indexOf(content) === 0) return;
 					// Unfolded, Firefox keeps the zoom it had on the narrow screen: the page is held at its

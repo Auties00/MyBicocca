@@ -265,6 +265,10 @@
 		block-size: 16px;
 	}
 
+	:global(html[data-large-text]) .all {
+		white-space: normal;
+	}
+
 	@media (hover: hover) {
 		.all:hover {
 			background: var(--state-hover);

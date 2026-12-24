@@ -224,4 +224,13 @@
 			border-radius: calc(var(--r-md) * 1.5);
 		}
 	}
+
+	/* As large as the tile holds. */
+	:global(html[data-large-text]) .tile .numeral {
+		font-size: min(1.3125rem, 26px);
+	}
+
+	:global(html[data-large-text]) .tile.md .numeral {
+		font-size: min(1.625rem, 32px);
+	}
 </style>

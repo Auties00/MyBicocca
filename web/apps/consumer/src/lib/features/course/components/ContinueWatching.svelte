@@ -214,4 +214,34 @@
 			inline-size: auto;
 		}
 	}
+
+	/* The frame goes over the text once the text beside it holds few words. */
+	:global(html[data-large-text]) .time {
+		font-size: min(0.75rem, 14px);
+		white-space: nowrap;
+	}
+
+	:global(html[data-large-text]) .title {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .section {
+		white-space: normal;
+	}
+
+	/* Side by side while the button's word fits whole, otherwise one under the other. */
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .actions > :global(:first-child) {
+		flex: 1 1 auto;
+	}
+
+	@container (width < 18rem) {
+		:global(html[data-large-text]) .watch {
+			grid-template-areas: 'thumb' 'text' 'actions';
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

@@ -375,4 +375,14 @@
 			margin-block-start: calc(-1 * var(--page-padding-top));
 		}
 	}
+
+	/* The actions go under the title, and keep to the page. */
+	:global(html[data-large-text]) .actions {
+		max-inline-size: 100%;
+	}
+
+	:global(html[data-large-text]) .row,
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
+	}
 </style>

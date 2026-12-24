@@ -786,6 +786,16 @@
 		list-style: none;
 	}
 
+	/*
+	 * The events take no part in the height of their row: it is what decides how many are shown, and
+	 * where the grid is as low as it can be, each line shown would make the row taller, and one line
+	 * fewer lower, while its height is being told (the browser reports that as an error).
+	 */
+	.chips,
+	.chip-skeleton {
+		block-size: 0;
+	}
+
 	.chips li {
 		min-inline-size: 0;
 	}
@@ -917,5 +927,24 @@
 
 	.chip-skeleton {
 		padding: 4px;
+	}
+
+	/* A month's rows share the page's height: their words grow as far as the rows hold them. */
+	:global(html[data-large-text]) .wide .day {
+		font-size: min(0.9375rem, 20px);
+	}
+
+	:global(html[data-large-text]) .wide .today .day {
+		font-size: min(1.0625rem, 20px);
+	}
+
+	:global(html[data-large-text]) .chip,
+	:global(html[data-large-text]) .more,
+	:global(html[data-large-text]) .summary-dots {
+		font-size: min(0.75rem, 16px);
+	}
+
+	:global(html[data-large-text]) .wide .weekdays span {
+		font-size: min(0.6875rem, 18px);
 	}
 </style>

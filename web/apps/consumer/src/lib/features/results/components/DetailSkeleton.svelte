@@ -89,4 +89,9 @@
 			border-inline-start: 1px solid var(--hairline);
 		}
 	}
+
+	/* One above the other where the words no longer fit side by side. */
+	:global(html[data-large-text]) .actions {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+	}
 </style>

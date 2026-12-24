@@ -134,4 +134,10 @@
 		--calendar-inline-end: var(--sp-4);
 		min-block-size: 420px;
 	}
+
+	/* The bar over the views is taller: they keep their height, and the page scrolls. */
+	:global(html[data-large-text]) .calendar,
+	:global(html[data-large-text] [data-page-fill]):has(> .calendar) {
+		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
+	}
 </style>

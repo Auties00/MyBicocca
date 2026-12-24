@@ -408,6 +408,25 @@
 		}
 	}
 
+	/*
+	 * Text enlarged by app.html. Display sizes stop at 1.4 times, as iOS's own large titles grow less
+	 * than its body text (34 to 48 pt where the body doubles); controls and the tab bar grow to hold
+	 * a line.
+	 */
+	:root[data-large-text] {
+		--type-display-l: 450 min(clamp(2.5rem, 1.7rem + 3vw, 4rem), clamp(56px, 38px + 4.2vw, 90px)) /
+			1.04 var(--font-display);
+		--type-display-m: 450
+			min(clamp(2rem, 1.5rem + 1.8vw, 2.75rem), clamp(45px, 33px + 2.5vw, 62px)) / 1.08
+			var(--font-display);
+		--type-numeral-xl: 500 min(4rem, 90px, 20vw) / 1 var(--font-display);
+		--type-numeral-l: 500 min(2.5rem, 56px, 13vw) / 1 var(--font-display);
+		--type-title-l: 500 min(1.75rem, 40px) / 1.15 var(--font-display);
+		--control-h: max(44px, 1.5rem + 8px);
+		--control-h-sm: max(36px, 1.25rem + 8px);
+		--control-h-lg: max(52px, 1.5rem + 12px);
+	}
+
 	@media (width >= 600px) {
 		:root {
 			--gutter: 24px;
