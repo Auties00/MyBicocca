@@ -24,6 +24,8 @@ function safari(state: { open: boolean; percent: number; stuck: number }) {
 		if (predicate.includes('Decrement')) return state.open ? ['dec'] : [];
 		if (predicate.includes('Increment')) return state.open ? ['inc'] : [];
 		if (predicate.includes('Translation')) return [];
+		// Safari 18's zoom buttons: Safari 15 has none.
+		if (predicate.includes('textformat.size')) return [];
 		if (predicate.includes('XCUIElementTypeButton') || predicate.includes('XCUIElementTypeStaticText')) return shown();
 		return [];
 	};
@@ -117,4 +119,48 @@ test('a page menu whose button opened something else is closed again, not left o
 	await assert.rejects(zoom(ui, 125), (error: Error) => error instanceof Untouched && /did not open/.test(error.message));
 	assert.deepEqual(clicks, ['menu', 'outside']);
 	assert.equal(state.open, false);
+});
+
+/** Safari 18 and later: Page Zoom as two buttons named for the text, with no percentage to read. */
+function safari18(state: { open: boolean; percent: number }) {
+	const clicks: string[] = [];
+	const shown = (): string[] => (state.open ? ['smaller', 'larger', 'hide', 'menu'] : ['menu']);
+	const find = (predicate: string): string[] => {
+		if (predicate.includes('PageFormatMenuButton')) return ['menu'];
+		if (predicate.includes('textformat.size.smaller')) return state.open ? ['smaller'] : [];
+		if (predicate.includes('textformat.size.larger')) return state.open ? ['larger'] : [];
+		if (predicate.includes('XCUIElementTypeButton') || predicate.includes('XCUIElementTypeStaticText')) return shown();
+		return [];
+	};
+	const labels: Record<string, string> = { menu: 'Page Menu', smaller: 'textformat.size.smaller', larger: 'textformat.size.larger', hide: 'Hide Distracting Items' };
+	const browser = {
+		findElements: async (_using: string, value: string) => find(value).map((id) => ({ ELEMENT: id })),
+		isElementDisplayed: async (id: string) => shown().includes(id),
+		getElementAttribute: async (id: string, name: string) => (name === 'label' ? labels[id] : name === 'type' ? 'XCUIElementTypeButton' : null),
+		getElementRect: async () => ({ x: 0, y: 0, width: 40, height: 40 }),
+		elementClick: async (id: string) => {
+			clicks.push(id);
+			if (id === 'menu') state.open = !state.open;
+			else state.percent = STEPS[STEPS.indexOf(state.percent) + (id === 'larger' ? 1 : -1)];
+		}
+	};
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 390, height: 844 }) } as unknown as Native;
+	return { ui, clicks };
+}
+
+test('Safari 18 and later: Page Zoom by its two buttons, from the zoom the device set last, and the menu closed', async () => {
+	const state = { open: false, percent: 100 };
+	const { ui, clicks } = safari18(state);
+	assert.equal(await zoom(ui, 125, 100), 100);
+	assert.equal(state.percent, 125);
+	assert.equal(state.open, false);
+	assert.equal(await zoom(ui, 85, 125), 125);
+	assert.equal(state.percent, 85);
+	// 100 to 125 is two steps (115 between), 125 to 85 three.
+	assert.deepEqual(clicks.filter((c) => c !== 'menu'), ['larger', 'larger', 'smaller', 'smaller', 'smaller']);
+});
+
+test('Safari 18 and later: with no zoom known, no percentage is guessed', async () => {
+	const { ui } = safari18({ open: false, percent: 100 });
+	await assert.rejects(zoom(ui, 125), /shows no Page Zoom/);
 });

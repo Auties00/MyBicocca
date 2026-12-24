@@ -80,7 +80,7 @@ export async function change(d: View, settings: Partial<Settings>) {
 		const width = (await d.viewport()).innerWidth;
 		const was = core.state.zoom;
 		core.state.zoom = { percent: settings.zoom, origin };
-		const from = await ui.zoom(d.native, settings.zoom).catch((error: unknown) => untouched(error, () => (core.state.zoom = was)));
+		const from = await ui.zoom(d.native, settings.zoom, was.percent).catch((error: unknown) => untouched(error, () => (core.state.zoom = was)));
 		core.mappings.clear();
 		await d.ready();
 		await proveZoom(d, width, from, settings.zoom);
@@ -203,7 +203,7 @@ export async function restore(d: View) {
 		// The menu reads its own state: asked for the baseline, it moves there from wherever it is.
 		if (key === 'zoom') {
 			const width = (await d.viewport()).innerWidth;
-			const from = await ui.zoom(d.native, base.zoom.percent);
+			const from = await ui.zoom(d.native, base.zoom.percent, state.zoom.percent);
 			await d.ready();
 			await proveZoom(d, width, from, base.zoom.percent);
 			state.zoom = { percent: base.zoom.percent };

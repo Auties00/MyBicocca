@@ -242,9 +242,17 @@ async function openPageMenu(ui: Native) {
  */
 const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks"}';
 
-/** Whether Safari's page menu is open: it shows its site item, or Page Zoom's percentage. */
+/**
+ * Safari 18 and later's Page Zoom: two buttons named for the text, smaller and larger, with no
+ * percentage the accessibility tree gives (CI run 51320866412: iOS 18.6, iPadOS 18.6, iOS 26.0 and
+ * 26.5, 1077 scenarios on "shows no Page Zoom"; run 51481071498: the menu taken for closed).
+ */
+const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label == "textformat.size.smaller")';
+const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label == "textformat.size.larger")';
+
+/** Whether Safari's page menu is open: it shows its site item, Page Zoom's percentage or its buttons. */
 async function menuOpen(ui: Native) {
-	return (await displayed(ui, SITE_ITEM)).length > 0 || (await zoomShown(ui)) !== undefined;
+	return (await displayed(ui, SITE_ITEM)).length > 0 || (await zoomShown(ui)) !== undefined || (await displayed(ui, ZOOM_LARGER)).length > 0;
 }
 
 /** Waits up to 5 s for the page menu to be open, or closed; whether it is. */
@@ -318,11 +326,14 @@ const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 /**
  * Safari's Page Zoom for the page's site, through its page menu: the percentage between the two
  * buttons that make it smaller and larger. The buttons are found by where they are (left and right
- * of the percentage), not by name. Returns the percentage the menu showed first.
+ * of the percentage), not by name. Returns the percentage the menu showed first. Where the menu shows
+ * no percentage (Safari 18 and later), from `known`, the zoom the device set last, one step a press;
+ * the caller proves the result in the page, which a wrong `known` fails.
  */
-export async function zoom(ui: Native, percent: number): Promise<number> {
+export async function zoom(ui: Native, percent: number, known?: number): Promise<number> {
 	if (!ZOOM_STEPS.includes(percent)) throw new Unsupported(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
+	if (known !== undefined && (await zoomShown(ui)) === undefined && (await displayed(ui, ZOOM_LARGER)).length) return zoomByButtons(ui, known, percent);
 	let first: number | undefined;
 	let tapped = 0;
 	try {
@@ -359,6 +370,34 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 		throw Error(`Safari's Page Zoom did not reach ${percent}%`);
 	} catch (error) {
 		// What failed is the error; a menu left open is found open by the next `openPageMenu`.
+		await closePageMenu(ui).catch(() => {});
+		throw error;
+	}
+}
+
+/** Page Zoom from `known` to `percent` by Safari 18's two buttons, the menu open; returns `known`. */
+async function zoomByButtons(ui: Native, known: number, percent: number): Promise<number> {
+	const from = ZOOM_STEPS.indexOf(known);
+	const to = ZOOM_STEPS.indexOf(percent);
+	if (from < 0) {
+		await closePageMenu(ui).catch(() => {});
+		throw new Untouched(`Safari's Page Zoom shows no percentage, and the zoom it is at (${known}%) is none of its steps`);
+	}
+	let tapped = 0;
+	try {
+		for (let at = from; at !== to; at += to > from ? 1 : -1) {
+			const [button] = await displayed(ui, to > from ? ZOOM_LARGER : ZOOM_SMALLER);
+			if (!button) {
+				const message = `Safari's Page Zoom has no ${to > from ? 'larger' : 'smaller'} button at ${ZOOM_STEPS[at]}%; the menu shows ${await contents(ui)}`;
+				throw tapped ? Error(message) : new Untouched(message);
+			}
+			await ui.browser.elementClick(button);
+			tapped++;
+			await delay(500);
+		}
+		await closePageMenu(ui);
+		return known;
+	} catch (error) {
 		await closePageMenu(ui).catch(() => {});
 		throw error;
 	}
