@@ -6,6 +6,7 @@
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
 import { Unsupported, type Point, type WindowMode } from '../device.ts';
+import { nativeElements } from './geometry.ts';
 import { quote } from './popups.ts';
 
 /** What these helpers need of the session: XCUITest in the native context. */
@@ -150,7 +151,14 @@ export async function settings(ui: Native, page: string, option: string) {
 			if ((await ui.browser.getElementAttribute(field, 'value')) === page) break;
 			if (tries === 3) throw Error(`Settings' search field would not say ${page}`);
 		}
-		await press(ui, `label == ${quote(page)} AND type != "XCUIElementTypeSearchField"`, `Settings' ${page}`, 15000);
+		// A search result may say where the page is after its name ("Multitasking & Gestures, General"):
+		// iPadOS 26.5 showed none by the name alone (CI run 51320866412, ios-26.5-tablet-2, "window freeform").
+		await press(
+			ui,
+			`(label == ${quote(page)} OR label BEGINSWITH ${quote(page + ',')}) AND type != "XCUIElementTypeSearchField"`,
+			`Settings' ${page}`,
+			15000
+		);
 		await scrollTo(ui, `label == ${quote(option)}`, `Settings' ${option}`);
 	} finally {
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
@@ -435,8 +443,19 @@ export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | '
 			const r = await rectOf(ui, id);
 			if (r.y < own.y + 40 && Math.abs(r.x + r.width / 2 - centre) < 80 && r.width < 120) control = id;
 		}
-		if (!control) throw Error(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
-		await ui.browser.elementClick(control);
+		if (control) await ui.browser.elementClick(control);
+		else {
+			// iPadOS 15.5 draws it (its three dots show at the top middle) without a button the tree calls
+			// shown (CI run 51478606835, ios-15.5-tablet-2: the four window modes): found by place among
+			// every element there, and touched there; else the error says what is there.
+			const near = nativeElements(await ui.browser.getPageSource()).elements.filter(
+				(e) => e.y < own.y + 40 && Math.abs(e.x + e.width / 2 - centre) < 80 && e.width < 120 && e.height < 60
+			);
+			const [dots] = near.sort((a, b) => a.width * a.height - b.width * b.height);
+			if (!dots)
+				throw Error(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
+			await ui.browser.execute('mobile: tap', { x: dots.x + dots.width / 2, y: dots.y + dots.height / 2 });
+		}
 		await delay(800);
 		const item = { full: 'Full Screen', 'split-half': 'Split View', 'split-third': 'Split View', 'slide-over': 'Slide Over' }[mode];
 		await press(ui, labelled([item]), `The multitasking menu's ${item}`);
