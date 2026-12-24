@@ -48,7 +48,7 @@ export interface PageCore {
 	/** The marked control's box and the viewport, or null when nothing is marked. */
 	target(): { rect: Rect; viewport: Viewport } | null;
 	/** Draws the three marker pixels on the marked control, then waits two frames. */
-	paint(): Promise<void>;
+	paint(whole?: boolean): Promise<void>;
 	/** Removes the markers and restores the control's own style. */
 	erase(): void;
 	/**

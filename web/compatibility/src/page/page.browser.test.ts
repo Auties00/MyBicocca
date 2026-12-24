@@ -218,6 +218,16 @@ for (const browserName of browsers)
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
 		});
 
+		test('seek finds a title a fixed dialog\u2019s own scrolling took above the window, and scrolls it back', async () => {
+			await open('fixed-scroll');
+			assert.equal(await call('seek', { css: '#sheet-title', text: 'Confirm the PIN' }), 'found');
+			const title = await call('target');
+			assert.ok(title);
+			assert.ok(title.rect.y >= 0, `scrolled back into the dialog: at y ${title.rect.y}`);
+			// A box that scrolls inside a fixed bar parked above the window brings nothing of it in reach.
+			assert.equal(await call('seek', { css: '#parked-title' }), 'missing');
+		});
+
 		test('seek, target, written, paint and erase reach a same-origin frame, its box in the page\u2019s viewport', async () => {
 			await open('frames');
 			const user = { css: 'input[name=j_username]' };
