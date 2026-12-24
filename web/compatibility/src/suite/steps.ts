@@ -335,6 +335,19 @@ interface VisitOptions {
 }
 
 /**
+ * The notice app.html shows a browser too old for the app (#unsupported) must never show where the
+ * suite runs the app. It hides the rest of the page, but not from `shown` (the app starts beneath it
+ * and its heading is there), so a visit looks for it where nothing else would catch it: on the demo
+ * build `noAlerts` does, as the notice is an alert (both proved with the notice forced in Edge 159).
+ */
+export async function notTurnedAway(d: Device, route: string) {
+	if ((await d.call('seek', [{ css: '#unsupported' }], { again: true })) !== 'missing')
+		throw Error(
+			`${route}: the "too old for MyBicocca" notice shows on ${d.info.browser} ${d.info.browserVersion}, which runs the app (app.html's first script)`
+		);
+}
+
+/**
  * Opens a page as a student arriving at it, with nothing remembered from another scenario: the blank
  * page of the same build first, its storage forgotten, then the page, until it shows its content. A
  * redirect fails, but where the page goes on by design at its width (config/pages.ts' LANDS, which
@@ -348,6 +361,7 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	await shown(d, route, options.timeout);
 	if (!options.redirect) await arrived(d, site, route, { build });
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route);
+	else await notTurnedAway(d, route);
 	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
 }
