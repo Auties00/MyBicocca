@@ -125,41 +125,25 @@ export async function appWindow(ui: Native): Promise<Rect> {
 }
 
 /**
- * Opens Settings at a page found by its search field, and presses an option there. Settings is left
- * for the browser, which comes back to the front.
+ * Opens Settings at a page and presses an option there; the option by any of its names, the first
+ * Settings shows ("Full-Screen Apps" on iPadOS 26.5, "Full Screen Apps" before), whole or before the
+ * comma of a row that says more ("Windowed Apps, Resize and arrange..."). Settings is left for the
+ * browser, which comes back to the front. With `fromList`, the page is a row of Settings' own list, found
+ * there as a person finds it: iPadOS 26.5's search answered "No Results" for "Multitasking & Gestures",
+ * a row of its sidebar, and the fifth scenario in a row that needed it ended ios-26.5-tablet-1 (rented
+ * Mac, 24 Dec 2026). Without `fromList`, or when the list does not have the page, by the search field.
+ * Settings starts afresh: a search or a page an earlier visit left open is not where either way begins.
  */
-export async function settings(ui: Native, page: string, option: string) {
+export async function settings(ui: Native, page: string, option: string | readonly string[], fromList = false) {
+	const names = typeof option === 'string' ? [option] : option;
 	await ui.native();
+	await ui.browser.execute('mobile: terminateApp', { bundleId: 'com.apple.Preferences' });
 	await ui.browser.execute('mobile: launchApp', { bundleId: 'com.apple.Preferences' });
 	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
 	try {
 		await delay(1600);
-		const { width, height } = await ui.window();
-		// The search field shows once the list is pulled down a little.
-		let [field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
-		if (!field) {
-			await flick(ui, { x: width / 2, y: height * 0.3 }, { x: width / 2, y: height * 0.6 }, 400);
-			[field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
-		}
-		if (!field) throw new DeviceFault('Settings shows no search field');
-		await ui.browser.elementClick(field);
-		// A loaded simulator can repeat a key: typed again until the field says only that.
-		for (let tries = 0; ; tries++) {
-			await ui.browser.elementClear(field);
-			await ui.browser.elementSendKeys(field, page);
-			await delay(1200);
-			if ((await ui.browser.getElementAttribute(field, 'value')) === page) break;
-			if (tries === 3) throw new DeviceFault(`Settings' search field would not say ${page}`);
-		}
-		// A search result may say where the page is after its name ("Multitasking & Gestures, General"):
-		// iPadOS 26.5 showed none by the name alone (CI run 51320866412, ios-26.5-tablet-2, "window freeform").
-		await press(
-			ui,
-			`(label == ${quote(page)} OR label BEGINSWITH ${quote(page + ',')}) AND type != "XCUIElementTypeSearchField"`,
-			`Settings' ${page}`,
-			15000
-		);
-		await scrollTo(ui, `label == ${quote(option)}`, `Settings' ${option}`);
+		if (!fromList || !(await scrolledTo(ui, row(page)))) await throughSearch(ui, page);
+		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
 	} finally {
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
 		await ui.browser.execute('mobile: activateApp', { bundleId: ui.bundle });
@@ -167,20 +151,61 @@ export async function settings(ui: Native, page: string, option: string) {
 	}
 }
 
+/** A row of Settings' lists: a cell on a phone, a button in an iPad's sidebar and its pages. */
+const row = (label: string) => `label == ${quote(label)} AND type IN {"XCUIElementTypeCell", "XCUIElementTypeButton"}`;
+
+/** An element by any of its names, whole or before the comma of a label that says more. */
+export const named = (names: readonly string[]) =>
+	'(' + names.flatMap((name) => [`label == ${quote(name)}`, `label BEGINSWITH ${quote(name + ',')}`]).join(' OR ') + ')';
+
+/** Settings' page by its search field. */
+async function throughSearch(ui: Native, page: string) {
+	const { width, height } = await ui.window();
+	// The search field shows once the list is pulled down a little.
+	let [field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
+	if (!field) {
+		await flick(ui, { x: width / 2, y: height * 0.3 }, { x: width / 2, y: height * 0.6 }, 400);
+		[field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
+	}
+	if (!field) throw new DeviceFault('Settings shows no search field');
+	await ui.browser.elementClick(field);
+	// A loaded simulator can repeat a key: typed again until the field says only that.
+	for (let tries = 0; ; tries++) {
+		await ui.browser.elementClear(field);
+		await ui.browser.elementSendKeys(field, page);
+		await delay(1200);
+		if ((await ui.browser.getElementAttribute(field, 'value')) === page) break;
+		if (tries === 3) throw new DeviceFault(`Settings' search field would not say ${page}`);
+	}
+	// A search result may say where the page is after its name ("Multitasking & Gestures, General"):
+	// iPadOS 26.5 showed none by the name alone (CI run 51320866412, ios-26.5-tablet-2, "window freeform").
+	await press(
+		ui,
+		`(label == ${quote(page)} OR label BEGINSWITH ${quote(page + ',')}) AND type != "XCUIElementTypeSearchField"`,
+		`Settings' ${page}`,
+		15000
+	);
+}
+
 /** Presses an element of a list, scrolling the list until it shows. */
 async function scrollTo(ui: Native, predicate: string, what: string) {
+	if (!(await scrolledTo(ui, predicate))) throw new DeviceFault(`${what} is not on the screen`);
+}
+
+/** Presses an element of a list, scrolling the list until it shows; false when it never does. */
+async function scrolledTo(ui: Native, predicate: string): Promise<boolean> {
 	const { width, height } = await ui.window();
 	for (let tries = 0; tries < 10; tries++) {
 		const [id] = await displayed(ui, predicate);
 		if (id) {
 			await ui.browser.elementClick(id);
 			await delay(900);
-			return;
+			return true;
 		}
 		await flick(ui, { x: width / 2, y: height * 0.75 }, { x: width / 2, y: height * 0.3 }, 500);
 		await delay(500);
 	}
-	throw new DeviceFault(`${what} is not on the screen`);
+	return false;
 }
 
 /**

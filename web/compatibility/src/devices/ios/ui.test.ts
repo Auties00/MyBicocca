@@ -3,7 +3,7 @@
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayed, gone, type Native } from './ui.ts';
+import { displayed, gone, named, settings, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -29,4 +29,57 @@ test('any other error of the session is not taken for an element gone', async ()
 	await assert.rejects(displayed(ui, 'type == "XCUIElementTypeAlert"'), /terminated or not started/);
 	assert.equal(gone(new Error('stale element reference')), false);
 	assert.throws(() => gone(new Error('invalid session id')), /invalid session id/);
+});
+
+/**
+ * A stand-in Settings: a first list that may hold the page, a search that finds it only when told to
+ * (iPadOS 26.5 on the rented Mac, 24 Dec 2026: "No Results for “Multitasking & Gestures”", the page a
+ * row of the sidebar), and the page's options as 26.5 labels them.
+ */
+function settingsApp(list: string[], found?: string) {
+	const pressed: string[] = [];
+	const typed: string[] = [];
+	const shown = new Set(list);
+	const page = ['Full-Screen Apps, Always use apps full screen and swipe Home to switch between them.', 'Windowed Apps, Resize and arrange multiple windows in a single space to multitask with ease.'];
+	const matches = (id: string, predicate: string) =>
+		id === 'search'
+			? predicate.includes('XCUIElementTypeSearchField')
+			: predicate.includes(`label == "${id}"`) || (id.includes(',') && predicate.includes(`label BEGINSWITH "${id.slice(0, id.indexOf(','))},"`));
+	const browser = {
+		execute: async () => true,
+		updateSettings: async () => {},
+		findElements: async (_using: string, predicate: string) =>
+			[...shown, 'search'].filter((id) => matches(id, predicate)).map((id) => ({ 'element-6066-11e4-a52f-4d0cdf86b8b9': id })),
+		isElementDisplayed: async () => true,
+		elementClick: async (id: string) => {
+			pressed.push(id);
+			if (id === 'Multitasking & Gestures') for (const r of page) shown.add(r);
+		},
+		elementClear: async () => {},
+		elementSendKeys: async (_id: string, text: string) => {
+			typed.push(text);
+			if (found) shown.add(found);
+		},
+		getElementAttribute: async () => typed.at(-1)
+	} as unknown as WebdriverIO.Browser;
+	const ui: Native = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 820, height: 1180 }) };
+	return { ui, pressed, typed };
+}
+
+test('Settings from its own list: the page as a row there, then the option by its 26.5 name, never the search', { timeout: 60_000 }, async () => {
+	const app = settingsApp(['General', 'Multitasking & Gestures']);
+	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
+	assert.deepEqual(app.pressed, ['Multitasking & Gestures', 'Full-Screen Apps, Always use apps full screen and swipe Home to switch between them.']);
+	assert.deepEqual(app.typed, [], 'the search field is not used');
+});
+
+test('Settings by its search when its list does not have the page', { timeout: 60_000 }, async () => {
+	const app = settingsApp(['General'], 'Multitasking & Gestures');
+	await settings(app.ui, 'Multitasking & Gestures', 'Windowed Apps', true);
+	assert.deepEqual(app.pressed, ['search', 'Multitasking & Gestures', 'Windowed Apps, Resize and arrange multiple windows in a single space to multitask with ease.']);
+	assert.deepEqual(app.typed, ['Multitasking & Gestures']);
+});
+
+test('an option by any of its names, whole or before the comma of a longer label', () => {
+	assert.equal(named(['Full-Screen Apps', 'Full Screen Apps']), '(label == "Full-Screen Apps" OR label BEGINSWITH "Full-Screen Apps," OR label == "Full Screen Apps" OR label BEGINSWITH "Full Screen Apps,")');
 });
