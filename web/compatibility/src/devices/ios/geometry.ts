@@ -11,7 +11,7 @@
 // Appium's `mobile: calibrateWebToRealCoordinatesTranslation` returns (run on the blank page only:
 // it taps an overlay), and what each proven press corrects (the markers say where the control is).
 import { PNG } from 'pngjs';
-import type { Rect, Viewport } from '../../page/contract.ts';
+import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { Point } from '../device.ts';
 
 export interface Mapping {
@@ -68,6 +68,32 @@ export function learn(found: Point, rect: Rect, viewport: Viewport, mapping: Map
 		offsetX: found.x / scale - (box.x + box.width / 2) * mapping.pixelRatioX,
 		offsetY: found.y / scale - (box.y + box.height / 2) * mapping.pixelRatioY
 	};
+}
+
+/**
+ * The part of the window the screen shows, in the page's CSS pixels, for iOS 15, whose page gets a
+ * wrong offset for it while the keyboard is up. `marks`: where each colour showed (screenshot pixels,
+ * the largest blob of each counted) of marks the page drew down the page at `downs` (CSS pixels, by
+ * colour): they tie the page to the screen. `view`: what of the screen the page takes (pixels, below
+ * the browser's top bars and above the keys), at `pixelsPerCss`. Undefined when no mark showed, or
+ * when the marks that showed disagree by more than a few pixels on where the page is (another thing
+ * the colour of a mark).
+ */
+export function screenBand(
+	marks: { colour: number; y: number }[],
+	downs: number[],
+	view: { top: number; bottom: number },
+	pixelsPerCss: number
+): Band | undefined {
+	const tops: number[] = [];
+	for (let colour = 0; colour < downs.length; colour++) {
+		const mark = marks.find((m) => m.colour === colour);
+		if (mark) tops.push(mark.y - downs[colour] * pixelsPerCss);
+	}
+	if (!tops.length || Math.max(...tops) - Math.min(...tops) > 4) return undefined;
+	const top = tops.reduce((a, b) => a + b) / tops.length;
+	if (!(view.bottom > view.top)) return undefined;
+	return [(view.top - top) / pixelsPerCss, (view.bottom - top) / pixelsPerCss];
 }
 
 /**

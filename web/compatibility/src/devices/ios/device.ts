@@ -21,7 +21,7 @@ import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
-import { TARGET, type Viewport } from '../../page/contract.ts';
+import { TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
@@ -35,7 +35,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { explainMarkers, findMarkers, markersGone, type Markers } from '../native.ts';
+import { explainMarkers, findMarkers, markerBlobs, markersGone, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
@@ -51,6 +51,7 @@ import {
 	pngSize,
 	predict,
 	same,
+	screenBand,
 	toPoints,
 	viewportBox,
 	type Mapping
@@ -146,7 +147,7 @@ export class Core {
 	/**
 	 * The time zone the page saw at launch, before any scenario set one: what `reset` puts back. It
 	 * is the host's (the runner's, usually UTC), not HOME_TIME_ZONE: setting that at launch would
-	 * cost a browser restart per configuration (`launchctl setenv TZ`).
+	 * cost a browser restart per configuration (the Mac's own zone, settings.ts `hostZone`).
 	 */
 	pageTimeZone?: string;
 	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
@@ -754,19 +755,16 @@ return true;`,
 				continue;
 			}
 			const map = await this.mapping(before.viewport);
-			await this.call('paint', []);
-			let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
-			let scale = 1;
-			try {
-				// Screenshots can lag the renderer by a few frames, after a turn above all.
-				for (let look = 0; look < 5 && 'missing' in result; look++) {
-					if (look) await delay(300);
-					const frame = await this.frame();
-					scale = frame.scale;
-					result = findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale));
-				}
-			} finally {
-				if (!this.token.abandoned) await this.call('erase', []);
+			let { result, scale } = await this.look(before, map);
+			// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
+			// the screen says which part shows, and the control is marked in that part (a search result
+			// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
+			if (('missing' in result || 'covered' in result) && parseVersion(this.core.sim.version).major === 15 && (await this.keyboardShown())) {
+				const band = await this.bandOnScreen();
+				if (band) {
+					console.log(`${name}: the screen shows the page from ${band[0].toFixed(1)} to ${band[1].toFixed(1)} px down, not where Safari 15 says: marked there`);
+					({ result, scale } = await this.look(before, map, band));
+				} else console.log(`${name}: no mark of it showed with the keys up: the part of the window that shows is not known`);
 			}
 			const after = await this.call('target', []);
 			if (!after || !same(before.rect, after.rect)) continue;
@@ -788,6 +786,50 @@ return true;`,
 			throw Error(`${name}: ${explainMarkers(result)}`);
 		}
 		throw Error(`${name} kept moving while it was looked for`);
+	}
+
+	/** Paints the marked control's marks (in `band`, where given) and looks for them on the screen. */
+	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number }> {
+		await this.call('paint', band ? [band] : []);
+		let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
+		let scale = 1;
+		try {
+			// Screenshots can lag the renderer by a few frames, after a turn above all.
+			for (let look = 0; look < 5 && 'missing' in result; look++) {
+				if (look) await delay(300);
+				const frame = await this.frame();
+				scale = frame.scale;
+				result = findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale));
+			}
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+		return { result, scale };
+	}
+
+	/**
+	 * The part of the window the screen shows, in the page's CSS pixels (geometry `screenBand`): the
+	 * marked control's marks drawn over all of it tie the page to the screen; the browser's top bars and
+	 * the keys (and the page's own height, right on iOS 15) bound it. Undefined when no mark showed.
+	 */
+	private async bandOnScreen(): Promise<Band | undefined> {
+		const downs = await this.call('paint', [true]);
+		let marks: ReturnType<typeof markerBlobs>;
+		try {
+			const { png } = await this.frame();
+			marks = markerBlobs(png);
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+		const viewport = await this.viewport();
+		const { frame, screen, bars, webView } = await this.screenPoints();
+		const keys = (await ui.keysTop(this.native)) ?? screen.height;
+		// With the keys up iOS 15 lists no web view (CI run 51497325102, iOS 15.5): Safari's page then
+		// spans the screen's width below its top bars, as `estimate` takes it.
+		const pixelsPerCss = ((webView?.width ?? screen.width) * frame.scale) / viewport.visual.width;
+		const top = Math.max(bars.top, webView?.y ?? 0) * frame.scale;
+		const bottom = Math.min(top + viewport.visual.height * pixelsPerCss, keys * frame.scale, (screen.height - bars.bottom) * frame.scale);
+		return screenBand(marks, downs, { top, bottom }, pixelsPerCss);
 	}
 
 	locate(what: { css: string; text?: string }) {
@@ -1208,8 +1250,9 @@ return true;`,
 			await this.sim().openUrl(url);
 		} else {
 			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
-			// set (`launchctl setenv TZ`, settings.ts) is given in their own environment too: one started by
-			// XCTest did not see it, its page staying in UTC (CI run 51320866412, WKWebView on iOS 15.5).
+			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
+			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,
+			// WKWebView on iOS 15.5).
 			const environment = core.state.timeZone ? { TZ: core.state.timeZone } : undefined;
 			await this.driver.execute('mobile: launchApp', { bundleId: bundle, arguments: launchArguments(core.target, url), ...(environment && { environment }) });
 			if (core.target.browser === 'firefox') await this.sim().openUrl(openUrl(core.target, url));

@@ -1,5 +1,5 @@
 // Settings on iOS, each applied the way the simulator or the browser takes it (simctl, the
-// simulator's defaults, launchctl for the time zone, Safari's own menu for Page Zoom and the desktop
+// simulator's defaults, the host Mac's own zone for the time zone, Safari's own menu for Page Zoom and the desktop
 // site) and then proven in the page: what the page does not see as asked for throws. `reset` puts
 // back only what a scenario changed (State), per-site settings on their site.
 import { setTimeout as delay } from 'node:timers/promises';

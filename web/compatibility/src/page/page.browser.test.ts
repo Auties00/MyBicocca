@@ -406,6 +406,30 @@ for (const browserName of browsers)
 			assert.equal(await browser.$('#field').getAttribute('style'), null, 'no style attribute left behind');
 		});
 
+		test('paint marks a control in the band of the window the screen showed, and one covered there stays covered', async () => {
+			await open('band');
+			// The page shows from 0 to 140 px only (iOS 15's keys, whose part the page places wrong):
+			// the marks go in the part of the control above 140, where the screen shows them whole.
+			assert.equal(await call('seek', { css: '#half' }), 'found');
+			const downs = await call('paint', [0, 140]);
+			assert.equal(downs.length, 3);
+			for (const down of downs) assert.ok(down >= 100 && down <= 140, `a mark at ${down} px, outside 100-140`);
+			const marks = markersIn(await screenshot());
+			marks.forEach((mark, i) => assert.ok(mark && Math.abs(mark.y - downs[i]!) <= 1, `mark ${i} drawn where paint says`));
+			assert.equal(await call('aimed'), null, 'the page agrees a press there meets the control');
+			await call('erase');
+			// Without the band, a mark falls under the keys: the screen shows no whole set.
+			await call('paint');
+			assert.ok(markersIn(await screenshot()).some((mark) => mark === null), 'a mark hidden under the keys');
+			await call('erase');
+			// Covered inside the band by a bar of the page: still covered, whatever the band.
+			assert.equal(await call('seek', { css: '#covered' }), 'found');
+			await call('paint', [0, 600]);
+			assert.ok(markersIn(await screenshot()).every((mark) => mark === null), 'no mark shows over the bar');
+			assert.ok((await call('aimed'))?.startsWith('div'), 'the page says the bar takes the press');
+			await call('erase');
+		});
+
 		test('paint marks a tall card around the middle of what shows', async () => {
 			await open('controls');
 			await call('seek', { css: '#card' });

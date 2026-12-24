@@ -30,6 +30,12 @@ export interface Viewport {
  * control is busy with what it started, or is in a part of the page still changing (`aria-busy` on
  * it or around it), or a view transition covers the page; these end by themselves, unlike `disabled`.
  */
+/**
+ * The part of the window that shows, from its top to its bottom in the top document's CSS pixels, as
+ * the screen showed it: iOS 15 gives the page a wrong offset for it while the keyboard is up.
+ */
+export type Band = [top: number, bottom: number];
+
 export type Sought = 'found' | 'missing' | 'disabled' | 'busy';
 
 /**
@@ -47,8 +53,13 @@ export interface PageCore {
 	seek(what: { css: string; text?: string; within?: Within }): Sought;
 	/** The marked control's box and the viewport, or null when nothing is marked. */
 	target(): { rect: Rect; viewport: Viewport } | null;
-	/** Draws the three marker pixels on the marked control, then waits two frames. */
-	paint(whole?: boolean): Promise<void>;
+	/**
+	 * Draws the three marker pixels on the marked control, then waits two frames; returns where they
+	 * are down the page (the top document's CSS pixels). `whole`: over the whole control, the screen to
+	 * say what of it shows; a band, the part of the window the screen showed (top and bottom in those
+	 * pixels), in place of the page's own visible part, for this mark and `aimed`.
+	 */
+	paint(whole?: boolean | Band): Promise<number[]>;
 	/** Removes the markers and restores the control's own style. */
 	erase(): void;
 	/**
