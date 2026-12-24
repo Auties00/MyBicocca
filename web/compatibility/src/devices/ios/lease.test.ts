@@ -174,3 +174,35 @@ test("iOS 15: a control outside the visible part by Safari's offset alone is loo
 	assert.equal(offsetAlone({ violation: outside, left: 0, top: 0, width: 667, height: 107.5, rect: [185.5, 120, 507.5, 160] }), false);
 	assert.equal(offsetAlone({ violation: 'Horizontal page overflow', left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 58, 507.5, 102] }), false);
 });
+
+/** A stand-in session over a page: what covers it, whether the keyboard is up, whether the web view takes touches. */
+function covered(state: { covers: Record<string, string>; keyboard: boolean; hittable: boolean; title?: string }) {
+	const { core, device } = setup();
+	const clicks: string[] = [];
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => state.keyboard,
+		findElements: async (using: string, value: string) => {
+			if (using === '-ios class chain') return value.includes('WebView/**') ? [] : [{ ELEMENT: 'webview' }];
+			if (value.includes('PopoverDismissRegion') && value.includes('Alert')) return Object.keys(state.covers).map((ELEMENT) => ({ ELEMENT }));
+			if (value.includes('NavigationBar')) return state.title ? [{ ELEMENT: 'bar' }] : [];
+			return [];
+		},
+		isElementDisplayed: async () => true,
+		getElementAttribute: async (id: string, name: string) =>
+			name === 'hittable' ? String(state.hittable) : name === 'label' ? (id === 'bar' ? state.title : state.covers[id]) ?? '' : null,
+		elementClick: async (id: string) => void clicks.push(id)
+	});
+	return { device, clicks };
+}
+
+test("what of the browser's own covers the page is named: an alert, a sheet or menu, or a modal over an untouchable page", async () => {
+	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: true }).device.popups.windows(), []);
+	assert.deepEqual(await covered({ covers: { a: 'Enable Translation?' }, keyboard: false, hittable: true }).device.popups.windows(), ['Enable Translation?']);
+	// iPadOS 15's site settings over Safari (CI run 51320866412): no alert, the page takes no touch.
+	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: false, title: 'Settings for 127.0.0.1' }).device.popups.windows(), [
+		'Settings for 127.0.0.1 over the page, which takes no touch'
+	]);
+	// The keys over the page's middle are not something left over it.
+	assert.deepEqual(await covered({ covers: {}, keyboard: true, hittable: false }).device.popups.windows(), []);
+});

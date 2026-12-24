@@ -84,6 +84,8 @@ test('popups are found and declined in iOS 15 and later wordings', () => {
 	const password = POPUPS.find((p) => p.name === 'Declining to save the password')!;
 	assert.match(password.find, /Save Password\?/);
 	assert.match(password.find, /Would you like to save this password/);
+	// iOS 18.6 (CI run 51320866412).
+	assert.match(password.find, /Do you want to save your password/);
 	assert.equal(POPUPS.find((p) => p.name.includes('strong password'))!.keyboardDown, true);
 	const translation = POPUPS.find((p) => p.name === "Declining Safari's translation")!;
 	assert.match(translation.find, /Enable Translation/);

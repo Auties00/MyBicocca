@@ -56,7 +56,7 @@ import {
 	type Mapping
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
-import { PAGE_BUTTONS, POPUPS, PageError, WINDOWS, buttons, died, lostContext, pickContext, type WebContext } from './popups.ts';
+import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
@@ -127,6 +127,8 @@ export class Core {
 	page!: Chooser;
 	/** The web views there before the last press or navigation: what `opened` compares with. */
 	before?: Set<string>;
+	/** Nothing of the browser's own was over the page as the last scenario ended (`windows`). */
+	clear = false;
 	/** The web views listed when the suite last chose its web context, or last saw it kept. */
 	listed = new Set<string>();
 	/** Tabs the page opened and `opened` followed: not the browser's main page. */
@@ -1033,9 +1035,48 @@ return true;`,
 	}
 
 	private async windows(): Promise<string[]> {
-		const names: string[] = [];
-		for (const id of await ui.displayed(this.native, WINDOWS)) names.push((await ui.labelOf(this.native, id)) || 'An untitled alert or sheet');
+		const names = await this.covers();
+		// Seen clear as the scenario ended: the next reset need not look again.
+		this.core.clear = !names.length;
 		return names;
+	}
+
+	/**
+	 * What of Safari's or the system's own covers the page: an alert or a sheet, a popover or menu (the
+	 * region that closes it), or something modal that leaves the web view taking no touch. iPadOS 15's
+	 * "Settings for 127.0.0.1" sheet, opened by a press meant for the page menu's button, was none of
+	 * the first and covered Safari for every later scenario (CI run 51320866412). With the keyboard up
+	 * the web view's middle may be under the keys: then only alerts, sheets and popovers count.
+	 */
+	private async covers(): Promise<string[]> {
+		const names: string[] = [];
+		for (const id of await ui.displayed(this.native, COVERS)) names.push((await ui.labelOf(this.native, id)) || 'an untitled alert, sheet or menu');
+		if (names.length || (await this.keyboardShown())) return names;
+		const [view] = await ui.find(this.native, '-ios class chain', '**/XCUIElementTypeWebView');
+		if (!view || String(await this.driver.getElementAttribute(view, 'hittable')) !== 'false') return names;
+		const [bar] = await ui.displayed(this.native, 'type == "XCUIElementTypeNavigationBar"');
+		const title = bar ? await ui.labelOf(this.native, bar) : '';
+		return [`${title || 'something'} over the page, which takes no touch`];
+	}
+
+	/**
+	 * Closes what covers the page, as a person would (its Done, Cancel or Close, or a touch outside a
+	 * menu), else by starting the browser again; says what it was. Nothing of the page's own is pressed.
+	 */
+	private async uncover(): Promise<string[]> {
+		const found = await this.covers();
+		if (!found.length) return found;
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const closer = (await ui.displayed(this.native, ui.labelled(CLOSERS))).find((id) => !page.has(id));
+			const id = closer ?? (await ui.displayed(this.native, 'name == "PopoverDismissRegion"'))[0];
+			if (!id) break;
+			await this.driver.elementClick(id);
+			await delay(800);
+			if (!(await this.covers()).length) return found;
+		}
+		await this.reopenNow(this.core.blank);
+		return found;
 	}
 
 	// ---- Settings ---------------------------------------------------------------------------------
@@ -1060,6 +1101,11 @@ return true;`,
 	reset() {
 		return this.guard('reset', async () => {
 			const { core } = this;
+			// A scenario that ended in failure may have left something of the browser's own over the page:
+			// closed first, so that one mistake costs one scenario, not every later one.
+			const left = core.clear ? [] : await this.uncover();
+			core.clear = false;
+			if (left.length) console.log(`Over the page as the scenario began, closed: ${left.join('; ')}`);
 			if (core.installed && core.installed !== this) await core.installed.close();
 			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
 			await restore(this);

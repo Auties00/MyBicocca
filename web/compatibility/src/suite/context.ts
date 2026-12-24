@@ -359,6 +359,12 @@ export function scenario(
 			await lease.reset();
 			await begun();
 			await run(t, view(c, lease, () => live));
+			// On iOS what of the browser's own a scenario leaves over the page (a sheet, an alert, a menu)
+			// is its finding: closed only by the next reset, it would otherwise pass unseen.
+			if (c.target.kind === 'ios' && lease.popups) {
+				const left = await lease.popups.windows();
+				if (left.length) throw Error(`The scenario left over the page: ${left.join('; ')}`);
+			}
 			if (c.site.errors.length) throw Error('Exceptions: ' + c.site.errors.join(' | '));
 		});
 		// Rejections of a body given up on land nowhere.
