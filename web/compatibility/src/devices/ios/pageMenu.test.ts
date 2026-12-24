@@ -96,3 +96,25 @@ test("closing the page menu presses its button, never the menu's Website Setting
 	assert.equal(state.open, false);
 	assert.ok(!clicks.includes('ws'));
 });
+
+test('a page menu whose button opened something else is closed again, not left over the page', async () => {
+	const state = { open: false, percent: 100, stuck: 0 };
+	const { ui, clicks } = safari(state);
+	// The press opens a menu with nothing this suite knows in it: neither the site item nor Page Zoom.
+	const browser = ui.browser as unknown as { findElements: (using: string, value: string) => Promise<{ ELEMENT: string }[]> };
+	const find = browser.findElements;
+	browser.findElements = async (using, value) =>
+		value.includes('PopoverDismissRegion') ? (state.open ? [{ ELEMENT: 'outside' }] : []) : value.includes('Request Desktop Website') || value.includes('MATCHES') ? [] : find(using, value);
+	const shownBefore = (ui.browser as unknown as { isElementDisplayed: (id: string) => Promise<boolean> }).isElementDisplayed;
+	(ui.browser as unknown as { isElementDisplayed: (id: string) => Promise<boolean> }).isElementDisplayed = async (id) => (id === 'outside' ? state.open : shownBefore(id));
+	const click = (ui.browser as unknown as { elementClick: (id: string) => Promise<void> }).elementClick;
+	(ui.browser as unknown as { elementClick: (id: string) => Promise<void> }).elementClick = async (id) => {
+		if (id === 'outside') {
+			clicks.push(id);
+			state.open = false;
+		} else await click(id);
+	};
+	await assert.rejects(zoom(ui, 125), (error: Error) => error instanceof Untouched && /did not open/.test(error.message));
+	assert.deepEqual(clicks, ['menu', 'outside']);
+	assert.equal(state.open, false);
+});

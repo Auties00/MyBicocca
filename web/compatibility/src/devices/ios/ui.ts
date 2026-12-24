@@ -207,11 +207,22 @@ async function openPageMenu(ui: Native) {
 		await press(ui, labelled(['Not Now']), "The translation alert's Not Now");
 		throw new Untouched("Safari's page menu button asked to enable translation instead of opening the menu");
 	}
-	if (!(await menuBecomes(ui, true))) throw new Untouched(`Safari's page menu did not open; the screen shows ${await contents(ui)}`);
+	if (!(await menuBecomes(ui, true))) {
+		const shows = await contents(ui);
+		// Whatever the press opened is closed again, by a touch outside it: left open, it covered every
+		// later scenario (CI run 51411820906, iOS 27.2: 206 scenarios on "Safari's page menu is not on
+		// the screen"). Its own button is not pressed again: if nothing opened, that would open it.
+		const [outside] = await displayed(ui, 'name == "PopoverDismissRegion"');
+		if (outside) await ui.browser.elementClick(outside).catch(() => {});
+		throw new Untouched(`Safari's page menu did not open; the screen shows ${shows}`);
+	}
 }
 
-/** The site's desktop or mobile site, which every version's page menu offers. */
-const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website"}';
+/**
+ * What only the open page menu shows: its desktop or mobile site item, or on iOS 26 and later, whose
+ * menu begins with Translate, the bookmarks and Find on Page (CI run 51411820906, iOS 27.2), those.
+ */
+const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks"}';
 
 /** Whether Safari's page menu is open: it shows its site item, or Page Zoom's percentage. */
 async function menuOpen(ui: Native) {
@@ -254,6 +265,21 @@ async function closePageMenu(ui: Native) {
 	throw Error(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
 }
 
+/** Scrolls the open page menu down, a few times, until Page Zoom shows in it; it if it does. */
+async function scrollToZoom(ui: Native): Promise<{ id: string; percent: number } | undefined> {
+	for (let swipe = 0; swipe < 3; swipe++) {
+		const [last] = (await displayed(ui, SITE_ITEM)).slice(-1);
+		if (!last) return undefined;
+		const r = await rectOf(ui, last);
+		const x = r.x + r.width / 2;
+		await flick(ui, { x, y: r.y + r.height / 2 }, { x, y: Math.max(10, r.y - 200) }, 400);
+		await delay(500);
+		const shown = await zoomShown(ui);
+		if (shown) return shown;
+	}
+	return undefined;
+}
+
 /** Page Zoom's percentage in the open menu, and the element showing it; none outside a step. */
 async function zoomShown(ui: Native): Promise<{ id: string; percent: number } | undefined> {
 	// A text labelled with it (iOS 16 and later), or Safari 15's "Reset" button with it as its value
@@ -283,8 +309,9 @@ export async function zoom(ui: Native, percent: number): Promise<number> {
 	let tapped = 0;
 	try {
 		for (let taps = 0; taps < ZOOM_STEPS.length + 2; taps++) {
-			// The percentage between the two buttons.
-			const shown = await zoomShown(ui);
+			// The percentage between the two buttons. iOS 26 and later list it lower in a menu that
+			// scrolls, below its first items when the phone is turned (CI run 51411820906, iOS 27.2).
+			const shown = (await zoomShown(ui)) ?? (taps ? undefined : await scrollToZoom(ui));
 			// Nothing pressed yet leaves the zoom as it was: nothing for `reset` to put back.
 			const failed = (message: string) => (tapped ? Error(message) : new Untouched(message));
 			if (!shown) throw failed(`Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`);
