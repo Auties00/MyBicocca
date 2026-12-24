@@ -5,7 +5,7 @@
 // top middle of the browser's own window). Every helper throws, naming what it did not find; the
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
-import { Unsupported, type Point, type WindowMode } from '../device.ts';
+import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
 import { nativeElements } from './geometry.ts';
 import { quote } from './popups.ts';
 
@@ -72,7 +72,7 @@ export async function press(ui: Native, predicate: string, what: string, timeout
 			await delay(700);
 			return;
 		}
-		if (Date.now() > end) throw Error(`${what} is not on the screen`);
+		if (Date.now() > end) throw new DeviceFault(`${what} is not on the screen`);
 		await delay(500);
 	}
 }
@@ -118,7 +118,7 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	try {
 		const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
 		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return await rectOf(ui, id);
-		throw Error("The browser's window is not in the accessibility tree");
+		throw new DeviceFault("The browser's window is not in the accessibility tree");
 	} finally {
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
 	}
@@ -141,7 +141,7 @@ export async function settings(ui: Native, page: string, option: string) {
 			await flick(ui, { x: width / 2, y: height * 0.3 }, { x: width / 2, y: height * 0.6 }, 400);
 			[field] = await displayed(ui, 'type == "XCUIElementTypeSearchField"');
 		}
-		if (!field) throw Error('Settings shows no search field');
+		if (!field) throw new DeviceFault('Settings shows no search field');
 		await ui.browser.elementClick(field);
 		// A loaded simulator can repeat a key: typed again until the field says only that.
 		for (let tries = 0; ; tries++) {
@@ -149,7 +149,7 @@ export async function settings(ui: Native, page: string, option: string) {
 			await ui.browser.elementSendKeys(field, page);
 			await delay(1200);
 			if ((await ui.browser.getElementAttribute(field, 'value')) === page) break;
-			if (tries === 3) throw Error(`Settings' search field would not say ${page}`);
+			if (tries === 3) throw new DeviceFault(`Settings' search field would not say ${page}`);
 		}
 		// A search result may say where the page is after its name ("Multitasking & Gestures, General"):
 		// iPadOS 26.5 showed none by the name alone (CI run 51320866412, ios-26.5-tablet-2, "window freeform").
@@ -180,7 +180,7 @@ async function scrollTo(ui: Native, predicate: string, what: string) {
 		await flick(ui, { x: width / 2, y: height * 0.75 }, { x: width / 2, y: height * 0.3 }, 500);
 		await delay(500);
 	}
-	throw Error(`${what} is not on the screen`);
+	throw new DeviceFault(`${what} is not on the screen`);
 }
 
 /**
@@ -212,7 +212,7 @@ const TRANSLATION_ALERT = 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] 
  * A setting of Safari's page menu that failed before anything in the menu was pressed: the setting is
  * still what it was, and the device records no change to put back.
  */
-export class Untouched extends Error {
+export class Untouched extends DeviceFault {
 	override name = 'Untouched';
 }
 
@@ -296,7 +296,7 @@ async function closePageMenu(ui: Native) {
 		await ui.browser.elementClick(button);
 		if (await menuBecomes(ui, false)) return;
 	}
-	throw Error(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
+	throw new DeviceFault(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
 }
 
 /** Scrolls the open page menu down, a few times, until Page Zoom shows in it; it if it does. */
@@ -350,7 +350,7 @@ export async function zoom(ui: Native, percent: number, known?: number): Promise
 			// scrolls, below its first items when the phone is turned (CI run 51411820906, iOS 27.2).
 			const shown = (await zoomShown(ui)) ?? (taps ? undefined : await scrollToZoom(ui));
 			// Nothing pressed yet leaves the zoom as it was: nothing for `reset` to put back.
-			const failed = (message: string) => (tapped ? Error(message) : new Untouched(message));
+			const failed = (message: string) => (tapped ? new DeviceFault(message) : new Untouched(message));
 			if (!shown) throw failed(`Safari's page menu shows no Page Zoom; it shows ${await contents(ui)}`);
 			const { id: middle, percent: current } = shown;
 			first ??= current;
@@ -375,7 +375,7 @@ export async function zoom(ui: Native, percent: number, known?: number): Promise
 			tapped++;
 			await delay(500);
 		}
-		throw Error(`Safari's Page Zoom did not reach ${percent}%`);
+		throw new DeviceFault(`Safari's Page Zoom did not reach ${percent}%`);
 	} catch (error) {
 		// What failed is the error; a menu left open is found open by the next `openPageMenu`.
 		await closePageMenu(ui).catch(() => {});
@@ -397,7 +397,7 @@ async function zoomByButtons(ui: Native, known: number, percent: number): Promis
 			const [button] = await displayed(ui, to > from ? ZOOM_LARGER : ZOOM_SMALLER);
 			if (!button) {
 				const message = `Safari's Page Zoom has no ${to > from ? 'larger' : 'smaller'} button at ${ZOOM_STEPS[at]}%; the menu shows ${await contents(ui)}`;
-				throw tapped ? Error(message) : new Untouched(message);
+				throw tapped ? new DeviceFault(message) : new Untouched(message);
 			}
 			await ui.browser.elementClick(button);
 			tapped++;
@@ -453,7 +453,7 @@ export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | '
 			);
 			const [dots] = near.sort((a, b) => a.width * a.height - b.width * b.height);
 			if (!dots)
-				throw Error(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
+				throw new DeviceFault(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
 			await ui.browser.execute('mobile: tap', { x: dots.x + dots.width / 2, y: dots.y + dots.height / 2 });
 		}
 		await delay(800);
@@ -490,7 +490,7 @@ export function dividerDrag(own: Rect, screen: { width: number; height: number }
  */
 /** The error when versions.ts lists Stage Manager for an iPad whose system shows no control for it. */
 export function noStageManager(model: string, version: string, place: string) {
-	return Error(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
+	return new DeviceFault(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
 }
 
 /** `model` and `version` name the iPad when the control is missing: versions.ts's list is then wrong. */
@@ -532,10 +532,10 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	await press(ui, share, "Safari's Share button");
 	await scrollTo(ui, `label == "Add to Home Screen"`, 'Add to Home Screen');
 	const [field] = await displayed(ui, 'type == "XCUIElementTypeTextField"');
-	if (!field) throw Error('Add to Home Screen shows no name field');
+	if (!field) throw new DeviceFault('Add to Home Screen shows no name field');
 	await ui.browser.elementClear(field);
 	await ui.browser.elementSendKeys(field, name);
-	if ((await ui.browser.getElementAttribute(field, 'value')) !== name) throw Error(`The web app's name would not be ${name}`);
+	if ((await ui.browser.getElementAttribute(field, 'value')) !== name) throw new DeviceFault(`The web app's name would not be ${name}`);
 	await press(ui, labelled(['Add']), 'The Add button');
 	await ui.browser.execute('mobile: pressButton', { name: 'home' });
 	await delay(1500);

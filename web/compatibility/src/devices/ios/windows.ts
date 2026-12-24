@@ -2,7 +2,7 @@
 // a page installed as a Home Screen web app: each found again in the web inspector and driven as a
 // device of its own under the same lease.
 import { setTimeout as delay } from 'node:timers/promises';
-import { Abandoned, DeviceDied, Unsupported, type Device, type WindowMode } from '../device.ts';
+import { Abandoned, DeviceDied, DeviceFault, Unsupported, type Device, type WindowMode } from '../device.ts';
 import type { IosDevice } from './device.ts';
 import { pickOpened } from '../opened.ts';
 import type { WebContext } from './popups.ts';
@@ -44,7 +44,7 @@ export async function setWindow(d: View, mode: WindowMode) {
 	const own = await ui.appWindow(d.native);
 	const { screen } = await d.screenPoints();
 	if (!windowFits(mode, own, screen))
-		throw Error(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
+		throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
 	core.context = undefined;
 	await d.toWeb();
 }
@@ -57,7 +57,7 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 	// `reset` puts the windowing back.
 	if (core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows');
 	let viewport = await d.viewport();
-	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw Error(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
+	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw new DeviceFault(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
 	for (let attempt = 0; attempt < 4 && (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1); attempt++) {
 		const { webView } = await d.screenPoints();
 		const pointsPerCss = webView ? webView.width / viewport.visual.width : 1;
@@ -67,7 +67,7 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 		viewport = await d.viewport();
 	}
 	if (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1)
-		throw Error(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
+		throw new DeviceFault(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
 }
 
 /**

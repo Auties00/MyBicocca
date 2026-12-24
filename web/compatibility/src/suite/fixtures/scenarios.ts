@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { targets } from '../../config/matrix.ts';
-import { DeviceDied, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
+import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
@@ -257,3 +257,47 @@ if (which === 'only') {
 	scenario('page beta', async () => {});
 	scenario('layer gamma', async () => {});
 }
+
+/** An error thrown in the device layer: its stack says where (report/kind.ts `fromMachinery`). */
+const fromDevices = (error: Error) => {
+	error.stack = `${error.name}: ${error.message}\n    at mark (/repo/web/compatibility/src/devices/ios/device.ts:830:10)`;
+	return error;
+};
+/** A failure the device side declares its own (devices/device.ts `DeviceFault`), thrown there. */
+const deviceSide = (message: string) => fromDevices(new DeviceFault(message));
+
+if (which === 'cascade')
+	for (let n = 1; n <= 8; n++)
+		scenario(`menu ${n}`, async (_t, c) => {
+			await c.device.open(`menu ${n}`);
+			throw deviceSide(`Safari's page menu shows no Page Zoom; it shows Button "Page ${n}", ${n * 3} items`);
+		});
+
+if (which === 'app-checks')
+	for (let n = 1; n <= 10; n++)
+		scenario(`page ${n}`, async () => {
+			throw Error(`Horizontal page overflow ${1100 + n} > 1024 at p.meta "2026/27 ${n}"`);
+		});
+
+if (which === 'alternating')
+	for (let n = 1; n <= 10; n++)
+		scenario(`step ${n}`, async () => {
+			throw deviceSide(n % 2 ? "Safari's page menu is not on the screen" : 'The multitasking control is not at the top middle');
+		});
+
+// Thrown in the device layer, about the page, unmarked: they never end a run.
+if (which === 'page-findings')
+	for (let n = 1; n <= 10; n++)
+		scenario(`finding ${n}`, async () => {
+			throw fromDevices(
+				Error(n % 2 ? `a.back "Forum di discussione": Cannot be scrolled into view (at 0,${n} 120x40)` : `seek did not answer within ${n + 59} s`)
+			);
+		});
+
+// A lost session, as the driver says it in the device layer: the device side's own.
+if (which === 'session-lost')
+	for (let n = 1; n <= 8; n++)
+		scenario(`session ${n}`, async (_t, c) => {
+			await c.device.open(`session ${n}`);
+			throw fromDevices(Error(`invalid session id: session ${n} deleted`));
+		});

@@ -16,7 +16,12 @@ export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
 	/** Popups answered over the page although setup should have prevented them. */
 	unprevented: z.array(z.string()).default([]),
 	/** The configuration's film, when it has one film (desktop, iOS). */
-	film: z.string().optional()
+	film: z.string().optional(),
+	/**
+	 * The same failure of the browser's side in a row that ended the configuration's remaining
+	 * scenarios (suite/context.ts `noteCascade`): each of them failed "Not run", and this says why first.
+	 */
+	cascade: z.object({ said: z.string(), first: z.string(), ended: z.string(), count: z.number() }).optional()
 });
 export type DeviceExtra = z.infer<typeof DeviceExtra>;
 

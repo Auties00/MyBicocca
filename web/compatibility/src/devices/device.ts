@@ -39,6 +39,24 @@ export class Unsupported extends Error {
 }
 
 /**
+ * A failure of the device side itself, declared where it is thrown: the browser's or the system's own
+ * menus and settings, provisioning, windowing, native lookups, the driver's session. Only these may
+ * end a run's remaining scenarios (suite/context.ts `noteCascade`); a finding about the page never is
+ * one, even when the device layer reports it (a control that cannot be scrolled into view, a page that
+ * does not answer). When in doubt, a failure is left unmarked: unmarked costs run time, marked wrongly
+ * hides findings.
+ */
+export class DeviceFault extends Error {
+	override name = 'DeviceFault';
+}
+
+/** Whether the error, or one of its causes, is a DeviceFault. */
+export function isDeviceFault(error: unknown): boolean {
+	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof DeviceFault) return true;
+	return false;
+}
+
+/**
  * Thrown by every method of a lease once it has been abandoned (a scenario given up on its time): the
  * calls it left running end, and none reaches the next scenario's browser.
  */
