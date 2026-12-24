@@ -1013,7 +1013,11 @@ class CoffeecAppViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         paymentBusy = false,
-                        paymentError = error.message ?: context.getString(R.string.coffeecapp_payments_card_failed),
+                        paymentError = if (error.code == CoffeecAppPaymentException.CARD_REGISTRATION_UNAVAILABLE) {
+                            context.getString(R.string.coffeecapp_payments_add_card_unavailable)
+                        } else {
+                            error.message ?: context.getString(R.string.coffeecapp_payments_card_failed)
+                        },
                     )
                 }
             } catch (_: Throwable) {
