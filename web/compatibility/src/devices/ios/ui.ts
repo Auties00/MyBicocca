@@ -31,8 +31,18 @@ export async function find(ui: Native, using: string, value: string): Promise<st
 
 export async function displayed(ui: Native, predicate: string): Promise<string[]> {
 	const shown: string[] = [];
-	for (const id of await find(ui, '-ios predicate string', predicate)) if (await ui.browser.isElementDisplayed(id)) shown.push(id);
+	for (const id of await find(ui, '-ios predicate string', predicate)) if (await ui.browser.isElementDisplayed(id).catch(gone)) shown.push(id);
 	return shown;
+}
+
+/**
+ * An element found a moment ago and gone since (a menu's outside region closing by itself, CI run
+ * 51478606835, iPadOS 15.5: "PopoverDismissRegion" stale as Safari started) is not shown; any other
+ * error is the session's.
+ */
+export function gone(error: unknown): false {
+	if (/stale element|not present in the current view/i.test(String(error))) return false;
+	throw error;
 }
 
 async function rectOf(ui: Native, id: string): Promise<Rect> {
