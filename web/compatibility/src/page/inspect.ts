@@ -1,6 +1,6 @@
 // What a step sees of one control and of the window: where it is, whether all of it shows, and what
 // covers it. The device layer waits on it while a layout settles.
-import { overflow } from './dom.ts';
+import { overflow, visibleOffset } from './dom.ts';
 
 export interface Inspected {
 	url: string;
@@ -30,8 +30,7 @@ export interface Inspected {
 
 export function inspect(selector?: string): Inspected {
 	const vv = window.visualViewport;
-	const left = vv?.offsetLeft || 0,
-		top = vv?.offsetTop || 0;
+	const { left, top } = visibleOffset(vv, { x: scrollX, y: scrollY });
 	const width = vv?.width || innerWidth,
 		height = vv?.height || innerHeight;
 	const html = document.documentElement;

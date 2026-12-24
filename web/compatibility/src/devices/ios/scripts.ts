@@ -26,9 +26,10 @@ return call;`;
 /** The document: its address, a token of its own (a new document has a new one), its state. */
 export const DOC = `if (!window.__ciDoc) window.__ciDoc = Math.random().toString(36).slice(2);
 return { url: location.href, token: window.__ciDoc, ready: document.readyState };`;
+/** The viewport, its visible part placed as page/dom.ts \`visibleOffset\` places it (Safari's offsetTop is not where it starts). */
 export const VIEWPORT = `var v = window.visualViewport;
 return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: devicePixelRatio,
-  visual: v ? { offsetLeft: v.offsetLeft, offsetTop: v.offsetTop, width: v.width, height: v.height, scale: v.scale }
+  visual: v ? { offsetLeft: v.pageLeft - scrollX, offsetTop: v.pageTop - scrollY, width: v.width, height: v.height, scale: v.scale }
     : { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1 },
   scrollX: scrollX, scrollY: scrollY };`;
 /** What the page sees of the settings, to prove them. */

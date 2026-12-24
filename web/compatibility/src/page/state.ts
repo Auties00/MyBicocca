@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { documents, frames, popped, POPOVERS, reveal, topLayer, within, type Control } from './dom.ts';
+import { documents, frames, popped, POPOVERS, reveal, topLayer, visibleOffset, within, type Control } from './dom.ts';
 import { THEME_KEY } from './options.ts';
 
 /**
@@ -95,7 +95,7 @@ export function lowest(): string | null {
 	document.querySelector('[data-ci-lowest]')?.removeAttribute('data-ci-lowest');
 	const top = topLayer();
 	if (top?.kind !== 'dialog') return null;
-	const bottom = (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? innerHeight);
+	const bottom = visibleOffset(visualViewport, { x: scrollX, y: scrollY }).top + (visualViewport?.height ?? innerHeight);
 	const controls = [...top.element.querySelectorAll<Control>('button, a[href]')].filter((e) => {
 		const r = e.getBoundingClientRect();
 		return !e.disabled && r.width > 24 && r.height > 24 && r.top > 0 && r.bottom <= bottom;
@@ -314,6 +314,7 @@ export function reachable(css: string): boolean {
 	const y = r.top + r.height / 2;
 	// A keyboard laid over the page hides what the page itself still counts as in view.
 	const seen = window.visualViewport;
-	if (seen && (y < seen.offsetTop || y > seen.offsetTop + seen.height)) return false;
+	const top = visibleOffset(seen, { x: scrollX, y: scrollY }).top;
+	if (seen && (y < top || y > top + seen.height)) return false;
 	return within(target);
 }

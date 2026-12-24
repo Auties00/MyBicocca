@@ -151,6 +151,10 @@ test('a control is under the keyboard when its middle is outside the visual view
 	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(0, 96) }), true);
 	assert.equal(underKeyboard({ rect: { y: 180, height: 44 }, viewport: viewport(150, 96) }), false);
 	assert.equal(underKeyboard({ rect: { y: 100, height: 20 }, viewport: viewport(150, 96) }), true);
+	// iOS 26.0 turned, the keys up, the visible part placed by pageTop less scrollY (0, 99 high): the
+	// PIN field the screen showed whole is in view, and "Accedi", which the keys covered, is still under them.
+	assert.equal(underKeyboard({ rect: { y: 48, height: 44 }, viewport: viewport(0, 99) }), false);
+	assert.equal(underKeyboard({ rect: { y: 188, height: 44 }, viewport: viewport(0, 99) }), true);
 });
 
 test('a page whose query changed is still told apart from a window opened beside it', () => {
