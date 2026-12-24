@@ -70,17 +70,25 @@ describe('computeViewportMetrics', () => {
 		expect(
 			computeViewportMetrics({
 				fixedHeight: 844,
-				vvHeight: 520,
+				vvHeight: 562.67,
 				vvOffsetTop: 40,
 				vvScale: 1.5
 			})
 		).toEqual({
 			vvTop: 0,
 			vvBottom: 0,
-			vvHeight: 520,
+			vvHeight: 844,
 			chromeBottom: 0,
 			keyboardOpen: false
 		});
+	});
+
+	it('leaves what the keyboard takes out of the height at any zoom', () => {
+		const height = (vvHeight: number, vvScale: number) =>
+			computeViewportMetrics({ fixedHeight: 844, vvHeight, vvOffsetTop: 0, vvScale }).vvHeight;
+		expect(height(500, 1)).toBe(500);
+		expect(height(250, 2)).toBe(500);
+		expect(height(0, 2)).toBe(100);
 	});
 });
 

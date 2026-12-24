@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Career } from '#lib/data/account.ts';
-import type { VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
+import { session, type VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import { v4 as randomUUID } from 'uuid';
 import { idbEntries } from '#lib/data/idb.ts';
+import { cache } from '#lib/data/query.svelte.ts';
+import { vault } from '#lib/data/vault.ts';
+import { memoryLocks } from '#lib/testing/memoryStorage.ts';
 import {
+	handoffOpen,
 	leaveFailure,
 	leaveTokens,
 	openHandoff,
-	takeProgress,
 	takeTokens
 } from './moodleHandoffStore.ts';
 import { stepHref } from './stepHref.ts';
@@ -17,6 +20,7 @@ import {
 	OnboardingController,
 	isValidUniversityEmail
 } from './onboarding.svelte.ts';
+import type { Departure } from './signInDocument.ts';
 
 const career = (
 	id: number,
@@ -310,7 +314,7 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 	async function launched(popup: Window | null) {
 		const browser = tab(popup);
 		const flow = atElearning();
-		const leave = vi.fn<(back: string) => Promise<void>>(async () => {});
+		const leave = vi.fn<(to: Departure) => Promise<void>>(async ({ url }) => browser.assign(url));
 		flow.moodle.leaveForSignIn = leave;
 		flow.openMoodleAuth();
 		const sent = opened(browser.open.mock.calls[0][0]);
@@ -355,9 +359,10 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(flow.moodle.opens('another')).toBe(false);
 	});
 
-	it('goes to the sign-in in this tab when no tab opens, the history put back first', async () => {
+	it('goes to the sign-in in this tab when no tab opens, its entry marked with the state', async () => {
 		const { browser, flow, leave, state, back } = await launched(null);
-		expect(leave).toHaveBeenCalledWith(back);
+		const [url] = browser.assign.mock.calls[0];
+		expect(leave).toHaveBeenCalledWith({ state, url, kept: expect.any(Promise) });
 		// Shown again as it left (the back-forward cache), this page reloads rather than take the
 		// tokens: the new page goes on from the address.
 		expect(flow.moodle.leaving).toBe(true);
@@ -409,12 +414,103 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(complete).toHaveBeenCalledWith(tokens);
 		expect(flow.stepsBefore('elearning')).toEqual(['esse3', 'career', 'courses']);
 
-		// Loaded again with nothing left: an onboarding like any other.
+		// Loaded again once it is over: an onboarding like any other.
+		flow.dispose();
+		await vi.waitFor(async () => expect(await keptStates()).not.toContain(state));
 		const again = new OnboardingController('add_account');
 		expect(await again.resumeMoodle(state)).toBe('none');
 		expect(again.step).toBe('esse3');
 		expect(again.moodleModalOpen).toBe(false);
 		expect(await takeTokens(state, Date.now())).toBeUndefined();
+	});
+
+	it('gives the setup to the page replacing the one that took it, not to a duplicated tab', async () => {
+		const locks = memoryLocks();
+		const before = navigator.locks;
+		Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+		vi.stubGlobal('sessionStorage', undefined);
+		try {
+			const { state } = await launched(null);
+			const page = new OnboardingController('add_account');
+			expect(await page.resumeMoodle(state)).toBe('restored');
+
+			/* The same names, the page that took it still there. */
+			const twin = new OnboardingController('add_account');
+			expect(await twin.resumeMoodle(state)).toBe('none');
+			expect(await keptStates()).toContain(state);
+
+			/* Replaced, its locks are gone with it. */
+			Object.defineProperty(navigator, 'locks', { value: memoryLocks(), configurable: true });
+			const next = new OnboardingController('add_account');
+			expect(await next.resumeMoodle(state)).toBe('restored');
+			expect(next.pickedCareers.map(({ id }) => id)).toEqual([1, 3]);
+
+			/* Given up, or signed in with another account: gone at once. */
+			next.dispose();
+			await vi.waitFor(async () => expect(await keptStates()).not.toContain(state));
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	});
+
+	it('names the state in the tab while the setup is kept, whichever way the page found it', async () => {
+		const named = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => named.get(key) ?? null,
+			setItem: (key: string, value: string) => named.set(key, value),
+			removeItem: (key: string) => named.delete(key)
+		});
+		const { state } = await launched(null);
+		const flow = new OnboardingController('add_account');
+		expect(await flow.resumeMoodle(state)).toBe('restored');
+		expect([...named.values()]).toEqual([state]);
+		flow.dispose();
+		expect(named.size).toBe(0);
+	});
+
+	it('drops the setup kept at once when another student signs in', async () => {
+		const { state } = await launched(null);
+		const flow = new OnboardingController('add_account');
+		expect(await flow.resumeMoodle(state)).toBe('restored');
+		expect(await keptStates()).toContain(state);
+		const other = { ...signedIn([bachelor]), username: 'l.bianchi@campus.unimib.it' };
+		vi.spyOn(session, 'verifyEsse3').mockResolvedValue({ ok: true, session: other });
+		flow.esse3Email = 'l.bianchi@campus.unimib.it';
+		flow.esse3Password = 'password';
+		await flow.submitEsse3();
+		expect(flow.verifiedEsse3?.username).toBe('l.bianchi@campus.unimib.it');
+		await vi.waitFor(async () => expect(await keptStates()).not.toContain(state));
+	});
+
+	it('leaves nothing of the staged account to a sweep, going to the sign-in and coming back', async () => {
+		const locks = memoryLocks();
+		const before = navigator.locks;
+		Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+		try {
+			const first = await launched(null);
+			const id = first.flow.moodleProgress()?.accountId ?? '';
+			const mark = `mybicocca:onboarding:${id}`;
+			const marked = async () => {
+				const { held, pending } = await locks.query();
+				return [...held, ...pending].some(({ name }) => name === mark);
+			};
+			const removed = vi.spyOn(cache, 'remove');
+			/* The page goes: from here the sealed progress alone names the account. */
+			first.flow.dispose();
+			expect(removed).not.toHaveBeenCalled();
+			await vi.waitFor(async () => expect(await marked()).toBe(false));
+
+			const flow = new OnboardingController('add_account');
+			expect(await flow.resumeMoodle(first.state)).toBe('restored');
+			/* Marked, and its seal still there: no moment with neither. */
+			expect(await marked()).toBe(true);
+			expect(await vault.get(`handoff/${first.state}/progress`)).toMatchObject({ accountId: id });
+			flow.dispose();
+			expect(removed).toHaveBeenCalledOnce();
+			await vi.waitFor(async () => expect(await marked()).toBe(false));
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
 	});
 
 	it('comes back to the e-learning step as it was when the sign-in is left with Back', async () => {
@@ -441,7 +537,6 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(flow.elearningStatus).toBe('idle');
 		expect(flow.moodleModalOpen).toBe(true);
 		expect(complete).not.toHaveBeenCalled();
-		expect(await takeProgress(state, Date.now())).toBeUndefined();
 
 		// Walking back through the steps closes the failure with its step.
 		flow.back();
@@ -507,6 +602,65 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(flow.moodleModalOpen).toBe(true);
 	});
 
+	it('seals the progress again, under a new state, only when the tab goes forward to the sign-in', async () => {
+		const first = await launched(null);
+		const flow = new OnboardingController('add_account');
+		expect(await flow.resumeMoodle(first.state)).toBe('restored');
+		const next = flow.moodle.nextState();
+		expect(next).not.toBe(first.state);
+		expect(await keptStates()).not.toContain(next);
+
+		/* The address is the sign-in's by then: the one to come back to is given. */
+		Object.assign(window.location, {
+			pathname: '/login/moodle-remote',
+			search: `?state=${first.state}&same=1`
+		});
+		const away = flow.moodle.leaveAgain(new URL('https://app.example/login?step=elearning'));
+		expect(away?.state).toBe(next);
+		expect(opened(away?.url ?? '')).toEqual({
+			state: next,
+			back: `/login?step=elearning&moodle_state=${next}`,
+			same: '1'
+		});
+		expect(await away?.kept).toBe(true);
+		await vi.waitFor(async () => expect(await keptStates()).not.toContain(first.state));
+		expect(await handoffOpen(first.state, Date.now())).toBe(false);
+		expect(await leaveTokens(first.state, tokens, Date.now())).toBe(false);
+		expect(await handoffOpen(next, Date.now())).toBe(true);
+		/* What still ends in the page meanwhile leaves what it sealed for the sign-in alone. */
+		flow.moodle.forget();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(await keptStates()).toContain(next);
+
+		const again = new OnboardingController('add_account');
+		expect(await again.resumeMoodle(next)).toBe('restored');
+		expect(again.pickedCareers.map(({ id }) => id)).toEqual([1, 3]);
+		again.dispose();
+		await vi.waitFor(async () => expect(await keptStates()).not.toContain(next));
+	});
+
+	it('stays, for another sign-in to open, when the progress cannot be sealed again', async () => {
+		const first = await launched(null);
+		const flow = new OnboardingController('add_account');
+		const from = new URL('https://app.example/login?step=elearning');
+		expect(flow.moodle.leaveAgain(from)).toBeUndefined();
+		await flow.resumeMoodle(first.state);
+		const handoff = await import('./moodleHandoffStore.ts');
+		vi.spyOn(handoff, 'openHandoff').mockResolvedValue(false);
+		const away = flow.moodle.leaveAgain(from);
+		expect(await away?.kept).toBe(false);
+		expect(flow.moodle.leaving).toBe(false);
+		expect(flow.moodle.nextState()).not.toBe(away?.state);
+	});
+
+	it('opens no sign-in under a state whose tokens were taken', async () => {
+		const { state } = await launched(null);
+		expect(await handoffOpen(state, Date.now())).toBe(true);
+		await leaveTokens(state, tokens, Date.now());
+		await takeTokens(state, Date.now());
+		expect(await handoffOpen(state, Date.now())).toBe(false);
+	});
+
 	it('forgets the progress as the page goes, unless it goes to the sign-in', async () => {
 		const leaving = await launched(null);
 		leaving.flow.moodle.leavingPage();
@@ -521,6 +675,16 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
 		popup.flow.moodle.leavingPage();
 		await vi.waitFor(async () => expect(await keptStates()).not.toContain(popup.state));
+	});
+});
+
+describe('showCourseYear', () => {
+	it('keeps a year chosen before the plan is read, and shows only one the plan has', () => {
+		const flow = new OnboardingController('add_account');
+		flow.useEsse3(signedIn([bachelor]));
+		flow.showCourseYear(3);
+		expect(flow.courseYears).toEqual({ 1: 3 });
+		expect(flow.shownCourseYear()).toBeUndefined();
 	});
 });
 

@@ -68,6 +68,25 @@ describe('the sweep at every start', () => {
 		expect(keys('vault')).toContain('acct/z/secrets');
 	});
 
+	it('keeps the account of an onboarding coming back from its sign-in as the sweep runs', async () => {
+		await seed();
+		const { sweepOrphans, holdOnboarding, vault } = await modules();
+		await vault.set('handoff/state-1/progress', { accountId: 'z' });
+		let open!: () => void;
+		storage.gate['entries:vault'] = new Promise<void>((done) => (open = done));
+		const query = vi.spyOn(locks, 'query');
+		const sweeping = sweepOrphans();
+		await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
+		// The page marks the account and takes the progress, after the locks were asked for.
+		const release = holdOnboarding('z');
+		await vault.delete('handoff/state-1/progress');
+		open();
+		expect(await sweeping).toEqual([]);
+		expect(keys('vault')).toContain('acct/z/secrets');
+		expect(keys('cache')).toContain('acct/z/-/grades');
+		release();
+	});
+
 	it('keeps an account whose record the vault key no longer opens: a record is a record', async () => {
 		await seed();
 		const { sweepOrphans } = await modules();

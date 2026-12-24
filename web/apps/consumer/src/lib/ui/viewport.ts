@@ -14,7 +14,7 @@ export interface ViewportMetrics {
 	vvTop: number;
 	/** Total bottom occlusion (px) below the visible viewport (bottom browser chrome and/or keyboard). */
 	vvBottom: number;
-	/** Visible viewport height (px). */
+	/** Visible viewport height (px), as it is without the pinch zoom. */
 	vvHeight: number;
 	/** Bottom occlusion (px) from browser toolbars only (excludes tall virtual keyboards). */
 	chromeBottom: number;
@@ -37,10 +37,14 @@ export function computeViewportMetrics(input: ViewportMetricsInput): ViewportMet
 	// The visible height as it is, however small (a phone on its side with its keyboard up leaves 83
 	// pixels): a floor would size what fills it (a tiny dialog) past the bottom of the screen. Never
 	// 0 px (0.3 would round to it), and a viewport with no height yet (not laid out) is given 100.
-	const vvHeight = input.vvHeight > 0 ? Math.max(1, Math.round(input.vvHeight)) : 100;
-	// While pinch-zoomed, avoid shifting fixed surfaces unpredictably.
+	const heightOf = (height: number) => (height > 0 ? Math.max(1, Math.round(height)) : 100);
+	const vvHeight = heightOf(input.vvHeight);
+	// While pinch-zoomed, avoid shifting fixed surfaces unpredictably. The browser gives the part of the
+	// page on screen, smaller the closer the zoom: what fills the height keeps the size it had, and the
+	// rest is a pan away. A keyboard still counts: it takes its share of the screen at any zoom.
 	if (input.vvScale > PINCH_ZOOM_SCALE) {
-		return { vvTop: 0, vvBottom: 0, vvHeight, chromeBottom: 0, keyboardOpen: false };
+		const unzoomed = heightOf(input.vvHeight * input.vvScale);
+		return { vvTop: 0, vvBottom: 0, vvHeight: unzoomed, chromeBottom: 0, keyboardOpen: false };
 	}
 	const vvTop = Math.max(0, Math.round(input.vvOffsetTop));
 	const visibleBottom = input.vvOffsetTop + input.vvHeight;

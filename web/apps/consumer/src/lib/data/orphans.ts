@@ -68,6 +68,11 @@ export function sweepOrphans(): Promise<string[]> {
 		for (const [, kept] of await vault.entries<{ accountId?: unknown }>('handoff/'))
 			if (typeof kept?.accountId === 'string') owned.add(kept.accountId);
 		const cacheKeys = (await idbEntries('cache', 'acct/')).map(([key]) => key);
+		// Asked again: one begun meanwhile has cached pages already, and one back from its sign-in may
+		// have ended its progress. Each marks its account first (`holdOnboarding`).
+		const since = await onboardings();
+		if (since === undefined) return [];
+		for (const id of since) owned.add(id);
 		const orphans = new Set<string>();
 		for (const key of [...vaultKeys, ...cacheKeys]) {
 			const id = segment(key);

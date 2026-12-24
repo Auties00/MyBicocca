@@ -26,6 +26,10 @@ import type { ElearningErrorCode } from './moodleSignInProtocol.ts';
 export const MOODLE_HANDOFF_TTL_MS = 10 * 60_000;
 /** How long the tokens wait for the onboarding: it loads or wakes right after they are left. */
 export const MOODLE_TOKENS_TTL_MS = 2 * 60_000;
+/** How long the progress still waits once the onboarding took it. */
+export const MOODLE_TAKEN_TTL_MS = 30_000;
+/** How long a page that is being replaced may still hold what it came back for. */
+const REPLACED_GRACE_MS = 2_000;
 
 const PREFIX = 'handoff/';
 
@@ -36,6 +40,8 @@ interface HandoffMeta {
 	tokensUntil?: number;
 	/** The tokens were taken: nobody takes them again. */
 	consumed?: boolean;
+	/** The onboarding came back and took the progress: no sign-in goes on under the state. */
+	returned?: boolean;
 	/** The sign-in failed, for the onboarding coming back to say so. */
 	failure?: ElearningErrorCode;
 }
@@ -47,6 +53,7 @@ const sealedKey = (state: string, part: 'progress' | 'tokens') => `${PREFIX}${st
 const chains = new Map<string, Promise<void>>();
 
 let keepable: boolean | undefined;
+let nextSweep: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Whether states can be kept for another tab or a reload (IndexedDB opened, not this tab's memory):
@@ -125,7 +132,7 @@ export function openHandoff(state: string, progress: unknown, now: number): Prom
 		keepable = true;
 		return exclusive(state, async () => {
 			const meta = await liveMeta(state, now);
-			if (meta?.consumed) return false;
+			if (meta?.consumed || meta?.returned) return false;
 			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress);
 			await idbPut('meta', metaKey(state), {
 				...meta,
@@ -134,6 +141,14 @@ export function openHandoff(state: string, progress: unknown, now: number): Prom
 			} satisfies HandoffMeta);
 			return true;
 		});
+	});
+}
+
+/** Whether a sign-in may go on under `state`: opened, not expired, and not used. */
+export function handoffOpen(state: string, now: number): Promise<boolean> {
+	return guarded('reading the state', true, async () => {
+		const meta = await liveMeta(state, now);
+		return meta !== undefined && !meta.consumed && !meta.returned;
 	});
 }
 
@@ -146,7 +161,7 @@ export function leaveFailure(
 	return guarded('noting the failure', false, () =>
 		exclusive(state, async () => {
 			const meta = await liveMeta(state, now);
-			if (meta === undefined || meta.consumed) return false;
+			if (meta === undefined || meta.consumed || meta.returned) return false;
 			await idbPut('meta', metaKey(state), { ...meta, failure } satisfies HandoffMeta);
 			return true;
 		})
@@ -170,7 +185,8 @@ export function leaveTokens(state: string, tokens: MoodleTokens, now: number): P
 	return guarded('leaving the tokens', false, () =>
 		exclusive(state, async () => {
 			const meta = await liveMeta(state, now);
-			if (meta === undefined || meta.consumed || meta.tokensUntil !== undefined) return false;
+			if (meta === undefined || meta.consumed || meta.returned || meta.tokensUntil !== undefined)
+				return false;
 			await vault.set(sealedKey(state, 'tokens'), tokens);
 			await idbPut('meta', metaKey(state), {
 				...meta,
@@ -205,16 +221,54 @@ export function takeTokens(
 	);
 }
 
-/** The progress kept under `state`, once: it is gone after. */
+/**
+ * The progress kept under `state`, for the page the tab came back to. It stays sealed a moment more
+ * (`MOODLE_TAKEN_TTL_MS`, never past its own time), until that page forgets it: a page can itself be
+ * replaced right after taking it, by a load the browser had under way, and the next takes it again.
+ * No sign-in goes on under the state from here on.
+ */
 export function takeProgress<T>(state: string, now: number): Promise<T | undefined> {
 	return guarded('taking the progress', undefined, () =>
 		exclusive(state, async () => {
-			if ((await liveMeta(state, now)) === undefined) return undefined;
-			const progress = await vault.get<T>(sealedKey(state, 'progress'));
-			await vault.delete(sealedKey(state, 'progress'));
-			return progress;
+			const meta = await liveMeta(state, now);
+			if (meta === undefined) return undefined;
+			if (!meta.returned)
+				await idbPut('meta', metaKey(state), {
+					...meta,
+					returned: true,
+					expiresAt: Math.min(meta.expiresAt, now + MOODLE_TAKEN_TTL_MS)
+				} satisfies HandoffMeta);
+			return vault.get<T>(sealedKey(state, 'progress'));
 		})
 	);
+}
+
+/**
+ * Makes this page the one that comes back under `state`, until it ends that (the function given back)
+ * or is gone. Undefined where another page is: a duplicated tab has the state's name too, and the
+ * setup stays with the tab that took it. A page this one replaces is given a moment to be gone.
+ */
+export function holdReturn(state: string): Promise<(() => void) | undefined> {
+	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+	if (locks === undefined) return Promise.resolve(() => {});
+	return new Promise((resolve) => {
+		let late = false;
+		const timer = setTimeout(() => {
+			late = true;
+			resolve(undefined);
+		}, REPLACED_GRACE_MS);
+		locks
+			.request(`mybicocca:moodle-return:${state}`, () => {
+				clearTimeout(timer);
+				if (late) return undefined;
+				return new Promise<void>((release) => resolve(release));
+			})
+			.catch(() => {
+				/* No lock to be had: as without them. */
+				clearTimeout(timer);
+				resolve(() => {});
+			});
+	});
 }
 
 /** Forgets a state and all kept under it: the sign-in is done, failed or left. */
@@ -224,8 +278,9 @@ export async function dropHandoff(state: string): Promise<void> {
 	);
 }
 
-/** Clears the expired states and anything sealed under a state no longer known: at every start. */
+/** Clears the expired states and anything sealed under a state no longer known: at every start, and as the rest expire. */
 export async function sweepHandoffs(now: number): Promise<void> {
+	clearTimeout(nextSweep);
 	await guarded('sweeping', undefined, async () => {
 		const [metas, sealed] = await Promise.all([
 			idbEntries<HandoffMeta>('meta', PREFIX),
@@ -239,6 +294,9 @@ export async function sweepHandoffs(now: number): Promise<void> {
 			const state = key.slice(PREFIX.length).split('/')[0];
 			if (!known.has(state)) states.add(state);
 		}
+		/* A page that took its progress and went cannot forget it: this one does, in its time. */
+		const next = Math.min(...metas.map(([, meta]) => meta.expiresAt).filter((at) => at > now));
+		if (next !== Infinity) nextSweep = setTimeout(() => void sweepHandoffs(Date.now()), next - now);
 		/* Each checked again under its lock: a sign-in opening right now writes its seal first. */
 		for (const state of states) {
 			await exclusive(state, async () => {

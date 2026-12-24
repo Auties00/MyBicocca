@@ -4,9 +4,11 @@ import { idbGet } from '#lib/data/idb.ts';
 import { vault, type Sealed } from '#lib/data/vault.ts';
 import {
 	MOODLE_HANDOFF_TTL_MS,
+	MOODLE_TAKEN_TTL_MS,
 	MOODLE_TOKENS_TTL_MS,
 	dropHandoff,
 	failureOf,
+	handoffOpen,
 	leaveFailure,
 	leaveTokens,
 	openHandoff,
@@ -45,7 +47,6 @@ describe('the sealed hand-off', () => {
 		await openHandoff(state, progress, 0);
 		await leaveTokens(state, tokens, 0);
 		expect(await takeProgress(state, 1)).toEqual(progress);
-		expect(await takeProgress(state, 1)).toBeUndefined();
 		expect(await takeTokens(state, 1)).toEqual(tokens);
 		expect(await takeTokens(state, 1)).toBeUndefined();
 		// Used: no second sign-in leaves tokens under it.
@@ -99,6 +100,50 @@ describe('the sealed hand-off', () => {
 		expect(await idbGet('vault', `handoff/${expired}/progress`)).toBeUndefined();
 		expect(await idbGet('vault', `handoff/${orphan}/tokens`)).toBeUndefined();
 		expect(await takeProgress(live, MOODLE_HANDOFF_TTL_MS + 1)).toEqual(progress);
+	});
+
+	it('keeps the progress a moment more once taken, for the page replacing the one that took it', async () => {
+		const state = randomUUID();
+		await openHandoff(state, progress, 0);
+		expect(await takeProgress(state, 10)).toEqual(progress);
+		expect(await takeProgress(state, 20_000)).toEqual(progress);
+		/* Its own time from the first take, however often taken. */
+		expect(await takeProgress(state, 10 + MOODLE_TAKEN_TTL_MS)).toBeUndefined();
+		expect(await idbGet('vault', `handoff/${state}/progress`)).toBeUndefined();
+
+		const late = randomUUID();
+		await openHandoff(late, progress, 0);
+		expect(await takeProgress(late, MOODLE_HANDOFF_TTL_MS - 1)).toEqual(progress);
+		expect(await takeProgress(late, MOODLE_HANDOFF_TTL_MS)).toBeUndefined();
+	});
+
+	it('sweeps what a page took and went with, as its time ends', async () => {
+		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: 0 });
+		try {
+			const state = randomUUID();
+			await openHandoff(state, progress, 0);
+			await takeProgress(state, 0);
+			await sweepHandoffs(Date.now());
+			await vi.advanceTimersByTimeAsync(MOODLE_TAKEN_TTL_MS - 1);
+			expect(await idbGet('vault', `handoff/${state}/progress`)).toBeDefined();
+			await vi.advanceTimersByTimeAsync(1);
+			await vi.waitFor(async () =>
+				expect(await idbGet('vault', `handoff/${state}/progress`)).toBeUndefined()
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('lets no sign-in go on under a state whose progress was taken', async () => {
+		const state = randomUUID();
+		await openHandoff(state, progress, 0);
+		await takeProgress(state, 1);
+		expect(await handoffOpen(state, 2)).toBe(false);
+		expect(await leaveTokens(state, tokens, 2)).toBe(false);
+		expect(await leaveFailure(state, 'signin_failed', 2)).toBe(false);
+		expect(await openHandoff(state, { step: 2 }, 2)).toBe(false);
+		expect(await takeProgress(state, 3)).toEqual(progress);
 	});
 
 	it('seals the progress again when the same state opens another sign-in, never once used', async () => {

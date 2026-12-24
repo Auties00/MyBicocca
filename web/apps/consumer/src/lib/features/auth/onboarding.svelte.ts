@@ -377,8 +377,11 @@ export class OnboardingController {
 		return chosen !== undefined && years.includes(chosen) ? chosen : years[0];
 	}
 
+	/** Before the plan is read any year is kept: `shownCourseYear` drops one the plan doesn't have. */
 	showCourseYear(year: number, careerId: number | null = this.coursesCareerId): void {
-		if (this.courseYearsOf(careerId).includes(year)) this.courseYears[careerId ?? 0] = year;
+		const unread = this.coursesOf(careerId).plan === undefined;
+		if (unread || this.courseYearsOf(careerId).includes(year))
+			this.courseYears[careerId ?? 0] = year;
 	}
 
 	/** The years of the picked courses the e-learning step goes through. */
@@ -634,11 +637,14 @@ export class OnboardingController {
 		this.#releaseStaged = holdOnboarding(accountId);
 	}
 
-	/** Forgets what a sign-in never committed left in the cache, and the progress kept for the sign-in. */
+	/**
+	 * Forgets what a sign-in never committed left in the cache, and the progress kept for the sign-in;
+	 * not while this tab is at the sign-in itself, which comes back to both.
+	 */
 	dispose(): void {
-		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
+		if (!this.#committed && !this.moodle.leaving) void cache.remove(accountPrefix(this.#accountId));
 		this.#releaseStaged();
-		this.moodle.forget();
+		this.moodle.finished();
 	}
 
 	async submitEsse3(): Promise<boolean> {
@@ -667,6 +673,7 @@ export class OnboardingController {
 		if (previousUsername && previousUsername !== result.session.username) {
 			void cache.remove(accountPrefix(this.#accountId));
 			this.#stage(randomUUID());
+			this.moodle.finished();
 			this.#scopes.clear();
 			this.#loads.clear();
 			this.#courses = new Map();
@@ -1243,6 +1250,7 @@ export class OnboardingController {
 				coffeecApp: this.coffeecAppTokens
 			});
 			this.#committed = true;
+			this.moodle.finished();
 			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
 			await Promise.all(
 				this.pickedCareers.map(async (career) => {
