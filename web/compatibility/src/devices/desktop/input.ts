@@ -22,7 +22,7 @@ export interface InputWindow {
 	readonly isWindowOfOwner: boolean;
 	readonly viewport?: Viewport;
 	readonly settings: BrowserSettings;
-	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start. */
+	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start and again as the window is sized for a viewport (settings.ts). */
 	readonly viewportOffset: { left: number; top: number };
 	/** The session, with this window the current one. */
 	on(): Promise<Session>;
@@ -30,7 +30,16 @@ export interface InputWindow {
 	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
 	snapshotWindows(): Promise<void>;
 	screenshot(of: 'viewport' | 'screen'): Promise<Buffer>;
+	/** The page's real height in the window (a viewport emulated or not): settings.ts' `shownHeight`. */
+	shownHeight?(): Promise<number>;
 }
+
+/**
+ * Where the viewport starts in the screen still, found exactly: a control's markers where `locate`
+ * found them, less its centre in the page. Valid while the bars and the viewport are those it was
+ * found with (each measuring of the bars gives a new object).
+ */
+const placed = new WeakMap<object, { bars: object; viewport: object | undefined; x: number; y: number; scale: number }>();
 
 /** The marked control's centre in CSS pixels of the viewport, after `seek` found it. */
 async function seekCentre(w: InputWindow, what: { css: string; text?: string }) {
@@ -53,7 +62,8 @@ async function seekCentre(w: InputWindow, what: { css: string; text?: string }) 
 /**
  * Where the viewport's pixels are in a `screen` still. Headless, the still is the viewport itself
  * (scale 0: the page's own ratio). With a window, the still is the window, and the viewport (real
- * or emulated) starts below the browser's bars, measured once at start.
+ * or emulated) starts below the browser's bars, as last measured (at start, and as the window was
+ * sized for its viewport: settings.ts).
  */
 function screenOffset(w: InputWindow): { x: number; y: number; scale: number } {
 	if (w.headless) return { x: 0, y: 0, scale: 0 };
@@ -76,7 +86,16 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	await w.callPage('paint', []);
 	try {
 		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
-		if ('found' in found) return found.found;
+		if ('found' in found) {
+			placed.set(w, {
+				bars: w.viewportOffset,
+				viewport: w.viewport,
+				x: found.found.x - centre.x * scale,
+				y: found.found.y - centre.y * scale,
+				scale
+			});
+			return found.found;
+		}
 		const why = await clipped(w);
 		throw Error(
 			`${describeControl(what)} is not drawn where it can be pressed: ${why ? why + ': ' : ''}${JSON.stringify(found)}`
@@ -99,6 +118,11 @@ export async function clipped(w: InputWindow): Promise<string | undefined> {
 		width: Math.floor(rect.width - 2 * bars.left),
 		height: Math.floor(rect.height - bars.top - bars.left)
 	};
+	// A bar the browser put over the page after the window was sized (later than a start waits for
+	// one) takes some of the height the bars measured then would leave: read, and named.
+	const real = w.shownHeight && Math.floor(await w.shownHeight());
+	if (real !== undefined && real + 1 < page.height && shown.height > real + 1)
+		return `the ${sizeText(shown)} viewport is not all on the screen: a bar came over the page after its ${sizeText(rect)} window was sized for it (the bars above the page ${bars.top} CSS pixels high then, ${rect.height - real - bars.left} now), and the window shows ${page.width}×${real} of it`;
 	if (shown.width <= page.width + 1 && shown.height <= page.height + 1) return undefined;
 	const room = w.settings.room;
 	return `the ${sizeText(shown)} viewport is not all on the screen: its ${sizeText(rect)} window${
@@ -220,7 +244,15 @@ export async function typeIntoMarked(w: InputWindow, text: string): Promise<bool
 }
 
 export async function swipe(w: InputWindow, from: Point, to: Point, ms: number) {
-	const offset = screenOffset(w);
+	// Headless, the still is the viewport. With a window, where the page starts in it is known exactly
+	// only from a control found by its markers: the bars' formula takes a side panel (Opera's sidebar,
+	// at the left only) for half at each side.
+	const exact = placed.get(w);
+	if (!w.headless && (!exact || exact.bars !== w.viewportOffset || exact.viewport !== w.viewport))
+		throw Error(
+			'A swipe in screen pixels needs to know where the page is on the screen, which only a control found by its markers tells exactly (locate) since the window was last sized: none was'
+		);
+	const offset = w.headless ? screenOffset(w) : exact!;
 	const scale =
 		offset.scale ||
 		(w.viewport?.devicePixelRatio ?? w.settings.baseRatio) * (w.settings.current.zoom / 100);

@@ -2,14 +2,33 @@
 // its windows' viewports: each put in at once where the browser can (CDP on Chromium, BiDi on Firefox
 // from 128) and otherwise read by the browser at its next start (`launchOnly`), which the device
 // then relaunches for. A window on a screen grows to show a viewport larger than its page whole.
+import { setTimeout as delay } from 'node:timers/promises';
 import { HOME_TIME_ZONE, Unsupported, type Settings } from '../device.ts';
 import { usesBidi, type Engine } from './capabilities.ts';
-import { frameOf, windowFor, type Bars } from './display.ts';
+import { barsOf, frameOf, sizeText, windowFor, type Bars } from './display.ts';
 import { isUnsupported } from './errors.ts';
 import { effectiveFontSize, fixedFontSize } from './prefs.ts';
 import { FIREFOX_FRAME, metrics } from './scripts.ts';
 
 type Session = WebdriverIO.Browser;
+
+/** A Chromium window's emulated viewport (Emulation.setDeviceMetricsOverride). */
+interface Override {
+	width: number;
+	height: number;
+	deviceScaleFactor: number;
+	mobile: false;
+}
+
+/** How long a start waits for a bar over its first page (Opera's), at most. */
+export const BAR_LIMIT_MS = 3000;
+/**
+ * The least a bar over the page takes: what the bars measure differs by a pixel or two between window
+ * sizes (Opera on Xvfb: 93, 94, 95), which is no bar coming or going (still taken for the page's place).
+ */
+const BAR_PX = 8;
+/** How long the page's height must hold still once the bar came (it slides in). */
+const STEADY_MS = 300;
 export type Viewport = { width: number; height: number; devicePixelRatio?: number };
 
 /** What a scenario starts from when the configuration says nothing. */
@@ -45,8 +64,11 @@ interface SettingsWindow {
 	/** The window's usual size. */
 	readonly usual: { width: number; height: number };
 	readonly headless: boolean;
-	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start. */
-	readonly viewportOffset: Bars;
+	/**
+	 * Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start and
+	 * again as a window is sized for a viewport (input.ts follows the latest).
+	 */
+	viewportOffset: Bars;
 	/** The viewport this window was sized to; undefined: the usual one. */
 	viewport?: Viewport;
 	live(): Session;
@@ -55,6 +77,8 @@ interface SettingsWindow {
 	cdp<T = unknown>(command: string, params?: object): Promise<T>;
 	/** Chromium: the suite's own DevTools connection to this window, beside the driver's. */
 	devtools?(): Promise<{ send<T>(method: string, params?: object, timeout?: number): Promise<T> }>;
+	/** Writes a line in the run's log (a bar that came or went). */
+	note?(text: string): void;
 }
 
 /** The oldest Chromium seen to apply DevTools' forced-colors override: 106 does, 91 does not. */
@@ -245,6 +269,7 @@ export class BrowserSettings {
 	 */
 	afresh() {
 		this.current = { ...this.#defaults };
+		this.#emulating.clear();
 		if (this.#bidiFirefox)
 			for (const key of FIREFOX_EMULATED) if (!this.#overridable.has(key)) this.launchOnly.delete(key);
 	}
@@ -289,16 +314,24 @@ export class BrowserSettings {
 		w.viewport = viewport;
 		const z = asked && this.zoomed(asked);
 		if (w.engine === 'chromium') {
+			const onScreen = !!this.room && !w.headless;
+			// Where the page shows at the window's own size, the bars read before: a bar the browser
+			// put up after the start (Opera's "Aiutaci a migliorare Opera", Chromium's own) is counted.
+			if (onScreen && !this.#emulating.has(w.handle)) await this.#measureBars(w, s);
 			await this.fit(w, s, z);
-			if (!z) return void (await w.cdp('Emulation.clearDeviceMetricsOverride'));
-			await w.cdp('Emulation.setDeviceMetricsOverride', {
-				width: z.width,
-				height: z.height,
-				// 0: the screen's own ratio.
-				deviceScaleFactor:
-					asked?.devicePixelRatio === undefined && zoom === 100 ? 0 : z.devicePixelRatio,
-				mobile: false
-			});
+			if (!z) {
+				await w.cdp('Emulation.clearDeviceMetricsOverride');
+				this.#emulating.delete(w.handle);
+				if (onScreen) await this.#measureBars(w, s);
+				return;
+			}
+			// 0: the screen's own ratio.
+			const deviceScaleFactor =
+				asked?.devicePixelRatio === undefined && zoom === 100 ? 0 : z.devicePixelRatio;
+			if (onScreen) await this.#shownWhole(w, s, z, deviceScaleFactor);
+			const override: Override = { width: z.width, height: z.height, deviceScaleFactor, mobile: false };
+			await w.cdp('Emulation.setDeviceMetricsOverride', override);
+			this.#emulating.set(w.handle, override);
 			return;
 		}
 		if (s.isBidi) {
@@ -345,6 +378,105 @@ export class BrowserSettings {
 		const rect = await s.getWindowRect();
 		if (Math.abs(rect.width - width) < 1 && Math.abs(rect.height - height) < 1) return;
 		await s.setWindowRect(room.x, room.y, width, height);
+	}
+
+	/**
+	 * The windows whose page shows an emulated viewport (Chromium), with the override each has: the
+	 * page reads its size, not the window's.
+	 */
+	readonly #emulating = new Map<string, Override>();
+
+	/** The browser's bars again, from the page at the window's own size (Chromium, no viewport emulated). */
+	async #measureBars(w: SettingsWindow, s: Session) {
+		this.#barsNow(w, barsOf(await s.getWindowRect(), await metrics(s)));
+	}
+
+	/** New bars for the window, named in the log where they moved since the last reading. */
+	#barsNow(w: SettingsWindow, bars: Bars) {
+		const was = w.viewportOffset;
+		if (Math.abs(bars.top - was.top) >= BAR_PX || Math.abs(bars.left - was.left) >= BAR_PX)
+			w.note?.(
+				`the browser's bars over the page are ${bars.left} and ${bars.top} CSS pixels at the side and top, ${was.left} and ${was.top} when last measured: a bar came or went since`
+			);
+		w.viewportOffset = bars;
+	}
+
+	/**
+	 * The page's real height in its window (Chromium on a screen): with a viewport emulated, read with
+	 * the emulated height let go a moment (input.ts' `clipped`, after a control was not found on the
+	 * screen: a bar that came since the window was sized takes some of it).
+	 */
+	async shownHeight(w: SettingsWindow): Promise<number> {
+		const s = await w.on();
+		const override = this.#emulating.get(w.handle);
+		if (!override) return (await metrics(s)).height;
+		await w.cdp('Emulation.setDeviceMetricsOverride', { ...override, height: 0 });
+		try {
+			return (await metrics(s)).height;
+		} finally {
+			await w.cdp('Emulation.setDeviceMetricsOverride', override);
+		}
+	}
+
+	/**
+	 * Waits for a bar the browser puts over the page after its first web page (Opera's "Aiutaci a
+	 * migliorare Opera", which never shows on the blank tab where the start measured the bars): leaves
+	 * as soon as the bar has come and the page's height has held still `STEADY_MS`, or after `limit`;
+	 * the window is then sized again for its viewport. Says what it saw, for the start's notes.
+	 */
+	async settleBars(w: SettingsWindow, limit = BAR_LIMIT_MS): Promise<{ came: boolean; from: number; to: number; ms: number }> {
+		const s = await w.on();
+		const override = this.#emulating.get(w.handle);
+		const from = w.viewportOffset.top;
+		const start = Date.now();
+		let last: Bars | undefined;
+		let still = start;
+		let came = false;
+		if (override) await w.cdp('Emulation.setDeviceMetricsOverride', { ...override, height: 0 });
+		for (;;) {
+			const rect = await s.getWindowRect();
+			const page = await metrics(s);
+			const bars = override ? barsOf(rect, { height: page.height }, w.viewportOffset.left) : barsOf(rect, page);
+			const now = Date.now();
+			if (bars.top - from >= BAR_PX) came = true;
+			if (!last || Math.abs(bars.top - last.top) >= 1) still = now;
+			last = bars;
+			if ((came && now - still >= STEADY_MS) || now - start >= limit) break;
+			await delay(100);
+		}
+		w.viewportOffset = last;
+		// Sized again for the viewport, and emulated as it was (the reading let its height go).
+		if (override) await this.resize(w, w.viewport);
+		return { came, from, to: last!.top, ms: Date.now() - start };
+	}
+
+	/**
+	 * After the window is sized for an emulated viewport: the page's real height in it, read with the
+	 * viewport's width emulated and its height let go (0: the window's own), as an emulated height is
+	 * all the page reads otherwise. A bar that came since the last reading (one that came while a
+	 * viewport was emulated) is counted and the window sized again; a page that still shows less than
+	 * the viewport's height where the screen's room would hold more is an error, never a clipped pass.
+	 * The page lays out a moment at that height, with the viewport's width: no taller than the window.
+	 */
+	async #shownWhole(w: SettingsWindow, s: Session, z: Required<Viewport>, deviceScaleFactor: number) {
+		for (let again = true; ; again = false) {
+			await w.cdp('Emulation.setDeviceMetricsOverride', { width: z.width, height: 0, deviceScaleFactor, mobile: false });
+			const rect = await s.getWindowRect();
+			const { height } = await metrics(s);
+			const bars = barsOf(rect, { height }, w.viewportOffset.left);
+			const moved = Math.abs(bars.top - w.viewportOffset.top) >= 1;
+			if (moved) this.#barsNow(w, bars);
+			if (moved && again) {
+				await this.fit(w, s, z);
+				continue;
+			}
+			const room = this.room!;
+			if (height + 1 < z.height && rect.height + 1 < room.height)
+				throw Error(
+					`The page shows ${height} of the ${sizeText(z)} viewport's ${z.height} CSS pixels of height in its ${sizeText(rect)} window, below the browser's bars (${bars.left} and ${bars.top}), though the screen's ${sizeText(room)} besides the taskbar would hold it: asked ${z.height}, shown ${height}`
+				);
+			return;
+		}
 	}
 
 	/** Safari's real windows: measures the smallest, and the screen's pixel ratio. */

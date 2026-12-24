@@ -4,24 +4,54 @@ import { clipped } from './input.ts';
 import { Unsupported } from '../device.ts';
 import { BrowserSettings, forcedColorsNotApplied } from './settings.ts';
 
-/** A window of a browser as settings.ts drives it: every command it gets, in order. */
+/**
+ * A window of a browser as settings.ts drives it: every command it gets, in order. `bars` are the
+ * browser's real ones, which a test may grow after the start (an infobar); the page reads the window
+ * less them, or the emulated size. `tallest`: a window manager that keeps the window no taller.
+ */
 function fakeWindow(
 	engine: 'chromium' | 'firefox',
-	{ headless = false }: { headless?: boolean } = {}
+	{
+		headless = false,
+		tallest = Infinity,
+		barAfter
+	}: { headless?: boolean; tallest?: number; barAfter?: { reads: number; top: number } } = {}
 ) {
 	const commands: string[] = [];
+	const notes: string[] = [];
+	let reads = 0;
 	let rect = { x: 0, y: 0, width: 1280, height: 800 };
+	const bars = { left: 12, top: 80 };
+	const emulated = { width: 0, height: 0 };
 	const session = {
 		isBidi: engine === 'firefox',
 		getWindowRect: async () => ({ ...rect }),
 		setWindowRect: async (x: number, y: number, width: number, height: number) => {
 			commands.push(`window ${x},${y} ${width}×${height}`);
-			rect = { x, y, width, height };
+			rect = { x, y, width, height: Math.min(height, tallest) };
 		},
+		// METRICS: the page's size, its pixel ratio, the screen. A bar may come after some readings.
+		executeScript: async () => {
+			if (barAfter && ++reads > barAfter.reads) bars.top = barAfter.top;
+			return metrics();
+		}
+	};
+	const metrics = () => [
+			emulated.width || rect.width - 2 * bars.left,
+			emulated.height || rect.height - bars.top - bars.left,
+			1,
+			1920,
+			1080,
+			1920,
+			1040,
+			0,
+			0
+		];
+	Object.assign(session, {
 		browsingContextSetViewport: async (p: { viewport: { width: number; height: number } | null }) => {
 			commands.push(`viewport ${p.viewport ? `${p.viewport.width}×${p.viewport.height}` : 'none'}`);
 		}
-	};
+	});
 	const window = {
 		engine,
 		handle: 'page',
@@ -30,12 +60,15 @@ function fakeWindow(
 		viewportOffset: { left: 12, top: 80 },
 		live: () => session as unknown as WebdriverIO.Browser,
 		on: async () => session as unknown as WebdriverIO.Browser,
+		note: (text: string) => notes.push(text),
 		cdp: async <T>(command: string, params?: { width?: number; height?: number }) => {
 			commands.push(params?.width ? `${command} ${params.width}×${params.height}` : command);
+			emulated.width = params?.width ?? 0;
+			emulated.height = params?.height ?? 0;
 			return undefined as T;
 		}
 	};
-	return { window, commands };
+	return { window, commands, bars, notes };
 }
 
 describe('a window on a screen', () => {
@@ -50,18 +83,24 @@ describe('a window on a screen', () => {
 		await settings.resize(window, { width: 820, height: 1180 });
 		await settings.resize(window, undefined);
 		assert.deepEqual(commands, [
-			// Grown before the page lays out at the viewport.
+			// Grown before the page lays out at the viewport; the page's real height in it read with
+			// the height let go (0), then the viewport.
 			'window 0,0 1280×936',
+			'Emulation.setDeviceMetricsOverride 390×0',
 			'Emulation.setDeviceMetricsOverride 390×844',
 			'window 0,0 1280×800',
+			'Emulation.setDeviceMetricsOverride 844×0',
 			'Emulation.setDeviceMetricsOverride 844×390',
 			'window 0,0 1304×892',
+			'Emulation.setDeviceMetricsOverride 1280×0',
 			'Emulation.setDeviceMetricsOverride 1280×800',
 			'window 0,0 1280×1002',
+			'Emulation.setDeviceMetricsOverride 820×0',
 			'Emulation.setDeviceMetricsOverride 820×1180',
 			'window 0,0 1280×800',
 			'Emulation.clearDeviceMetricsOverride'
 		]);
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 80 });
 	});
 
 	it('grows a Firefox window for a BiDi viewport, into the room where the screen starts', async () => {
@@ -89,6 +128,130 @@ describe('a window on a screen', () => {
 			await settings.resize(window, { width: 390, height: 844 });
 			assert.deepEqual(commands, ['Emulation.setDeviceMetricsOverride 390×844']);
 		}
+	});
+});
+
+describe('a bar the browser puts up after the start', () => {
+	it('is measured before a window is sized for a viewport, where the page shows the window', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, commands, bars } = fakeWindow('chromium');
+		// Opera's "Aiutaci a migliorare Opera…", 33 pixels, after the start measured 80.
+		bars.top = 113;
+		await settings.resize(window, { width: 390, height: 844 });
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 113 });
+		assert.deepEqual(commands, [
+			'window 0,0 1280×969',
+			'Emulation.setDeviceMetricsOverride 390×0',
+			'Emulation.setDeviceMetricsOverride 390×844'
+		]);
+	});
+
+	it('is measured after the window is sized, when it came while a viewport was emulated', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, commands, bars } = fakeWindow('chromium');
+		await settings.resize(window, { width: 390, height: 844 });
+		bars.top = 113;
+		commands.length = 0;
+		await settings.resize(window, { width: 390, height: 844, devicePixelRatio: 3 });
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 113 });
+		assert.deepEqual(commands, [
+			// The 936 window shows 811: grown by the bar, read again, then the viewport.
+			'Emulation.setDeviceMetricsOverride 390×0',
+			'window 0,0 1280×969',
+			'Emulation.setDeviceMetricsOverride 390×0',
+			'Emulation.setDeviceMetricsOverride 390×844'
+		]);
+	});
+
+	it('is an error naming both heights where the window still shows less than the room would hold', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, bars } = fakeWindow('chromium', { tallest: 936 });
+		bars.top = 113;
+		await assert.rejects(
+			settings.resize(window, { width: 390, height: 844 }),
+			/^Error: The page shows 811 of the 390×844 viewport's 844 CSS pixels of height in its 1280×936 window, below the browser's bars \(12 and 113\), though the screen's 1680×1002 besides the taskbar would hold it: asked 844, shown 811$/
+		);
+	});
+
+	it('moves where input looks for the page: what a room too small leaves clipped names the new bars', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 960 };
+		const { window, bars } = fakeWindow('chromium');
+		bars.top = 113;
+		await settings.resize(window, { width: 390, height: 844 });
+		assert.equal(
+			await clipped({ ...window, settings } as never),
+			"the 390×844 viewport is not all on the screen: its 1280×960 window, as large as the screen's 1680×960 besides the taskbar lets it be, shows 1256×835 of it below the browser's bars (12 and 113)"
+		);
+	});
+});
+
+describe("Opera's bar over its first page", () => {
+	it('is waited for after the start, until it has come and holds still; the window is sized again', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		// The third reading after the start finds the bar (it slides in a moment after the page).
+		const { window, commands } = fakeWindow('chromium', { barAfter: { reads: 4, top: 113 } });
+		await settings.resize(window, { width: 390, height: 844 });
+		commands.length = 0;
+		const started = Date.now();
+		const bar = await settings.settleBars(window);
+		assert.equal(bar.came, true);
+		assert.deepEqual([bar.from, bar.to], [80, 113]);
+		assert.ok(Date.now() - started < 1500, 'left once the bar held still, not at the limit');
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 113 });
+		assert.deepEqual(commands, [
+			'Emulation.setDeviceMetricsOverride 390×0',
+			'window 0,0 1280×969',
+			'Emulation.setDeviceMetricsOverride 390×0',
+			'Emulation.setDeviceMetricsOverride 390×844'
+		]);
+	});
+
+	it('takes a pixel or two between window sizes for no bar: not named, not waited for', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, bars, notes } = fakeWindow('chromium', { barAfter: { reads: 2, top: 82 } });
+		await settings.resize(window, { width: 390, height: 844 });
+		const bar = await settings.settleBars(window, 400);
+		assert.equal(bar.came, false);
+		await settings.resize(window, { width: 844, height: 390 });
+		assert.deepEqual(notes, []);
+		assert.equal(bars.top, 82);
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 82 });
+	});
+
+	it('is given up after the limit when none comes, the viewport emulated again as it was', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, commands } = fakeWindow('chromium');
+		await settings.resize(window, { width: 390, height: 844 });
+		commands.length = 0;
+		const bar = await settings.settleBars(window, 400);
+		assert.equal(bar.came, false);
+		assert.ok(bar.ms >= 400);
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 80 });
+		assert.deepEqual(commands.at(-1), 'Emulation.setDeviceMetricsOverride 390×844');
+	});
+
+	it('that comes later than the wait is named by the next resize, and by what a control not found says', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		const { window, bars, notes } = fakeWindow('chromium');
+		await settings.resize(window, { width: 390, height: 844 });
+		bars.top = 113;
+		const input = { ...window, settings, shownHeight: () => settings.shownHeight(window) };
+		assert.equal(
+			await clipped(input as never),
+			"the 390×844 viewport is not all on the screen: a bar came over the page after its 1280×936 window was sized for it (the bars above the page 80 CSS pixels high then, 113 now), and the window shows 1256×811 of it"
+		);
+		await settings.resize(window, { width: 844, height: 390 });
+		assert.deepEqual(notes, [
+			"the browser's bars over the page are 12 and 113 CSS pixels at the side and top, 12 and 80 when last measured: a bar came or went since"
+		]);
 	});
 });
 

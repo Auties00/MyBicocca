@@ -40,7 +40,7 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { CdpTarget, targetIdOf } from './cdp.ts';
-import { frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW } from './display.ts';
+import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, type Region } from './film.ts';
 import * as input from './input.ts';
@@ -68,7 +68,7 @@ import {
 	type Driver
 } from './processes.ts';
 import { ABORT, DOCUMENT, keyCode, metrics, RELOAD } from './scripts.ts';
-import { BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
+import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { BrowserWindows, untilInteractive } from './windows.ts';
 
 export type DesktopTarget =
@@ -179,6 +179,7 @@ class Desktop implements DesktopDevice {
 	#filming?: Film;
 	/** Where the viewport starts in the window, in CSS pixels, measured at start. */
 	#bars = { left: 0, top: 0 };
+	#startNotes: string[] = [];
 	#launches = 0;
 	/** Starts asked for, so that one given up on knows it. */
 	#starts = 0;
@@ -308,6 +309,11 @@ class Desktop implements DesktopDevice {
 
 	get viewportOffset() {
 		return this.#owner.#bars;
+	}
+
+	/** The bars measured again (settings.ts, before and after sizing a window for a viewport). */
+	set viewportOffset(bars: Bars) {
+		this.#owner.#bars = bars;
 	}
 
 	// ---- the session ----
@@ -479,11 +485,10 @@ class Desktop implements DesktopDevice {
 		await this.#windows.closeOthers(true);
 		if (!this.options.headless && !this.#app) {
 			await s.setWindowRect(0, 0, this.usual.width, this.usual.height).catch(() => {});
-			const rect = await s.getWindowRect();
-			const { width, height } = await metrics(s);
-			const left = Math.max(0, (rect.width - width) / 2);
-			this.#bars = { left, top: Math.max(0, rect.height - height - left) };
+			// Measured again each time a window is sized for a viewport (settings.ts): a bar can come later.
+			this.#bars = barsOf(await s.getWindowRect(), await metrics(s));
 		}
+		this.#startNotes = [];
 		if (this.engine === 'safari') await this.#settings.measureMin(s, this.usual);
 		else if (!this.#app) await this.checkScreen();
 		await this.#settings.emulate(this);
@@ -499,6 +504,31 @@ class Desktop implements DesktopDevice {
 			this.#windows.closedAtStart.push(`the page's tab taken over by ${at}, at start`);
 			await this.navigate(url);
 		}
+		// Opera's "Aiutaci a migliorare Opera" comes over the page with the first web page of each start
+		// (CI run 51320866412), after the bars were measured on the blank tab: waited for, 3 s at most.
+		if (this.target.browser === 'opera' && !this.options.headless && !this.#app) {
+			const bar = await this.#settings.settleBars(this);
+			const note = bar.came
+				? `a bar came over the page ${(bar.ms / 1000).toFixed(1)} s after the first page (the bars above it ${bar.from}, then ${bar.to} CSS pixels high): the window sized again`
+				: `no bar came over the page within ${BAR_LIMIT_MS / 1000} s of the first page (the bars above it ${bar.from} CSS pixels high)`;
+			this.#startNotes.push(note);
+			if (this.#launches > 1) console.log(`opera started again: ${note}`);
+		}
+	}
+
+	/** What the last start needed besides opening the address, for the report (Device.startNotes). */
+	startNotes(): string[] {
+		return [...this.#owner.#startNotes];
+	}
+
+	/** A line in the run's log (settings.ts: a bar over the page that came or went). */
+	note(text: string) {
+		console.log(`${this.info.browser}: ${text}`);
+	}
+
+	/** The page's real height in its window (input.ts' `clipped`). */
+	shownHeight(): Promise<number> {
+		return this.#settings.shownHeight(this);
 	}
 
 	async startOnce(id: number) {
@@ -1118,6 +1148,7 @@ class Desktop implements DesktopDevice {
 			if (this.isWindowOfOwner) {
 				await this.#settings.resize(this, undefined);
 				await this.navigate(this.options.blank);
+				await this.#regainFocus();
 				return;
 			}
 			const s = await this.on();
@@ -1139,7 +1170,29 @@ class Desktop implements DesktopDevice {
 			if (!this.options.headless && !this.#app)
 				await s.setWindowRect(0, 0, this.usual.width, this.usual.height).catch(() => {});
 			await this.navigate(this.options.blank);
+			await this.#regainFocus();
 		});
+	}
+
+	/**
+	 * Gives the page back the focus it had as the browser started, should it have none. A Tab that left
+	 * a dialog for the browser's own interface (a dialog failing the keyboard walk) leaves it there, and
+	 * WebDriver's keys, clicks and same-origin documents never bring it back; switching to the page's
+	 * window again does (measured on 24 Dec 2026 in Firefox, Edge and Chrome, headless). The reset's
+	 * blank page gave it back by itself in the same measurements: this is a check, and the switch is
+	 * logged when it is needed. Not an error when the page stays unfocused: Chrome 91 drawn under Xvfb,
+	 * with no window manager to give its window the focus, has none from its start (its very first
+	 * reset, before any scenario, logs it), and its keyboard checks pass all the same.
+	 */
+	async #regainFocus(): Promise<void> {
+		const s = this.live();
+		const focused = async () => (await s.executeScript('return document.hasFocus()', [])) === true;
+		if (await focused()) return;
+		await s.switchToWindow(this.#handle);
+		const after = await focused();
+		console.warn(
+			`${this.target.browser}: the page had no focus after the reset; switched to its window again, ${after ? 'which gave it back' : 'and it still has none'}`
+		);
 	}
 
 	async alive(): Promise<boolean> {
