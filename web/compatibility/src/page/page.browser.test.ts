@@ -657,7 +657,13 @@ for (const browserName of browsers)
 					key: (key: 'Tab' | 'Shift+Tab') => (key === 'Tab' ? browser.keys('Tab') : shiftTab()),
 					focus: () => call('focusState')
 				};
-				return walkDialog(walker, await call('focusState'));
+				const walked = await walkDialog(walker, await call('focusState'));
+				// A dialog Tab leaves takes the focus into the browser's own interface, where WebDriver's
+				// keys, clicks and new documents never fetch it: switching to the window again does (the
+				// desktop reset does the same between scenarios). Left there, every later test's page had
+				// no focus (Firefox: from this test to the end of the run).
+				if (!walked.inside) await browser.switchToWindow(await browser.getWindowHandle());
+				return walked;
 			};
 			const good = await walk('good');
 			assert.deepEqual(good.problems, [], 'the good dialog');
@@ -676,6 +682,9 @@ for (const browserName of browsers)
 			assert.match((await walk('first-last')).problems.join(' | '), /^Tab went from dialog[^|]* to button "D", not to button "A"/, 'a first Tab to the last stop');
 			assert.match((await walk('shift-leak')).problems.join(' | '), /^Shift\+Tab left the dialog for the browser's interface, from button "B"/, 'Shift+Tab out from the second stop');
 			assert.match((await walk('resting')).problems.join(' | '), /^Tab left the focus on span[^|]*, no stop of the dialog, from button "D"/, 'the focus resting on no stop');
+			// The page has its focus back for the tests after this one, on a new document as well.
+			await open('walk');
+			assert.equal(await browser.execute(() => document.hasFocus()), true, 'the page has the focus again after the walks');
 		});
 
 		test('still waits out an animation that ends, and not one that never does', async () => {
