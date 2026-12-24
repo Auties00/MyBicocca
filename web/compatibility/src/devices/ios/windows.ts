@@ -52,7 +52,10 @@ export async function setWindow(d: View, mode: WindowMode) {
 /** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for. */
 export async function resize(d: View, width: number, height: number, ratio?: number) {
 	const { core } = d;
-	if (core.state.window !== 'ipados-windows') throw Error('Only a browser in an iPadOS window can be resized: set the windowing to ipados-windows first');
+	// A person makes the browser a window before resizing it: the scenarios that size the page ask for
+	// a size, not for the windowing (CI run 51320866412, ios-26.5-tablet-2: 12 of them failed here).
+	// `reset` puts the windowing back.
+	if (core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows');
 	let viewport = await d.viewport();
 	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw Error(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
 	for (let attempt = 0; attempt < 4 && (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1); attempt++) {
