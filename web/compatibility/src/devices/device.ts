@@ -106,6 +106,9 @@ export type WindowMode =
 	/** iPadOS 26 and later: apps in freely sized windows. */
 	| 'ipados-windows';
 
+/** A PDF, and how it was printed where the driver could not print it itself (desktop/windowPrint.ts). */
+export type Printed = Buffer & { how?: string };
+
 export interface Device {
 	readonly info: DeviceInfo;
 
@@ -226,8 +229,8 @@ export interface Device {
 	};
 	/** Slows the CPU by a factor (CDP on Chromium). */
 	cpu?: (slowdown: number) => Promise<void>;
-	/** The page as the browser prints it, as PDF. */
-	print?: () => Promise<Buffer>;
+	/** The page as the browser prints it, as PDF; `how` where it was printed otherwise than by the driver. */
+	print?: () => Promise<Printed>;
 	/** A DevTools command on the page's tab (Chromium on the desktop): what no driver offers, as a script put in the page before its own. */
 	devtoolsCommand?: (command: string, params?: object) => Promise<unknown>;
 	/**
