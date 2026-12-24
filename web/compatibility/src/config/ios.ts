@@ -39,12 +39,15 @@ export const IOS_DRAWS_MAP = false;
 
 /**
  * iOS versions whose targets run as several jobs, and how many: each job one part of the scenarios,
- * dealt out in turn (suite/context.ts), so none runs long. None yet. For iOS 27.2 if its hosted Mac is
- * still lost with no system log stream (owner's decision): the runner went silent 78 and 165 minutes
- * into two full jobs (CI run 51343538369), while a job of 62 minutes of scenarios ended well (CI run
- * 51275412276). Each part starts the simulator and the browser again: about 12 minutes of a Mac more.
+ * dealt out in turn (suite/context.ts), so none comes near its 340-minute limit (295 minutes of
+ * scenarios are the most one part is given). Decided from the measured time: iOS 27.2 got through 439
+ * of 764 scenarios in 300 minutes, and its passing scenarios take 3.1 times as long as on 15.5, whose
+ * full run took 2.8 hours (about 8.7 hours here, CI runs 51411820906 and 51320866412); iOS 18.6 took
+ * 298 minutes (CI run 51320866412). Each part starts the simulator and the browser again: about 12
+ * minutes of a Mac more, 30 on 27.2's first boot. To come down once the savings of the suite's own
+ * time are proven (owner's decision: 27.2 in 2 parts then).
  */
-export const IOS_PARTS: Readonly<Record<string, number>> = {};
+export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '18.6': 2 };
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
