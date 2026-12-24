@@ -10,6 +10,7 @@ import {
 	learn,
 	mappingKey,
 	nativeBars,
+	screenBand,
 	nativeElements,
 	orient,
 	pngSize,
@@ -174,4 +175,37 @@ test('crop keeps the box, and scales it when asked', async () => {
 	// Each pixel is the mean of the two it stands for.
 	assert.deepEqual(await pixel(half, 0, 0), [1, 1]);
 	assert.deepEqual(await pixel(half, 3, 3), [7, 7]);
+});
+
+test('screenBand: the part of the window the screen shows, from the marks it showed', () => {
+	// Page marks at 100, 120 and 140 px down; 2 pixels a CSS pixel; the page's top at 130 pixels down the
+	// screen. What the page takes: from 130 (below the bars) to 350 (the keys).
+	const marks = [
+		{ colour: 0, y: 330 },
+		{ colour: 1, y: 370 },
+		{ colour: 2, y: 410 }
+	];
+	assert.deepEqual(screenBand(marks, [100, 120, 140], { top: 130, bottom: 350 }, 2), [0, 110]);
+	// One mark alone ties the page to the screen (the other two under the keys).
+	assert.deepEqual(screenBand([{ colour: 0, y: 330 }], [100, 120, 140], { top: 130, bottom: 350 }, 2), [0, 110]);
+	// Shown 133.5 px down the page where Safari 15 says the window starts at 0: the screen's word.
+	assert.deepEqual(screenBand([{ colour: 1, y: 130 + 2 * 20 }], [100, 153.5, 200], { top: 130, bottom: 345 }, 2), [133.5, 241]);
+});
+
+test('screenBand: nothing when no mark showed, or the marks disagree on where the page is', () => {
+	assert.equal(screenBand([], [100, 120, 140], { top: 130, bottom: 350 }, 2), undefined);
+	// A blob of a mark's colour somewhere else on the screen (the app's own red): no band from it.
+	assert.equal(
+		screenBand(
+			[
+				{ colour: 0, y: 330 },
+				{ colour: 1, y: 600 }
+			],
+			[100, 120, 140],
+			{ top: 130, bottom: 350 },
+			2
+		),
+		undefined
+	);
+	assert.equal(screenBand([{ colour: 0, y: 330 }], [100, 120, 140], { top: 350, bottom: 130 }, 2), undefined);
 });

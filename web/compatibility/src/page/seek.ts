@@ -1,5 +1,5 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
-import { MARKERS, TARGET, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
+import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
@@ -12,6 +12,20 @@ const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IMG', 'CANVAS', 'VIDEO',
 const COLUMNS = [0.5, 0.25, 0.75];
 /** The column `paint` chose, on the marked control, for `aimed`. */
 const COLUMN = 'data-ci-column';
+/** The band of the window the screen showed (`paint`), on the marked control, for `aimed`. */
+const BAND = 'data-ci-band';
+
+/**
+ * The part of the window that shows, top and bottom in the control's own document: the band the screen
+ * gave `paint`, else the page's visual viewport.
+ */
+function shown(control: HTMLElement): Band {
+	const at = frameOffset(control).y;
+	const band = control.getAttribute(BAND)?.split(',').map(Number);
+	if (band?.length === 2 && band.every(Number.isFinite)) return [band[0] - at, band[1] - at];
+	const visual = viewport().visual;
+	return [visual.offsetTop - at, visual.offsetTop - at + visual.height];
+}
 
 /**
  * Where `paint` puts the three marks in `control` with its column `column` across: the window's points,
@@ -32,10 +46,11 @@ function markPoints(control: HTMLElement, column: number, whole = false) {
 	// In a frame's coordinates where the control is in one. `whole`: the window's visible part is the
 	// screen's to say, not the page's (iOS 15 gives it a wrong offset with the keyboard up, and marks
 	// cut to it were drawn outside the control, where the screen showed none: CI run 51411820906).
+	// With a band from `paint`, the screen's word on that part instead (CI run 51320866412, iOS 15.5: a
+	// search result half under the keys, its marks cut to the wrong part and drawn where none showed).
 	if (!whole) {
-		const visual = viewport().visual;
-		const top = visual.offsetTop - frameOffset(control).y;
-		seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
+		const [top, bottom] = shown(control);
+		seen = [Math.max(seen[0], top), Math.min(seen[1], bottom)];
 	}
 	const tall = !field && box.height > 88;
 	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
@@ -64,10 +79,9 @@ function hitAt(doc: Document, x: number, y: number): Element | null {
  */
 function inView(control: HTMLElement, x: number, y: number) {
 	const visual = viewport().visual;
-	const at = frameOffset(control);
-	const left = visual.offsetLeft - at.x,
-		top = visual.offsetTop - at.y;
-	return x >= left && x < left + visual.width && y >= top && y < top + visual.height;
+	const left = visual.offsetLeft - frameOffset(control).x;
+	const [top, bottom] = shown(control);
+	return x >= left && x < left + visual.width && y >= top && y < bottom;
 }
 
 /** What a finger at a point of the control's document meets: the control, inside it, or its label. */
@@ -223,6 +237,7 @@ export function seek(what: { css: string; text?: string; within?: Within }): Sou
 		for (const old of doc.querySelectorAll('[' + TARGET + ']')) {
 			old.removeAttribute(TARGET);
 			old.removeAttribute(COLUMN);
+			old.removeAttribute(BAND);
 		}
 	if (transitioning()) return 'busy';
 	let sought: Sought = 'missing';
@@ -319,10 +334,12 @@ export function target(): { rect: Rect; viewport: Viewport } | null {
  * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
  * that its clipping and the top layer apply to them too.
  */
-export async function paint(whole = false): Promise<void> {
+export async function paint(whole: boolean | Band = false): Promise<number[]> {
 	const control = marked();
 	if (!control) throw Error('Nothing is marked: seek a control first');
 	erase();
+	if (Array.isArray(whole)) control.setAttribute(BAND, whole.join(','));
+	else control.removeAttribute(BAND);
 	const field = FIELDS.has(control.tagName);
 	const holder = field ? control.parentElement : control;
 	if (!holder) throw Error('The marked field has no parent to hold the marks');
@@ -338,7 +355,7 @@ export async function paint(whole = false): Promise<void> {
 		holder.setAttribute('style', (own.trim() ? own.replace(/;?\s*$/, ';') : '') + 'position:relative');
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
 	// tall parent is not the parent's middle.
-	const { box, tall, partly, offsets } = markPoints(control, column, whole);
+	const { box, tall, partly, offsets } = markPoints(control, column, whole === true);
 	const around = holder.getBoundingClientRect();
 	const y = (offset: number) =>
 		field ? box.top - around.top - holder.clientTop + holder.scrollTop + offset + 'px' : null;
@@ -365,6 +382,11 @@ export async function paint(whole = false): Promise<void> {
 		holder.appendChild(mark);
 	});
 	await frames(2);
+	const down = frameOffset(control).y;
+	return [...holder.querySelectorAll<HTMLElement>(':scope > [' + MARKER + ']')].map((mark) => {
+		const r = mark.getBoundingClientRect();
+		return down + r.top + r.height / 2;
+	});
 }
 
 /** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */

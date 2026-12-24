@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A band of the window</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	button { position: absolute; left: 40px; width: 200px; margin: 0; }
+	/* Half shown: the part of the window below 140 px is the keys' (#keys stands in for them, over the
+	   marks as the keys are). */
+	#half { top: 100px; height: 70px; }
+	#keys { position: fixed; top: 140px; left: 0; width: 100%; height: 30px; background: #555; z-index: 2147483647; }
+	/* Inside what shows, and covered there by a bar of the page, over the marks too. */
+	#covered { top: 220px; height: 40px; }
+	#bar { position: fixed; top: 210px; left: 0; width: 100%; height: 60px; background: #333; z-index: 2147483647; }
+</style>
+</head>
+<body>
+<button id="half">Half shown</button>
+<div id="keys"></div>
+<button id="covered">Covered</button>
+<div id="bar"></div>
+</body>
+</html>

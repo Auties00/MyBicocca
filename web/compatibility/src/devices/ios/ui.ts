@@ -39,6 +39,14 @@ async function rectOf(ui: Native, id: string): Promise<Rect> {
 	return (await ui.browser.getElementRect(id)) as Rect;
 }
 
+/** Where the on-screen keys start, down the screen in points; undefined while none show. */
+export async function keysTop(ui: Native): Promise<number | undefined> {
+	const tops: number[] = [];
+	for (const id of await find(ui, 'class name', 'XCUIElementTypeKeyboard'))
+		if (await ui.browser.isElementDisplayed(id)) tops.push((await rectOf(ui, id)).y);
+	return tops.length ? Math.min(...tops) : undefined;
+}
+
 export async function labelOf(ui: Native, id: string): Promise<string> {
 	return String((await ui.browser.getElementAttribute(id, 'label')) ?? '');
 }

@@ -74,6 +74,14 @@ export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): 
 	return judge(blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }), image);
 }
 
+/** Where each marker colour shows in a PNG screenshot, the larger blobs first: colour, middle, pixels. */
+export function markerBlobs(png: Buffer): { colour: number; x: number; y: number; count: number }[] {
+	const image = PNG.sync.read(png);
+	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height })
+		.sort((a, b) => b.count - a.count)
+		.map(({ colour, x, y, count }) => ({ colour, x, y, count }));
+}
+
 /**
  * Whether no marker pixel is left in the screenshot: anywhere, or with `near`, in the box around the
  * place the set was found (the rest of the screen may hold a copy of the control, or the app's own
