@@ -647,7 +647,7 @@ return true;`,
 			what.css
 		);
 		if (!marked) return false;
-		await this.call('paint', []);
+		await this.call('paint', [true]);
 		try {
 			for (let look = 0; look < 3; look++) {
 				if (look) await delay(300);

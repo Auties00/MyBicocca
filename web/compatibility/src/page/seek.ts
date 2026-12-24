@@ -18,7 +18,7 @@ const COLUMN = 'data-ci-column';
  * in its document's own coordinates. A tall control, or one partly hidden, is marked around the middle
  * of what of it shows; a mark on a cut edge is only half there.
  */
-function markPoints(control: HTMLElement, column: number) {
+function markPoints(control: HTMLElement, column: number, whole = false) {
 	const field = FIELDS.has(control.tagName);
 	const box = control.getBoundingClientRect();
 	// What of the control shows: the boxes that clip it (a timeline that scrolls) and the visible part
@@ -29,10 +29,14 @@ function markPoints(control: HTMLElement, column: number) {
 			const r = p.getBoundingClientRect();
 			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
 		}
-	// In a frame's coordinates where the control is in one.
-	const visual = viewport().visual;
-	const top = visual.offsetTop - frameOffset(control).y;
-	seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
+	// In a frame's coordinates where the control is in one. `whole`: the window's visible part is the
+	// screen's to say, not the page's (iOS 15 gives it a wrong offset with the keyboard up, and marks
+	// cut to it were drawn outside the control, where the screen showed none: CI run 51411820906).
+	if (!whole) {
+		const visual = viewport().visual;
+		const top = visual.offsetTop - frameOffset(control).y;
+		seen = [Math.max(seen[0], top), Math.min(seen[1], top + visual.height)];
+	}
 	const tall = !field && box.height > 88;
 	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
 	const middle = (seen[0] + seen[1]) / 2 - box.top;
@@ -151,9 +155,12 @@ function unpressable(e: Control): string | undefined {
 		if (style.opacity === '0' && !openPopover(p)) return 'opacity 0 on ' + describe(p);
 		// A fixed bar waiting outside the window cannot be scrolled to either. A control a fixed
 		// dialog's own scrolling took above the window can: its title and close button scroll with
-		// the form in a low window (a phone on its side).
-		if (style.position === 'fixed' && box.bottom <= 0 && !scroller) return `above the window in fixed ${describe(p)}`;
-		if (p !== target && /auto|scroll/.test(style.overflowY) && p.scrollHeight > p.clientHeight) scroller = true;
+		// the form in a low window (a phone on its side), the dialog itself the box that scrolls
+		// (CI run 51320866412, iOS 15.5: the PIN dialog's title, scrolled away for its field).
+		const scrolls = p !== target && /auto|scroll/.test(style.overflowY) && p.scrollHeight > p.clientHeight;
+		if (style.position === 'fixed' && box.bottom <= 0 && !scroller && !(scrolls && p.getBoundingClientRect().bottom > 0))
+			return `above the window in fixed ${describe(p)}`;
+		if (scrolls) scroller = true;
 	}
 	// Inside a collapsed section the boxes remain but nothing is drawn. Before Chrome 105 there is no
 	// checkVisibility: what is hidden until found is looked for by hand.
@@ -291,7 +298,7 @@ export function target(): { rect: Rect; viewport: Viewport } | null {
  * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
  * that its clipping and the top layer apply to them too.
  */
-export async function paint(): Promise<void> {
+export async function paint(whole = false): Promise<void> {
 	const control = marked();
 	if (!control) throw Error('Nothing is marked: seek a control first');
 	erase();
@@ -310,7 +317,7 @@ export async function paint(): Promise<void> {
 		holder.setAttribute('style', (own.trim() ? own.replace(/;?\s*$/, ';') : '') + 'position:relative');
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
 	// tall parent is not the parent's middle.
-	const { box, tall, partly, offsets } = markPoints(control, column);
+	const { box, tall, partly, offsets } = markPoints(control, column, whole);
 	const around = holder.getBoundingClientRect();
 	const y = (offset: number) =>
 		field ? box.top - around.top - holder.clientTop + holder.scrollTop + offset + 'px' : null;
