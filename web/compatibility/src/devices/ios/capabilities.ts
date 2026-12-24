@@ -1,6 +1,7 @@
 // The XCUITest session's capabilities, per browser. Pages are driven through Appium's web context with
 // a long webviewConnectTimeout (WEBVIEW_TIMEOUT), not through Appium's automation session, which
 // hangs on a cold start.
+import { Env } from '../../config/env.ts';
 import { APPS, FENNEC, SAFARI, parseVersion, type IosTarget } from './versions.ts';
 
 /**
@@ -37,8 +38,23 @@ interface SessionInputs {
 	blank: string;
 }
 
-export function capabilities(target: IosTarget, inputs: SessionInputs): Record<string, unknown> {
+/**
+ * A slot's own ports (config/env.ts MYBICOCCA_IOS_SLOT): WebDriverAgent listens on 8100 for every
+ * simulator unless told otherwise, so a second run on the same Mac could not reach its own. None for
+ * no slot: the driver's defaults, as on CI.
+ */
+export function slotPorts(slot: number | undefined): Record<string, number> {
+	if (slot === undefined) return {};
+	return { 'appium:wdaLocalPort': 8200 + slot, 'appium:mjpegServerPort': 9200 + slot };
+}
+
+export function capabilities(
+	target: IosTarget,
+	inputs: SessionInputs,
+	slot: number | undefined = Env.parse(process.env).MYBICOCCA_IOS_SLOT
+): Record<string, unknown> {
 	const common = {
+		...slotPorts(slot),
 		platformName: 'iOS',
 		'appium:automationName': 'XCUITest',
 		'appium:udid': inputs.udid,

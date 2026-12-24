@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIREFOX_ARGUMENTS, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+import { FIREFOX_ARGUMENTS, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, slotPorts } from './capabilities.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
-import { crashSummary, siteOptions } from './provision.ts';
+import { crashSummary, siteOptions, tempFolder } from './provision.ts';
 import { iosTargets } from '../../config/ios.ts';
 import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
@@ -292,4 +292,21 @@ test('waits stop at once when the lease is abandoned or the browser died', async
 		/Timed out .* flaky: not yet/
 	);
 	assert.ok(tries > 1);
+});
+
+test('runs side by side on one Mac (MYBICOCCA_IOS_SLOT): each its own WDA and MJPEG ports and temporary folder; none set, as on CI', () => {
+	for (const browser of ['safari', 'wkwebview'] as const) {
+		const alone = capabilities(target(browser), inputs, undefined);
+		assert.equal(alone['appium:wdaLocalPort'], undefined, browser);
+		assert.equal(alone['appium:mjpegServerPort'], undefined, browser);
+	}
+	const [a, b] = [0, 1].map((slot) => capabilities(target('safari'), inputs, slot));
+	assert.deepEqual([a['appium:wdaLocalPort'], a['appium:mjpegServerPort']], [8200, 9200]);
+	assert.deepEqual([b['appium:wdaLocalPort'], b['appium:mjpegServerPort']], [8201, 9201]);
+	assert.deepEqual(slotPorts(undefined), {});
+	// No slot's port is WDA's own default, which a run without a slot uses.
+	for (let slot = 0; slot < 50; slot++) assert.notEqual(slotPorts(slot)['appium:wdaLocalPort'], 8100);
+	assert.equal(tempFolder({ RUNNER_TEMP: '/t' }), '/t');
+	assert.equal(tempFolder({ RUNNER_TEMP: '/t', MYBICOCCA_IOS_SLOT: '1' }).replace(/\\/g, '/'), '/t/slot-1');
+	assert.notEqual(tempFolder({ RUNNER_TEMP: '/t', MYBICOCCA_IOS_SLOT: '0' }), tempFolder({ RUNNER_TEMP: '/t', MYBICOCCA_IOS_SLOT: '1' }));
 });
