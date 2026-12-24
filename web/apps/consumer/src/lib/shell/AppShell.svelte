@@ -8,7 +8,7 @@
 	import IconUserPlus from '~icons/ph/user-plus';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationId } from '#lib/ui/destinations.ts';
-	import { PageChrome, setPageChrome } from '#lib/ui/pageChrome.svelte.ts';
+	import { PageChrome, setPageChrome, topbarHeight } from '#lib/ui/pageChrome.svelte.ts';
 	import { internalHref } from '#lib/ui/types.ts';
 	import type { AccountModel } from './account.ts';
 	import { catalogProvider, keywordList, type CatalogItem } from './catalog.ts';
@@ -26,6 +26,7 @@
 	import { setupTabMemory } from './tabMemory.svelte.ts';
 	import { palettes, theme, themeModes, type Palette } from '#lib/ui/theme.svelte.ts';
 	import TopBar from './TopBar.svelte';
+	import { barsAside } from './barsAside.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
 
 	interface Props {
@@ -45,9 +46,16 @@
 	 * page is so much lower than it was at this width, the bar stands aside.
 	 */
 	let typing = $state(false);
+	/*
+	 * The top bar stands aside too where it would cover the very field being filled in: `barsAside`.
+	 * The root's scroll padding then keeps no room for it (`data-bars-aside`, base.css).
+	 */
+	let short = $state(false);
 	$effect(() => {
 		let width = window.innerWidth;
 		let tallest = window.innerHeight;
+		// A Tab pressed: the bar comes back before the focus moves, so it can take the focus.
+		let tabbing = false;
 		const editing = () =>
 			document.activeElement instanceof HTMLElement &&
 			document.activeElement.matches('input, textarea, select, [contenteditable]');
@@ -58,17 +66,42 @@
 			}
 			if (!editing()) tallest = Math.max(tallest, window.innerHeight);
 			typing = editing() && window.innerHeight < tallest * 0.75;
+			short = barsAside({
+				editing: editing(),
+				inBar: !!document.activeElement?.closest('[data-shell-topbar]'),
+				tabbing,
+				height: window.innerHeight,
+				visualHeight: window.visualViewport?.height,
+				topbar: topbarHeight
+			});
 		};
 		// Leaving one field for the next, the focus is nowhere for a moment.
 		const left = () => setTimeout(check);
+		const arrived = () => {
+			tabbing = false;
+			check();
+		};
+		const key = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab') return;
+			tabbing = true;
+			check();
+		};
 		window.addEventListener('resize', check);
-		document.addEventListener('focusin', check);
+		window.visualViewport?.addEventListener('resize', check);
+		document.addEventListener('focusin', arrived);
 		document.addEventListener('focusout', left);
+		document.addEventListener('keydown', key, true);
 		return () => {
 			window.removeEventListener('resize', check);
-			document.removeEventListener('focusin', check);
+			window.visualViewport?.removeEventListener('resize', check);
+			document.removeEventListener('focusin', arrived);
 			document.removeEventListener('focusout', left);
+			document.removeEventListener('keydown', key, true);
 		};
+	});
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-bars-aside', short);
+		return () => document.documentElement.removeAttribute('data-bars-aside');
 	});
 	const tabBar = $derived(compact.current && !chrome.immersive && !chrome.tabBarHidden && !typing);
 
@@ -208,7 +241,7 @@
 	{/if}
 	<div class="column">
 		{#if !chrome.immersive}
-			<TopBar {chrome} compact={compact.current} {account} {destinationHref} />
+			<TopBar {chrome} compact={compact.current} aside={short} {account} {destinationHref} />
 		{/if}
 		<main id="main" class="main" tabindex="-1">
 			{@render children()}

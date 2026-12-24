@@ -97,6 +97,11 @@
 		hanging-punctuation: first allow-end last;
 	}
 
+	/* Typing with the bars stepped aside (AppShell `data-bars-aside`): no room is kept for them. */
+	html[data-bars-aside] {
+		scroll-padding-block: 8px;
+	}
+
 	/* Phones: focus and anchor jumps clear the floating tab bar (TabBar carries the attribute). */
 	html:has([data-shell-tabbar]) {
 		scroll-padding-block-end: calc(var(--tabbar-h) + max(10px, var(--safe-bottom)) + var(--sp-4));

@@ -23,7 +23,7 @@ interface HeaderState extends HeaderContent {
  * bar. Read when the module loads, before any page renders: read as a header mounts, it would force
  * a style recalculation of the whole page being built.
  */
-const topbarHeight =
+export const topbarHeight =
 	parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 56;
 
 /**
