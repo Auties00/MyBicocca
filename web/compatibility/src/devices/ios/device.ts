@@ -830,6 +830,17 @@ return true;`,
 				await this.hideKeyboard();
 				continue;
 			}
+			// One of the browser's own sheets came over the page during the scenario: Safari asks to save
+			// the password after a sign-in on iOS 18.6 and 26.0 whatever provisioning set (the AutoFill
+			// switch off as well: rented Mac, 24 Dec 2026), and it hid every control after it. Declined as
+			// a person would, named in the log, and looked again; one that is not known still fails here.
+			if (attempt < 3 && ('missing' in result || 'covered' in result)) {
+				const answered = await this.answer();
+				if (answered.length) {
+					console.log(`${name}: ${answered.join(', ')} came over the page; declined, and looked again`);
+					continue;
+				}
+			}
 			throw Error(`${name}: ${explainMarkers(result)}`);
 		}
 		throw Error(`${name} kept moving while it was looked for`);
