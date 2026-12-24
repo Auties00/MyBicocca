@@ -153,6 +153,7 @@ class Desktop implements DesktopDevice {
 	readonly devtoolsCommand?: Device['devtoolsCommand'];
 	readonly install?: Device['install'];
 	readonly opened?: Device['opened'];
+	readonly replaceTab?: Device['replaceTab'];
 	readonly film?: Device['film'];
 
 	/** The device whose browser this one shows a window of: itself, or the page's for an app window. */
@@ -254,6 +255,7 @@ class Desktop implements DesktopDevice {
 		};
 		if (this.engine !== 'safari') this.inspect = (url) => this.guard(() => readPage(this, url));
 		this.opened = (expect) => this.guard(() => this.openedTab(expect));
+		if (!app) this.replaceTab = (url) => this.guard(() => this.renewTab(url));
 		if (this.engine === 'chromium')
 			this.cpu = (slowdown) =>
 				this.guard(async () => {
@@ -1261,6 +1263,24 @@ class Desktop implements DesktopDevice {
 		await this.#windows.closeApps();
 		await this.stop();
 		await this.start(url);
+	}
+
+	/** A new tab first, or closing the only one would end the browser. */
+	async renewTab(url: string) {
+		const s = await this.on();
+		const old = this.#handle;
+		const { handle } = await s.createWindow('tab');
+		this.#cdp.get(old)?.close();
+		this.#cdp.delete(old);
+		await this.select(old);
+		await s.closeWindow();
+		this.#handle = handle;
+		await this.home();
+		await this.#settings.emulate(this);
+		if (this.viewport || this.#settings.current.zoom !== 100)
+			await this.#settings.resize(this, this.viewport);
+		if (this.#cpu !== 1) await this.cdp('Emulation.setCPUThrottlingRate', { rate: this.#cpu });
+		await this.navigate(url);
 	}
 
 	async closeWindow() {

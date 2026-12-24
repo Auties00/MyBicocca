@@ -176,6 +176,12 @@ export interface Device {
 	restart(): Promise<void>;
 	/** Ends the browser and starts it fresh at an address (an offline start, a cold launch). */
 	reopen(url: string): Promise<void>;
+	/**
+	 * Closes the page's tab while the browser goes on running, and opens the address in a new one: no
+	 * page cache keeps a page whose tab is closed. Absent on phones whose browser `reopen` ends with its
+	 * storage kept.
+	 */
+	replaceTab?: (url: string) => Promise<void>;
 	/** Ends the session and the browser. */
 	close(): Promise<void>;
 

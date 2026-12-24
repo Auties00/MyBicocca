@@ -448,6 +448,19 @@ for (const browser of ['msedge', 'firefox'] as const)
 				assert.equal((await state(device)).stored, 'kept');
 			});
 
+			it('replaces its tab: the old one closed, the browser and its storage still there', async () => {
+				await device.reset();
+				await device.open(site.url('/page'));
+				await call(device, 'store', ['kept']);
+				const pid = await device.browserPid();
+				await device.replaceTab!(site.url('/blank'));
+				assert.equal(await device.call('url', []), site.url('/blank'));
+				assert.deepEqual(await device.popups!.windows(), [], 'the old tab is closed');
+				assert.equal(await device.browserPid(), pid, 'the same browser');
+				await device.open(site.url('/page'));
+				assert.equal((await state(device)).stored, 'kept');
+			});
+
 			it('says it died when its browser is killed, and restarts', async () => {
 				await device.open(site.url('/page'));
 				await call(device, 'store', ['kept']);
