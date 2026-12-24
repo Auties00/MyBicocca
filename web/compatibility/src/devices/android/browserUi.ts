@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, javaPattern, lists, middle, named, notResponding, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -329,6 +329,20 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	const back = async (n: number) => {
 		for (let i = 0; i < n; i++) await ui.e.keyevent(BACK);
 	};
+	/*
+	 * Out of the settings to the tab, `n` presses at most, none once the tab's page shows: where the
+	 * settings close by themselves on the choice, one Back more would leave the tab. A precaution: the
+	 * tab lost after "bars at the top" (CI run 51320866412) came from Chrome building its tab again as
+	 * the font size changed (device.ts `#followRebuiltTab`), not from a Back.
+	 */
+	const backToTab = async (n: number) => {
+		for (let i = 0; i < n; i++) {
+			// The page's own view, not the bar: the settings have a toolbar of their own.
+			if (pageView(await ui.tree(), app.package)) return;
+			await ui.e.keyevent(BACK);
+			await ui.sleep(500);
+		}
+	};
 	if (app.name === 'chrome') {
 		const bar = addressBar(await ui.tree(), app.package);
 		if (bar) {
@@ -341,13 +355,13 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 			await menu(ui, settings);
 			await step(ui, '(?i)^(address bar|barra degli indirizzi)$', 'in its settings');
 			await step(ui, option, 'for the address bar');
-			await back(2);
+			await backToTab(2);
 		}
 	} else if (app.name === 'firefox') {
 		await menu(ui, settings);
 		await step(ui, '(?i)^(customize|personalizza)$', 'in its settings');
 		await step(ui, option, 'for the toolbar');
-		await back(2);
+		await backToTab(2);
 	} else throw new Unsupported(`${app.label}'s bar does not move`);
 	await ui.sleep(1000);
 	const now = await barAt(ui, app.package);
