@@ -925,7 +925,10 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		steps: [
 			press('button[aria-label^=Cerca], button.search', ''),
 			fill(DIALOG + ' input', 'Basi di Dati'),
-			press(DIALOG + ' [role=option]', 'Basi di Dati'),
+			// The course's own result, by its whole name: "Basi di Dati" alone is in four results (the
+			// course, the career's exam, a booking, a questionnaire), and with the keys up on a phone turned
+			// the career's was pressed, which opens its sheet over the page (rented Mac, 24 Dec 2026).
+			press(DIALOG + ' [role=option]', 'Basi di Dati E-learning'),
 			gone(DIALOG),
 			at('^/(elearning|services|profile|calendar)/')
 		]
