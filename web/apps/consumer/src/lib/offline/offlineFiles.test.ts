@@ -283,6 +283,15 @@ describe('a first visit', () => {
 		expect(await (await world.caches.match(v1.scripts[0]))?.text()).toBe('start app.v1.js');
 	});
 
+	it('does so too for code no bundle holds, and gives and keeps the code', async () => {
+		const worker = await installed(v1);
+		world.answer = new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
+		const answer = await worker.code(ask(`${CODE}maplibre.js`), later);
+		expect(await answer.text()).toBe('maplibre');
+		expect(world.reloaded).toEqual([`${CODE}maplibre.js`]);
+		await expect.poll(() => world.caches.paths('on-demand')).toEqual([`${CODE}maplibre.js`]);
+	});
+
 	it('keeps nothing of a file cut on the way', async () => {
 		const worker = await installed(v1);
 		const cut = new ReadableStream({

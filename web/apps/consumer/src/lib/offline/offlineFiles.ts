@@ -192,7 +192,8 @@ export class OfflineFiles {
 	/**
 	 * A static file, whose name says nothing of its content: this version's copy, then the network, and
 	 * only without one an older version's, first of all the one whose page opens offline. That page may
-	 * still get this version's copy of a file the app starts from (a font), kept as this one installed.
+	 * still get this version's copy, of a file in a bundle this one already has: a font the app starts
+	 * from, or a picture that changed and changed back.
 	 */
 	async static(request: Request): Promise<Response> {
 		const path = pathOf(request);
@@ -211,7 +212,7 @@ export class OfflineFiles {
 	}
 
 	async #keepFirst(request: Request, cacheName: string, later: Later): Promise<Response> {
-		const response = await this.#browser.fetch(request);
+		const response = await this.#fetchFile(request);
 		// A host answering a missing file with the app's page must not have it kept as the file.
 		if (response.status === 200 && !isPage(response)) {
 			const copy = response.clone();
@@ -233,19 +234,27 @@ export class OfflineFiles {
 		return (await this.#caches.match(path)) ?? (await this.#fromAny(path)) ?? this.#download(path);
 	}
 
+	async #download(path: string): Promise<Response> {
+		const init = { signal: this.#browser.stop };
+		if (path === this.#plan.base) return this.#checked(path, await this.#browser.fetch(path, init));
+		const response = this.#checked(path, await this.#fetchFile(path, init));
+		if (isPage(response)) throw new Error(`${path} answered with a page`);
+		return response;
+	}
+
+	#checked(path: string, response: Response): Response {
+		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+		return response;
+	}
+
 	/**
 	 * The host sends the app's page in place of a file it lacks, to be kept for a year like the file: a
-	 * browser that asked while a deploy was on its way has it still. So a wrong answer is asked for once
-	 * more, past the browser's own cache.
+	 * browser that asked during a deploy, or before a rollback, has it still. So a page is asked for
+	 * once more, past the browser's own cache.
 	 */
-	async #download(path: string): Promise<Response> {
-		const { stop: signal } = this.#browser;
-		const isWrong = (response: Response) =>
-			!response.ok || (isPage(response) && path !== this.#plan.base);
-		let response = await this.#browser.fetch(path, { signal });
-		if (isWrong(response)) response = await this.#browser.fetch(path, { signal, cache: 'reload' });
-		if (isWrong(response)) throw new Error(`${path} answered ${response.status}`);
-		return response;
+	async #fetchFile(file: RequestInfo, init?: RequestInit): Promise<Response> {
+		const response = await this.#browser.fetch(file, init);
+		return isPage(response) ? this.#browser.fetch(file, { ...init, cache: 'reload' }) : response;
 	}
 
 	/** Fetches a bundle, or what is missing of it, unless it is here and whole. */
