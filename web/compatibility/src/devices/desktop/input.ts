@@ -7,6 +7,7 @@ import { findMarkers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { checkpoint } from './lease.ts';
+import { movedFrom, unanswered } from './safariDriver.ts';
 import { elementId } from './scripts.ts';
 import type { BrowserSettings, Viewport } from './settings.ts';
 
@@ -137,6 +138,8 @@ function pointer(w: InputWindow): 'mouse' | 'touch' {
 async function tap(w: InputWindow, x: number, y: number) {
 	await w.snapshotWindows();
 	const s = await w.on();
+	// safaridriver may say "unknown error" for a press that took the page elsewhere: done only if it did.
+	const from = w.engine === 'safari' ? await s.getUrl() : undefined;
 	await s.performActions([
 		{
 			type: 'pointer',
@@ -149,7 +152,12 @@ async function tap(w: InputWindow, x: number, y: number) {
 				{ type: 'pointerUp', button: 0 }
 			]
 		}
-	]);
+	]).catch(async (error: unknown) => {
+		if (from === undefined || !unanswered(error)) throw error;
+		const to = await movedFrom(() => s.getUrl(), from, 10_000);
+		if (to === undefined) throw error;
+		console.log(`The press: safaridriver said "unknown error", and the page went from ${from} to ${to}`);
+	});
 	try {
 		await s.releaseActions();
 	} catch (error) {
