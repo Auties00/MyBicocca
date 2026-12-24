@@ -94,6 +94,7 @@ const site = {
 } as unknown as Site;
 
 const results = mkdtempSync(join(tmpdir(), 'suite-fixture-'));
+let launches = 0;
 log(`results ${results}`);
 const context: Context = {
 	target: targets.find((t) => t.kind === 'desktop')!,
@@ -102,7 +103,10 @@ const context: Context = {
 	restartsLeft: Number(process.env.MYBICOCCA_FIXTURE_RESTARTS ?? 3),
 	unprevented: new Set(),
 	launch: async () => {
+		launches++;
+		log(`launch ${launches}`);
 		if (which === 'stopped') throw Error('no browser here');
+		if (which === 'flaky-start' && launches === 1) throw Error('the socket closed at the session start');
 		return fake as unknown as Device;
 	}
 };
@@ -171,6 +175,12 @@ if (which === 'timeout') {
 
 if (which === 'stopped') {
 	scenario('never runs', async (_t, c) => {
+		await c.device.open('x');
+	});
+}
+
+if (which === 'flaky-start') {
+	scenario('runs after the second start', async (_t, c) => {
 		await c.device.open('x');
 	});
 }

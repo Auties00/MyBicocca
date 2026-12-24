@@ -138,13 +138,20 @@ async function main(): Promise<number> {
 
 	let provisioned: Provisioned = { env: {} };
 	let failure: string | undefined;
-	try {
-		console.log(`Provisioning ${target.id}`);
-		provisioned = await provision(target, env, values.boot);
-	} catch (error) {
-		failure = firstLine(error);
-		process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
-		if (env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
+	// Tried once more before any scenario runs, the first failure said: one failed `defaults write`
+	// lost a whole target (CI run 51320866412, iPadOS 27.0: ios-27.0-tablet-2, 434 scenarios skipped).
+	for (let attempt = 1; attempt <= 2; attempt++) {
+		try {
+			console.log(`Provisioning ${target.id}${attempt > 1 ? ' once more' : ''}`);
+			provisioned = await provision(target, env, values.boot);
+			if (failure && env.CI === 'true') console.log(`::warning title=Provisioning ${target.id} on its second try::${failure}`);
+			failure = undefined;
+			break;
+		} catch (error) {
+			failure = firstLine(error);
+			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
+			if (attempt === 2 && env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
+		}
 	}
 
 	const codes: number[] = [];

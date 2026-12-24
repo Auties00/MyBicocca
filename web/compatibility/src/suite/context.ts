@@ -287,22 +287,40 @@ function view(c: Context, lease: Device, live: () => boolean): Running {
 
 /**
  * The suite's first scenario: starts the browser. When it fails, every later scenario is skipped with
- * the reason. Not filtered by MYBICOCCA_ONLY.
+ * the reason. Not filtered by MYBICOCCA_ONLY. A start that fails is tried once more, before any
+ * scenario has run, and the first failure is said: one failed session start or screenshot lost whole
+ * targets (CI run 51320866412: iOS 27.0 phones 1 and 3, WebDriver's socket at the session's start;
+ * iPadOS 26.5, a screenshot), and nothing was tested yet to repeat. Not when provisioning failed:
+ * run.ts tries that once more itself.
  */
 export function start(name = 'the browser starts') {
 	const c = current;
 	if (!c) return;
 	remember(name, callerLocation());
-	test(name, { timeout: LAUNCH_TIMEOUT + HOOK_TIMEOUT * 3 }, async (t) => {
+	test(name, { timeout: LAUNCH_TIMEOUT * 2 + HOOK_TIMEOUT * 3 }, async (t) => {
 		if (c.device) return t.skip('The browser is already started');
-		let late = false;
-		const launching = c.launch();
-		// A start that comes in after the limit is not left running.
-		launching.then((d) => (late ? d.close().catch(() => {}) : undefined)).catch(() => {});
+		const once = async () => {
+			let late = false;
+			const launching = c.launch();
+			// A start that comes in after the limit is not left running.
+			launching.then((d) => (late ? d.close().catch(() => {}) : undefined)).catch(() => {});
+			try {
+				return await within(() => launching, LAUNCH_TIMEOUT, 'Starting the browser');
+			} catch (error) {
+				late = true;
+				throw error;
+			}
+		};
 		try {
-			c.device = await within(() => launching, LAUNCH_TIMEOUT, 'Starting the browser');
+			c.device = await once().catch(async (error: unknown) => {
+				if (/^Provisioning failed/.test(firstLine(error))) throw error;
+				const said = `The browser did not start, and was started once more: ${firstLine(error)}`;
+				t.diagnostic(said);
+				if (process.env.CI === 'true') console.log(`::warning title=${c.target.id} started on its second try::${firstLine(error)}`);
+				else console.warn(said);
+				return once();
+			});
 		} catch (error) {
-			late = true;
 			c.stopped = `The browser did not start: ${firstLine(error)}`;
 			await quietly(() => hooks.start(name, c), 'start');
 			await quietly(() => hooks.failed(name, error, c), 'failed');
