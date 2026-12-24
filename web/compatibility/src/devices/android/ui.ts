@@ -404,12 +404,17 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
 /**
  * The button that closes the system's dialog about an app that stopped answering (an ANR) or
  * crashed, which covers the screen and takes every tap until answered. "isn't responding": "Wait"
- * when the app it names is the browser (its title holds one of the browser's `names`), "Close app"
- * for any other (Pixel Launcher's, on a foldable in CI run 50856409011), which a wait would leave to
- * answer again. "keeps stopping": "Close app" for another app (Bluetooth's, over Firefox's start on
+ * when the app it names is the browser (its title holds one of the browser's `names`), or the
+ * system's home or bars (`SYSTEM_SHELL`): the launcher closed comes back to the front, over the
+ * browser just started (CI run 51320866412: three Firefox jobs began on the home screen, right after
+ * "Close app" to "Pixel Launcher isn't responding"). "Close app" for any other, which a wait would
+ * leave to answer again. "keeps stopping": "Close app" for another app (Bluetooth's, over Firefox's start on
  * API 34 locally, fixtures/android-34-keeps-stopping.xml); none for the browser's own crash, which
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
+/** The system's home and bars: waited on when they stop answering, never closed (`notResponding`). */
+const SYSTEM_SHELL = /launcher|system ui|interfaccia di sistema/i;
+
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
 	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|si .? interrott/i.test(n.text));
 	if (!title) return null;
@@ -417,9 +422,39 @@ export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode;
 	if (own && !/(isn.t|is not) responding|non risponde/i.test(title.text)) return null;
 	const wait = /:id\/aerr_wait$|^(wait|attendi)$/i;
 	const close = /:id\/aerr_close$|^(close app|chiudi app)$/i;
-	const want = own ? wait : close;
+	const want = own || (SYSTEM_SHELL.test(title.text) && /(isn.t|is not) responding|non risponde/i.test(title.text)) ? wait : close;
 	const node = nodes.find((n) => n.pkg === 'android' && area(n.bounds) > 0 && (want.test(n.id) || want.test(n.text.trim())));
 	return node ? { node, title: title.text.trim() } : null;
+}
+
+/**
+ * The "isn't responding" dialog that keeps coming back among a start's answers: its text, once it has
+ * been answered `limit` times, else null. A system that keeps not answering is the start's failure,
+ * named, not one to wait out.
+ */
+export function repeatedDialog(answered: string[], limit = 3): string | null {
+	const counts = new Map<string, number>();
+	for (const answer of answered) {
+		const dialog = /"([^"]*(?:isn.t|is not) responding)"/i.exec(answer)?.[1];
+		if (!dialog) continue;
+		counts.set(dialog, (counts.get(dialog) ?? 0) + 1);
+		if (counts.get(dialog)! >= limit) return dialog;
+	}
+	return null;
+}
+
+/** The package of the activity `dumpsys activity activities` says is resumed (in front), or null. */
+export function resumedPackage(dump: string): string | null {
+	return dump.match(/(?:mResumedActivity|topResumedActivity)[:=]\s*ActivityRecord\{\S+ \S+ ([\w.]+)\//)?.[1] ?? null;
+}
+
+/**
+ * Whether the browser, running but not in front, is brought forward: the last two looks (5 s apart)
+ * both saw another app resumed, so a slow start is not disturbed, and at most twice in a start.
+ */
+export function bringForward(looks: (string | null)[], pkg: string, done: number): boolean {
+	if (done >= 2 || looks.length < 2) return false;
+	return looks.slice(-2).every((look) => look !== null && look !== pkg);
 }
 
 export interface WindowInfo {

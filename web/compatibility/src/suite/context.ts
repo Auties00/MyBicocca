@@ -314,6 +314,7 @@ export function start(name = 'the browser starts') {
 		t.diagnostic(
 			`${info.browser} ${info.browserVersion}${info.basedOn ? ` (${info.basedOn})` : ''} on ${info.system}, ${info.device}: ${info.screen}`
 		);
+		for (const note of c.device.startNotes?.() ?? []) t.diagnostic(note);
 		await quietly(() => hooks.finished(name, c), 'finished');
 	});
 }
