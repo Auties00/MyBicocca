@@ -1097,7 +1097,11 @@ return true;`,
 	 */
 	private async covers(): Promise<string[]> {
 		const names: string[] = [];
-		for (const id of await ui.displayed(this.native, COVERS)) names.push((await ui.labelOf(this.native, id)) || 'an untitled alert, sheet or menu');
+		for (const id of await ui.displayed(this.native, COVERS)) {
+			// Gone between being found and being read: it covers nothing.
+			const label = await ui.labelOf(this.native, id).catch((error: unknown) => ui.gone(error) || undefined);
+			if (label !== undefined) names.push(label || 'an untitled alert, sheet or menu');
+		}
 		if (names.length || (await this.keyboardShown())) return names;
 		const [view] = await ui.find(this.native, '-ios class chain', '**/XCUIElementTypeWebView');
 		if (!view || String(await this.driver.getElementAttribute(view, 'hittable')) !== 'false') return names;
