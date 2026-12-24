@@ -23,11 +23,13 @@
 		chrome: PageChrome;
 		/** Phones: the bar is always there, with brand, search and account. */
 		compact: boolean;
+		/** Typing with less than three bars of page left: the bar steps aside from the field (AppShell). */
+		aside?: boolean;
 		account: AccountModel;
 		destinationHref: (id: DestinationId) => string;
 	}
 
-	let { chrome, compact, account, destinationHref }: Props = $props();
+	let { chrome, compact, aside = false, account, destinationHref }: Props = $props();
 
 	const me = $derived(account.accounts.find((a) => a.id === account.activeId));
 	const accountHrefs: readonly string[] = [shellHref('profile'), shellHref('settings')];
@@ -89,10 +91,12 @@
 			collapsed: header.collapsed && shown,
 			shown,
 			'brand-away': brandAway,
-			switching
+			switching,
+			aside
 		}
 	]}
-	inert={!shown}
+	inert={!shown || aside}
+	data-shell-topbar
 >
 	<!-- Back, the wordmark and the title share one cell, so Back arriving with the page moves nothing. -->
 	<div class={['lead', { back: header.back }]}>
@@ -169,6 +173,11 @@
 		background: var(--hairline);
 		opacity: 0;
 		transition: opacity var(--dur-base) var(--ease-out);
+	}
+
+	/* Out of sight and out of the way of taps; its place in the layout is kept, so nothing moves. */
+	.aside {
+		visibility: hidden;
 	}
 
 	.shown {
