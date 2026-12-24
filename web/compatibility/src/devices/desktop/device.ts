@@ -69,6 +69,7 @@ import {
 	systemName,
 	type Driver
 } from './processes.ts';
+import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { BrowserWindows, untilInteractive } from './windows.ts';
@@ -908,6 +909,12 @@ class Desktop implements DesktopDevice {
 	 * showed went on elsewhere at once): said with where the page is instead.
 	 */
 	async #traverse(s: Session, way: 'back' | 'forward') {
+		// safaridriver carries Back and Forward out without answering (safariDriver.ts).
+		if (this.engine === 'safari') {
+			const note = await safariHistory(s, way);
+			if (note) console.log(note);
+			return;
+		}
 		try {
 			await (way === 'back' ? s.back() : s.forward());
 		} catch (error) {
