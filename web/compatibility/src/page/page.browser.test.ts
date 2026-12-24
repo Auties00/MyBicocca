@@ -1118,6 +1118,42 @@ for (const browserName of browsers)
 			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
 		});
 
+		test('aimed gives the figures when the visible part the browser reports runs past the window', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const button = Object.assign(document.createElement('button'), { id: 'low', textContent: 'Accedi' });
+				// Half below the window's bottom edge, where nothing takes a press.
+				button.style.cssText = `position:fixed;left:20px;top:${innerHeight - 30}px;height:60px;width:200px`;
+				document.body.append(button);
+			});
+			assert.equal(await call('seek', { css: '#low' }), 'found');
+			assert.equal(await call('aimed'), null, 'pressed in the half the window shows');
+			// As Firefox on Android once reported it, the keyboard just gone: the visible part from 10 px
+			// above the window's bottom edge down past it (android-34-phone-firefox-2).
+			const sized = await browser.execute(() => {
+				const kept = Object.getOwnPropertyDescriptor(globalThis, 'visualViewport');
+				Object.assign(globalThis, { ciKeptViewport: kept });
+				const reported = { offsetLeft: 0, offsetTop: innerHeight - 10, pageLeft: 0, pageTop: innerHeight - 10, width: innerWidth, height: 300, scale: 1 };
+				Object.defineProperty(globalThis, 'visualViewport', { configurable: true, value: reported });
+				return { width: innerWidth, height: innerHeight };
+			});
+			try {
+				const said = String(await call('aimed'));
+				const { width, height } = sized;
+				assert.equal(
+					said,
+					`nothing (outside the window: point 120,${height + 10}; the control ${height - 30} to ${height + 30}; ` +
+						`the window ${width}x${height}; the visible part ${width}x300 at 0,${height - 10} (page top ${height - 10}); scrolled 0)`
+				);
+			} finally {
+				await browser.execute(() => {
+					const kept = (globalThis as { ciKeptViewport?: PropertyDescriptor }).ciKeptViewport;
+					if (kept) Object.defineProperty(globalThis, 'visualViewport', kept);
+					else delete (globalThis as { visualViewport?: unknown }).visualViewport;
+				});
+			}
+		});
+
 		test('paint marks the column of a card a floating button leaves free; aimed says who takes the tap', async () => {
 			await open('checks');
 			await browser.execute(() => {

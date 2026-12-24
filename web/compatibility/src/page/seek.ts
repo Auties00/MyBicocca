@@ -95,19 +95,40 @@ function reachableColumn(control: HTMLElement) {
 }
 
 /**
+ * The figures behind a point that meets nothing, in the window's CSS pixels: the point, the control's
+ * edges, the window, and the visible part the browser reports. Firefox once reported a visible part
+ * past its window, the keyboard just gone (android-34-phone-firefox-2: the app's `--vv-top` 393 px on
+ * a screen 393 px high), where the screen showed the field whole.
+ */
+function figures(control: HTMLElement, x: number, y: number) {
+	const at = frameOffset(control);
+	const box = control.getBoundingClientRect();
+	const vv = window.visualViewport;
+	const n = (value: number) => String(Math.round(value));
+	const seen = vv
+		? `the visible part ${n(vv.width)}x${n(vv.height)} at ${n(vv.offsetLeft)},${n(vv.offsetTop)} (page top ${n(vv.pageTop)})`
+		: 'no visual viewport';
+	return (
+		`point ${n(x + at.x)},${n(y + at.y)}; the control ${n(box.top + at.y)} to ${n(box.bottom + at.y)}; ` +
+		`the window ${innerWidth}x${innerHeight}; ${seen}; scrolled ${n(scrollY)}`
+	);
+}
+
+/**
  * What the page says a finger meets where the marked control is to be pressed (the middle mark of
  * the column `paint` chose): null when it is the control, inside it, or its label; else what it is.
  * Next to the marks, which prove what is drawn, this is the page's own word on who takes the tap.
+ * Where it meets nothing, the figures that say why come with it.
  */
 export function aimed(): string | null {
 	const control = marked();
 	if (!control) return 'nothing marked';
 	const column = Number(control.getAttribute(COLUMN) ?? '0.5');
 	const [x, y] = markPoints(control, column).points[1];
-	if (!inView(control, x, y)) return 'nothing: the point is off the screen';
+	if (!inView(control, x, y)) return `nothing: the point is off the screen (${figures(control, x, y)})`;
 	const hit = hitAt(control.ownerDocument, x, y);
 	if (belongs(hit, control)) return null;
-	return hit ? describe(hit) : 'nothing (outside the window)';
+	return hit ? describe(hit) : `nothing (outside the window: ${figures(control, x, y)})`;
 }
 
 /** The control `seek` marked, if it is still in the document or one of its frames. */
