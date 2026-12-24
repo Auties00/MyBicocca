@@ -17,14 +17,27 @@ const SEPARATE_TAB_ROW = 20;
 
 type Written = { plist: string; values: Record<string, number | boolean | string> };
 
-export async function fold(d: View) {
-	const { bars: before, screen } = await d.screenPoints();
+/**
+ * Swipes the page up so that the bars fold, and with `check`, says whether they did: the bars measured
+ * before and after, from the whole screen. Without it only the screen's size is needed, which is the
+ * same until the device turns (`core.screens`).
+ */
+export async function fold(d: View, check = true) {
+	const before = check ? await d.screenPoints() : undefined;
+	const screen = before?.screen ?? (await screenSize(d));
 	const x = screen.width / 2;
 	await ui.flick(d.native, { x, y: screen.height * 0.67 }, { x, y: screen.height * 0.32 }, 250);
-	d.core.mappings.clear();
+	// The blank page each scenario starts on shows the bars out again: its calibration stays.
+	d.core.mappings.dropGuesses();
 	await delay(1200);
+	if (!before) return true;
 	const after = (await d.screenPoints()).bars;
-	return after.top + after.bottom < before.top + before.bottom - 4;
+	return after.top + after.bottom < before.bars.top + before.bars.bottom - 4;
+}
+
+/** The screen in points, as last measured in this orientation. */
+async function screenSize(d: View) {
+	return d.core.screens.get(d.core.state.orientation) ?? (await d.screenPoints()).screen;
 }
 
 /**

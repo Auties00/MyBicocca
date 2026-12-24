@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { Abandoned, type DeviceInfo } from '../device.ts';
-import { internals, offsetAlone } from './device.ts';
+import { Mappings, internals, offsetAlone } from './device.ts';
 import { desktopAgent, zoomed } from './settings.ts';
 import { Token } from './lease.ts';
 import { cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
@@ -205,4 +205,26 @@ test("what of the browser's own covers the page is named: an alert, a sheet or m
 	]);
 	// The keys over the page's middle are not something left over it.
 	assert.deepEqual(await covered({ covers: {}, keyboard: true, hittable: false }).device.popups.windows(), []);
+});
+
+test('a calibration is kept for its shape only while nothing moves the page on the screen', () => {
+	const mapping = { offsetX: 0, offsetY: 60, pixelRatioX: 1, pixelRatioY: 1 } as never;
+	const maps = new Mappings();
+	maps.set('P 390x664', mapping, true);
+	assert.ok(maps.calibrated.has('P 390x664'));
+	// Another shape (turned, zoomed, another window) has a key of its own, not calibrated.
+	assert.ok(!maps.calibrated.has('L 844x290'));
+	// A mapping the markers taught replaces the calibration's: the next reset measures again.
+	maps.set('P 390x664', mapping);
+	assert.ok(!maps.calibrated.has('P 390x664'));
+	maps.set('P 390x664', mapping, true);
+	// The bars folded: guesses go, the calibration of the blank page stays.
+	maps.set('P 390x720', mapping);
+	maps.dropGuesses();
+	assert.deepEqual([...maps.keys()], ['P 390x664']);
+	assert.ok(maps.calibrated.has('P 390x664'));
+	// Bars placed, a page zoom, a window, a turn, a new session: all of it goes.
+	maps.clear();
+	assert.equal(maps.size, 0);
+	assert.equal(maps.calibrated.size, 0);
 });
