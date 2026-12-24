@@ -148,6 +148,7 @@ class Desktop implements DesktopDevice {
 	readonly inspect?: Device['inspect'];
 	readonly cpu?: Device['cpu'];
 	readonly print?: Device['print'];
+	readonly devtoolsCommand?: Device['devtoolsCommand'];
 	readonly install?: Device['install'];
 	readonly opened?: Device['opened'];
 	readonly film?: Device['film'];
@@ -236,6 +237,7 @@ class Desktop implements DesktopDevice {
 			this.guard(() => (key.length > 1 && key.includes('+') ? input.chord(this, key.split('+').map(keyCode)) : input.keys(this, [keyCode(key)])));
 		const sameBrowserApp = !!app?.owner;
 		if (this.engine !== 'safari') this.print = () => this.guard(() => this.pdf());
+		if (this.engine === 'chromium') this.devtoolsCommand = (command: string, params?: object) => this.guard(() => this.cdp(command, params ?? {}));
 		if (sameBrowserApp) return;
 		// What follows belongs to a browser, not to an app window beside its page.
 		if (this.engine !== 'safari')

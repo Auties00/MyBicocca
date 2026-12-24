@@ -98,6 +98,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		windowing: wrap(d.windowing),
 		cpu: optional(d.cpu),
 		print: optional(d.print),
+		devtoolsCommand: optional(d.devtoolsCommand),
 		install: install && guard(async (url: string) => lease(await install.call(d, url), scope)),
 		opened: opened && guard(async (expect?: RegExp) => lease(await opened.call(d, expect), scope)),
 		collectCrashes: optional(d.collectCrashes),
