@@ -23,6 +23,7 @@
 	import { isStuck } from '#lib/shell/tabMemory.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import { CourseState, setCourse } from '../course.svelte.ts';
 	import { coursePath } from '../links.ts';
@@ -199,6 +200,7 @@
 					<div
 						class="tabbar"
 						bind:this={tabbar}
+						{@attach stickyStrip}
 						data-sveltekit-reset="false"
 						data-sticky-join
 						data-course-subtabs

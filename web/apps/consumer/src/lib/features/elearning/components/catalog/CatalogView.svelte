@@ -41,6 +41,7 @@
 	import EnrolDialog from './EnrolDialog.svelte';
 	import SearchResults from './SearchResults.svelte';
 	import { compact, expanded } from '#lib/ui/media.ts';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 
 	interface Props {
 		/** The category shown; null for the catalog's root. */
@@ -249,13 +250,13 @@
 {/snippet}
 
 {#snippet searchBand()}
-	<div class="search" bind:offsetHeight={bandHeight} data-sticky-join>
+	<div class="search" bind:offsetHeight={bandHeight} data-sticky-join {@attach stickyStrip}>
 		<SearchField label={m.elearning_catalog_search()} {placeholder} size="lg" bind:value={text} />
 	</div>
 {/snippet}
 
 {#snippet results()}
-	<section class="results below" aria-busy={settling} aria-label={m.elearning_catalog_search()}>
+	<section class="results" aria-busy={settling} aria-label={m.elearning_catalog_search()}>
 		{#if searchFailed}
 			<ErrorState
 				message={m.elearning_catalog_load_error()}
@@ -421,7 +422,7 @@
 					</div>
 				{:else if root.data}
 					{#each root.data.sections as section, index (section.name)}
-						<section class="section below" aria-labelledby="catalog-section-{index}">
+						<section class="section" aria-labelledby="catalog-section-{index}">
 							<h2 class="section-title" id="catalog-section-{index}" lang="it">{section.name}</h2>
 							<ul class="tiles" role="list">
 								{#each section.areas as area (area.key)}
@@ -450,7 +451,7 @@
 						{#if searching}
 							{@render results()}
 						{:else}
-							<div class="contents below">
+							<div class="contents">
 								{#if current.categories.length > 0}
 									<ListGroup
 										title={current.courses.length > 0 ? m.elearning_categories() : undefined}
@@ -658,11 +659,6 @@
 		margin-inline: calc(-1 * var(--gutter));
 		padding: var(--sp-2) var(--gutter);
 		background: var(--bg);
-	}
-
-	/* Focus moved under the sticky field (Shift+Tab, the link after enrolling) stops below it. */
-	.below :global(:is(a, button, input, [tabindex])) {
-		scroll-margin-block-start: calc(var(--search-h) + 4px);
 	}
 
 	.section,

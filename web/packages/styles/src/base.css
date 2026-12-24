@@ -89,7 +89,9 @@
 		accent-color: var(--accent);
 		scrollbar-color: var(--g8) transparent;
 		scrollbar-gutter: stable;
-		scroll-padding-block: calc(var(--topbar-h) + var(--safe-top) + 8px) var(--sp-6);
+		/* Clear of the top bar, and of a strip stuck under it (a course's tabs: `stickyStrip` declares it). */
+		scroll-padding-block: calc(var(--topbar-h) + var(--safe-top) + var(--sticky-strip, 0px) + 8px)
+			var(--sp-6);
 		-webkit-tap-highlight-color: transparent;
 		interpolate-size: allow-keywords;
 		hanging-punctuation: first allow-end last;

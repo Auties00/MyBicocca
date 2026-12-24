@@ -112,8 +112,6 @@
 		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
-		/* The root already keeps clear of the top bar; this clears the sticky tabs. */
-		scroll-margin-block-start: calc(var(--control-h-lg) + 8px);
 	}
 
 	:global(li:first-child) > .section {
