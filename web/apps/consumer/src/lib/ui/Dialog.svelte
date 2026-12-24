@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
+	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, PINCH_ZOOM_SCALE } from './viewport.ts';
 
 	interface Props {
@@ -164,7 +165,7 @@
 		closed
 	})}
 >
-	<div class="content">
+	<div class="content" {@attach scrollStop(() => `${id}-title`)}>
 		<header class="head">
 			<div class="heading">
 				<h2 id="{id}-title" class="title">{title}</h2>
@@ -182,7 +183,9 @@
 				/>
 			{/if}
 		</header>
-		{#if children}<div class="body">{@render children()}</div>{/if}
+		{#if children}<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+				{@render children()}
+			</div>{/if}
 	</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
@@ -301,6 +304,14 @@
 		min-block-size: 0;
 		overflow: auto;
 		padding: 16px 24px 24px;
+	}
+
+	/* Its own Tab stop while it scrolls with only text in it (scrollStop): the body, or (compact) the
+	   title and body together. */
+	.body:focus-visible,
+	.content:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
 	}
 
 	.foot {

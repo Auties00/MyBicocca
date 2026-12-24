@@ -6,6 +6,8 @@
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
 	import { compact } from './media.ts';
+	import { scrollStop } from './scrollStop.ts';
+	import { onViewportChange } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -146,10 +148,56 @@
 			header.removeEventListener('lostpointercapture', pointerup);
 		};
 	}
+
+	/*
+	 * Where a pinned header and footer leave the body less than this (a phone on its side with its
+	 * keyboard up: 119 px visible on an iPhone SE on iOS 18.6, CI run 51411820906), the actions fall
+	 * below the keys. Then the whole dialog scrolls, header and actions with it. Judged by the room
+	 * left for the body, not by the window alone: at a large text size the header and footer grow.
+	 */
+	const BODY_ROOM = 96;
+
+	/** Marks the dialog `data-short` while its body would have less than BODY_ROOM, following it. */
+	function short(dialog: HTMLDialogElement) {
+		const pinned = () =>
+			[
+				...dialog.querySelectorAll<HTMLElement>(
+					':scope > .head, :scope > .subheader, :scope > .foot'
+				)
+			]
+				.map((part) => part.offsetHeight)
+				.reduce((sum, height) => sum + height, 0);
+		const follow = () => {
+			const visible = window.visualViewport?.height ?? window.innerHeight;
+			/* 8 px kept free round it, as the short dialog's own height keeps. */
+			dialog.toggleAttribute('data-short', visible - 8 - pinned() < BODY_ROOM);
+		};
+		follow();
+		const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
+		/* The pinned parts as they come and go (a subheader of tabs that shows later), each followed. */
+		const watch = () => {
+			resize?.disconnect();
+			for (const part of dialog.querySelectorAll(
+				':scope > .head, :scope > .subheader, :scope > .foot'
+			))
+				resize?.observe(part);
+			follow();
+		};
+		watch();
+		const parts = new MutationObserver(watch);
+		parts.observe(dialog, { childList: true });
+		const stop = onViewportChange(follow);
+		return () => {
+			resize?.disconnect();
+			parts.disconnect();
+			stop();
+		};
+	}
 </script>
 
 <dialog
 	bind:this={sheet}
+	{@attach short}
 	class={[
 		'overlay',
 		`wide-${wide}`,
@@ -185,7 +233,7 @@
 		</div>
 	</header>
 	{#if subheader}<div class="subheader">{@render subheader()}</div>{/if}
-	<div class="body">{@render children()}</div>
+	<div class="body" {@attach scrollStop(() => `${id}-title`)}>{@render children()}</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -206,6 +254,16 @@
 	.overlay[open] {
 		display: flex;
 		flex-direction: column;
+	}
+
+	/*
+	 * An open modal dialog scrolls by the browser's own style. The body is the scroller: what leaks out
+	 * of it (the badge's 3D card, in perspective) must not scroll the dialog and take its header away.
+	 * Before Safari 16 there is no clip: hidden keeps a finger from scrolling it.
+	 */
+	.overlay[open]:not([data-short]) {
+		overflow: hidden;
+		overflow: clip;
 	}
 
 	.overlay::backdrop {
@@ -308,6 +366,12 @@
 		overflow: auto;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
+	}
+
+	/* Its own Tab stop while it scrolls with only text in it (scrollStop). */
+	.body:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
 	}
 
 	.subheader + .body {
@@ -475,5 +539,19 @@
 				transform: translateX(calc(100% + 16px));
 			}
 		}
+	}
+
+	/*
+	 * Too little room for the body under a pinned header and footer (BODY_ROOM): the whole dialog is the scroller, so
+	 * the title, the fields, the actions and the way out are each reached by scrolling inside it.
+	 */
+	.overlay[open]:global([data-short]) {
+		display: block;
+		overflow-y: auto;
+		max-block-size: calc(var(--vv-height, 100dvh) - 8px);
+	}
+
+	.overlay:global([data-short]) .body {
+		overflow: visible;
 	}
 </style>
