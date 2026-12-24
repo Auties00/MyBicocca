@@ -141,6 +141,23 @@ export async function press(w: InputWindow, what: { css: string; text?: string }
 	await tap(w, x, y);
 }
 
+/** Keys pressed together, in order, released in reverse: a chord such as Shift+Tab. */
+export async function chord(w: InputWindow, codes: string[]) {
+	await w.snapshotWindows();
+	const s = await w.on();
+	await s.performActions([
+		{
+			type: 'key',
+			id: 'keyboard',
+			actions: [
+				...codes.map((value) => ({ type: 'keyDown', value })),
+				...[...codes].reverse().map((value) => ({ type: 'keyUp', value }))
+			]
+		}
+	]);
+	await s.releaseActions();
+}
+
 export async function keys(w: InputWindow, codes: string[]) {
 	await w.snapshotWindows();
 	const s = await w.on();

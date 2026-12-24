@@ -10,10 +10,12 @@ const TRIGGER = 'data-ci-trigger';
 /** The layer the opener was in, once `markOpener` found it there. */
 const OPENER_LAYER = 'data-ci-opener-layer';
 
+/** The guards at each end of the app's modal dialogs (lib/ui/tabWrap.ts): a way round, not a stop. */
+const TAB_GUARD = 'data-tab-guard';
 /** What the keyboard reaches with Tab. */
 const TABBABLE =
 	'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),' +
-	'textarea:not([disabled]),summary,[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+	`textarea:not([disabled]),summary,[contenteditable="true"],[tabindex]:not([tabindex="-1"]):not([${TAB_GUARD}])`;
 
 /**
  * Remembers the control `seek` last marked as the opener of the layer it is about to open. Call it
@@ -110,6 +112,20 @@ function focusStyled(candidates: Element[]) {
 	return styled;
 }
 
+const resting = {
+	/** What may hold the focus between stops without resting there: see focusState's `resting`. */
+	exempt(active: Element, stops: Element[]) {
+		if (stops.some((e) => e.contains(active))) return true;
+		if (/^(iframe|object|embed|video|audio)$/.test(active.localName)) return true;
+		if ((active as HTMLElement).isContentEditable) return true;
+		if (active.scrollHeight > active.clientHeight || active.scrollWidth > active.clientWidth) {
+			const { overflowX, overflowY } = getComputedStyle(active);
+			if (/auto|scroll/.test(overflowX + ' ' + overflowY)) return true;
+		}
+		return false;
+	}
+};
+
 /**
  * Where the ring of the focused element is drawn, and whether it shows:
  * - on the element itself: its outline (the browser's own ring among them), or a ring-shaped shadow
@@ -128,6 +144,18 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 		// Older than :focus-visible: the ring is judged by the style alone.
 	}
 	const found = (how: string) => ({ visible: focusVisible, how: (focusVisible ? '' : 'not :focus-visible, ') + how });
+	// Chromium's date and time fields: Shift+Tab enters on the calendar button, inside the field's own shadow
+	// tree, where the field matches neither :focus nor :focus-visible and the browser rings the button itself
+	// (seen in Edge's pictures).
+	if (active instanceof HTMLInputElement && /^(date|time|datetime-local|month|week)$/.test(active.type)) {
+		let inPicker = false;
+		try {
+			inPicker = !active.matches(':focus');
+		} catch {
+			// Older than :focus in this form: judged by the style below.
+		}
+		if (inPicker) return { visible: true, how: "the browser's own ring on the calendar button of " + describe(active) };
+	}
 	const own = styleOf(active);
 	const width = parseFloat(own.outlineWidth) || 0;
 	if (own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
@@ -176,7 +204,8 @@ function onTrigger(opener: Element | null, active: Element) {
 /**
  * The focus as the layer checks see it: the top layer, the focused element, whether it is inside the
  * layer, on the opener `markOpener` remembered, or on the trigger of the closed menu that opener was
- * in, whether its ring shows, and how many stops Tab has in the layer (or the page).
+ * in, whether its ring shows, and the stops Tab has in the layer (or the page): how many, their names,
+ * and which one has the focus.
  */
 export function focusState() {
 	const top = topLayer();
@@ -187,22 +216,40 @@ export function focusState() {
 	const tabbable = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
 		(e) => e.tabIndex >= 0 && (shown(e) || (drawnElsewhere(e) && !e.closest('[inert],[hidden]')))
 	);
-	// A group of radios is one stop.
+	// A group of radios is one stop: its first radio stands for it, and any radio of it is on it.
 	const groups = new Set<string>();
-	const stops = tabbable.filter((e) => {
+	const group = (e: Element) => {
 		const radio = e as HTMLInputElement;
-		if (radio.type !== 'radio' || !radio.name) return true;
-		if (groups.has(radio.name)) return false;
-		groups.add(radio.name);
+		return radio.type === 'radio' && radio.name ? radio.name : null;
+	};
+	const list = tabbable.filter((e) => {
+		const name = group(e);
+		if (!name) return true;
+		if (groups.has(name)) return false;
+		groups.add(name);
 		return true;
-	}).length;
+	});
+	const stops = list.length;
+	const at = none ? -1 : list.findIndex((e) => e === active || (group(e) !== null && group(e) === group(active!) && e.closest('form') === active!.closest('form')));
+	const inside = !none && !!top && top.element.contains(active);
 	return {
 		layer: top?.kind ?? null,
 		active: none ? null : describe(active),
-		inside: !none && !!top && top.element.contains(active),
+		inside,
+		/**
+		 * Whether the focus rests inside the layer on something Tab does not stop on: not the layer itself,
+		 * a stop or what is in one, an area that scrolls (Firefox stops there), a frame or a player.
+		 */
+		resting: inside && active !== top!.element && at < 0 && !resting.exempt(active!, list),
 		opener: !none && !!opener && onOpener(opener, active),
 		trigger: !none && onTrigger(opener, active),
 		ring: none ? { visible: false, how: 'nothing has the focus' } : ring(active, top?.element),
-		stops
+		stops,
+		/** Which of the stops has the focus, in document order (Tab's order without positive tabindex); null for none. */
+		stop: at < 0 ? null : at,
+		/** Each stop, described, in that order: for naming the stops a walk never reached. */
+		names: list.map((e) => describe(e)),
+		/** Whether the document has the focus at all: not while the browser's own interface holds it. */
+		pageFocused: document.hasFocus()
 	};
 }

@@ -231,7 +231,9 @@ class Desktop implements DesktopDevice {
 			},
 			emulated: this.engine !== 'safari'
 		};
-		this.key = (key) => this.guard(() => input.keys(this, [keyCode(key)]));
+		// A chord (Shift+Tab) holds its first keys while the last is pressed; `+` alone is a character.
+		this.key = (key) =>
+			this.guard(() => (key.length > 1 && key.includes('+') ? input.chord(this, key.split('+').map(keyCode)) : input.keys(this, [keyCode(key)])));
 		const sameBrowserApp = !!app?.owner;
 		if (this.engine !== 'safari') this.print = () => this.guard(() => this.pdf());
 		if (sameBrowserApp) return;
