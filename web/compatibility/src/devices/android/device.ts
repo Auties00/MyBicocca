@@ -60,7 +60,7 @@ import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, type BrowserUi } from './browserUi.ts';
 import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { addressOf, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { addressOf, afterRebuild, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
@@ -1363,6 +1363,7 @@ export class AndroidDevice implements Device {
 		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
 			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
+			await this.#followRebuiltTab('the font size changed');
 		}
 		if (settings.desktopSite !== undefined && settings.desktopSite !== s.desktopSite) {
 			await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
@@ -1625,6 +1626,42 @@ export class AndroidDevice implements Device {
 		if (!this.#app) throw new Unsupported(`${this.info.browser}'s bar does not move`);
 		await placeBars(this.#ui, this.#app, where);
 		this.#placed = where;
+		await this.#followRebuiltTab('its bar moved');
+	}
+
+	/**
+	 * Chrome builds its tab again when the system's font size changes (Chrome 138 on Android 9,
+	 * Repro28): the driver's handle for it goes, and for a moment no tab is listed at all. Every
+	 * later call found "The browser's own tab is gone" (CI run 51320866412, the text size scenarios).
+	 * Waited for, up to 15 s, the one tab there then is taken as the device's own; with more than one,
+	 * which is the page's cannot be told, and the device is lost. Followed after a move of the bar
+	 * too, in case: no rebuild was seen for one. `why` names what was changed, for the log.
+	 */
+	async #followRebuiltTab(why: string): Promise<void> {
+		if (!(this.#page instanceof WebDriverChannel) || !this.#mainHandle) return;
+		const before = this.#mainHandle;
+		this.#mainHandle = undefined;
+		try {
+			const end = Date.now() + 15_000;
+			let next = afterRebuild(before, await this.#web((b) => b.getWindowHandles()));
+			while (next === 'wait' && Date.now() < end) {
+				await this.#sleep(500);
+				next = afterRebuild(before, await this.#web((b) => b.getWindowHandles()));
+			}
+			if (next === 'keep') {
+				this.#mainHandle = before;
+				return;
+			}
+			if (next === 'wait' || 'lost' in next)
+				throw new DeviceDied(`${this.info.browser} built its tabs again as ${why}, and has ${next === 'wait' ? 0 : next.lost}: which is the page's is not known`);
+			const tab = next.follow;
+			this.#currentHandle = undefined;
+			await this.#web((b) => b.switchToWindow(tab));
+			await this.#adoptWindows();
+			console.log(`${this.info.browser} built its tab again as ${why}: the driver follows the new one`);
+		} finally {
+			this.#mainHandle ??= before;
+		}
 	}
 
 	/**

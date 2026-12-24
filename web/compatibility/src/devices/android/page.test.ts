@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
-import { classify, isDead, pageGone, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { afterRebuild, classify, isDead, pageGone, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 
 // The drivers' words in CI run 51154186076, after Chrome closed the device's tab and then stopped.
 const noContext = () => Object.assign(Error('No such context found.'), { name: 'WebDriverError' });
@@ -82,4 +82,11 @@ test('Back that changes nothing fails, saying where the tab still is', async () 
 		traversed(tab([[0, 'doc-1', '/calendar?view=week']]), 'doc-1', '/calendar?view=week', 'Back', { timeout: 600 }),
 		/Back: no new document and no new address in this tab within 600 ms \(still at \/calendar\?view=week\)/
 	);
+});
+
+test('after the browser built its tab again: keep it, wait while none is listed, follow the one there, or give up', () => {
+	assert.equal(afterRebuild('a', ['a', 'b']), 'keep');
+	assert.equal(afterRebuild('a', []), 'wait');
+	assert.deepEqual(afterRebuild('a', ['c']), { follow: 'c' });
+	assert.deepEqual(afterRebuild('a', ['c', 'd']), { lost: 2 });
 });

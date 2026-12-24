@@ -33,6 +33,10 @@ area(() => {
 			if (app !== 'chrome') skip(`Only Chrome takes policies from the device owner (TestDPC); this is ${app}`);
 			if (!d.inspect) skip(`${browser} is not driven through chromedriver: chrome://policy cannot be read`);
 			const { CHROMIUM_POLICIES } = await import('../../devices/android/index.ts');
+			// Chrome 138 on Android 9 (the API 28 image, 24 Dec 2026) answers chrome://policy with
+			// ERR_FAILED, typed by hand into its address bar as well, while the device owner does deliver
+			// the restrictions (`dumpsys activity service com.afwsamples.testdpc get-app-restrictions`
+			// lists all eight for com.android.chrome). Whether Chrome applies them there is not shown.
 			const text = await d.inspect('chrome://policy');
 			const absent = missing(text, Object.keys(CHROMIUM_POLICIES));
 			// What the page showed instead: no policies at all, or others, says which side failed.
