@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
-import { audit, controlled, path, shown, until, visit } from '../steps.ts';
+import { audit, controlled, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -58,15 +58,24 @@ area(() => {
 	// does: the worker asks the network for the page first and answers with the kept one only when that
 	// fails, so the page's own request is cut. Offline use is the worker's: one that never controls
 	// the page fails here, with what became of it.
-	scenario('offline while using the app', async (_t, c) => {
+	// Without a worker (`workerless`), what the app has already loaded is all it has: it must say so,
+	// or show it, and stay usable; a reload then is the browser's own error page, not the app's.
+	scenario('offline while using the app', async (t, c) => {
 		const d = c.device;
+		const none = workerless(d);
 		await visit(d, c.site, 'services');
-		await controlled(d, c.site);
+		if (none) await uncontrolled(d, c.site, none);
+		else await controlled(d, c.site);
 		c.site.network = 'offline';
 		await d.call('click', [LINK]);
 		// The app says it is offline, or shows what it has: either way it stays usable.
 		await delay(3000);
 		await shown(d, 'the page offline', 30_000);
+		if (none) {
+			await audit(d, 'offline without a service worker');
+			cutSomething(c.site, 'offline while using the app');
+			return t.diagnostic(`No reload offline: ${none}`);
+		}
 		await d.reload();
 		await shown(d, 'the page reloaded offline', 30_000);
 		await audit(d, 'offline');

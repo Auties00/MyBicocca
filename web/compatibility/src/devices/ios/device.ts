@@ -21,7 +21,8 @@ import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
-import type { Viewport } from '../../page/contract.ts';
+import { TARGET, type Viewport } from '../../page/contract.ts';
+import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import {
@@ -610,9 +611,50 @@ export class IosDevice implements Device {
 					continue;
 				}
 				if (answer.error !== undefined) throw new PageError(`${String(name)} threw in the page: ${answer.error}`);
+				if (name === 'inspect') return (await this.onScreen(args[0] as string | undefined, answer.value as Inspected)) as never;
 				return answer.value as never;
 			}
 		});
+	}
+
+	/**
+	 * On iOS 15, a control the page places outside its visible part by Safari's offset alone
+	 * (`offsetAlone`) is looked for on the screen as it is, the keyboard left where it is: marks the
+	 * screen shows are the visible part's, whatever Safari says, and the page's word is then put
+	 * right, as the log says. A control the screen does not show stays outside.
+	 */
+	private async onScreen(selector: string | undefined, found: Inspected): Promise<Inspected> {
+		if (!selector || parseVersion(this.core.sim.version).major > 15 || !offsetAlone(found)) return found;
+		if (!(await this.drawnNow({ css: selector }))) return found;
+		console.log(`${selector}: outside the visible part only by Safari's offset (${found.top} px), and drawn on the screen: in view`);
+		return { ...found, violation: undefined };
+	}
+
+	/**
+	 * Whether the control's marks show on the screen as it is now: marked in place, not through `seek`,
+	 * which scrolls a control it finds out of reach (by the same wrong offset), and no keyboard put away.
+	 */
+	private async drawnNow(what: { css: string }) {
+		const marked = await this.script<boolean>(
+			`for (const e of document.querySelectorAll('[${TARGET}]')) e.removeAttribute('${TARGET}');
+const e = document.querySelector(arguments[0]);
+if (!e) return false;
+e.setAttribute('${TARGET}', '');
+return true;`,
+			false,
+			what.css
+		);
+		if (!marked) return false;
+		await this.call('paint', []);
+		try {
+			for (let look = 0; look < 3; look++) {
+				if (look) await delay(300);
+				if ('found' in findMarkers((await this.frame()).png)) return true;
+			}
+			return false;
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
 	}
 
 	// ---- The screen -------------------------------------------------------------------------------
@@ -1117,8 +1159,11 @@ export class IosDevice implements Device {
 			await clearSafariTabs(core.sim.udid, this.token);
 			await this.sim().openUrl(url);
 		} else {
-			// The apps start again with their launch arguments; Firefox then opens the address.
-			await this.driver.execute('mobile: launchApp', { bundleId: bundle, arguments: launchArguments(core.target, url) });
+			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
+			// set (`launchctl setenv TZ`, settings.ts) is given in their own environment too: one started by
+			// XCTest did not see it, its page staying in UTC (CI run 51320866412, WKWebView on iOS 15.5).
+			const environment = core.state.timeZone ? { TZ: core.state.timeZone } : undefined;
+			await this.driver.execute('mobile: launchApp', { bundleId: bundle, arguments: launchArguments(core.target, url), ...(environment && { environment }) });
 			if (core.target.browser === 'firefox') await this.sim().openUrl(openUrl(core.target, url));
 		}
 		await this.toWeb();
@@ -1150,6 +1195,19 @@ export function underKeyboard(target: { rect: { y: number; height: number }; vie
 	const middle = target.rect.y + target.rect.height / 2;
 	const { offsetTop, height } = target.viewport.visual;
 	return middle < offsetTop || middle > offsetTop + height;
+}
+
+/**
+ * iOS 15's Safari gives the visible part a wrong offset while the keyboard is up: 133.5 and 203 px
+ * down the page, where the screen showed the PIN field whole above the keys, the height right to the
+ * half pixel (CI run 51320866412, iOS 15.5: "keyboard covering part of the page", "turning while
+ * typing"). Whether a control the page places outside its visible part is outside by that offset
+ * alone: inside, were the offset 0, with the width and height the page gives.
+ */
+export function offsetAlone(found: Pick<Inspected, 'violation' | 'left' | 'top' | 'width' | 'height' | 'rect'>) {
+	if (found.violation !== 'Control outside visible viewport' || !found.rect || !(found.top > 1)) return false;
+	const [left, top, right, bottom] = found.rect;
+	return top >= -1 && bottom <= found.height + 1 && left >= found.left - 1 && right <= found.left + found.width + 1;
 }
 
 /** For the unit tests of leases: the device's classes, built around a stand-in driver. */

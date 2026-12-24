@@ -76,7 +76,10 @@ function reporting() {
 			if (late.length < 20) return;
 		}
 		const error = event.error as Error | undefined;
-		report('exception', event.message, error?.stack);
+		// Where it was thrown, when it has no stack: nowhere for a script whose errors the browser keeps
+		// to itself ("Script error.": another origin's, or one the web inspector ran).
+		const where = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : 'no source given: a script of another origin, or one the web inspector ran';
+		report('exception', event.message, error?.stack || where);
 	});
 	// After the page's own listeners: one that recovers (a reload) takes the rejection from the report.
 	addEventListener('unhandledrejection', (event) =>
