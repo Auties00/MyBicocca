@@ -79,7 +79,8 @@ test('every iOS release has three iPhones and two iPads, one screen each', () =>
 	assert.equal(new Set(versions).size, versions.length, 'each release once');
 	versions.slice(1).forEach((v, i) => assert.ok(below(versions[i], v), `${versions[i]} before ${v}`));
 	for (const { version } of IOS) {
-		const safari = ios.filter((t) => t.version === version && t.browser === 'safari');
+		// A target run in parts (IOS_PARTS) is still one target: counted once, by its first part.
+		const safari = ios.filter((t) => t.version === version && t.browser === 'safari' && (t.part?.index ?? 1) === 1);
 		assert.equal(
 			safari.filter((t) => t.family === 'phone' && t.device.startsWith('iPhone')).length,
 			3
@@ -567,7 +568,8 @@ test('an iOS target run in parts: one job each, the same screen, every scenario 
 	for (let n = 0; n < 50; n++) assert.equal(parts.filter((p) => partHas(n, p.part)).length, 1, `scenario ${n}`);
 	assert.deepEqual(inParts(target, 1), [target]);
 	assert.ok(partHas(7, undefined));
-	// None split until the owner's decision turns it on.
-	assert.deepEqual(IOS_PARTS, {});
-	assert.ok(targets.every((t) => t.kind !== 'ios' || !t.part));
+	// The versions measured near the limit run in parts; every other target is one job.
+	assert.deepEqual(IOS_PARTS, { '27.2': 3, '18.6': 2 });
+	const counts: Readonly<Record<string, number>> = IOS_PARTS;
+	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, counts[t.version], t.id);
 });
