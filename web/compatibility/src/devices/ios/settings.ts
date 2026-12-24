@@ -8,7 +8,8 @@ import { place } from './bars.ts';
 import type { IosDevice } from './device.ts';
 import { unwriteBars } from './provision.ts';
 import { USER_AGENT, type Sees } from './scripts.ts';
-import { until } from './shell.ts';
+import { run, until } from './shell.ts';
+import { Env } from '../../config/env.ts';
 import * as ui from './ui.ts';
 import { contentSize } from './versions.ts';
 
@@ -57,9 +58,8 @@ export async function change(d: View, settings: Partial<Settings>) {
 		relaunch = true;
 	}
 	if (settings.timeZone !== undefined && settings.timeZone !== core.state.timeZone) {
+		await hostZone(d, settings.timeZone);
 		core.state.timeZone = settings.timeZone;
-		// Read by the browser's processes when they start.
-		await d.sim().spawnProcess(['launchctl', 'setenv', 'TZ', settings.timeZone]);
 		relaunch = true;
 	}
 	if (relaunch) await d.reopenNow((await d.doc()).url);
@@ -155,13 +155,31 @@ async function proveSettings(d: View, settings: Partial<Settings>) {
 	}
 }
 
+/**
+ * The simulator's time zone, which is the host Mac's: set there, read by the browser's processes when
+ * they start (the browser is started again after). `launchctl setenv TZ` in the simulator did not reach
+ * the page, in Safari on iOS 15.5 and 18.6 nor in WKWebView (CI runs 51320866412 and 51415341818), and
+ * the Mac's own zone did, at once (51415341818, iOS 18.6). It is the job's own Mac on CI, one target
+ * at a time; on anyone else's it is not touched. `undefined` puts back the zone it had before.
+ */
+export async function hostZone(d: Pick<View, 'core' | 'token'>, zone: string | undefined) {
+	const { core } = d;
+	if (Env.parse(process.env).CI !== 'true') throw new Unsupported("The simulator's time zone is the Mac's own: it is changed on CI only, where the Mac is the job's");
+	d.token.check('time zone');
+	core.hostZone ??= /Time Zone: (\S+)/.exec(await run('sudo', ['systemsetup', '-gettimezone']))?.[1] ?? 'GMT';
+	const to = zone ?? core.hostZone;
+	d.token.check('time zone');
+	const said = await run('sudo', ['systemsetup', '-settimezone', to]);
+	if (!said.includes(to)) throw Error(`The Mac's time zone was not set to ${to}: ${said.trim()}`);
+}
+
 /** Puts back what a scenario changed: per-site settings on their site, the rest anywhere. */
 export async function restore(d: View) {
 	const { core } = d;
 	const base = core.baseline();
 	const state = core.state;
 	if (state.timeZone !== undefined) {
-		await d.sim().spawnProcess(['launchctl', 'unsetenv', 'TZ']);
+		await hostZone(d, undefined);
 		state.timeZone = undefined;
 		await d.reopenNow(core.blank);
 		// Back to what the page saw at launch.

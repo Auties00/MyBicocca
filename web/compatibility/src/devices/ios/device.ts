@@ -69,7 +69,7 @@ import {
 	type Provisioned
 } from './provision.ts';
 import { BLUR, DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
-import { change, restore } from './settings.ts';
+import { change, hostZone, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
 import { APPS, SAFARI, describeScreen, isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
@@ -149,6 +149,8 @@ export class Core {
 	 * cost a browser restart per configuration (`launchctl setenv TZ`).
 	 */
 	pageTimeZone?: string;
+	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
+	hostZone?: string;
 	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
 	keyboardEvidence = 0;
 	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
@@ -1224,6 +1226,9 @@ return true;`,
 			if (error instanceof Abandoned) throw error;
 			console.warn(`The last film was not finished: ${error.message}`);
 		});
+		// The Mac's own time zone, which the last scenario may have changed, as it was.
+		if (core.state.timeZone !== undefined)
+			await hostZone(this, undefined).catch((error: Error) => console.warn(`The Mac's time zone was not put back: ${error.message}`));
 		await Promise.race([this.driver.deleteSession().catch(() => {}), delay(30000)]);
 		this.token.check('close');
 		await core.appium.stop();
