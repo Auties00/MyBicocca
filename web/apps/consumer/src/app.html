@@ -31,6 +31,34 @@
 			type="font/woff2"
 			crossorigin
 		/>
+		<script>
+			/* A browser too old for what the app's code needs, whatever the limits it is tested to: no
+			   module scripts (the code itself); no <dialog> (its sheets and dialogs: Firefox before 98,
+			   Safari before 15.4); no String.prototype.replaceAll, which no polyfill brings, shipped by
+			   Chrome with the syntax the code is written in (??= and the like, Chrome 85), which a
+			   script that must parse everywhere cannot try itself. Such a browser is told so, in Italian
+			   and English as #start-failed, and nothing else of the app shows or reloads (#unsupported
+			   below). */
+			(function () {
+				var root = document.documentElement;
+				if (
+					'noModule' in document.createElement('script') &&
+					/* Also the private methods (#name() {}) the code holds, which Firefox 90 and Safari 15 brought:
+					   older ones have no <dialog> either, so this one condition stands for both. */
+					'HTMLDialogElement' in window &&
+					typeof String.prototype.replaceAll === 'function'
+				)
+					return;
+				window.__mybicoccaUnsupported = true;
+				root.className += ' unsupported';
+				/* Put in the page only here: elsewhere the words are no text of it (not for search engines,
+				   link previews, printing or screen readers); and an alert is read out as it appears. */
+				document.addEventListener('DOMContentLoaded', function () {
+					var words = document.getElementById('unsupported-notice');
+					if (words && words.content) document.body.appendChild(words.content.cloneNode(true));
+				});
+			})();
+		</script>
 		<style>
 			html {
 				color-scheme: light dark;
@@ -57,9 +85,14 @@
 				}
 			}
 			/* Over the whole window, whatever the app's own styles that did load make of the body. */
-			#start-failed {
+			#start-failed,
+			#unsupported {
 				position: fixed;
-				inset: 0;
+				/* Each side: a browser too old for the app may not know inset (Chrome before 87). */
+				top: 0;
+				right: 0;
+				bottom: 0;
+				left: 0;
 				z-index: 2147483647;
 				display: grid;
 				place-content: center;
@@ -75,9 +108,14 @@
 			#start-failed[hidden] {
 				display: none;
 			}
-			#start-failed > * {
+			#start-failed > *,
+			#unsupported > * {
 				max-inline-size: 32rem;
 				margin: 0;
+			}
+			/* A browser too old (the script above): the notice alone. */
+			html.unsupported body > :not(#unsupported) {
+				display: none !important;
 			}
 			#start-failed a {
 				justify-self: start;
@@ -87,12 +125,14 @@
 				color: inherit;
 				text-decoration: none;
 			}
-			html[data-theme='dark'] #start-failed {
+			html[data-theme='dark'] #start-failed,
+			html[data-theme='dark'] #unsupported {
 				background: #121010;
 				color: #f2eeee;
 			}
 			@media (prefers-color-scheme: dark) {
-				html:not([data-theme='light']) #start-failed {
+				html:not([data-theme='light']) #start-failed,
+				html:not([data-theme='light']) #unsupported {
 					background: #121010;
 					color: #f2eeee;
 				}
@@ -140,7 +180,7 @@
 				var autoKey = 'mybicocca:auto-reloads';
 				var autoMark = 'mybicoccaAutoReloads';
 				var marker = 'mybicoccaStartReload';
-				if (window.__mybicoccaStarted) return;
+				if (window.__mybicoccaStarted || window.__mybicoccaUnsupported) return;
 				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
 				if (window.__mybicoccaReloading) return event.preventDefault();
 				var giveUp = function () {
@@ -318,6 +358,21 @@
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<!-- Put in the page by the first script above in a browser too old for the app: plain HTML,
+		     readable with none of the app's code or styles, and inert until then (a template's content is
+		     no text of the page). The words are the catalogue's (ui_unsupported_browser). -->
+		<template id="unsupported-notice">
+			<div id="unsupported" role="alert">
+				<p lang="it">
+					Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna iOS)
+					o apri MyBicocca con un browser recente.
+				</p>
+				<p lang="en">
+					This browser is too old for MyBicocca. Update it (on iPhone and iPad, update iOS) or open
+					MyBicocca in a recent browser.
+				</p>
+			</div>
+		</template>
 		<div style="display: contents">%sveltekit.body%</div>
 		<!-- Shown by the guard above once the app's start has failed for good: plain HTML, readable
 		     with no style sheet or script of the app, and a link that loads the page again without one. -->

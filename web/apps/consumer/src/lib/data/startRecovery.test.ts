@@ -12,8 +12,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const APP_HTML = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
 /** The root layout, whose call of startWhenShown this model plays as `layout`. */
 const ROOT_LAYOUT = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
-/** The head's script: the leaving, the guard of the start, and the rest it holds. */
-const HEAD_SCRIPT = /<script>([\s\S]*?)<\/script>/.exec(APP_HTML)![1];
+/** The head's script of the leaving, the guard of the start, and the rest it holds. */
+const HEAD_SCRIPT = [...APP_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+	.map((m) => m[1]!)
+	.find((script) => script.includes('unhandledrejection'))!;
 
 type Failing = 'start' | 'layout' | 'route' | 'dynamic';
 type Mode = 'permanent' | 'once' | 'after 31 s';
