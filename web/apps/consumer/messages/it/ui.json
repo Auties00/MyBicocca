@@ -1,5 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"ui_unsupported_browser": "Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna iOS) o apri MyBicocca con un browser recente.",
 	"ui_close": "Chiudi",
 	"ui_cancel": "Annulla",
 	"ui_back": "Indietro",
