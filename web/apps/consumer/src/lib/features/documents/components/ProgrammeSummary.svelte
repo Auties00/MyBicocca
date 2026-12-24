@@ -219,4 +219,10 @@
 			border-radius: 0;
 		}
 	}
+
+	/* Values wrap. */
+	:global(html[data-large-text]) .value {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 </style>

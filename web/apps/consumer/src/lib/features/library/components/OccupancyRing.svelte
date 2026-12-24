@@ -112,4 +112,13 @@
 			transition: none;
 		}
 	}
+
+	/* As large as the ring holds. */
+	:global(html[data-large-text]) .value {
+		font-size: min(0.8125rem, 16px);
+	}
+
+	:global(html[data-large-text]) .lg .value {
+		font-size: min(1.625rem, 32px);
+	}
 </style>

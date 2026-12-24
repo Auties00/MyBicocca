@@ -244,4 +244,26 @@
 			transition: none;
 		}
 	}
+
+	/* The time goes over the subject, which is not cut short. */
+	:global(html[data-large-text]) .main {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:global(html[data-large-text]) .unread-badge {
+		min-inline-size: max(20px, 1.125rem);
+		block-size: max(20px, 1.125rem);
+	}
+
+	:global(html[data-large-text]) .when {
+		order: -1;
+	}
+
+	:global(html[data-large-text]) .subject {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .who {
+		white-space: normal;
+	}
 </style>

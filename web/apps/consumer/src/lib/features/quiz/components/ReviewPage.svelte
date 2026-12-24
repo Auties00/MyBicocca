@@ -454,4 +454,13 @@
 		background: var(--surface);
 		box-shadow: var(--elev-1);
 	}
+
+	/* The grade and what it is out of keep to the card. */
+	:global(html[data-large-text]) .figure {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .value {
+		font-size: min(clamp(3.5rem, 2.8rem + 3vw, 5rem), 20vw, 90px);
+	}
 </style>

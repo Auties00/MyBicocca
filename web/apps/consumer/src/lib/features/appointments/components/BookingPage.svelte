@@ -709,4 +709,11 @@
 		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
 	}
+
+	/* On a short screen the bar, taller with its text, would cover the days: it stays at the page's end. */
+	@media (height < 700px) {
+		:global(html[data-large-text]) .bar {
+			position: static;
+		}
+	}
 </style>

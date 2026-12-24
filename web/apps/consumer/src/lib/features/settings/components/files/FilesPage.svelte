@@ -332,4 +332,17 @@
 			display: none;
 		}
 	}
+
+	/* The choice goes under the kind of file where it would leave it few words. */
+	:global(html[data-large-text]) .kind {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .text {
+		flex-basis: 8rem;
+	}
+
+	:global(html[data-large-text]) .value {
+		padding-inline-start: 0;
+	}
 </style>

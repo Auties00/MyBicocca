@@ -505,4 +505,9 @@
 		font: var(--type-meta);
 		text-wrap: pretty;
 	}
+
+	/* The status goes under the seat. */
+	:global(html[data-large-text]) .pass-top {
+		flex-wrap: wrap;
+	}
 </style>

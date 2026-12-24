@@ -195,4 +195,9 @@
 			border-radius: 0 0 calc(var(--r-lg) * 1.5) calc(var(--r-lg) * 1.5);
 		}
 	}
+
+	/* One fact under the other where they no longer share the line. */
+	:global(html[data-large-text]) .footer {
+		flex-wrap: wrap;
+	}
 </style>

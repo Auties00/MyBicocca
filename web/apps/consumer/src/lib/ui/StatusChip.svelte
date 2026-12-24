@@ -117,4 +117,12 @@
 		--s-fg: var(--on-gold-container);
 		--s-icon: var(--gold);
 	}
+
+	/* A long status takes a second line. */
+	:global(html[data-large-text]) .status {
+		block-size: auto;
+		min-block-size: 26px;
+		padding-block: max(4px, 0.35em);
+		white-space: normal;
+	}
 </style>

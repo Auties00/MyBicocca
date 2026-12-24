@@ -195,4 +195,17 @@
 		opacity: 0.4;
 		cursor: not-allowed;
 	}
+
+	/* The segments share a row of a fixed width: less room beside their labels, and a second line. */
+	:global(html[data-large-text]) .segment {
+		font-size: min(0.875rem, 6vw);
+		padding: 4px 6px;
+		white-space: normal;
+		text-align: center;
+	}
+
+	:global(html[data-large-text]) .caption {
+		font-size: min(0.625rem, 3.6vw);
+		letter-spacing: 0;
+	}
 </style>

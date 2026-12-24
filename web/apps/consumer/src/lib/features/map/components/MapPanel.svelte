@@ -36,4 +36,28 @@
 	.detail {
 		inline-size: var(--detail-w);
 	}
+
+	/*
+	 * On a phone on its side larger text can fill the panel with the level's head alone, and leave
+	 * its list no room: the whole panel scrolls then, the head with it.
+	 */
+	@media (height < 600px) {
+		:global(html[data-large-text]) .panel {
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			/* The bar with the title comes over the panel once its own title has scrolled away. */
+			scroll-padding-block-start: calc(var(--topbar-h) + var(--safe-top));
+			scrollbar-width: thin;
+		}
+
+		:global(html[data-large-text]) .panel > :global(.level) {
+			flex: none;
+			block-size: auto;
+		}
+
+		:global(html[data-large-text]) .panel :global([data-level-body]) {
+			flex: none;
+			overflow: visible;
+		}
+	}
 </style>

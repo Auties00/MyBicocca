@@ -900,4 +900,9 @@
 		min-block-size: 48px;
 		padding-inline: 12px;
 	}
+
+	/* As many tiles to a row as hold their names. */
+	:global(html[data-large-text]) .tiles {
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+	}
 </style>

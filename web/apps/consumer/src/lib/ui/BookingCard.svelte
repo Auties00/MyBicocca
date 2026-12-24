@@ -153,4 +153,27 @@
 	.pending {
 		font-weight: 600;
 	}
+
+	/* The status goes under the text, and nothing is cut short. */
+	:global(html[data-large-text]) .main {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .text {
+		flex-basis: 7rem;
+	}
+
+	:global(html[data-large-text]) .title {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .when {
+		flex: 0 1 auto;
+	}
+
+	:global(html[data-large-text]) .subtitle,
+	:global(html[data-large-text]) .place span,
+	:global(html[data-large-text]) .when {
+		white-space: normal;
+	}
 </style>

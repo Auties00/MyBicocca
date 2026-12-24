@@ -1064,4 +1064,11 @@
 			display: block;
 		}
 	}
+
+	/* Nothing is cut short: a row grows. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .subtitle {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 </style>

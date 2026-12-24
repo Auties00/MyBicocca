@@ -174,4 +174,16 @@
 			display: none;
 		}
 	}
+
+	/* Three to a phone's row: the name under its knob, as large as the card holds. */
+	@container (width < 9rem) {
+		:global(html[data-large-text]) .caption {
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		:global(html[data-large-text]) .label {
+			font-size: min(0.875rem, 15cqi);
+		}
+	}
 </style>

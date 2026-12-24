@@ -3774,4 +3774,36 @@
 			padding: var(--sp-2);
 		}
 	}
+
+	/* Whole names: wider days, and a dish's buttons under it on a phone. */
+	:global(html[data-large-text]) .day-strip button {
+		flex-basis: max(156px, 8rem);
+	}
+
+	:global(html[data-large-text]) .day-strip button > small {
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .place-picker strong {
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .course-filter button {
+		flex-shrink: 1;
+	}
+
+	:global(html[data-large-text]) .dish-name strong {
+		display: block;
+	}
+
+	@media (width < 600px) {
+		:global(html[data-large-text]) .course li {
+			grid-template-columns: 58px minmax(0, 1fr);
+		}
+
+		:global(html[data-large-text]) .dish-actions {
+			grid-column: 1 / -1;
+			justify-self: end;
+		}
+	}
 </style>

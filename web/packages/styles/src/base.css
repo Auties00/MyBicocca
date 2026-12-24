@@ -10,10 +10,13 @@
 	}
 
 	html {
-		/* Firefox on Android enlarges some texts and not others on a page fitted to the screen (app.html). */
-		-moz-text-size-adjust: none;
+		/*
+		 * An iPhone on its side otherwise resizes texts by itself, and Firefox on Android enlarges some
+		 * and not others on a page fitted to the screen (app.html). In this order, Firefox reading both,
+		 * and without the unprefixed name, for which the minifier drops the iPhone's.
+		 */
 		-webkit-text-size-adjust: 100%;
-		text-size-adjust: 100%;
+		-moz-text-size-adjust: none;
 		tab-size: 4;
 	}
 
@@ -182,6 +185,28 @@
 
 	:where(time, data) {
 		font-variant-numeric: tabular-nums;
+	}
+
+	/*
+	 * An iPhone set to small text (app.html): iOS zooms the page in on a field under 16px as it takes
+	 * the focus, and leaves it so.
+	 */
+	html[data-small-text] :is(input, textarea, select, [contenteditable]) {
+		font-size: 16px !important;
+	}
+
+	/*
+	 * Enlarged text (marked by app.html, whoever enlarged it): long words may break with a hyphen, and a grid's column no one sized
+	 * keeps to its box instead of growing to its widest word or button. The components' own rules for
+	 * it are written the same way, so nothing changes where the text is the design's size.
+	 */
+	html[data-large-text] {
+		-webkit-hyphens: auto;
+		hyphens: auto;
+	}
+
+	html[data-large-text] :where(*) {
+		grid-auto-columns: minmax(0, auto);
 	}
 
 	:where(input, textarea, select)::placeholder {

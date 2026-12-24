@@ -509,4 +509,9 @@
 			display: none;
 		}
 	}
+
+	/* The rail keeps its width, and its labels their size, as iOS's own bars do. */
+	:global(html[data-large-text]) .rail .label {
+		font-size: min(0.75rem, 12px);
+	}
 </style>

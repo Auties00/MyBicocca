@@ -16,6 +16,7 @@
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import type { AccountModel } from './account.ts';
 	import AccountMenu from './AccountMenu.svelte';
+	import { fitTitle } from './fitTitle.ts';
 	import { activeDestination, shellHref } from './nav.ts';
 	import { shell } from './shell.svelte.ts';
 
@@ -118,8 +119,11 @@
 		{/if}
 		{#if header.title}
 			{#key header.title}
-				<span class="title" lang={header.titleLang} aria-hidden={!header.collapsed}
-					>{header.title}</span
+				<span
+					class="title"
+					lang={header.titleLang}
+					aria-hidden={!header.collapsed}
+					{@attach fitTitle}>{header.title}</span
 				>
 			{/key}
 		{/if}
@@ -351,5 +355,23 @@
 		.topbar {
 			display: none;
 		}
+	}
+
+	/*
+	 * The bar keeps its height, as iOS's own bars do: a long title takes two lines rather than losing
+	 * its end. This is its smallest size; `fitTitle` gives it what the bar has room for, and lets a
+	 * title too long even so take more lines, in a bar that much taller.
+	 */
+	:global(html[data-large-text]) .title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-hyphens: manual;
+		hyphens: manual;
+		overflow-wrap: anywhere;
+		font-size: min(1.0625rem, 20px, max(17px, 5.1vw));
+		line-height: 1.15;
+		white-space: normal;
 	}
 </style>

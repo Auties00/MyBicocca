@@ -252,4 +252,9 @@
 			transform: scale(0.78);
 		}
 	}
+
+	/* As large as the pin holds. */
+	:global(html[data-large-text]) .label {
+		font-size: min(0.8125rem, 15px);
+	}
 </style>

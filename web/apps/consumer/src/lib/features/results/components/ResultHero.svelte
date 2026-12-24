@@ -242,4 +242,13 @@
 			border-radius: calc(var(--r-lg) * 1.5);
 		}
 	}
+
+	/* The grade stops as the display sizes do. */
+	:global(html[data-large-text]) .numeral {
+		font-size: min(clamp(3.5rem, 2.8rem + 3cqi, 4.5rem), 90px);
+	}
+
+	:global(html[data-large-text]) .grade {
+		flex-wrap: wrap;
+	}
 </style>

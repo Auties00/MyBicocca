@@ -345,4 +345,36 @@
 			padding-inline: 14px 34px;
 		}
 	}
+
+	/* The date keeps to its column, and the reason for the deadline wraps. */
+	:global(html[data-large-text]) .day {
+		font-size: min(1.75rem, 36px);
+	}
+
+	:global(html[data-large-text]) .dense .day {
+		font-size: min(1.5rem, 28px);
+	}
+
+	:global(html[data-large-text]) .month {
+		font-size: min(0.6875rem, 17px);
+		letter-spacing: 0.04em;
+	}
+
+	:global(html[data-large-text]) .when {
+		flex-shrink: 1;
+	}
+
+	:global(html[data-large-text]) .kicker {
+		letter-spacing: 0.02em;
+	}
+
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .detail {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .kicker-lead {
+		flex-wrap: wrap;
+		white-space: normal;
+	}
 </style>

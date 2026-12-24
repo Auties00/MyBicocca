@@ -277,4 +277,21 @@
 		display: grid;
 		place-items: center;
 	}
+
+	/* A label longer than the button takes a second line. */
+	:global(html[data-large-text]) .btn {
+		padding-block: 8px;
+		-webkit-hyphens: manual;
+		hyphens: manual;
+		white-space: normal;
+		text-align: center;
+	}
+
+	:global(html[data-large-text]) .btn.icon-only {
+		padding-block: 0;
+	}
+
+	:global(html[data-large-text]) .text {
+		min-inline-size: 0;
+	}
 </style>

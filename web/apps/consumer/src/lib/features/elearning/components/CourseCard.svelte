@@ -548,4 +548,32 @@
 			transform: scale(0.4);
 		}
 	}
+
+	/* Nothing is cut short. */
+	:global(html[data-large-text]) .link,
+	:global(html[data-large-text]) .name {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	:global(html[data-large-text]) .code {
+		white-space: normal;
+	}
+
+	/* A phone's card has no room for the due label beside a larger title: it goes under it. */
+	@container (width < 430px) {
+		:global(html[data-large-text]) .deadline {
+			grid-template-columns: auto minmax(0, 1fr);
+			row-gap: 0;
+		}
+
+		:global(html[data-large-text]) .kind {
+			grid-row: span 2;
+		}
+
+		:global(html[data-large-text]) .due {
+			grid-column: 2;
+		}
+	}
 </style>

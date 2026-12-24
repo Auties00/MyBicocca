@@ -2075,4 +2075,55 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
+
+	/* The step scrolls with the page instead of being cut at the screen's end, and the names stay whole. */
+	:global(html[data-large-text]) .onboarding:not(.is-split) {
+		block-size: auto;
+		overflow: visible;
+	}
+
+	:global(html[data-large-text]) .palette-chip {
+		flex-direction: column;
+		padding-inline: 4px;
+	}
+
+	:global(html[data-large-text]) .palette-name {
+		font-size: min(0.875rem, 4.4vw);
+	}
+
+	/*
+	 * The words and the actions come before the picture of the app: it takes the height they leave,
+	 * and shows only where that is enough for it.
+	 */
+	:global(html[data-large-text]) .onboarding:not(.is-split) .preview-pane {
+		container: preview / size;
+		min-block-size: 0;
+	}
+
+	@container preview (height < 170px) {
+		:global(html[data-large-text]) .onboarding:not(.is-split) .showcase-canvas {
+			display: none;
+		}
+	}
+
+	@supports not (container-type: size) {
+		@media (height < 900px) {
+			:global(html[data-large-text]) .onboarding:not(.is-split) .preview-pane {
+				display: none;
+			}
+		}
+	}
+
+	/* The step's actions stay on the screen while its words scroll under them. */
+	@media (height >= 480px) {
+		:global(html[data-large-text]) .onboarding:not(.is-split) .dock-wrap {
+			--dock-end: calc(16px + var(--safe-bottom) + var(--chrome-bottom));
+			position: sticky;
+			inset-block-end: 0;
+			z-index: var(--z-sticky);
+			margin-block: -8px calc(-1 * var(--dock-end));
+			padding-block: 8px var(--dock-end);
+			background: var(--doodle-surface);
+		}
+	}
 </style>

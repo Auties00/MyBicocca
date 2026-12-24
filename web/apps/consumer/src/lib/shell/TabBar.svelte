@@ -168,4 +168,10 @@
 			display: none;
 		}
 	}
+
+	/* Tab names stop where the longest still fits, as iOS leaves its own tab bars at one size. */
+	:global(html[data-large-text]) .tab {
+		padding-inline: 2px;
+		font-size: min(0.6875rem, max(11px, 3.6vw), 16px);
+	}
 </style>

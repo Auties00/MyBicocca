@@ -123,4 +123,9 @@
 		font-weight: 450;
 		overflow-wrap: anywhere;
 	}
+
+	/* The number's column grows with it. */
+	:global(html[data-large-text]) .part {
+		grid-template-columns: max-content minmax(0, 1fr);
+	}
 </style>

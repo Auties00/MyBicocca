@@ -5,21 +5,32 @@ import { compactLabel, type CalendarEvent } from './model.ts';
 
 /**
  * Text widths at the event cards' fonts, measured on a canvas so a card knows what it can print
- * before it renders. They are measured again once the web fonts arrive.
+ * before it renders. They are measured again once the web fonts arrive, and when the text size
+ * changes with the page open (app.html).
  */
 let context: CanvasRenderingContext2D | null | undefined;
 let family = '';
 let remPx = 16;
+/** Under the default size on iOS, small text stops at 11px (the styles' smallText.ts). */
+let small = false;
 const widths = new Map<string, number>();
 
 if (typeof document !== 'undefined') {
 	document.fonts.addEventListener('loadingdone', () => widths.clear());
+	addEventListener('mybicocca:textsize', () => {
+		widths.clear();
+		context = undefined;
+	});
 }
 
-/* Whoever measured in an effect or a derived measures again once a font arrives. */
-const fontsLoaded = createSubscriber((update) => {
+/* Whoever measured in an effect or a derived measures again once a font arrives or the text size changes. */
+const textChanged = createSubscriber((update) => {
 	document.fonts.addEventListener('loadingdone', update);
-	return () => document.fonts.removeEventListener('loadingdone', update);
+	addEventListener('mybicocca:textsize', update);
+	return () => {
+		document.fonts.removeEventListener('loadingdone', update);
+		removeEventListener('mybicocca:textsize', update);
+	};
 });
 
 /** Card fonts as weight, size in rem and tracking in em; they match EventCard's styles. */
@@ -37,18 +48,20 @@ function canvas(): CanvasRenderingContext2D | null {
 	context = document.createElement('canvas').getContext('2d');
 	const root = getComputedStyle(document.documentElement);
 	family = root.getPropertyValue('--font-ui').trim() || 'sans-serif';
-	remPx = parseFloat(root.fontSize) || 16;
+	// Some browsers enlarge the text and not its computed size: app.html measures it.
+	remPx = 16 * parseFloat(root.getPropertyValue('--text-scale')) || parseFloat(root.fontSize) || 16;
+	small = document.documentElement.hasAttribute('data-small-text');
 	return context;
 }
 
 /** The width of `text` in CSS px, rounded up; an estimate where there is no canvas. */
 export function textWidth(text: string, [weight, size, tracking]: CardFont): number {
-	if (typeof document !== 'undefined') fontsLoaded();
+	if (typeof document !== 'undefined') textChanged();
 	const key = `${weight}/${size}/${text}`;
 	const known = widths.get(key);
 	if (known !== undefined) return known;
 	const ctx = typeof document === 'undefined' ? null : canvas();
-	const px = size * remPx;
+	const px = Math.max(size * remPx, small ? Math.min(11, size * 16) : 0);
 	let width: number;
 	if (ctx) {
 		ctx.font = `${weight} ${px}px ${family}`;
