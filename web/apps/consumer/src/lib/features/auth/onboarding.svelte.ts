@@ -1,6 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the courses map is replaced whole; the others are bookkeeping nothing renders */
 import { SvelteSet } from 'svelte/reactivity';
 import { v4 as randomUUID } from 'uuid';
+import { holdOnboarding } from '#lib/data/orphans.ts';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import type { CoffeecAppApi } from '@mybicocca/data-api/coffeecapp';
@@ -199,6 +200,8 @@ export class OnboardingController {
 	readonly spaces = new ElearningCoursesController();
 	/** The id the account is staged under and committed with, so its cached reads carry over. */
 	#accountId = randomUUID();
+	/** Ends the mark that the staged account is under way, which every tab's sweep spares (orphans.ts). */
+	#releaseStaged = holdOnboarding(this.#accountId);
 	readonly #scopes = new Map<number, Promise<CareerScope | undefined>>();
 	/** Each career's courses as they load, so a career is read once unless asked again. */
 	readonly #loads = new Map<number, Promise<void>>();
@@ -624,9 +627,17 @@ export class OnboardingController {
 		this.sharedCalendars = this.sharedCalendars.filter((item) => item.fragment !== fragment);
 	}
 
+	/** Stages the account under another id: the mark moves with it. */
+	#stage(accountId: string): void {
+		this.#releaseStaged();
+		this.#accountId = accountId;
+		this.#releaseStaged = holdOnboarding(accountId);
+	}
+
 	/** Forgets what a sign-in never committed left in the cache, and the progress kept for the sign-in. */
 	dispose(): void {
 		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
+		this.#releaseStaged();
 		this.moodle.forget();
 	}
 
@@ -655,7 +666,7 @@ export class OnboardingController {
 		// Clear downstream sessions if the student went back and signed in with a different identity.
 		if (previousUsername && previousUsername !== result.session.username) {
 			void cache.remove(accountPrefix(this.#accountId));
-			this.#accountId = randomUUID();
+			this.#stage(randomUUID());
 			this.#scopes.clear();
 			this.#loads.clear();
 			this.#courses = new Map();
@@ -817,7 +828,7 @@ export class OnboardingController {
 	}
 
 	#restoreProgress(progress: MoodleResumeProgress): void {
-		this.#accountId = progress.accountId;
+		this.#stage(progress.accountId);
 		this.esse3Email = progress.esse3Email;
 		this.esse3Remember = progress.esse3Remember;
 		this.#picked.clear();

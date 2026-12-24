@@ -4,7 +4,8 @@ export type LockTimeout = (typeof LOCK_TIMEOUTS)[number];
 
 /**
  * Whether an app last in use at `lastActive` must lock at `now`, with `timeout` minutes of grace:
- * with none, as soon as it was left. A tab with no record of use (just opened) always locks.
+ * with none, as soon as it was left. A tab with no record of use (just opened) always locks, and so
+ * does one last used in the future: the clock was set back (a minute's correction is let through).
  */
 export function idleExpired(
 	lastActive: number | undefined,
@@ -12,7 +13,7 @@ export function idleExpired(
 	timeout: LockTimeout
 ): boolean {
 	if (lastActive === undefined) return true;
-	return timeout === 0 || now - lastActive >= timeout * 60_000;
+	return timeout === 0 || now - lastActive >= timeout * 60_000 || lastActive - now > 60_000;
 }
 
 /** Wrong PINs allowed before the lock screen makes you wait. */

@@ -1,5 +1,12 @@
 import { isMoodleTokens, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
-import { idbDelete, idbEntries, idbGet, idbPut, idbVolatile } from '#lib/data/idb.ts';
+import {
+	idbDelete,
+	idbEntries,
+	idbGet,
+	idbPut,
+	idbVolatile,
+	StorageNotAnswering
+} from '#lib/data/idb.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { vault } from '#lib/data/vault.ts';
 import type { ElearningErrorCode } from './moodleSignInProtocol.ts';
@@ -49,7 +56,10 @@ export function canKeepHandoffs(): boolean | undefined {
 	if (keepable === undefined) {
 		void idbVolatile().then(
 			(volatile) => (keepable = !volatile),
-			() => (keepable = false)
+			// No answer is not "cannot keep": asked again on the next call.
+			(error: unknown) => {
+				if (!(error instanceof StorageNotAnswering)) keepable = false;
+			}
 		);
 	}
 	return keepable;

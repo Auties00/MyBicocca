@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { storageAnswered } from '#lib/data/idb.ts';
+	import { session } from '#lib/data/session.svelte.ts';
+	import { resumeWhenStorageAnswers } from '#lib/data/storageResume.ts';
 	import { reloadIfStarting } from '#lib/data/preloadRecovery.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -13,13 +17,33 @@
 	 */
 	onMount(() => {
 		if (page.error?.codeNotLoaded) reloadIfStarting({ code: page.error.failedCode ?? '' });
+		// The storage was only slow (an old phone creating the database): once it answers, the page
+		// goes on where it is, through the app lock, or reloads once per tab (storageResume.ts).
+		if (page.error?.storageNotAnswering)
+			void resumeWhenStorageAnswers({
+				answered: storageAnswered,
+				retry: () => session.retryLoad(),
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address it is at
+				goOn: () => goto(location.href, { replaceState: true, invalidateAll: true }),
+				reload: () => location.reload(),
+				storage: (() => {
+					try {
+						return sessionStorage;
+					} catch {
+						return null;
+					}
+				})(),
+				history
+			});
 	});
 	const message = $derived(
-		page.error?.codeNotLoaded
-			? m.common_error_network()
-			: page.status === 404
-				? m.common_error_not_found()
-				: m.common_error_unexpected()
+		page.error?.storageNotAnswering
+			? m.common_error_storage_not_answering()
+			: page.error?.codeNotLoaded
+				? m.common_error_network()
+				: page.status === 404
+					? m.common_error_not_found()
+					: m.common_error_unexpected()
 	);
 </script>
 

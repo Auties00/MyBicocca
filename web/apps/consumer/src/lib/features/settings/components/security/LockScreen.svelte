@@ -18,6 +18,7 @@
 	let now = $state(Date.now());
 	let forgetting = $state(false);
 	let signingOut = $state(false);
+	let signOutFailed = $state(false);
 
 	const waitUntil = $derived(appLock.failures.until);
 	const waiting = $derived(waitUntil > now);
@@ -60,8 +61,11 @@
 	 */
 	async function signOutEverywhere() {
 		signingOut = true;
+		signOutFailed = false;
 		try {
 			for (const account of [...session.accounts]) await session.signOut(account.id);
+		} catch {
+			signOutFailed = true;
 		} finally {
 			signingOut = false;
 		}
@@ -127,6 +131,7 @@
 		{:else}
 			<div class="forget">
 				<p>{m.settings_lock_forgot_body()}</p>
+				<p class="message" role="alert">{signOutFailed ? m.ui_error_generic() : ''}</p>
 				<div class="actions">
 					<Button variant="ghost" disabled={signingOut} onclick={() => (forgetting = false)}>
 						{m.ui_back()}

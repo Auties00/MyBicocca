@@ -2,6 +2,7 @@ import type { Esse3Jwt } from '#lib/api/auth/esse3Token.ts';
 import type { Cookie } from '#lib/api/cookies.ts';
 import type { Account } from './account.ts';
 import { idbGet, idbPut } from './idb.ts';
+import { HOLD_WAIT_MS, holdAccount, releaseAccount } from './accountWrites.ts';
 import { vault } from './vault.ts';
 
 /** What an account needs to call the services, kept encrypted in the vault. */
@@ -65,6 +66,25 @@ export const accountStore = {
 
 	saveJar(accountId: string, name: JarName, cookies: readonly Cookie[]): Promise<void> {
 		return vault.set(`${prefix(accountId)}jar/${name}`, cookies);
+	},
+
+	/**
+	 * Stops every write of the account's (it is signing out) and waits for those under way, its
+	 * secrets' updates among them, 5 s at most: none lands after the wipe (accountWrites.ts).
+	 */
+	async retire(accountId: string): Promise<void> {
+		await holdAccount(accountId);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		await Promise.race([
+			updates.get(accountId),
+			new Promise<void>((done) => (timer = setTimeout(done, HOLD_WAIT_MS)))
+		]);
+		clearTimeout(timer);
+	},
+
+	/** Lets the account's writes through again: a sign-out that failed, a new sign-in. */
+	restore(accountId: string): void {
+		releaseAccount(accountId);
 	},
 
 	/** Forgets everything the vault holds for the account. */

@@ -11,6 +11,8 @@ declare global {
 			codeNotLoaded?: boolean;
 			/** The address of the code that did not load, when the browser named it. */
 			failedCode?: string;
+			/** The browser's storage did not answer (lib/data/idb.ts): the error page says so. */
+			storageNotAnswering?: boolean;
 		}
 		// interface Locals {}
 		// interface PageData {}
