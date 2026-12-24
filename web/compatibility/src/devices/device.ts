@@ -228,6 +228,8 @@ export interface Device {
 	cpu?: (slowdown: number) => Promise<void>;
 	/** The page as the browser prints it, as PDF. */
 	print?: () => Promise<Buffer>;
+	/** A DevTools command on the page's tab (Chromium on the desktop): what no driver offers, as a script put in the page before its own. */
+	devtoolsCommand?: (command: string, params?: object) => Promise<unknown>;
 	/**
 	 * The tab (or window, or in-app browser context) the last action opened, as a device of its own:
 	 * a `window.open` from a press, a link with `target=_blank`. Absent where the device cannot follow

@@ -5,7 +5,7 @@
 // the worker's script does not count: the app never sees it.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
-import { area, scenario } from '../context.ts';
+import { area, scenario, skip } from '../context.ts';
 import { audit, controlled, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
@@ -94,5 +94,68 @@ area(() => {
 		await until(() => d.call('url', [], { again: true }), (u) => u === target, 'the sign-in page to stay', 10_000).catch(async () => {
 			throw Error(`Leaving the page was undone: the browser is at ${await path(d)}`);
 		});
+	});
+
+	// The app's storage created as its first page loads, and that page left meanwhile: a browser that
+	// keeps the page frozen in its back/forward cache kept the database's creation with it, and every
+	// later page of the app waited on it (Chrome 135: the suite's own forget, then the app's open,
+	// still waiting after 15 s). The app comes back by a new navigation, and its storage must answer.
+	scenario('a page left while it creates its storage', async (_t, c) => {
+		const d = c.device;
+		// No database yet on the production build: the sign-in page creates it as it starts.
+		await d.open(c.site.url('prod', '__ci/blank'));
+		await d.call('forget', []);
+		c.site.network = 'slow';
+		await d.call('go', [c.site.url('prod', 'login')]);
+		// Left while the database is still being created (Chrome 135 asked for it 1.3 s in, and
+		// had it 3 to 5 s in on the slow network).
+		await delay(3500);
+		c.site.network = 'ok';
+		await d.open(c.site.url('demo', '__ci/blank'));
+		await visit(d, c.site, 'login', { build: 'prod', timeout: 30_000 });
+	});
+
+	// The same, made sure of: the app's own open of its database is held in its creation for as long as
+	// the page lives (a request after request on the creation's transaction), so the page is always
+	// left in the middle of it. Chromium only: it takes DevTools to put a script in the page before the
+	// app's own, which no other browser's driver offers here.
+	scenario('a page left in the middle of creating its storage', async (_t, c) => {
+		const d = c.device;
+		const devtools = d.devtoolsCommand;
+		if (!devtools) skip(`${d.info.browser} on ${d.info.system} has no DevTools to hold the app's open in its creation`);
+		const cdp = async <T>(command: string, params?: object) => (await devtools(command, params)) as T;
+		await d.open(c.site.url('prod', '__ci/blank'));
+		await d.call('forget', []);
+		const { identifier } = await cdp<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', {
+			source: `(() => {
+				if (location.pathname !== '/login') return;
+				const open = IDBFactory.prototype.open;
+				IDBFactory.prototype.open = function (...args) {
+					const request = open.apply(this, args);
+					// A store of its own in the creation, kept busy request after request: it does not wait
+					// for the app's own stores, and it counts its requests, so the hold is seen to begin.
+					request.addEventListener('upgradeneeded', () => {
+						const store = request.result.createObjectStore('held');
+						const busy = () => {
+							window.__held = (window.__held || 0) + 1;
+							store.get('x').onsuccess = busy;
+						};
+						busy();
+					});
+					return request;
+				};
+			})();`
+		});
+		try {
+			await d.call('go', [c.site.url('prod', 'login')]);
+			await delay(3000);
+			// Left only once the creation is held: a run where it never began tests nothing.
+			const { result } = await cdp<{ result: { value?: number } }>('Runtime.evaluate', { expression: 'window.__held || 0', returnByValue: true });
+			if (!result.value) throw Error('The app\'s creation of its storage was never held (no request on the held store): the page would be left with nothing under way');
+		} finally {
+			await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+		}
+		await d.open(c.site.url('demo', '__ci/blank'));
+		await visit(d, c.site, 'login', { build: 'prod', timeout: 30_000 });
 	});
 });
