@@ -233,10 +233,18 @@ export class OfflineFiles {
 		return (await this.#caches.match(path)) ?? (await this.#fromAny(path)) ?? this.#download(path);
 	}
 
+	/**
+	 * The host sends the app's page in place of a file it lacks, to be kept for a year like the file: a
+	 * browser that asked while a deploy was on its way has it still. So a wrong answer is asked for once
+	 * more, past the browser's own cache.
+	 */
 	async #download(path: string): Promise<Response> {
-		const response = await this.#browser.fetch(path, { signal: this.#browser.stop });
-		if (!response.ok || (isPage(response) && path !== this.#plan.base))
-			throw new Error(`${path} answered ${response.status}`);
+		const { stop: signal } = this.#browser;
+		const isWrong = (response: Response) =>
+			!response.ok || (isPage(response) && path !== this.#plan.base);
+		let response = await this.#browser.fetch(path, { signal });
+		if (isWrong(response)) response = await this.#browser.fetch(path, { signal, cache: 'reload' });
+		if (isWrong(response)) throw new Error(`${path} answered ${response.status}`);
 		return response;
 	}
 
