@@ -86,12 +86,24 @@ export class PageChrome {
 				rootMargin: `-${topbarHeight}px 0px 0px 0px`
 			});
 			observer.observe(heading);
+			/*
+			 * Read as the page scrolls too: iPadOS lets a finger pull a page that hardly scrolls far past
+			 * its end, and tells the observer nothing of the heading coming back. The bar would stay over
+			 * the page's own Back. Captured, for a heading in a pane of its own.
+			 */
+			const scrolled = () => {
+				if (content().inBar || this.restoringScroll) return;
+				if (this.#header.path === page.url.pathname) this.syncHeading();
+			};
+			const listening = { capture: true, passive: true };
+			document.addEventListener('scroll', scrolled, listening);
 			$effect(() => {
 				content();
 				untrack(this.syncHeading);
 			});
 			return () => {
 				observer.disconnect();
+				document.removeEventListener('scroll', scrolled, listening);
 				this.#headings.delete(heading);
 				queueMicrotask(this.syncHeading);
 			};
