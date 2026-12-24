@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IndexedCourse } from '#lib/features/courseSelection/courseIndex.ts';
 import { parseCourseCode } from './courseCode.ts';
 import {
+	coursesBeside,
 	filterCourses,
 	groupEditions,
 	parseFilter,
@@ -19,7 +20,6 @@ function course(id: number, idNumber: string | null, fullName = `Course ${id}`):
 		displayName: fullName,
 		idNumber,
 		code: parseCourseCode(idNumber),
-		progress: null,
 		moodleFavourite: false,
 		hidden: false,
 		order: id,
@@ -31,8 +31,8 @@ const indexed = (
 	code: string,
 	courseYear: number,
 	hosts: IndexedCourse['hosts'] = [],
-	added = false
-): IndexedCourse => ({ code, courseYear, hosts, added });
+	offerYear = 2025
+): IndexedCourse => ({ code, courseYear, offerYear, hosts });
 
 const ids = (groups: { editions: EnrolledCourse[] }[]) =>
 	groups.map((group) => group.editions.map((edition) => edition.id));
@@ -55,7 +55,7 @@ const index = {
 					{ year: 2025, code: 'ESM02Q005' }
 				]),
 				indexed('E3101Q116', 3),
-				indexed('E4104B012', 2, [], true),
+				indexed('E4104B012', 2),
 				indexed('E3101Q117', 0)
 			]
 		},
@@ -90,6 +90,14 @@ describe('courseOwners', () => {
 		expect(owners.has(3)).toBe(false);
 	});
 
+	it('files nothing by the shape of its idnumber alone', () => {
+		const owners = courseOwners(
+			[course(1, '2526-1-F1801Q999'), course(2, 'ANNUNCI-INFORMATICA'), course(3, null)],
+			index
+		);
+		expect(owners.size).toBe(0);
+	});
+
 	it('matches the whole code, never a part of it', () => {
 		const owners = courseOwners(
 			[course(1, '2526-2-E3101Q1050'), course(2, '2526-2-E3101Q105-T1'), course(3, 'E3101Q105')],
@@ -115,10 +123,65 @@ describe('courseOwners', () => {
 		expect(owners.get(3)).toEqual({
 			kind: 'calendar',
 			calendarId: 'f0',
-			code: 'F9101Q004',
-			hosted: false
+			code: 'F9101Q004'
 		});
 		expect(owners.get(4)).toMatchObject({ careerId: MASTER, courseYear: 1 });
+	});
+});
+
+describe('courseOwners, as Android files them', () => {
+	const files = (courses: EnrolledCourse[], ...careers: IndexedCourse[][]) => {
+		const owners = courseOwners(courses, {
+			careers: careers.map((list, position) => ({ careerId: position + 1, courses: list })),
+			calendars: [{ calendarId: 'f0', courses: [{ code: 'F9101Q004' }] }]
+		});
+		return courses.map(({ id }) => {
+			const owner = owners.get(id);
+			return owner?.kind === 'career'
+				? `${owner.careerId}:${owner.code}:${owner.courseYear}`
+				: owner?.calendarId;
+		});
+	};
+
+	it('takes the career offered the course that year when two have it, else the first', () => {
+		const courses = [
+			course(1, '2223-1-E3101Q101'),
+			course(2, '2526-1-E3101Q101'),
+			course(3, '2324-1-E3101Q101')
+		];
+		expect(
+			files(courses, [indexed('E3101Q101', 1, [], 2025)], [indexed('E3101Q101', 2, [], 2022)])
+		).toEqual(['2:E3101Q101:2', '1:E3101Q101:1', '1:E3101Q101:1']);
+	});
+
+	it('takes a course added from another programme before one it hosts', () => {
+		const host = { year: 2023, code: 'ESM01Q005' };
+		expect(
+			files(
+				[course(1, '2324-1-ESM01Q005'), course(2, '2324-2-E3101Q142')],
+				[indexed('E3101Q142', 2, [host]), indexed('ESM01Q005', 3)]
+			)
+		).toEqual(['1:ESM01Q005:3', '1:E3101Q142:2']);
+	});
+
+	it('takes the first career, then its lowest year, among the courses one hosts', () => {
+		const host = { year: 2025, code: 'ESM02Q005' };
+		expect(
+			files(
+				[course(1, '2526-1-ESM02Q005')],
+				[indexed('A', 3, [host]), indexed('B', 2, [host])],
+				[indexed('C', 1, [host])]
+			)
+		).toEqual(['1:B:2']);
+	});
+
+	it('reads the shortname of a course without an idnumber', () => {
+		const unnumbered = { ...course(1, null), shortName: ' 2526-1-E3101Q101-T1 ' };
+		expect(files([unnumbered], [indexed('E3101Q101', 1)])).toEqual(['1:E3101Q101:1']);
+	});
+
+	it('leaves out a plan course without a year of the degree', () => {
+		expect(files([course(1, '2526-1-E3101Q117')], [indexed('E3101Q117', 0)])).toEqual([undefined]);
 	});
 });
 
@@ -164,6 +227,43 @@ describe('groupEditions', () => {
 
 	it('leaves blank names and codes alone', () => {
 		expect(ids(groupEditions([course(1, null, ' '), course(2, null, ' ')]))).toEqual([[1], [2]]);
+	});
+});
+
+describe('one course hosting two of a plan', () => {
+	const courses = [
+		course(1, '2324-1-ESM01Q005', 'A'),
+		course(2, '2425-1-ESM01Q005', 'B'),
+		course(3, '2324-2-E3101Q142', 'C'),
+		course(4, '2425-1-E3101Q150', 'D')
+	];
+	const hosted = (year: number) => [{ year, code: 'ESM01Q005' }];
+	const shelves: CourseShelves = {
+		owners: courseOwners(courses, {
+			careers: [
+				{
+					careerId: BACHELOR,
+					courses: [indexed('E3101Q142', 2, hosted(2023)), indexed('E3101Q150', 1, hosted(2024))]
+				}
+			],
+			calendars: []
+		}),
+		careers: [BACHELOR],
+		calendars: [],
+		lead: BACHELOR
+	};
+
+	it('makes a group of each, with a key of its own, in both lists', () => {
+		for (const groups of [
+			filterCourses(courses, { kind: 'all' }, shelves, () => false).groups,
+			coursesBeside(courses, 1, shelves, '')
+		]) {
+			expect(ids(groups)).toEqual([
+				[1, 3],
+				[2, 4]
+			]);
+			expect(new Set(groups.map((group) => group.key)).size).toBe(2);
+		}
 	});
 });
 
@@ -238,6 +338,42 @@ describe('filterCourses', () => {
 		expect(ids(result.groups)).toEqual([[6]]);
 	});
 
+	it('keeps every course in its place when it is starred, on the page and beside a course', () => {
+		const all = { kind: 'all' } as const;
+		const before = ids(filterCourses(courses, all, shelves, none).groups);
+		for (const { id } of courses) {
+			const starred = (item: EnrolledCourse) => item.id === id;
+			expect(ids(filterCourses(courses, all, shelves, starred).groups)).toEqual(before);
+			const flagged = courses.map((item) => ({ ...item, moodleFavourite: starred(item) }));
+			expect(ids(coursesBeside(flagged, 1, shelves, ''))).toEqual(before);
+		}
+	});
+
+	it("keeps Moodle's order under a chip", () => {
+		const starred = [9, 2, 1];
+		const result = filterCourses(courses, { kind: 'favourites' }, shelves, (item) =>
+			starred.includes(item.id)
+		);
+		expect(ids(result.groups)).toEqual([[1], [2], [9]]);
+	});
+
+	it('takes an older year filter to All when the newest open career has no such year', () => {
+		expect(filterCourses(courses, parseFilter('year:2')!, shelves, none).filter).toEqual({
+			kind: 'all'
+		});
+	});
+
+	it('takes Other courses to All when every course has a place', () => {
+		const filed = courses.filter(({ id }) => shelves.owners.has(id) && id !== 10);
+		expect(filterCourses(filed, { kind: 'other' }, shelves, none).filter).toEqual({ kind: 'all' });
+	});
+
+	it('offers no chip for a hidden course', () => {
+		const hidden = courses.map((item) => ({ ...item, hidden: item.hidden || item.id === 9 }));
+		const { options } = filterCourses(hidden, { kind: 'all' }, shelves, none);
+		expect(options.map(filterToken)).not.toContain('ext:f0');
+	});
+
 	it('falls back to All when the chip is gone', () => {
 		expect(
 			filterCourses(courses, { kind: 'year', careerId: BACHELOR, year: 5 }, shelves, none).filter
@@ -245,6 +381,40 @@ describe('filterCourses', () => {
 		expect(
 			filterCourses(courses, { kind: 'calendar', calendarId: 'gone' }, shelves, none).filter
 		).toEqual({ kind: 'all' });
+	});
+});
+
+describe('coursesBeside', () => {
+	const courses = [
+		course(1, null, 'Notice board'),
+		course(2, '2223-1-E3101Q101', 'Programmazione'),
+		course(3, '2526-2-E3101Q105', 'Algoritmi'),
+		course(4, '2425-2-E3101Q105', 'Algoritmi'),
+		{ ...course(5, '2526-3-E3101Q116', 'Hidden'), hidden: true },
+		course(6, '2526-1-ESM02Q005', 'Matematica'),
+		course(7, '2526-2-E3101Q142', 'Matematica II')
+	];
+	const shelves: CourseShelves = {
+		owners: courseOwners(courses, index),
+		careers: [MASTER, BACHELOR],
+		calendars: [],
+		lead: MASTER
+	};
+
+	it("has the page's order and editions", () => {
+		const page = filterCourses(courses, { kind: 'all' }, shelves, () => false).groups;
+		expect(coursesBeside(courses, 3, shelves, '')).toEqual(page);
+		expect(ids(page)).toEqual([[3, 4], [6, 7], [2], [1]]);
+	});
+
+	it('lists the open course where it belongs even when hidden', () => {
+		expect(ids(coursesBeside(courses, 5, shelves, ''))).toEqual([[5], [3, 4], [6, 7], [2], [1]]);
+	});
+
+	it('keeps the order of what a search finds', () => {
+		expect(ids(coursesBeside(courses, 3, shelves, ' MATE '))).toEqual([[6, 7]]);
+		expect(ids(coursesBeside(courses, 3, shelves, 'e3101q1'))).toEqual([[3, 4], [7], [2]]);
+		expect(ids(coursesBeside(courses, 3, shelves, 'algoritmi 2425'))).toEqual([[4]]);
 	});
 });
 

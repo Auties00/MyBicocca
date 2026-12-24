@@ -6,7 +6,6 @@
 	import IconBooks from '~icons/ph/books';
 	import { calendarDays } from '#lib/format/dates.ts';
 	import { dueLabel, dueTone, type DueTone } from '#lib/format/due.ts';
-	import { formatPercent } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { courseSlot } from '#lib/ui/courseSlot.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
@@ -99,8 +98,8 @@
 
 <!--
 	A card of the page's surfaces, as Services' groups are: the course's hue only marks it, in the
-	chip by its name and its progress. It spans three rows of the list's grid (name, progress,
-	deadlines) and shares them with its neighbours, so a row of cards lines up.
+	chip by its name. It spans three rows of the list's grid (name, editions, deadlines) and shares
+	them with its neighbours, so a row of cards lines up.
 -->
 <article
 	class={['card', { revealed }]}
@@ -133,7 +132,7 @@
 		</button>
 	</div>
 
-	<div class="middle">
+	<div class={['middle', { tabbed }]}>
 		{#if tabbed}
 			<!-- Each academic year the course was taken in is an edition of its own. -->
 			<div
@@ -148,7 +147,7 @@
 						class={['edition', { active: edition.id === active.id }]}
 						role="tab"
 						aria-selected={edition.id === active.id}
-						aria-controls="{id}-panel"
+						aria-controls={shown.length > 0 ? `${id}-panel` : undefined}
 						tabindex={edition.id === active.id ? 0 : -1}
 						onclick={() => select(edition)}
 						onkeydown={(event) => tabKey(event, index)}
@@ -158,23 +157,14 @@
 				{/each}
 			</div>
 		{/if}
-		{#if active.progress !== null}
-			{@const percent = formatPercent(active.progress / 100)}
-			<div
-				class="progress"
-				id="{id}-panel"
-				role={tabbed ? 'tabpanel' : undefined}
-				aria-labelledby={tabbed ? `${id}-tab-${activeIndex}` : undefined}
-			>
-				<span class="track" aria-hidden="true">
-					<span class="fill" style:--progress={active.progress / 100}></span>
-				</span>
-				<span class="percent" aria-label={m.elearning_progress({ percent })}>{percent}</span>
-			</div>
-		{/if}
 	</div>
 
-	<div class="body">
+	<div
+		class="body"
+		id="{id}-panel"
+		role={tabbed && shown.length > 0 ? 'tabpanel' : undefined}
+		aria-labelledby={tabbed && shown.length > 0 ? `${id}-tab-${activeIndex}` : undefined}
+	>
 		{#if shown.length > 0}
 			<ul class="deadlines" aria-label={m.elearning_deadlines_label({ name: active.fullName })}>
 				{#each shown as deadline (deadline.eventId)}
@@ -310,8 +300,10 @@
 		block-size: var(--icon);
 	}
 
+	/* Never wider than its place: a word longer than the line breaks, a long code ends in an ellipsis. */
 	.titles {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		min-inline-size: 0;
 	}
@@ -402,11 +394,14 @@
 		transition-duration: var(--dur-instant), 0s;
 	}
 
+	/* Without editions, only what brings the card's foot to the 16 px of its other sides. */
 	.middle {
-		display: grid;
-		align-content: end;
-		gap: 10px;
-		padding: 0 16px 14px;
+		min-inline-size: 0;
+		padding: 0 16px 6px;
+	}
+
+	.middle.tabbed {
+		padding-block-end: 14px;
 	}
 
 	.editions {
@@ -446,34 +441,6 @@
 
 	.edition:focus-visible {
 		outline-offset: 2px;
-	}
-
-	.progress {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.track {
-		block-size: 4px;
-		overflow: hidden;
-		border-radius: var(--r-pill);
-		background: var(--surface-sunken);
-	}
-
-	.fill {
-		display: block;
-		block-size: 100%;
-		background: var(--course-bar);
-		transform: scaleX(var(--progress));
-		transform-origin: left;
-	}
-
-	.percent {
-		color: var(--text-muted);
-		font: var(--type-label);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.body {

@@ -294,11 +294,34 @@ export default defineConfig(({ mode }) => ({
 	},
 	test: {
 		expect: { requireAssertions: true },
-		include: [
-			'src/**/*.test.ts',
-			'../../packages/relay/**/*.test.ts',
-			'../../packages/styles/**/*.test.ts'
-		],
-		setupFiles: ['src/lib/testing/dom.ts']
+		setupFiles: ['src/lib/testing/dom.ts'],
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'node',
+					include: [
+						'src/**/*.test.ts',
+						'../../packages/relay/**/*.test.ts',
+						'../../packages/styles/**/*.test.ts'
+					],
+					exclude: ['**/node_modules/**', '**/*.svelte.test.ts']
+				}
+			},
+			{
+				// Runes: built as for a browser, where effects run and state is reactive.
+				extends: true,
+				// Else `svelte` is its server build, where effects do nothing.
+				environments: {
+					client: { resolve: { conditions: ['module', 'browser', 'development|production'] } }
+				},
+				test: {
+					name: 'runes',
+					include: ['src/**/*.svelte.test.ts'],
+					environment: './src/lib/testing/clientEnvironment.ts',
+					server: { deps: { inline: [/[\\/]svelte[\\/]/] } }
+				}
+			}
+		]
 	}
 }));
