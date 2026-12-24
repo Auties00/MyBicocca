@@ -68,6 +68,9 @@ import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
@@ -405,6 +408,7 @@ internal fun MensaLoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        height = SheetHeight.WrapContent,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },
@@ -422,7 +426,7 @@ internal fun MensaLoginModalSheet(
                 failed = passwordChangeFailed,
                 onChange = onChangePassword,
                 onKeep = onKeepTemporaryPassword,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetPage(),
             )
         } else {
             FormOrError(
@@ -460,11 +464,11 @@ private fun MensaLoginSheetBody(
 
     Box(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillSheetPage()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -527,7 +531,7 @@ private fun MensaLoginSheetBody(
             AnimatedContent(
                 targetState = mode,
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth(),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 label = "mensa_modal_mode",
@@ -554,7 +558,7 @@ private fun MensaLoginSheetBody(
                                 highlightForgotPasswordKey++
                                 mode = MensaSheetMode.Login
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetPage(),
                         )
                     }
                     MensaSheetMode.PasswordReset -> {
@@ -567,7 +571,7 @@ private fun MensaLoginSheetBody(
                                 }
                                 mode = MensaSheetMode.Login
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetPage(),
                         )
                     }
                     MensaSheetMode.Login -> {
@@ -577,7 +581,7 @@ private fun MensaLoginSheetBody(
                             onCreateAccount = { mode = MensaSheetMode.SignUp },
                             initialEmail = prefillEmail,
                             onEmailChange = { typedLoginEmail = it },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetPage(),
                         )
                     }
                 }
