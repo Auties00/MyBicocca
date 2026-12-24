@@ -6,6 +6,7 @@ import { updated } from '$app/state';
 import { failedCode, installPreloadRecovery, isCodeLoadError } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
+import { inSignInDocument, installSignInDocument } from '#lib/features/auth/signInDocument.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
 import { installOpenerTracking } from '#lib/ui/opener.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
@@ -17,11 +18,13 @@ import { m } from '#lib/paraglide/messages.js';
  * code downloads alongside. Telemetry is wired first, so the app start it times includes this.
  */
 export const init: ClientInit = async () => {
+	installSignInDocument();
 	installTelemetry();
 	installPreloadRecovery({ isStale: () => updated.check() });
 	installPressWhileTyping();
 	installOpenerTracking();
-	void session.load();
+	/* Never where the E-Learning sign-in runs: a third party's script is there too. */
+	if (!inSignInDocument()) void session.load();
 	/* What an E-Learning sign-in left and nobody took (expired, or of a state no longer known). */
 	void sweepHandoffs(Date.now());
 	// Browsers without them load the polyfills (each check mirrors the polyfill's own), and the app

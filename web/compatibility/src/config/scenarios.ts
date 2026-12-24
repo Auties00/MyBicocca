@@ -746,6 +746,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			...toEsse3Signed,
 			next('Accedi con UniMiB'),
 			at('^/login/moodle-remote$'),
+			see('main.remote-tab'),
 			{ do: 'back' },
 			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
 			title('Collega E-Learning'),
@@ -773,6 +774,49 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			{ do: 'back' },
 			at('^/login$'),
 			title('Corsi del 3° anno')
+		]
+	},
+	{
+		// Forward to E-Learning's sign-in again, after coming back from it: a sign-in like the first, and
+		// Back from it, each time, is its step in the onboarding with what was done before it kept; then
+		// the courses, a year at a time, and the careers. Forward also says the entries are the student's own:
+		// ones the page added again on coming back would have dropped the sign-in's, and a browser's Back
+		// button skips those until the page is touched, which a driver's Back does not show.
+		// Back is pressed once the sign-in is drawn: a browser drops one pressed as its page is swapped in.
+		name: 'sign-in-same-tab-forward',
+		prod: true,
+		noWindows: true,
+		route: 'login',
+		steps: [
+			...toEsse3Signed,
+			next('Accedi con UniMiB'),
+			at('^/login/moodle-remote$'),
+			see('main.remote-tab'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			title('Collega E-Learning'),
+			{ do: 'forward' },
+			at('^/login/moodle-remote$'),
+			see('main.remote-tab'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Collega E-Learning'),
+			{ do: 'forward' },
+			at('^/login/moodle-remote$'),
+			see('main.remote-tab'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Collega E-Learning'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Corsi del 3° anno'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Corsi del 2° anno'),
+			see('main', '6 selezionati'),
+			{ do: 'back' },
+			at('^/login$'),
+			title('Le tue carriere')
 		]
 	},
 	{

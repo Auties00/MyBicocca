@@ -68,7 +68,9 @@
 		MOODLE_RESUME_QUERY,
 		elearningErrorCode
 	} from '../moodleSignInProtocol.ts';
-	import { syncStepUrl } from '../stepUrl.svelte.ts';
+	import { onForwardToSignIn, takeReturn } from '../signInDocument.ts';
+	import { stepHref } from '../stepHref.ts';
+	import { markedState, syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
@@ -87,40 +89,54 @@
 	 * Each year of the courses and of the e-learning courses is a page of its step with its own
 	 * address, so the browser's back and forward move between them.
 	 */
-	const stepNav = syncStepUrl(flow, {
-		shown: () => {
-			const year =
-				flow.step === 'courses'
-					? flow.shownCourseYear()
-					: flow.step === 'elearning_courses'
-						? flow.shownElearningYear()
-						: undefined;
-			return year === undefined ? undefined : String(year);
+	const returned = takeReturn();
+	const stepNav = syncStepUrl(
+		flow,
+		{
+			shown: () => {
+				const year =
+					flow.step === 'courses'
+						? flow.shownCourseYear()
+						: flow.step === 'elearning_courses'
+							? flow.shownElearningYear()
+							: undefined;
+				return year === undefined ? undefined : String(year);
+			},
+			choose: (year) => {
+				if (flow.step === 'courses') flow.showCourseYear(Number(year));
+				else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
+			}
 		},
-		choose: (year) => {
-			if (flow.step === 'courses') flow.showCourseYear(Number(year));
-			else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
-		}
-	});
+		returned !== undefined
+	);
 
 	/*
-	 * Back from an E-Learning sign-in that found no tab to hand its tokens to (an in-app browser
-	 * without a second tab): the onboarding goes on from where it was, its history rebuilt, and the
-	 * address drops what the sign-in brought (see `stepHref`). Before this tab itself goes to the
-	 * sign-in, the history goes back to where the onboarding started.
+	 * Back from an E-Learning sign-in in this tab, or one that found no tab to hand its tokens to: the
+	 * onboarding goes on from where it was, with its history. The state it comes back for is on its
+	 * entry, or in the address, which drops what the sign-in brought (see `stepHref`).
+	 *
+	 * The sign-in has a document of its own (see `signInDocument.ts`), its entry one of this page's:
+	 * the browser going forward to it is heard here, and the progress sealed again before it loads.
 	 */
-	const arrival = new URL(window.location.href).searchParams;
-	const resumeState = arrival.get(MOODLE_RESUME_QUERY);
+	/* The progress is taken and not yet put back: leaving now would lose it. */
+	let restoring = false;
+	const address = window.location.href;
+	const arrival = new URL(address).searchParams;
+	const resumeState = arrival.get(MOODLE_RESUME_QUERY) ?? returned ?? markedState();
 	if (resumeState) {
 		stepNav.hold();
-		void flow
-			.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY))
-			.then((outcome) => stepNav.release(outcome === 'none' ? undefined : 'elearning'));
+		restoring = true;
+		void flow.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY)).then((outcome) => {
+			restoring = false;
+			stepNav.release(outcome === 'none' ? undefined : 'elearning', flow.moodle.nextState());
+		});
 	}
-	flow.moodle.leaveForSignIn = async (back) => {
-		await stepNav.rewind();
-		stepNav.mark(back);
-	};
+	onMount(() =>
+		onForwardToSignIn(() =>
+			restoring ? undefined : flow.moodle.leaveAgain(stepHref(address, 'elearning', undefined))
+		)
+	);
+	flow.moodle.leaveForSignIn = (to) => stepNav.leave(to);
 
 	/*
 	 * A friend's calendar comes from the QR code their app shows, as on Android; without a camera,
@@ -407,7 +423,7 @@
 	}
 </script>
 
-<svelte:window bind:online />
+<svelte:window bind:online onpopstate={stepNav.traversed} />
 
 {#snippet topBar(embedded: boolean)}
 	<OnboardingChrome

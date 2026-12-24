@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import IconCheck from '~icons/ph/check-bold';
 	import IconWarning from '~icons/ph/warning-circle';
 	import { resolve } from '$app/paths';
 	import type { MoodleAuthChannelMessage, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
-	import { leaveFailure, leaveTokens } from '#lib/features/auth/moodleHandoffStore.ts';
+	import { handoffOpen, leaveFailure, leaveTokens } from '#lib/features/auth/moodleHandoffStore.ts';
 	import { deliverToOpener } from '#lib/features/auth/moodleSignInChannel.ts';
 	import {
 		acknowledges,
@@ -14,13 +14,16 @@
 		readSignInQuery,
 		type SignInOutcome
 	} from '#lib/features/auth/moodleSignInProtocol.ts';
+	import {
+		backFromSignIn,
+		leavingDocument,
+		openedAnew
+	} from '#lib/features/auth/signInDocument.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 
-	type TabPhase = 'browsing' | 'closing' | 'delivered' | 'no_opener';
-
-	let phase = $state<TabPhase>('browsing');
+	type TabPhase = 'checking' | 'browsing' | 'closing' | 'delivered' | 'no_opener';
 
 	/*
 	 * The one-time state this sign-in was opened with, the onboarding to go back to (checked) and
@@ -29,6 +32,17 @@
 	 */
 	const onboardingPath = resolve('login');
 	const handoff = readSignInQuery(window.location.search, window.location.origin, onboardingPath);
+
+	/* In this tab, no sign-in starts under a state that is used or gone: nobody could take its tokens. */
+	let phase = $state<TabPhase>(handoff.sameTab ? 'checking' : 'browsing');
+	onMount(async () => {
+		const { state, returnPath, sameTab } = handoff;
+		if (!sameTab) return;
+		const open = state !== null && (await handoffOpen(state, Date.now()));
+		if (leaving.signal.aborted || leavingDocument()) return;
+		if (open) phase = 'browsing';
+		else apply({ kind: openedAnew() ? 'return' : 'back', to: returnPath ?? onboardingPath });
+	});
 	const answers = (msg: MoodleAuthChannelMessage) =>
 		msg.type === 'ack' && acknowledges(handoff.state, msg);
 
@@ -46,6 +60,7 @@
 	/* Stops waiting for answers as the page goes. */
 	const leaving = new AbortController();
 	let graceTimer: ReturnType<typeof setTimeout> | undefined;
+	let endBack = () => {};
 
 	const tell = (payload: MoodleAuthChannelMessage, timeoutMs: number, openerOnly = false) =>
 		deliverToOpener(payload, answers, { timeoutMs, openerOnly, signal: leaving.signal });
@@ -62,8 +77,7 @@
 				break;
 			case 'back':
 				/* To the entry it came from, the onboarding's own; the address should that fail. */
-				graceTimer = setTimeout(() => window.location.replace(outcome.to), BACK_GRACE_MS);
-				history.back();
+				endBack = backFromSignIn(outcome.to, BACK_GRACE_MS);
 				break;
 			case 'no_opener':
 				phase = 'no_opener';
@@ -110,6 +124,7 @@
 	onDestroy(() => {
 		leaving.abort();
 		clearTimeout(graceTimer);
+		endBack();
 	});
 </script>
 
@@ -121,7 +136,7 @@
 	<main id="main" class="remote-tab" data-page-fill="viewport">
 		<MoodleRemoteBrowser onauthenticated={handleAuthenticated} onerror={handleError} />
 	</main>
-{:else if phase === 'closing'}
+{:else if phase === 'closing' || phase === 'checking'}
 	<main id="main" class="remote-tab" data-page-fill="viewport"></main>
 {:else}
 	<main id="main" class="callback-page">
@@ -141,7 +156,7 @@
 				<span class="badge warn"><IconWarning aria-hidden="true" /></span>
 				<h1>{m.onboarding_elearning_undelivered_title()}</h1>
 				<p>{m.onboarding_elearning_undelivered_body()}</p>
-				<Button variant="solid" href={resolve('login')}>
+				<Button variant="solid" href={resolve('login')} data-sveltekit-reload>
 					{m.auth_back_to_app()}
 				</Button>
 			{/if}
