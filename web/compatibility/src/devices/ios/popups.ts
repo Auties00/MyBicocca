@@ -34,9 +34,11 @@ export const POPUPS: Popup[] = [
 	},
 	{
 		name: 'Declining to save the password',
-		// Safari from iOS 17 "Save Password?"; before, "Would you like to save this password to use with
-		// apps and websites?"; Firefox for iOS "Save password?" and "Save username?" (Strings.swift).
-		find: 'label ==[c] "Save Password?" OR label ==[c] "Save username?" OR label BEGINSWITH[c] "Would you like to save this password"',
+		// Safari from iOS 17 "Save Password?"; iOS 18.6 "Do you want to save your password for 127.0.0.1?"
+		// (CI run 51320866412: unanswered, it covered every later scenario); before, "Would you like to
+		// save this password to use with apps and websites?"; Firefox for iOS "Save password?" and "Save
+		// username?" (Strings.swift).
+		find: 'label ==[c] "Save Password?" OR label ==[c] "Save username?" OR label BEGINSWITH[c] "Would you like to save this password" OR label BEGINSWITH[c] "Do you want to save your password"',
 		decline: ['Never for This Website', 'Not Now']
 	},
 	{
@@ -61,6 +63,12 @@ export function buttons(popup: Popup) {
 
 /** Every window over the page: alerts and sheets, the page's own `alert()` included. */
 export const WINDOWS = 'type IN {"XCUIElementTypeAlert", "XCUIElementTypeSheet"}';
+
+/** Alerts, sheets, and the region outside a popover or menu that closes it when touched. */
+export const COVERS = 'type IN {"XCUIElementTypeAlert", "XCUIElementTypeSheet"} OR name == "PopoverDismissRegion"';
+
+/** What closes what covers the page, as a person would close it. */
+export const CLOSERS = ['Done', 'Cancel', 'Close', 'Not Now', 'OK', 'Don’t Allow', "Don't Allow"];
 
 /** Buttons inside the page, which are the app's and never the browser's to press. */
 export const PAGE_BUTTONS = '**/XCUIElementTypeWebView/**/XCUIElementTypeButton';
