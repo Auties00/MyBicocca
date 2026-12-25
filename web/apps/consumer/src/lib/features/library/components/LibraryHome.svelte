@@ -1,125 +1,114 @@
 <script lang="ts">
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
+	import { untrack } from 'svelte';
 	import IconArmchair from '~icons/ph/armchair';
-	import IconBooks from '~icons/ph/books';
-	import IconDotsThree from '~icons/ph/dots-three-outline-vertical';
-	import IconEnvelope from '~icons/ph/envelope-simple-open';
-	import IconLinkBreak from '~icons/ph/link-break';
+	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
+	import IconBookOpen from '~icons/ph/book-open-text';
+	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
+	import IconEnvelope from '~icons/ph/envelope-simple-open';
+	import IconUser from '~icons/ph/user-circle';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { formatRelative } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Banner from '#lib/ui/Banner.svelte';
-	import BookingCard from '#lib/ui/BookingCard.svelte';
-	import BookingCardSkeleton from '#lib/ui/BookingCardSkeleton.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
-	import Menu from '#lib/ui/Menu.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
+	import { compact, expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
-	import { expanded } from '#lib/ui/media.ts';
-	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
-	import { libraryLinks } from '../account.svelte.ts';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
-	import { whenShort } from '../format.ts';
-	import { bookHref, cancelHref, loginHref, reservationHref } from '../links.ts';
+	import { preferredCampus, sortForCampus } from '../catalog.ts';
+	import {
+		accountHref,
+		bookHref,
+		bookingsHref,
+		cancelHref,
+		loginHref,
+		servicesHref
+	} from '../links.ts';
 	import { linkedReservations, refreshWhileVisible } from '../live.svelte.ts';
-	import { activeReservations, bookableLibraries, type Reservation } from '../model.ts';
+	import { activeReservations, bookableLibraries } from '../model.ts';
 	import { librariesQuery } from '../queries.ts';
-	import LibraryCard from './LibraryCard.svelte';
-	import LibraryCardSkeleton from './LibraryCardSkeleton.svelte';
+	import CancelLinkMenu from './CancelLinkMenu.svelte';
+	import HomeCards from './HomeCards.svelte';
+	import LibraryList from './LibraryList.svelte';
+	import LinkUnanswered from './LinkUnanswered.svelte';
+	import NextBooking from './NextBooking.svelte';
 	import SectionNote from './SectionNote.svelte';
 
 	const clock = new Clock(30_000);
 	const own = linkedReservations();
 	const reservations = own.reservations;
 	const libraries = query(() => session.current && librariesQuery(session.current));
-	refreshWhileVisible(() => libraries.refresh());
+	/* Wide pages show how busy the libraries are, not only their names. */
+	refreshWhileVisible(() => !compact.current && libraries.refresh());
 
 	const accountId = $derived(session.current?.account.id);
 	const link = $derived(own.link);
 	const linked = $derived(link?.auth !== undefined);
 	const active = $derived(
-		reservations.data ? activeReservations(reservations.data, clock.now) : undefined
+		linked && reservations.data ? activeReservations(reservations.data, clock.now) : undefined
 	);
-	const list = $derived(libraries.data ? bookableLibraries(libraries.data) : undefined);
-	const firstOpen = $derived(list?.find((library) => library.open) ?? list?.[0]);
+	/* Read once: the libraries never change places under the student. */
+	const campus = untrack(() => session.current && preferredCampus(session.current.account));
+	const list = $derived(libraries.data && sortForCampus(bookableLibraries(libraries.data), campus));
+	const names = $derived(list?.slice(0, 2).map((library) => library.name));
+	/* Where the button without a booking leads: the student's own library, unless it is shut. */
+	const suggested = $derived(list?.find((library) => library.open) ?? list?.[0]);
 
-	/* As many skeleton cards as last time, so the libraries below never move once they load. */
-	const expected = $derived(accountId ? expectedBookings(accountId) : 1);
+	/* The booking's place is held where there was one last time. */
+	const awaited = $derived(
+		linked &&
+			active === undefined &&
+			!reservations.error &&
+			accountId !== undefined &&
+			(expectedBookings(accountId) ?? 0) > 0
+	);
+	const unknown = $derived(linked && active === undefined && !reservations.error);
+	const bookingsFailed = $derived(linked && reservations.error && !reservations.data);
+	/* Affluences down: one error for the page, not one for each half. */
+	const allFailed = $derived(
+		!compact.current &&
+			bookingsFailed &&
+			libraries.error !== undefined &&
+			!libraries.data &&
+			reservations.error?.kind === libraries.error.kind
+	);
+	/* Both kept from the same visit: the libraries' note, with its time, says it for the page. */
+	const bothStale = $derived(
+		libraries.data !== undefined &&
+			reservations.data !== undefined &&
+			libraries.error !== undefined &&
+			reservations.error?.kind === libraries.error.kind &&
+			(reservations.updatedAt ?? 0) > (libraries.updatedAt ?? 0) - 60_000
+	);
+
 	$effect(() => {
 		if (accountId && active) rememberBookings(accountId, active.length);
 	});
 
-	const bookingsGate = new LoadingGate(() => active === undefined && !reservations.error);
-	const librariesGate = new LoadingGate(() => list === undefined && !libraries.error);
-
-	const bookingsFailed = $derived(reservations.error !== undefined && !reservations.data);
-	const librariesFailed = $derived(libraries.error !== undefined && !libraries.data);
-	/* Affluences down: one error for the page, not one per section. */
-	const allFailed = $derived(
-		linked &&
-			bookingsFailed &&
-			librariesFailed &&
-			reservations.error?.kind === libraries.error?.kind
-	);
-
-	const subtitle = $derived.by(() => {
-		if (link === undefined) return undefined;
-		if (!linked) return m.library_subtitle_signed_out();
-		if (active === undefined) return undefined;
+	const bookings = $derived.by(() => {
+		if (!linked) return m.library_bookings_signed_out();
+		if (reservations.refreshing) return m.library_syncing();
+		if (active === undefined) {
+			return reservations.error ? m.library_bookings_failed() : m.library_syncing();
+		}
 		return active.length === 0
-			? m.library_no_bookings()
-			: m.library_booking_count({ count: active.length });
+			? m.library_bookings_none_scheduled()
+			: m.library_bookings_scheduled_count({ count: active.length });
 	});
 
-	/* A bar holds the subtitle's line while the bookings load, so the page doesn't move. */
-	const subtitleLoading = $derived(
-		link === undefined || (linked && reservations.data === undefined && !reservations.error)
-	);
-	/* An empty line holds the description's place too. */
-	const NBSP = String.fromCharCode(160);
-
-	/*
-	 * When the bookings were last synced, under them; shown from the first load so the line never
-	 * appears late. A failed sync says it in its banner instead.
-	 */
-	const synced = $derived(
-		reservations.updatedAt === undefined
-			? m.library_syncing()
-			: m.ui_updated_ago({
-					// The clock ticks every half minute: a sync since then is "now", never "in a minute".
-					time: formatRelative(Math.min(reservations.updatedAt, clock.now), new Date(clock.now))
-				})
-	);
-
-	const date = (at: number | undefined) => (at ? new Date(at) : undefined);
-
-	let unlinking = $state(false);
-	let connectHeading = $state<HTMLHeadingElement>();
-
-	async function unlink() {
-		const account = session.current?.account;
-		if (!account) return;
-		await libraryLinks.unlink(account);
-	}
-
-	function showLibraries() {
-		document.getElementById('library-libraries')?.scrollIntoView({ block: 'start' });
-	}
-
-	/* Spins for a refresh the student asked for, not for the occupancy's own every minute. */
+	/* Spins for a refresh the student asked for. */
 	let refreshing = $state(false);
 
-	async function retryAll() {
+	async function refresh() {
 		refreshing = true;
 		try {
 			await Promise.all([reservations.refresh(), libraries.refresh()]);
@@ -133,295 +122,215 @@
 	<title>{m.library_title()} · {m.app_name()}</title>
 </svelte:head>
 
-{#snippet noBookings()}
-	<SectionNote
-		icon={IconArmchair}
-		title={m.library_no_bookings_title()}
-		body={m.library_no_bookings_body()}
-	>
-		{#snippet action()}
-			{#if firstOpen}
-				<Button variant="solid" icon={IconArmchair} href={bookHref(firstOpen.id)}>
-					{m.library_book_at({ library: firstOpen.name })}
-				</Button>
-			{:else}
-				<Button variant="solid" icon={IconArmchair} onclick={showLibraries}>
-					{m.library_book_seat()}
-				</Button>
-			{/if}
-		{/snippet}
-	</SectionNote>
+{#snippet rows()}
+	<ListGroup label={m.library_title()}>
+		<ListRow
+			title={m.library_my_bookings()}
+			description={bookings}
+			icon={IconCalendarCheck}
+			href={link === undefined || linked ? bookingsHref() : loginHref(bookingsHref())}
+		/>
+		<ListRow
+			title={m.library_services()}
+			description={m.library_services_subtitle()}
+			icon={IconBookOpen}
+			href={servicesHref()}
+		/>
+		<!-- On phones the title is in the top bar, and the header's buttons would stand alone. -->
+		{#if compact.current}
+			<ListRow
+				title={m.library_account()}
+				description={linked ? (link?.email ?? undefined) : m.library_sign_in()}
+				icon={IconUser}
+				href={linked ? accountHref() : loginHref()}
+			/>
+			<ListRow
+				title={m.library_cancel_link_title()}
+				description={m.library_cancel_link_subtitle()}
+				icon={IconCalendarSlash}
+				href={cancelHref()}
+			/>
+		{/if}
+	</ListGroup>
 {/snippet}
 
-{#snippet card(reservation: Reservation)}
-	{@const ongoing = reservation.startsAt <= clock.now && clock.now < reservation.endsAt}
-	<BookingCard
-		href={reservationHref(reservation.id)}
-		date={reservation.start}
-		title={reservation.library || m.library_reservation()}
-		status={ongoing
-			? { label: m.library_ongoing(), tone: 'accent' }
-			: reservation.state === 'awaiting'
-				? { label: m.library_awaiting() }
-				: undefined}
-		when={whenShort(reservation, clock.now)}
-		place={reservation.place ? { label: reservation.place } : undefined}
-	>
-		{#snippet subtitle()}
-			<span translate="no">{reservation.seatShort}</span>
-			{#if reservation.outlet}· {m.library_power_outlet()}{/if}
-		{/snippet}
-	</BookingCard>
+<!-- Wide pages without a booking: a seat stays one press away. -->
+{#snippet noBooking()}
+	<div class={['invite', { hidden: unknown || (list === undefined && !libraries.error) }]}>
+		{#if link !== undefined && !linked}
+			<SectionNote
+				icon={IconEnvelope}
+				tone="accent"
+				title={m.library_verify_email()}
+				body={m.library_verify_email_body()}
+			>
+				{#snippet action()}
+					<Button variant="solid" href={loginHref(suggested && bookHref(suggested.id))}>
+						{m.library_verify_to_book()}
+					</Button>
+				{/snippet}
+			</SectionNote>
+		{:else}
+			<SectionNote
+				icon={IconArmchair}
+				title={m.library_no_bookings()}
+				body={suggested && m.library_no_bookings_body()}
+			>
+				{#snippet action()}
+					{#if suggested}
+						<Button variant="solid" icon={IconArmchair} href={bookHref(suggested.id)}>
+							{m.library_book_at({ library: suggested.name })}
+						</Button>
+					{/if}
+				{/snippet}
+			</SectionNote>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet failure()}
+	<ErrorState
+		variant={reservations.data ? 'stale' : undefined}
+		title={reservations.data ? undefined : m.library_bookings_failed()}
+		message={reservations.error ? errorMessage(reservations.error) : ''}
+		updatedAt={reservations.updatedAt ? new Date(reservations.updatedAt) : undefined}
+		onretry={refresh}
+		retrying={refreshing}
+	/>
 {/snippet}
 
 <!-- Below 1024 px a pull refreshes, in place of the button. -->
-<PullToRefresh onrefresh={retryAll} {refreshing}>
+<PullToRefresh onrefresh={refresh} {refreshing}>
 	<Page width="dashboard">
 		<PageHeader
 			title={m.library_title()}
-			{subtitle}
+			subtitle={m.library_subtitle_home()}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
-			loading={subtitleLoading && { eyebrow: false }}
-		/>
-
-		{#if allFailed && reservations.error}
-			<ErrorState
-				title={m.library_service_down()}
-				message={errorMessage(reservations.error)}
-				onretry={retryAll}
-				retrying={refreshing}
-			/>
-		{:else}
-			<div class="layout">
-				<section class="section" aria-labelledby="library-bookings">
-					<SectionHeader
-						id="library-bookings"
-						title={m.library_bookings_heading()}
-						description={link === undefined
-							? NBSP
-							: linked && link.email
-								? m.library_linked_as({ email: link.email })
-								: undefined}
-					>
-						{#snippet actions()}
-							{#if expanded.current}
-								<IconButton
-									icon={IconArrowClockwise}
-									label={m.common_refresh()}
-									variant="outline"
-									size="sm"
-									loading={refreshing}
-									onclick={retryAll}
-								/>
-							{/if}
-							<Menu
-								label={m.library_account_menu()}
-								placement="bottom-end"
-								items={[
-									{
-										label: m.library_cancel_link_title(),
-										icon: IconCalendarSlash,
-										href: cancelHref()
-									},
-									...(linked
-										? [
-												{
-													label: m.library_unlink(),
-													icon: IconLinkBreak,
-													tone: 'danger' as const,
-													onselect: () => (unlinking = true)
-												}
-											]
-										: [])
-								]}
-							>
-								{#snippet trigger(props)}
-									<IconButton
-										{...props}
-										icon={IconDotsThree}
-										label={m.library_account_menu()}
-										variant="ghost"
-										size="sm"
-									/>
-								{/snippet}
-							</Menu>
-						{/snippet}
-					</SectionHeader>
-
-					{#if link !== undefined && !linked}
-						{#if link.expired}
-							<Banner tone="warning" message={m.library_session_expired()} />
-						{/if}
-						<SectionNote
-							icon={IconEnvelope}
-							tone="accent"
-							title={m.library_verify_email()}
-							body={m.library_verify_email_body()}
-							bind:heading={connectHeading}
-						>
-							{#snippet action()}
-								<Button variant="solid" icon={IconEnvelope} href={loginHref()}>
-									{m.library_verify()}
-								</Button>
-							{/snippet}
-						</SectionNote>
-					{:else if bookingsFailed && reservations.error}
-						<ErrorState
-							title={m.library_bookings_failed()}
-							message={errorMessage(reservations.error)}
-							onretry={reservations.refresh}
-							retrying={reservations.refreshing}
+		>
+			{#snippet actions()}
+				{#if link !== undefined && !compact.current}
+					{#if expanded.current}
+						<IconButton
+							icon={IconArrowClockwise}
+							label={m.common_refresh()}
+							variant="outline"
+							loading={refreshing}
+							onclick={refresh}
 						/>
-					{:else if active === undefined && expected === 0}
-						<div class="hidden" aria-hidden="true">{@render noBookings()}</div>
-					{:else if active === undefined}
-						<ul class="bookings" aria-busy="true" aria-label={m.library_bookings_heading()}>
-							{#each { length: expected }, index (index)}
-								<li class={{ hidden: !bookingsGate.visible }}><BookingCardSkeleton /></li>
-							{/each}
-						</ul>
-					{:else}
-						{#if reservations.error}
-							<ErrorState
-								variant="stale"
-								message={errorMessage(reservations.error)}
-								updatedAt={date(reservations.updatedAt)}
-								onretry={reservations.refresh}
-								retrying={reservations.refreshing}
-							/>
-						{/if}
-						{#if active.length === 0}
-							{@render noBookings()}
-						{:else}
-							<ul class="bookings">
-								{#each active as reservation (reservation.id)}
-									<li>{@render card(reservation)}</li>
-								{/each}
-							</ul>
-						{/if}
 					{/if}
-					{#if linked && !reservations.error}
-						<p class="synced">{synced}</p>
-					{/if}
-				</section>
-
-				<section class="section" aria-labelledby="library-libraries">
-					<SectionHeader id="library-libraries" title={m.library_libraries_heading()} />
-
-					{#if librariesFailed && libraries.error}
-						<ErrorState
-							title={m.library_libraries_loading_failed()}
-							message={errorMessage(libraries.error)}
-							onretry={libraries.refresh}
-							retrying={libraries.refreshing}
+					{#if linked}
+						<IconButton
+							icon={IconUser}
+							label={m.library_account()}
+							variant="outline"
+							href={accountHref()}
 						/>
-					{:else if list === undefined}
-						<ul class="libraries" aria-busy="true" aria-label={m.library_libraries_heading()}>
-							{#each { length: 2 }, index (index)}
-								<li class={{ hidden: !librariesGate.visible }}><LibraryCardSkeleton /></li>
-							{/each}
-						</ul>
 					{:else}
-						{#if libraries.error}
-							<ErrorState
-								variant="stale"
-								message={errorMessage(libraries.error)}
-								updatedAt={date(libraries.updatedAt)}
-								onretry={libraries.refresh}
-								retrying={libraries.refreshing}
-							/>
-						{/if}
-						{#if list.length === 0}
-							<SectionNote
-								icon={IconBooks}
-								title={m.library_no_libraries()}
-								body={m.library_no_libraries_body()}
-							/>
-						{:else}
-							<ul class="libraries">
-								{#each list as library, index (library.id)}
-									<li><LibraryCard {library} eager={index < 2} /></li>
-								{/each}
-							</ul>
-						{/if}
+						<Button href={loginHref()}>{m.library_sign_in()}</Button>
 					{/if}
-				</section>
-			</div>
-		{/if}
+					<CancelLinkMenu />
+				{/if}
+			{/snippet}
+		</PageHeader>
+
+		<!-- The link is read from this browser in a moment: until then nothing is drawn that it would move. -->
+		<LinkUnanswered />
+		<div class={['content', { unread: link === undefined }]} hidden={own.unanswered !== undefined}>
+			{#if link?.expired && !linked}
+				<Banner tone="warning" message={m.library_session_expired()} />
+			{/if}
+
+			{#if allFailed && libraries.error}
+				<ErrorState
+					title={m.library_service_down()}
+					message={errorMessage(libraries.error)}
+					onretry={refresh}
+					retrying={refreshing}
+				/>
+			{:else}
+				<!-- Phones: a tile for the libraries, as on Android. Wider: the libraries themselves. -->
+				{#if compact.current}
+					<HomeCards {names} next={active?.[0]} {awaited} now={clock.now} />
+					{@render rows()}
+				{:else}
+					<div class="layout">
+						<div class="libraries">
+							<LibraryList {libraries} {list} onrefresh={refresh} {refreshing} part />
+						</div>
+						<div class="own">
+							<div class="next">
+								{#if bookingsFailed}
+									{@render failure()}
+								{:else if active?.[0] || awaited}
+									<NextBooking reservation={active?.[0]} now={clock.now} />
+								{:else}
+									{@render noBooking()}
+								{/if}
+							</div>
+							{@render rows()}
+						</div>
+					</div>
+				{/if}
+
+				{#if linked && reservations.error && (compact.current || !(bookingsFailed || bothStale))}
+					{@render failure()}
+				{/if}
+			{/if}
+		</div>
 	</Page>
 </PullToRefresh>
 
-<ConfirmDialog
-	bind:open={unlinking}
-	title={m.library_unlink_title()}
-	message={m.library_unlink_body()}
-	confirmLabel={m.library_unlink_confirm()}
-	cancelLabel={m.ui_cancel()}
-	tone="danger"
-	onconfirm={unlink}
-	returnFocus={() => connectHeading}
-/>
-
 <style>
-	.layout {
-		display: grid;
-		align-items: start;
-		gap: var(--page-gap);
-	}
-
-	/* Wide: the student's bookings beside the libraries, which sit two by two. */
-	@container page (width >= 1000px) {
-		.layout {
-			grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
-			column-gap: var(--sp-8);
-		}
-	}
-
-	/* One column no wider than the section: an address in its header would widen it past the screen. */
-	.section {
+	.content {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		align-content: start;
 		gap: var(--sp-4);
+	}
+
+	.unread {
+		visibility: hidden;
+	}
+
+	/* Medium: the libraries, then the student's own things under them, two and two. */
+	.layout,
+	.own {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+		gap: var(--sp-4);
+	}
+
+	.libraries {
 		min-inline-size: 0;
 	}
 
-	.bookings,
-	.libraries {
+	.own {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	}
+
+	.next,
+	.invite {
 		display: grid;
-		gap: var(--sp-3);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.bookings > li,
-	.libraries > li {
-		display: grid;
+	/* As tall as a booking and as the invitation to book, so the rows under it stay put. */
+	.next {
+		min-block-size: 13.5rem;
 	}
 
-	.bookings {
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-	}
-
-	.libraries {
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-		gap: var(--sp-4);
-	}
-
-	@container page (width >= 1000px) {
-		.bookings {
-			grid-template-columns: minmax(0, 1fr);
-		}
-	}
-
-	.synced {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	/* Holds the skeleton's place before it shows, so nothing moves when it does. */
 	.hidden {
 		visibility: hidden;
+	}
+
+	/* Wide: beside the libraries, one under the other. */
+	@container page (width >= 56rem) {
+		.layout {
+			grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+		}
+
+		.own {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>

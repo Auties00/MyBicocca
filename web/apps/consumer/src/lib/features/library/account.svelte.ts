@@ -50,6 +50,10 @@ export const myReservationsKey = (account: Owner) =>
 	accountKey(account, 'affluences.account.getMyReservations');
 
 const UNLINKED: StoredLink = { email: null, authToken: null, expired: false };
+/** How long after the storage answers the link is read again. */
+const ASK_AGAIN_MS = 1000;
+
+const NO_LINK: LibraryLink = { email: null, auth: undefined, expired: false };
 
 async function initialLink(): Promise<StoredLink> {
 	if (!__DEMO__) return UNLINKED;
@@ -83,7 +87,11 @@ function remembered<T>(
 			.then(async (found) => {
 				if (found !== undefined) return found;
 				const value = await initial();
-				await vault.set(key, value, since);
+				// Nothing was stored, so the value holds even where it can't be kept; not on another visit
+				// (idb.ts), since when another page may have written one.
+				await vault.set(key, value, since).catch((error: unknown) => {
+					if (visit() !== since) throw error;
+				});
 				return value;
 			})
 			.catch((error: unknown) => {
@@ -100,11 +108,52 @@ class LibraryLinks {
 	readonly #links = new Map<string, Promise<StoredLink>>();
 	readonly #devices = new Map<string, Promise<Device>>();
 
+	/** The accounts whose link the storage gave no answer about, and whether it is being asked again. */
+	readonly #unanswered = new SvelteMap<string, { asking: boolean }>();
+	readonly #asking = new Map<string, Promise<void>>();
+
 	/** The account's link; undefined while it is read, which starts on first ask. */
 	of(account: Owner): LibraryLink | undefined {
 		const view = this.#views.get(account.id);
-		if (view === undefined) this.#refreshView(account).catch(() => undefined);
+		if (view === undefined && !this.#unanswered.has(account.id)) void this.ask(account);
 		return view;
+	}
+
+	/**
+	 * Set while the storage gives no answer about the account's link: then nothing is known of it, and
+	 * a page says so rather than take the student for not linked.
+	 */
+	unanswered(account: Owner): { asking: boolean } | undefined {
+		return this.#views.has(account.id) ? undefined : this.#unanswered.get(account.id);
+	}
+
+	/** Reads the link, and again by itself once storage that gave no answer answers. */
+	ask(account: Owner): Promise<void> {
+		const { id } = account;
+		let asking = this.#asking.get(id);
+		if (asking === undefined) {
+			if (this.#unanswered.has(id)) this.#unanswered.set(id, { asking: true });
+			asking = this.#refreshView(account)
+				.then(
+					() => void this.#unanswered.delete(id),
+					(error: unknown) => {
+						if (silent(error)) {
+							this.#unanswered.set(id, { asking: false });
+							// A moment later: what gave no answer may be over already (a page left meanwhile).
+							void storageAnswered().then(() =>
+								setTimeout(() => void this.ask(account), ASK_AGAIN_MS)
+							);
+							return;
+						}
+						// A vault that can't be read or written: the pages wait for the link, so they go on without.
+						if (!this.#views.has(id)) this.#views.set(id, NO_LINK);
+						this.#unanswered.delete(id);
+					}
+				)
+				.finally(() => this.#asking.delete(id));
+			this.#asking.set(id, asking);
+		}
+		return asking;
 	}
 
 	/** The device's credentials, checking the device in with Affluences the first time. */

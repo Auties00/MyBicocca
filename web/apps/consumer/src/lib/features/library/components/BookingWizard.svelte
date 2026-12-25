@@ -9,6 +9,7 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { rememberLibrary } from '../catalog.ts';
 	import type { IsoDate } from '#lib/format/days.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -24,7 +25,7 @@
 	import {
 		bookHref,
 		bookedHref,
-		homeHref,
+		bookingsHref,
 		libraryHref,
 		loginHref,
 		reservationHref
@@ -41,6 +42,7 @@
 	import { WIZARD_STEPS, choicesBefore, stepOf, type WizardChoices } from '../wizard.ts';
 	import BookedPanel, { type Booked } from './BookedPanel.svelte';
 	import ConfirmStep from './ConfirmStep.svelte';
+	import LinkUnanswered from './LinkUnanswered.svelte';
 	import SeatStep from './SeatStep.svelte';
 	import Stepper, { type StepItem } from './Stepper.svelte';
 	import WhenStep from './WhenStep.svelte';
@@ -155,7 +157,7 @@
 	$effect(() => {
 		if (bookedMarker === null || done) return;
 		const id = Number(bookedMarker);
-		void goto(Number.isSafeInteger(id) && id > 0 ? reservationHref(id) : homeHref(), {
+		void goto(Number.isSafeInteger(id) && id > 0 ? reservationHref(id) : bookingsHref(), {
 			replace: true
 		});
 	});
@@ -171,6 +173,7 @@
 
 	function markBooked(reservation: number | null) {
 		if (!zone || !chosen || !day || choices.start === undefined || !duration) return;
+		if (session.current) rememberLibrary(session.current.account.id, siteId);
 		booked = {
 			marker: String(reservation ?? 'yes'),
 			booking: {
@@ -206,7 +209,9 @@
 	{:else if bookedMarker === null}
 		<Stepper steps={stepItems} current={stepIndex} />
 
-		{#if link && !link.auth && step !== 'confirm'}
+		{#if link === undefined}
+			<LinkUnanswered />
+		{:else if !link.auth && step !== 'confirm'}
 			<Banner tone="info" icon={IconEnvelope} message={m.library_verify_email_body()}>
 				{#snippet actions()}
 					<Button

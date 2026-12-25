@@ -8,6 +8,26 @@ export function homeHref(): ResolvedPathname {
 	return resolve('services/library');
 }
 
+/** The libraries that take bookings. */
+export function librariesHref(): ResolvedPathname {
+	return resolve('services/library/libraries');
+}
+
+/** The student's bookings, those to come and those that are over. */
+export function bookingsHref(): ResolvedPathname {
+	return resolve('services/library/bookings');
+}
+
+/** The library system's services, on its own site. */
+export function servicesHref(): ResolvedPathname {
+	return resolve('services/library/services');
+}
+
+/** The email the bookings are linked to. */
+export function accountHref(): ResolvedPathname {
+	return resolve('services/library/account');
+}
+
 /** The email check; `next` is where to go once the email is verified. */
 export function loginHref(next?: ResolvedPathname): ResolvedPathname {
 	const path = resolve('services/library/login');

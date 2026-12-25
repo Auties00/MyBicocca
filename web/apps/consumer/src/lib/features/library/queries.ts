@@ -8,6 +8,7 @@ import type {
 	AffluencesResourceTypeFilters,
 	AffluencesSite,
 	AffluencesSiteCard,
+	AffluencesSiteDetails,
 	AffluencesWeekTimetable
 } from '@mybicocca/data-api/affluences';
 import { LocalDate } from '@mybicocca/data-api/runtime';
@@ -71,6 +72,18 @@ export function siteQuery(scope: SessionScope, siteId: string): QueryOptions<Aff
 	return {
 		key: publicKey('affluences.sites.getSite', siteId),
 		load: () => scope.api.affluences.sites.getSite(siteId),
+		policy: policies.shared(DAY)
+	};
+}
+
+/** The library's facilities. */
+export function siteDetailsQuery(
+	scope: SessionScope,
+	siteId: string
+): QueryOptions<AffluencesSiteDetails> {
+	return {
+		key: publicKey('affluences.sites.getDetails', siteId),
+		load: () => scope.api.affluences.sites.getDetails(siteId),
 		policy: policies.shared(DAY)
 	};
 }

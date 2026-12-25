@@ -25,7 +25,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import { siteDate, whenLong } from '../format.ts';
-	import { cancelHref, homeHref } from '../links.ts';
+	import { bookingsHref, cancelHref, homeHref } from '../links.ts';
 	import { cancelTokenOf, toCancelPreview } from '../model.ts';
 	import { reservationToCancelQuery } from '../queries.ts';
 	import { cancelBooking, writeFailure } from '../writes.ts';
@@ -134,7 +134,7 @@
 			body={m.library_cancelled_body()}
 		>
 			{#snippet actions()}
-				<Button variant="solid" href={homeHref()}>{m.library_go_to_bookings()}</Button>
+				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
 		</Outcome>
 	{:else if invalid}
@@ -145,7 +145,7 @@
 			body={m.library_cancel_link_invalid_body()}
 		>
 			{#snippet action()}
-				<Button href={homeHref()}>{m.library_go_to_bookings()}</Button>
+				<Button href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else if preview.error}

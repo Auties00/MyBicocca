@@ -24,6 +24,10 @@ export function linkedReservations() {
 		get link() {
 			return link;
 		},
+		/** The storage gives no answer about the link (`LinkUnanswered` says so). */
+		get unanswered() {
+			return session.current && libraryLinks.unanswered(session.current.account);
+		},
 		reservations
 	};
 }

@@ -5,12 +5,9 @@
 <div class="card" aria-hidden="true">
 	<div class="photo"><Skeleton variant="block" height="100%" radius="0" /></div>
 	<div class="body">
-		<div class="text">
-			<Skeleton width="60%" />
-			<Skeleton width="40%" />
-			<Skeleton width="50%" />
-		</div>
-		<Skeleton variant="circle" width="52px" />
+		<span class="status"><Skeleton variant="text" width="50%" /></span>
+		<span class="name"><Skeleton variant="text" width="60%" /></span>
+		<span class="place"><Skeleton variant="text" width="45%" /></span>
 	</div>
 </div>
 
@@ -26,17 +23,25 @@
 		aspect-ratio: 2 / 1;
 	}
 
+	/* LibraryCard's lines: the status beside the chairs, the name, the building. */
 	.body {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
+		display: grid;
+		gap: 2px;
 		padding: 14px 16px 16px;
 	}
 
-	.text {
-		display: grid;
-		gap: 8px;
-		flex: 1;
+	.status {
+		min-block-size: 20px;
+		margin-block-end: 8px;
+		font: var(--type-meta);
+	}
+
+	.name {
+		font: var(--type-title-s);
+	}
+
+	.place {
+		font: var(--type-meta);
 	}
 
 	@supports (corner-shape: squircle) {
