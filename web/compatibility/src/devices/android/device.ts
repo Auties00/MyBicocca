@@ -947,9 +947,18 @@ export class AndroidDevice implements Device {
 			const main = this.#mainHandle;
 			const extra = (await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h));
 			for (const handle of extra)
-				await tabs.run({ handle }, () => this.#web((b) => b.closeWindow())).catch((error) => {
+				await tabs.run({ handle }, () => this.#web((b) => b.closeWindow())).catch(async (error) => {
 					if (isDead(error)) throw error;
-					throw new DeviceDied(`A tab the last scenario opened does not close: ${firstLine(error)}`, { cause: error });
+					// Which tabs there were, and which are left: a tab closed under the driver (Chrome building
+					// its tab again after a setting) tells apart from one that would not close.
+					const left = await this.#web((b) => b.getWindowHandles()).then(
+						(list) => list.join(', ') || 'none',
+						(e: unknown) => `unread (${firstLine(e)})`
+					);
+					throw new DeviceDied(
+						`A tab the last scenario opened does not close: ${firstLine(error)} (the device's tab ${main}, opened by the scenario ${extra.join(', ')}, listed now ${left})`,
+						{ cause: error }
+					);
 				});
 			this.#currentHandle = undefined;
 			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
@@ -1220,7 +1229,7 @@ export class AndroidDevice implements Device {
 					return this.#prove(what, true);
 				}
 			}
-			throw Error(`${name}: ${explainMarkers(markers)}`);
+			throw Error(`${name}: ${explainMarkers(markers)}${await this.#around()}`);
 		}
 		const found = markers.found;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
@@ -1235,7 +1244,7 @@ export class AndroidDevice implements Device {
 		// sliding away or back after a scroll): the visual viewport says so.
 		if (after && viewMoved(before.viewport, after.viewport)) {
 			if (!retried && (await this.#stillAgain())) return this.#prove(what, true);
-			throw Error(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})`);
+			throw Error(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
 		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
@@ -1515,6 +1524,36 @@ export class AndroidDevice implements Device {
 		await this.#setup.emulator.sh(['am', 'force-stop', this.#pkg()]).catch(() => {});
 		await stopAppium(this.#setup.appium);
 		await stopMarkers();
+	}
+
+	/**
+	 * What lay around a control no press could reach, for the failure's message, so that one run tells a
+	 * hiding keyboard, a bar, another window or a layer apart: the on-screen keyboard, the browser's bars
+	 * and the page's view on the screen (screen pixels), the windows besides the page, the visual
+	 * viewport (CSS pixels) and the page's open layer. Each part that cannot be read says so; it never
+	 * fails the step itself.
+	 */
+	async #around(): Promise<string> {
+		const read = async <T>(what: () => Promise<T>, text: (value: T) => string) =>
+			what().then(text, (error: unknown) => `unread (${firstLine(error)})`);
+		const parts = [
+			`keyboard ${await read(() => this.#e.keyboardShown(), (up) => (up ? 'up' : 'down'))}`,
+			`bars ${await read(() => this.#measureBars(), (b) => `top ${b.top}, bottom ${b.bottom}`)}`,
+			`page view ${await read(
+				async () => pageView(await this.#tree(), this.#pkg()),
+				(v) => (v ? `${v.left},${v.top} to ${v.right},${v.bottom}` : 'none')
+			)}`,
+			`windows ${await read(() => this.#windows(), (w) => w.join(', ') || 'none')}`,
+			`visual ${await read(
+				() => this.call('viewport', [], { again: true }),
+				(v) => `${Math.round(v.visual.width)}x${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetLeft)},${Math.round(v.visual.offsetTop)} scale ${v.visual.scale.toFixed(2)}, scrolled ${Math.round(v.scrollY)}`
+			)}`,
+			`layer ${await read(
+				async () => [await this.call('layer', [], { again: true }), await this.call('depth', [], { again: true })] as const,
+				([kind, depth]) => `${kind ?? 'none'} (depth ${depth})`
+			)}`
+		];
+		return ` [${parts.join('; ')}]`;
 	}
 
 	/** Whether the screen shows anything: after a crash the emulator's graphics can stay black. */

@@ -10,7 +10,7 @@ import type { PageApi } from '../../page/index.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { cannotOpen, layerFits, openPin, PIN, useTheDialog } from '../layers.ts';
-import { describeStep, inspect, runSteps, settled, steady, until, visit } from '../steps.ts';
+import { describeStep, inspect, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { walkDialog } from '../focusWalk.ts';
 
@@ -99,7 +99,7 @@ area((c) => {
 				opener = await d.call('markOpener', []);
 				await d.press({ css: last.css, text: last.text });
 			} else if (last) await runSteps(d, [last]);
-			await until(() => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
+			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const first = await focusSettled(d);
 			if (!first.inside) problems.push(`The focus did not move into the ${first.layer ?? 'layer'} (it is on ${first.active ?? 'nothing'})`);
@@ -143,7 +143,7 @@ area((c) => {
 			// sits outside a layer still open.
 			await visit(d, c.site, layer.route);
 			await runSteps(d, steps);
-			await until(() => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
+			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const start = await focusSettled(d);
 			const depth = await d.call('depth', []);

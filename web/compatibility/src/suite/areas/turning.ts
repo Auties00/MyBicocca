@@ -10,7 +10,7 @@ import { restored } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { openPin, PIN } from '../layers.ts';
-import { audit, inspect, settled, until, visit } from '../steps.ts';
+import { audit, inspect, settled, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
@@ -114,7 +114,7 @@ area(() => {
 		await d.orientation.set('portrait');
 		await openPin(d, c.site);
 		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
-		await until(() => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
+		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		for (const to of ['landscape', 'portrait'] as const) {
 			await d.orientation.set(to);
 			await settled(d);

@@ -55,6 +55,35 @@ export async function until<T>(
 	}
 }
 
+/**
+ * Where the page stood when a wait on it ran out, for the failure's message: its address, the open layer
+ * and how many are open, what has the focus, and the on-screen keyboard. So that one run tells a layer
+ * that never opened from one that opened elsewhere, a field that lost the focus from a keyboard that never
+ * came. A part that cannot be read says so; it never fails the step itself.
+ */
+export async function pageState(d: Device): Promise<string> {
+	const read = async <T>(what: () => Promise<T>, text: (value: T) => string) =>
+		what().then(text, (error: unknown) => `unread (${messageOf(error).split('\n')[0]})`);
+	const parts = [
+		`at ${await read(() => path(d), (at) => at)}`,
+		`layer ${await read(
+			async () => [await d.call('layer', [], { again: true }), await d.call('depth', [], { again: true })] as const,
+			([kind, depth]) => `${kind ?? 'none'} (depth ${depth})`
+		)}`,
+		`focus on ${await read(() => d.call('focusState', [], { again: true }), (focus) => focus.active ?? 'nothing')}`,
+		`keyboard ${d.keyboard ? await read(() => d.keyboard!.shown(), (up) => (up ? 'up' : 'down')) : 'none'}`
+	];
+	return ` [${parts.join('; ')}]`;
+}
+
+/** `until`, saying where the page stood (`pageState`) when it runs out. */
+export async function untilSaying<T>(d: Device, read: () => Promise<T>, ok: (value: T) => boolean, what: string, timeout?: number): Promise<T> {
+	return until(read, ok, what, timeout).catch(async (error: unknown) => {
+		if (!(error instanceof Error) || !error.message.startsWith('Timed out')) throw error;
+		throw Error(error.message + (await pageState(d)), { cause: error });
+	});
+}
+
 /** How long a layout may take to settle after a change: an emulator drawing in software takes long. */
 function patience(d: Device) {
 	return d.info.platform === 'desktop' ? 4000 : 12_000;
@@ -126,7 +155,7 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 		(state) => state === 'still',
 		`${describeControl(what)} to hold still`,
 		timeout
-	).catch((error: unknown) => {
+	).catch(async (error: unknown) => {
 		if (!(error instanceof Error) || !error.message.startsWith('Timed out')) throw error;
 		// One reading cannot tell a control that moves from one that stands still: what was slow is said.
 		if (readings < 2)
@@ -136,7 +165,7 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 			);
 		const before = seen.slice(0, -1);
 		const took = `${readings} readings, the slowest in ${slowest} ms`;
-		throw Error(`${error.message}; ${took}${before.length ? `, before the last: ${before.join(' | ')}` : ''}`);
+		throw Error(`${error.message}; ${took}${before.length ? `, before the last: ${before.join(' | ')}` : ''}${await pageState(d)}`);
 	});
 }
 
