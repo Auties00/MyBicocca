@@ -14,7 +14,11 @@
 	],
 	"assets": {
 		"directory": "./build",
-		"not_found_handling": "single-page-application",
+		"binding": "ASSETS",
+		// An address no file has goes to the Worker, which answers a page's with the app's page and any
+		// other with a 404 (packages/relay/src/pages.ts). "single-page-application" would answer a missing
+		// script with the page too, and with the year-long Cache-Control _headers gives its address.
+		"not_found_handling": "none",
 		"run_worker_first": ["/relay/*"]
 	},
 	// Where POST /relay/x/telemetry writes the web app's usage and performance data, one data point

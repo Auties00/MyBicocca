@@ -25,8 +25,8 @@ The app is static (adapter-static, no SSR) and runs entirely in the browser. Mos
 services don't allow cross-origin requests, so those go through [`relay`](relay): a stateless proxy
 at `/relay/{host}{path}` that never follows redirects and hands cookies back to the app, which keeps
 its own cookie jars. In development a Vite plugin serves it; in production a Cloudflare Worker does
-(`wrangler.jsonc`, assets from `build/`, the worker only for `/relay/*`). Moodle's web services and
-Kaltura are called directly.
+(`wrangler.jsonc`, assets from `build/`, the worker for `/relay/*` and for addresses no file has: a
+page's gets the app's page, any other a 404). Moodle's web services and Kaltura are called directly.
 
 The worker also serves `POST /relay/x/telemetry`, where every app (this one, and the Android and
 iOS apps) sends its usage and performance data (journey timings, screen views, kinds of errors, Web

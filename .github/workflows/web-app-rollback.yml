@@ -60,7 +60,7 @@ jobs:
 
       - name: Verify production origin
         working-directory: web/apps/consumer
-        run: node scripts/smoke.ts https://web.mybicocca.it
+        run: node scripts/smoke.ts https://web.mybicocca.it --rollback
 
       - name: Record active deployments
         working-directory: web/apps/consumer
