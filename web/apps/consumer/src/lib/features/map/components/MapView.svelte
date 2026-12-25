@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import IconCaretLeft from '~icons/ph/caret-left';
@@ -103,6 +103,17 @@
 	let failure = $state<MapFailure>();
 	let canvas = $state<ReturnType<typeof MapCanvas>>();
 	const split = $derived(width >= SPLIT_WIDTH);
+
+	/*
+	 * The shell gives the map its height once told that it fills the window, which is after the sizes
+	 * above were first read. Read again before anything is laid out: told by the browser, a layout
+	 * later, the sheet would first stand at the screen's foot, a jump to the browser if not to the eye.
+	 */
+	onMount(() => {
+		void tick().then(() => {
+			if (root) height = root.clientHeight;
+		});
+	});
 
 	/* Phones: the sheet's heights, and how far a drag holds it. */
 	let directoryDetent: Detent = 'peek';
