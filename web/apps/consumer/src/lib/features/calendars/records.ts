@@ -1,4 +1,4 @@
-import { idbVolatile, storageAnswered } from '#lib/data/idb.ts';
+import { idbVolatile, storageAnswered, visit } from '#lib/data/idb.ts';
 import { silent } from '#lib/data/silent.ts';
 import { accountKey } from '#lib/data/keys.ts';
 import { withLock } from '#lib/data/locks.ts';
@@ -395,6 +395,7 @@ export abstract class ExternalCalendarRecords {
 		await this.#hydrate();
 		return this.#serial(() =>
 			this.#deps.lock(`calendarFolders:${this.accountId}`, async () => {
+				const since = visit();
 				await this.#reread(reads);
 				const working: Tables = {
 					folder: new Map(this.#tables.folder),
@@ -409,10 +410,15 @@ export abstract class ExternalCalendarRecords {
 				try {
 					await Promise.all(
 						changes.map(async (item) => {
-							await this.#write(item);
+							await this.#write(item, since);
 							written.push(this.#keyOf(item));
 						})
 					);
+				} catch (error) {
+					// Perhaps made later: shown then as they are stored.
+					const keys = changes.map((item) => this.#keyOf(item));
+					if (silent(error)) void storageAnswered().then(() => this.#reloadKeys(keys));
+					throw error;
 				} finally {
 					if (written.length > 0) {
 						this.#deps.bus.post({ account: this.accountId, keys: written });
@@ -424,7 +430,7 @@ export abstract class ExternalCalendarRecords {
 		);
 	}
 
-	async #write(item: Change): Promise<void> {
+	async #write(item: Change, since: number): Promise<void> {
 		if ('drop' in item) {
 			await this.#deps.persistence.remove(this.#key(item.kind, item.drop));
 			this.#tables[item.kind].delete(item.drop);
@@ -434,7 +440,8 @@ export abstract class ExternalCalendarRecords {
 		await this.#deps.persistence.write(
 			this.#key(item.kind, id),
 			{ data: item.record, updatedAt: Date.parse(item.record.updatedAt) },
-			true
+			true,
+			since
 		);
 		if (item.kind === 'folder') this.#tables.folder.set(id, item.record);
 		else this.#tables.view.set(id, item.record);
@@ -540,7 +547,7 @@ const broadcastBus: ExternalCalendarsBus = {
 function defaultDeps(): ExternalCalendarRecordsDeps {
 	return {
 		persistence: idbPersistence,
-		lock: withLock,
+		lock: (name, run) => withLock(name, run),
 		bus: broadcastBus,
 		now: Date.now,
 		volatile: idbVolatile,

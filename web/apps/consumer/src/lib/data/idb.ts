@@ -14,6 +14,20 @@
  * data may well be there, held by something else, so it is never taken for none (no sign-out, nothing
  * written over it). It is tried again, and then the app says so (`StorageNotAnswering`).
  *
+ * A transaction may get no answer either. WebKit up to about iOS 18.1 runs one transaction of a
+ * database at a time, reads included, and a page left with one unfinished can keep it in the
+ * back/forward cache: the database opens, and nothing on it ever answers, until Safari is started
+ * again (iPad 15.5, the page left 40 to 160 ms after its start: 14 of 20 of the next ones). So a page
+ * that is left ends its reads and closes the database (0 of 20; closing alone, 18 of 20), and makes
+ * them again on a new connection if it is shown again. Each write makes all its requests at once and is
+ * told to end with them (`commit`), needing no more of the page. Not the reads: one told to end can't be
+ * ended by the page any more. And none is waited for longer than an open is.
+ *
+ * A write given up on may still be made later: it is unknown, neither made nor lost. It is never
+ * repeated here, where it could land on something newer (another page's write, a sign-out); whoever
+ * can tell does so by what is stored by then (storedRecord.ts), and the others read again once the
+ * storage answers (`storageAnswered`): what the page shows follows what is stored.
+ *
  * A page left after it asked for the database, but before the browser began to create it, can be kept
  * frozen in Chrome's back/forward cache with that open pending, and every later open then waits for it
  * (Chrome 135 and 159: over 30 s). So a page whose open is kept waiting says so on a channel that
@@ -36,10 +50,20 @@ const NAME = __DEMO__ ? 'mybicocca-demo' : 'mybicocca';
  */
 const VERSION = 1;
 const STORES: readonly StoreName[] = ['keys', 'vault', 'meta', 'cache'];
-/** Far beyond a healthy open, which takes milliseconds; past it the open is tried once more. */
+/**
+ * Far beyond a healthy open or transaction, which take milliseconds; past it an open is tried once
+ * more, and a transaction is given up on.
+ */
 export const OPEN_TIMEOUT_MS = 4_000;
+/** The longest the app's start waits for the storage in all (`limitStart`). */
+export const START_TIMEOUT_MS = 8_000;
+/** What a wait is given at least: at the end of the start's time, and after the device slept. */
+const LAST_WAIT_MS = 500;
 
-/** IndexedDB did not answer an open, twice: its data is not known to be gone, only out of reach. */
+/**
+ * IndexedDB did not answer, an open twice or a transaction: its data is not known to be gone, only out
+ * of reach, and a write not known to be made or not.
+ */
 export class StorageNotAnswering extends Error {
 	override name = 'StorageNotAnswering';
 	constructor() {
@@ -47,12 +71,84 @@ export class StorageNotAnswering extends Error {
 	}
 }
 
+/** The page was left with this unfinished: a read is made again once it is shown (`reading`). */
+class PutAside extends Error {}
+
 interface Backend {
 	get<T>(store: StoreName, key: string): Promise<T | undefined>;
 	put(store: StoreName, key: string, value: unknown): Promise<void>;
 	delete(store: StoreName, key: string): Promise<void>;
 	deletePrefix(store: StoreName, prefix: string): Promise<void>;
 	entries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>>;
+	keys(store: StoreName, prefix: string): Promise<string[]>;
+}
+
+/** The time the start has spent waiting for the storage, waits at the same time counted once. */
+interface StartWait {
+	spent: number;
+	waits: number;
+	since: number;
+}
+let start: StartWait | undefined;
+
+/**
+ * Holds every wait for the storage from here until the function given back is called to
+ * START_TIMEOUT_MS in all: each has its own limit, and one after the other they would add up.
+ */
+export function limitStart(): () => void {
+	const own: StartWait = { spent: 0, waits: 0, since: 0 };
+	start = own;
+	return () => {
+		if (start === own) start = undefined;
+	};
+}
+
+/** The waits to end when the page is left. */
+const waiting = new Set<() => void>();
+
+/**
+ * Waits for one answer of IndexedDB, and calls `giveUp` with why when none comes in time; also when the
+ * page is left, with `leaves`. The function given back says that it came, and whether in time.
+ */
+function awaitAnswer(giveUp: (reason: Error) => void, leaves: boolean): () => boolean {
+	const within = start;
+	let limit = OPEN_TIMEOUT_MS;
+	if (within) {
+		if (within.waits++ === 0) within.since = Date.now();
+		const remains = START_TIMEOUT_MS - within.spent - (Date.now() - within.since);
+		limit = Math.max(LAST_WAIT_MS, Math.min(limit, remains));
+	}
+	const left = () => {
+		late = true;
+		clearTimeout(timer);
+		ended();
+		giveUp(new PutAside());
+	};
+	const ended = () => {
+		waiting.delete(left);
+		if (within && --within.waits === 0) within.spent += Date.now() - within.since;
+	};
+	let late = false;
+	let timer: ReturnType<typeof setTimeout>;
+	const wait = (ms: number) => {
+		const due = Date.now() + ms;
+		timer = setTimeout(() => {
+			// The device or the browser slept over it: the answer may be here, behind this timer.
+			if (Date.now() - due > LAST_WAIT_MS) return wait(LAST_WAIT_MS);
+			late = true;
+			ended();
+			expectLate();
+			giveUp(new StorageNotAnswering());
+		}, ms);
+	};
+	wait(limit);
+	if (leaves) waiting.add(left);
+	return () => {
+		if (late) return false;
+		clearTimeout(timer);
+		ended();
+		return true;
+	};
 }
 
 let opening: Promise<Backend> | undefined;
@@ -76,7 +172,7 @@ function backend(): Promise<Backend> {
 		(error: unknown) => {
 			// No answer: nothing is known of the data, so nothing stands in for it; the next call asks
 			// again.
-			if (error instanceof StorageNotAnswering) {
+			if (error instanceof StorageNotAnswering || error instanceof PutAside) {
 				if (opening === attempt) opening = undefined;
 				throw error;
 			}
@@ -91,6 +187,14 @@ function backend(): Promise<Backend> {
 /** Forgets a connection, so that the next call opens another. */
 function letGo(db: IDBDatabase) {
 	if (connection !== db) return;
+	connection = undefined;
+	opening = undefined;
+}
+
+/** Closes the connection of `used`, on which something failed: the next call opens another. */
+function renew(used: Promise<Backend>) {
+	if (opening !== used) return;
+	connection?.close();
 	connection = undefined;
 	opening = undefined;
 }
@@ -125,10 +229,23 @@ function keepLate(db: IDBDatabase) {
 }
 
 let answeredLate: () => void = () => undefined;
-const lateAnswer = new Promise<void>((resolve) => (answeredLate = resolve));
+let lateAnswer = new Promise<void>((resolve) => (answeredLate = resolve));
+let hadLateAnswer = false;
+
+/** Something was given up on: the next late answer is news again. */
+function expectLate() {
+	if (!hadLateAnswer) return;
+	hadLateAnswer = false;
+	lateAnswer = new Promise<void>((resolve) => (answeredLate = resolve));
+}
+
+function gotLateAnswer() {
+	hadLateAnswer = true;
+	answeredLate();
+}
 
 /**
- * Settles once an open given up on (`StorageNotAnswering`) answers after all: the storage is there,
+ * Settles once something given up on (`StorageNotAnswering`) answers after all: the storage is there,
  * only slow, and the page that said it did not answer can start again (routes/+error.svelte).
  */
 export function storageAnswered(): Promise<void> {
@@ -166,11 +283,7 @@ function openDatabase(): Promise<IDBDatabase> {
 		// Some browsers throw here rather than fail the request, and some have no IndexedDB at all.
 		const request = indexedDB.open(NAME, VERSION);
 		const opened = whileOpening();
-		let late = false;
-		const timer = setTimeout(() => {
-			late = true;
-			reject(new StorageNotAnswering());
-		}, OPEN_TIMEOUT_MS);
+		const answered = awaitAnswer(reject, true);
 		// Kept as small as it can be: nothing but the empty stores.
 		request.onupgradeneeded = () => {
 			for (const store of STORES) {
@@ -179,17 +292,16 @@ function openDatabase(): Promise<IDBDatabase> {
 			}
 		};
 		request.onsuccess = () => {
-			clearTimeout(timer);
 			opened();
-			if (!late) return resolve(request.result);
+			if (answered()) return resolve(request.result);
 			// Given up on, and answered after all (a slow device: creating the database took 3 to 4 s
 			// on a busy machine): kept for the next call, and whoever said it did not can go on.
-			if (adoptable || connection) request.result.close();
+			if (adoptable || connection || shown) request.result.close();
 			else keepLate(request.result);
-			answeredLate();
+			gotLateAnswer();
 		};
 		request.onerror = () => {
-			clearTimeout(timer);
+			answered();
 			opened();
 			reject(request.error ?? new Error('IndexedDB failed to open'));
 		};
@@ -197,43 +309,68 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function idbBackend(db: IDBDatabase): Backend {
+	/**
+	 * One transaction: `ask` makes every request of it, and gives back how to read their answers. A write is
+	 * told to end with them, a read is ended when the page is left (this file's head).
+	 */
 	const run = <T>(
 		store: StoreName,
 		mode: IDBTransactionMode,
-		operation: (objects: IDBObjectStore) => IDBRequest<T> | void
+		ask: (objects: IDBObjectStore) => () => T
 	) =>
 		new Promise<T>((resolve, reject) => {
 			const transaction = db.transaction(store, mode);
-			const request = operation(transaction.objectStore(store));
-			transaction.oncomplete = () => resolve(request?.result as T);
-			transaction.onerror = () => reject(transaction.error);
-			transaction.onabort = () => reject(transaction.error);
+			const read = ask(transaction.objectStore(store));
+			const reads = mode === 'readonly';
+			if (reads) running.add(transaction);
+			else transaction.commit?.();
+			const answered = awaitAnswer(reject, reads);
+			transaction.oncomplete = () => {
+				running.delete(transaction);
+				if (answered()) resolve(read());
+				else gotLateAnswer();
+			};
+			// A request that fails aborts its transaction.
+			transaction.onabort = () => {
+				running.delete(transaction);
+				if (answered()) reject(transaction.error ?? new DOMException('Aborted', 'AbortError'));
+				else gotLateAnswer();
+			};
 		});
-	const range = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}￿`);
+	const nothing = () => undefined;
+	const range = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}\uffff`);
 	return {
-		get: (store, key) => run(store, 'readonly', (objects) => objects.get(key)),
-		put: async (store, key, value) => {
-			await run(store, 'readwrite', (objects) => objects.put(value, key));
-		},
-		delete: async (store, key) => {
-			await run(store, 'readwrite', (objects) => objects.delete(key));
-		},
-		deletePrefix: async (store, prefix) => {
-			await run(store, 'readwrite', (objects) => objects.delete(range(prefix)));
-		},
+		get: <T>(store: StoreName, key: string) =>
+			run(store, 'readonly', (objects) => {
+				const request = objects.get(key) as IDBRequest<T | undefined>;
+				return () => request.result;
+			}),
+		put: (store, key, value) =>
+			run(store, 'readwrite', (objects) => {
+				objects.put(value, key);
+				return nothing;
+			}),
+		delete: (store, key) =>
+			run(store, 'readwrite', (objects) => {
+				objects.delete(key);
+				return nothing;
+			}),
+		deletePrefix: (store, prefix) =>
+			run(store, 'readwrite', (objects) => {
+				objects.delete(range(prefix));
+				return nothing;
+			}),
 		entries: <T>(store: StoreName, prefix: string) =>
-			new Promise<Array<[string, T]>>((resolve, reject) => {
-				const entries: Array<[string, T]> = [];
-				const transaction = db.transaction(store, 'readonly');
-				const request = transaction.objectStore(store).openCursor(range(prefix));
-				request.onsuccess = () => {
-					const cursor = request.result;
-					if (cursor === null) return;
-					entries.push([String(cursor.key), cursor.value as T]);
-					cursor.continue();
-				};
-				transaction.oncomplete = () => resolve(entries);
-				transaction.onerror = () => reject(transaction.error);
+			run(store, 'readonly', (objects) => {
+				const keys = objects.getAllKeys(range(prefix));
+				const values = objects.getAll(range(prefix)) as IDBRequest<T[]>;
+				return () =>
+					keys.result.map((key, index): [string, T] => [String(key), values.result[index]]);
+			}),
+		keys: (store, prefix) =>
+			run(store, 'readonly', (objects) => {
+				const keys = objects.getAllKeys(range(prefix));
+				return () => keys.result.map(String);
 			})
 	};
 }
@@ -257,50 +394,173 @@ function memoryBackend(): Backend {
 			for (const key of matching(store, prefix)) objects(store).delete(key);
 		},
 		entries: async <T>(store: StoreName, prefix: string) =>
-			matching(store, prefix).map((key): [string, T] => [key, objects(store).get(key) as T])
+			matching(store, prefix).map((key): [string, T] => [key, objects(store).get(key) as T]),
+		keys: async (store, prefix) => matching(store, prefix)
 	};
+}
+
+/** The reads that have not ended, those given up on among them. */
+const running = new Set<IDBTransaction>();
+
+let returns = 0;
+/** What else lets go as the page is left (`onLeave`). */
+const leaving = new Set<() => void>();
+/** While the page is left: settles once it is shown again, never for one that is gone. */
+let shown: Promise<void> | undefined;
+let show: () => void = () => undefined;
+
+/**
+ * The page is left, perhaps for the browser's back/forward cache: nothing of it may keep the next page
+ * from the database (this file's head). Its reads end and are made again when it is shown; the writes
+ * under way were told to end, and closing waits for them. An open under way is closed as it answers.
+ */
+function leave() {
+	shown ??= new Promise((resolve) => (show = resolve));
+	for (const letGo of [...leaving]) letGo();
+	for (const left of [...waiting]) left();
+	for (const transaction of running) {
+		try {
+			transaction.abort();
+		} catch {
+			// It has ended.
+		}
+	}
+	running.clear();
+	connection?.close();
+	adoptable?.close();
+	connection = undefined;
+	adoptable = undefined;
+	opening = inMemory ? opening : undefined;
+}
+
+function comeBack(kept: boolean) {
+	if (kept) {
+		returns++;
+		// What was given up on ended as the page was left, and answers no more: asked again now.
+		gotLateAnswer();
+	}
+	shown = undefined;
+	show();
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+	// First of all on the way back: what the page was doing goes on right after.
+	window.addEventListener('pagehide', leave);
+	window.addEventListener('pageshow', (event) => comeBack(event.persisted), true);
+	document.addEventListener('resume', () => returns++, true);
+}
+
+/**
+ * Calls `letGo` when the page is left, for what would keep other pages waiting on it (a Web Lock), until
+ * the function given back is called.
+ */
+export function onLeave(letGo: () => void): () => void {
+	leaving.add(letGo);
+	return () => void leaving.delete(letGo);
+}
+
+/** Once the page is in view; at once, unless it was left. */
+export async function inView(): Promise<void> {
+	while (shown) await shown;
+}
+
+/**
+ * Which stay on this page it is: another one once the browser put the page aside (its back/forward cache,
+ * a frozen tab) and showed it again. Meanwhile another page may have written something newer or signed
+ * the account out, so a write is given the visit its data is of, and none of an earlier one is made.
+ */
+export function visit(): number {
+	return returns;
 }
 
 /**
  * Runs `operation`, once more on a new connection when the first one fails: another tab's upgrade or
  * the browser itself can take a connection away between any two calls, and at the start of the app
- * nothing would catch it. Each operation can be repeated without harm.
+ * nothing would catch it.
  */
-async function using<T>(operation: (stores: Backend) => Promise<T>): Promise<T> {
-	const used = backend();
+async function reading<T>(operation: (stores: Backend) => Promise<T>): Promise<T> {
+	let failed = false;
+	for (;;) {
+		if (shown) await inView();
+		const used = backend();
+		try {
+			return await operation(await used);
+		} catch (error) {
+			if (error instanceof PutAside) continue;
+			// Not answering already: asking at once again would only wait as long again.
+			if (failed || error instanceof StorageNotAnswering) throw error;
+			renew(used);
+			failed = true;
+		}
+	}
+}
+
+/**
+ * Makes a write of the visit `since`. Once more only where the connection was gone before the write could
+ * begin; one that ended without being made (the browser ended it, a disk failed) counts as not
+ * answered (this file's head). No room, or a value that can't be kept, is said as it is.
+ */
+async function writing(
+	operation: (stores: Backend) => Promise<void>,
+	since: number
+): Promise<void> {
+	const attempt = async () => {
+		if (shown) await inView();
+		const used = backend();
+		const stores = await used;
+		if (since !== returns) throw new StorageNotAnswering();
+		return operation(stores).catch((error: unknown) => {
+			if (!(error instanceof StorageNotAnswering)) renew(used);
+			throw error;
+		});
+	};
+	const named = (error: unknown) => (error instanceof Error ? error.name : '');
 	try {
-		return await operation(await used);
+		return await attempt().catch((error: unknown) => {
+			if (named(error) === 'InvalidStateError') return attempt();
+			throw error;
+		});
 	} catch (error) {
-		// Not answering twice already: asking at once a third time would only wait as long again.
-		if (error instanceof StorageNotAnswering) throw error;
-		if (opening === used) opening = undefined;
-		return operation(await backend());
+		if (['QuotaExceededError', 'DataCloneError'].includes(named(error))) throw error;
+		// It did answer: whoever waits to read what is stored now can.
+		if (!(error instanceof StorageNotAnswering)) gotLateAnswer();
+		throw new StorageNotAnswering();
 	}
 }
 
 export function idbGet<T>(store: StoreName, key: string): Promise<T | undefined> {
-	return using((stores) => stores.get<T>(store, key));
+	return reading((stores) => stores.get<T>(store, key));
 }
 
-export function idbPut(store: StoreName, key: string, value: unknown): Promise<void> {
-	return using((stores) => stores.put(store, key, value));
+/** Writes `value`, worked out during the visit `since` (`visit`). So do the removals below. */
+export function idbPut(
+	store: StoreName,
+	key: string,
+	value: unknown,
+	since = visit()
+): Promise<void> {
+	return writing((stores) => stores.put(store, key, value), since);
 }
 
-export function idbDelete(store: StoreName, key: string): Promise<void> {
-	return using((stores) => stores.delete(store, key));
+export function idbDelete(store: StoreName, key: string, since = visit()): Promise<void> {
+	return writing((stores) => stores.delete(store, key), since);
 }
 
-export function idbDeletePrefix(store: StoreName, prefix: string): Promise<void> {
-	return using((stores) => stores.deletePrefix(store, prefix));
+export function idbDeletePrefix(store: StoreName, prefix: string, since = visit()): Promise<void> {
+	return writing((stores) => stores.deletePrefix(store, prefix), since);
 }
 
-/** The records whose key starts with `prefix`, by key. */
+/** The records whose key starts with `prefix`, in key order. */
 export function idbEntries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>> {
-	return using((stores) => stores.entries<T>(store, prefix));
+	return reading((stores) => stores.entries<T>(store, prefix));
+}
+
+/** The keys that start with `prefix`, without reading their records. */
+export function idbKeys(store: StoreName, prefix: string): Promise<string[]> {
+	return reading((stores) => stores.keys(store, prefix));
 }
 
 /** Whether this tab keeps the stores in memory, IndexedDB having failed to open: they end with it. */
 export async function idbVolatile(): Promise<boolean> {
-	await backend();
-	return inMemory;
+	return reading(async () => inMemory);
 }

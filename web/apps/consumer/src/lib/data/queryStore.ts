@@ -1,7 +1,7 @@
 import { deserialize, serialize } from './codec.ts';
 import { guarded } from './accountWrites.ts';
 import { silent as unanswered } from './silent.ts';
-import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut } from './idb.ts';
+import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut, visit } from './idb.ts';
 import type { PersistedEntry, QueryPersistence } from './queryCache.ts';
 import { seal, unseal, type Sealed } from './vault.ts';
 
@@ -9,6 +9,8 @@ type Stored = { updatedAt: number; plain: string } | { updatedAt: number; sealed
 
 /** Persisted queries, and stores that keep one record per key and read them back by prefix. */
 export interface RecordPersistence extends QueryPersistence {
+	/** `since`: the visit (idb.ts) of what the entry was worked out from; the present one by default. */
+	write(key: string, entry: PersistedEntry, encrypted: boolean, since?: number): Promise<void>;
 	/** The records under `prefix`, by key, leaving out any that `read` would not serve. */
 	entries(prefix: string, encrypted: boolean): Promise<Array<[string, PersistedEntry]>>;
 }
@@ -28,14 +30,14 @@ export const idbPersistence: RecordPersistence = {
 	},
 
 	// Nothing of an account that is signing out, sealed or fetched while its data goes (accountWrites.ts).
-	write(key, entry, encrypted) {
+	write(key, entry, encrypted, since = visit()) {
 		return guarded(
 			key,
 			async () => {
 				const stored: Stored = encrypted
 					? { updatedAt: entry.updatedAt, sealed: await seal(entry.data) }
 					: { updatedAt: entry.updatedAt, plain: serialize(entry.data) };
-				await idbPut('cache', key, stored);
+				await idbPut('cache', key, stored, since);
 			},
 			undefined
 		);

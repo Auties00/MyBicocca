@@ -51,7 +51,7 @@
 	<title>{m.ui_error_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="page">
+<main class={['page', { pinned: page.error?.storageNotAnswering }]}>
 	<ErrorState
 		size="page"
 		{message}
@@ -65,5 +65,27 @@
 		place-items: center;
 		min-block-size: 100dvh;
 		padding: var(--sp-4);
+	}
+
+	/*
+	 * A long text with one way on: where it is taller than the window (large type, a phone on its side)
+	 * the button stays at the bottom edge, and the text goes on behind it.
+	 */
+	.pinned :global(.error) {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.pinned :global(.action) {
+		position: sticky;
+		inset-block-end: 0;
+		display: grid;
+		justify-items: center;
+		inline-size: 100%;
+		margin-block-start: 0;
+		padding-block: 14px max(14px, env(safe-area-inset-bottom));
+		background: var(--bg);
 	}
 </style>

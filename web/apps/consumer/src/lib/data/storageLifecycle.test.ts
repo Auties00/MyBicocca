@@ -394,10 +394,10 @@ describe('the words of the error page for storage that gives no answer', () => {
 				readFileSync(new URL(`../../../messages/${locale}/common.json`, import.meta.url), 'utf8')
 			).common_error_storage_not_answering;
 		expect(words('it')).toBe(
-			'MyBicocca non riesce a leggere i dati salvati in questo browser. Chiudi le altre schede di MyBicocca e riprova.'
+			'MyBicocca non riesce a leggere i dati salvati in questo browser. Chiudi le altre schede di MyBicocca e riprova. Se non basta, chiudi e riapri il browser.'
 		);
 		expect(words('en')).toBe(
-			"MyBicocca can't read the data it saved in this browser. Close MyBicocca's other tabs and try again."
+			"MyBicocca can't read the data it saved in this browser. Close MyBicocca's other tabs and try again. If that doesn't help, close and reopen the browser."
 		);
 		const errorPage = readFileSync(new URL('../../routes/+error.svelte', import.meta.url), 'utf8');
 		expect(errorPage).toMatch(

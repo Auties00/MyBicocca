@@ -5,8 +5,8 @@
 // the worker's script does not count: the app never sees it.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
-import { area, scenario, skip } from '../context.ts';
-import { audit, keptOffline, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { area, scenario, skip, type Running } from '../context.ts';
+import { audit, keptOffline, noAlerts, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -158,5 +158,53 @@ area(() => {
 		}
 		await d.open(c.site.url('demo', '__ci/blank'));
 		await visit(d, c.site, 'login', { build: 'prod', timeout: 30_000 });
+	});
+
+	// Safari up to about iOS 18.1 runs one transaction of a database at a time, and keeps a page left with
+	// one unfinished: every later page of the app then stayed blank until Safari was started again (iPad
+	// 15.5, 14 of 20 pages opened after one left 40 to 160 ms after its start, 25 December 2026). The page
+	// leaves by itself, with the app's data in place: it is reading its accounts then.
+	const leave = async (c: Running, after: number) => {
+		const d = c.device;
+		const away = c.site.url('demo', '__ci/blank');
+		c.site.leave = { after, to: away };
+		await d.call('go', [c.site.url('demo', 'services')]);
+		await until(() => d.call('url', [], { again: true }), (u) => u === away, `the page to leave ${after} ms after its start`, 30_000);
+		c.site.leave = undefined;
+	};
+
+	scenario('the app opened again after it was left at once', async (_t, c) => {
+		const d = c.device;
+		await visit(d, c.site, 'services');
+		for (const after of [40, 60, 80, 100, 120, 140, 160]) {
+			await leave(c, after);
+			await d.call('go', [c.site.url('demo', 'services')]);
+			await until(() => path(d), (at) => at.startsWith('/services'), 'the app to open again', 15_000);
+			await shown(d, `the app opened again after a page left at ${after} ms`, 30_000);
+			await noAlerts(d, `the app opened again after a page left at ${after} ms`);
+		}
+	});
+
+	// A browser may put the next page in the place of one left before it had loaded: there is then nothing
+	// to go back to, and that try does not count.
+	scenario('back to a page that was left at once', async (_t, c) => {
+		const d = c.device;
+		await visit(d, c.site, 'services');
+		let back = 0;
+		for (const after of [60, 120, 250, 500, 1000, 1500]) {
+			await leave(c, after);
+			const away = await path(d);
+			await d.back();
+			const at = await until(() => path(d), (now) => now !== away, 'the page before the one gone to', 15_000);
+			if (!at.startsWith('/services')) continue;
+			await shown(d, `the page left at ${after} ms, gone back to`, 30_000);
+			// Its storage answers too: the next page reads from it.
+			await d.call('click', [LINK]);
+			await until(() => path(d), (now) => now.startsWith('/elearning'), 'E-Learning', 15_000);
+			await shown(d, 'E-Learning, from the page gone back to', 30_000);
+			await noAlerts(d, `the page left at ${after} ms, gone back to`);
+			if (++back === 2) return;
+		}
+		if (!back) skip(`${d.info.browser} on ${d.info.system} kept no page left in its first 1.5 s to go back to`);
 	});
 });

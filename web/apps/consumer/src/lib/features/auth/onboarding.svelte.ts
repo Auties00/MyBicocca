@@ -20,7 +20,9 @@ import {
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
 import { toDataError } from '#lib/data/errors.ts';
+import { silent } from '#lib/data/silent.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	CourseSelectionController,
 	ElearningCoursesController,
@@ -1268,7 +1270,11 @@ export class OnboardingController {
 			this.protectionPin = '';
 			return { ok: true };
 		} catch (err) {
-			this.commitError = err instanceof Error ? err.message : 'Unable to complete setup.';
+			this.commitError = silent(err)
+				? m.common_error_storage_not_answering()
+				: err instanceof Error
+					? err.message
+					: 'Unable to complete setup.';
 			return { ok: false };
 		} finally {
 			this.committing = false;
