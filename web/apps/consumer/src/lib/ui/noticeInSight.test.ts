@@ -29,6 +29,7 @@ beforeEach(() => {
 			<button id="send" type="submit">Send</button></form><footer class="foot"><button id="act"><b id="word">Order</b></button></footer></dialog></body></html>`
 	) as unknown as Window & typeof globalThis;
 	tell = null;
+	vi.stubGlobal('document', { activeElement: null, body: win.document.body });
 	vi.stubGlobal('Element', win.Element);
 	vi.stubGlobal('HTMLElement', win.HTMLElement);
 	vi.stubGlobal(
@@ -73,6 +74,39 @@ it('shows it for a form sent with Enter', () => {
 	get('form').dispatchEvent(new win.Event('submit', { bubbles: true }));
 	put(BANNER);
 	expect(bringIntoView).toHaveBeenCalledOnce();
+});
+
+/** Sends the form as Enter does, the focus being on `on` as the refusal comes. */
+function refused(on: string | null) {
+	const focus = vi.fn();
+	get('send').focus = focus;
+	const event = new win.Event('submit', { bubbles: true });
+	get('form').dispatchEvent(Object.assign(event, { submitter: get('send') }));
+	vi.stubGlobal('document', {
+		activeElement: on ? get(on) : win.document.body,
+		body: win.document.body
+	});
+	put(BANNER);
+	return focus;
+}
+
+it('gives the focus lost with the disabled field to the button that sends the form', () => {
+	expect(refused(null)).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+});
+
+it.each(['input', 'act'])('leaves the focus where it still is (%s)', (id) => {
+	expect(refused(id)).not.toHaveBeenCalled();
+});
+
+it('a later press on another action does not send the focus to the form', () => {
+	const focus = vi.fn();
+	get('send').focus = focus;
+	const event = new win.Event('submit', { bubbles: true });
+	get('form').dispatchEvent(Object.assign(event, { submitter: get('send') }));
+	press('act');
+	vi.stubGlobal('document', { activeElement: win.document.body, body: win.document.body });
+	put(BANNER);
+	expect(focus).not.toHaveBeenCalled();
 });
 
 it('moves nothing for a banner that comes by itself, or after another press', () => {
