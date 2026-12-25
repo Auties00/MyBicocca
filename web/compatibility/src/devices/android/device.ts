@@ -1459,8 +1459,28 @@ export class AndroidDevice implements Device {
 		// The blank page first: it carries the page bundle, which the settings are checked through.
 		await this.open(this.#blank());
 		await this.apply(this.#defaults());
-		if (this.#turned !== this.#setup.screen.turned) await this.#turn(this.#setup.screen.turned);
 		if (this.posture && this.#posture !== (this.#setup.screen.posture ?? 'open')) await this.#fold(this.#setup.screen.posture ?? 'open');
+		// The screen's own position, not the one last asked for: a scenario that turned it otherwise, or
+		// Android turning it by itself, left the next scenarios upright on a turned configuration
+		// (android-29-phone-chrome-3, CI run 51320866412: every axe CoffeecApp layer, upright, failed).
+		// After the posture: a foldable that a scenario left half folded is turned as it is configured.
+		const wanted = this.#setup.screen.turned ? 'landscape' : 'portrait';
+		const now = await orientation(this.#hinge);
+		if (now !== wanted || this.#turned !== this.#setup.screen.turned) {
+			// What it was read from, as the system answers, once per reset that turns: a wrong reading (a
+			// closed foldable) shows in the log at once, not as a device that dies.
+			const size = (await this.#e.sh(['wm', 'size']).catch((error: unknown) => `wm size failed: ${firstLine(error)}`)).trim().replace(/\s+/g, ' ');
+			const raw = `rotation ${await this.#e.rotation().catch(() => '?')}, ${size}${this.posture ? `, posture ${this.#posture}` : ''}`;
+			if (now !== wanted && this.#turned === this.#setup.screen.turned)
+				console.log(`The screen was ${now} as the scenario began (${raw}), not ${wanted} as its configuration: turned back`);
+			else console.log(`The screen is turned to ${wanted} (read ${now}: ${raw})`);
+			// A screen that will not turn back is a device that cannot go on: the next scenarios would only repeat it.
+			await this.#turn(this.#setup.screen.turned).catch((error: unknown) => {
+				throw new DeviceDied(`The screen does not turn back to ${wanted}, as its configuration is`, { cause: error });
+			});
+			const after = await orientation(this.#hinge);
+			if (after !== wanted) throw new DeviceDied(`The screen stays ${after}: it did not turn back to ${wanted}, as its configuration is`);
+		}
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
 	}
 

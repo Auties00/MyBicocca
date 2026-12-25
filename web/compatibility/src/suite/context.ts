@@ -462,6 +462,14 @@ export function scenario(
 				const left = await lease.popups.windows();
 				if (left.length) throw Error(`The scenario left over the page: ${left.join('; ')}`);
 			}
+			// On Android a scenario may turn the screen and leave it so (the next reset turns it back):
+			// said with the scenario that left it, so a later one that fails upright can be traced to it.
+			// Only a note: a screen that cannot be asked fails no scenario here.
+			if (c.target.kind === 'android' && lease.orientation && c.screen) {
+				const now = await lease.orientation.get().catch(() => undefined);
+				const wanted = c.screen.turned ? 'landscape' : 'portrait';
+				if (now && now !== wanted) t.diagnostic(`The scenario left the screen ${now}; its configuration is ${wanted}: the next reset turns it back`);
+			}
 			if (c.site.errors.length) throw Error('Exceptions: ' + c.site.errors.join(' | '));
 		});
 		// Rejections of a body given up on land nowhere.
