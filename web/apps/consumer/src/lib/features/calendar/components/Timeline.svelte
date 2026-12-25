@@ -866,6 +866,24 @@
 		block-size: var(--body-h);
 	}
 
+	/* Safari 15 has no `clip`: the last week's or day's cards lay over the hours. Not `hidden`, which
+	   would hold the day heads. Cut at its foot too, a page needs room for the closing hour's line and
+	   for the focus ring of a last event. */
+	@supports not (overflow: clip) {
+		.viewport,
+		.page {
+			contain: paint;
+		}
+
+		.viewport {
+			margin-block-end: -3px;
+		}
+
+		.page {
+			padding-block-end: 3px;
+		}
+	}
+
 	/*
 	 * The grid's hairlines are borders: a 1px box at a fractional position (a zoomed page, a scaled
 	 * display) can round away to nothing, a border is always at least one device pixel.
