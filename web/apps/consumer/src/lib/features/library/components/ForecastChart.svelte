@@ -2,18 +2,24 @@
 	import { formatTime } from '#lib/format/dates.ts';
 	import { toJsDate, type IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { crowdLabel, occupancyText } from '../format.ts';
 	import { occupancyLevel, slotAt, type ForecastSlot } from '../model.ts';
 
 	interface Props {
-		slots: readonly ForecastSlot[];
+		/** Undefined until they are known: the chart's place is kept, as high as it will be. */
+		slots: readonly ForecastSlot[] | undefined;
+		/** The place shows that they are being loaded. */
+		loading?: boolean;
 		/** The library's day, for labelling times. */
 		day: IsoDate;
 		/** Minutes of the day on the library's clock. */
 		now: number;
 	}
 
-	let { slots, day, now }: Props = $props();
+	let { slots: known, loading = false, day, now }: Props = $props();
+
+	const slots = $derived(known ?? []);
 
 	const from = $derived(slots[0]?.start ?? 0);
 	const to = $derived(slots.at(-1)?.end ?? 0);
@@ -62,20 +68,32 @@
 	}
 </script>
 
-{#if slot}
+{#snippet caption(item: ForecastSlot, isNow: boolean)}
+	<p class="caption" aria-hidden="true">
+		<span class="when">
+			{#if isNow}<span class="now-tag">{m.library_forecast_now()}</span>{/if}
+			{time(item.start)}–{time(item.end)}
+		</span>
+		<span class="reading">
+			<strong class={['percent', occupancyLevel(item.occupancy)]}>
+				{occupancyText(item.occupancy)}
+			</strong>
+			{crowdLabel(item.occupancy)}
+		</span>
+	</p>
+{/snippet}
+
+{#if !known}
+	<!-- As high as the chart, whose caption grows and wraps with the text. -->
+	<div class="chart room" aria-hidden="true">
+		{@render caption({ start: now - (now % 60), end: now - (now % 60) + 60, occupancy: 50 }, true)}
+		<div class="plot"></div>
+		<div class="axis"></div>
+		{#if loading}<div class="cover"><Skeleton variant="block" height="100%" /></div>{/if}
+	</div>
+{:else if slot}
 	<div class="chart">
-		<p class="caption" aria-hidden="true">
-			<span class="when">
-				{#if shown === current}<span class="now-tag">{m.library_forecast_now()}</span>{/if}
-				{time(slot.start)}–{time(slot.end)}
-			</span>
-			<span class="reading">
-				<strong class={['percent', occupancyLevel(slot.occupancy)]}>
-					{occupancyText(slot.occupancy)}
-				</strong>
-				{crowdLabel(slot.occupancy)}
-			</span>
-		</p>
+		{@render caption(slot, shown === current)}
 
 		<div
 			class="plot"
@@ -130,6 +148,19 @@
 	.chart {
 		display: grid;
 		gap: var(--sp-3);
+	}
+
+	.room {
+		position: relative;
+	}
+
+	.room .caption {
+		visibility: hidden;
+	}
+
+	.cover {
+		position: absolute;
+		inset: 0;
 	}
 
 	/* The left gutter holds the capacity labels of the grid lines. */
