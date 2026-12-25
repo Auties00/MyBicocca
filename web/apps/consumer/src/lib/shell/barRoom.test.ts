@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 import { followBarRoom, KEYBOARD_LEAVES_MS, leaveTooLittle, REPIN_MARGIN } from './barRoom.ts';
 
+// The parser's library loads here: on a busy PC that took longer than a hook may (11.6 s).
+new DOMParser().parseFromString('<body></body>', 'text/html');
+
 // A page of the test's own, laid out by hand (Node lays nothing out): its height, its bars', a line
 // of its text; and the ResizeObserver, run by hand for what it observes.
 const observed = new Map<Element, () => void>();

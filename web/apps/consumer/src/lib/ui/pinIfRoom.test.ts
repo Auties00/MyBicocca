@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { leavesTooLittle, pinIfRoom, STICKY_ROOM } from './pinIfRoom.ts';
 
+// The parser's library loads here: on a busy PC that took longer than a hook may (11.6 s).
+new DOMParser().parseFromString('<body></body>', 'text/html');
+
 // The ResizeObserver the attachment makes, run by hand for what it observes (Node lays nothing out),
 // the viewport's own news (on iPhone the keyboard comes only that way, not as a window resize), and
 // a page of the test's own with the shell's bars where the test puts them.
