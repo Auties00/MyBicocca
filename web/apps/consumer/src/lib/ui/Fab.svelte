@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { on } from 'svelte/events';
+	import { labelReaches, type TextPlace } from './labelRoom.ts';
 	import { expanded } from './media.ts';
 	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
+	import { onBarsUnpinned } from './shellBars.ts';
 	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
@@ -27,6 +29,11 @@
 		fade?: number;
 		/** Reserves space below scrolling content so the button never covers the last row. */
 		spacer?: boolean;
+		/**
+		 * Text that does not scroll away from under the button: where the label would reach over it, the
+		 * button shows its icon alone.
+		 */
+		clearOf?: TextPlace;
 	}
 
 	let {
@@ -41,13 +48,15 @@
 		flaggedHint,
 		fade = 0,
 		spacer = true,
+		clearOf,
 		...trigger
 	}: Props = $props();
 
 	const link = $derived(internalHref(href));
 	/** Down the page the button folds to its icon, out of the reader's way; back up, it unfolds. */
 	let scrolledDown = $state(false);
-	const folded = $derived(secondary || scrolledDown);
+	let tight = $state(false);
+	const folded = $derived(secondary || scrolledDown || tight);
 	const hidden = $derived(fade >= 0.9);
 	const accessibleLabel = $derived(
 		folded ? (flagged && flaggedHint ? `${label} · ${flaggedHint}` : label) : undefined
@@ -69,6 +78,23 @@
 			},
 			{ passive: true }
 		);
+	}
+
+	function keepClear(button: HTMLElement) {
+		const text = clearOf;
+		if (!text) {
+			tight = false;
+			return;
+		}
+		const update = () => (tight = labelReaches(button, text));
+		const resized = new ResizeObserver(update);
+		resized.observe(button);
+		const offs = [on(window, 'resize', update), onBarsUnpinned(update)];
+		update();
+		return () => {
+			resized.disconnect();
+			offs.forEach((off) => off());
+		};
 	}
 </script>
 
@@ -106,7 +132,8 @@
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
 			{@attach secondary ? undefined : foldOnScroll}
-			{@attach overPage}>{@render content()}</a
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</a
 		>
 	{:else}
 		<button
@@ -120,7 +147,8 @@
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
 			{@attach secondary ? undefined : foldOnScroll}
-			{@attach overPage}>{@render content()}</button
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</button
 		>
 	{/if}
 {/if}
@@ -138,6 +166,8 @@
 
 	.fab {
 		--fab-icon: 20px;
+		--fab-gap: 8px;
+		--fab-end: 20px;
 		--fab-bottom: max(var(--gutter), calc(var(--shell-inset-bottom) + 16px));
 		position: fixed;
 		inset-inline-end: calc(var(--gutter) + var(--safe-right));
@@ -147,7 +177,7 @@
 		align-items: center;
 		block-size: var(--control-h-lg);
 		min-inline-size: var(--control-h-lg);
-		padding-inline: calc((var(--control-h-lg) - var(--fab-icon)) / 2) 20px;
+		padding-inline: calc((var(--control-h-lg) - var(--fab-icon)) / 2) var(--fab-end);
 		border-radius: var(--r-md);
 		background: var(--accent);
 		color: var(--on-accent);
@@ -199,7 +229,7 @@
 	.label {
 		overflow: hidden;
 		max-inline-size: 16em;
-		padding-inline-start: 8px;
+		padding-inline-start: var(--fab-gap);
 		transition:
 			max-inline-size var(--dur-base) var(--ease-out),
 			padding var(--dur-base) var(--ease-out),

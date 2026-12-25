@@ -5,6 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
+	import type { TextPlace } from '#lib/ui/labelRoom.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
@@ -39,6 +40,8 @@
 	let agendaProgress = $state(0);
 	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
 	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
+	/* The day's heading does not scroll away from under the button: the label gives way to it. */
+	let heading = $state.raw<TextPlace>();
 	let sheetRoom = $state(220);
 	/* Room below the month for the collapsed sheet in a low window, so the page scrolls past it. */
 	let sheetOverlap = $state(0);
@@ -155,7 +158,7 @@
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
 					</div>
-					<AgendaSheet collapsed={sheetRoom} bind:progress={agendaProgress}>
+					<AgendaSheet collapsed={sheetRoom} bind:progress={agendaProgress} bind:heading>
 						{#snippet children(expanded)}
 							<AgendaList
 								{date}
@@ -184,6 +187,7 @@
 	flaggedHint={ctl.anyHidden ? m.calendars_some_hidden() : undefined}
 	fade={fabFade}
 	spacer={false}
+	clearOf={view === 'month' ? heading : undefined}
 	onclick={ctl.calendars.showList}
 />
 
