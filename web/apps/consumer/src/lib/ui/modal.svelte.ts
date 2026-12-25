@@ -4,7 +4,8 @@ import { focusBackIfFallen, openerFor } from './opener.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
-import { computeDialogBottomOcclusion, syncViewportMetrics } from './viewport.ts';
+import { computeDialogBottomOcclusion, onViewportChange, syncViewportMetrics } from './viewport.ts';
+import { visibleTop } from './visibleTop.ts';
 
 interface ModalOptions {
 	open: () => boolean;
@@ -86,7 +87,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			const occlusion = computeDialogBottomOcclusion({
 				rectBottom: dialog.getBoundingClientRect().bottom,
 				appliedBottomOffset,
-				vvOffsetTop: vv.offsetTop,
+				vvOffsetTop: visibleTop(vv, window.scrollY),
 				vvHeight: vv.height,
 				vvScale: vv.scale
 			});
@@ -128,7 +129,10 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			vv?.addEventListener('scroll', syncDialogBottom);
 			window.addEventListener('resize', syncDialogBottom);
 			dialog.addEventListener('transitionend', onTransitionEnd);
+			/* Safari 15, turned with the keyboard up, moves the page without an event: found by looking. */
+			const stopFollowing = onViewportChange(syncDialogBottom);
 			return () => {
+				stopFollowing();
 				for (const t of timers) clearTimeout(t);
 				vv?.removeEventListener('resize', syncDialogBottom);
 				vv?.removeEventListener('scroll', syncDialogBottom);

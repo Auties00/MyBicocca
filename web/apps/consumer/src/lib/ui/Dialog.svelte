@@ -198,8 +198,11 @@
 		margin: auto;
 		inline-size: min(100% - 32px, var(--w));
 		block-size: fit-content;
+		/* The home indicator's room, less what the keyboard covers of it: a phone on its side has none
+		   to spare, and the actions covered the field. */
 		max-block-size: min(
-			var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom),
+			var(--vv-height, 100dvh) - 32px - var(--safe-top) -
+				max(0px, var(--safe-bottom) - var(--vv-bottom)),
 			760px
 		);
 		border-radius: var(--r-xl);

@@ -400,7 +400,8 @@
 			inset: auto 0 var(--dialog-vv-bottom, var(--vv-bottom));
 			inline-size: 100%;
 			max-inline-size: 100%;
-			max-block-size: calc(var(--vv-height, 100dvh) - var(--viewport-inset-top) - 20px);
+			/* The visible height already leaves out what is above it (--vv-top). */
+			max-block-size: calc(var(--vv-height, 100dvh) - var(--safe-top) - 20px);
 			border-radius: var(--r-xl) var(--r-xl) 0 0;
 			transform: translateY(100%);
 			transition:
@@ -474,6 +475,8 @@
 
 	@media (width >= 600px) {
 		.wide-dialog {
+			/* The home indicator's room, less what the keyboard covers of it. */
+			--free-bottom: max(0px, var(--safe-bottom) - var(--vv-bottom));
 			inset: var(--vv-top) 0 var(--vv-bottom);
 			margin: auto;
 			inline-size: min(100% - 48px, var(--w));
@@ -482,7 +485,7 @@
 			   keyboard up): half of it stays the dialog's. */
 			max-block-size: min(
 				max(
-					var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--safe-bottom),
+					var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--free-bottom),
 					var(--vv-height, 100dvh) / 2
 				),
 				800px
@@ -499,7 +502,7 @@
 
 		.wide-dialog.xl {
 			max-block-size: max(
-				var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--safe-bottom),
+				var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--free-bottom),
 				var(--vv-height, 100dvh) / 2
 			);
 		}
