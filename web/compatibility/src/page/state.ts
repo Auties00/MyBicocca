@@ -233,8 +233,32 @@ export function appearance() {
  * text decides. Null when `main` shows no text.
  */
 export function textSize(): number | null {
+	const heights = mainTexts()
+		.map(({ lines }) => lines[0].height)
+		.sort((x, y) => x - y);
+	return heights.length ? heights[Math.floor(heights.length / 2)] * onScreen() : null;
+}
+
+/**
+ * How wide each text of `main` that takes one line is drawn, in the screen's pixels, by its words (a
+ * text shown twice, once). Widths grow as the letters do; a line's height is rounded twice, above and
+ * under the baseline (26 px text to 32 px: 30 px high to 38, 1.27 times for 1.23).
+ */
+export function lineWidths(): Record<string, number> {
+	const widths: Record<string, number> = {};
+	for (const { words, lines } of mainTexts()) if (lines.length === 1) widths[words] ??= lines[0].width * onScreen();
+	return widths;
+}
+
+/** How large the page sets 1rem, in CSS px. */
+export const rootSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+const onScreen = () => devicePixelRatio * (visualViewport?.scale ?? 1);
+
+/** The first text of each element in `main` that shows, with the lines it takes. */
+function mainTexts() {
 	const root = document.querySelector('main') ?? document.body;
-	const heights: number[] = [];
+	const texts: { words: string; lines: DOMRect[] }[] = [];
 	const range = document.createRange();
 	for (const e of root.querySelectorAll<HTMLElement>('*')) {
 		const text = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && /\p{L}/u.test(n.textContent ?? ''));
@@ -244,12 +268,10 @@ export function textSize(): number | null {
 		const style = getComputedStyle(e);
 		if (style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) continue;
 		range.selectNodeContents(text);
-		const line = range.getClientRects()[0];
-		if (line && line.height >= 4) heights.push(line.height);
+		const lines = [...range.getClientRects()];
+		if (lines.length && lines[0].height >= 4) texts.push({ words: (text.textContent ?? '').trim(), lines });
 	}
-	if (!heights.length) return null;
-	heights.sort((x, y) => x - y);
-	return heights[Math.floor(heights.length / 2)] * devicePixelRatio * (visualViewport?.scale ?? 1);
+	return texts;
 }
 
 /** Whether a media query matches. */
