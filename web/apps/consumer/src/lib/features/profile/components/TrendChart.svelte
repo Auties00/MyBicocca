@@ -259,7 +259,7 @@
 						aria-hidden="true"
 						bind:offsetWidth={tipWidth}
 						bind:offsetHeight={tipHeight}
-						style:translate="{tip.left}px {tip.top}px"
+						style:transform="translate({tip.left}px, {tip.top}px)"
 					>
 						<p class="name">{italianTitleCase(point.row.name)}</p>
 						<p class="date">{formatDate(point.date, 'long')}</p>
