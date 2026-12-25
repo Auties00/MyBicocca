@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { apiLevel } from './pins.ts';
-import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, threeButtonsOnPie, type Overlays } from './screen.ts';
+import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, screenOn, threeButtonsOnPie, type Overlays } from './screen.ts';
 
 const pixel5 = { width: 1080, height: 2340 };
 const base: Screen = { text: 1, dark: false, turned: false };
@@ -140,4 +140,16 @@ test("a display's shape follows its rotation, not its screenshot's: a tablet's p
 	assert.deepEqual(displayShape({ width: 1200, height: 1920 }, 3), { width: 1920, height: 1200 });
 	// A phone's panel stands upright: its turned display lies on its side, as its picture did.
 	assert.deepEqual(displayShape({ width: 720, height: 1280 }, 1), { width: 1280, height: 720 });
+});
+
+test('API 37.0 is given three buttons whatever its configuration says; other levels as the matrix says', () => {
+	const gestures = { size: '1080x2340', density: 440, navigation: 'gestural' as const, cutout: 'none' as const, text: 1, dark: false, turned: false };
+	assert.equal(screenOn(gestures, 37).navigation, 'threebutton');
+	assert.equal(screenOn({ ...gestures, navigation: undefined }, 37).navigation, 'threebutton');
+	assert.equal(screenOn(gestures, 36), gestures);
+	assert.equal(screenOn({ ...gestures, navigation: 'threebutton' as const }, 37).navigation, 'threebutton');
+	// Its words say what the image shows.
+	assert.match(describeScreen(screenOn(gestures, 37)), /3 buttons/);
+	// The overlay checked after the commands is the three buttons'.
+	assert.deepEqual(expectedOverlays(screenOn(gestures, 37), 37), ['com.android.internal.systemui.navbar.threebutton']);
 });

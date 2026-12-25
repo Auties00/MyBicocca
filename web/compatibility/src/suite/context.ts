@@ -454,6 +454,7 @@ export function scenario(
 		const body = scenarioScope.run(record, async () => {
 			c.site.reset();
 			await lease.reset();
+			for (const note of lease.resetNotes?.() ?? []) t.diagnostic(note);
 			await begun();
 			await run(t, view(c, lease, () => live));
 			// On iOS what of the browser's own a scenario leaves over the page (a sheet, an alert, a menu)

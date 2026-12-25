@@ -27,7 +27,8 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, TIME_ZONE_METHODS, badging, receiverLines, setLocale, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, setTimeZone, staticLibraries } from './provision.ts';
+import { HOME_TIME_ZONE } from '../device.ts';
 
 after(stopMarkers);
 
@@ -552,4 +553,41 @@ test('the time zone: the next way after a refusal, and every answer named when n
 		return true;
 	});
 	await assert.rejects(setTimeZone(none.emulator, 'Rome; reboot', 0), /Not a time zone/);
+});
+
+/** An emulator for the device settings: settled time zone and language, `cmd overlay list` as given. */
+function settingsEmulator(api: number, threeButtons: boolean) {
+	const commands: string[] = [];
+	let on = threeButtons;
+	const emulator = {
+		api: async () => api,
+		retry: async (_what: string, work: () => Promise<void>) => work(),
+		setting: async (namespace: string, key: string, value: string | number) => {
+			commands.push(`settings put ${namespace} ${key} ${value}`);
+		},
+		sh: async (args: string[]) => {
+			const line = args.join(' ');
+			if (line === 'getprop persist.sys.timezone') return HOME_TIME_ZONE + '\n';
+			if (line === 'getprop persist.sys.locale') return 'it-IT\n';
+			if (line === 'cmd overlay list') return `android\n[${on ? 'x' : ' '}] ${THREE_BUTTONS_OVERLAY}\n[${on ? ' ' : 'x'}] com.android.internal.systemui.navbar.gestural\n`;
+			commands.push(line);
+			if (line === `cmd overlay enable-exclusive --category ${THREE_BUTTONS_OVERLAY}`) on = true;
+			return '';
+		}
+	};
+	return { emulator: emulator as unknown as Parameters<typeof applyDeviceSettings>[0], commands };
+}
+
+test('API 37.0 gets three buttons first, before any other setting; other levels and a 37.0 already so do not', async () => {
+	const target = { family: 'phone' } as Parameters<typeof applyDeviceSettings>[1];
+	const gestures = settingsEmulator(37, false);
+	await applyDeviceSettings(gestures.emulator, target);
+	assert.equal(gestures.commands[0], `cmd overlay enable-exclusive --category ${THREE_BUTTONS_OVERLAY}`);
+	assert.equal(gestures.commands[1], 'wm dismiss-keyguard');
+	const already = settingsEmulator(37, true);
+	await applyDeviceSettings(already.emulator, target);
+	assert.ok(!already.commands.some((c) => c.includes('enable-exclusive')));
+	const other = settingsEmulator(36, false);
+	await applyDeviceSettings(other.emulator, target);
+	assert.ok(!other.commands.some((c) => c.includes('enable-exclusive')));
 });

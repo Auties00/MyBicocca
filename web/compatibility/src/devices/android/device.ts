@@ -152,6 +152,7 @@ export class AndroidDevice implements Device {
 	readonly inspect: Device['inspect'];
 	readonly screenTexts: Device['screenTexts'];
 	readonly startNotes: Device['startNotes'];
+	readonly resetNotes: Device['resetNotes'];
 	readonly systemState: Device['systemState'];
 	/** What the last start needed besides opening the address, for the report (`startNotes`). */
 	#startNotes: string[] = [];
@@ -185,6 +186,10 @@ export class AndroidDevice implements Device {
 	#deaths = 0;
 	/** Sessions that did not start, for their logs' file names. */
 	#sessionFailures = 0;
+	/** system_server's process as last read (`#systemRestarted`). */
+	#systemServer?: string;
+	/** What the last reset found (Device.resetNotes). */
+	#resetNotes: string[] = [];
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
 	#keptOf = new Map<string, number>();
@@ -267,6 +272,7 @@ export class AndroidDevice implements Device {
 		this.popups = { answer: () => this.#answer(), windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...this.#startNotes];
+		this.resetNotes = () => [...this.#resetNotes];
 		// Whether the browser was still in front when a scenario failed, and what moved it if not
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
 		this.systemState = async () => {
@@ -275,7 +281,12 @@ export class AndroidDevice implements Device {
 				.then((list) => list.map((w) => w.packageName ?? 'unknown'))
 				.catch((error: unknown) => [`not listed: ${firstLine(error)}`]);
 			const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '300'], 30_000).catch(() => '');
-			const events = logged.split('\n').filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish|on_paused|on_stop)_?\w*/.test(l)).slice(-8).map((l) => l.trim().slice(0, 200));
+			// boot_progress_start: Android's whole system started again (API 37.0 did, every 20 s, with gestures).
+			const events = logged
+				.split('\n')
+				.filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish|on_paused|on_stop)_?\w*|boot_progress_start/.test(l))
+				.slice(-8)
+				.map((l) => l.trim().slice(0, 200));
 			return { browser: this.#pkg(), resumed, windows, events };
 		};
 		this.screenTexts = async () => {
@@ -453,6 +464,7 @@ export class AndroidDevice implements Device {
 	 * configuration says. Called once by `launch`.
 	 */
 	async boot(): Promise<void> {
+		await this.#systemRestarted();
 		await this.#start(this.#blank());
 		await this.#configure();
 	}
@@ -1455,6 +1467,8 @@ export class AndroidDevice implements Device {
 	}
 
 	async reset(): Promise<void> {
+		this.#resetNotes = [];
+		await this.#systemRestarted();
 		// The logs of a failure then hold only this scenario.
 		await this.#e.clearLogs();
 		await this.#leaveAddressBar();
@@ -1535,6 +1549,24 @@ export class AndroidDevice implements Device {
 		}
 	}
 
+	/**
+	 * Whether Android's whole system started again since the last look (system_server's process changed),
+	 * never silent: said in the job's log and as a note of the scenario that follows (resetNotes). API
+	 * 37.0's images did so every 20 s with gesture navigation, and every scenario then failed as a lost
+	 * browser (provision.ts, THREE_BUTTONS_ONLY_API). Read as the device starts and before each scenario;
+	 * never throws.
+	 */
+	async #systemRestarted(): Promise<void> {
+		const now = (await this.#e.sh(['pidof', 'system_server']).catch(() => '')).trim();
+		if (!now) return;
+		if (this.#systemServer && now !== this.#systemServer) {
+			const line = `Android's system started again before this scenario (system_server ${this.#systemServer} became ${now})`;
+			console.log(`::warning title=System restarted::${this.info.browser} on ${this.info.system}: ${line}`);
+			this.#resetNotes.push(line);
+		}
+		this.#systemServer = now;
+	}
+
 	/** crash.log and processes.log (what Android killed and why), kept for every failure. */
 	async #saveLogs(label: string): Promise<string> {
 		const e = this.#setup.emulator;
@@ -1577,6 +1609,8 @@ export class AndroidDevice implements Device {
 			}
 		} else rebooted = true;
 		if (rebooted) {
+			// The suite's own reboot is no restart to report.
+			this.#systemServer = undefined;
 			await e.reboot();
 			await prepare(this.#setup);
 			this.#turned = false;
