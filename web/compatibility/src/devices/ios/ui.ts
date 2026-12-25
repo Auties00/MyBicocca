@@ -273,15 +273,18 @@ async function openPageMenu(ui: Native) {
  * What only the open page menu shows: its desktop or mobile site item, or on iOS 26 and later, whose
  * menu begins with Translate, the bookmarks and Find on Page (CI run 51411820906, iOS 27.2), those.
  */
-const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks"}';
+export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks", "Hide Distracting Items"}';
 
 /**
  * Safari 18 and later's Page Zoom: two buttons named for the text, smaller and larger, with no
  * percentage the accessibility tree gives (CI run 51320866412: iOS 18.6, iPadOS 18.6, iOS 26.0 and
- * 26.5, 1077 scenarios on "shows no Page Zoom"; run 51481071498: the menu taken for closed).
+ * 26.5, 1077 scenarios on "shows no Page Zoom"; run 51481071498: the menu taken for closed). iOS 26.5
+ * labels them "Decrease text size" and "Increase text size", its menu beginning with "Hide Distracting
+ * Items": taken for a menu that did not open, five scenarios in a row ended ios-26.5-phone-1 (rented
+ * Mac, 24 Dec 2026).
  */
-const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label == "textformat.size.smaller")';
-const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label == "textformat.size.larger")';
+export const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
+export const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label IN {"textformat.size.larger", "Increase text size"})';
 
 /** Whether Safari's page menu is open: it shows its site item, Page Zoom's percentage or its buttons. */
 async function menuOpen(ui: Native) {
@@ -312,13 +315,22 @@ const PERCENT = '^[0-9]+ ?%$';
 /**
  * Closes the page menu by pressing its own button again, without a tap that could reach the page, and
  * sees it closed: a press while the menu redraws Page Zoom can leave it open (CI run 51320866412).
+ * On iOS 26.5 a text size pressed leaves only a bar with its two buttons, and neither the address bar nor
+ * the menu's button: it closes by a touch on the page beside it, which is the site's blank page
+ * whenever Page Zoom is set (`change`, `restore` in settings.ts).
  */
-async function closePageMenu(ui: Native) {
+export async function closePageMenu(ui: Native) {
 	for (let presses = 0; presses < 2; presses++) {
 		if (!(await menuOpen(ui))) return;
 		const button = await menuButton(ui);
-		if (!button) break;
-		await ui.browser.elementClick(button);
+		if (button) await ui.browser.elementClick(button);
+		else {
+			const [bar] = await displayed(ui, ZOOM_LARGER);
+			if (!bar) break;
+			const r = await rectOf(ui, bar);
+			// Half way between the bar and the top of the screen, or below a bar that is up there.
+			await ui.browser.execute('mobile: tap', { x: Math.round(r.x), y: Math.round(r.y > 200 ? r.y / 2 : r.y + r.height + 100) });
+		}
 		if (await menuBecomes(ui, false)) return;
 	}
 	throw new DeviceFault(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
