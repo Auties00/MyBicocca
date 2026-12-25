@@ -378,10 +378,12 @@
 
 	/*
 	 * The bar keeps its height, as iOS's own bars do: a long title takes two lines rather than losing
-	 * its end. This is its smallest size; `fitTitle` gives it what the bar has room for, and lets a
-	 * title too long even so take more lines, in a bar that much taller.
+	 * its end, in enlarged text and, where it does not fit its line, at the design's size too
+	 * (`data-lines`). This is its smallest size; `fitTitle` gives it what the bar has room for, and
+	 * lets a title too long even so take more lines, in a bar that much taller.
 	 */
-	:global(html[data-large-text]) .title {
+	:global(html[data-large-text]) .title,
+	.title[data-lines] {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
