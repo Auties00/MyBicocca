@@ -8,7 +8,7 @@ import { WEBVIEW_PACKAGE, appOf, driving, type AndroidTarget } from './browsers.
 import { AndroidDevice } from './device.ts';
 import { ensureAppium, stopAppium } from './drivers.ts';
 import { installedVersion } from './provision.ts';
-import { describeScreen, deviceName, physicalSize, prepare } from './screen.ts';
+import { describeScreen, deviceName, physicalSize, prepare, screenOn } from './screen.ts';
 import { shellCommands } from './ui.ts';
 
 export interface LaunchOptions {
@@ -54,7 +54,7 @@ export async function launch(target: AndroidTarget, screen: Screen, { site, resu
 			browserVersion: (await installedVersion(emulator, pkg)) ?? 'unknown',
 			system: `Android ${release} (API ${api})`,
 			device: deviceName(target.device),
-			screen: describeScreen(screen, physical),
+			screen: describeScreen(screenOn(screen, api), physical),
 			touch: true
 		};
 		const device = new AndroidDevice({

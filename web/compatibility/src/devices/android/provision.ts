@@ -61,8 +61,24 @@ const WINDOWING_SETTINGS: ReadonlyArray<['global', string, string]> = [
 	['global', 'force_resizable_activities', '1']
 ];
 
+/**
+ * The API whose images restart their whole system about every 20 s with gesture navigation: API 37.0
+ * (CE2A.260420.051.A2 and .A3). surfaceflinger's region sampling reads a colour buffer back, and the
+ * goldfish mapper aborts on it ("Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma"), the
+ * emulator (37.3.10) offering no DMA read-back. Probe runs 51774457432 and 51776921132: 8 to 11
+ * restarts in 180 s with gestures, idle or not, none with three buttons; -feature GLDirectMem and
+ * -gpu guest cured nothing. There three buttons are set first, before anything else, and kept
+ * (screen.ts `screenOn`): gestures are not tested on that API. It is these image builds, not the API:
+ * gestural 37.0 targets ran normally on 23 December (CI run 51320866412, 600 to 730 scenarios each).
+ * Try gestures again when the image changes; the start's notes name it ("The image: …").
+ */
+export const THREE_BUTTONS_ONLY_API = 37;
+export const THREE_BUTTONS_OVERLAY = 'com.android.internal.systemui.navbar.threebutton';
+
 export async function applyDeviceSettings(emulator: Emulator, target: AndroidTarget) {
 	await emulator.retry('Applying device settings', async () => {
+		if ((await emulator.api()) === THREE_BUTTONS_ONLY_API && !(await emulator.sh(['cmd', 'overlay', 'list'])).includes(`[x] ${THREE_BUTTONS_OVERLAY}`))
+			await emulator.sh(['cmd', 'overlay', 'enable-exclusive', '--category', THREE_BUTTONS_OVERLAY]);
 		await emulator.sh(['wm', 'dismiss-keyguard']);
 		await emulator.sh(['svc', 'power', 'stayon', 'true']);
 		for (const [namespace, key, value] of DEVICE_SETTINGS) await emulator.setting(namespace, key, value);

@@ -7,7 +7,7 @@ import type { Site } from '../../site/contract.ts';
 import type { Settings } from '../device.ts';
 import type { Emulator } from './adb.ts';
 import type { AndroidTarget } from './browsers.ts';
-import { applyDeviceSettings } from './provision.ts';
+import { applyDeviceSettings, THREE_BUTTONS_ONLY_API } from './provision.ts';
 
 const NAVBAR = 'com.android.internal.systemui.navbar';
 const CUTOUT = 'com.android.internal.display.cutout.emulation';
@@ -204,6 +204,14 @@ interface Prepared {
 	physical: Physical;
 }
 
+/**
+ * The configuration as the image is given it: on THREE_BUTTONS_ONLY_API always with three buttons, whose
+ * gesture navigation restarts the system (provision.ts); elsewhere as the matrix says.
+ */
+export function screenOn(screen: Screen, api: number): Screen {
+	return api === THREE_BUTTONS_ONLY_API && screen.navigation !== 'threebutton' ? { ...screen, navigation: 'threebutton' } : screen;
+}
+
 /** Applies what the emulator itself holds for a screen configuration (again after a reboot). */
 export async function prepare(setup: Prepared): Promise<void> {
 	const e = setup.emulator;
@@ -211,7 +219,8 @@ export async function prepare(setup: Prepared): Promise<void> {
 	await applyDeviceSettings(e, setup.target);
 	await e.reverse([setup.site.prod, setup.site.demo]);
 	const api = await e.api();
-	const commands = screenCommands(setup.screen, setup.physical, overlays(await e.sh(['cmd', 'overlay', 'list'])), api);
+	const screen = screenOn(setup.screen, api);
+	const commands = screenCommands(screen, setup.physical, overlays(await e.sh(['cmd', 'overlay', 'list'])), api);
 	await e.retry('Applying the screen configuration', async () => {
 		for (const command of commands) await e.sh(command);
 	});
@@ -219,7 +228,7 @@ export async function prepare(setup: Prepared): Promise<void> {
 	// A navigation mode or cutout change restarts SystemUI: a browser started meanwhile stays black.
 	await e.ready();
 	const enabled = overlays(await e.sh(['cmd', 'overlay', 'list'])).enabled;
-	const missing = expectedOverlays(setup.screen, api).filter((o) => !enabled.includes(o));
+	const missing = expectedOverlays(screen, api).filter((o) => !enabled.includes(o));
 	if (missing.length) throw Error(`The screen configuration did not take: ${missing.join(', ')} not enabled`);
 	if (setup.screen.navigation === 'threebutton' && api < NAVBAR_OVERLAYS_FROM_API) {
 		const mode = await e.getSetting('secure', 'navigation_mode');

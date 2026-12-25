@@ -167,6 +167,8 @@ export interface Device {
 	systemState?: () => Promise<{ browser: string; resumed: string | null; windows: string[]; events: string[] }>;
 	/** What the browser's start needed besides opening the address (a question answered, the browser brought forward), for the report. */
 	startNotes?: () => string[];
+	/** What the last reset found worth saying with the scenario that follows it (Android: the system started again). */
+	resetNotes?: () => string[];
 	/**
 	 * The texts on the screen as its accessibility tree has them (Android; a node's description where it
 	 * has no text): each with whether it lies in the page's view, whether its top edge and its bottom
