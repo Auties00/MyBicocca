@@ -159,6 +159,26 @@
 		entry !== undefined && extracted?.path === entry.path && 'failed' in extracted
 	);
 
+	/*
+	 * What the bar's tools are for: the file shown, or the one still coming, as its name tells. Theirs
+	 * is the room beside the title from the start: come later, they wrap it in large text and push the
+	 * page down.
+	 */
+	const tooled = $derived.by(() => {
+		if (shown) return { ...shown, coming: false };
+		const failed =
+			located.status === 'missing' ||
+			located.status === 'failed' ||
+			bytes.status === 'error' ||
+			entryFailed;
+		if (request === null || failed) return undefined;
+		const own = file?.name ?? (request.by === 'module' ? request.name : request.file.name);
+		const name = request.entry?.split('/').at(-1) ?? own;
+		const type = request.entry ? classifyFile(name, null) : (kind ?? classifyFile(name, null));
+		const mime = file && !request.entry ? fileMime(file, type) : mimeFor(type, name);
+		return { name, kind: type, mime, coming: true };
+	});
+
 	const title = $derived(
 		entry?.name ??
 			(located.status === 'found' ? located.title : request?.by === 'module' ? request.name : '')
@@ -233,7 +253,14 @@
 		);
 	}
 
-	const shareable = $derived(shown !== undefined && canShareFile(shown.name, shown.mime));
+	function openTab() {
+		if (shown === undefined) return;
+		if (shown.kind.type === 'pdf') openPdfInTab(shown.bytes, shown.name);
+		else
+			openInTab(shown.bytes, shown.kind.type === 'text' ? 'text/plain;charset=utf-8' : shown.mime);
+	}
+
+	const shareable = $derived(tooled !== undefined && canShareFile(tooled.name, tooled.mime));
 
 	async function share() {
 		if (shown === undefined) return;
@@ -292,9 +319,9 @@
 			<h1 class="title">{title}</h1>
 			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
 		</div>
-		{#if shown}
-			<div class="tools">
-				{#if shown.kind.type === 'text'}
+		{#if tooled}
+			<div class={['tools', { coming: tooled.coming }]}>
+				{#if tooled.kind.type === 'text'}
 					<IconButton
 						icon={IconMagnifyingGlassMinus}
 						label={m.course_viewer_smaller()}
@@ -313,14 +340,14 @@
 						pressed={wrap}
 						onclick={toggleWrap}
 					/>
-				{:else if shown.kind.type === 'image'}
+				{:else if tooled.kind.type === 'image'}
 					<IconButton
 						icon={actual ? IconArrowsIn : IconArrowsOut}
 						label={actual ? m.course_image_fit() : m.course_image_actual()}
 						pressed={actual}
 						onclick={() => (actual = !actual)}
 					/>
-				{:else if shown.kind.type === 'pdf'}
+				{:else if tooled.kind.type === 'pdf'}
 					<IconButton
 						icon={IconMagnifyingGlassMinus}
 						label={m.course_pdf_zoom_out()}
@@ -334,7 +361,7 @@
 						onclick={() => (zoom = Math.min(ZOOMS.length - 1, zoom + 1))}
 					/>
 				{/if}
-				{#if shown.kind.type === 'html' || shown.kind.type === 'pdf'}
+				{#if tooled.kind.type === 'html' || tooled.kind.type === 'pdf'}
 					{@const current = themes[theme]}
 					<IconButton
 						icon={current.icon}
@@ -349,25 +376,18 @@
 						onclick={() => void share()}
 					/>
 				{/if}
-				{#if opensInTab(shown.kind, shown.mime)}
-					{@const target = shown}
+				{#if opensInTab(tooled.kind, tooled.mime)}
 					<IconButton
 						icon={IconArrowSquareOut}
 						label={m.course_viewer_new_tab()}
-						onclick={() =>
-							target.kind.type === 'pdf'
-								? openPdfInTab(target.bytes, target.name)
-								: openInTab(
-										target.bytes,
-										target.kind.type === 'text' ? 'text/plain;charset=utf-8' : target.mime
-									)}
+						onclick={openTab}
 					/>
 				{/if}
 				<span class="download">
 					<Button
 						variant="solid"
 						icon={IconDownloadSimple}
-						label={m.course_download_named({ name: shown.name })}
+						label={m.course_download_named({ name: tooled.name })}
 						onclick={() => shown && saveFile(shown.bytes, shown.name, shown.mime)}
 					>
 						<span class="download-label">{m.course_download()}</span>
@@ -511,6 +531,11 @@
 		display: flex;
 		align-items: center;
 		gap: 2px;
+	}
+
+	/* Only their room: nothing to do with a file that is not there yet. */
+	.coming {
+		visibility: hidden;
 	}
 
 	.download {
