@@ -74,7 +74,19 @@ import { BLUR, DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, typ
 import { change, hostZone, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
-import { APPS, SAFARI, describeScreen, isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
+import {
+	APPS,
+	LISTED_WITHIN,
+	SAFARI,
+	answersWithin,
+	describeScreen,
+	isTablet,
+	parseVersion,
+	safariStarts,
+	startUntilListed,
+	windowModes,
+	type IosTarget
+} from './versions.ts';
 import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
 
 export interface LaunchOptions {
@@ -496,6 +508,14 @@ export class IosDevice implements Device {
 			}
 			await delay(1000);
 		}
+	}
+
+	/** Whether the web inspector lists a page of this browser within `timeout` ms. */
+	private listed(timeout: number): Promise<boolean> {
+		return answersWithin(timeout, async () => {
+			this.token.check('the page in the web inspector');
+			return (await this.contexts()).some((c) => c.id.startsWith('WEBVIEW') && this.chooser(c));
+		});
 	}
 
 	/**
@@ -1305,15 +1325,26 @@ return true;`,
 	async reopenNow(url: string) {
 		const { core } = this;
 		const bundle = core.bundle;
-		await this.sim().terminateApp(bundle).catch(() => {});
-		await delay(1500);
-		core.context = undefined;
-		core.expected = url;
-		core.mappings.clear();
+		const end = async () => {
+			await this.sim().terminateApp(bundle).catch(() => {});
+			await delay(1500);
+			core.context = undefined;
+			core.expected = url;
+			core.mappings.clear();
+		};
 		if (core.target.browser === 'safari') {
-			await clearSafariTabs(core.sim.udid, this.token);
-			await this.sim().openUrl(url);
+			const starts = await startUntilListed(
+				safariStarts(core.sim.version),
+				async () => {
+					await end();
+					await clearSafariTabs(core.sim.udid, this.token);
+					await this.sim().openUrl(url);
+				},
+				() => this.listed(LISTED_WITHIN)
+			);
+			if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
 		} else {
+			await end();
 			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
 			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
 			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,

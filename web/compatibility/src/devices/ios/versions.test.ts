@@ -12,7 +12,10 @@ import {
 	contentSize,
 	defaultsArgs,
 	describeScreen,
+	answersWithin,
 	firstLife,
+	safariStarts,
+	startUntilListed,
 	parseVersion,
 	runtimeId,
 	runtimeSource,
@@ -200,4 +203,46 @@ test('a Stage Manager listed for an iPad without it fails naming the iPad and th
 test('only iOS 17 keeps the first Safari of a boot open, longer than the 15 s that were enough', () => {
 	assert.equal(firstLife('17.5'), 20000);
 	for (const version of ['15.4', '15.5', '18.6', '26.0', '26.5']) assert.equal(firstLife(version), 0);
+});
+
+test('only on iOS 17 is a Safari that lists no page started again, twice at most', () => {
+	assert.equal(safariStarts('17.5'), 3);
+	for (const version of ['15.4', '15.5', '18.6', '26.0', '26.5']) assert.equal(safariStarts(version), 1);
+});
+
+test('a browser is started until its page is listed, and no more often than allowed', async () => {
+	const run = async (starts: number, answers: boolean[]) => {
+		const did: string[] = [];
+		const used = await startUntilListed(
+			starts,
+			async () => void did.push('start'),
+			async () => {
+				did.push('look');
+				return answers.shift() ?? false;
+			}
+		);
+		return [used, did.join(' ')];
+	};
+	assert.deepEqual(await run(1, []), [1, 'start']);
+	assert.deepEqual(await run(3, [true]), [1, 'start look']);
+	assert.deepEqual(await run(3, [false, true]), [2, 'start look start look']);
+	assert.deepEqual(await run(3, [false, false]), [3, 'start look start look start']);
+});
+
+test('a page that is asked for and never answered for is given up in time', async () => {
+	const late = (ms: number, answer: boolean) => () => new Promise<boolean>((done) => setTimeout(done, ms, answer).unref());
+	// The test's own hold on the process: the waits above let it end.
+	const hold = setInterval(() => {}, 1000);
+	try {
+		const t0 = Date.now();
+		assert.equal(await answersWithin(100, late(60_000, true)), false);
+		assert.ok(Date.now() - t0 < 5000);
+		assert.equal(await answersWithin(5000, late(10, true), 10), true);
+		const answers = [false, false, true];
+		assert.equal(await answersWithin(5000, async () => answers.shift()!, 10), true);
+		assert.equal(await answersWithin(50, async () => false, 10), false);
+		await assert.rejects(answersWithin(5000, () => Promise.reject(Error('gone'))), /gone/);
+	} finally {
+		clearInterval(hold);
+	}
 });
