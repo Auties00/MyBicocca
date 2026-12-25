@@ -169,7 +169,8 @@
 			muted,
 			disabled,
 			'has-progress': progress !== undefined,
-			'has-actions': !!actions
+			'has-actions': !!actions,
+			'has-leading': !!(icon || leading || (control && controlStart))
 		}
 	]}
 	style:--progress={progress === undefined ? undefined : Math.min(1, Math.max(0, progress))}
@@ -466,6 +467,26 @@
 		:global(html[data-large-text]) .meta,
 		:global(html[data-large-text]) .trailing {
 			justify-self: start;
+		}
+	}
+
+	/*
+	 * Beside an icon, a switch or an arrow a row this narrow leaves its text a word's width or less (a
+	 * phone's page zoomed to 300%): the text takes the whole row, under the icon where there is one.
+	 */
+	@container (width < 200px) {
+		.row > .inner,
+		.row > .inner:not(.meta-end),
+		:global(html[data-large-text]) .row > .inner {
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-areas: 'main main main' 'meta meta meta' 'leading trailing chevron';
+		}
+
+		.has-leading > .inner,
+		.has-leading > .inner:not(.meta-end),
+		:global(html[data-large-text]) .has-leading > .inner {
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
 		}
 	}
 </style>

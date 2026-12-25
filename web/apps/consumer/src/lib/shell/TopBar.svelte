@@ -282,6 +282,31 @@
 			transform var(--dur-base) var(--ease-out);
 	}
 
+	/*
+	 * Beside the search and the account there may be no room for the name (a phone's page zoomed to
+	 * 300%): it wraps under the mark, out of the one line this shows, and the mark stands for both.
+	 * It has its own padding, the gap before the search and 4 px of the search button's empty edge: at
+	 * 320 px the largest text needs them, and ends 14 px from the glass.
+	 */
+	.brand {
+		inline-size: max-content;
+		min-inline-size: 0;
+		max-inline-size: calc(100% + 12px + 12px);
+	}
+
+	.brand :global(.wordmark) {
+		flex-wrap: wrap;
+		row-gap: 1.3em;
+		min-inline-size: var(--mark);
+		block-size: max(var(--mark), 1.3em);
+		overflow: hidden;
+	}
+
+	/* As high as the line: alone in it, the mark would stand at its top. */
+	.brand :global(.wordmark .mark) {
+		margin-block: max(0px, calc((1.3em - var(--mark)) / 2));
+	}
+
 	.brand-away .brand {
 		opacity: 0;
 		transform: translateY(-6px) scale(0.96);

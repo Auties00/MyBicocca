@@ -83,6 +83,7 @@
 	.card {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px;
 		padding: 16px 16px 16px 14px;
@@ -130,9 +131,10 @@
 		color: var(--on-accent);
 	}
 
+	/* Under the tile where the room beside it holds no word: a phone's page zoomed to 300%. */
 	.text {
 		display: grid;
-		flex: 1;
+		flex: 1 1 min(6rem, 140px);
 		gap: 1px;
 		min-inline-size: 0;
 	}
@@ -145,6 +147,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		font-size: 1.1875rem;
 		letter-spacing: -0.015em;
