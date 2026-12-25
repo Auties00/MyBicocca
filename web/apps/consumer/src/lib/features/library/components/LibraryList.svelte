@@ -59,7 +59,7 @@
 	{:else}
 		<ul class={['libraries', { part }]} role="list" aria-label={m.library_libraries_heading()}>
 			{#each list as library, index (library.id)}
-				<li><LibraryCard {library} eager={index < 2} /></li>
+				<li><LibraryCard {library} eager={index < 2} updatedAt={libraries.updatedAt} /></li>
 			{/each}
 		</ul>
 	{/if}

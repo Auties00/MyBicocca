@@ -45,7 +45,7 @@ it.each([
 	'../features/calendar/components/Timeline.svelte',
 	'../features/calendar/components/EventCard.svelte',
 	'../features/calendar/components/AgendaSheet.svelte',
-	'../features/library/components/ForecastChart.svelte',
+	'../features/library/components/CrowdingWeek.svelte',
 	'../features/profile/components/StudentCard.svelte',
 	'./Overlay.svelte',
 	'./ToastHost.svelte'

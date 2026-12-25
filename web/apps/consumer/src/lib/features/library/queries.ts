@@ -18,6 +18,7 @@ import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { IsoDate } from '#lib/format/days.ts';
 import { libraryLinks, myReservationsKey, type LibraryLink } from './account.svelte.ts';
+import { rememberForecast } from './crowding.ts';
 import { LIBRARY_ROOT_ID } from './model.ts';
 
 /*
@@ -50,7 +51,11 @@ export function liveDataQuery(
 ): QueryOptions<AffluencesLiveData> {
 	return {
 		key: publicKey('affluences.sites.getLiveData', siteId),
-		load: () => scope.api.affluences.sites.getLiveData(siteId),
+		load: async () => {
+			const live = await scope.api.affluences.sites.getLiveData(siteId);
+			rememberForecast(siteId, live);
+			return live;
+		},
 		policy: policies.shared(MINUTE)
 	};
 }

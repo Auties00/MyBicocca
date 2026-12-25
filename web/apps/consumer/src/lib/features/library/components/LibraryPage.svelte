@@ -10,25 +10,26 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
 	import { buildingLine } from '../catalog.ts';
+	import { crowdingHistory, crowdingWeek, dayForecast } from '../crowding.ts';
 	import { bookHref, librariesHref, loginHref } from '../links.ts';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import {
+		answeredAt,
 		bookableLibraries,
 		cleanPlace,
-		forecastSlots,
+		statusNow,
 		toLiveStatus,
 		weekAhead,
 		weekHours
 	} from '../model.ts';
 	import { librariesQuery, liveDataQuery, siteQuery, weekTimetableQuery } from '../queries.ts';
+	import CrowdingWeek from './CrowdingWeek.svelte';
 	import Facilities from './Facilities.svelte';
-	import ForecastChart from './ForecastChart.svelte';
 	import LibraryInfo from './LibraryInfo.svelte';
 
 	interface Props {
@@ -72,7 +73,9 @@
 
 	const wall = $derived(romeWallClock(clock.now));
 	const status = $derived(live.data ? toLiveStatus(live.data) : undefined);
-	const slots = $derived(live.data && forecastSlots(live.data));
+	const answered = $derived(
+		live.updatedAt === undefined ? undefined : answeredAt(live.updatedAt, clock.now)
+	);
 	/* Seven days from today reach into next week. */
 	const weeks = [0, 1].map((offset) =>
 		query(() => session.current && weekTimetableQuery(session.current, siteId, offset))
@@ -85,7 +88,28 @@
 				)
 			: undefined
 	);
-	const statusGate = new LoadingGate(() => !live.data && !live.error);
+	/* Affluences forecasts today alone: the other days are what the device saw on them. */
+	const history = $derived.by(() => {
+		void live.data;
+		return crowdingHistory(siteId, wall.date);
+	});
+	const crowding = $derived(
+		(live.data || live.error) && days
+			? crowdingWeek({
+					today: wall.date,
+					now: wall.minutes,
+					status,
+					answered,
+					forecast: live.data && dayForecast(live.data),
+					hours: days,
+					history
+				})
+			: undefined
+	);
+	/* Without an answer there is a week to show only if the device remembers some of it. */
+	const crowdingKnown = $derived(
+		live.data !== undefined || !live.error || history.some((item) => item !== undefined)
+	);
 
 	const link = $derived(session.current && libraryLinks.of(session.current.account));
 	/* Until the link is read, the booking page finds out. */
@@ -158,19 +182,8 @@
 						retrying={live.refreshing}
 					/>
 				{/if}
-				{#if status ? status.open : !live.error && card?.open !== false}
-					<section class="card" aria-labelledby="library-forecast" aria-busy={!status}>
-						<div class="forecast-head">
-							<h2 class="card-title" id="library-forecast">{m.library_today_occupancy()}</h2>
-							<p class="hint">{m.library_forecast_caption()}</p>
-						</div>
-						<ForecastChart
-							{slots}
-							loading={statusGate.visible}
-							day={wall.date}
-							now={wall.minutes}
-						/>
-					</section>
+				{#if crowdingKnown}
+					<CrowdingWeek week={crowding} today={wall.date} />
 				{/if}
 			</div>
 
@@ -179,7 +192,7 @@
 					{siteId}
 					site={site.data}
 					loading={(!site.data && !site.error) || days === undefined}
-					{status}
+					status={statusNow({ status, answered, hours: days, now: wall })}
 					{days}
 					hoursFailed={weeks.some((week) => week.error)}
 					onhours={() => Promise.all(weeks.map((week) => week.refresh()))}
@@ -194,17 +207,14 @@
 </Page>
 
 <style>
+	/* One column no wider than the page: an implicit one grows to the widest card's content. */
 	.layout,
 	.column {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
 		gap: var(--sp-5);
 		min-inline-size: 0;
-	}
-
-	/* One column no wider than the page: an implicit one grows to the widest card's content. */
-	.layout {
-		grid-template-columns: minmax(0, 1fr);
 	}
 
 	/* Wide: what the library looks like and how busy it is, its hours and contacts beside them. */
@@ -239,30 +249,6 @@
 			background: var(--surface-raised);
 			box-shadow: var(--elev-3), var(--inner-light);
 		}
-	}
-
-	.card {
-		display: grid;
-		gap: var(--sp-4);
-		padding: var(--sp-5);
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1), var(--inner-light);
-	}
-
-	.card-title {
-		font: var(--type-title-s);
-		letter-spacing: var(--track-title-s);
-	}
-
-	.forecast-head {
-		display: grid;
-		gap: 2px;
-	}
-
-	.hint {
-		color: var(--text-muted);
-		font: var(--type-meta);
 	}
 
 	.photo {

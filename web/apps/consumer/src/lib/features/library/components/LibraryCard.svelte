@@ -11,7 +11,7 @@
 	import { buildingLine } from '../catalog.ts';
 	import { statusChangeLabel } from '../format.ts';
 	import { libraryHref } from '../links.ts';
-	import { answeredAt, toLiveStatus, type Library } from '../model.ts';
+	import { answeredAt, statusNow, toLiveStatus, type Library } from '../model.ts';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import { liveDataQuery } from '../queries.ts';
 	import CrowdingChairs from './CrowdingChairs.svelte';
@@ -20,34 +20,45 @@
 		library: Library;
 		/** Images above the fold load at once. */
 		eager?: boolean;
+		/** When the listing came. */
+		updatedAt: number | undefined;
 	}
 
-	let { library, eager = false }: Props = $props();
+	let { library, eager = false, updatedAt }: Props = $props();
 
 	/* The listing tells only open or closed; the live data adds when that changes. */
 	const live = query(() => session.current && liveDataQuery(session.current, library.id));
 	refreshWhileVisible(() => live.refresh());
-	/* An older answer, kept for a page without network, tells nothing of now. */
+	const wall = $derived(romeWallClock(now.current.getTime()));
+	const answerOf = (at: number | undefined) =>
+		at === undefined ? undefined : answeredAt(at, now.current.getTime());
+	const answered = $derived(answerOf(live.updatedAt));
 	const status = $derived(
-		live.data &&
-			live.updatedAt !== undefined &&
-			answeredAt(live.updatedAt, now.current.getTime()).live
-			? toLiveStatus(live.data)
-			: undefined
+		statusNow({ status: live.data && toLiveStatus(live.data), answered, now: wall })
 	);
-	const open = $derived(status?.open ?? library.open);
-	const occupancy = $derived(status ? status.occupancy : library.occupancy);
+	/* An older listing tells nothing of now. */
+	const listed = $derived(!answered?.live && answerOf(updatedAt)?.live ? library : undefined);
+	const open = $derived(listed?.open ?? status?.open ?? null);
+	const occupancy = $derived(listed ? listed.occupancy : (status?.occupancy ?? null));
 	const change = $derived(
-		status ? statusChangeLabel(status, romeWallClock(Date.now()).date) : null
+		status && status.open === open ? statusChangeLabel(status, wall.date) : null
 	);
 
-	/* The time holds its place, and with large text its line. */
+	/* The status and its time hold their place, and with large text their line. */
 	const awaited = $derived(!status && !live.error);
 
 	const building = $derived(buildingLine(library));
 
 	let broken = $state(false);
-	const openLabel = $derived(open === null ? null : open ? m.library_open() : m.library_closed());
+	const openLabel = $derived(
+		open === null
+			? awaited
+				? m.library_open()
+				: null
+			: open
+				? m.library_open()
+				: m.library_closed()
+	);
 </script>
 
 <Card padding="none" href={libraryHref(library.id)}>
@@ -68,7 +79,7 @@
 	</div>
 	<div class="body">
 		<div class="now">
-			<p class="status">
+			<p class={['status', { awaited: open === null }]} aria-hidden={open === null || undefined}>
 				{#if openLabel}
 					<span class={['dot', { open }]} aria-hidden="true"></span>
 					<span

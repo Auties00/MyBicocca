@@ -267,20 +267,24 @@ export interface ForecastSlot {
 	occupancy: number;
 }
 
+function forecastSource(live: AffluencesLiveData): readonly AffluencesForecastSlot[] {
+	const today = live.forecasts.find((day) => day.todayOffset === 0)?.forecasts;
+	return today && today.length > 0 ? today : live.todayForecasts;
+}
+
 /**
  * Today's forecast, from now to closing: the day of the per-day forecasts whose offset is 0, else
  * `todayForecasts`. The whole-day summary (no hours) and slots without a figure are left out; a
  * slot without an end lasts until the next one.
  */
 export function forecastSlots(live: AffluencesLiveData): ForecastSlot[] {
-	const today = live.forecasts.find((day) => day.todayOffset === 0)?.forecasts;
-	const source: readonly AffluencesForecastSlot[] =
-		today && today.length > 0 ? today : live.todayForecasts;
-	const parsed = source
+	const parsed = forecastSource(live)
 		.flatMap((slot) => {
 			const start = parseClock(slot.hourRange[0]);
 			if (start === undefined || slot.occupancyPercentage === null) return [];
-			return [{ start, end: parseClock(slot.hourRange[1]), occupancy: slot.occupancyPercentage }];
+			const end = parseClock(slot.hourRange[1]);
+			// A slot that ends at midnight lasts to the end of its day.
+			return [{ start, end: end === 0 ? DAY_MINUTES : end, occupancy: slot.occupancyPercentage }];
 		})
 		.sort((a, b) => a.start - b.start);
 	return parsed.map((slot, index) => {
@@ -289,6 +293,14 @@ export function forecastSlots(live: AffluencesLiveData): ForecastSlot[] {
 			slot.end !== undefined && slot.end > slot.start ? slot.end : (next ?? slot.start + 60);
 		return { start: slot.start, end, occupancy: Math.max(0, Math.min(100, slot.occupancy)) };
 	});
+}
+
+/** The day the forecast is about, as its hours say it, else the day it is listed under. */
+export function forecastDay(live: AffluencesLiveData): IsoDate | undefined {
+	const stamped = forecastSource(live).find((slot) => dayOf(slot.hourRange[0]));
+	return (
+		dayOf(stamped?.hourRange[0]) ?? dayOf(live.forecasts.find((day) => day.todayOffset === 0)?.day)
+	);
 }
 
 export function slotAt(slots: readonly ForecastSlot[], minutes: number): number {
@@ -330,6 +342,77 @@ export function weekAhead(days: readonly DayHours[], today: IsoDate): DayHours[]
 		.filter((item, index, all) => all.findIndex(({ day }) => day === item.day) === index)
 		.sort((a, b) => a.day.localeCompare(b.day))
 		.map((item) => ({ ...item, today: item.day === today }));
+}
+
+/** The status of this moment by the opening hours of this very day; undefined where they are not known. */
+function statusByHours(
+	hours: readonly DayHours[],
+	{ date, minutes }: { date: IsoDate; minutes: number }
+): LiveStatus | undefined {
+	const today = hours.find((item) => item.day === date);
+	if (!today) return undefined;
+	/* Hours that end after midnight last to the end of their day. */
+	const range = today.ranges.find(
+		({ open, close }) => open <= minutes && (minutes < close || close <= open)
+	);
+	const first = (ranges: readonly OpeningRange[]) =>
+		ranges.length > 0 ? Math.min(...ranges.map(({ open }) => open)) : undefined;
+	let opens: StatusChange | undefined;
+	if (!range) {
+		let day = date;
+		let next = first(today.ranges.filter(({ open }) => open > minutes));
+		while (next === undefined) {
+			day = addDays(day, 1);
+			const later = hours.find((item) => item.day === day);
+			if (!later) break;
+			next = first(later.ranges);
+		}
+		opens = next === undefined ? undefined : { day, minutes: next };
+	}
+	return {
+		open: range !== undefined,
+		occupancy: null,
+		closes: range && { day: date, minutes: range.close },
+		opens,
+		text: null
+	};
+}
+
+/**
+ * What can be said of a library at this moment. An answer is good until the closing or the opening it
+ * names; without one still to come, only while it has just been given. After that the timetable
+ * tells, where this very day is in it and the answer has not shown it wrong, and otherwise nothing
+ * does.
+ */
+export function statusNow({
+	status,
+	answered,
+	hours = [],
+	now
+}: {
+	status: LiveStatus | undefined;
+	answered: AnsweredAt | undefined;
+	hours?: readonly DayHours[];
+	now: { date: IsoDate; minutes: number };
+}): LiveStatus | undefined {
+	if (status && answered) {
+		const until = status.closes ?? status.opens;
+		const day = until?.day ?? answered.day;
+		const comesAfter = (date: IsoDate, minutes: number) =>
+			until !== undefined && (date < day || (date === day && minutes < until.minutes));
+		const good = comesAfter(now.date, now.minutes);
+		if (answered.live && (good || !comesAfter(answered.day, answered.minutes))) return status;
+		if (good) return { ...status, occupancy: null, text: null };
+		/* An unusual closing: the answer and the timetable disagree about the answer's own moment. */
+		if (answered.day === now.date) {
+			const then = statusByHours(hours, { date: answered.day, minutes: answered.minutes });
+			const closes = status.closes?.minutes;
+			if (then?.open !== status.open || (closes !== undefined && closes !== then.closes?.minutes)) {
+				return undefined;
+			}
+		}
+	}
+	return statusByHours(hours, now);
 }
 
 /** What a library offers that the app has a word and an icon for. */

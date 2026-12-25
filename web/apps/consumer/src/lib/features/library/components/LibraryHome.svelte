@@ -302,7 +302,11 @@
 		gap: var(--sp-4);
 	}
 
+	/* The note over them, when they are not of now, keeps its distance. */
 	.libraries {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--sp-4);
 		min-inline-size: 0;
 	}
 
