@@ -19,10 +19,14 @@ const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
 function cutSomething(site: Site, what: string) {
 	const generation = Math.max(0, ...site.requests.map((r) => Number(/^#(\d+)/.exec(r)?.[1] ?? 0)));
 	if (!site.requests.some((r) => r.startsWith(`#${generation} `) && / cut /.test(r) && !WORKER_CHECK.test(r)))
-		throw Error(`${what}: the site cut no request (a service worker answered everything from its cache), so the network was never tested`);
+		throw Error(`${what}: the site cut no request (a service worker or the browser's cache answered everything), so the network was never tested`);
 }
 
 const LINK = 'a[href*="/elearning"]';
+/** A page nothing before has loaded in this configuration: neither the scenarios above nor the app. */
+const UNSEEN = 'a[href="/map"]';
+/** What the app's own error page, the whole screen, leaves a person to press. */
+const RETRY = 'main [role=alert] button';
 
 area(() => {
 	// The app's code is cut the first time it is asked for, as a train's tunnel cuts it. Only a browser
@@ -60,7 +64,10 @@ area(() => {
 	// one only when that fails, so the page's own request is cut. Offline use is the worker's: one that
 	// never controls the page, or never has every page's code, fails here, with what became of it.
 	// Without a worker (`workerless`), what the app has already loaded is all it has: it must say so,
-	// or show it, and stay usable; a reload then is the browser's own error page, not the app's.
+	// or show it, and stay usable; a reload then is the browser's own error page, not the app's. It then
+	// goes to a page never opened before: "interrupted network" has loaded the courses' code, which the
+	// browser's own cache gives without a request (iOS 15.5 WKWebView, 25 Dec 2026). That one cannot show,
+	// so it must say so, and its button must bring it once the network is back.
 	scenario('offline while using the app', async (t, c) => {
 		const d = c.device;
 		const none = workerless(d);
@@ -74,7 +81,16 @@ area(() => {
 		await shown(d, 'the page offline', 30_000);
 		if (none) {
 			await audit(d, 'offline without a service worker');
+			await d.call('click', [UNSEEN]);
+			await delay(3000);
+			await until(() => d.call('exists', [RETRY], { again: true }), (e) => e, 'the error page of a page never loaded, offline', 30_000);
+			await audit(d, 'a page never loaded, offline without a service worker');
 			cutSomething(c.site, 'offline while using the app');
+			// Its only way on must work once the network is back.
+			c.site.network = 'ok';
+			await d.press({ css: RETRY });
+			await until(() => d.call('exists', [RETRY], { again: true }), (e) => !e, 'the error page to go once the network is back', 30_000);
+			await shown(d, 'the page never loaded, tried again with the network back');
 			return t.diagnostic(`No reload offline: ${none}`);
 		}
 		await d.reload();
