@@ -88,6 +88,13 @@
 			html[data-text-resized] * {
 				container-type: normal !important;
 			}
+			/* While a style sheet of the page is fetched again (mendSheet below). */
+			html[data-sheet-late] body {
+				visibility: hidden;
+			}
+			html[data-sheet-late] #start-failed {
+				visibility: visible;
+			}
 			/* Over the whole window, whatever the app's own styles that did load make of the body. */
 			#start-failed,
 			#unsupported {
@@ -189,35 +196,106 @@
 			   (preloadRecovery.ts counts in the same list). Kept is the request: whoever asks meanwhile waits
 			   for it too, as a reload before its answer would cut it. */
 			var askedPast = (window.__mybicoccaAskedPast = {});
-			var fetchCode = function () {
-				return Promise.all(
-					files().map(function (link) {
-						var file = link.href;
-						var whole = function (response) {
-							return response.arrayBuffer().then(function () {
-								return response.headers.get('content-type') || '';
-							});
-						};
-						return fetch(file)
+			var ownCode = function (file) {
+				return file.indexOf(location.origin + '/_app/') === 0;
+			};
+			var fetchFile = function (link) {
+				var file = link.href;
+				var whole = function (response) {
+					return response.arrayBuffer().then(function () {
+						return response.headers.get('content-type') || '';
+					});
+				};
+				return fetch(file)
+					.then(whole)
+					.then(function (type) {
+						if (!/text\/html/i.test(type) || !ownCode(file)) return '';
+						if (askedPast[file]) return askedPast[file];
+						return (askedPast[file] = fetch(file, { cache: 'reload' })
 							.then(whole)
 							.then(function (type) {
-								if (!/text\/html/i.test(type)) return '';
-								if (file.indexOf(location.origin + '/_app/') !== 0) return '';
-								if (askedPast[file]) return askedPast[file];
-								return (askedPast[file] = fetch(file, { cache: 'reload' })
-									.then(whole)
-									.then(function (type) {
-										return /text\/html/i.test(type) ? 'held' : 'mended';
-									})
-									.catch(function (error) {
-										// Cut on its way, the network gone or the page left: no answer yet.
-										askedPast[file] = null;
-										throw error;
-									}));
-							});
-					})
-				);
+								return /text\/html/i.test(type) ? 'held' : 'mended';
+							})
+							.catch(function (error) {
+								// Cut on its way, the network gone or the page left: no answer yet.
+								askedPast[file] = null;
+								throw error;
+							}));
+					});
 			};
+			var fetchCode = function () {
+				return Promise.all(files().map(fetchFile));
+			};
+			/* A style sheet that came as the app's page stops nothing: the app starts, looks broken, and says
+			   nothing, at every load for a year (Safari 17.5, 25 December 2026). Fetched as above, once for
+			   each, and put in the place of the one that failed. Told by its error (Safari, Firefox), or by
+			   its load with no rules in it (Edge 159): no sheet of the app is empty. Looked at once the page
+			   has loaded too, whatever was told. The page is hidden meanwhile, 3 s at most, for a sheet of
+			   its own: never for one the running app asks for, on a line that drops. */
+			var mendedSheets = {};
+			var firstSheets = null;
+			var sheetsLate = 0;
+			var hasRules = function (link) {
+				try {
+					return link.sheet.cssRules.length > 0;
+				} catch (e) {
+					return false;
+				}
+			};
+			var mendSheet = function (link) {
+				if (window.__mybicoccaUnsupported || !ownCode(link.href)) return;
+				if (mendedSheets[link.href] || hasRules(link)) return;
+				mendedSheets[link.href] = true;
+				var root = document.documentElement;
+				var hidden = !firstSheets || firstSheets.indexOf(link) >= 0;
+				var end = function () {
+					if (hidden && !--sheetsLate) root.removeAttribute('data-sheet-late');
+					hidden = false;
+				};
+				if (hidden) {
+					sheetsLate++;
+					root.setAttribute('data-sheet-late', '');
+					setTimeout(end, 3000);
+				}
+				var place = function () {
+					if (!link.parentNode) return end();
+					var loading = document.readyState !== 'complete';
+					var good = link.cloneNode();
+					good.onload = good.onerror = function () {
+						if (hasRules(good)) {
+							if (link.parentNode) link.parentNode.removeChild(link);
+							return end();
+						}
+						good.parentNode.removeChild(good);
+						// A page still loading may be given the sheet it already has: once more after that.
+						if (!loading) return end();
+						if (document.readyState === 'complete') setTimeout(place, 0);
+						else
+							addEventListener('load', function () {
+								setTimeout(place, 0);
+							});
+					};
+					link.parentNode.insertBefore(good, link.nextSibling);
+				};
+				fetchFile(link).then(function (answer) {
+					if (answer === 'held') end();
+					else place();
+				}, end);
+			};
+			var sheetCame = function (event) {
+				var link = event.target;
+				if (link && link.rel === 'stylesheet' && link.href) mendSheet(link);
+			};
+			addEventListener('error', sheetCame, true);
+			// The window hears no load but its own.
+			document.addEventListener('load', sheetCame, true);
+			// Only those of the page as it came: of one added since, this may be before its load.
+			addEventListener('DOMContentLoaded', function () {
+				firstSheets = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
+				addEventListener('load', function () {
+					firstSheets.forEach(mendSheet);
+				});
+			});
 			/* The message's link fetches the files first, as a new try for each: loaded alone,
 			   the page would start from what the browser holds, fail as before, and only the second press
 			   help (Safari 18.6, 25 December 2026). Loaded after 10 s all the same (retryCode there), but

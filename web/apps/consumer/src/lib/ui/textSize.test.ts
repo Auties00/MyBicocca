@@ -183,7 +183,9 @@ function open(browser: Browser) {
 			hidden: false,
 			addEventListener: listen,
 			createElement: element,
-			querySelector: () => viewport
+			querySelector: () => viewport,
+			// No style sheet of the page's own.
+			querySelectorAll: () => []
 		},
 		getComputedStyle: (node: object) => {
 			const onIos = 'body' in browser && 'kind' in node;
