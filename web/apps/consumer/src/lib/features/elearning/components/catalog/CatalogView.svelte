@@ -434,14 +434,14 @@
 				{:else}
 					<div class="tiles-skeleton" role="status">
 						<span class="sr-only">{m.elearning_catalog_loading()}</span>
-						{#if rootGate.visible}
+						<div class={['tiles-room', { early: !rootGate.visible }]} aria-hidden="true">
 							<Skeleton width="140px" height="16px" />
-							<ul class="tiles" role="list" aria-hidden="true">
+							<ul class="tiles" role="list">
 								{#each [0, 1, 2, 3, 4, 5, 6] as tile (tile)}
 									<li><span class="tile-skeleton"></span></li>
 								{/each}
 							</ul>
-						{/if}
+						</div>
 					</div>
 				{/if}
 			{:else if current}
@@ -519,8 +519,8 @@
 						{/if}
 					</div>
 				</div>
-			{:else if levelGate.visible}
-				<div class="panes">
+			{:else}
+				<div class={['panes', { early: !levelGate.visible }]}>
 					<div class="main">
 						{@render searchBand()}
 						{@render levelSkeleton()}
@@ -666,6 +666,19 @@
 		display: grid;
 		gap: var(--sp-3);
 		container: catalog-section / inline-size;
+	}
+
+	.tiles-room {
+		display: grid;
+		gap: var(--sp-3);
+	}
+
+	/*
+	 * Before the placeholder shows, only its room: in a window so low that the tab bar stands at the
+	 * page's end (`followBarRoom`), an empty page would draw it there and then push it away.
+	 */
+	.early {
+		visibility: hidden;
 	}
 
 	.section-title {
