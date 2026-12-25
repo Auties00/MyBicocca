@@ -16,6 +16,7 @@
 	import Kbd from '#lib/ui/Kbd.svelte';
 	import { compact } from '#lib/ui/media.ts';
 	import { modal } from '#lib/ui/modal.svelte.ts';
+	import { onDrag } from '#lib/ui/onDrag.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
 	import { onViewportChange } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
@@ -251,11 +252,11 @@
 		return onViewportChange(follow);
 	}
 
-	/* As on Android, dragging the results puts the keyboard away. */
-	function hideKeyboardOnScroll(pane: HTMLElement) {
-		pane.addEventListener('touchmove', hideKeyboard, { passive: true });
-		return () => pane.removeEventListener('touchmove', hideKeyboard);
-	}
+	/*
+	 * As on Android, dragging the results puts the keyboard away. A tap does not, however unsteady: the
+	 * page would move under the finger, and the field take the click meant for a result.
+	 */
+	const hideKeyboardOnDrag = (pane: HTMLElement) => onDrag(pane, hideKeyboard);
 
 	function keydown(event: KeyboardEvent) {
 		if (event.isComposing) return;
@@ -399,7 +400,7 @@
 		{/each}
 	{/if}
 
-	<div class="results" tabindex="-1" bind:this={scroller} {@attach hideKeyboardOnScroll}>
+	<div class="results" tabindex="-1" bind:this={scroller} {@attach hideKeyboardOnDrag}>
 		{#if text && hits.length === 0}
 			<div class={['empty', { pending: !settled }]}>
 				{#if loading}
