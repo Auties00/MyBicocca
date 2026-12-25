@@ -1,6 +1,6 @@
 import type { Attachment } from 'svelte/attachments';
 import { barsCover, onBarsUnpinned } from './shellBars.ts';
-import { onViewportChange, PINCH_ZOOM_SCALE } from './viewport.ts';
+import { onViewportChange, pinchScale } from './viewport.ts';
 
 /**
  * The least of the page a bar pinned over it must leave in sight, as the library's booking bar
@@ -56,7 +56,7 @@ function attach(bar: HTMLElement, gap: number) {
 	const follow = () => {
 		// Zoomed in with two fingers, the visible part is a window panned over the page: left as it
 		// is, or the bar would leave and come back as the person pans to it.
-		if ((window.visualViewport?.scale ?? 1) > PINCH_ZOOM_SCALE) return;
+		if (pinchScale() > 1) return;
 		const visible = window.visualViewport?.height ?? window.innerHeight;
 		const unpinned = bar.hasAttribute('data-unpinned');
 		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight + gap);

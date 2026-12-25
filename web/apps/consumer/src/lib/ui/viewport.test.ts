@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { computeDialogBottomOcclusion, computeViewportMetrics } from './viewport.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+	computeDialogBottomOcclusion,
+	computeViewportMetrics,
+	pinchScale,
+	syncViewportMetrics
+} from './viewport.ts';
 
 describe('computeViewportMetrics', () => {
 	it('keeps a visible height under 100 pixels as it is', () => {
@@ -143,5 +148,51 @@ describe('computeDialogBottomOcclusion', () => {
 			vvScale: 1
 		});
 		expect(third).toBe(0);
+	});
+});
+
+describe('a zoom of the page and one with two fingers', () => {
+	/** A page laid out `laidOut` px wide, and what the browser tells of its visible part. */
+	function browser(laidOut: number, visualViewport: object | null) {
+		const said = new Map<string, string>();
+		const probe = { style: {}, isConnected: true, setAttribute() {}, remove() {} };
+		vi.stubGlobal('window', { visualViewport, innerHeight: 360 });
+		vi.stubGlobal('document', {
+			documentElement: {
+				clientWidth: laidOut,
+				style: { setProperty: (name: string, value: string) => void said.set(name, value) }
+			},
+			body: { appendChild() {} },
+			createElement: () => ({ ...probe, getBoundingClientRect: () => ({ height: 360 }) })
+		});
+		return said;
+	}
+	afterEach(() => void vi.unstubAllGlobals());
+
+	it('takes Safari 18.6’s page zoom for none, though its scale is 3', () => {
+		browser(222, { width: 222, height: 108, offsetTop: 0, scale: 3 });
+		expect(pinchScale()).toBe(1);
+	});
+
+	it('tells how much two fingers zoomed, also in a page the browser zooms', () => {
+		browser(375, { width: 150, height: 200, offsetTop: 0, scale: 2.5 });
+		expect(pinchScale()).toBe(2.5);
+		// 300 % by Safari, twice that with fingers.
+		browser(222, { width: 111, height: 54, offsetTop: 0, scale: 6 });
+		expect(pinchScale()).toBe(2);
+	});
+
+	it('tells none without a zoom, nor where the browser says nothing', () => {
+		browser(1265, { width: 1250, height: 800, offsetTop: 0, scale: 1 });
+		expect(pinchScale()).toBe(1);
+		browser(375, null);
+		expect(pinchScale()).toBe(1);
+	});
+
+	it('keeps the keyboard’s room in a page Safari 18.6 zooms', () => {
+		const said = browser(300, { width: 300, height: 160, offsetTop: 0, scale: 1.25 });
+		syncViewportMetrics();
+		expect(said.get('--vv-height')).toBe('160px');
+		expect(said.get('--vv-bottom')).toBe('200px');
 	});
 });

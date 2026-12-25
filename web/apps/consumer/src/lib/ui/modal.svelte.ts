@@ -4,7 +4,12 @@ import { focusBackIfFallen, openerFor } from './opener.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
-import { computeDialogBottomOcclusion, onViewportChange, syncViewportMetrics } from './viewport.ts';
+import {
+	computeDialogBottomOcclusion,
+	onViewportChange,
+	pinchScale,
+	syncViewportMetrics
+} from './viewport.ts';
 import { visibleTop } from './visibleTop.ts';
 
 interface ModalOptions {
@@ -89,7 +94,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				appliedBottomOffset,
 				vvOffsetTop: visibleTop(vv, window.scrollY),
 				vvHeight: vv.height,
-				vvScale: vv.scale
+				vvScale: pinchScale()
 			});
 			dialog.style.setProperty('--dialog-vv-bottom', `${occlusion}px`);
 			dialog.style.setProperty(
