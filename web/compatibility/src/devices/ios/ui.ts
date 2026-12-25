@@ -64,15 +64,17 @@ export async function labelOf(ui: Native, id: string): Promise<string> {
 
 /** Presses the first shown element the predicate finds, waiting for it; throws naming what was missing. */
 export async function press(ui: Native, predicate: string, what: string, timeout = 10000) {
+	await ui.browser.elementClick(await appear(ui, predicate, `${what} is not on the screen`, timeout));
+	await delay(700);
+}
+
+/** The first element shown that a predicate finds, once there is one; `missing` says what is wrong without it. */
+async function appear(ui: Native, predicate: string, missing: string, timeout = 10000): Promise<string> {
 	const end = Date.now() + timeout;
 	for (;;) {
 		const [id] = await displayed(ui, predicate);
-		if (id) {
-			await ui.browser.elementClick(id);
-			await delay(700);
-			return;
-		}
-		if (Date.now() > end) throw new DeviceFault(`${what} is not on the screen`);
+		if (id) return id;
+		if (Date.now() > end) throw new DeviceFault(missing);
 		await delay(500);
 	}
 }
@@ -568,8 +570,8 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	if (!(await displayed(ui, share)).length) await press(ui, labelled(['More', 'Page Menu', 'Tab Options', 'Show Menu']), "Safari's menu with Share");
 	await press(ui, share, "Safari's Share button");
 	await scrollTo(ui, `label == "Add to Home Screen"`, 'Add to Home Screen');
-	const [field] = await displayed(ui, 'type == "XCUIElementTypeTextField"');
-	if (!field) throw new DeviceFault('Add to Home Screen shows no name field');
+	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026).
+	const field = await appear(ui, 'type == "XCUIElementTypeTextField"', 'Add to Home Screen shows no name field');
 	await ui.browser.elementClear(field);
 	await ui.browser.elementSendKeys(field, name);
 	if ((await ui.browser.getElementAttribute(field, 'value')) !== name) throw new DeviceFault(`The web app's name would not be ${name}`);
