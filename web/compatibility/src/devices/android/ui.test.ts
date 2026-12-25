@@ -251,6 +251,24 @@ test("Firefox 115's menu list never says it scrolls, and is still scrolled (a ca
 	assert.equal(checkedState(nodes, desktop), false);
 });
 
+test("Chrome 159's desktop site item says its state only in its description (a captured dump)", () => {
+	const nodes = parseHierarchy(captured('chrome-159-menu-desktop-site.xml'));
+	const desktop = named(nodes, /^sito desktop$/i)[0];
+	// Off: the description is the tap's action, to turn it on.
+	assert.equal(desktop.desc, 'Attiva Richiedi sito desktop');
+	assert.equal(checkedState(nodes, desktop), false);
+	// On, as the same item says it then (modelled, not captured), in Italian and in English.
+	const on = parseHierarchy(captured('chrome-159-menu-desktop-site.xml').replace('Attiva Richiedi', 'Disattiva Richiedi'));
+	assert.equal(checkedState(on, named(on, /^sito desktop$/i)[0]), true);
+	const english = parseHierarchy(
+		captured('chrome-159-menu-desktop-site.xml').replace('text="Sito desktop" content-desc="Attiva Richiedi sito desktop"', 'text="Desktop site" content-desc="Turn off Request desktop site"')
+	);
+	assert.equal(checkedState(english, named(english, /^desktop site$/i)[0]), true);
+	// A description that says neither leaves it unknown.
+	const silent = parseHierarchy(captured('chrome-159-menu-desktop-site.xml').replace('Attiva Richiedi sito desktop', 'Sito desktop'));
+	assert.equal(checkedState(silent, named(silent, /^sito desktop$/i)[0]), null);
+});
+
 test('a list by its class or id alone; one that says it scrolls comes first', () => {
 	// The captured dump's list, with its id or its class taken away (modelled, not captured).
 	const xml = captured('firefox-115-menu-landscape.xml');
