@@ -14,7 +14,6 @@
 	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
 	import { buildingLine } from '../catalog.ts';
 	import { bookHref, librariesHref, loginHref } from '../links.ts';
@@ -73,7 +72,7 @@
 
 	const wall = $derived(romeWallClock(clock.now));
 	const status = $derived(live.data ? toLiveStatus(live.data) : undefined);
-	const slots = $derived(live.data ? forecastSlots(live.data) : []);
+	const slots = $derived(live.data && forecastSlots(live.data));
 	/* Seven days from today reach into next week. */
 	const weeks = [0, 1].map((offset) =>
 		query(() => session.current && weekTimetableQuery(session.current, siteId, offset))
@@ -165,13 +164,12 @@
 							<h2 class="card-title" id="library-forecast">{m.library_today_occupancy()}</h2>
 							<p class="hint">{m.library_forecast_caption()}</p>
 						</div>
-						{#if status}
-							<ForecastChart {slots} day={wall.date} now={wall.minutes} />
-						{:else}
-							<div class="forecast-placeholder" aria-hidden="true">
-								{#if statusGate.visible}<Skeleton variant="block" height="100%" />{/if}
-							</div>
-						{/if}
+						<ForecastChart
+							{slots}
+							loading={statusGate.visible}
+							day={wall.date}
+							now={wall.minutes}
+						/>
 					</section>
 				{/if}
 			</div>
@@ -260,10 +258,6 @@
 	.forecast-head {
 		display: grid;
 		gap: 2px;
-	}
-
-	.forecast-placeholder {
-		block-size: 210px;
 	}
 
 	.hint {

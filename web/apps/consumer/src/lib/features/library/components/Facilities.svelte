@@ -46,13 +46,17 @@
 		{/each}
 	</ul>
 {:else if !list && !details.error}
-	<div class="facilities" aria-hidden="true">
-		{#if gate.visible}
-			{#each ['7.5rem', '8.5rem', '5rem', '9rem', '7rem'] as width (width)}
-				<Skeleton variant="block" {width} height="32px" radius="var(--r-pill)" />
-			{/each}
-		{/if}
-	</div>
+	<!-- In place of the ones most libraries have, unseen: as many lines, at any text size. -->
+	<ul class="facilities coming" aria-hidden="true">
+		{#each Object.values(known) as { icon, label } (label)}
+			<li>
+				<Chip {icon}>{label()}</Chip>
+				{#if gate.visible}
+					<div class="cover"><Skeleton height="100%" radius="var(--r-pill)" /></div>
+				{/if}
+			</li>
+		{/each}
+	</ul>
 {/if}
 
 <style>
@@ -68,5 +72,18 @@
 
 	li {
 		max-inline-size: 100%;
+	}
+
+	.coming li {
+		position: relative;
+	}
+
+	.coming :global(.chip) {
+		visibility: hidden;
+	}
+
+	.cover {
+		position: absolute;
+		inset: 0;
 	}
 </style>
