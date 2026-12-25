@@ -91,6 +91,12 @@ const cutoutsFor = (api: string) =>
 	Number(api) >= 30 ? CUTOUTS : CUTOUTS.filter((c) => c !== 'hole');
 /** Android font scales, from the smallest Settings offers to the largest. */
 export const ANDROID_TEXT = [0.85, 1, 1.15, 1.3, 1.5, 2] as const;
+/**
+ * Whether a screen may be turned on its side: a tablet's, and an unfolded foldable's, whose whole
+ * screen is a tablet's (the Pixel Fold's inner one, half folded too). A phone's and a closed foldable's
+ * stay upright, as in the Android app (PR #185): the web app asks to turn them back.
+ */
+export const mayTurn = (family: string, posture?: string) => family === 'tablet' || (family === 'foldable' && posture !== 'closed');
 /** A smallest width under 320 dp, from a larger display size. */
 const SMALL_DISPLAY = 300;
 
@@ -124,6 +130,10 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			const cutouts = cutoutsFor(t.api);
 			screen.cutout = cutouts[at(4, i, cutouts.length)];
 		}
+		// A phone stays upright: the app no longer turns where the whole screen's short side is under 600 px,
+		// a closed foldable's too (owner's decision, 25 Dec 2026). The seed's value stays for the others, so
+		// every other setting keeps the value it had.
+		if (!mayTurn(t.family, screen.posture)) screen.turned = false;
 		// Chrome 138 on Android 9 has no setting that moves its bar (schema.ts topBarOnly): the top.
 		if (movable && (t.family === 'phone' || screen.posture === 'closed'))
 			screen.bars = topBarOnly(t) || !at(1, i, 2) ? 'top' : 'bottom';
