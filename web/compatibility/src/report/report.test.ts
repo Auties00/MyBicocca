@@ -76,6 +76,7 @@ describe('the reporter on a run of tiny tests', () => {
 	test('fills the device extra, with the death counted once and the popup named', () => {
 		const device = DeviceExtra.parse(report.results.environment?.extra);
 		assert.equal(device.target, 'ubuntu-24.04-chrome');
+		assert.deepEqual(device.builds, { prod: '1000', demo: '2000' }, 'which builds of the app were tested');
 		assert.equal(device.film, 'film.mp4');
 		assert.ok(device.ended! >= device.started);
 		assert.deepEqual(device.died, ['the browser survives the map: The browser stopped answering']);

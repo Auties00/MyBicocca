@@ -9,6 +9,8 @@ import { DeviceInfo } from '../config/schema.ts';
 /** `results.environment.extra` of a configuration's CTRF report: the device, and how its run went. */
 export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
 	target: z.string(),
+	/** The app's builds the site served, by the id each was made with (`_app/version.json`): which app a run tested. */
+	builds: z.object({ prod: z.string().optional(), demo: z.string().optional() }).optional(),
 	started: z.number(),
 	ended: z.number().optional(),
 	/** Why the browser died, each time it did (each death failed a scenario; the run carried on). */

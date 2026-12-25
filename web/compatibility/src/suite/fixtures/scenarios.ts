@@ -88,6 +88,7 @@ const site = {
 	listenToWorker: () => () => [],
 	prod: 1,
 	demo: 2,
+	versions: { prod: '1000', demo: '2000' },
 	url: (build: string, route: string) => `http://127.0.0.1/${build}/${route}`,
 	reset: () => {
 		errors.length = 0;

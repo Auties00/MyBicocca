@@ -66,7 +66,8 @@ export function fakeSite() {
 		worker: ['installed'],
 		answers: 2,
 		network: 'ok',
-		fixture: 'normal'
+		fixture: 'normal',
+		versions: { prod: '1000', demo: '2000' }
 	} as unknown as Site;
 }
 

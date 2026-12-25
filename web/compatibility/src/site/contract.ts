@@ -30,6 +30,8 @@ export interface Site {
 	readonly prod: number;
 	/** The demo build's port. */
 	readonly demo: number;
+	/** The id each build was made with (`_app/version.json`), which tells one build from another; undefined without one. */
+	readonly versions: { readonly prod?: string; readonly demo?: string };
 	/** `http://127.0.0.1:<port>/<route>`. */
 	url(build: 'prod' | 'demo', route: string): string;
 
