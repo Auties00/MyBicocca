@@ -476,6 +476,15 @@
 
 	.compact .cell {
 		aspect-ratio: 1 / 1.05;
+		/* The least height is the number's; it must not widen the square through the ratio. */
+		max-inline-size: 100%;
+		min-block-size: 0.8125rem;
+	}
+
+	/* Placed, as Safari 15.5 and 17.5 stretch no row to a height that comes from a ratio. */
+	.compact .day {
+		position: absolute;
+		inset: 0;
 	}
 
 	.day {
