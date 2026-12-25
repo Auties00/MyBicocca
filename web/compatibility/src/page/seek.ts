@@ -180,6 +180,28 @@ export function aimed(): string | null {
 	return hit ? describe(hit) : `nothing (outside the window: ${figures(control, x, y)})`;
 }
 
+/**
+ * The text of the app's toast that keeps a finger from the control `seek` marked, or null. Null too
+ * when nothing is marked, when the control is in a toast (its own buttons) or in a frame, and when a
+ * finger can press it as things stand (its middle and a column of its marks reached: a toast over a
+ * corner leaves it pressable). Then a drawn, not faded-out `.toaster .toast` (ToastHost) over its box
+ * is named.
+ */
+export function toastOver(): string | null {
+	const control = marked();
+	if (!control || control.ownerDocument !== document || control.closest('.toaster')) return null;
+	if (middleReached(control) && reachableColumn(control) !== undefined) return null;
+	const box = control.getBoundingClientRect();
+	for (const toast of document.querySelectorAll<HTMLElement>('.toaster .toast')) {
+		const over = toast.getBoundingClientRect();
+		const style = getComputedStyle(toast);
+		if (!over.width || !over.height || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+		if (over.left < box.right && over.right > box.left && over.top < box.bottom && over.bottom > box.top)
+			return (toast.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+	}
+	return null;
+}
+
 /** The control `seek` marked, if it is still in the document or one of its frames. */
 export function marked() {
 	for (const doc of documents()) {

@@ -3,7 +3,8 @@
 // a device with no `opened` is skipped (Unsupported) at that step and no earlier; one that finds no
 // tab fails, saying so, and says the page is lost when the page went to the address itself (an in-app
 // browser) unless the step names that address (`here`): then the steps go on in the page, which must
-// come back. Also: a press waits out a control that turns busy before it, and `gone` looks in the page;
+// come back. Also: a press waits out a control that turns busy before it, and a toast of the app's over
+// it until it goes (one that stays fails the step), and `gone` looks in the page;
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
@@ -11,7 +12,7 @@ import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, runSteps, steady, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -20,11 +21,13 @@ interface Fake {
 	/** What seek answers, by CSS; `found` when absent. */
 	seek: Record<string, string>;
 	url: string;
+	/** What toastOver answers, one reading after another; null once they run out. */
+	toast: (string | null)[];
 }
 
 /** A device whose page holds every control asked for, at a fixed place, at `url`. */
 function fake(name: string, url: string, extra: Partial<Device> = {}): Fake {
-	const state: Fake = { log: [], seek: {}, url, device: undefined as unknown as Device };
+	const state: Fake = { log: [], seek: {}, url, toast: [], device: undefined as unknown as Device };
 	const call = async (fn: string, args: unknown[]) => {
 		switch (fn) {
 			case 'seek':
@@ -35,6 +38,8 @@ function fake(name: string, url: string, extra: Partial<Device> = {}): Fake {
 				return state.url;
 			case 'written':
 				return null;
+			case 'toastOver':
+				return state.toast.shift() ?? null;
 			default:
 				throw Error(`${name}: no ${fn}`);
 		}
@@ -202,6 +207,30 @@ describe('presses', () => {
 		await runSteps(page.device, [press('#go')]);
 		assert.deepEqual(page.log, ['press #go']);
 		assert.equal(tries, 2);
+	});
+
+	it('wait for a toast of the app\'s over the control to go, then press, and say so', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		page.seek['#go'] = 'found';
+		page.toast = ['Tag scollegato.', 'Tag scollegato.', 'Tag scollegato.'];
+		const said: string[] = [];
+		const log = console.log;
+		console.log = (line: string) => void said.push(line);
+		try {
+			await runSteps(page.device, [press('#go')]);
+		} finally {
+			console.log = log;
+		}
+		assert.deepEqual(page.log, ['page press #go']);
+		assert.equal(page.toast.length, 0, 'the press waited until no toast was over the control');
+		assert.match(said.join('\n'), /#go was under a toast of the app's \("Tag scollegato\."\) at \/: pressed once it had gone/);
+	});
+
+	it('fail, naming it, on a toast that stays over the control', { timeout: TOAST_WAIT + 15_000 }, async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		page.toast = Array<string>(1000).fill('Accedi di nuovo a Esse3');
+		await assert.rejects(runSteps(page.device, [press('#go')]), /#go: under a toast of the app's that stayed 10 s: "Accedi di nuovo a Esse3"/);
+		assert.deepEqual(page.log, [], 'and does not press it');
 	});
 
 	it('say a control is busy, not missing, when it stays busy', async () => {

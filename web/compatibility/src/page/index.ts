@@ -24,7 +24,7 @@ import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, paint, seek, target, unseen } from './seek.ts';
+import { aimed, erase, paint, seek, target, toastOver, unseen } from './seek.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	appearance,
@@ -89,6 +89,7 @@ export const api = {
 	inspect,
 	pending,
 	exists,
+	toastOver,
 	written,
 	focused,
 	focusObscured,
