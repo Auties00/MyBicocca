@@ -133,12 +133,18 @@ export function receiverLines(log: string): string[] {
  * receiver's own log lines (CI run 51769718450: every target from API 31 up stopped here, saying only
  * "Broadcasting: Intent …").
  */
-export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api'>, locale: { language: string; country: string }, settle = 30_000) {
+export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api'>, locale: { language: string; country: string }, settle = 30_000, apk = settingsApk) {
 	const wanted = `${locale.language}-${locale.country}`;
 	const current = async () => (await emulator.sh(['getprop', 'persist.sys.locale'])).trim();
 	if ((await current()) === wanted) return;
 	const pkg = 'io.appium.settings';
-	if (!(await installed(emulator, pkg))) await emulator.install([await settingsApk()]);
+	// With its runtime permissions, as the UiAutomator2 driver installs it (appium-adb installOrUpgrade,
+	// grantPermissions). The driver finds it installed at the same version and leaves it as it is, and its
+	// ForegroundService, of type location, may start from API 34 on only with a location permission
+	// granted: without one, no session started ("Appium Settings app is not running after 30000ms", CI run
+	// 51774613083, API 35 and 36). An emulator kept from a run before this, already in Italian, keeps
+	// the app as it was then: `adb uninstall io.appium.settings` once.
+	if (!(await installed(emulator, pkg))) await emulator.install([await apk()], { grant: true });
 	await emulator.sh(['pm', 'grant', pkg, 'android.permission.CHANGE_CONFIGURATION']);
 	for (const [key, value] of HIDDEN_API_POLICY) await emulator.sh(['settings', 'put', 'global', key, value]);
 	await emulator.sh(['am', 'force-stop', pkg]);
