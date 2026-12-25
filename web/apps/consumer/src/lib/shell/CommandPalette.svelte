@@ -283,6 +283,7 @@
 	}
 </script>
 
+<!-- A press leaves the focus in the field: taking it, the option would scroll the list under the finger. -->
 {#snippet option(item: PaletteItem)}
 	{@const Glyph = item.icon ?? IconCompass}
 	{@const current = marked && item === active}
@@ -294,6 +295,7 @@
 		aria-keyshortcuts={item.remove ? 'Shift+Backspace' : undefined}
 		tabindex="-1"
 		onpointermove={() => (activeId = item.id)}
+		onmousedown={(e) => e.preventDefault()}
 		onclick={() => open(item)}
 		onkeydown={(e) => e.key === 'Enter' && open(item)}
 	>
