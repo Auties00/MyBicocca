@@ -72,6 +72,7 @@ import { clip, keep, Report } from './recording.ts';
 import { Recording, STREAM_PATH } from './stream.ts';
 import { MOODLE_BROWSER, signIn } from './moodle.ts';
 import { PASSWORD, USERNAME } from '../config/scenarios.ts';
+import { isPage } from '../../../packages/relay/src/pages.ts';
 import { RELAY, University } from './university.ts';
 
 type Name = keyof Builds;
@@ -647,20 +648,20 @@ class TestSite implements Site {
 				const answer = await statics(c, async () => {});
 				if (answer) return answer;
 			}
-			// A page is the app's shell whatever its address looks like, as in the host's single-page
-			// mode: whatever asks for HTML (a room named "U-BERGAMO-0.AU.10" is no file), and any address
-			// without a file extension outside the build's own folders and the site's. A missing file with
-			// an extension is a 404.
-			const path = c.req.path;
-			const extension = path.slice(path.lastIndexOf('/') + 1).includes('.');
-			const own = /^\/(_app|__ci|relay)\//.test(path);
-			if (['document', 'iframe', 'frame'].includes(destination(c)) || (!extension && !own))
+			// What no file has is the app's shell or a 404, by the rule of the host's own Worker. The
+			// site's own folders have pages only where a document is asked for.
+			const own = /^\/(__ci|relay)\//.test(c.req.path);
+			if (own ? PAGES.has(destination(c)) : isPage(c.req.raw))
 				return this.#document(c, build.page());
 			await next();
 			return undefined;
 		});
 
-		app.notFound((c) => c.text('Not found', 404));
+		app.notFound((c) => {
+			const other = !['GET', 'HEAD'].includes(c.req.method) && !/^\/(__ci|relay)\//.test(c.req.path);
+			if (other) return c.body(null, 405, { Allow: 'GET, HEAD' });
+			return c.text('Not found', 404, { 'Cache-Control': 'no-store' });
+		});
 		app.onError((error, c) => c.text(`The test site failed: ${String(error)}`, 500));
 		return app;
 	}
