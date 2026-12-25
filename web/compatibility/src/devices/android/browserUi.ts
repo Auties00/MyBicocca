@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -275,7 +275,7 @@ async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
 
 /** Asks for the desktop or mobile site from the menu, after reading whether it is on already. */
 export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean): Promise<void> {
-	const label = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop)$/i;
+	const label = DESKTOP_SITE;
 	let instead = '';
 	// Found, read and tapped in one go: upright, the item is where the upright screen shows it.
 	const done = await withMenuUpright(ui, async () => {

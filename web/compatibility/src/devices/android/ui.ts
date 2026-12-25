@@ -255,13 +255,23 @@ export function shownNames(nodes: UiNode[], limit = 40): string[] {
 }
 
 /**
+ * The browsers' desktop site item, by its name. Firefox 152's menu (Compose) names it with its state
+ * in one description, "Sito desktop Attiva", and says the state in its test tag too,
+ * `mainMenu.desktop.site.on` (android-36-tablet-firefox-1, CI run 51780356296, a tablet where it is
+ * on from the start): a word after the name is allowed, the state is read from the tag.
+ */
+export const DESKTOP_SITE = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop)(\s\S+)?$/i;
+
+/**
  * Whether the menu item or setting labelled so is checked: its own `checked`; else that of the
  * checkbox or switch in its row, the nearest tappable node it is inside (a preference's row: its
  * title, its summary and its switch, which sits level with neither when the summary runs over
  * several lines) when that holds one only; else that of one level with the label. Null when
- * nothing in the row says.
+ * nothing in the row says. A test tag naming the state (Firefox 152's desktop site) decides first.
  */
 export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
+	const tagged = /(?:^|\.)desktop\.site\.(on|off)$/.exec(label.id);
+	if (tagged) return tagged[1] === 'on';
 	if (label.checkable) return label.checked;
 	let at = label.clickable ? nodes.indexOf(label) : (label.parent ?? -1);
 	for (let hops = 0; at >= 0 && !nodes[at].clickable && hops < 4; hops++) at = nodes[at].parent ?? -1;
@@ -510,10 +520,18 @@ export function otherWindows(windows: WindowInfo[], pkg: string): string[] {
  * and bottom sheets, Firefox's prompts), which the windows list cannot see.
  */
 const SHEET = /:id\/(message_banner|bottom_sheet|bottomsheet|infobar\w*|snackbar\w*|translate\w*|password\w*|signin\w*|sign_in\w*|promo\w*|cfr\w*|onboarding\w*)$/i;
+/**
+ * Not a sheet: Chrome's toolbar button for signing in, on every page of a tablet (Chromium's
+ * SigninButtonCoordinatorTest, testSigninButtonShownOnNavigationOnTablet), part of the toolbar as its
+ * users have it (android-34-tablet-chrome-1, CI run 51780356296: "Windows besides the page:
+ * com.android.chrome signin_button", the toolbar's person icon in the picture). What it opens, the
+ * account picker's bottom sheet, still counts.
+ */
+const TOOLBAR = /:id\/signin_button$/;
 
 export function sheets(nodes: UiNode[], pkg: string): string[] {
 	return nodes
-		.filter((n) => !n.inPage && n.pkg === pkg && SHEET.test(n.id) && area(n.bounds) > 0)
+		.filter((n) => !n.inPage && n.pkg === pkg && SHEET.test(n.id) && !TOOLBAR.test(n.id) && area(n.bounds) > 0)
 		.map((n) => n.id.replace(/^.*:id\//, `${pkg} `));
 }
 

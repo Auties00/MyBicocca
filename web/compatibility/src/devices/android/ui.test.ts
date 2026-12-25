@@ -13,6 +13,7 @@ import {
 	hingeAngle,
 	barPosition,
 	checkedState,
+	DESKTOP_SITE,
 	coveredBy,
 	javaPattern,
 	lists,
@@ -129,6 +130,11 @@ test('windows other than the page, and sheets inside the browser', () => {
 		'com.google.android.permissioncontroller [0,1600][1080,2340]'
 	]);
 	assert.deepEqual(sheets(parseHierarchy(CHROME), 'com.android.chrome'), ['com.android.chrome message_banner']);
+	// A tablet's toolbar has its sign-in button on every page: no sheet. The picker it opens is one.
+	const tablet = (id: string) =>
+		parseHierarchy(`<hierarchy><node class="android.widget.ImageButton" resource-id="com.android.chrome:id/${id}" package="com.android.chrome" bounds="[1630,140][1715,225]"/></hierarchy>`);
+	assert.deepEqual(sheets(tablet('signin_button'), 'com.android.chrome'), []);
+	assert.deepEqual(sheets(tablet('signin_promo_view_container'), 'com.android.chrome'), ['com.android.chrome signin_promo_view_container']);
 });
 
 test("a package's task and its windowing mode", () => {
@@ -267,6 +273,22 @@ test("Chrome 159's desktop site item says its state only in its description (a c
 	// A description that says neither leaves it unknown.
 	const silent = parseHierarchy(captured('chrome-159-menu-desktop-site.xml').replace('Attiva Richiedi sito desktop', 'Sito desktop'));
 	assert.equal(checkedState(silent, named(silent, /^sito desktop$/i)[0]), null);
+});
+
+test("Firefox 152's desktop site item says its state in its tag (a captured dump, a tablet where it is on)", () => {
+	const xml = captured('firefox-152-menu-desktop-site-on.xml');
+	const nodes = parseHierarchy(xml);
+	const found = reachable(nodes, DESKTOP_SITE, 'org.mozilla.firefox');
+	assert.deepEqual(found.map((n) => [n.desc, n.id]), [['Sito desktop Attiva', 'mainMenu.desktop.site.on']]);
+	assert.equal(checkedState(nodes, found[0]), true);
+	// Off, as the tag would say it then (the tag modelled, not captured; Firefox's Italian word for off,
+	// "Disattivata", is one word too, browser_feature_desktop_site_off).
+	const off = parseHierarchy(xml.replace('mainMenu.desktop.site.on', 'mainMenu.desktop.site.off'));
+	assert.equal(checkedState(off, reachable(off, DESKTOP_SITE, 'org.mozilla.firefox')[0]), false);
+	// The name alone, as Chrome writes it, still matches; a longer phrase does not.
+	assert.ok(DESKTOP_SITE.test('Sito desktop'));
+	assert.ok(!DESKTOP_SITE.test('Attiva Richiedi sito desktop'));
+	assert.ok(!DESKTOP_SITE.test('Sito desktop per tutti i siti web'));
 });
 
 test('a list by its class or id alone; one that says it scrolls comes first', () => {
