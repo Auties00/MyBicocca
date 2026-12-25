@@ -312,7 +312,14 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 		const label = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
 		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
 		const target = pressable(e);
-		if (!target) continue;
+		if (!target) {
+			// A sheet sliding away takes no press any more (`inert`), but it is still open, and on the
+			// screen. Taken for gone, Back was pressed into its slide: Firefox 162 on Android asked the
+			// sheet to close (a `cancel`) and did not go back in the history; pressed once the sheet had
+			// closed, it did (measured on the API 34 emulator, 25 Dec 2026).
+			if (e.matches('dialog[open][inert]')) unavailable ??= 'busy';
+			continue;
+		}
 		if (e.disabled) {
 			unavailable = 'disabled';
 			continue;

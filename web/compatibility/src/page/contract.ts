@@ -28,7 +28,8 @@ export interface Viewport {
 /**
  * What `seek` found: one control marked with `data-ci-target`, or why there is none. `busy`: the
  * control is busy with what it started, or is in a part of the page still changing (`aria-busy` on
- * it or around it), or a view transition covers the page; these end by themselves, unlike `disabled`.
+ * it or around it), or is a dialog on its way out (open, but `inert`), or a view transition covers the
+ * page; these end by themselves, unlike `disabled`.
  */
 /**
  * The part of the window that shows, from its top to its bottom in the top document's CSS pixels, as

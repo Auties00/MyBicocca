@@ -278,6 +278,18 @@ for (const browserName of browsers)
 			await open('frames');
 			assert.equal(await call('seek', { css: '#busy' }), 'busy');
 			assert.equal(await call('seek', { css: '#page-button' }), 'found');
+			// A sheet sliding away: not gone before it has closed, though nothing in it can be pressed.
+			await browser.execute(() => {
+				const sheet = Object.assign(document.createElement('dialog'), { id: 'leaving', innerHTML: '<button>Close</button>' });
+				document.body.append(sheet);
+				sheet.showModal();
+				sheet.setAttribute('inert', '');
+			});
+			assert.equal(await call('seek', { css: 'dialog[open]' }), 'busy');
+			assert.equal(await call('seek', { css: 'dialog[open] button' }), 'missing');
+			await browser.execute(() => document.querySelector<HTMLDialogElement>('#leaving')!.close());
+			assert.equal(await call('seek', { css: 'dialog[open]' }), 'missing');
+			await browser.execute(() => document.querySelector('#leaving')!.remove());
 			const supported = await browser.execute(() => 'startViewTransition' in document);
 			if (!supported) return;
 			await browser.execute(() => {
