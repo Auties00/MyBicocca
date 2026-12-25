@@ -98,9 +98,11 @@
 				bottom: 0;
 				left: 0;
 				z-index: 2147483647;
-				display: grid;
-				place-content: center;
-				gap: 12px;
+				/* Its one box centred by its auto margins while it fits, and from its top once it is taller
+				   than the window (large text on a phone on its side): a grid's centring sent the top above
+				   the window, out of the scroll's reach, and these browsers know no `safe` (Chrome 69,
+				   android-28-phone-chrome-image-1 in CI run 51769718450). */
+				display: flex;
 				padding: 24px;
 				overflow: auto;
 				background: #faf7f7;
@@ -112,9 +114,15 @@
 			#start-failed[hidden] {
 				display: none;
 			}
-			#start-failed > *,
-			#unsupported > * {
+			#start-failed > div,
+			#unsupported > div {
+				display: grid;
+				gap: 12px;
 				max-inline-size: 32rem;
+				margin: auto;
+			}
+			#start-failed p,
+			#unsupported p {
 				margin: 0;
 			}
 			/* A browser too old (the script above): the notice alone. */
@@ -703,30 +711,34 @@
 		     no text of the page). The words are the catalogue's (ui_unsupported_browser). -->
 		<template id="unsupported-notice">
 			<div id="unsupported" role="alert">
-				<p lang="it">
-					Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna iOS)
-					o apri MyBicocca con un browser recente.
-				</p>
-				<p lang="en">
-					This browser is too old for MyBicocca. Update it (on iPhone and iPad, update iOS) or open
-					MyBicocca in a recent browser.
-				</p>
+				<div>
+					<p lang="it">
+						Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna
+						iOS) o apri MyBicocca con un browser recente.
+					</p>
+					<p lang="en">
+						This browser is too old for MyBicocca. Update it (on iPhone and iPad, update iOS) or
+						open MyBicocca in a recent browser.
+					</p>
+				</div>
 			</div>
 		</template>
 		<!-- Shown by the guard above once the app's start has failed for good: plain HTML, readable
 		     with no style sheet or script of the app, and a link that loads the page again without one.
 		     Before the app's script: a page whose style sheet never comes is read no further. -->
 		<div id="start-failed" role="alert" hidden>
-			<p lang="it">
-				MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
-				riprova.
-			</p>
-			<p lang="en">
-				MyBicocca did not start: part of the app did not arrive. Check your connection and try
-				again.
-			</p>
-			<!-- The address as it is, query included: a GET form would drop the query. -->
-			<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
+			<div>
+				<p lang="it">
+					MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
+					riprova.
+				</p>
+				<p lang="en">
+					MyBicocca did not start: part of the app did not arrive. Check your connection and try
+					again.
+				</p>
+				<!-- The address as it is, query included: a GET form would drop the query. -->
+				<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
+			</div>
 		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>

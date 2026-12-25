@@ -74,7 +74,7 @@ describe('the notice for a browser too old for the app', () => {
 
 	it('says the catalogue\u2019s words, as the owner approved them: Italian, then English, each marked', () => {
 		expect(APP_HTML).toMatch(
-			/<template id="unsupported-notice">\s*<div id="unsupported" role="alert">\s*<p lang="it">[^<]+<\/p>\s*<p lang="en">[^<]+<\/p>\s*<\/div>\s*<\/template>/
+			/<template id="unsupported-notice">\s*<div id="unsupported" role="alert">\s*<div>\s*<p lang="it">[^<]+<\/p>\s*<p lang="en">[^<]+<\/p>\s*<\/div>\s*<\/div>\s*<\/template>/
 		);
 		const said = (lang: string) =>
 			new RegExp(`<div id="unsupported"[\\s\\S]*?<p lang="${lang}">([\\s\\S]*?)</p>`)
