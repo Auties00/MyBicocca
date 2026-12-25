@@ -1206,6 +1206,25 @@ for (const browserName of browsers)
 			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
 		});
 
+		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const bar = Object.assign(document.createElement('nav'), { id: 'obscuring-bar' });
+				bar.style.cssText = 'position:fixed;left:0;right:0;top:0;height:80px;background:#334;z-index:10';
+				const under = Object.assign(document.createElement('button'), { id: 'under', textContent: 'Sotto' });
+				under.style.cssText = 'position:absolute;left:20px;top:20px;height:40px;width:120px';
+				const partly = Object.assign(document.createElement('button'), { id: 'partly', textContent: 'In parte' });
+				partly.style.cssText = 'position:absolute;left:200px;top:60px;height:40px;width:120px';
+				document.body.append(under, partly, bar);
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('focusObscured'), null, 'nothing has the focus');
+			await browser.execute(() => document.querySelector<HTMLElement>('#under')!.focus({ preventScroll: true }));
+			assert.match(String(await call('focusObscured')), /^button "Sotto" under nav/);
+			await browser.execute(() => document.querySelector<HTMLElement>('#partly')!.focus({ preventScroll: true }));
+			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
+		});
+
 		test('aimed gives the figures when the visible part the browser reports runs past the window', async () => {
 			await open('checks');
 			await browser.execute(() => {

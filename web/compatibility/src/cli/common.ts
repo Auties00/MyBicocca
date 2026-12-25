@@ -55,6 +55,7 @@ export const AREAS = [
 	'flows',
 	'dialogs',
 	'keyboard',
+	'obscured',
 	'turning',
 	'bars',
 	'text',

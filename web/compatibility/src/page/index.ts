@@ -22,6 +22,7 @@ import {
 import { focusState, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
+import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, paint, seek, target, unseen } from './seek.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
@@ -85,6 +86,8 @@ export const api = {
 	exists,
 	written,
 	focused,
+	focusObscured,
+	focusPlace,
 	reachable,
 	destination,
 	center,
