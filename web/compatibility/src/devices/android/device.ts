@@ -69,6 +69,9 @@ import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
+/** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
+type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
+
 const KEYCODES: Record<string, number> = {
 	Enter: 66,
 	Backspace: 67,
@@ -193,6 +196,8 @@ export class AndroidDevice implements Device {
 	#systemServer?: string;
 	/** What the last reset found (Device.resetNotes). */
 	#resetNotes: string[] = [];
+	/** This browser missed a change of dark mode in an open page once: it is started anew at once from then on. */
+	#restartForScheme = false;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
 	#keptOf = new Map<string, number>();
@@ -1438,7 +1443,26 @@ export class AndroidDevice implements Device {
 			s.colorScheme = settings.colorScheme;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
 			await this.#followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
-			await this.#reaches('prefers-color-scheme', (a) => a.dark === (settings.colorScheme === 'dark'));
+			const dark = (a: Appearance) => a.dark === (settings.colorScheme === 'dark');
+			// Chrome 159 on Android 10 never passed the change to an open page (every dark scenario of the
+			// three API 29 Chrome targets, CI runs 51320866412 and 51769718450): started anew on the same
+			// page, a browser reads the system's scheme as it starts. Only after the page did not see it,
+			// and never the WebView, which builds its view again for it by itself. Once missed, the
+			// browser is started anew at once for every later change, without the 10 s wait.
+			if (this.#setup.target.browser !== 'webview') {
+				const missed = this.#restartForScheme ? undefined : await this.#sees(dark);
+				if (this.#restartForScheme || missed) {
+					this.#restartForScheme = true;
+					const at: string = await this.call('url', [], { again: true });
+					const night = (await e.sh(['cmd', 'uimode', 'night']).catch((error: unknown) => messageOf(error))).trim();
+					console.log(
+						`The browser starts anew for ${settings.colorScheme} mode, on ${new URL(at).pathname} (Android: "${night}")` +
+							(missed ? `: the page saw ${JSON.stringify(missed)}` : '')
+					);
+					await this.reopen(at);
+					await this.#reaches('prefers-color-scheme', dark, 'after the browser started anew');
+				}
+			} else await this.#reaches('prefers-color-scheme', dark);
 		}
 		if (settings.reducedMotion !== undefined && settings.reducedMotion !== s.reducedMotion) {
 			// Android's "remove animations": browsers report prefers-reduced-motion from it.
@@ -1488,12 +1512,18 @@ export class AndroidDevice implements Device {
 	}
 
 	/** Waits until the page sees a system setting (the browser passes it on a moment later). */
-	async #reaches(what: string, test: (appearance: Awaited<ReturnType<PageApi['appearance']>>) => boolean) {
+	async #reaches(what: string, test: (appearance: Appearance) => boolean, when = '') {
+		const missed = await this.#sees(test);
+		if (missed) throw Error(`The page did not see the new ${what}${when ? ' ' + when : ''}: ${JSON.stringify(missed)}`);
+	}
+
+	/** Nothing once the page sees what `test` asks, within 10 s; else what it saw last. A page that fails to answer throws. */
+	async #sees(test: (appearance: Appearance) => boolean): Promise<Appearance | undefined> {
 		const end = Date.now() + 10_000;
 		for (;;) {
 			const seen = await this.call('appearance', [], { again: true, timeout: 10_000 });
-			if (test(seen)) return;
-			if (Date.now() > end) throw Error(`The page did not see the new ${what}: ${JSON.stringify(seen)}`);
+			if (test(seen)) return undefined;
+			if (Date.now() > end) return seen;
 			await this.#sleep(500);
 		}
 	}
