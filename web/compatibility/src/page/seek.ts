@@ -207,7 +207,10 @@ function unpressable(e: Control): string | undefined {
 	const target = pressedFor(e);
 	const box = target.getBoundingClientRect();
 	if (e !== document.documentElement && (box.width < 1 || box.height < 1))
-		return `no box (${Math.round(box.width)}x${Math.round(box.height)})`;
+		// To three decimals, with where it lies and the page's pixel ratio and zoom: a 1 px box at a
+		// fraction of a pixel may measure a little less (13 phone pages' visually hidden h1 "missing" on
+		// android-29-phone-chrome-1, CI run 51769718450, at 300 dpi; not measured yet).
+		return `no box (${+box.width.toFixed(3)}x${+box.height.toFixed(3)} at ${+box.left.toFixed(3)},${+box.top.toFixed(3)}; devicePixelRatio ${devicePixelRatio}, scale ${+(window.visualViewport?.scale ?? 1).toFixed(3)}, ${innerWidth} wide laid out, ${+(window.visualViewport?.width ?? innerWidth).toFixed(1)} shown)`;
 	const visibility = styleOf(target).visibility;
 	if (visibility !== 'visible') return 'visibility ' + visibility;
 	const inert = target.closest('[inert]');
