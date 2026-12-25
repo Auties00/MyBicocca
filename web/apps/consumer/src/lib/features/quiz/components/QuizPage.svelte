@@ -111,8 +111,10 @@
 		if (!quiz) return [];
 		const max = maxAttempts(quiz);
 		const used = own.length;
-		const list: Fact[] = [
-			{
+		const list: Fact[] = [];
+		/* Attempts that didn't load are not none taken: only that there is no limit stays true. */
+		if (attempts.data || max === null) {
+			list.push({
 				label: m.quiz_attempts_label(),
 				icon: IconRepeat,
 				value:
@@ -121,16 +123,16 @@
 						: used === 0
 							? m.quiz_attempts_unlimited()
 							: m.quiz_attempts_used_unlimited({ count: used })
-			},
-			{
-				label: m.quiz_time_label(),
-				icon: IconTimer,
-				value:
-					(quiz.timeLimit ?? 0) > 0
-						? m.quiz_minutes_long({ count: Math.floor((quiz.timeLimit ?? 0) / 60) })
-						: m.quiz_no_time_limit()
-			}
-		];
+			});
+		}
+		list.push({
+			label: m.quiz_time_label(),
+			icon: IconTimer,
+			value:
+				(quiz.timeLimit ?? 0) > 0
+					? m.quiz_minutes_long({ count: Math.floor((quiz.timeLimit ?? 0) / 60) })
+					: m.quiz_no_time_limit()
+		});
 		const schedule = scheduleOf(quiz, now);
 		if (schedule?.kind === 'opens') {
 			list.push({
@@ -184,14 +186,16 @@
 	const ready = $derived(answered || shownFor === quizId);
 	const gate = new LoadingGate(() => (quiz === undefined ? quizzes.status !== 'error' : !ready));
 	const back = $derived({ href: quizzesPath(course.id), label: m.quiz_back_quizzes() });
-	const updatedAt = $derived(attempts.updatedAt ? new Date(attempts.updatedAt) : undefined);
 	const failure = $derived(quizzes.error ?? attempts.error);
 	/* The browser may claim a connection that Moodle can't reach: the last failure says so too. */
 	const online = $derived(network.online && failure?.kind !== 'offline');
-	/* Data kept from before a failed refresh; attempts that never loaded say so in the action. */
-	const staleFailure = $derived(
-		(quizzes.data ? quizzes.error : undefined) ?? (attempts.data ? attempts.error : undefined)
-	);
+	/* Data kept from before a failed refresh; a grade or attempts that never loaded say so themselves. */
+	const stale = $derived([quizzes, attempts, best].filter((answer) => answer.data && answer.error));
+	const staleFailure = $derived(stale[0]?.error);
+	const updatedAt = $derived.by(() => {
+		const oldest = Math.min(...stale.map((answer) => answer.updatedAt ?? Infinity));
+		return Number.isFinite(oldest) ? new Date(oldest) : undefined;
+	});
 </script>
 
 <svelte:head>
@@ -250,7 +254,7 @@
 						void attempts.refresh();
 						void best.refresh();
 					}}
-					retrying={quizzes.refreshing || attempts.refreshing}
+					retrying={quizzes.refreshing || attempts.refreshing || best.refreshing}
 				/>
 			{/if}
 
@@ -284,7 +288,21 @@
 								{/if}
 							{:else}
 								<p class="grade-label">{m.quiz_best_grade()}</p>
-								<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+								{#if best.data}
+									<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+								{:else}
+									<div class="grade-failed">
+										{#if best.error}<p>{errorMessage(best.error)}</p>{/if}
+										<Button
+											variant="tonal"
+											size="sm"
+											loading={best.refreshing}
+											onclick={best.refresh}
+										>
+											{m.common_retry()}
+										</Button>
+									</div>
+								{/if}
 							{/if}
 						</div>
 						<div class={['facts', { even: facts.length % 2 === 0, three: facts.length === 3 }]}>
@@ -481,6 +499,13 @@
 		margin-block-start: -10px;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
+	}
+
+	.grade-failed {
+		display: grid;
+		justify-items: start;
+		gap: 12px;
+		margin-block-start: -10px;
 	}
 
 	.grade :global(.track) {
