@@ -136,6 +136,17 @@
 		background: var(--on-accent);
 	}
 
+	/* Chrome before 111 and Safari before 16.2 mix no colours, and would keep the whole pill in month. */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.month .selected {
+			background: none;
+		}
+
+		.month .selected .weekday {
+			color: var(--text-muted);
+		}
+	}
+
 	@media (hover: hover) {
 		.head:not(.selected):hover {
 			background: var(--state-hover);
