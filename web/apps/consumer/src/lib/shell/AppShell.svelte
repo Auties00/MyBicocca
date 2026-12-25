@@ -253,6 +253,8 @@
 			tabbar: tabBar,
 			unpinned,
 			offline: band !== 'online',
+			fill: chrome.fill !== undefined,
+			'fill-viewport': chrome.fill === 'viewport',
 			'own-offline-notice': chrome.ownOfflineNotice,
 			'pane-navigation': chrome.paneNavigation
 		}
@@ -317,6 +319,8 @@
 	 */
 	.shell {
 		--shell-content-top: var(--sp-2);
+		/* What stands above a page that takes the window's height. */
+		--fill-top: var(--shell-content-top);
 		--shell-inset-top: calc(var(--topbar-h) + var(--safe-top));
 		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 		--shell-band: 0px;
@@ -341,6 +345,7 @@
 
 	.tabs:not(.immersive) {
 		--band-top: calc(var(--shell-inset-top) + 6px);
+		--fill-top: calc(var(--topbar-h) + var(--safe-top));
 	}
 
 	.rail {
@@ -357,7 +362,7 @@
 	 * where the page is and leads back: the top bar never slides in, and nothing keeps room for it.
 	 */
 	.immersive,
-	.shell:not(.tabs):has(:global([data-page-fill='viewport'])),
+	.fill-viewport:not(.tabs),
 	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) {
 		--shell-inset-top: var(--safe-top);
 	}
@@ -436,34 +441,30 @@
 	}
 
 	/*
-	 * <Page fill>: the content area is exactly the viewport's height and nothing pads for the tab
-	 * bar; 'viewport' also drops the top padding and, on phones, runs under the top bar.
+	 * <Page fill>: nothing pads for the tab bar; 'viewport' also drops the top padding and, on phones,
+	 * runs under the top bar. The page has the window's height of itself, never the column: one that
+	 * needs more in a low window (the calendar on a phone on its side) makes the shell as long as the
+	 * document, and what sticks in it (the side rail, the top bar) stays in sight to its end. Told by
+	 * the page (`holdFill`): not every browser supported has :has().
 	 */
 	@media screen {
-		.shell:has(:global([data-page-fill])) .column {
-			block-size: 100dvh;
-		}
-
-		.shell:has(:global([data-page-fill])) .main {
-			min-block-size: 0;
+		.shell.fill .main {
 			padding-block-end: 0;
 		}
 
-		.shell:has(:global([data-page-fill='viewport'])) .main {
+		.fill-viewport .main {
 			padding-block-start: 0;
 		}
 
-		/*
-		 * Between unpinned bars the page takes the height it asks for (the calendar), and the map all
-		 * the window but a strip: moved with a finger itself, it would leave nowhere to scroll from.
-		 * The map's height is its own, without :has(): a browser that has none would give it no height.
-		 */
-		.unpinned:has(:global([data-page-fill])) .column {
-			block-size: auto;
+		.fill-viewport .main :global([data-page-fill='viewport']) {
+			block-size: 100dvh;
 		}
 
-		.unpinned .main :global([data-page-fill='viewport']) {
-			flex: none;
+		/*
+		 * Between unpinned bars the map takes all the window but a strip: moved with a finger itself, it
+		 * would leave nowhere to scroll from.
+		 */
+		.fill-viewport.unpinned .main :global([data-page-fill='viewport']) {
 			block-size: calc(100dvh - var(--control-h));
 		}
 	}

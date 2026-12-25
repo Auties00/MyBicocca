@@ -248,6 +248,12 @@
 		padding-block: 0;
 	}
 
+	/* The preview is as high as its frame, not as the window: its page takes what the frame leaves. */
+	.fill .main :global([data-page-fill]) {
+		flex: 1;
+		min-block-size: 0;
+	}
+
 	/* --- NavSidebar / Navigation Rail (exact tokens from NavSidebar.svelte) --- */
 	.side {
 		--item-h: 40px;

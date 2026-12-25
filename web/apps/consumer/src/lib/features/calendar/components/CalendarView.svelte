@@ -118,15 +118,14 @@
 	}
 
 	/*
-	 * The page around it needs the same minimum: on a phone held sideways the window is lower, and
-	 * before Chrome 129 a size container (the page is one) kept its overflow to itself, out of reach.
+	 * Its own height, not the page's: on a phone on its side the window is lower than its least, and the
+	 * page around it and the shell grow with it.
 	 */
-	:global([data-page-fill]):has(> .calendar) {
-		min-block-size: 480px;
-	}
-
-	:global([data-page-fill]):has(> .compact) {
-		min-block-size: 420px;
+	@media screen {
+		.calendar {
+			flex: none;
+			block-size: calc(100dvh - var(--fill-top, 0px));
+		}
 	}
 
 	.compact {
@@ -140,19 +139,9 @@
 		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
 	}
 
-	:global(html[data-large-text] [data-page-fill]):has(> .calendar) {
-		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
-	}
-
 	/* In a window too low for the shell's bars (AppShell) it is a page as long as what it holds. */
 	:global(html[data-bars-unpinned]) .compact {
-		flex: none;
-		min-block-size: 0;
-	}
-
-	/* Apart: a browser without :has() drops the whole rule. */
-	:global(html[data-bars-unpinned] [data-page-fill]):has(> .compact) {
-		flex: none;
+		block-size: auto;
 		min-block-size: 0;
 	}
 </style>

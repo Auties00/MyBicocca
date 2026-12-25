@@ -87,6 +87,31 @@ describe('in a browser without :has()', () => {
 		expect(says('shell/CommandPalette.svelte', remove, 'opacity')).toBe('0.7');
 	});
 
+	it('gives the calendar the window’s height, and the shell all of it in a lower window', () => {
+		const calendar = 'features/calendar/components/CalendarView.svelte';
+		expect(says(calendar, '.calendar', 'block-size')).toBe('calc(100dvh - var(--fill-top, 0px))');
+		expect(says(calendar, '.calendar', 'flex')).toBe('none');
+		expect(says(calendar, '.compact', 'min-block-size')).toBe('420px');
+		// Neither the page nor the shell's column is lower than it: the side rail sticks to its end.
+		expect(says('ui/Page.svelte', '.fill', 'flex')).toBe('none');
+		expect(says('shell/AppShell.svelte', '.column', 'block-size')).toBeUndefined();
+		expect(says('shell/AppShell.svelte', '.shell.fill .main', 'padding-block-end')).toBe('0');
+	});
+
+	it('keeps the calendar shown before signing in within its frame', () => {
+		const preview = 'features/auth/components/preview/PreviewAppShell.svelte';
+		const page = '.fill .main [data-page-fill]';
+		expect(says(preview, page, 'flex')).toBe('1');
+		expect(says(preview, page, 'min-block-size')).toBe('0');
+	});
+
+	it('runs the map under the bars of a phone', () => {
+		const map = ".fill-viewport .main [data-page-fill='viewport']";
+		expect(says('shell/AppShell.svelte', map, 'block-size')).toBe('100dvh');
+		const bar = '.shell.fill-viewport .compact:not(.unpinned)';
+		expect(says('shell/TopBar.svelte', bar, 'margin-block-end')).toContain('--topbar-h');
+	});
+
 	it('keeps no room for an assignment’s bar that stands at the page’s end', () => {
 		const component = 'features/assignment/components/SubmissionEditor.svelte';
 		// `pinIfRoom` marks what stands around the bar: the element that holds it in the component.
