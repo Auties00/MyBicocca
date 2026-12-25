@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { iconPlace, labelReaches, moved } from './labelRoom.ts';
+import { iconPlace, labelFits, labelReaches, moved } from './labelRoom.ts';
 
 /** The button on a phone 393 px wide: 52 px high, 16 px from the edge, its label 128 px long. */
 let button: { top: number; right: number; height: number; label: number; icon: number };
 let shown: { folded: boolean; scale: number; position: string };
+const page = { clientWidth: 393 };
 
 const rect = (left: number, top: number, width: number, height: number) => ({
 	left,
@@ -36,9 +37,11 @@ beforeEach(() => {
 	shown = { folded: false, scale: 1, position: 'fixed' };
 	vi.stubGlobal('getComputedStyle', () => ({
 		position: shown.position,
-		getPropertyValue: (name: string) => ({ '--fab-gap': ' 8px', '--fab-end': '20px' })[name] ?? ''
+		getPropertyValue: (name: string) =>
+			({ '--fab-gap': ' 8px', '--fab-end': '20px', '--gutter': '16px' })[name] ?? ''
 	}));
 	vi.stubGlobal('document', {
+		documentElement: page,
 		createRange: () => ({
 			selectNodeContents: () => undefined,
 			getBoundingClientRect: () => rect(0, 0, button.label * shown.scale, 20 * shown.scale)
@@ -98,6 +101,32 @@ describe('the label of a floating button beside text', () => {
 		// 377 - (15 + 26 + 8 + 166 + 20) = 142.
 		expect(labelReaches(fab(), heading(134))).toBe(false);
 		expect(labelReaches(fab(), heading(135))).toBe(true);
+	});
+});
+
+/* With its label it is 192 px wide, and 16 px stay free on both sides. */
+describe('the label of a floating button in the window', () => {
+	it.each([
+		['unfolded', false, 1, 'fixed'],
+		['folded', true, 1, 'fixed'],
+		['folded and pressed', true, 0.96, 'fixed'],
+		['in the page', false, 1, 'relative']
+	])('fits from 224 px on, %s', (_, folded, scale, position) => {
+		shown = { folded, scale, position };
+		page.clientWidth = 224;
+		expect(labelFits(fab())).toBe(true);
+		page.clientWidth = 223;
+		expect(labelFits(fab())).toBe(false);
+	});
+
+	it('is judged the same folded and unfolded at every part of a pixel', () => {
+		page.clientWidth = 224;
+		for (button.label = 126; button.label < 130; button.label += 0.02) {
+			shown.folded = false;
+			const unfolded = labelFits(fab());
+			shown.folded = true;
+			expect(labelFits(fab()), `a label of ${button.label}`).toBe(unfolded);
+		}
 	});
 });
 

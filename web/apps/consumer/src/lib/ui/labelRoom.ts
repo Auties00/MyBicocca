@@ -30,31 +30,48 @@ export function moved(from: IconPlace | undefined, to: IconPlace | undefined): b
 }
 
 /**
- * Whether a floating button (Fab.svelte) with its label in sight would reach over `text`. The label is
- * measured as written, not as shown: the answer is the same while it is folded away.
+ * How wide a floating button (Fab.svelte) is with its label in sight. The label is measured as written,
+ * not as shown: the answer is the same while it is folded away.
  */
-export function labelReaches(button: HTMLElement, text: TextPlace): boolean {
-	const style = getComputedStyle(button);
-	// In the page's flow it covers nothing.
-	if (style.position !== 'fixed') return false;
+function labelledWidth(button: HTMLElement, style: CSSStyleDeclaration): number | undefined {
 	const icon = button.querySelector('svg');
 	const label = button.querySelector('.label');
-	if (!icon || !label) return false;
-	const box = button.getBoundingClientRect();
-	if (box.top >= text.bottom + GAP || box.bottom <= text.top - GAP) return false;
+	if (!icon || !label) return undefined;
 	// Pressed or fading it is drawn smaller, from its corner at the end. By the height, which folding does
 	// not change: a rounded width would answer otherwise folded than unfolded, and the button swing.
-	const scale = box.height / button.offsetHeight || 1;
+	const scale = button.getBoundingClientRect().height / button.offsetHeight || 1;
 	const range = document.createRange();
 	range.selectNodeContents(label);
 	const written = range.getBoundingClientRect().width / scale;
 	const shown = icon.getBoundingClientRect().width / scale;
 	const before = (button.offsetHeight - shown) / 2;
-	const width =
+	return (
 		before +
 		shown +
 		px(style.getPropertyValue('--fab-gap')) +
 		written +
-		px(style.getPropertyValue('--fab-end'));
-	return box.right - width < text.end + GAP;
+		px(style.getPropertyValue('--fab-end'))
+	);
+}
+
+/** Whether it would reach over `text` with its label in sight. */
+export function labelReaches(button: HTMLElement, text: TextPlace): boolean {
+	const style = getComputedStyle(button);
+	// In the page's flow it covers nothing.
+	if (style.position !== 'fixed') return false;
+	const box = button.getBoundingClientRect();
+	if (box.top >= text.bottom + GAP || box.bottom <= text.top - GAP) return false;
+	const width = labelledWidth(button, style);
+	return width !== undefined && box.right - width < text.end + GAP;
+}
+
+/** Whether the window, less the page's margins, is wide enough for it with its label in sight. */
+export function labelFits(button: HTMLElement): boolean {
+	const style = getComputedStyle(button);
+	const margins =
+		2 * px(style.getPropertyValue('--gutter')) +
+		px(style.getPropertyValue('--safe-left')) +
+		px(style.getPropertyValue('--safe-right'));
+	const width = labelledWidth(button, style);
+	return width === undefined || width <= document.documentElement.clientWidth - margins;
 }

@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
-	import { iconPlace, labelReaches, moved, type IconPlace, type TextPlace } from './labelRoom.ts';
+	import {
+		iconPlace,
+		labelFits,
+		labelReaches,
+		moved,
+		type IconPlace,
+		type TextPlace
+	} from './labelRoom.ts';
 	import { expanded } from './media.ts';
 	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
@@ -87,9 +94,10 @@
 	/** Told on only where it moved: `clearOf` may be made from it, and a new one measures again. */
 	let place: IconPlace | undefined;
 
+	/** The label shows only where the window holds it, and where it leaves `clearOf` free. */
 	function keepClear(button: HTMLElement) {
 		const look = (text?: TextPlace) => {
-			tight = !!text && labelReaches(button, text);
+			tight = !labelFits(button) || (!!text && labelReaches(button, text));
 			const now = iconPlace(button);
 			if (moved(place, now)) iconAt = place = now;
 		};
@@ -133,7 +141,8 @@
 			aria-label={accessibleLabel}
 			{@attach tooltip(unavailable)}
 			{@attach secondary ? undefined : foldOnScroll}
-			{@attach overPage}>{@render content()}</button
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</button
 		>
 	{:else if link}
 		<a
