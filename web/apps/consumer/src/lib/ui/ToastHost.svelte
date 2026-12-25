@@ -36,7 +36,16 @@
 		if (!host || toast.items.length === 0) return;
 		void toast.items[0].id;
 		if (isPopoverOpen(host)) host.hidePopover();
+		/*
+		 * The popover polyfill (before Chrome 114, Firefox 125 and Safari 17) gives the focus to the first
+		 * control of what it opens, here a toast's close button, and a toast stays while it has the focus.
+		 * It prefers what is marked `autofocus`: the list, which can't take it, so nothing moves. Only while
+		 * it opens: the router looks for that mark in the whole page after a navigation.
+		 */
+		const list = host.firstElementChild;
+		list?.setAttribute('autofocus', '');
 		host.showPopover();
+		list?.removeAttribute('autofocus');
 	});
 
 	function offset(index: number): number {
