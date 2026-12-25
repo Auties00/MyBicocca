@@ -9,8 +9,15 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { audit, sought, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { named, PHONE, type Box } from '../boxes.ts';
+import { openPin } from '../layers.ts';
+import { Env } from '../../config/env.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
+/** Where text sits tightest, for text spacing besides ROUTES: a table (fees), a course, CoffeecApp's sign-in. */
+const SPACED = ['services/fees', 'elearning/5101', 'services/coffeecapp'];
 
 /**
  * The size the page's text is drawn at on the screen (page `textSize`: the median height of the first
@@ -91,4 +98,48 @@ area(() => {
 			await grows(d, c.site, 'main p', { minimumFontSize }, 1 + (minimumFontSize / 16 - 1) / 2, 'settings/security');
 			await auditAll(d, c.site, `a ${minimumFontSize}px minimum`);
 		});
+
+	// WCAG 2.2, 1.4.12 Text Spacing: a user's style (page/spacing.ts) on the pages the text sizes visit,
+	// those where text sits tightest (SPACED) and the PIN dialog, at a phone's width and a desktop's
+	// (phones and tablets: their screen). The layout audit is the measure: text cut off, a word split
+	// over lines, the page wider than its window, a control covered or out of reach. A page that fails
+	// is pictured with the style on (every page with MYBICOCCA_PICTURE_ALL, for what the audit does not
+	// measure: text over text); the style is taken away at the end, after a failure too.
+	scenario('text spacing (WCAG 1.4.12)', async (t, c) => {
+		const d = c.device;
+		const sizes: (Box | undefined)[] = d.window ? [PHONE, DESKTOP].filter((box) => fits(d, box)) : [];
+		const folder = join(c.results, 'text-spacing');
+		const problems: string[] = [];
+		// Every page where asked (a local look: MYBICOCCA_PICTURE_ALL), else those that fail.
+		const all = Env.parse(process.env).MYBICOCCA_PICTURE_ALL === '1';
+		const check = async (name: string, box: Box | undefined) => {
+			const where = `${name} with text spacing at ${named(box)}`;
+			const { off } = await d.call('textSpacing', [true]);
+			if (off) throw Error(`${where}: the style did not reach the page's text: ${off}`);
+			const failed = await audit(d, where).then(
+				() => false,
+				(e: unknown) => problems.push(messageOf(e)) > 0
+			);
+			if (!failed && !all) return;
+			// The whole page, a screenful at a time (at most six), then back to its top.
+			await mkdir(folder, { recursive: true });
+			for (let part = 0; part < 6 && (await d.call('screenful', [part])); part++)
+				await writeFile(join(folder, `${name.replace(/[^\w.-]+/g, '_')}-${named(box)}-${part + 1}.png`), await d.screenshot('viewport'));
+			await d.call('screenful', [0]);
+		};
+		try {
+			for (const box of sizes.length ? sizes : [undefined]) {
+				if (box) await resize(d, box);
+				for (const route of [...ROUTES, ...SPACED]) {
+					await visit(d, c.site, route);
+					await check(route, box);
+				}
+				await openPin(d, c.site);
+				await check('the PIN dialog', box);
+			}
+		} finally {
+			await d.call('textSpacing', [false]).catch((e: unknown) => t.diagnostic(`The style could not be taken away: ${messageOf(e)}`));
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
 });
