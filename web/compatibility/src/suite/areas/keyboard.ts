@@ -9,7 +9,7 @@ import type { Device } from '../../devices/device.ts';
 import type { PageApi } from '../../page/index.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
-import { cannotOpen, layerFits, openPin, PIN, useTheDialog } from '../layers.ts';
+import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { walkDialog } from '../focusWalk.ts';
@@ -76,7 +76,7 @@ area((c) => {
 			const d = c.device;
 			const key = keys(d);
 			if (box && fits(d, box)) await resize(d, box);
-			const why = await cannotOpen(d, layer);
+			const why = await leftOut(d, c.target, layer, box);
 			if (why) skip(why);
 			const problems: string[] = [];
 			const steps = layer.open;

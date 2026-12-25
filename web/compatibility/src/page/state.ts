@@ -233,7 +233,9 @@ export function appearance() {
 		forcedColors: matchMedia('(forced-colors: active)').matches,
 		standalone: matchMedia('(display-mode: standalone)').matches,
 		// Safari's own word for a page opened from the Home Screen, with a manifest or without one.
-		homeScreen: (navigator as Navigator & { standalone?: boolean }).standalone === true
+		homeScreen: (navigator as Navigator & { standalone?: boolean }).standalone === true,
+		// Behind another tab: what a person would not see (a tab a flow opened still in front).
+		hidden: document.visibilityState === 'hidden'
 	};
 }
 
