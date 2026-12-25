@@ -1,12 +1,12 @@
 // The browser's own UI, driven through UiAutomator as a person would: its menu, and its settings
 // (desktop site, bar position, text size) found by their text in English or Italian, each read back
 // where the browser shows it. A setting that cannot be found or reached fails naming the step.
-import { Unsupported } from '../device.ts';
+import { DeviceFault, Unsupported } from '../device.ts';
 import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -307,6 +307,64 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 		return true;
 	});
 	if (!done) throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
+}
+
+/** The dark theme's switch in Android 10's display settings, by its name. */
+const DARK_THEME = /^(tema scuro|dark theme)$/i;
+
+/**
+ * Android's dark theme turned on or off as a person does it, with its switch in the display settings:
+ * on Android 10 the shell may not change it (android-29-phone-chrome-1's image, CI run 51845038860:
+ * UiModeManager "Night mode locked, requires MODIFY_DAY_NIGHT_MODE permission", no `su`, and the
+ * secure setting alone not read; `cmd uimode night yes` answered "Night mode: no"). The settings are
+ * left with Back, which brings back what was in front of them. A switch not found, or not at what was
+ * asked once pressed, is a fault of the device.
+ */
+export async function systemDarkTheme(ui: BrowserUi, dark: boolean): Promise<void> {
+	const settings: BrowserUi = { ...ui, browser: "Android's settings", pkg: 'com.android.settings' };
+	await ui.e.sh(['am', 'start', '-W', '-a', 'android.settings.DISPLAY_SETTINGS'], 30_000);
+	await ui.sleep(1500);
+	try {
+		const item = await scrollTo(settings, DARK_THEME);
+		if (!item) throw new DeviceFault(`Android's display settings show no dark theme switch${await shown(settings, 'dark-theme')}`);
+		if (checkedState(await settings.tree(), item) !== dark) {
+			const at = middle(item.bounds);
+			await ui.e.tap(at.x, at.y);
+			await ui.sleep(1500);
+			// The first time it is turned on, Android 10 explains it in a dialog over the switch: its OK, and
+			// what the mode is behind it, said (CI run 51847153811, the first dark scenario of a fresh phone).
+			const ok = darkThemeExplained(await settings.tree());
+			if (ok) {
+				const behind = (await ui.e.sh(['cmd', 'uimode', 'night']).catch(() => '')).trim();
+				const button = middle(ok.bounds);
+				await ui.e.tap(button.x, button.y);
+				await ui.sleep(1000);
+				console.log(`Android explained its dark theme once, the mode behind it "${behind}": its OK pressed`);
+			}
+		}
+		const now = reachable(await settings.tree(), DARK_THEME, settings.pkg)[0];
+		const state = now ? checkedState(await settings.tree(), now) : null;
+		if (state !== dark)
+			throw new DeviceFault(`The dark theme's switch in Android's display settings is ${state === null ? 'not readable' : state ? 'on' : 'off'} after it was pressed for ${dark ? 'on' : 'off'}${await shown(settings, 'dark-theme')}`);
+	} catch (error) {
+		await leaveSettings(settings).catch((left: unknown) => console.warn(`Android's settings were not left after a fault: ${String(left)}`));
+		throw error;
+	}
+	await leaveSettings(settings);
+}
+
+/**
+ * Back until no screen of Android's settings is left in front (three at most: the explanation, the
+ * display settings, a screen under it), so the browser is in front again. A settings screen still there
+ * is a fault of the device.
+ */
+async function leaveSettings(settings: BrowserUi): Promise<void> {
+	const shows = async () => (await settings.tree()).some((n) => n.pkg === settings.pkg && area(n.bounds) > 0);
+	for (let i = 0; i < 3 && (await shows()); i++) {
+		await settings.e.keyevent(BACK);
+		await settings.sleep(1000);
+	}
+	if (await shows()) throw new DeviceFault(`Android's settings stay in front after three times Back${await shown(settings, 'dark-theme')}`);
 }
 
 /** Where the browser's address bar or toolbar is now. */

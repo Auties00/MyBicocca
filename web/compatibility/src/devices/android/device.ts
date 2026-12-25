@@ -27,6 +27,7 @@ import type { Site } from '../../site/contract.ts';
 import { Timeout, within } from '../../time.ts';
 import {
 	DeviceDied,
+	DeviceFault,
 	HOME_TIME_ZONE,
 	Unsupported,
 	describeControl,
@@ -59,8 +60,8 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { desktopSite, firefoxAutomaticFonts, menu, placeBars, type BrowserUi } from './browserUi.ts';
-import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
+import { desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { addressOf, afterRebuild, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
@@ -204,8 +205,8 @@ export class AndroidDevice implements Device {
 	#systemServer?: string;
 	/** What the last reset found (Device.resetNotes). */
 	#resetNotes: string[] = [];
-	/** This browser missed a change of dark mode in an open page once: it is started anew at once from then on. */
-	#restartForScheme = false;
+	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
+	#schemeRead = false;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
 	#keptOf = new Map<string, number>();
@@ -1516,31 +1517,35 @@ export class AndroidDevice implements Device {
 		if (missing.length) throw new Unsupported(`Android cannot set ${missing.join(', ')}`);
 		const e = this.#e;
 		const s = this.#state;
-		if (settings.colorScheme && settings.colorScheme !== s.colorScheme) {
-			await e.sh(['cmd', 'uimode', 'night', settings.colorScheme === 'dark' ? 'yes' : 'no']);
+		// What Android says the mode is, read once and again after a change that failed: a screen set up dark
+		// (screen.ts, `cmd uimode night yes`) is light where the shell may not change it, and a failed
+		// change leaves it unknown; either way the next change is made, not skipped as already there.
+		if (settings.colorScheme && !this.#schemeRead) {
+			const said = /Night mode: (yes|no)\b/.exec(await e.sh(['cmd', 'uimode', 'night']).catch(() => ''));
+			if (said) s.colorScheme = said[1] === 'yes' ? 'dark' : 'light';
+			// Unread (no answer, or one such as "Night mode: auto"): the change is made and read back.
+			this.#schemeRead = !!said;
+		}
+		if (settings.colorScheme && (!this.#schemeRead || settings.colorScheme !== s.colorScheme)) {
+			const wanted = settings.colorScheme === 'dark';
+			this.#schemeRead = false;
+			// Android 10's shell may not change the mode (browserUi.ts `systemDarkTheme`): its switch in the
+			// display settings is pressed, as a person does; elsewhere the command.
+			if (apiLevel(this.#setup.target.api) === 29) {
+				const at: string = await this.call('url', [], { again: true });
+				await systemDarkTheme(this.#ui, wanted);
+				await this.#browserInFront(at, `the dark theme's switch was pressed for ${settings.colorScheme}`);
+			} else await e.sh(['cmd', 'uimode', 'night', wanted ? 'yes' : 'no']);
+			// Read back from Android: a dark scenario never runs on a light screen unnoticed.
+			const night = (await e.sh(['cmd', 'uimode', 'night'])).trim();
+			if (!new RegExp(`Night mode: ${wanted ? 'yes' : 'no'}\\b`).test(night))
+				throw new DeviceFault(`Android did not take ${settings.colorScheme} mode: "${night}" on API ${this.#setup.target.api}`);
+			console.log(`Android took ${settings.colorScheme} mode on API ${this.#setup.target.api}: "${night}"`);
 			s.colorScheme = settings.colorScheme;
+			this.#schemeRead = true;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
 			await this.#followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
-			const dark = (a: Appearance) => a.dark === (settings.colorScheme === 'dark');
-			// Chrome 159 on Android 10 never passed the change to an open page (every dark scenario of the
-			// three API 29 Chrome targets, CI runs 51320866412 and 51769718450): started anew on the same
-			// page, a browser reads the system's scheme as it starts. Only after the page did not see it,
-			// and never the WebView, which builds its view again for it by itself. Once missed, the
-			// browser is started anew at once for every later change, without the 10 s wait.
-			if (this.#setup.target.browser !== 'webview') {
-				const missed = this.#restartForScheme ? undefined : await this.#sees(dark);
-				if (this.#restartForScheme || missed) {
-					this.#restartForScheme = true;
-					const at: string = await this.call('url', [], { again: true });
-					const night = (await e.sh(['cmd', 'uimode', 'night']).catch((error: unknown) => messageOf(error))).trim();
-					console.log(
-						`The browser starts anew for ${settings.colorScheme} mode, on ${new URL(at).pathname} (Android: "${night}")` +
-							(missed ? `: the page saw ${JSON.stringify(missed)}` : '')
-					);
-					await this.reopen(at);
-					await this.#reaches('prefers-color-scheme', dark, 'after the browser started anew');
-				}
-			} else await this.#reaches('prefers-color-scheme', dark);
+			await this.#reaches('prefers-color-scheme', (a) => a.dark === wanted);
 		}
 		if (settings.reducedMotion !== undefined && settings.reducedMotion !== s.reducedMotion) {
 			// Android's "remove animations": browsers report prefers-reduced-motion from it.
@@ -1758,6 +1763,7 @@ export class AndroidDevice implements Device {
 			this.#placed = undefined;
 			this.#window = 'full';
 			this.#state = this.#defaults();
+			this.#schemeRead = false;
 			await this.#start(this.#blank());
 			await this.#configure();
 		}
@@ -1776,6 +1782,22 @@ export class AndroidDevice implements Device {
 			handles.add(handle);
 		}
 		await this.open(url);
+	}
+
+	/**
+	 * The browser in front again after another app's screen (Android's settings): what is resumed is read;
+	 * if it is not the browser, the browser's own start brings it back on `at`, which is said; still not
+	 * in front, a fault of the device.
+	 */
+	async #browserInFront(at: string, after: string): Promise<void> {
+		const resumed = async () => resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
+		const front = await resumed();
+		if (front === this.#pkg() || front === null) return;
+		console.log(`${front} was in front after ${after}: ${this.info.browser} brought back with its own start, on ${new URL(at).pathname}`);
+		await this.#e.sh(this.#intent(at, false), 30_000);
+		await this.#sleep(1500);
+		const again = await resumed();
+		if (again !== this.#pkg() && again !== null) throw new DeviceFault(`${this.info.browser} is not in front after ${after}: ${again} is`);
 	}
 
 	async reopen(url: string): Promise<void> {
