@@ -59,13 +59,24 @@ async function still(d: Device): Promise<[Buffer, string]> {
 	return [picture, last!];
 }
 
+/**
+ * Puts the keyboard away once its field has lost the focus. It goes by itself then, a moment later: hidden
+ * by hand while it was still going, Android's Back came after it had gone and closed the dialog (Firefox
+ * 152 on an Android 16 tablet, CI run 51780356296). Only one that stays is put away.
+ */
+async function keyboardGone(d: Device) {
+	if (!d.keyboard) return;
+	for (const end = Date.now() + 5000; await d.keyboard.shown(); await delay(250))
+		if (Date.now() > end) return d.keyboard.hide();
+}
+
 area(() => {
 	scenario('dialog after turning twice', async (_t, c) => {
 		const d = c.device;
 		await turn(d, 'portrait');
 		await openPin(d, c.site);
 		await d.call('blur', []);
-		if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+		await keyboardGone(d);
 		await delay(500);
 		const [before, placed] = await still(d);
 		await turn(d, 'landscape');
