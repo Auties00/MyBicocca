@@ -327,41 +327,14 @@
 		--icon: calc(20px * var(--icon-scale));
 		--icon-sm: calc(16px * var(--icon-scale));
 
-		/* Motion. Springs are damped-oscillator curves (M3 standard spatial parity). */
+		/* Motion. The springs' nearest plain curves: their own are below. */
 		--ease-out: cubic-bezier(0.25, 1, 0.5, 1);
 		--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 		--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 		--ease-in: cubic-bezier(0.5, 0, 0.75, 0);
 		--ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-		--spring-standard: linear(
-			0,
-			0.022 3.8%,
-			0.076 7.7%,
-			0.151 11.5%,
-			0.491 26.9%,
-			0.635 34.6%,
-			0.749 42.3%,
-			0.834 50%,
-			0.894 57.7%,
-			0.95 69.2%,
-			0.986 84.6%,
-			1
-		);
-		--spring-pop: linear(
-			0,
-			0.061 3.8%,
-			0.207 7.7%,
-			0.575 15.4%,
-			0.741 19.2%,
-			0.876 23.1%,
-			0.976 26.9%,
-			1.042 30.8%,
-			1.079 34.6%,
-			1.094 38.5%,
-			1.092 42.3%,
-			1.005 65.4%,
-			1
-		);
+		--spring-standard: cubic-bezier(0.25, 0.17, 0.24, 1.01);
+		--spring-pop: cubic-bezier(0.45, 1.5, 0.05, 1);
 		--dur-instant: 80ms;
 		--dur-fast: 140ms;
 		--view-enter-duration: var(--dur-fast);
@@ -400,6 +373,44 @@
 		--vv-page-height: 100dvh;
 		--sheet-safe-bottom: var(--safe-bottom);
 		--viewport-inset-top: calc(var(--safe-top) + var(--vv-top));
+	}
+
+	/*
+	 * Springs are damped-oscillator curves (M3 standard spatial parity). Behind a query: Safari before
+	 * 17.2 and Chrome before 113 drop a whole transition with linear() in it, and what it moves jumps.
+	 */
+	@supports (transition-timing-function: linear(0, 1)) {
+		:root {
+			--spring-standard: linear(
+				0,
+				0.022 3.8%,
+				0.076 7.7%,
+				0.151 11.5%,
+				0.491 26.9%,
+				0.635 34.6%,
+				0.749 42.3%,
+				0.834 50%,
+				0.894 57.7%,
+				0.95 69.2%,
+				0.986 84.6%,
+				1
+			);
+			--spring-pop: linear(
+				0,
+				0.061 3.8%,
+				0.207 7.7%,
+				0.575 15.4%,
+				0.741 19.2%,
+				0.876 23.1%,
+				0.976 26.9%,
+				1.042 30.8%,
+				1.079 34.6%,
+				1.094 38.5%,
+				1.092 42.3%,
+				1.005 65.4%,
+				1
+			);
+		}
 	}
 
 	@media (pointer: fine) {
