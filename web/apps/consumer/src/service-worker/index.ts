@@ -116,6 +116,7 @@ if (!dev) {
 				pageFirstFromNetwork(
 					event.preloadResponse,
 					() => fetch(request),
+					() => fetch(request, { cache: 'no-store' }),
 					() => files.page()
 				)
 			);
