@@ -542,14 +542,19 @@ type Inspected = ReturnType<PageApi['inspect']>;
 
 export async function inspect(d: Device, selector?: string): Promise<Inspected> {
 	let state: Inspected | undefined;
+	let first: Inspected | undefined;
 	const end = Date.now() + patience(d);
 	for (;;) {
 		state = await d.call('inspect', selector === undefined ? [] : [selector], { again: true });
 		if (!state.violation) return state;
+		first ??= state;
 		if (Date.now() > end) break;
 		await delay(120);
 	}
-	throw Error(`${selector ?? 'the page'}: ${state.violation} (${JSON.stringify(state)})`);
+	// The first wrong look too, where it differs from the last: what was moving and what stayed.
+	const last = JSON.stringify(state);
+	const before = JSON.stringify(first);
+	throw Error(`${selector ?? 'the page'}: ${state.violation} (${last})${before !== last ? ` (at the first look: ${before})` : ''}`);
 }
 
 /** Waits until the visible area has kept still for a while (a turn, the keyboard, the bars). */

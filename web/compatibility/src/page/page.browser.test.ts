@@ -1554,6 +1554,20 @@ for (const browserName of browsers)
 			assert.equal(state.violation, undefined, JSON.stringify(state));
 			assert.equal(state.selector, '#save');
 			assert.equal((await call('inspect', '#nothing')).violation, 'Missing #nothing');
+			// Covered: the point and what lies there, top first, with their boxes.
+			await browser.execute(() => {
+				const r = document.getElementById('save')!.getBoundingClientRect();
+				const cover = document.createElement('div');
+				cover.className = 'cover';
+				cover.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:9`;
+				document.body.append(cover);
+			});
+			const covered = await call('inspect', '#save');
+			assert.match(covered.violation ?? '', /^Control covered by DIV cover$/);
+			assert.equal(covered.point?.length, 2);
+			assert.match(covered.under?.[0] ?? '', /^DIV cover \[[\d.-]+,[\d.-]+,[\d.-]+,[\d.-]+\]$/);
+			assert.ok((covered.under ?? []).some((e) => e.startsWith('BUTTON')), JSON.stringify(covered.under));
+			await browser.execute(() => document.querySelector('.cover')!.remove());
 			const shift = await call('layoutShift');
 			assert.equal(typeof shift.value, 'number');
 			assert.equal(shift.supported, browserName !== 'firefox');

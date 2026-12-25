@@ -68,6 +68,7 @@ import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
+import { closeTabs, TabStuck } from './closeTabs.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -1015,20 +1016,28 @@ export class AndroidDevice implements Device {
 		if (page instanceof WebDriverChannel && this.#mainHandle) {
 			const main = this.#mainHandle;
 			const extra = (await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h));
-			for (const handle of extra)
-				await tabs.run({ handle }, () => this.#web((b) => b.closeWindow())).catch(async (error) => {
-					if (isDead(error)) throw error;
-					// Which tabs there were, and which are left: a tab closed under the driver (Chrome building
-					// its tab again after a setting) tells apart from one that would not close.
-					const left = await this.#web((b) => b.getWindowHandles()).then(
-						(list) => list.join(', ') || 'none',
-						(e: unknown) => `unread (${firstLine(e)})`
-					);
-					throw new DeviceDied(
-						`A tab the last scenario opened does not close: ${firstLine(error)} (the device's tab ${main}, opened by the scenario ${extra.join(', ')}, listed now ${left})`,
-						{ cause: error }
-					);
-				});
+			// What the driver says when one would not close tells a tab closed under it (Chrome building its
+			// tab again after a setting) from one that stays (closeTabs.ts).
+			const notes = await closeTabs(
+				{
+					handles: () => this.#web((b) => b.getWindowHandles()),
+					close: (handle) => tabs.run({ handle }, () => this.#web((b) => b.closeWindow())),
+					address: (handle) => tabs.run({ handle }, () => this.#web((b) => b.getUrl())),
+					sleep: (ms) => this.#sleep(ms)
+				},
+				extra,
+				isDead
+			).catch((error: unknown) => {
+				if (!(error instanceof TabStuck)) throw error;
+				throw new DeviceDied(
+					`A tab the last scenario opened does not close: ${error.message} (the device's tab ${main}, opened by the scenario ${extra.join(', ')})`,
+					{ cause: error }
+				);
+			});
+			for (const note of notes) {
+				console.warn(note);
+				this.#resetNotes.push(note);
+			}
 			this.#currentHandle = undefined;
 			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
 			this.#known = new Set(this.#startHandles);

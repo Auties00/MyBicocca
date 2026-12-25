@@ -26,7 +26,15 @@ export interface Inspected {
 	rect?: [number, number, number, number];
 	/** What is wrong: the page overflows, the control is missing, outside the visible part or covered. */
 	violation?: string;
+	/** Covered: the point found covered, and the top three elements there with their boxes. */
+	point?: [number, number];
+	under?: string[];
 }
+
+const box = (e: Element) => {
+	const r = e.getBoundingClientRect();
+	return [r.left, r.top, r.right, r.bottom].map((n) => Math.round(n * 10) / 10).join(',');
+};
 
 export function inspect(selector?: string): Inspected {
 	const vv = window.visualViewport;
@@ -85,7 +93,15 @@ export function inspect(selector?: string): Inspected {
 				...found,
 				violation:
 					'Control covered by ' +
-					(hit ? hit.tagName + ' ' + (hit.getAttribute('class') ?? '') : 'nothing')
+					(hit ? hit.tagName + ' ' + (hit.getAttribute('class') ?? '') : 'nothing'),
+				// What lies there, top first, to tell a box drawn over the control from a hit area larger
+				// than it is drawn (android-37.0-foldable-chrome-1, CI run 51781608218: the PIN field
+				// "covered" by the dialog's Annulla, drawn below it in the picture).
+				point: [x, point],
+				under: document
+					.elementsFromPoint(x, point)
+					.slice(0, 3)
+					.map((e) => `${e.tagName} ${e.getAttribute('class') ?? ''} [${box(e)}]`)
 			};
 	}
 	return found;
