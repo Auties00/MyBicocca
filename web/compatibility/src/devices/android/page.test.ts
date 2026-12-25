@@ -89,4 +89,8 @@ test('after the browser built its tab again: keep it, wait while none is listed,
 	assert.equal(afterRebuild('a', []), 'wait');
 	assert.deepEqual(afterRebuild('a', ['c']), { follow: 'c' });
 	assert.deepEqual(afterRebuild('a', ['c', 'd']), { lost: 2 });
+	// A view built again for certain: the old one, still listed for a moment, is waited out.
+	assert.equal(afterRebuild('a', ['a'], true), 'wait');
+	assert.equal(afterRebuild('a', ['a', 'b'], true), 'wait');
+	assert.deepEqual(afterRebuild('a', ['b'], true), { follow: 'b' });
 });

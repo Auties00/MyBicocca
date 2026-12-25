@@ -1361,6 +1361,8 @@ export class AndroidDevice implements Device {
 		if (settings.colorScheme && settings.colorScheme !== s.colorScheme) {
 			await e.sh(['cmd', 'uimode', 'night', settings.colorScheme === 'dark' ? 'yes' : 'no']);
 			s.colorScheme = settings.colorScheme;
+			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
+			await this.#followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
 			await this.#reaches('prefers-color-scheme', (a) => a.dark === (settings.colorScheme === 'dark'));
 		}
 		if (settings.reducedMotion !== undefined && settings.reducedMotion !== s.reducedMotion) {
@@ -1376,7 +1378,7 @@ export class AndroidDevice implements Device {
 		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
 			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
-			await this.#followRebuiltTab('the font size changed');
+			await this.#followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
 		}
 		if (settings.desktopSite !== undefined && settings.desktopSite !== s.desktopSite) {
 			await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
@@ -1694,16 +1696,23 @@ export class AndroidDevice implements Device {
 	 * which is the page's cannot be told, and the device is lost. Followed after a move of the bar
 	 * too, in case: no rebuild was seen for one. `why` names what was changed, for the log.
 	 */
-	async #followRebuiltTab(why: string): Promise<void> {
+	async #followRebuiltTab(why: string, rebuilds = false): Promise<void> {
 		if (!(this.#page instanceof WebDriverChannel) || !this.#mainHandle) return;
 		const before = this.#mainHandle;
 		this.#mainHandle = undefined;
 		try {
 			const end = Date.now() + 15_000;
-			let next = afterRebuild(before, await this.#web((b) => b.getWindowHandles()));
+			let listed = await this.#web((b) => b.getWindowHandles());
+			let next = afterRebuild(before, listed, rebuilds);
 			while (next === 'wait' && Date.now() < end) {
 				await this.#sleep(500);
-				next = afterRebuild(before, await this.#web((b) => b.getWindowHandles()));
+				listed = await this.#web((b) => b.getWindowHandles());
+				next = afterRebuild(before, listed, rebuilds);
+			}
+			// Built again for certain, yet the old view stayed listed all along: said, and kept.
+			if (next === 'wait' && listed.includes(before)) {
+				console.warn(`${this.info.browser} was to build its view again as ${why}, and its old one stayed listed 15 s: the driver keeps it`);
+				next = 'keep';
 			}
 			if (next === 'keep') {
 				this.#mainHandle = before;

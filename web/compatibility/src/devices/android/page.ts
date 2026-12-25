@@ -53,10 +53,16 @@ const firstWords = (text: string) => text.split('\n')[0].slice(0, 200);
  * What the driver does with the tabs listed after the browser may have built its tab again (Chrome
  * 138 on Android 9, as the system's font size changes): keep its tab when it is still there; wait
  * while none is listed, as for a moment none is; follow the one tab there then; and with more than
- * one, give up, for which is the page's cannot be told.
+ * one, give up, for which is the page's cannot be told. `rebuilds`: the change builds the view again
+ * for certain (the WebView app's activity, for dark mode or the font size), so the old one still
+ * listed is waited out, never kept: read at once, it is there, and goes a moment later.
  */
-export function afterRebuild(before: string, listed: readonly string[]): 'keep' | 'wait' | { follow: string } | { lost: number } {
-	if (listed.includes(before)) return 'keep';
+export function afterRebuild(
+	before: string,
+	listed: readonly string[],
+	rebuilds = false
+): 'keep' | 'wait' | { follow: string } | { lost: number } {
+	if (listed.includes(before)) return rebuilds ? 'wait' : 'keep';
 	if (listed.length === 0) return 'wait';
 	if (listed.length === 1) return { follow: listed[0]! };
 	return { lost: listed.length };
