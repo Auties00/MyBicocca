@@ -8,6 +8,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, controlled, deployed, keptOffline, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
+import { below } from '../../config/ios.ts';
 
 /** How long the app stays closed, at most, before it opens again: a new worker mostly needs under 20 s. */
 const CLOSED_FOR = 30_000;
@@ -125,6 +126,7 @@ area(() => {
 		if (none) return redeployedWithoutWorker(t, c, none);
 		const update = await newVersion(c);
 		await closed(t, c, update);
+		await forgottenThenLeft(t, c, update);
 		await inCharge(t, c, update);
 	});
 
@@ -134,6 +136,7 @@ area(() => {
 	scenario('service worker update while a download hangs', async (t, c) => {
 		const update = await newVersion(c, /\/immutable\/bundles\/(pages|media)/);
 		await closed(t, c, update);
+		await forgottenThenLeft(t, c, update);
 		await inCharge(t, c, update);
 	});
 
@@ -150,23 +153,7 @@ area(() => {
 		await d.open(away);
 		await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page");
 
-		await d.open(c.site.url('demo', 'elearning'));
-		await shown(d, 'elearning after coming back');
-		const page = await d.call('pageVersion', []);
-		if (page !== update.version) throw Error(`The app come back to is version ${page || 'unknown'}, not ${update.version}; ${update.said()}`);
-		await controlled(d, c.site);
-		await audit(d, 'elearning after coming back');
-		t.diagnostic(`Come back to in the same tab, the app has ${update.noted(/activate-settled/) ? 'the new' : 'the old'} worker`);
-
-		await quiet(c.site);
-		c.site.network = 'offline';
-		await d.open(c.site.url('demo', 'services/exams'));
-		await shown(d, 'services/exams offline after coming back');
-		const offline = await d.call('pageVersion', []);
-		if (offline !== update.version && offline !== update.before)
-			throw Error(`Offline the app is version ${offline || 'unknown'}, neither ${update.before} nor ${update.version}; ${update.said()}`);
-		await audit(d, 'services/exams offline after coming back');
-		c.site.network = 'ok';
+		await eitherWorker(t, c, update, 'after coming back');
 
 		await closed(t, c, update);
 		await inCharge(t, c, update);
@@ -177,6 +164,8 @@ area(() => {
 interface Update {
 	before: string;
 	version: string;
+	/** The old version's downloads got no answer: it never had all its files. */
+	held: boolean;
 	said(): string;
 	noted(what: RegExp): boolean;
 }
@@ -240,7 +229,7 @@ async function newVersion(c: Running, held?: RegExp, whole = false): Promise<Upd
 			throw Error(`${messageOf(error)}; ${said()}`);
 		}
 	);
-	return { before, version, said, noted };
+	return { before, version, held: !!held, said, noted };
 }
 
 /**
@@ -272,6 +261,62 @@ async function closed(t: TestContext, c: Running, { noted }: Update) {
 				? `The new worker took over ${Date.now() - since} ms after the app closed`
 				: 'The new worker had not taken over when the app opened again'
 	);
+}
+
+/** The app opened, online the new version and (`offlineToo`) offline one version, whole, whichever worker is in charge. */
+async function eitherWorker(t: TestContext, c: Running, update: Update, when: string, offlineToo = true) {
+	const d = c.device;
+	await d.open(c.site.url('demo', 'elearning'));
+	await shown(d, `elearning ${when}`);
+	const page = await d.call('pageVersion', []);
+	if (page !== update.version) throw Error(`The app ${when} is version ${page || 'unknown'}, not ${update.version}; ${update.said()}`);
+	await controlled(d, c.site);
+	await audit(d, `elearning ${when}`);
+	t.diagnostic(`The app ${when} has ${update.noted(/activate-settled/) ? 'the new' : 'the old'} worker`);
+
+	if (!offlineToo) return;
+	await quiet(c.site);
+	c.site.network = 'offline';
+	await d.open(c.site.url('demo', 'services/exams'));
+	await shown(d, `services/exams offline ${when}`);
+	const offline = await d.call('pageVersion', []);
+	if (offline !== update.version && offline !== update.before)
+		throw Error(`Offline the app is version ${offline || 'unknown'}, neither ${update.before} nor ${update.version}; ${update.said()}`);
+	await audit(d, `services/exams offline ${when}`);
+	c.site.network = 'ok';
+}
+
+/**
+ * Safari 15 forgets a worker that waits when Safari itself is ended: started again it installs it
+ * anew, and the old one stays in charge, as often as that is done (seen on 15.5; not on 17.5). So there,
+ * where the app was closed so, either worker may be in charge, and what must hold is what must hold after
+ * coming back in the same tab. The old one must not stay for good there either: once the app is left for
+ * another site in the running Safari, it is the new worker's. An old version whose downloads hung never had
+ * the files of a page not seen, and stops fetching them once a new one waits: offline is asked of the new
+ * version alone then, by `inCharge`. The downloads are let go before the app is opened again, and ending
+ * Safari ends them anyway: that a hanging download cannot hold the new worker back is shown by the
+ * other browsers, not here.
+ */
+async function forgottenThenLeft(t: TestContext, c: Running, update: Update) {
+	const { target, device: d } = c;
+	if (target.kind !== 'ios' || !below(target.version, '16') || update.noted(/activate-/)) return;
+	c.site.hold = undefined;
+	if (update.held) t.diagnostic('The old version never had all its files: only the new one is opened offline, once its worker is in charge');
+	await eitherWorker(t, c, update, 'after Safari was ended', !update.held);
+	const charge = await d.call('workerVersion', []);
+	const again = `Safari ${target.version} was ended and started again`;
+	if (charge !== update.before) {
+		// The new one, its note that it took over lost, or one that cannot say: `inCharge` asks it.
+		t.diagnostic(`${again}: ${charge === update.version ? 'the new worker was in charge' : `the worker in charge gave the version ${charge || 'unknown'}`}`);
+		return;
+	}
+	t.diagnostic(`${again}: the old worker was still in charge. Safari 15 forgets a waiting worker then`);
+	const away = c.site.url('prod', '__ci/blank');
+	await d.open(away);
+	await until(() => d.call('url', [], { again: true }), (url) => samePage(url, away), "the other build's blank page, the app left");
+	await until(async () => update.noted(/activate-(settled|failed)/), (done) => done, 'the new service worker to take over once the app is left', 20_000, 250).catch((error: unknown) => {
+		throw Error(`${messageOf(error)}; ${update.said()}`);
+	});
 }
 
 /** Opens the closed app once: that very page is the new version, whole, with the new worker in charge. */
