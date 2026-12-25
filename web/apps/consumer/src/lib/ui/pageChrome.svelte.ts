@@ -136,6 +136,24 @@ export class PageChrome {
 		return once(() => untrack(() => this.#tabBarHidden--));
 	}
 
+	#fill = $state(0);
+	#fillViewport = $state(0);
+
+	/** A page that takes the window's height (Page `fill`), and the one that runs under the bars. */
+	get fill(): 'page' | 'viewport' | undefined {
+		return this.#fillViewport > 0 ? 'viewport' : this.#fill > 0 ? 'page' : undefined;
+	}
+
+	/** Says so until the returned release is called. Untracked, as above. */
+	holdFill(fill: 'page' | 'viewport'): () => void {
+		if (fill === 'viewport') {
+			untrack(() => this.#fillViewport++);
+			return once(() => untrack(() => this.#fillViewport--));
+		}
+		untrack(() => this.#fill++);
+		return once(() => untrack(() => this.#fill--));
+	}
+
 	#ownOfflineNotice = $state(0);
 
 	/** The page says itself that it is offline: the shell's band steps aside. */

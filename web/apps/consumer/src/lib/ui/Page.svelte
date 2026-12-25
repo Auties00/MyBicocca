@@ -12,8 +12,9 @@
 		/** Removes the side gutters too (full-bleed canvases such as the map). */
 		bleed?: boolean;
 		/**
-		 * `true`: exactly the height left under the top bar, with no padding for the phone tab bar; the
-		 * page scrolls inside itself and keeps clear of the bar with `--shell-inset-bottom` (calendar).
+		 * `true`: no padding for the phone tab bar; the page takes the height left under the top bar
+		 * (`100dvh` less `--fill-top`), scrolls inside itself and keeps clear of the bar with
+		 * `--shell-inset-bottom` (calendar).
 		 * `'viewport'`: the whole viewport, under the floating bars on phones too, with no shell padding
 		 * and no scrollbar gutter (map); floating UI keeps clear with `--shell-inset-top` and
 		 * `--shell-inset-bottom`.
@@ -38,6 +39,9 @@
 
 	$effect(() => {
 		if (!tabBar) return chrome?.holdTabBarHidden();
+	});
+	$effect(() => {
+		if (fill) return chrome?.holdFill(fill === 'viewport' ? 'viewport' : 'page');
 	});
 </script>
 
@@ -87,9 +91,8 @@
 		gap: 0;
 	}
 
-	/* The shell sizes its content area to the viewport around a filling page (AppShell). */
+	/* As high as what it holds, which takes the window's height itself (AppShell). */
 	.fill {
-		flex: 1;
-		min-block-size: 0;
+		flex: none;
 	}
 </style>

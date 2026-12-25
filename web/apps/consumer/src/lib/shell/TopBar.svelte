@@ -235,7 +235,7 @@
 	}
 
 	/* Over a page that fills the viewport (the map), the bar floats like the tab bar. */
-	:global(.shell:has([data-page-fill='viewport'])) .compact:not(.unpinned) {
+	:global(.shell.fill-viewport) .compact:not(.unpinned) {
 		margin-block-end: calc(-1 * (var(--topbar-h) + var(--safe-top)));
 	}
 

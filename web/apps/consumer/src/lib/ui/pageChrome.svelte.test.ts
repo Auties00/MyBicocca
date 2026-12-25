@@ -103,3 +103,22 @@ it('leaves the offline notice to the page while any of its parts shows its own',
 	leave();
 	vi.unstubAllGlobals();
 });
+
+it('fills the window for the page that asks last to leave, the map’s way before the calendar’s', async () => {
+	const { chrome, leave } = await open();
+	const calendar = chrome.holdFill('page');
+	expect(chrome.fill).toBe('page');
+	// The next page is mounted before the one it replaces has gone.
+	const map = chrome.holdFill('viewport');
+	expect(chrome.fill).toBe('viewport');
+	calendar();
+	calendar();
+	expect(chrome.fill).toBe('viewport');
+	const again = chrome.holdFill('page');
+	map();
+	expect(chrome.fill).toBe('page');
+	again();
+	expect(chrome.fill).toBeUndefined();
+	leave();
+	vi.unstubAllGlobals();
+});
