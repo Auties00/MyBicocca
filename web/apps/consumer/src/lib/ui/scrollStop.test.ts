@@ -148,4 +148,61 @@ describe('scrollStop', () => {
 		get('area').dispatchEvent(new win.Event('focusout'));
 		expect(get('area').hasAttribute('tabindex')).toBe(false);
 	});
+
+	const key = (name: string) => {
+		const event = new win.Event('keydown', { bubbles: true });
+		Object.defineProperty(event, 'key', { value: name });
+		get('area').dispatchEvent(event);
+	};
+
+	it('is out of the order while Tab is pressed, where Firefox alone would stop on it', () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			get('area').insertAdjacentHTML('beforeend', '<button>ok</button>');
+			const release = attach();
+			const area = get('area');
+			key('ArrowDown');
+			expect(area.hasAttribute('tabindex')).toBe(false);
+			key('Tab');
+			expect(area.getAttribute('tabindex')).toBe('-1');
+			expect(area.hasAttribute('role')).toBe(false);
+			vi.advanceTimersByTime(300);
+			key('Tab');
+			vi.advanceTimersByTime(300);
+			expect(area.getAttribute('tabindex')).toBe('-1');
+			vi.advanceTimersByTime(200);
+			expect(area.hasAttribute('tabindex')).toBe(false);
+			key('Tab');
+			release();
+			expect(area.hasAttribute('tabindex')).toBe(false);
+			key('Tab');
+			expect(area.hasAttribute('tabindex')).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves its own stop in the order, and takes none from an area with the focus', () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			attach();
+			const area = get('area');
+			key('Tab');
+			expect(area.getAttribute('tabindex')).toBe('0');
+			/* A click has focused it, as Firefox lets one. */
+			area.insertAdjacentHTML('beforeend', '<button>ok</button>');
+			win.dispatchEvent(new win.Event('resize'));
+			expect(area.hasAttribute('tabindex')).toBe(false);
+			focused = area;
+			key('Tab');
+			vi.advanceTimersByTime(1000);
+			expect(area.getAttribute('tabindex')).toBe('-1');
+			focused = page.body;
+			area.dispatchEvent(new win.Event('focusout'));
+			vi.advanceTimersByTime(1000);
+			expect(area.hasAttribute('tabindex')).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
