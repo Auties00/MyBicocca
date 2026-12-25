@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { storageAnswered } from '#lib/data/idb.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { resumeWhenStorageAnswers } from '#lib/data/storageResume.ts';
-	import { reloadIfStarting } from '#lib/data/preloadRecovery.ts';
+	import { reloadIfStarting, retryCode } from '#lib/data/preloadRecovery.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 
 	/*
 	 * Code that did not arrive (hooks.client.ts: `codeNotLoaded`) is loaded again by Retry, which
-	 * asks the service worker, or the network once more, for this same address. By itself only as
+	 * fetches it first, then loads this same address (`retryCode`). By itself only as
 	 * the app starts (once, as preloadRecovery.ts does): later the code a page left behind fails as
 	 * well, and a reload then would undo the leaving.
 	 */
@@ -36,6 +36,16 @@
 				history
 			});
 	});
+	let retrying = $state(false);
+	let left = false;
+	onDestroy(() => (left = true));
+	function retry() {
+		if (!page.error?.codeNotLoaded) return location.reload();
+		if (retrying) return;
+		retrying = true;
+		void retryCode(() => !left);
+	}
+
 	const message = $derived(
 		page.error?.storageNotAnswering
 			? m.common_error_storage_not_answering()
@@ -52,11 +62,7 @@
 </svelte:head>
 
 <main class={['page', { pinned: page.error?.storageNotAnswering }]}>
-	<ErrorState
-		size="page"
-		{message}
-		onretry={page.status === 404 ? undefined : () => location.reload()}
-	/>
+	<ErrorState size="page" {message} {retrying} onretry={page.status === 404 ? undefined : retry} />
 </main>
 
 <style>

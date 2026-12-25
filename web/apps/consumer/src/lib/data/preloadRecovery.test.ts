@@ -12,6 +12,9 @@ import {
 	markStarted,
 	MAX_START_RELOADS,
 	reloadIfStarting,
+	RETRY_FAILED_MS,
+	RETRY_LIMIT_MS,
+	retryCode,
 	NEW_VERSION,
 	START_RELOAD_STEP_MS,
 	reloadUnlessLeaving,
@@ -371,6 +374,8 @@ describe('isCodeLoadError', () => {
 			'Failed to fetch dynamically imported module: http://x/_app/a.js',
 			'error loading dynamically imported module: http://x/_app/a.js',
 			'Importing a module script failed.',
+			"'text/html' is not a valid JavaScript MIME type.",
+			"'text/html' is not a valid JavaScript MIME type for module script 'http://x/_app/a.js'.",
 			'Unable to preload CSS for http://x/_app/a.css'
 		])
 			expect(isCodeLoadError(new TypeError(message))).toBe(true);
@@ -620,6 +625,125 @@ describe('asking the server before a start reloads (iOS Safari sends no beforeun
 			// Left meanwhile, or the network gone again: no answer.
 			expect(await askServer('', '1', from('none'))).toBe('unreachable');
 		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("asks past the browser's cache for a page's file or style sheet it holds a page in place of", async () => {
+		// As an older host answers for a file it lacks, kept for a year: every load of that page failed.
+		const [node, css] = ['http://h/_app/nodes/3.js', 'http://h/_app/assets/3.css'];
+		const [other, extension] = ['http://h/other.js', 'chrome-extension://x/_app/a.css'];
+		vi.stubGlobal('document', {
+			querySelectorAll: () => [
+				{ rel: 'modulepreload', href: node },
+				{ rel: 'modulepreload', href: other },
+				{ rel: 'stylesheet', href: css },
+				{ rel: 'stylesheet', href: extension }
+			]
+		});
+		vi.stubGlobal('location', { origin: 'http://h' });
+		vi.stubGlobal('window', {});
+		try {
+			const past: string[] = [];
+			const urls: string[] = [];
+			let cut = true;
+			// The host goes on sending the page; the first answer past the cache is cut.
+			const get = (url: string, init: RequestInit) => {
+				urls.push(url);
+				if (init.cache !== 'reload') return answer(200, 'text/html', '<!doctype html>');
+				past.push(url);
+				return cut ? Promise.reject(new TypeError('Load failed')) : answer(200, 'text/html');
+			};
+			expect(await askServer(node, '1', get)).toBe('unreachable');
+			expect(past.sort()).toEqual([css, node]);
+			cut = false;
+			// One answer for each, however often the start asks.
+			for (let i = 0; i < 3; i++) expect(await askServer(node, '1', get)).toBe('gone');
+			expect(past.sort()).toEqual([css, css, node, node]);
+			expect(urls).not.toContain(extension);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('waits for an answer past the cache that another question already asked for', async () => {
+		const node = 'http://h/_app/nodes/3.js';
+		vi.stubGlobal('document', { querySelectorAll: () => [{ rel: 'modulepreload', href: node }] });
+		vi.stubGlobal('location', { origin: 'http://h' });
+		vi.stubGlobal('window', {});
+		try {
+			let past = 0;
+			let arrive = () => undefined as void;
+			const get = (_url: string, init: RequestInit) => {
+				if (init.cache !== 'reload') return answer(200, 'text/html', '<!doctype html>');
+				past++;
+				return new Promise<Response>((done) => (arrive = () => done(new Response(''))));
+			};
+			const answered: string[] = [];
+			const asking = ['first', 'second'].map((name) =>
+				askServer(node, '1', get).then(() => answered.push(name))
+			);
+			await new Promise((done) => setTimeout(done, 20));
+			expect(past).toBe(1);
+			expect(answered).toEqual([]);
+			arrive();
+			await Promise.all(asking);
+			expect(answered).toHaveLength(2);
+			expect(past).toBe(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("fetches a page's code past the cache at a press on Retry, then loads the page", async () => {
+		// A start that has used up its reloads asks for nothing by itself: each press failed as the last.
+		const node = 'http://h/_app/nodes/3.js';
+		vi.stubGlobal('document', { querySelectorAll: () => [{ rel: 'modulepreload', href: node }] });
+		vi.stubGlobal('location', { origin: 'http://h' });
+		vi.stubGlobal('window', { __mybicoccaAskedPast: { [node]: Promise.resolve() } });
+		vi.useFakeTimers();
+		try {
+			const did: string[] = [];
+			const reload = () => void did.push('reload');
+			const here = () => true;
+			await retryCode(here, reload, (_url, init) => {
+				did.push(init.cache ?? 'plain');
+				return answer(200, init.cache === 'reload' ? 'text/javascript' : 'text/html');
+			});
+			expect(did).toEqual(['plain', 'reload', 'reload']);
+			// The network gone: the page is loaded a second later, and after the limit where nothing answers.
+			did.length = 0;
+			const cut = () => Promise.reject(new TypeError('Load failed'));
+			const failing = retryCode(here, reload, cut);
+			await vi.advanceTimersByTimeAsync(RETRY_FAILED_MS - 1);
+			expect(did).toEqual([]);
+			await vi.advanceTimersByTimeAsync(1);
+			await failing;
+			expect(did).toEqual(['reload']);
+			const waiting = retryCode(here, reload, () => new Promise(() => undefined));
+			await vi.advanceTimersByTimeAsync(RETRY_LIMIT_MS - 1);
+			expect(did).toHaveLength(1);
+			await vi.advanceTimersByTimeAsync(1);
+			await waiting;
+			expect(did).toHaveLength(2);
+			// Left meanwhile, for another page of the app or another site: that one stays.
+			did.length = 0;
+			let shown = true;
+			let gone = false;
+			const leaving = {
+				leaving: () => ({ since: 0, gone }),
+				staying: () => undefined
+			};
+			for (const leave of [() => (shown = false), () => (gone = true)]) {
+				[shown, gone] = [true, false];
+				const pressed = retryCode(() => shown, reload, cut, leaving);
+				leave();
+				await vi.advanceTimersByTimeAsync(LEAVE_CAP_MS * 2);
+				await pressed;
+			}
+			expect(did).toEqual([]);
+		} finally {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 		}
 	});

@@ -181,16 +181,73 @@
 				});
 			};
 			/* Safari keeps the failure of a file for the pages after this one too, and imports it from there
-			   without asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5). */
+			   without asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5). And any
+			   browser can hold the app's page as a file, for a year: the host of a version before
+			   25 December 2026 sends it for a file it lacks, and such a version still answers beside a new one's
+			   page for a moment as that goes live, and again after a rollback. Asked for past the cache, the
+			   file takes the page's place there: one answer for each, as a host may go on answering so
+			   (preloadRecovery.ts counts in the same list). Kept is the request: whoever asks meanwhile waits
+			   for it too, as a reload before its answer would cut it. */
+			var askedPast = (window.__mybicoccaAskedPast = {});
 			var fetchCode = function () {
 				return Promise.all(
 					files().map(function (link) {
-						return fetch(link.href).then(function (response) {
-							return response.arrayBuffer();
-						});
+						var file = link.href;
+						var whole = function (response) {
+							return response.arrayBuffer().then(function () {
+								return response.headers.get('content-type') || '';
+							});
+						};
+						return fetch(file)
+							.then(whole)
+							.then(function (type) {
+								if (!/text\/html/i.test(type)) return '';
+								if (file.indexOf(location.origin + '/_app/') !== 0) return '';
+								if (askedPast[file]) return askedPast[file];
+								return (askedPast[file] = fetch(file, { cache: 'reload' })
+									.then(whole)
+									.then(function (type) {
+										return /text\/html/i.test(type) ? 'held' : 'mended';
+									})
+									.catch(function (error) {
+										// Cut on its way, the network gone or the page left: no answer yet.
+										askedPast[file] = null;
+										throw error;
+									}));
+							});
 					})
 				);
 			};
+			/* The message's link fetches the files first, as a new try for each: loaded alone,
+			   the page would start from what the browser holds, fail as before, and only the second press
+			   help (Safari 18.6, 25 December 2026). Loaded after 10 s all the same (retryCode there), but
+			   never once the person has left it: iOS Safari fails a left page's requests before it says so. */
+			var pressed = false;
+			addEventListener(
+				'click',
+				function (event) {
+					var link = event.target.closest && event.target.closest('#start-failed a');
+					if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					event.preventDefault();
+					if (pressed) return;
+					pressed = true;
+					link.style.opacity = '0.6';
+					for (var file in askedPast) askedPast[file] = null;
+					var over = false;
+					var load = function () {
+						if (over) return;
+						over = true;
+						pressed = false;
+						link.style.opacity = '';
+						if (!leaving.since && !leaving.gone) location.reload();
+					};
+					setTimeout(load, 10000);
+					fetchCode().then(load, function () {
+						setTimeout(load, 1000);
+					});
+				},
+				true
+			);
 			var blank = function () {
 				return !document.body || !document.body.innerText.trim();
 			};
@@ -216,7 +273,10 @@
 				var autoMark = 'mybicoccaAutoReloads';
 				var marker = 'mybicoccaStartReload';
 				if (window.__mybicoccaStarted || window.__mybicoccaUnsupported) return;
-				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
+				// The last are Safari's words for a file that came as a page (CODE_NOT_LOADED there).
+				var lostCode =
+					/dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type/i;
+				if (!lostCode.test(message)) return;
 				if (window.__mybicoccaReloading) {
 					lost = true;
 					return event.preventDefault();
@@ -226,8 +286,20 @@
 					if (document.readyState === 'loading' && !leaving.since && !leaving.gone) window.stop();
 					var failed = document.getElementById('start-failed');
 					if (failed) failed.hidden = false;
-					// For the page its link loads.
-					fetchCode().catch(function () {});
+					// For the page its link loads. Every file right now, and one that was not: what this start
+					// failed for is over, and it is made again, once until a start succeeds.
+					fetchCode().then(
+						function (files) {
+							if (files.indexOf('held') >= 0 || files.indexOf('mended') < 0) return;
+							if (window.__mybicoccaStarted || window.__mybicoccaReloading || pressed) return;
+							if (leaving.since || leaving.gone) return;
+							if (storage ? tried.indexOf('mended') >= 0 : entry()[marker] === 2) return;
+							if (!remember('mended')) return;
+							window.__mybicoccaReloading = true;
+							location.reload();
+						},
+						function () {}
+					);
 				};
 				var entry = function () {
 					return history.state && typeof history.state === 'object' ? history.state : {};
@@ -250,6 +322,31 @@
 					} catch (e) {}
 					take(entry()[autoMark]);
 					return times;
+				};
+				/* Remembers a reload, and what it is made for: false where it cannot, or six were made. */
+				var remember = function (reason) {
+					var times = recent();
+					if (times.length >= 6) return false;
+					times.push(Date.now());
+					var kept = false;
+					try {
+						if (storage) {
+							sessionStorage.setItem(key, String(Date.now()));
+							sessionStorage.setItem(triedKey, tried.concat(reason).join(' '));
+							sessionStorage.setItem(autoKey, JSON.stringify(times));
+							kept = true;
+						}
+					} catch (e) {}
+					try {
+						var next = {};
+						var state = entry();
+						for (var name in state) next[name] = state[name];
+						next[autoMark] = times;
+						if (!storage) next[marker] = reason === 'mended' ? 2 : 1;
+						history.replaceState(next, '');
+						kept = true;
+					} catch (e) {}
+					return kept;
 				};
 				if (recent().length >= 6) return giveUp();
 				var code = (/(https?:\/\/[^\s'"]+|\/[^\s'"]+\.(?:m?js|css))/.exec(message) || [])[1] || '';
@@ -287,28 +384,7 @@
 						if (storage && (sessionStorage.getItem(triedKey) || '') !== before)
 							return (done = true);
 					} catch (e) {}
-					var times = recent();
-					if (times.length >= 6) return giveUp();
-					times.push(Date.now());
-					var kept = false;
-					try {
-						if (storage) {
-							sessionStorage.setItem(key, String(Date.now()));
-							sessionStorage.setItem(triedKey, tried.concat(code || '-').join(' '));
-							sessionStorage.setItem(autoKey, JSON.stringify(times));
-							kept = true;
-						}
-					} catch (e) {}
-					try {
-						var next = {};
-						var state = entry();
-						for (var name in state) next[name] = state[name];
-						next[autoMark] = times;
-						if (!storage) next[marker] = 1;
-						history.replaceState(next, '');
-						kept = true;
-					} catch (e) {}
-					if (!kept) return giveUp();
+					if (!remember(code || '-')) return giveUp();
 					done = true;
 					location.reload();
 				};

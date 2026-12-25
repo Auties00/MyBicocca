@@ -37,8 +37,9 @@ interface Case {
 /** What the student sees at the end. */
 type End = 'started' | 'message' | 'error page' | 'blank';
 
+/** As many steps as the longest chain of answers here takes, and more: a browser runs them all. */
 const settle = async () => {
-	for (let i = 0; i < 8; i++) await Promise.resolve();
+	for (let i = 0; i < 40; i++) await Promise.resolve();
 };
 
 /** A clock and the timers of one document, run in order. */
@@ -403,6 +404,12 @@ describe("app.html's guard asks the server before it reloads", () => {
 			/** The files the page has a modulepreload link for, and what a fetch of one answers. */
 			links: [] as string[],
 			file: 200 as Answer,
+			/** Those the browser holds the app's page in place of, until one is asked for past its cache. */
+			held: new Set<string>(),
+			/** The host sends the page for them, or for this one, whatever it is asked past. */
+			wrong: false as boolean | string,
+			/** What it answers one asked for past the cache, where not `file`. */
+			past: undefined as Answer | undefined,
 			/** How long an answer takes. */
 			delay: 0,
 			/** Those of them that came for the page itself. */
@@ -425,14 +432,30 @@ describe("app.html's guard asks the server before it reloads", () => {
 			},
 			/** An import of the app's code that did not arrive, in Safari's words, or Chrome's with its name. */
 			cut(code?: string) {
+				page.fail(
+					code
+						? `Failed to fetch dynamically imported module: http://h${code}`
+						: 'Importing a module script failed.'
+				);
+			},
+			/** An import that failed, in a browser's words. */
+			fail(words: string) {
 				page.dispatch('unhandledrejection', {
-					reason: new TypeError(
-						code
-							? `Failed to fetch dynamically imported module: http://h${code}`
-							: 'Importing a module script failed.'
-					),
+					reason: new TypeError(words),
 					preventDefault() {}
 				});
+			},
+			/** A press on the message's link; whether the page took it in hand. */
+			press(): boolean {
+				let taken = false;
+				const link = { style: {} };
+				const closest = (selector: string) => (selector === '#start-failed a' ? link : null);
+				page.dispatch('click', {
+					target: { closest },
+					button: 0,
+					preventDefault: () => (taken = true)
+				});
+				return taken;
 			},
 			wait: (ms: number) => clock.drain(() => false, ms)
 		};
@@ -473,12 +496,23 @@ describe("app.html's guard asks the server before it reloads", () => {
 				page.asked.push(init ? `${url} ${init.cache}` : url);
 				record(url, 'fetch');
 				if (/^chrome-extension:/.test(url)) return Promise.reject(new TypeError('Failed to fetch'));
-				const answer = page.links.includes(url) && !init ? page.file : page.answer;
+				const file = page.links.includes(url) && (!init || init.cache === 'reload');
+				const past = init?.cache === 'reload' ? page.past : undefined;
+				const answer = past ?? (file ? page.file : page.answer);
 				if (answer === 'never') return new Promise(() => undefined);
 				if (answer === 'none') return Promise.reject(new TypeError('Load failed'));
-				const response = { status: answer, arrayBuffer: async () => new ArrayBuffer(0) };
-				if (!page.delay) return Promise.resolve(response);
-				return new Promise((resolve) => clock.at(page.delay, () => resolve(response)));
+				const respond = () => {
+					const wrong = page.wrong === true || page.wrong === url;
+					if (init?.cache === 'reload' && !wrong) page.held.delete(url);
+					const type = page.held.has(url) ? 'text/html' : 'text/javascript';
+					return {
+						status: answer,
+						headers: new Headers({ 'content-type': type }),
+						arrayBuffer: async () => new ArrayBuffer(0)
+					};
+				};
+				if (!page.delay) return Promise.resolve(respond());
+				return new Promise((resolve) => clock.at(page.delay, () => resolve(respond())));
 			},
 			navigator: {
 				get onLine() {
@@ -609,6 +643,252 @@ describe("app.html's guard asks the server before it reloads", () => {
 		expect(page.failed.hidden).toBe(false);
 		await page.wait(20_000);
 		expect(page.reloads).toBe(1);
+	});
+
+	it("asks past the browser's cache for a file it holds the app's page in place of, and for no other", async () => {
+		// The page of a version going live, its files asked of the one before: kept for a year, and the page
+		// started from there no more, not even loaded again (Edge 159, 25 December 2026).
+		const page = open();
+		page.links = ['http://h/_app/start.js', 'http://h/_app/app.js', 'http://h/other.css'];
+		page.held = new Set(page.links.slice(1));
+		page.answer = 200;
+		page.cut();
+		await page.wait(5000);
+		expect(page.asked.slice(1)).toEqual([...page.links, 'http://h/_app/app.js reload']);
+		expect(page.held).toEqual(new Set(['http://h/other.css']));
+		expect(page.reloads).toBe(1);
+	});
+
+	it('asks past the cache once for each file of a page whose host goes on sending the page', async () => {
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const page = open({ storage });
+		page.links = ['http://h/_app/start.js', 'http://h/_app/app.js'];
+		page.held = new Set(page.links);
+		page.wrong = true;
+		page.answer = 200;
+		// Given up at once, then the page looked at every 10 s, its message taken away.
+		page.cut();
+		await page.wait(1000);
+		page.failed.hidden = true;
+		await page.wait(120_000);
+		expect(page.reloads).toBe(0);
+		const past = page.asked.filter((asked) => asked.endsWith(' reload'));
+		expect(past).toEqual(page.links.map((link) => `${link} reload`));
+		expect(page.asked.filter((asked) => asked === page.links[0]).length).toBeGreaterThan(1);
+	});
+
+	it("starts again a page whose file came as a page, in Safari's words for it", async () => {
+		// Not "Importing a module script failed", and unknown to the guard the page stayed blank.
+		for (const words of [
+			"'text/html' is not a valid JavaScript MIME type.",
+			"'text/html' is not a valid JavaScript MIME type for module script 'http://h/_app/start.js'."
+		]) {
+			const page = open();
+			page.links = ['http://h/_app/start.js'];
+			page.held = new Set(page.links);
+			page.answer = 200;
+			page.fail(words);
+			await page.wait(5000);
+			expect(page.held.size).toBe(0);
+			expect(page.reloads).toBe(1);
+		}
+	});
+
+	it('asks past the cache again for a file whose answer was cut, the page left and gone back to', async () => {
+		const page = open();
+		page.links = ['http://h/_app/start.js'];
+		page.held = new Set(page.links);
+		page.answer = 200;
+		page.past = 'none';
+		page.cut();
+		await page.wait(100);
+		expect(page.asked.at(-1)).toBe('http://h/_app/start.js reload');
+		page.dispatch('pagehide');
+		await page.wait(1000);
+		expect(page.reloads).toBe(0);
+		expect(page.held.size).toBe(1);
+		page.past = undefined;
+		page.dispatch('pageshow', { persisted: true });
+		await page.wait(100);
+		expect(page.held.size).toBe(0);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('waits for the answer past the cache whoever asks, before it reloads', async () => {
+		const page = open();
+		page.links = ['http://h/_app/start.js'];
+		page.held = new Set(page.links);
+		page.answer = 200;
+		page.delay = 1000;
+		// Asked at 0 and 0.5 s: the second meets the held page at 2.5 s, the first's answer comes at 3 s.
+		page.cut();
+		await page.wait(500);
+		page.dispatch('online');
+		await page.wait(2400);
+		expect(page.held.size).toBe(1);
+		expect(page.reloads).toBe(0);
+		await page.wait(1000);
+		expect(page.held.size).toBe(0);
+		expect(page.reloads).toBe(1);
+		expect(page.asked.filter((asked) => asked.endsWith(' reload'))).toHaveLength(1);
+	});
+
+	it('starts again by itself, once, where giving up put every held file right', async () => {
+		// Opened again in the tab that had used up its reload while the host was wrong: the right files
+		// fetched, and the message all the same (Safari 17.5, 25 December 2026).
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const start = async (wrong: boolean | string = false) => {
+			const page = open({ storage });
+			page.links = ['http://h/_app/start.js', 'http://h/_app/app.js'];
+			page.held = new Set(page.links);
+			page.wrong = wrong;
+			page.answer = 200;
+			// Two of its files fail together.
+			page.cut();
+			page.cut();
+			await page.wait(60_000);
+			return page;
+		};
+		// One still wrong: a start would fail for it.
+		expect((await start('http://h/_app/app.js')).reloads).toBe(0);
+		expect((await start()).reloads).toBe(1);
+		expect(storage.getItem('mybicocca:preload-reload-for')).toBe('- mended');
+		expect(JSON.parse(storage.getItem('mybicocca:auto-reloads')!)).toHaveLength(1);
+		// Failed again for all that: said, and left to the person.
+		const last = await start();
+		expect(last.reloads).toBe(0);
+		expect(last.failed.hidden).toBe(false);
+	});
+
+	it('starts again by itself once with storage blocked too, and never past the six reloads', async () => {
+		const start = async (state: unknown, storage = blockedStorage() as never) => {
+			const page = open({ storage });
+			page.entry.state = state;
+			page.links = ['http://h/_app/start.js'];
+			page.held = new Set(page.links);
+			page.answer = 200;
+			page.cut();
+			await page.wait(60_000);
+			return page;
+		};
+		const page = await start({ mybicoccaStartReload: 1 });
+		expect(page.reloads).toBe(1);
+		expect((await start(page.entry.state)).reloads).toBe(0);
+		const now = 1_800_000_000_000;
+		const six = { mybicoccaAutoReloads: [1, 2, 3, 4, 5, 6].map((n) => now - n) };
+		expect((await start(six, memoryStorage() as never)).reloads).toBe(0);
+	});
+
+	it('does not start again by itself a page being left, or one a person loads', async () => {
+		for (const act of ['beforeunload', 'pagehide', 'press']) {
+			const storage = memoryStorage();
+			storage.setItem('mybicocca:preload-reload-for', '-');
+			const page = open({ storage });
+			page.links = ['http://h/_app/start.js'];
+			page.held = new Set(page.links);
+			page.answer = 200;
+			page.delay = 1000;
+			page.cut();
+			await page.wait(500);
+			if (act === 'press') page.press();
+			else page.dispatch(act);
+			await page.wait(5000);
+			expect(page.reloads).toBe(act === 'press' ? 1 : 0);
+			expect(storage.getItem('mybicocca:preload-reload-for')).toBe('-');
+		}
+	});
+
+	it("starts at the first press of the message's link, once the host is right again", async () => {
+		// Given up while the host still sent the page for a file, the one answer past the cache used up.
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const page = open({ storage });
+		page.links = ['http://h/_app/start.js', 'http://h/_app/app.js'];
+		page.held = new Set(page.links);
+		page.wrong = true;
+		page.answer = 200;
+		page.cut();
+		await page.wait(1000);
+		expect(page.failed.hidden).toBe(false);
+		page.wrong = false;
+		page.delay = 500;
+		const before = page.asked.length;
+		expect(page.press()).toBe(true);
+		await page.wait(300);
+		// Pressed again meanwhile: the same try.
+		expect(page.press()).toBe(true);
+		expect(page.reloads).toBe(0);
+		await page.wait(1000);
+		expect(page.held.size).toBe(0);
+		expect(page.reloads).toBe(1);
+		expect(page.asked.slice(before)).toHaveLength(4);
+		await page.wait(20_000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('does not bring back a page left after a press', async () => {
+		// Its files still answering, never coming, or failed 20 ms before the page says it goes (iOS).
+		for (const [file, delay, leaves] of [
+			[200, 1000, 500],
+			['never', 0, 500],
+			['none', 0, 20]
+		] as const)
+			for (const how of ['beforeunload', 'pagehide']) {
+				const page = open();
+				page.links = ['http://h/_app/start.js'];
+				page.file = file;
+				page.delay = delay;
+				page.press();
+				await page.wait(leaves);
+				page.dispatch(how);
+				await page.wait(20_000);
+				expect(page.reloads).toBe(0);
+				if (how !== 'pagehide') continue;
+				// Gone back to: the link works again.
+				page.dispatch('pageshow', { persisted: true });
+				page.file = 200;
+				page.delay = 100;
+				page.press();
+				await page.wait(1000);
+				expect(page.reloads).toBe(1);
+			}
+	});
+
+	it('gives a second press its own time, the first one left and gone back to', async () => {
+		const page = open();
+		page.links = ['http://h/_app/start.js'];
+		page.file = 'none';
+		page.press();
+		page.dispatch('pagehide');
+		await page.wait(2000);
+		page.dispatch('pageshow', { persisted: true });
+		await page.wait(7000);
+		// Pressed at 9 s: the first press's 10 s end while the files are on their way.
+		page.file = 200;
+		page.delay = 3000;
+		page.press();
+		await page.wait(2900);
+		expect(page.reloads).toBe(0);
+		await page.wait(200);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('loads the page after a press all the same, files that never come or fail notwithstanding', async () => {
+		for (const [file, ms] of [
+			['never', 10_000],
+			['none', 1000]
+		] as const) {
+			const page = open();
+			page.links = ['http://h/_app/start.js'];
+			page.file = file;
+			page.press();
+			await page.wait(ms - 100);
+			expect(page.reloads).toBe(0);
+			await page.wait(200);
+			expect(page.reloads).toBe(1);
+		}
 	});
 
 	it('does not reload a page left while it fetches the code again', async () => {

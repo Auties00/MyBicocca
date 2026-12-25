@@ -103,10 +103,11 @@ let started = false;
 /**
  * The browsers' words for a script or style sheet of the app that did not arrive (Chromium, Firefox,
  * Safari, and Vite's own for a page's CSS): the network failed it, or the version it belonged to is
- * gone. Not an error of the app's code, which throwing as it runs gives in its own words.
+ * gone. Safari has words of its own for a file that came as a page, as an older host answers for one
+ * it lacks. Not an error of the app's code, which throwing as it runs gives in its own words.
  */
 const CODE_NOT_LOADED =
-	/Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/i;
+	/Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type|Unable to preload CSS/i;
 
 /** Whether `error` says that some of the app's code did not load (see `CODE_NOT_LOADED`). */
 export function isCodeLoadError(error: unknown): boolean {
@@ -234,16 +235,70 @@ export async function askServer(
 /** How long a reload waits for the code it is about to need: on a slow network it runs all the same. */
 export const FETCH_CODE_LIMIT_MS = 30_000;
 
+/** The page's requests past the browser's cache, by file (fetchCode in app.html). */
+type PageAskedPast = Window & { __mybicoccaAskedPast?: Record<string, Promise<unknown> | null> };
+
 /**
  * Fetches the code this page asked for ahead of use (Vite adds a link for each file too). Safari
  * keeps the failure of a file for the pages after this one, and imports it from there without
  * asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5, where the page
- * reloaded after a 3 s drop of the network failed again, and so did each one after it).
+ * reloaded after a 3 s drop of the network failed again, and so did each one after it). A file or
+ * style sheet of the app the browser holds a page in place of is asked for past its cache too, one
+ * answer for each: as fetchCode in app.html, which says why, and with it.
  */
 async function fetchCode(get: (url: string, init: RequestInit) => Promise<Response>) {
 	if (typeof document === 'undefined') return;
-	const links = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]');
-	await Promise.all([...links].map(async (link) => (await get(link.href, {})).arrayBuffer()));
+	const links = document.querySelectorAll<HTMLLinkElement>(
+		'link[rel="modulepreload"], link[rel="stylesheet"]'
+	);
+	const own = (link: HTMLLinkElement) => link.href.startsWith(`${location.origin}/_app/`);
+	const ask = async (link: HTMLLinkElement, init: RequestInit) => {
+		const response = await get(link.href, init);
+		await response.arrayBuffer();
+		return response.headers.get('content-type') ?? '';
+	};
+	await Promise.all(
+		[...links]
+			// A browser extension's style sheet cannot be fetched.
+			.filter((link) => link.rel !== 'stylesheet' || own(link))
+			.map(async (link) => {
+				if (!/text\/html/i.test(await ask(link, {})) || !own(link)) return;
+				const asked = ((window as PageAskedPast).__mybicoccaAskedPast ??= {});
+				await (asked[link.href] ??= ask(link, { cache: 'reload' }).catch((error: unknown) => {
+					// Cut on its way, the network gone or the page left: no answer yet.
+					asked[link.href] = null;
+					throw error;
+				}));
+			})
+	);
+}
+
+/** How long a press on Retry waits for the code before the page is loaded all the same. */
+export const RETRY_LIMIT_MS = 10_000;
+/** How long after its code failed: iOS Safari fails the requests of a page being left before it says so. */
+export const RETRY_FAILED_MS = 1000;
+
+/**
+ * Loads the page again for a person who presses Retry on code that did not load (routes/+error.svelte),
+ * its code fetched first, a new try for each file: from what the browser holds alone it would fail as
+ * before, and a start that has used up its reloads never asks (as the link in app.html). Not once the
+ * person has left it: `still` says whether the page that offered Retry is still the one shown.
+ */
+export async function retryCode(
+	still: () => boolean,
+	reload: () => void = () => window.location.reload(),
+	get: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+	leaving?: LeavingOptions
+): Promise<void> {
+	const asked = (window as PageAskedPast).__mybicoccaAskedPast ?? {};
+	for (const file of Object.keys(asked)) asked[file] = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		fetchCode(get).catch(() => new Promise<void>((done) => setTimeout(done, RETRY_FAILED_MS))),
+		new Promise<void>((done) => (timer = setTimeout(done, RETRY_LIMIT_MS)))
+	]);
+	clearTimeout(timer);
+	reloadUnlessLeaving(() => still() && reload(), leaving);
 }
 
 async function read(response: Response, code: string, version?: string): Promise<ServerAnswer> {
