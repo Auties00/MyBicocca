@@ -55,7 +55,7 @@
 <svelte:window onkeydown={ctl.keydown} onpagehide={ctl.remember} />
 
 <div
-	class={['calendar', { compact: ctl.compact }]}
+	class={['calendar', { compact: ctl.compact, month: ctl.view === 'month' }]}
 	bind:this={ctl.root}
 	bind:clientWidth={ctl.width}
 >
@@ -132,6 +132,18 @@
 		--calendar-inline-start: var(--sp-4);
 		--calendar-inline-end: var(--sp-4);
 		min-block-size: 420px;
+	}
+
+	/*
+	 * The month is as long as what it holds: the page scrolls it out from under the agenda. In Safari 17,
+	 * Chrome before 129 and Firefox 115 a size container's overflow, here and in the page, cannot be
+	 * scrolled to.
+	 */
+	@media screen {
+		:global(html:not([data-bars-unpinned])) .compact.month {
+			block-size: auto;
+			min-block-size: max(420px, calc(100dvh - var(--fill-top, 0px)));
+		}
 	}
 
 	/* The bar over the views is taller: they keep their height, and the page scrolls. */

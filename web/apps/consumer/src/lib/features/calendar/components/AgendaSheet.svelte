@@ -14,6 +14,8 @@
 		room: number;
 		/** The collapsed sheet's height, in px. */
 		collapsed?: number;
+		/** Where the collapsed sheet starts in the window, in px. */
+		foldedTop?: number;
 		/** 0 collapsed … 1 expanded; the page fades the Today button with it. */
 		progress?: number;
 		/** Where the agenda's heading stands in the window while the sheet is collapsed. */
@@ -26,6 +28,7 @@
 	let {
 		room,
 		collapsed = $bindable(0),
+		foldedTop = $bindable(0),
 		progress = $bindable(0),
 		heading = $bindable(),
 		button,
@@ -155,6 +158,7 @@
 
 	$effect(() => {
 		collapsed = low;
+		foldedTop = viewport - under - low;
 	});
 
 	function drag(element: HTMLElement) {
