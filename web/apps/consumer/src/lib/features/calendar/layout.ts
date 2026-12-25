@@ -369,7 +369,7 @@ export interface CardText {
 	range: number;
 	/** The time range, as the smaller cards set it where it is tight: a step narrower. */
 	rangeSmall: number;
-	/** The short label ("ASD"), at the icon card's font. */
+	/** The short label ("ASD"), at the icon card's font a step narrower. */
 	label: number;
 	/** The start time, at the icon card's font at its narrowest. */
 	start: number;
