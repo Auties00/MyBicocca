@@ -79,6 +79,8 @@
 	}
 
 	.day {
+		/* A seventh of the narrow layout's strip: the window less 62 px of margins and gaps. */
+		--room: calc((100vw - 62px) / 7);
 		display: grid;
 		justify-items: center;
 		align-content: center;
@@ -99,13 +101,17 @@
 	.weekday {
 		color: var(--text-muted);
 		font: 600 0.6875rem / 1.2 var(--font-ui);
+		font-size: min(0.6875rem, var(--room));
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
 	}
 
 	.number {
 		font: 500 0.9375rem / 1.2 var(--font-ui);
+		/* Two digits are 1.2 em wide, up to 1.3 in Safari 15, which rounds their size. */
+		font-size: min(0.9375rem, calc(var(--room) / 1.3));
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.today .number {
@@ -143,7 +149,7 @@
 
 	/* Grows with its two lines. */
 	:global(html[data-large-text]) .number {
-		font-size: min(0.9375rem, 6.6vw, 28px);
+		font-size: min(0.9375rem, 6.6vw, 28px, calc(var(--room) / 1.3));
 	}
 
 	:global(html[data-large-text]) .day,
