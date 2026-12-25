@@ -173,6 +173,15 @@
 			transform var(--dur-spring) var(--spring-pop);
 	}
 
+	/* Safari 15: `hidden`, its fallback for `clip` (legacyStyles.ts), would make the card a scroller, and
+	   its sticky lead would stand the day heads' height below the card's top, not below the heads. */
+	@supports not (overflow: clip) {
+		.card {
+			overflow: visible;
+			contain: paint;
+		}
+	}
+
 	.d-full,
 	.d-tight {
 		padding: 8px 10px 8px 13px;
