@@ -97,12 +97,14 @@ export async function change(d: View, settings: Partial<Settings>) {
 }
 
 /**
- * A page menu setting that failed before the menu was touched leaves nothing for `reset` to put back:
- * the change recorded before it is taken back (otherwise every later reset would try the menu again,
- * CI, iOS 15.5: 530 scenarios after one). Rethrows.
+ * A page menu setting that failed before the menu was touched (Untouched), or that Safari cannot take
+ * at all (Unsupported, thrown before the menu opens), leaves nothing for `reset` to put back: the change
+ * recorded before it is taken back. Otherwise every later reset would try the menu again (CI, iOS 15.5:
+ * 530 scenarios after one), or ask Safari to come back from a zoom it was never at ("page zoom 80%",
+ * which Safari has not: 18.6 phone-1, 25 Dec 2026, 523 scenarios not run). Rethrows.
  */
-function untouched(error: unknown, takeBack: () => void): never {
-	if (error instanceof ui.Untouched) takeBack();
+export function untouched(error: unknown, takeBack: () => void): never {
+	if (error instanceof ui.Untouched || error instanceof Unsupported) takeBack();
 	throw error;
 }
 
