@@ -56,6 +56,7 @@
 
 	.sm {
 		--size: 40px;
+		padding-block: 5px;
 	}
 
 	.lg {
@@ -86,7 +87,7 @@
 
 	.month,
 	.weekday {
-		font: 600 calc(var(--size) * 0.19) / 1.2 var(--font-ui);
+		font: 600 max(11px, var(--size) * 0.19) / 1.2 var(--font-ui);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		opacity: 0.8;

@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { documents, frames, popped, POPOVERS, reveal, topLayer, visibleOffset, within, type Control } from './dom.ts';
+import { describe, documents, frames, popped, POPOVERS, reveal, topLayer, visibleOffset, within, type Control } from './dom.ts';
 import { THEME_KEY } from './options.ts';
 
 /**
@@ -274,6 +274,24 @@ function mainTexts() {
 		if (lines.length && lines[0].height >= 4) texts.push({ words: (text.textContent ?? '').trim(), lines });
 	}
 	return texts;
+}
+
+/**
+ * The texts set smaller than `least` px, each with its size. What a picture shows is no text to read
+ * (the app in miniature, in the themes' preview), nor is what the map or a PDF draws.
+ */
+export function smallTexts(least: number): string[] {
+	const found = new Set<string>();
+	for (const e of document.body.querySelectorAll<HTMLElement>('*')) {
+		if (![...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) continue;
+		if (e.closest('script, style, noscript, .preview[data-palette], .maplibregl-map, .textLayer')) continue;
+		const r = e.getBoundingClientRect();
+		const style = getComputedStyle(e);
+		if (r.width <= 1 || r.height <= 1 || style.visibility !== 'visible') continue;
+		const size = parseFloat(style.fontSize);
+		if (size < least - 0.01) found.add(`${size.toFixed(1)}px ${describe(e)}`);
+	}
+	return [...found];
 }
 
 /** Whether a media query matches. */

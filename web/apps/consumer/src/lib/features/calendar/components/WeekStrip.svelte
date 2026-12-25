@@ -98,13 +98,9 @@
 
 	.weekday {
 		color: var(--text-muted);
-		font: 600 0.625rem / 1.2 var(--font-ui);
+		font: 600 0.6875rem / 1.2 var(--font-ui);
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
-	}
-
-	.wide .weekday {
-		font-size: 0.6875rem;
 	}
 
 	.number {

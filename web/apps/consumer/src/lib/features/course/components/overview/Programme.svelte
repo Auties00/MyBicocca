@@ -74,7 +74,7 @@
 	.kicker {
 		color: var(--gold);
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: 0.12em;
 	}
 

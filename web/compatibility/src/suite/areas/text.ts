@@ -4,10 +4,10 @@
 // then audits the pages at it.
 import type { Device, Settings } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
-import { area, scenario } from '../context.ts';
+import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
-import { audit, sought, visit } from '../steps.ts';
+import { audit, settled, sought, visit } from '../steps.ts';
 import { TEXT_LIMIT, shortOfLimit, widthGrowth } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
@@ -20,6 +20,30 @@ import { Env } from '../../config/env.ts';
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
 /** Where text sits tightest, for text spacing besides ROUTES: a table (fees), a course, CoffeecApp's sign-in. */
 const SPACED = ['services/fees', 'elearning/5101', 'services/coffeecapp'];
+
+/** The smallest text the app sets at the normal text size, in px: what Apple's guidelines ask for (11 pt). */
+const SMALLEST = 11;
+/** The main pages, and those that set the smallest text. */
+const SMALLEST_ON = [
+	'calendar?view=day',
+	'calendar?view=week',
+	'calendar?view=month',
+	'elearning',
+	'elearning/5101',
+	'elearning/5101/assignments',
+	'map',
+	'services',
+	'services/study-plan',
+	'services/study-plan/edit',
+	'services/exams',
+	'services/results',
+	'services/library',
+	'services/mensa',
+	'services/fees',
+	'profile',
+	'settings/appearance',
+	'settings/about/releases'
+];
 
 /**
  * The size the page's text is drawn at on the screen (page `textSize`: the median height of the first
@@ -70,6 +94,26 @@ async function auditAll(d: Device, site: Site, what: string) {
 }
 
 area(() => {
+	scenario(`no text under ${SMALLEST}px`, async (_t, c) => {
+		const d = c.device;
+		const scale = c.screen?.text ?? 1;
+		// A student who asks for smaller text gets it.
+		if (scale < 1) skip(`The text size is ${Math.round(scale * 100)}%`);
+		const sizes = [PHONE, DESKTOP].filter((box) => fits(d, box));
+		const problems: string[] = [];
+		for (const route of SMALLEST_ON) {
+			await visit(d, c.site, route, { redirect: route === 'profile' });
+			for (const box of sizes.length ? sizes : [undefined]) {
+				if (box) await resize(d, box);
+				// The page lays its columns out anew for the size: the student card is drawn tiny until then.
+				await settled(d);
+				const found = await d.call('smallTexts', [SMALLEST]);
+				if (found.length) problems.push(`${route} at ${named(box)}: ${found.slice(0, 8).join(', ')}`);
+			}
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
 	// Relative to the configuration's own text size (Android screens start at up to twice the default).
 	for (const factor of [1.3, 2])
 		scenario(`text size ${factor} times the configuration's`, async (_t, c) => {

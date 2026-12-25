@@ -102,7 +102,7 @@
 	}
 
 	.label {
-		font: 500 calc(10 * var(--u)) / 1.3 var(--font-ui);
+		font: 500 max(11px, 10 * var(--u)) / 1.3 var(--font-ui);
 	}
 
 	.signature {
@@ -160,9 +160,7 @@
 	}
 
 	.address {
-		overflow: hidden;
-		font: 500 calc(12 * var(--u)) / 1.35 var(--font-ui);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		font: 500 max(11px, 12 * var(--u)) / 1.35 var(--font-ui);
 	}
 </style>

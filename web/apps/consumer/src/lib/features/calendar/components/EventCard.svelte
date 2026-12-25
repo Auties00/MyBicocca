@@ -2,8 +2,16 @@
 	import IconProhibit from '~icons/ph/prohibit-bold';
 	import { m } from '#lib/paraglide/messages.js';
 	import { clockTime, displayTitle, kindLabel, timeRange } from '../format.ts';
-	import { ICON_PADDING, type Density } from '../layout.ts';
-	import { cardFonts, textWidth } from '../measure.ts';
+	import { ICON_PADDING, LINE_PADDING, TIGHT_PADDING, TWO_LINES, type Density } from '../layout.ts';
+	import {
+		cardFonts,
+		cardLines,
+		drawnRem,
+		linesHeight,
+		lineStretch,
+		stretchFor,
+		textWidth
+	} from '../measure.ts';
 	import { compactLabel, locationLine, type CalendarEvent } from '../model.ts';
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
 
@@ -59,22 +67,46 @@
 	const place = $derived(locationLine(event));
 	const time = $derived(timeRange(event));
 	const title = $derived(displayTitle(event));
+	/* A full card has room for its time as it is, or it would be a tight one. */
+	const timeClass = $derived(
+		density === 'icon'
+			? stretchFor(clockTime(event.start), cardFonts.small, widthPx - ICON_PADDING)
+			: density !== 'full' && stretchFor(time, cardFonts.timeSmall, widthPx - TIGHT_PADDING)
+	);
+	const placeClass = $derived(
+		density === 'icon'
+			? stretchFor(place, cardFonts.small, widthPx - ICON_PADDING)
+			: density === 'tight' && stretchFor(place, cardFonts.place, widthPx - TIGHT_PADDING)
+	);
 	const iconPlace = $derived(
 		density === 'icon' &&
 			heightPx >= 56 &&
+			heightPx + 1 >= linesHeight(cardFonts.label, cardFonts.small, cardFonts.small) &&
 			place !== '' &&
-			textWidth(place, cardFonts.small) <= widthPx - ICON_PADDING
+			placeClass !== undefined
 	);
-	/* One line: the time and the title where there is room, else Android's label and place. */
+	const drawn = $derived(cardLines(title, widthPx, heightPx, density === 'full'));
+	/* One line on a wide card: the time and the title, or the title first where large text leaves
+	   it no room beside the time or took the card's second line. */
+	const timedTitle = $derived.by(() => {
+		const start = clockTime(event.start);
+		const room = widthPx - LINE_PADDING;
+		const fits = (text: string) => textWidth(text, cardFonts.line) <= room;
+		if (heightPx < TWO_LINES && fits(`${start} · ${title.slice(0, 1)}…`))
+			return `${start} · ${title}`;
+		return fits(`${title} · ${start}`) ? `${title} · ${start}` : title;
+	});
+	/* One line: the title where there is room, else Android's label and place. */
 	const line = $derived(
 		strip
 			? widthPx >= 70
 				? title
 				: compactLabel(event)
 			: widthPx >= 70
-				? `${clockTime(event.start)} · ${title}`
+				? timedTitle
 				: `${compactLabel(event)} · ${place || title.slice(0, 8)}`
 	);
+	const lineClass = $derived(density === 'mini' && !strip && lineStretch(line, widthPx, heightPx));
 	const name = $derived(
 		[
 			event.cancelled ? m.calendar_detail_cancelled() : null,
@@ -109,6 +141,7 @@
 	style:left
 	style:width
 	style:z-index={zIndex}
+	style:--card-h={density === 'mini' ? `${drawnRem(heightPx)}rem` : undefined}
 	style:anchor-name={selected ? '--calendar-event' : undefined}
 	data-event={event.id}
 	aria-haspopup={group ? 'dialog' : undefined}
@@ -118,28 +151,32 @@
 	{#if density === 'dot'}
 		<span class="dot" aria-hidden="true"></span>
 	{:else if density === 'mini'}
-		<span class="line" lang="it" aria-hidden="true">{line}</span>
+		<span class={['line', lineClass]} lang="it" aria-hidden="true">{line}</span>
 	{:else if density === 'label' || density === 'icon'}
 		<span class="lead" aria-hidden="true">
 			<span class="short">{compactLabel(event)}</span>
-			{#if density === 'icon'}<span class="start">{clockTime(event.start)}</span>{/if}
-			{#if iconPlace}<span class="start">{place}</span>{/if}
+			{#if density === 'icon'}
+				<span class={['start', timeClass]}>{clockTime(event.start)}</span>
+			{/if}
+			{#if iconPlace}<span class={['start', placeClass]}>{place}</span>{/if}
 		</span>
-	{:else if density === 'compact'}
+	{:else if density === 'compact' || density === 'low'}
 		<span class="lead" aria-hidden="true">
-			<span class="time">{time}</span>
-			<span class="title one" lang="it">{title}</span>
+			<span class={['time', timeClass]}>{time}</span>
+			<span class={['title', density === 'low' ? 'words' : 'one']} lang="it">{title}</span>
 		</span>
 	{:else}
 		<span class="lead" aria-hidden="true">
-			<span class="time">{time}</span>
-			<span class="title" lang="it">{title}</span>
-			<span class="kind">{kindLabel(event)}</span>
-			{#if place}<span class="veil"></span>{/if}
+			<span class={['time', timeClass]}>{time}</span>
+			<span class={['title', { words: drawn.oneLine }]} lang="it">{title}</span>
+			{#if drawn.kind}<span class="kind">{kindLabel(event)}</span>{/if}
+			{#if place && drawn.place}<span class="veil"></span>{/if}
 		</span>
-		{#if place}<span class="place" aria-hidden="true">{place}</span>{/if}
+		{#if place && drawn.place}
+			<span class={['place', placeClass]} aria-hidden="true">{place}</span>
+		{/if}
 	{/if}
-	{#if event.cancelled && (density === 'full' || density === 'tight' || density === 'compact')}
+	{#if event.cancelled && ['full', 'tight', 'compact', 'low'].includes(density)}
 		<span class="flag" aria-hidden="true">
 			<IconProhibit />
 			<!-- The word where the card is wide enough to keep it clear of the time. -->
@@ -150,6 +187,9 @@
 
 <style>
 	.card {
+		/* No text under 11px at the design's size. Enlarged, it grows from its own size, so that a card
+		   keeps the lines it had room for. */
+		--type-least: min(0.6875rem, 11px);
 		position: absolute;
 		display: flex;
 		flex-direction: column;
@@ -186,6 +226,10 @@
 	.d-tight {
 		padding: 8px 10px 8px 13px;
 		border-radius: 8px;
+	}
+
+	.d-tight {
+		padding-inline-end: 8px;
 	}
 
 	@media (hover: hover) {
@@ -242,11 +286,11 @@
 	}
 
 	.strip .short {
-		font-size: min(0.625rem, 12px);
+		font-size: min(0.6875rem, 12px);
 	}
 
 	.strip .line {
-		font-size: min(0.5625rem, 12px);
+		font-size: min(0.6875rem, 12px);
 	}
 
 	.card.stacked {
@@ -297,7 +341,7 @@
 		border-radius: var(--r-pill);
 		background: var(--sw-ink);
 		color: var(--cancelled-fill);
-		font: 700 0.5625rem / 1 var(--font-ui);
+		font: 700 max(0.5625rem, var(--type-least)) / 1 var(--font-ui);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		pointer-events: none;
@@ -363,7 +407,7 @@
 
 	.d-mini {
 		justify-content: center;
-		padding-inline: 8px 4px;
+		padding: 0 4px 0 8px;
 	}
 
 	.line,
@@ -380,34 +424,60 @@
 	}
 
 	.line {
-		font: 600 0.5625rem / 1.2 var(--font-ui);
+		font: 600 max(0.5625rem, var(--type-least)) / 1.2 var(--font-ui);
+	}
+
+	/* As large as the card holds: its line is never cut. */
+	.d-mini:not(.strip) .line {
+		font-size: min(max(0.5625rem, var(--type-least)), var(--card-h) / 1.2);
+	}
+
+	.d-low {
+		padding-block: 2px;
+	}
+
+	.d-low:not(.strip) {
+		justify-content: center;
+	}
+
+	.d-low .lead {
+		gap: 1px;
 	}
 
 	.d-icon,
 	.d-label {
-		padding: 6px 2px 4px 7px;
+		padding: 6px 2px 4px 6px;
 	}
 
 	.short {
-		font: 600 0.625rem / 1.3 var(--font-ui);
-		letter-spacing: 0.02em;
+		font: 600 max(0.625rem, var(--type-least)) / 1.3 var(--font-ui);
 	}
 
 	.start {
-		font: 500 0.5625rem / 1.3 var(--font-ui);
+		font: 500 max(0.5625rem, var(--type-least)) / 1.3 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		opacity: 0.8;
 	}
 
 	.time {
 		color: var(--sw-ink-muted);
-		font: 600 0.625rem / 1.3 var(--font-ui);
+		font: 600 max(0.625rem, var(--type-least)) / 1.3 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.d-full .time {
 		font-size: 0.6875rem;
 		letter-spacing: 0.03em;
+	}
+
+	/* A line a little too wide for its card (see Stretch). */
+	.card .semi-condensed {
+		font-stretch: 87.5%;
+	}
+
+	.card .condensed {
+		font-stretch: 75%;
+		letter-spacing: -0.02em;
 	}
 
 	/* Course names are Italian whatever the UI language, so they wrap as Italian; the density
@@ -426,8 +496,15 @@
 		hyphenate-limit-chars: 6 3 3;
 	}
 
-	.title.one {
+	.title.one,
+	.title.words {
 		display: block;
+	}
+
+	/* Its first line, which ends with a whole word: dots would take the room of its last letters. */
+	.title.words {
+		max-block-size: 1.3em;
+		hyphens: manual;
 	}
 
 	.d-full .title {
@@ -435,8 +512,15 @@
 		letter-spacing: -0.005em;
 	}
 
-	.d-tight .title {
+	.d-tight .title,
+	.d-low .title {
 		font-weight: 600;
+	}
+
+	.d-low:not(.strip) .time,
+	.d-low:not(.strip) .title {
+		max-block-size: 1.2em;
+		line-height: 1.2;
 	}
 
 	.kind {
@@ -445,7 +529,12 @@
 		font-size: 0.6875rem;
 	}
 
+	.d-tight .place {
+		font-variant-numeric: tabular-nums;
+	}
+
 	.place {
+		flex: none;
 		margin-block-start: auto;
 		color: var(--sw-ink-muted);
 		font: 500 0.6875rem / 1.3 var(--font-ui);

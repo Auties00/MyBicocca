@@ -149,7 +149,7 @@
 
 	.caption {
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
 	}
@@ -205,7 +205,7 @@
 	}
 
 	:global(html[data-large-text]) .caption {
-		font-size: min(0.625rem, 3.6vw);
+		font-size: min(0.6875rem, 3.6vw);
 		letter-spacing: 0;
 	}
 </style>

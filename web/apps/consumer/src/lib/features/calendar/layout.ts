@@ -359,47 +359,64 @@ export function oddHourAlpha(minutePx: number): number {
 	return Math.min(1, Math.max(0, (minutePx - 0.6) / (0.85 - 0.6)));
 }
 
-export type Density = 'dot' | 'mini' | 'label' | 'icon' | 'compact' | 'tight' | 'full';
+export type Density = 'dot' | 'mini' | 'label' | 'icon' | 'low' | 'compact' | 'tight' | 'full';
 
-/** The widths, in CSS px at the card's fonts, of what a card can print. */
+/** The sizes, in CSS px at the card's fonts, of what a card can print. */
 export interface CardText {
 	/** The title's longest word, at the full card's title font. */
 	word: number;
 	/** The time range, at the full card's time font. */
 	range: number;
+	/** The time range, as the smaller cards set it where it is tight: a step narrower. */
+	rangeSmall: number;
 	/** The short label ("ASD"), at the icon card's font. */
 	label: number;
-	/** The start time, at the icon card's font. */
+	/** The start time, at the icon card's font at its narrowest. */
 	start: number;
+	/** The height a compact card needs for the time over a line of the title. */
+	timeAndTitle: number;
+	/** The same with the lines set close, as a low card has them. */
+	timeAndTitleLow: number;
+	/** The same in the full card's type. */
+	timeAndTitleFull: number;
+	/** The height an icon card needs for the short label over the start time. */
+	labelAndStart: number;
 }
 
-/** Horizontal padding of a full card and of an icon card, accent stripe included. */
+/** Horizontal padding of a full card, a tight one, an icon card and a one-line one, accent stripe included. */
 export const FULL_PADDING = 23;
-export const ICON_PADDING = 9;
+export const TIGHT_PADDING = 21;
+export const ICON_PADDING = 8;
+export const LINE_PADDING = 12;
 
-/** The smaller type of compact and tight cards against the full card's: 12 and 10 px for 14 and 11. */
+/** The height from which a card has two lines, where they fit. */
+export const TWO_LINES = 28;
+
+/** The smaller title of compact and tight cards against the full card's: 12 px for 14. */
 const TITLE_SMALL = 12 / 14;
-const TIME_SMALL = 10 / 11;
 
 /**
  * How much a card of this size can say, in CSS pixels. Android's height thresholds; across, a
  * card prints its title only where the title's longest word and the time range fit whole (in
  * smaller type if need be: `tight`), else the short label over the start time, the label alone,
- * or a dot when not even the label fits.
+ * or a dot when not even the label fits. Where the text is too large for the height, the time and
+ * the title are set closer (`low`), and only then on one line.
  */
 export function cardDensity(width: number, height: number, text: CardText): Density {
 	if (height < 14) return 'dot';
-	if (height < 28) return 'mini';
-	const room = width - FULL_PADDING;
-	const fits = (scale: number, timeScale: number) =>
-		width >= 50 && text.word * scale <= room && text.range * timeScale <= room;
-	if (fits(TITLE_SMALL, TIME_SMALL)) {
+	if (height < TWO_LINES) return 'mini';
+	const tight = width - TIGHT_PADDING;
+	if (width >= 50 && text.word * TITLE_SMALL <= tight && text.rangeSmall <= tight) {
+		if (height < text.timeAndTitle) return height < text.timeAndTitleLow ? 'mini' : 'low';
 		if (height < 40) return 'compact';
-		return fits(1, 1) ? 'full' : 'tight';
+		const full = width - FULL_PADDING;
+		return text.word <= full && text.range <= full && height >= text.timeAndTitleFull
+			? 'full'
+			: 'tight';
 	}
 	const narrow = width - ICON_PADDING;
 	if (text.label > narrow) return 'dot';
-	return text.start > narrow ? 'label' : 'icon';
+	return text.start > narrow || height < text.labelAndStart ? 'label' : 'icon';
 }
 
 export interface Opening {
