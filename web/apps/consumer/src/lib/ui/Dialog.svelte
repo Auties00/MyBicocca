@@ -3,6 +3,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
+	import { actionsFill } from './lowDialog.ts';
 	import { modal } from './modal.svelte.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, PINCH_ZOOM_SCALE, shownHeight } from './viewport.ts';
@@ -70,10 +71,9 @@
 				!dialog.contains(field)
 			)
 				return;
-			const scroller =
-				viewport.height < TINY
-					? dialog
-					: field.closest<HTMLElement>(dialog.hasAttribute('data-compact') ? '.content' : '.body');
+			const scroller = dialog.hasAttribute('data-tiny')
+				? dialog
+				: field.closest<HTMLElement>(dialog.hasAttribute('data-compact') ? '.content' : '.body');
 			if (!scroller) return;
 			const bounds = scroller.getBoundingClientRect();
 			const rect = field.getBoundingClientRect();
@@ -116,7 +116,9 @@
 			const height = shownHeight();
 			const narrow = viewport.width < 280 && height < 640;
 			dialog.toggleAttribute('data-compact', height < 400 || narrow);
-			dialog.toggleAttribute('data-tiny', height < TINY);
+			// Measured in the compact layout, which the whole one scrolls in too.
+			const actions = dialog.querySelector<HTMLElement>(':scope > .foot')?.offsetHeight ?? 0;
+			dialog.toggleAttribute('data-tiny', height < TINY || actionsFill(height, actions));
 			revealField();
 		};
 		update();
@@ -124,6 +126,15 @@
 		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
 		const resized = new ResizeObserver(revealField);
 		resized.observe(dialog);
+		// Its actions change without one too: a second step adds "Back", an error text its lines. In the
+		// next frame, since what follows may change their own width.
+		let next = 0;
+		const actions = new ResizeObserver(() => {
+			cancelAnimationFrame(next);
+			next = requestAnimationFrame(update);
+		});
+		const foot = dialog.querySelector(':scope > .foot');
+		if (foot) actions.observe(foot);
 		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
 		const page = new ResizeObserver(update);
 		page.observe(document.documentElement);
@@ -132,6 +143,8 @@
 			stopFollowing();
 			resized.disconnect();
 			page.disconnect();
+			actions.disconnect();
+			cancelAnimationFrame(next);
 			dialog.removeEventListener('focusin', revealField);
 			release();
 		};
@@ -280,13 +293,16 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
+		justify-content: flex-end;
+		gap: 0 12px;
 		padding: 22px 16px 0 24px;
 	}
 
 	.heading {
+		/* The close button goes under a title it would leave no room for a word (a page at 300%). */
+		flex: 1 1 min(6.5rem, 100%);
 		min-inline-size: 0;
 		display: grid;
 		gap: 6px;
@@ -361,7 +377,10 @@
 	 */
 	.dialog:global([data-tiny]) {
 		display: block;
-		max-block-size: calc(var(--visible-height, var(--vv-height, 100dvh)) - 8px);
+		/* Centred: the clock's room above, and as much below. */
+		max-block-size: calc(
+			var(--visible-height, var(--vv-height, 100dvh)) - 8px - 2 * var(--safe-top)
+		);
 		overflow: auto;
 	}
 
@@ -372,6 +391,19 @@
 	@media (width < 600px) {
 		.foot > :global(*) {
 			flex: 1 1 auto;
+		}
+	}
+
+	/* A phone's page zoomed to 200% and 300%, 195 and 130 px wide: words and actions need the room. */
+	@media (width < 260px) {
+		.dialog:not(:global([data-zoomed])) {
+			inline-size: min(100% - 16px, var(--w));
+		}
+
+		.head,
+		.body,
+		.foot {
+			padding-inline: 12px;
 		}
 	}
 </style>

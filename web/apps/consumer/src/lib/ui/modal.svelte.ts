@@ -119,6 +119,9 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				releaseTab ??= keepTabInside(dialog);
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
+				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
+				   took the focus under them. */
+				if (!target.matches('input, textarea, [contenteditable]')) dialog.scrollTop = 0;
 				syncViewportMetrics();
 			} else if (!open && dialog.open) {
 				dialog.close();
