@@ -277,7 +277,21 @@ export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
 			n.bounds.top < label.bounds.bottom &&
 			n.bounds.bottom > label.bounds.top
 	);
-	return row.length ? row[0].checked : null;
+	if (row.length) return row[0].checked;
+	return describedState(label.desc);
+}
+
+/**
+ * What a menu item's description says of its box: Chrome 159 draws the box as a picture
+ * (`:id/checkbox`, not checkable) and says the state only in the label's description, as the action a
+ * tap takes: "Attiva Richiedi sito desktop" ("Turn on Request desktop site") while it is off
+ * (android-33-phone-chrome-1 and android-37.0-foldable-chrome-1, CI runs 51780356296 and
+ * 51781608218). Null for a description that says neither.
+ */
+function describedState(desc: string): boolean | null {
+	if (/^(turn on|attiva)\s/i.test(desc)) return false;
+	if (/^(turn off|disattiva)\s/i.test(desc)) return true;
+	return null;
 }
 
 /**
