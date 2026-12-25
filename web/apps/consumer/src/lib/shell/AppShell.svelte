@@ -394,6 +394,12 @@
 		padding-inline-end: var(--safe-right);
 	}
 
+	/* The side navigation keeps clear of the housing on its side; without it the page has to. */
+	.tabs .column,
+	.immersive .column {
+		padding-inline-start: var(--safe-left);
+	}
+
 	.main {
 		flex: 1;
 		display: flex;

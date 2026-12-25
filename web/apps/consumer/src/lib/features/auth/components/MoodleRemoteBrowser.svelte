@@ -464,8 +464,7 @@
 		grid-template-rows: minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
 		inline-size: 100%;
-		padding-block-start: var(--safe-top);
-		padding-block-end: var(--sheet-safe-bottom);
+		padding: var(--safe-top) var(--safe-right) var(--sheet-safe-bottom) var(--safe-left);
 		background: #fff;
 		color-scheme: light;
 		overflow: hidden;

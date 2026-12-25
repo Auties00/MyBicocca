@@ -176,8 +176,8 @@
 		display: grid;
 		place-items: center;
 		min-block-size: var(--vv-height, 100dvh);
-		padding: calc(24px + var(--safe-top)) var(--gutter)
-			calc(24px + var(--safe-bottom) + var(--chrome-bottom));
+		padding: calc(24px + var(--safe-top)) calc(var(--gutter) + var(--safe-right))
+			calc(24px + var(--safe-bottom) + var(--chrome-bottom)) calc(var(--gutter) + var(--safe-left));
 		background: var(--bg);
 		color: var(--text);
 	}

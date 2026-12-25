@@ -150,8 +150,8 @@
 		display: grid;
 		place-items: center;
 		min-block-size: 100%;
-		padding: calc(var(--sp-6) + var(--safe-top)) var(--gutter)
-			calc(var(--sp-6) + var(--safe-bottom));
+		padding: calc(var(--sp-6) + var(--safe-top)) calc(var(--gutter) + var(--safe-right))
+			calc(var(--sp-6) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
 		background: radial-gradient(90% 60% at 50% 0%, var(--container), transparent 70%), var(--bg);
 	}
 

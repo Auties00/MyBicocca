@@ -1343,7 +1343,7 @@
 		min-block-size: var(--vv-height, 100dvh);
 		background: var(--doodle-surface);
 		color: var(--text);
-		padding-block-start: var(--safe-top);
+		padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 		overflow: hidden;
 	}
 
