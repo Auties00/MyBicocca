@@ -41,3 +41,12 @@ it('what a sheet lists takes its width from the sheet, not from its longest word
 	expect(event).toMatch(/\.row, \.link \{ flex-wrap: wrap;/);
 	expect(event).toMatch(/\.link \.text \{ flex: 1 1 100%;/);
 });
+
+it('the cards of the releases are as wide as the page, not as their words', () => {
+	expect(css('features/settings/components/about/ReleasesPage.svelte')).toMatch(
+		/\.list \{[^}]*grid-template-columns: minmax\(0, 1fr\);/
+	);
+	expect(css('features/settings/components/about/ReleaseNotes.svelte')).toMatch(
+		/\.notes \{[^}]*overflow-wrap: anywhere;/
+	);
+});

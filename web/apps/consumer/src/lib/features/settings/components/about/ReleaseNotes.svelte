@@ -65,7 +65,8 @@
 		font: var(--type-body);
 		font-size: 0.9375rem;
 		line-height: 1.55;
-		overflow-wrap: break-word;
+		/* A long address breaks, and asks for no more than the card has: the card cuts what runs out. */
+		overflow-wrap: anywhere;
 	}
 
 	.heading {
