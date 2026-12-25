@@ -243,6 +243,11 @@ export class Recorder {
 			const system = device.systemState
 				? await within(() => device.systemState!(), EVIDENCE_TIMEOUT, 'The system state').catch((e: unknown) => `unknown (${firstLine(e)})`)
 				: undefined;
+			// The page's own notes: its trace, and the last presses, scrolls and focus changes it saw. They
+			// tell a press that never reached the page from one the app did nothing with.
+			const page = await within(() => device.call('trace', [], { timeout: 10_000 }), EVIDENCE_TIMEOUT, "The page's notes").catch(
+				(e: unknown) => `unknown (${firstLine(e)})`
+			);
 			const trace = {
 				scenario: name,
 				at: new Date(this.now()).toISOString(),
@@ -253,6 +258,7 @@ export class Recorder {
 				answers: site.answers,
 				network: site.network,
 				fixture: site.fixture,
+				page,
 				...(system ? { system } : {})
 			};
 			if (system && typeof system === 'object' && system.resumed !== system.browser)
