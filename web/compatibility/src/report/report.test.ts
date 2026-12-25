@@ -180,6 +180,26 @@ describe('the hooks', () => {
 		}
 	});
 
+	test('keep with a failure the last presses the page saw', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'inputs-'));
+		try {
+			const device = fakeDevice({ platform: 'ios' });
+			const notes = { trace: [], inputs: ['1204 pointerdown BUTTON Vedi calendari at 1063,142 (734 high, scrolled 0)'] };
+			const call = device.call.bind(device) as (...args: unknown[]) => Promise<unknown>;
+			Object.assign(device, { call: async (...args: unknown[]) => (args[0] === 'trace' ? notes : call(...args)) });
+			const c = fakeContext(folder, device);
+			c.device = device;
+			const recorder = new Recorder(c, { chapters: false });
+			await recorder.start('one', c);
+			await recorder.failed('one', Error('the dialog did not open'), c);
+			await recorder.finished('one', c);
+			await recorder.finish();
+			assert.deepEqual(JSON.parse(readFileSync(join(folder, recorder.entries[0].trace!), 'utf8')).page, notes);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
 	test('never throw into the scenario, even when the device throws at once', async () => {
 		const folder = mkdtempSync(join(tmpdir(), 'total-'));
 		try {
