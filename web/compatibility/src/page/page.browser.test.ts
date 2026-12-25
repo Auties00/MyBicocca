@@ -811,6 +811,32 @@ for (const browserName of browsers)
 			assert.ok(sized?.nodes.some((n) => n.target === '#pinned'), JSON.stringify(sized));
 		});
 
+		test('axe takes what lies behind a modal sheet for no neighbour, and what is in it for one', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				const sheet = document.createElement('dialog');
+				sheet.id = 'sheet';
+				sheet.style.cssText = 'position:fixed;inset:auto 0 0;width:auto;max-width:none;margin:0;border:0;padding:0';
+				// The last row's link stands 10 px into the banner behind, as a sheet's last row over a tab bar;
+				// the pair is clear of all that is behind.
+				sheet.innerHTML =
+					'<a id="pair" class="small" href="#pair">a</a><a class="small" href="#other">b</a>' +
+					'<a id="last" href="#last" style="display:block;width:120px;height:20px;margin:140px 0 30px">Last</a>';
+				document.body.append(sheet);
+				sheet.showModal();
+				// Safari 15.5 lists what is behind a modal dialog too, so axe does not see that it is modal.
+				document.elementsFromPoint = (x, y) =>
+					[...document.querySelectorAll('*')].reverse().filter((e) => {
+						const box = e.getBoundingClientRect();
+						return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+					});
+			});
+			const sized = (await call('axe', '#sheet')).violations.find((v) => v.rule === 'target-size');
+			const targets = sized?.nodes.map((n) => n.target) ?? [];
+			assert.ok(!targets.includes('#last'), 'the banner behind is no neighbour: ' + targets.join(', '));
+			assert.ok(targets.includes('#pair'), 'two small links side by side in the sheet: ' + targets.join(', '));
+		});
+
 		test('a dialog opened from a menu that closed may return the focus to the menu\u2019s button alone', async () => {
 			await open('checks');
 			assert.equal(await call('seek', { css: '#menu-button' }), 'found');
