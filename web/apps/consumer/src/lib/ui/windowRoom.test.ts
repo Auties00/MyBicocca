@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { leavesWindow, untransformed } from './windowRoom.ts';
+import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -32,16 +32,15 @@ function opening(left: number, top: number, width: number, height: number, origi
 	} as unknown as HTMLElement;
 }
 
-/** Whether a menu leaves a window of a page laid out `page` px wide, pinched or not. */
-function leaves(
-	[left, right, top, bottom]: number[],
-	innerWidth: number,
-	innerHeight: number,
-	{ page = innerWidth, scale = 1 } = {}
-) {
+/** A window of a page laid out `page` px wide, pinched or not. */
+function seenAs(innerWidth: number, innerHeight: number, { page = innerWidth, scale = 1 } = {}) {
 	const visualViewport = { scale, width: innerWidth, height: innerHeight };
 	vi.stubGlobal('window', { innerWidth, innerHeight, visualViewport });
 	vi.stubGlobal('document', { documentElement: { clientWidth: page } });
+}
+
+function leaves([left, right, top, bottom]: number[], ...seen: Parameters<typeof seenAs>) {
+	seenAs(...seen);
 	return leavesWindow({ left, right, top, bottom });
 }
 
@@ -73,6 +72,27 @@ it('in a page pinched to twice its size a menu stays by its button', () => {
 	expect(leaves([150, 370, 420, 600], 195, 350, { page: 390, scale: 2 })).toBe(false);
 });
 
+it('a menu squeezed on the side with less room is turned to the other', () => {
+	/** A menu `shown` px high at `top`, with 101 px in it, and its 36 px button. */
+	const isSqueezed = (top: number, shown: number, button: number) =>
+		squeezed(
+			Object.assign(opening(144, top, 220, shown, 'top'), {
+				clientHeight: shown,
+				scrollHeight: 101
+			}),
+			{ getBoundingClientRect: () => ({ top: button, bottom: button + 36 }) } as HTMLElement
+		);
+	seenAs(390, 645);
+	// Measured on iOS 26.5: 72 px under the button, 537 above it.
+	expect(isSqueezed(579.5, 60, 537)).toBe(true);
+	// All of it in sight, or already on the better side.
+	expect(isSqueezed(541, 101, 499)).toBe(false);
+	expect(isSqueezed(16, 60, 82)).toBe(true);
+	expect(isSqueezed(116, 90, 74)).toBe(false);
+	seenAs(195, 322, { page: 390, scale: 2 });
+	expect(isSqueezed(579.5, 60, 537)).toBe(false);
+});
+
 it('every menu that leaves the window is placed again inside it, and scrolls there', () => {
 	const source = readFileSync(new URL('./Popover.svelte', import.meta.url), 'utf8').replaceAll(
 		/\s+/g,
@@ -80,7 +100,7 @@ it('every menu that leaves the window is placed again inside it, and scrolls the
 	);
 	// Shown, looked at, and only then placed: first its new class, then its size.
 	expect(source).toMatch(
-		/showPopover\(\);.*if \(anchored && source && leavesWindow\(untransformed\(surface\)\)\) \{ setByHand\(surface, true\); place\(source\); \} if \(byHand\) keepInside\(surface\);/
+		/showPopover\(\);.*if \(squeezed\(surface, source\)\) setSide\(surface, true\);.*if \(leavesWindow\(untransformed\(surface\)\)\) \{ setByHand\(surface, true\); place\(source\); \} \} if \(byHand\) keepInside\(surface\);/
 	);
 	const byHand = /\.manual \{([^}]*)\}/.exec(source)![1];
 	expect(byHand).toContain('position-area: none;');

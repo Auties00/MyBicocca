@@ -17,7 +17,7 @@
 	import { flushSync, type Snippet } from 'svelte';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
-	import { leavesWindow, untransformed } from './windowRoom.ts';
+	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
 	interface Props {
 		/** Renders the opener; spread the given props on it. */
@@ -53,6 +53,15 @@
 		typeof CSS !== 'undefined' &&
 		CSS.supports('anchor-name', '--a') &&
 		CSS.supports('position-area', 'block-end');
+	/* The placement on the other side, up or down, of the trigger. */
+	const ACROSS: Record<PopoverPlacement, PopoverPlacement> = {
+		'bottom-start': 'top-start',
+		'bottom-end': 'top-end',
+		'top-start': 'bottom-start',
+		'top-end': 'bottom-end',
+		'right-start': 'right-end',
+		'right-end': 'right-start'
+	};
 	/* Without a top layer the polyfill leaves it in its place, under whatever is drawn after. */
 	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
@@ -66,6 +75,9 @@
 	let x = $state<number>();
 	let y = $state<number>();
 	let byHand = $state(!anchored);
+	/* On the other side of the trigger than `placement` says. */
+	let turned = $state(false);
+	const side = $derived(turned ? ACROSS[placement] : placement);
 
 	/* A click on the trigger first light-dismisses the open popover; don't reopen it right after. */
 	const reopenGuard = 250;
@@ -89,6 +101,7 @@
 	function showFrom(source: HTMLElement | null) {
 		if (!surface) return;
 		if (!layered) document.body.append(surface);
+		setSide(surface, false);
 		setByHand(surface, !anchored);
 		if (!anchored && source) place(source);
 		try {
@@ -96,18 +109,28 @@
 		} catch {
 			surface.showPopover();
 		}
-		/*
-		 * Safari 26 measures the room for it on more than the window: under a button low in a zoomed page
-		 * it neither turns upwards nor scrolls, its last entries out of reach below.
-		 */
-		if (anchored && source && leavesWindow(untransformed(surface))) {
-			setByHand(surface, true);
-			place(source);
+		if (anchored && source) {
+			/*
+			 * Safari 26.5 leaves it under a button low in the window, whatever `position-try-order` says:
+			 * the first of two entries showed, and nothing told of the second.
+			 */
+			if (squeezed(surface, source)) setSide(surface, true);
+			/* In a zoomed page it takes the window for taller: the last entries were out of reach below. */
+			if (leavesWindow(untransformed(surface))) {
+				setByHand(surface, true);
+				place(source);
+			}
 		}
 		if (byHand) keepInside(surface);
 	}
 
-	/* The class at once, for what is measured next. */
+	/* The classes at once, for what is measured next. */
+	function setSide(box: HTMLElement, value: boolean) {
+		const before = side;
+		turned = value;
+		box.classList.replace(before, side);
+	}
+
 	function setByHand(box: HTMLElement, value: boolean) {
 		byHand = value;
 		box.classList.toggle('manual', value);
@@ -118,11 +141,11 @@
 		if (!surface) return;
 		const r = source.getBoundingClientRect();
 		const gap = 6;
-		const [side, align] = placement.split('-');
-		if (side === 'bottom') y = r.bottom + gap;
-		else if (side === 'top') y = r.top - gap;
+		const [edge, align] = side.split('-');
+		if (edge === 'bottom') y = r.bottom + gap;
+		else if (edge === 'top') y = r.top - gap;
 		else y = align === 'start' ? r.top : r.bottom;
-		if (side === 'right') x = r.right + gap;
+		if (edge === 'right') x = r.right + gap;
 		else x = align === 'start' ? r.left : r.right;
 	}
 
@@ -130,10 +153,10 @@
 	function keepInside(box: HTMLElement) {
 		if (x === undefined || y === undefined) return;
 		const margin = 8;
-		const [side, align] = placement.split('-');
+		const [edge, align] = side.split('-');
 		const { offsetWidth: w, offsetHeight: h } = box;
-		const left = side !== 'right' && align === 'end' ? x - w : x;
-		const top = side === 'top' || (side === 'right' && align === 'end') ? y - h : y;
+		const left = edge !== 'right' && align === 'end' ? x - w : x;
+		const top = edge === 'top' || (edge === 'right' && align === 'end') ? y - h : y;
 		x += Math.max(margin, Math.min(left, window.innerWidth - w - margin)) - left;
 		y += Math.max(margin, Math.min(top, window.innerHeight - h - margin)) - top;
 	}
@@ -216,7 +239,7 @@
 	<div
 		bind:this={surface}
 		{id}
-		class={['popover', placement, { manual: byHand }]}
+		class={['popover', side, { manual: byHand }]}
 		popover="auto"
 		role={kind === 'menu' ? 'presentation' : 'dialog'}
 		aria-label={kind === 'menu' ? undefined : label}
