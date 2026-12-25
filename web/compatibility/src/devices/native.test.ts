@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, leftItsPlace, markersGone } from './native.ts';
+import { findMarkers, leftItsPlace, markersGone, wentWithPage } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -135,4 +135,16 @@ test('a control is sought again only when it left its place: a hidden one fails'
 	assert.equal(leftItsPlace(marked, { ...marked, y: 190.6 }), false, 'the same place, a fraction of a pixel off');
 	assert.equal(leftItsPlace(marked, undefined), false, 'taken off the page');
 	assert.equal(leftItsPlace(marked, { ...marked, y: 1260 }), true, 'pushed down by a list that came in above it');
+});
+
+test('a control went with the page only when the scroll moved it, by as much', () => {
+	const at = (y: number, scrollY: number, x = 17) => ({
+		rect: { x, y, width: 460, height: 52 },
+		viewport: { innerWidth: 494, innerHeight: 249, devicePixelRatio: 2, visual: { offsetLeft: 0, offsetTop: 0, width: 494, height: 249, scale: 1 }, scrollX: 0, scrollY }
+	});
+	assert.equal(wentWithPage(at(181, 72), at(231, 22.2)), true, 'thrown back from 72 to 22 (Firefox 115, a phone on its side)');
+	assert.equal(wentWithPage(at(181, 72), at(231, 72)), false, 'pushed down in a page that stood still');
+	assert.equal(wentWithPage(at(181, 72), at(281, 22)), false, 'moved by more than the page');
+	assert.equal(wentWithPage(at(181, 72), at(181, 22)), false, 'fixed: it did not move');
+	assert.equal(wentWithPage(at(181, 72), at(231, 22, 40)), false, 'moved across as well');
 });

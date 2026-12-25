@@ -9,7 +9,7 @@
 // the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
 // something (a bar, the keyboard, another layer) and does not count.
 import { PNG } from 'pngjs';
-import { MARKERS, type Rect } from '../page/contract.ts';
+import { MARKERS, type Rect, type Viewport } from '../page/contract.ts';
 import type { Point } from './device.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
@@ -37,6 +37,15 @@ export function explainMarkers(markers: Markers): string {
  */
 export function leftItsPlace(marked: Rect, now: Rect | undefined): boolean {
 	return !!now && (Math.abs(now.x - marked.x) > 1 || Math.abs(now.y - marked.y) > 1);
+}
+
+/**
+ * Whether a control moved only because the page scrolled under it, by just as much: thrown back by the
+ * browser, or scrolled by somebody. One that moved in a page that stood still was moved by the app.
+ */
+export function wentWithPage(before: { rect: Rect; viewport: Viewport }, after: { rect: Rect; viewport: Viewport }): boolean {
+	const scrolled = after.viewport.scrollY - before.viewport.scrollY;
+	return Math.abs(scrolled) > 1 && Math.abs(after.rect.y - before.rect.y + scrolled) <= 1 && Math.abs(after.rect.x - before.rect.x) <= 1;
 }
 
 /**
