@@ -6,7 +6,7 @@ import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { skip } from './context.ts';
-import { inspect, runSteps, settled, until, visit } from './steps.ts';
+import { inspect, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 
 export const PIN = {
 	dialog: DIALOG,
@@ -64,7 +64,7 @@ export async function besideItsAnchor(d: Device, layer: Layer): Promise<string |
 export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await visit(d, site, layer.route);
 	await runSteps(d, layer.open);
-	await until(() => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
+	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
 	if (layer.fill) await runSteps(d, [layer.fill]);
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
 	await settled(d);
@@ -157,7 +157,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	if (options.keyboard) {
 		if (!d.keyboard) skip(`${d.info.browser} on ${d.info.system} has no on-screen keyboard`);
 		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
-		await until(() => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
+		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		await settled(d);
 		await inspect(d, PIN.field);
 		await toTinyFooter(d);
