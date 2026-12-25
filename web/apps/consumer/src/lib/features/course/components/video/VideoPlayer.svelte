@@ -300,6 +300,7 @@
 			position: sticky;
 			inset-block-start: calc(var(--topbar-h) + var(--sp-6));
 			display: grid;
+			grid-template-rows: minmax(0, 1fr);
 			max-block-size: calc(100dvh - var(--topbar-h) - var(--sp-6) * 2);
 			padding: 16px 8px 8px;
 			border-radius: var(--r-lg);

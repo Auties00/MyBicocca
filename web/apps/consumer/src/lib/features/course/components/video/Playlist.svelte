@@ -111,7 +111,9 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Positioned, so that the hidden words scroll with their rows and don't lengthen the page. */
 	.items {
+		position: relative;
 		display: grid;
 		align-content: start;
 		gap: 2px;
