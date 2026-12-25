@@ -17,6 +17,7 @@
 	import { flushSync, type Snippet } from 'svelte';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
+	import { leavesWindow, untransformed } from './windowRoom.ts';
 
 	interface Props {
 		/** Renders the opener; spread the given props on it. */
@@ -64,6 +65,7 @@
 	let focusWasInside = false;
 	let x = $state<number>();
 	let y = $state<number>();
+	let byHand = $state(!anchored);
 
 	/* A click on the trigger first light-dismisses the open popover; don't reopen it right after. */
 	const reopenGuard = 250;
@@ -87,16 +89,31 @@
 	function showFrom(source: HTMLElement | null) {
 		if (!surface) return;
 		if (!layered) document.body.append(surface);
+		setByHand(surface, !anchored);
 		if (!anchored && source) place(source);
 		try {
 			surface.showPopover(source ? { source } : undefined);
 		} catch {
 			surface.showPopover();
 		}
-		if (!anchored) keepInside(surface);
+		/*
+		 * Safari 26 measures the room for it on more than the window: under a button low in a zoomed page
+		 * it neither turns upwards nor scrolls, its last entries out of reach below.
+		 */
+		if (anchored && source && leavesWindow(untransformed(surface))) {
+			setByHand(surface, true);
+			place(source);
+		}
+		if (byHand) keepInside(surface);
 	}
 
-	/* Without CSS anchor positioning: place it once from the trigger's box. */
+	/* The class at once, for what is measured next. */
+	function setByHand(box: HTMLElement, value: boolean) {
+		byHand = value;
+		box.classList.toggle('manual', value);
+	}
+
+	/* Without CSS anchor positioning, or where that fails: place it once from the trigger's box. */
 	function place(source: HTMLElement) {
 		if (!surface) return;
 		const r = source.getBoundingClientRect();
@@ -199,7 +216,7 @@
 	<div
 		bind:this={surface}
 		{id}
-		class={['popover', placement, { manual: !anchored }]}
+		class={['popover', placement, { manual: byHand }]}
 		popover="auto"
 		role={kind === 'menu' ? 'presentation' : 'dialog'}
 		aria-label={kind === 'menu' ? undefined : label}
@@ -311,7 +328,11 @@
 	}
 
 	.manual {
+		position-area: none;
+		position-try-fallbacks: none;
 		margin: 0;
+		/* Not the room beside the place it had: it is measured before it gets its new one. */
+		inline-size: max-content;
 		inset: var(--y) auto auto var(--x);
 	}
 
