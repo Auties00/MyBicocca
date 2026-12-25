@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
+import { ANDROID_LEVELS, ANDROID_TEXT, mayTurn } from './android.ts';
 import { below, inParts, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
@@ -235,6 +235,9 @@ function pairwise<A, B>(
 
 const androidScreens = android.flatMap((t) => t.screens.map((s) => ({ t, s })));
 const iosScreens = ios.map((t) => ({ t, s: t.screen }));
+/** The screens that may be turned on their side: tablets and unfolded foldables (android.ts `mayTurn`). */
+const androidTurning = androidScreens.filter(({ t, s }) => mayTurn(t.family, s.posture));
+const ipads = iosScreens.filter(({ t }) => t.family === 'tablet');
 const BARS = ['top', 'bottom'] as const;
 const BOOL = [false, true] as const;
 
@@ -286,6 +289,22 @@ test('every bar position, text size, theme, cutout and posture gets the full sui
 	);
 });
 
+test('phones and closed foldables stay upright; tablets and unfolded foldables are turned in some jobs', () => {
+	const upright = (what: string, screens: readonly { t: { id: string }; s: { turned: boolean } }[]) =>
+		assert.deepEqual(screens.filter(({ s }) => s.turned).map(({ t }) => t.id), [], what);
+	upright('Android phones', androidScreens.filter(({ t }) => t.family === 'phone'));
+	upright('closed foldables', androidScreens.filter(({ s }) => s.posture === 'closed'));
+	upright('iPhones', iosScreens.filter(({ t }) => t.family === 'phone'));
+	for (const [what, screens] of [
+		['Android tablets', androidTurning.filter(({ t }) => t.family === 'tablet')],
+		['half-folded foldables', androidTurning.filter(({ s }) => s.posture === 'half')],
+		['open foldables', androidTurning.filter(({ s }) => s.posture === 'open')],
+		['iPads', ipads],
+		['iPads of the oldest supported iOS', ipads.filter(({ t }) => t.version === lowest.safari)]
+	] as const)
+		assert.deepEqual(new Set(screens.map(({ s }) => s.turned)), new Set([true, false]), what);
+});
+
 test('no two settings always go together: every pair of key values meets somewhere', () => {
 	const withBars = androidScreens.filter(({ s }) => s.bars);
 	pairwise(
@@ -294,15 +313,10 @@ test('no two settings always go together: every pair of key values meets somewhe
 		['gestural', 'threebutton'],
 		BARS
 	);
+	// Bars move only on a phone's screen and a closed foldable's, which stay upright: no pair with landscape.
 	pairwise(
-		'Android bars × landscape',
-		withBars.map(({ s }) => ({ a: s.bars, b: s.turned })),
-		BARS,
-		BOOL
-	);
-	pairwise(
-		'Android text × landscape',
-		androidScreens.map(({ s }) => ({ a: s.text, b: s.turned })),
+		'Android text × landscape, on tablets and unfolded foldables',
+		androidTurning.map(({ s }) => ({ a: s.text, b: s.turned })),
 		ANDROID_TEXT,
 		BOOL
 	);
@@ -319,16 +333,17 @@ test('no two settings always go together: every pair of key values meets somewhe
 		['phone', 'tablet', 'foldable']
 	);
 	pairwise(
-		'Android dark × landscape',
-		androidScreens.map(({ s }) => ({ a: s.dark, b: s.turned })),
+		'Android dark × landscape, on tablets and unfolded foldables',
+		androidTurning.map(({ s }) => ({ a: s.dark, b: s.turned })),
 		BOOL,
 		BOOL
 	);
+	// A display size under 320 dp is a phone's, and phones stay upright: it meets the dark theme instead.
 	pairwise(
-		'Android display size × landscape',
+		'Android display size × dark, on phones',
 		androidScreens
 			.filter(({ t }) => t.family === 'phone')
-			.map(({ s }) => ({ a: s.displaySize !== undefined, b: s.turned })),
+			.map(({ s }) => ({ a: s.displaySize !== undefined, b: s.dark })),
 		BOOL,
 		BOOL
 	);
@@ -339,8 +354,8 @@ test('no two settings always go together: every pair of key values meets somewhe
 		BOOL
 	);
 	pairwise(
-		'iOS text × landscape',
-		iosScreens.map(({ s }) => ({ a: s.text, b: s.turned })),
+		'iOS text × landscape, on iPads',
+		ipads.map(({ s }) => ({ a: s.text, b: s.turned })),
 		IOS_TEXT,
 		BOOL
 	);
@@ -350,10 +365,18 @@ test('no two settings always go together: every pair of key values meets somewhe
 		BOOL,
 		['phone', 'tablet']
 	);
+	// The compact bar and the light theme met landscape only on iPhones, which now stay upright: two iPads
+	// are turned by name (ios.ts TURNED_IPADS).
 	pairwise(
-		'iOS bars × landscape',
-		iosScreens.filter(({ s }) => s.bars).map(({ s }) => ({ a: s.bars, b: s.turned })),
-		['top', 'bottom', 'compact'],
+		'iOS dark × landscape, on iPads',
+		ipads.map(({ s }) => ({ a: s.dark, b: s.turned })),
+		BOOL,
+		BOOL
+	);
+	pairwise(
+		'iOS bars × landscape, on iPads',
+		ipads.filter(({ s }) => s.bars).map(({ s }) => ({ a: s.bars, b: s.turned })),
+		['top', 'compact'],
 		BOOL
 	);
 	pairwise(

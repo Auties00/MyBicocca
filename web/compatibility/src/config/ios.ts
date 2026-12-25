@@ -51,15 +51,24 @@ export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '18.6': 
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
- * has each position its system offers; theme, orientation and text size come from the id's seed, so
+ * has each position its system offers; theme, text size and an iPad's orientation come from the id's seed, so
  * none of them goes with another or with a model.
  */
-function iosScreen(id: string, bars?: Screen['bars']): Screen {
+/**
+ * iPads turned whatever their seed. Since iPhones stay upright, the turned iOS screens were the iPads'
+ * alone, all dark, none with the compact bar, and none on iOS 15.5 (the oldest supported Safari) or 26.5.
+ * The two compact iPad Pros of 15.5 (dark) and 26.5 (light) are turned; each version's regular iPad
+ * stays upright (owner's decision on phones, coordinator's on these two, 25 Dec 2026).
+ */
+const TURNED_IPADS: readonly string[] = ['ios-15.5-tablet-2', 'ios-26.5-tablet-2'];
+
+function iosScreen(id: string, family: 'phone' | 'tablet', bars?: Screen['bars']): Screen {
 	const k = seed(id);
 	return {
 		text: IOS_TEXT[(k >>> 2) % IOS_TEXT.length],
 		dark: ((k >>> 1) & 1) === 1,
-		turned: (k & 1) === 1,
+		// An iPhone stays upright: the app no longer turns on a phone (owner's decision, 25 Dec 2026).
+		turned: family === 'tablet' && ((k & 1) === 1 || TURNED_IPADS.includes(id)),
 		...(bars && { bars })
 	};
 }
@@ -70,7 +79,7 @@ function ios(
 	bars?: Screen['bars']
 ) {
 	const id = `ios-${target.version}-${target.family}-${name}`;
-	raw.push(...inParts({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, bars) }, IOS_PARTS[target.version] ?? 1));
+	raw.push(...inParts({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
 }
 
 /** A target as the jobs of its parts: the same screen in each, the target's own (seeded by its id). */
