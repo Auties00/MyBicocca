@@ -91,27 +91,73 @@ async function settingsApk(): Promise<string> {
 }
 
 /**
+ * The hidden API policy the UiAutomator2 driver sets at each session's start (appium-adb's
+ * setHiddenApiPolicy('1'), its three keys): Appium Settings' locale receiver reaches the system's
+ * configuration through hidden methods (ActivityManagerNative.getDefault, IActivityManager's
+ * updateConfiguration), and Android refuses the last of them, max-target-o, to an app of its target
+ * level (35) without it. Provisioning runs before any session, so it opens them itself. Probe run
+ * 51772254854, API 31 to 36: without it the broadcast answered result=0, data="java.lang.
+ * NoSuchMethodException: android.app.IActivityManager$Stub$Proxy.updateConfiguration […]" and the
+ * language stayed unset; with it, it-IT 0.3 to 2.9 s after the broadcast began on API 31 to 36, and on
+ * API 32 only after 9.7 s (Play image) and 11.1 s (Google APIs), hence up to 30 s waited for it.
+ */
+export const HIDDEN_API_POLICY: ReadonlyArray<[key: string, value: string]> = [
+	['hidden_api_policy_pre_p_apps', '1'],
+	['hidden_api_policy_p_apps', '1'],
+	['hidden_api_policy', '1']
+];
+
+/**
+ * The log lines that tell why the receiver did not set the language: its own (tag LocaleSettingReceiver),
+ * its process's (tag appium.settings: the hidden methods Android refused it), and the system's about its
+ * process. Other apps' refused hidden methods are many on a fresh emulator (the Play Store's, Messages')
+ * and are left out, and so are a stack trace's frames, which carry the receiver's tag on each line: either
+ * would push the lines that say what went wrong out of the last twelve.
+ */
+export function receiverLines(log: string): string[] {
+	return log
+		.split('\n')
+		.filter((line) => /LocaleSetting|appium\.settings/.test(line))
+		.filter((line) => !/^\w\/[^:]*:\s+at\s/.test(line))
+		.map((line) => line.trim())
+		.slice(-12);
+}
+
+/**
  * Sets the system's language without root: the shell may not change the configuration itself, but it
  * may grant CHANGE_CONFIGURATION to Appium Settings, whose receiver then does (API 28 locally: the
  * configuration and `persist.sys.locale` read it-IT at once, no restart). The emulator's
- * `-change-locale` changed nothing there. Only `persist.sys.locale` reading the locale counts.
+ * `-change-locale` changed nothing there. The hidden API policy is opened first (HIDDEN_API_POLICY),
+ * and the app stopped, so that the receiver runs in a process that reads it. Only `persist.sys.locale`
+ * reading the locale counts; when it does not, the failure carries the broadcast's whole answer and the
+ * receiver's own log lines (CI run 51769718450: every target from API 31 up stopped here, saying only
+ * "Broadcasting: Intent …").
  */
-export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api'>, locale: { language: string; country: string }, settle = 5000) {
+export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api'>, locale: { language: string; country: string }, settle = 30_000) {
 	const wanted = `${locale.language}-${locale.country}`;
 	const current = async () => (await emulator.sh(['getprop', 'persist.sys.locale'])).trim();
 	if ((await current()) === wanted) return;
 	const pkg = 'io.appium.settings';
 	if (!(await installed(emulator, pkg))) await emulator.install([await settingsApk()]);
 	await emulator.sh(['pm', 'grant', pkg, 'android.permission.CHANGE_CONFIGURATION']);
+	for (const [key, value] of HIDDEN_API_POLICY) await emulator.sh(['settings', 'put', 'global', key, value]);
+	await emulator.sh(['am', 'force-stop', pkg]);
+	await emulator.sh(['logcat', '-c']).catch(() => '');
+	// Stopped, the app could be passed over by a broadcast that leaves stopped packages out: it is
+	// asked for in so many words.
 	const answer = await emulator.sh([
-		'am', 'broadcast', '-a', 'io.appium.settings.locale', '-n', `${pkg}/.receivers.LocaleSettingReceiver`,
+		'am', 'broadcast', '--include-stopped-packages', '-a', 'io.appium.settings.locale', '-n', `${pkg}/.receivers.LocaleSettingReceiver`,
 		'--es', 'lang', locale.language, '--es', 'country', locale.country
 	]);
 	for (const end = Date.now() + settle; ; await delay(250)) {
 		if ((await current()) === wanted) return;
 		if (Date.now() >= end) break;
 	}
-	throw Error(`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ${answer.trim()}`);
+	const lines = receiverLines(await emulator.sh(['logcat', '-d', '-v', 'brief']).catch((error: unknown) => `logcat unread: ${messageOf(error)}`));
+	throw Error(
+		`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ` +
+			`${answer.trim().replace(/\s*\n\s*/g, ' | ')}; the receiver's log: ${lines.join(' | ') || 'nothing'}`
+	);
 }
 
 /**

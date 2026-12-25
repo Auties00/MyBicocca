@@ -27,7 +27,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, TIME_ZONE_METHODS, badging, setLocale, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, TIME_ZONE_METHODS, badging, receiverLines, setLocale, setTimeZone, staticLibraries } from './provision.ts';
 
 after(stopMarkers);
 
@@ -407,12 +407,19 @@ test('which document is a tab the page opened, and which took a tab\'s place', (
 	assert.ok(!claims.has('B') && claims.has('A'));
 });
 
-/** An emulator whose Appium Settings sets `persist.sys.locale` once it may change the configuration. */
+/**
+ * An emulator whose Appium Settings sets `persist.sys.locale` once it may change the configuration and,
+ * as from API 31 on, once the hidden API policy was open when its process started (it is stopped after
+ * the policy changes); otherwise its receiver logs the refusal and answers without the locale.
+ */
 function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
 	const commands: string[] = [];
 	let granted = false;
+	let policy = false;
+	let readsPolicy = false;
+	let log = '';
 	const emulator = {
-		api: async () => 28,
+		api: async () => 31,
 		install: async (paths: string[]) => {
 			commands.push(`install ${paths.length}`);
 			installed = true;
@@ -423,9 +430,26 @@ function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
 			commands.push(line);
 			if (line === 'pm path io.appium.settings') return installed ? 'package:/data/app/io.appium.settings/base.apk\n' : '';
 			if (line.startsWith('pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION')) granted = installed;
+			if (line === 'settings put global hidden_api_policy 1') policy = true;
+			if (line === 'am force-stop io.appium.settings') readsPolicy = policy;
+			if (line === 'logcat -c') log = '';
+			if (line === 'logcat -d -v brief') return log;
 			if (args[0] === 'am' && args[1] === 'broadcast') {
-				if (granted && takes) locale = `${args[args.indexOf('lang') + 1]}-${args[args.indexOf('country') + 1]}`;
-				return 'Broadcast completed: result=-1, data="it_IT"';
+				const head = 'Broadcasting: Intent { act=io.appium.settings.locale flg=0x400000 cmp=io.appium.settings/.receivers.LocaleSettingReceiver (has extras) }\n';
+				if (granted && readsPolicy && takes) {
+					locale = `${args[args.indexOf('lang') + 1]}-${args[args.indexOf('country') + 1]}`;
+					return head + 'Broadcast completed: result=-1, data="it_IT"';
+				}
+				log =
+					'I/LocaleSettingReceiver( 1234): Obtained locale: it_IT\n' +
+					'W/.apps.messaging( 4692): Accessing hidden field Ljava/util/Collections$SynchronizedCollection;->mutex:Ljava/lang/Object; (max-target-o, reflection, denied)\n' +
+					'W/appium.settings( 1234): Accessing hidden method Landroid/app/IActivityManager$Stub$Proxy;->updateConfiguration(Landroid/content/res/Configuration;)Z (max-target-o, reflection, denied)\n' +
+					'E/LocaleSettingReceiver( 1234): Cannot set the system locale to it_IT\n' +
+					'E/LocaleSettingReceiver( 1234): java.lang.NoSuchMethodException: android.app.ActivityManagerNative.getDefault []\n' +
+					Array.from({ length: 14 }, (_, i) => `E/LocaleSettingReceiver( 1234): \tat io.appium.settings.Frame.call${i}(Frame.java:${i})\n`).join('') +
+					'I/ActivityManager(  512): Start proc 1234:io.appium.settings/u0a120 for broadcast\n' +
+					'I/chatty(  512): uid=1000(system) system_server expire 3 lines\n';
+				return head + 'Broadcast completed: result=0, data="java.lang.NoSuchMethodException: android.app.ActivityManagerNative.getDefault []"';
 			}
 			return '';
 		}
@@ -440,15 +464,38 @@ test("the system's language, Italian, through Appium Settings once it may change
 	assert.deepEqual(works.commands, [
 		'pm path io.appium.settings',
 		'pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION',
-		'am broadcast -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang it --es country IT'
+		// The hidden API policy UiAutomator2 opens at a session's start, before any session here; the app
+		// stopped, so its receiver runs in a process that reads it.
+		'settings put global hidden_api_policy_pre_p_apps 1',
+		'settings put global hidden_api_policy_p_apps 1',
+		'settings put global hidden_api_policy 1',
+		'am force-stop io.appium.settings',
+		'logcat -c',
+		'am broadcast --include-stopped-packages -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang it --es country IT'
 	]);
 	// Already Italian: nothing to run.
 	const already = localeEmulator(true, true, 'it-IT');
 	await setLocale(already.emulator, SYSTEM_LOCALE, 0);
 	assert.deepEqual(already.commands, []);
-	// A broadcast that changes nothing fails, naming the language it stayed and the answer.
+});
+
+test("the system's language left unset names the broadcast's whole answer and the receiver's own log", async () => {
 	const stays = localeEmulator(true, false);
-	await assert.rejects(setLocale(stays.emulator, SYSTEM_LOCALE, 0), /stayed en-US, not it-IT, on API 28: Broadcast completed/);
+	await assert.rejects(setLocale(stays.emulator, SYSTEM_LOCALE, 0), (error: Error) => {
+		assert.match(error.message, /stayed en-US, not it-IT, on API 31: Broadcasting: Intent .* \| Broadcast completed: result=0, data="java\.lang\.NoSuchMethodException/);
+		assert.match(error.message, /the receiver's log: .*W\/appium\.settings\( 1234\): Accessing hidden method .*updateConfiguration.*denied/);
+		// Another app's refused hidden methods are not the receiver's.
+		assert.doesNotMatch(error.message, /apps\.messaging/);
+		assert.match(error.message, /E\/LocaleSettingReceiver\( 1234\): Cannot set the system locale to it_IT/);
+		// A trace's 14 frames, tagged like the rest, leave the lines that say what went wrong in.
+		assert.match(error.message, /NoSuchMethodException: android\.app\.ActivityManagerNative\.getDefault \[\]( \||$)/);
+		assert.doesNotMatch(error.message, /Frame\.call/);
+		// The process the broadcast started is said; the system's unrelated lines stay out.
+		assert.match(error.message, /Start proc 1234:io\.appium\.settings/);
+		assert.doesNotMatch(error.message, /chatty/);
+		return true;
+	});
+	assert.deepEqual(receiverLines('I/Other( 1): nothing\nE/LocaleSettingReceiver( 2): Cannot set\n'), ['E/LocaleSettingReceiver( 2): Cannot set']);
 });
 
 /** An emulator whose shell runs `answer` for each command and keeps `persist.sys.timezone`. */
