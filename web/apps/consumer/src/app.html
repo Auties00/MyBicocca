@@ -165,18 +165,41 @@
 			};
 			addEventListener('pointerdown', staying, true);
 			addEventListener('keydown', staying, true);
+			var files = function () {
+				var links = document.querySelectorAll('link[rel="modulepreload"], link[rel="stylesheet"]');
+				// The app's own: a browser extension's style sheet cannot be fetched.
+				return [].slice.call(links).filter(function (link) {
+					return link.href.indexOf(location.origin + '/') === 0;
+				});
+			};
+			/* Safari keeps the failure of a file for the pages after this one too, and imports it from there
+			   without asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5). */
+			var fetchCode = function () {
+				return Promise.all(
+					files().map(function (link) {
+						return fetch(link.href).then(function (response) {
+							return response.arrayBuffer();
+						});
+					})
+				);
+			};
+			var blank = function () {
+				return !document.body || !document.body.innerText.trim();
+			};
 			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page
 			   stays blank. Reload, as preloadRecovery.ts does (same keys): once, and again only for code
 			   further on (startMayReload there, six at most until a start succeeds, whatever the time
 			   between), each reload half a second later than the one before (START_RELOAD_STEP_MS), once
 			   for the files that fail together, and as its reloadUnlessLeaving does: held while the page is
 			   leaving, until it is found to stay (still here 30 s later, or taking a press or a key), and
-			   never once it has gone. With storage blocked, once, remembered in the tab's history entry.
-			   Every reload counted with the app's others (claimAutoReload there: six in ten minutes at most,
+			   never once it has gone. The server is asked first, as its askServer does: iOS Safari tells no
+			   beforeunload, but fails every request of a page being left. With storage blocked, once,
+			   remembered in the tab's history entry. Every reload counted with the app's others (claimAutoReload there: six in ten minutes at most,
 			   in storage and the history entry, cleared by nothing). Offline, none: the page says so, and
 			   starts again once the network is back. Given up, the page says so, with a link to load it
 			   again (#start-failed). */
-			addEventListener('unhandledrejection', function (event) {
+			var lost = false;
+			var repair = function (event) {
 				var reason = event.reason;
 				var message = String((reason && reason.message) || reason);
 				var key = 'mybicocca:preload-reload-at';
@@ -186,10 +209,17 @@
 				var marker = 'mybicoccaStartReload';
 				if (window.__mybicoccaStarted || window.__mybicoccaUnsupported) return;
 				if (!/dynamically imported module|Importing a module script failed/i.test(message)) return;
-				if (window.__mybicoccaReloading) return event.preventDefault();
+				if (window.__mybicoccaReloading) {
+					lost = true;
+					return event.preventDefault();
+				}
 				var giveUp = function () {
+					// Still waiting for a file, the page would not show even this. Stopped, it is left no more.
+					if (document.readyState === 'loading' && !leaving.since && !leaving.gone) window.stop();
 					var failed = document.getElementById('start-failed');
 					if (failed) failed.hidden = false;
+					// For the page its link loads.
+					fetchCode().catch(function () {});
 				};
 				var entry = function () {
 					return history.state && typeof history.state === 'object' ? history.state : {};
@@ -215,10 +245,12 @@
 				};
 				if (recent().length >= 6) return giveUp();
 				var code = (/(https?:\/\/[^\s'"]+|\/[^\s'"]+\.(?:m?js|css))/.exec(message) || [])[1] || '';
+				var before = '';
 				var tried = [];
 				var storage = true;
 				try {
-					tried = (sessionStorage.getItem(triedKey) || '').split(' ').filter(Boolean);
+					before = sessionStorage.getItem(triedKey) || '';
+					tried = before.split(' ').filter(Boolean);
 					if (tried.length && (!code || tried.length >= 6 || tried.indexOf(code) >= 0))
 						return giveUp();
 					sessionStorage.setItem(key, sessionStorage.getItem(key) || '0');
@@ -231,7 +263,22 @@
 				window.__mybicoccaReloading = true;
 				var done = false;
 				var reload = function () {
-					if (done || leaving.gone) return;
+					if (done || leaving.gone || window.__mybicoccaStarted) return;
+					/* Repaired for files that did not come (look, below), and they came meanwhile: slow, not
+					   lost. A failure ends their wait too: reloaded where an import was lost since, or once the
+					   page has said it failed. */
+					var box = document.getElementById('start-failed');
+					if (event.late && !lost && !event.late.some(waiting) && (!box || box.hidden)) {
+						done = true;
+						window.__mybicoccaReloading = false;
+						setTimeout(look, 10000);
+						return;
+					}
+					try {
+						// preloadRecovery.ts reloads already, for the same start.
+						if (storage && (sessionStorage.getItem(triedKey) || '') !== before)
+							return (done = true);
+					} catch (e) {}
 					var times = recent();
 					if (times.length >= 6) return giveUp();
 					times.push(Date.now());
@@ -257,21 +304,126 @@
 					done = true;
 					location.reload();
 				};
-				var start = function () {
-					if (navigator.onLine === false) {
-						giveUp();
-						addEventListener('online', start, { once: true });
-						return;
-					}
+				var answered = function () {
 					var wait = leaving.since ? 30000 - (Date.now() - leaving.since) : 0;
 					if (wait <= 0 && !leaving.gone) return reload();
 					setTimeout(reload, Math.max(wait, 0));
 					addEventListener('pointerdown', reload, true);
 					addEventListener('keydown', reload, true);
 				};
-				if (tried.length) setTimeout(start, tried.length * 500);
-				else start();
-			});
+				/* Any answer but a server's failure calls for the reload. None within 10 s: asked again after
+				   2, 5 and 10 s, and once online; and said, where the page shows nothing and is not just
+				   being left. */
+				var since = Date.now();
+				var waits = [2000, 3000, 5000];
+				var say = function () {
+					if (blank()) giveUp();
+				};
+				var ask = function () {
+					if (done || window.__mybicoccaStarted) return;
+					if (navigator.onLine === false) return say();
+					var unanswered = function () {
+						if (!limit) return;
+						clearTimeout(limit);
+						clearTimeout(late);
+						limit = 0;
+						if (done || window.__mybicoccaStarted) return;
+						if (Date.now() - since > 1500) say();
+						if (waits.length) setTimeout(ask, waits.shift());
+					};
+					var late;
+					var limit = setTimeout(unanswered, 10000);
+					fetch(code || '/_app/version.json', { cache: 'no-store' })
+						.then(function (response) {
+							if (response.status >= 500) return unanswered();
+							clearTimeout(limit);
+							// On a slow network the files take their time: said, and reloaded for all the same.
+							limit = setTimeout(say, 10000);
+							late = setTimeout(answered, 30000);
+							return fetchCode().then(function () {
+								clearTimeout(limit);
+								answered();
+							});
+						})
+						.catch(unanswered);
+				};
+				addEventListener('online', ask);
+				/* Gone back to: a page left before its answer, or before its reload, still shows nothing. */
+				addEventListener('pageshow', function (event) {
+					if (!event.persisted || window.__mybicoccaStarted) return;
+					if (done) say();
+					else ask();
+				});
+				if (event.silent) answered();
+				else if (tried.length) setTimeout(ask, tried.length * 500);
+				else ask();
+			};
+			addEventListener('unhandledrejection', repair);
+			/* Safari can also leave a file cut on its way unanswered, and the page empty without a word (iOS
+			   26.5, the network gone for 3 s). Every 10 s, while nothing shows: once the page's files have
+			   all come to a fetch made now, and one asked for long before it still has not, the start is
+			   repaired as above. On a slow network the page's own come first. Requests made now can be held up
+			   by those that are never answered (a style sheet's, in Firefox even one for another file): when
+			   for 15 s nothing comes, not even the server's answer, only a reload ends it, and nothing can be
+			   asked before. A page being left fails its requests at once instead. A server that answers has
+			   45 s more to send a file: on a slow network one large file holds up the rest. Offline, the page
+			   says so and waits for the network. */
+			// A browser keeps 250 entries unless told otherwise, and a slow start makes more: those past
+			// them would count as files that never came.
+			if (window.performance && performance.setResourceTimingBufferSize)
+				performance.setResourceTimingBufferSize(5000);
+			var waiting = function (link) {
+				return !performance.getEntriesByName(link.href).some(function (entry) {
+					return entry.initiatorType !== 'fetch';
+				});
+			};
+			var look = function () {
+				if (window.__mybicoccaStarted || window.__mybicoccaReloading || !blank()) return;
+				var again = function () {
+					setTimeout(look, 10000);
+				};
+				var late = files().filter(waiting);
+				if (!late.length) return again();
+				var mend = function (silent) {
+					repair({
+						reason: 'Importing a module script failed',
+						silent: silent,
+						late: late,
+						preventDefault: function () {}
+					});
+				};
+				var heard = false;
+				fetch('/_app/version.json', { cache: 'no-store' }).then(
+					function () {
+						heard = true;
+					},
+					function () {}
+				);
+				var silence = new Promise(function (done) {
+					setTimeout(function () {
+						if (heard) setTimeout(done, 45000, true);
+						else done(true);
+					}, 15000);
+				});
+				Promise.race([fetchCode(), silence]).then(
+					function (silent) {
+						if (silent === true) {
+							if (!blank() || !late.every(waiting)) again();
+							else mend(!heard && navigator.onLine !== false);
+							return;
+						}
+						setTimeout(function () {
+							if (window.__mybicoccaStarted || !blank() || !late.some(waiting)) return again();
+							mend();
+						}, 2000);
+					},
+					function () {
+						if (navigator.onLine === false && blank()) mend();
+						else again();
+					}
+				);
+			};
+			if (!window.__mybicoccaUnsupported) setTimeout(look, 10000);
 			/* The text size asked of the system. Where the browser leaves it to the page, it is one scale on
 			   the root, which the type follows (it is in rem), set before the first paint. Two sources:
 			   - iPhone and iPad: the size WebKit gives `-apple-system-body`, 17 px as they ship. Only the
@@ -561,9 +713,9 @@
 				</p>
 			</div>
 		</template>
-		<div style="display: contents">%sveltekit.body%</div>
 		<!-- Shown by the guard above once the app's start has failed for good: plain HTML, readable
-		     with no style sheet or script of the app, and a link that loads the page again without one. -->
+		     with no style sheet or script of the app, and a link that loads the page again without one.
+		     Before the app's script: a page whose style sheet never comes is read no further. -->
 		<div id="start-failed" role="alert" hidden>
 			<p lang="it">
 				MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
@@ -576,5 +728,6 @@
 			<!-- The address as it is, query included: a GET form would drop the query. -->
 			<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
 		</div>
+		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

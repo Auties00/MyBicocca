@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+	askServer,
+	ASK_AGAIN_MS,
 	AUTO_RELOAD_WINDOW_MS,
 	claimAutoReload,
 	failedCode,
@@ -72,6 +74,7 @@ function setup(options: Partial<PreloadRecoveryOptions> = {}) {
 		reload,
 		now: () => 100_000,
 		history: entry(),
+		ask: () => Promise.resolve('there'),
 		...options,
 		isStale
 	});
@@ -445,16 +448,26 @@ describe('reloadUnlessLeaving', () => {
 	});
 });
 
-describe('reloadIfStarting', () => {
-	const base = { isOnline: () => true, now: () => 100_000 };
+/** The server's answer, and what it sets off, settled. */
+const answered = async () => {
+	for (let i = 0; i < 5; i++) await Promise.resolve();
+};
 
-	it('holds the reload of a start that is being left', () => {
+describe('reloadIfStarting', () => {
+	const base = {
+		isOnline: () => true,
+		now: () => 100_000,
+		ask: () => Promise.resolve('there' as const)
+	};
+
+	it('holds the reload of a start that is being left', async () => {
 		const reload = vi.fn();
 		const { leaving, timers, options } = page({ since: 99_000, gone: false });
 		const storage = memoryStorage();
 		expect(
 			reloadIfStarting({ ...base, storage, reload, isStarting: () => true, leaving: options })
 		).toBe(true);
+		await answered();
 		expect(reload).not.toHaveBeenCalled();
 		leaving.gone = true;
 		timers[0].run();
@@ -463,25 +476,30 @@ describe('reloadIfStarting', () => {
 		expect(reloadIfStarting({ ...base, storage, reload, isStarting: () => true })).toBe(true);
 	});
 
-	it('reloads a start once within the cooldown', () => {
+	it('reloads a start once within the cooldown', async () => {
 		const reload = vi.fn();
 		const options = { ...base, storage: memoryStorage(), reload, isStarting: () => true };
 		expect(reloadIfStarting(options)).toBe(true);
+		await answered();
 		expect(reloadIfStarting(options)).toBe(false);
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
-	it('reloads a start again in the cooldown for code further on, as the error page names it', () => {
+	it('reloads a start again in the cooldown for code further on, as the error page names it', async () => {
 		const reload = vi.fn();
 		const { timers, options: leaving } = page();
 		const options = { ...base, storage: memoryStorage(), reload, isStarting: () => true, leaving };
 		expect(reloadIfStarting({ ...options, code: '/_app/a.js' })).toBe(true);
+		// The same start's code failing while the server is asked: one question, one reload.
+		expect(reloadIfStarting({ ...options, code: '/_app/c.js' })).toBe(false);
+		await answered();
 		expect(reloadIfStarting({ ...options, code: '/_app/a.js' })).toBe(false);
 		expect(reloadIfStarting({ ...options, code: '/_app/b.js' })).toBe(true);
 		// The second reload of the cooldown a step later than the first.
 		expect(reload).toHaveBeenCalledTimes(1);
 		expect(timers.map((t) => t.ms)).toEqual([START_RELOAD_STEP_MS]);
 		timers[0].run();
+		await answered();
 		expect(reload).toHaveBeenCalledTimes(2);
 		expect(reloadIfStarting({ ...options })).toBe(false);
 	});
@@ -551,5 +569,296 @@ describe('claimAutoReload', () => {
 			'sveltekit:metadata': { index: 3 },
 			mybicoccaAutoReloads: [1000]
 		});
+	});
+});
+
+describe('asking the server before a start reloads (iOS Safari sends no beforeunload)', () => {
+	const answer = (status: number, type = 'text/javascript', body = '') =>
+		Promise.resolve(new Response(body || null, { status, headers: { 'content-type': type } }));
+
+	it('says whether the code is gone, there, or out of reach, past every cache', async () => {
+		const asked: RequestInit[] = [];
+		const get =
+			(status: number, type?: string, body?: string) => (_url: string, init: RequestInit) => {
+				asked.push(init);
+				return answer(status, type, body);
+			};
+		const code = 'http://h/_app/immutable/chunks/a.js';
+		expect(await askServer(code, '1', get(404))).toBe('gone');
+		expect(await askServer(code, '1', get(410))).toBe('gone');
+		// An older host's answer for a file it no longer has: its page, in the file's place.
+		expect(await askServer(code, '1', get(200, 'text/html; charset=utf-8'))).toBe('gone');
+		expect(await askServer(code, '1', get(200))).toBe('there');
+		expect(await askServer(code, '1', get(200, 'text/css'))).toBe('there');
+		expect(await askServer(code, '1', get(502))).toBe('unreachable');
+		// What iOS Safari answers a page being left, at once, and a network that is gone: Load failed.
+		expect(await askServer(code, '1', () => Promise.reject(new TypeError('Load failed')))).toBe(
+			'unreachable'
+		);
+		expect(asked.every((init) => init.cache === 'no-store')).toBe(true);
+	});
+
+	it('fetches the page\u2019s code again once the server answers, or a reload meets the kept failure', async () => {
+		// Safari 17.5 and 26.5 import a file that failed once from its failure, in the next page too.
+		vi.stubGlobal('document', {
+			querySelectorAll: () => [{ href: 'http://h/a.js' }, { href: 'http://h/b.js' }]
+		});
+		try {
+			const asked: string[] = [];
+			const from = (files: number | 'none') => (url: string, init: RequestInit) => {
+				asked.push(`${url} ${init.cache ?? 'plain'}`);
+				if (/[ab]\.js$/.test(url) && files === 'none')
+					return Promise.reject(new TypeError('Load failed'));
+				return answer(200, 'application/json', '{"version":"1"}');
+			};
+			expect(await askServer('', '1', from(200))).toBe('there');
+			expect(asked).toEqual([
+				'/_app/version.json no-store',
+				'http://h/a.js plain',
+				'http://h/b.js plain'
+			]);
+			// Left meanwhile, or the network gone again: no answer.
+			expect(await askServer('', '1', from('none'))).toBe('unreachable');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('asks for the version when no file is named', async () => {
+		const urls: string[] = [];
+		const version = (served: string) => (url: string) => {
+			urls.push(url);
+			return answer(200, 'application/json', JSON.stringify({ version: served }));
+		};
+		expect(await askServer('', '1', version('1'))).toBe('there');
+		expect(await askServer('', '1', version('2'))).toBe('gone');
+		expect(await askServer('', '1', () => answer(200, 'text/html', '<!doctype html>'))).toBe(
+			'unreachable'
+		);
+		expect(urls).toEqual(['/_app/version.json', '/_app/version.json']);
+	});
+
+	it('does not reload a start the server cannot be asked about: the page being left goes on', async () => {
+		// iOS 17.5 and 26.5: the code cut as the student goes to another address, no beforeunload, the
+		// request to the server failed at once; the reload had brought the page back (2 of 2 each).
+		const reload = vi.fn();
+		const { timers, options: held } = page();
+		const options = {
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => true,
+			leaving: { ...held, shown: () => false },
+			ask: () => Promise.resolve('unreachable' as const)
+		};
+		expect(reloadIfStarting(options)).toBe(true);
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+		// The page is no longer shown: none of the questions again is asked, nothing reloads.
+		for (const timer of timers) timer.run();
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+		// Nothing reloaded, nothing counted: a later failure the server answers is still recovered.
+		expect(reloadIfStarting({ ...options, ask: () => Promise.resolve('gone' as const) })).toBe(
+			true
+		);
+		await answered();
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks again after 2, 5 and 10 s while the page is shown, and reloads once an answer calls for it', async () => {
+		const reload = vi.fn();
+		const answers = ['unreachable', 'unreachable', 'there'] as const;
+		let asked = 0;
+		const { timers, options: held } = page();
+		reloadIfStarting({
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => true,
+			leaving: held,
+			ask: () => Promise.resolve(answers[asked++] ?? 'there')
+		});
+		await answered();
+		expect(timers.map((t) => t.ms)).toEqual(ASK_AGAIN_MS);
+		expect(ASK_AGAIN_MS).toEqual([2000, 5000, 10_000]);
+		timers[0]!.run();
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+		timers[1]!.run();
+		await answered();
+		expect(asked).toBe(3);
+		expect(reload).toHaveBeenCalledTimes(1);
+		// Answered: the last question is not asked.
+		timers[2]!.run();
+		await answered();
+		expect(asked).toBe(3);
+	});
+
+	it('asks again when the browser is online again, and stops asking once a person acts', async () => {
+		const reload = vi.fn();
+		let asked = 0;
+		let online!: () => void;
+		const { timers, options: held, input } = page();
+		reloadIfStarting({
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => true,
+			leaving: { ...held, online: (run: () => void) => void (online = run) },
+			ask: () => (asked++, Promise.resolve('unreachable' as const))
+		});
+		await answered();
+		online();
+		await answered();
+		expect(asked).toBe(2);
+		// The error page's retry, a link, a key: the person's, no more questions of the app's own.
+		input();
+		for (const timer of timers) timer.run();
+		await answered();
+		expect(asked).toBe(2);
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('waits for an answer on its way, and never reloads a page gone meanwhile', async () => {
+		const reload = vi.fn();
+		let reply!: (answer: 'there') => void;
+		const { leaving, options: held } = page({ since: 0, gone: false });
+		reloadIfStarting({
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => true,
+			leaving: held,
+			ask: () => new Promise((done) => (reply = done))
+		});
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+		leaving.gone = true;
+		reply('there');
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('reloads a starting app whose code is gone, and not one whose server is out of reach', async () => {
+		const gone = setup({ isStarting: () => true, ask: () => Promise.resolve('gone') });
+		await gone.fail();
+		await answered();
+		expect(gone.reload).toHaveBeenCalledTimes(1);
+		const away = setup({ isStarting: () => true, ask: () => Promise.resolve('unreachable') });
+		await away.fail();
+		await answered();
+		expect(away.reload).not.toHaveBeenCalled();
+	});
+});
+
+describe('an answer that never comes', () => {
+	it('counts the server out of reach after the limit', async () => {
+		vi.useFakeTimers();
+		try {
+			const asking = askServer(
+				'http://h/_app/a.js',
+				'1',
+				() => new Promise<Response>(() => undefined),
+				500
+			);
+			await vi.advanceTimersByTimeAsync(501);
+			expect(await asking).toBe('unreachable');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('the asking, once it ends or the app starts', () => {
+	it('hears a later failure after giving up, and asks again', async () => {
+		const answers = ['unreachable', 'unreachable', 'unreachable', 'unreachable', 'gone'] as const;
+		let asked = 0;
+		const { timers, options } = page();
+		const { fail, reload } = setup({
+			isStarting: () => true,
+			leaving: options,
+			ask: () => Promise.resolve(answers[asked++] ?? 'gone')
+		});
+		await fail();
+		await answered();
+		for (const timer of timers.splice(0)) timer.run();
+		await answered();
+		expect(asked).toBe(4);
+		expect(reload).not.toHaveBeenCalled();
+		// The server back, the same start's code failing again: asked, and reloaded.
+		await fail();
+		await answered();
+		expect(asked).toBe(5);
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts the server out of reach when the version never finishes arriving', async () => {
+		vi.useFakeTimers();
+		try {
+			const endless = {
+				status: 200,
+				ok: true,
+				headers: new Headers({ 'content-type': 'application/json' }),
+				json: () => new Promise(() => undefined)
+			} as unknown as Response;
+			const asking = askServer('', '1', () => Promise.resolve(endless), 500);
+			await vi.advanceTimersByTimeAsync(501);
+			expect(await asking).toBe('unreachable');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not reload under the person an app that started while the server was asked', async () => {
+		let starting = true;
+		const reload = vi.fn();
+		let reply!: (answer: 'there' | 'gone') => void;
+		const options = {
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => starting,
+			leaving: page().options,
+			ask: () => new Promise<'there' | 'gone'>((done) => (reply = done))
+		};
+		reloadIfStarting(options);
+		starting = false;
+		reply('there');
+		await answered();
+		expect(reload).not.toHaveBeenCalled();
+		// Code gone is another matter: the page started on it cannot go on.
+		const gone = vi.fn();
+		reloadIfStarting({ ...options, reload: gone, isStarting: () => true });
+		reply('gone');
+		await answered();
+		expect(gone).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks once for a start whose error page asked before Vite told of the same failure', async () => {
+		let asked = 0;
+		let reply!: (answer: 'there') => void;
+		const { options } = page();
+		const ask = () => (asked++, new Promise<'there'>((done) => (reply = done)));
+		const { fail, reload } = setup({ isStarting: () => true, leaving: options, ask });
+		reloadIfStarting({
+			isOnline: () => true,
+			now: () => 100_000,
+			storage: memoryStorage(),
+			reload,
+			isStarting: () => true,
+			leaving: options,
+			ask
+		});
+		await fail();
+		expect(asked).toBe(1);
+		reply('there');
+		await answered();
+		expect(reload).toHaveBeenCalledTimes(1);
 	});
 });

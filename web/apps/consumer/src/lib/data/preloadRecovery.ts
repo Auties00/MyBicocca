@@ -147,6 +147,10 @@ export interface LeavingOptions {
 	later?: (run: () => void, ms: number) => void;
 	/** Runs `run` at the page's next press or key (a page taking input is not leaving). */
 	staying?: (run: () => void) => void;
+	/** Runs `run` once the browser is online again. */
+	online?: (run: () => void) => void;
+	/** Whether the page is still shown (visible, not gone). */
+	shown?: () => boolean;
 }
 
 function nextInput(run: () => void): void {
@@ -184,6 +188,106 @@ export function reloadUnlessLeaving(reload: () => void, options: LeavingOptions 
 	later(stay, Math.max(wait, 0));
 	(options.staying ?? nextInput)(stay);
 }
+
+/**
+ * What the server says now of the code that did not load: `gone` (a 404 or 410, or a page served in
+ * its place: an older host's answer for a file it no longer has; or, with no file named, another
+ * version), `there` (the file, as it was), or `unreachable` (no answer: the network gone, or the
+ * page being left, whose requests iOS Safari fails at once).
+ */
+export type ServerAnswer = 'gone' | 'there' | 'unreachable';
+
+/**
+ * Asks the server for `code` (or, with none named, for the version it serves), past every cache.
+ * Only what it answers tells a version gone, which a reload cures, from a network that failed or a
+ * page being left, which a reload would not cure and would undo (iOS Safari sends no
+ * `beforeunload`: a start left while its code loads was reloaded back, 2 of 2 on iOS 17.5).
+ */
+export async function askServer(
+	code: string,
+	version: string | undefined,
+	get: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+	limitMs = ASK_LIMIT_MS
+): Promise<ServerAnswer> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const answer = await Promise.race([
+			get(code || '/_app/version.json', { cache: 'no-store' }).then((r) => read(r, code, version)),
+			new Promise<never>(
+				(_, fail) => (timer = setTimeout(() => fail(new Error('no answer')), limitMs))
+			)
+		]);
+		if (answer === 'unreachable') return answer;
+		clearTimeout(timer);
+		await Promise.race([
+			fetchCode(get),
+			new Promise<void>((done) => (timer = setTimeout(done, FETCH_CODE_LIMIT_MS)))
+		]);
+		return answer;
+	} catch {
+		return 'unreachable';
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** How long a reload waits for the code it is about to need: on a slow network it runs all the same. */
+export const FETCH_CODE_LIMIT_MS = 30_000;
+
+/**
+ * Fetches the code this page asked for ahead of use (Vite adds a link for each file too). Safari
+ * keeps the failure of a file for the pages after this one, and imports it from there without
+ * asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5, where the page
+ * reloaded after a 3 s drop of the network failed again, and so did each one after it).
+ */
+async function fetchCode(get: (url: string, init: RequestInit) => Promise<Response>) {
+	if (typeof document === 'undefined') return;
+	const links = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]');
+	await Promise.all([...links].map(async (link) => (await get(link.href, {})).arrayBuffer()));
+}
+
+async function read(response: Response, code: string, version?: string): Promise<ServerAnswer> {
+	if (response.status === 404 || response.status === 410) return 'gone';
+	if (!response.ok) return 'unreachable';
+	if (code)
+		return /text\/html/i.test(response.headers.get('content-type') ?? '') ? 'gone' : 'there';
+	try {
+		const served = ((await response.json()) as { version?: unknown }).version;
+		return version !== undefined && served !== version ? 'gone' : 'there';
+	} catch {
+		return 'unreachable';
+	}
+}
+
+/**
+ * When a start whose server gave no answer asks again, while the page is still shown: a short drop of
+ * the network repairs itself, as a reload at once did; a page being left gets no answer each time.
+ */
+export const ASK_AGAIN_MS = [2000, 5000, 10_000];
+
+/** Whether the page is still shown: visible, and not gone (`pagehide`). */
+function pageShown(leaving: LeavingOptions | undefined): () => boolean {
+	const left = leaving?.leaving ?? pageLeaving;
+	return () =>
+		!left().gone && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
+}
+
+/** Runs `run` once the browser says it is online again. */
+function nextOnline(run: () => void): void {
+	if (typeof window === 'undefined') return;
+	window.addEventListener('online', run, { once: true });
+}
+
+/**
+ * How long the server is waited for before a start counts it out of reach: an answer that never
+ * comes leaves the error page to say so, and the next failure free to ask again.
+ */
+export const ASK_LIMIT_MS = 10_000;
+
+/** How a start asks the server before it reloads (installPreloadRecovery sets the version it runs). */
+let askNow: (code: string) => Promise<ServerAnswer> = (code) => askServer(code, undefined);
+/** A start's question to the server is on its way: the other code failing meanwhile is the same start's. */
+let askingStart = false;
 
 /** How long a page of the app must stay shown, with no error, for the app to count as started. */
 export const STARTED_AFTER_MS = 1000;
@@ -229,6 +333,9 @@ export function markStarted(): void {
 	}
 	// For the page's own guard in app.html, which reloads a start that failed to load.
 	(window as Window & { __mybicoccaStarted?: boolean }).__mybicoccaStarted = true;
+	// Its message too: said of a first try, after which the app started all the same.
+	const failed = typeof document === 'undefined' ? null : document.getElementById('start-failed');
+	if (failed) failed.hidden = true;
 }
 
 export interface PreloadRecoveryOptions {
@@ -246,6 +353,10 @@ export interface PreloadRecoveryOptions {
 	leaving?: LeavingOptions;
 	/** The history entry where the reloads are counted too (`claimAutoReload`); the page's own by default. */
 	history?: HistoryLike | null;
+	/** The version this tab runs, for the server's answer when the failed code is not named. */
+	version?: string;
+	/** What the server says of the code before a start reloads for it (`askServer` by default). */
+	ask?: (code: string) => Promise<ServerAnswer>;
 }
 
 /**
@@ -278,6 +389,9 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 	const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
 	const isStarting = options.isStarting ?? (() => !started);
 	const entry = options.history !== undefined ? options.history : pageHistory();
+	const ask = options.ask ?? ((code: string) => askServer(code, options.version));
+	askNow = ask;
+	askingStart = false;
 
 	let checking = false;
 	/** A start's reload is on its way: the other code failing meanwhile is the same start's. */
@@ -290,11 +404,21 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions): () => v
 		/* Starting, the page is reloaded, if the reload can be remembered. */
 		if (isStarting()) {
 			const code = failedCode(payload);
-			if (startReloading) return;
+			if (startReloading || askingStart) return;
 			if (!startMayReload(storage, code) || !canWrite(storage)) return;
 			if (autoReloads(storage, entry, now()).length >= MAX_AUTO_RELOADS) return;
 			startReloading = true;
-			reloadStart(storage, entry, code, reload, now, options.leaving);
+			reloadStart(
+				storage,
+				entry,
+				code,
+				reload,
+				now,
+				options.leaving,
+				ask,
+				isStarting,
+				() => (startReloading = false)
+			);
 			return;
 		}
 
@@ -384,7 +508,12 @@ function rememberStartReload(
 
 /**
  * Reloads a start for `code`, after START_RELOAD_STEP_MS for each reload of the cooldown before it,
- * and as `reloadUnlessLeaving` lets it.
+ * once the server has answered that a reload is what helps (`askServer`: the code gone, or there and
+ * cut on its way), and as `reloadUnlessLeaving` lets it. No answer, no reload: the network is gone
+ * (the error page says so, with the way to load it again), or the page is being left, which iOS
+ * Safari tells by nothing else in time. An answer still on its way is waited for. Unanswered, it asks
+ * again while the page is still shown (ASK_AGAIN_MS, and when the browser is online again) until a
+ * person acts on the page.
  */
 function reloadStart(
 	storage: Pick<Storage, 'getItem' | 'setItem'> | null,
@@ -392,13 +521,68 @@ function reloadStart(
 	code: string,
 	reload: () => void,
 	now: () => number,
-	leaving: LeavingOptions | undefined
+	leaving: LeavingOptions | undefined,
+	ask: (code: string) => Promise<ServerAnswer>,
+	isStarting: () => boolean,
+	ended: () => void = () => undefined
 ): void {
 	const before = readTried(storage).length;
-	const go = () =>
-		reloadUnlessLeaving(() => {
-			if (rememberStartReload(storage, entry, now(), code)) reload();
-		}, leaving);
+	const later = leaving?.later ?? ((run, ms) => void setTimeout(run, ms));
+	const shown = leaving?.shown ?? pageShown(leaving);
+	let stopped = false;
+	/** Questions on their way, and questions again still to come. */
+	let open = 0;
+	let left = 0;
+	const stop = () => {
+		if (stopped) return;
+		stopped = true;
+		askingStart = false;
+		ended();
+	};
+	/** One question; a reload where its answer calls for one, and no more questions then. */
+	const once = (first: boolean) => {
+		if (stopped) return;
+		open++;
+		void ask(code)
+			.catch((): ServerAnswer => 'unreachable')
+			.then((answer) => {
+				open--;
+				if (stopped) return;
+				if (answer === 'there' && !isStarting()) return stop();
+				if (answer !== 'unreachable') {
+					stopped = true;
+					askingStart = false;
+					reloadUnlessLeaving(() => {
+						// app.html's guard reloads already, for the same start.
+						if (readTried(storage).length > before) return;
+						if (rememberStartReload(storage, entry, now(), code)) reload();
+					}, leaving);
+					return;
+				}
+				if (first) askAgain();
+				else if (open === 0 && left === 0) stop();
+			});
+	};
+	/** Asked again while the page is still shown: a short drop of the network ends by itself. */
+	const again = () => {
+		left--;
+		if (stopped) return;
+		if (shown()) once(false);
+		else if (open === 0 && left <= 0) stop();
+	};
+	const askAgain = () => {
+		left = ASK_AGAIN_MS.length;
+		for (const ms of ASK_AGAIN_MS) later(again, ms);
+		(leaving?.online ?? nextOnline)(() => {
+			if (!stopped && shown()) once(false);
+		});
+		// The person acting first (the error page's retry, a link, a key) ends the asking.
+		(leaving?.staying ?? nextInput)(stop);
+	};
+	const go = () => {
+		askingStart = true;
+		once(true);
+	};
 	if (before === 0) go();
 	else
 		(leaving?.later ?? ((run, ms) => void setTimeout(run, ms)))(go, before * START_RELOAD_STEP_MS);
@@ -454,7 +638,7 @@ function writeTimestamp(storage: Pick<Storage, 'setItem'> | null, timestamp: num
 export function reloadIfStarting(
 	options: Pick<
 		PreloadRecoveryOptions,
-		'storage' | 'isOnline' | 'isStarting' | 'reload' | 'now' | 'leaving' | 'history'
+		'storage' | 'isOnline' | 'isStarting' | 'reload' | 'now' | 'leaving' | 'history' | 'ask'
 	> & {
 		/** The address of the code that did not load: '' when it is not known. */
 		code?: string;
@@ -465,11 +649,21 @@ export function reloadIfStarting(
 	const code = options.code ?? '';
 	if (!(options.isStarting ?? (() => !started))()) return false;
 	if (!(options.isOnline ?? (() => navigator.onLine !== false))()) return false;
+	if (askingStart) return false;
 	if (!startMayReload(storage, code)) return false;
 	if (!canWrite(storage)) return false;
 	const entry = options.history !== undefined ? options.history : pageHistory();
 	if (autoReloads(storage, entry, now()).length >= MAX_AUTO_RELOADS) return false;
 	const reload = options.reload ?? (() => window.location.reload());
-	reloadStart(storage, entry, code, reload, now, options.leaving);
+	reloadStart(
+		storage,
+		entry,
+		code,
+		reload,
+		now,
+		options.leaving,
+		options.ask ?? askNow,
+		options.isStarting ?? (() => !started)
+	);
 	return true;
 }
