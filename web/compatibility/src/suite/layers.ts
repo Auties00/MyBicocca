@@ -65,6 +65,7 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await visit(d, site, layer.route);
 	await runSteps(d, layer.open);
 	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
+	if (layer.shows) await runSteps(d, [layer.shows]);
 	if (layer.fill) await runSteps(d, [layer.fill]);
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
 	await settled(d);

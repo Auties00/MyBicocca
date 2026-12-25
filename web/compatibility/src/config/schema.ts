@@ -56,6 +56,11 @@ export const Layer = z.object({
 	uses: z.array(z.string()),
 	route: z.string(),
 	open: z.array(Step),
+	/**
+	 * What it shows, where it opens from another layer (the sign-out's question over the account
+	 * sheet): the one below is open already, and says nothing of whether this one is.
+	 */
+	shows: Step.optional(),
 	/** Typed into the layer once it is open. */
 	fill: Step.optional(),
 	/** What the browser must offer for the layer to open at all. */
