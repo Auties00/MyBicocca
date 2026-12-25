@@ -38,7 +38,8 @@ function strings() {
 const primary = (tag: string | null) => (tag ?? '').trim().split('-')[0].toLowerCase();
 
 /**
- * Where text is not the interface's: marked untranslatable, a map's labels, or content the app gives
+ * Where text is not the interface's: marked untranslatable, in a map still starting (a map that is
+ * ready has lost MapLibre's class, and is looked at), or content the app gives
  * a language other than the page's with `lang` below the root (`lang=""`: one it does not know).
  * The nearest `lang` decides, by primary subtag and in any case: content marked with the page's own
  * language (release notes written in English, the interface's own word inside a teacher's text) is

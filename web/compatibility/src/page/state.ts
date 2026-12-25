@@ -12,7 +12,11 @@ export function pending(): true | string {
 	if (heading?.textContent?.trim() === '500')
 		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
 	if (!heading) return 'no heading yet';
-	return document.querySelector('.sk, .maplibregl-map:not(.ready)') ? 'still loading' : true;
+	if (document.querySelector('.sk')) return 'still loading';
+	// By the app's own marks (MapCanvas.svelte, MapView.svelte), there before the map's code has loaded.
+	// Where the map can't be drawn (no WebGL 2) it never is ready, and a note says so.
+	const waits = document.querySelector('.canvas:not(.ready)') && !document.querySelector('.failed[role="status"]');
+	return waits ? 'the map is not ready' : true;
 }
 
 /** How many layers are open, one above the other. */

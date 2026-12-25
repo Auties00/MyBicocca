@@ -1644,6 +1644,27 @@ for (const browserName of browsers)
 			} else assert.equal(drawn.fallback, 'The map cannot be drawn on this device.');
 		});
 
+		test('a page with the map is finished once the map is ready, or says it cannot be drawn', async () => {
+			// The fixture's own end first: its map drawn, or its note.
+			await open('map');
+			assert.equal(await call('pending'), true);
+			await open('map', { noWebGL: true });
+			assert.equal(await call('pending'), true, 'the note is there, the map never is ready');
+			const canvas = (classes: string) =>
+				browser.execute((to: string) => {
+					document.querySelector('.failed')?.remove();
+					document.getElementById('canvas')!.className = to;
+				}, classes);
+			// Before the map's code has loaded the container has the app's class alone.
+			await canvas('canvas');
+			assert.equal(await call('pending'), 'the map is not ready');
+			await canvas('canvas maplibregl-map');
+			assert.equal(await call('pending'), 'the map is not ready');
+			// Ready, the app's classes replace MapLibre's.
+			await canvas('canvas ready');
+			assert.equal(await call('pending'), true);
+		});
+
 		test('inspect, layout shift and the rest answer JSON', async () => {
 			await open('controls');
 			const state = await call('inspect', '#save');
