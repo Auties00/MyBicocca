@@ -18,7 +18,19 @@ area(() => {
 			const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current]), nav a[data-shell-destination]:not([aria-current])';
 			if (await d.call('exists', [nav])) {
 				const destination = await d.call('destination', [nav]);
-				await d.press({ css: nav });
+				// That very link is pressed, scrolled to if need be: of several matches seek would take the
+				// first one in reach, which is another destination where the first is out of sight (the rail
+				// of android-36-phone-chrome-1 on its side at text 200 %, taller than its window, its
+				// Calendario scrolled away: E-learning was pressed and /calendar waited for, CI run
+				// 51780356296).
+				// Its href is the address last shown there (TabMemory), the path with a query perhaps.
+				const link = nav
+					.split(', ')
+					.flatMap((one) => [`${one}[href="${destination}"]`, `${one}[href^="${destination}?"]`])
+					.join(', ');
+				const own = await d.call('exists', [link]);
+				if (!own) console.warn(`translated ${route}: no nav link leads to ${destination}; the first in reach is pressed`);
+				await d.press({ css: own ? link : nav });
 				await until(async () => new URL(await d.call('url', [], { again: true })).pathname, (p) => p === destination, `the app to reach ${destination}`, 30_000);
 				await shown(d, `${destination} after translating`);
 			}
