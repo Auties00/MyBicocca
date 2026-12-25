@@ -17,6 +17,7 @@
 	import { compact } from './media.ts';
 	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
+	import { filterStrip } from './stickyStrip.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
 	interface Props {
@@ -150,6 +151,7 @@
 		class="meta pinned"
 		data-sticky-join={compact.current ? '' : undefined}
 		data-solid-topbar={compact.current ? '' : undefined}
+		{@attach chrome && compact.current ? filterStrip : undefined}
 	>
 		{@render meta()}
 	</div>

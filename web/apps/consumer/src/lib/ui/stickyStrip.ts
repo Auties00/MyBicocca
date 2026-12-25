@@ -1,14 +1,14 @@
 import type { Attachment } from 'svelte/attachments';
 
-// A registry of the strips mounted, never rendered.
-const strips = new Set<HTMLElement>();
+// The strips mounted, and whether the page's scroll padding keeps clear of each; never rendered.
+const strips = new Map<HTMLElement, boolean>();
 let observer: ResizeObserver | undefined;
 const listeners = new Set<() => void>();
 
+const tallest = (some: HTMLElement[]) => Math.max(0, ...some.map((strip) => strip.offsetHeight));
+
 /** The height of the tallest strip mounted, 0 with none. */
-export function stickyStripHeight(): number {
-	return Math.max(0, ...[...strips].map((strip) => strip.offsetHeight));
-}
+export const stickyStripHeight = () => tallest([...strips.keys()]);
 
 /** Calls `listener` as a strip comes, goes or changes height, until the function returned is called. */
 export function onStickyStrip(listener: () => void): () => void {
@@ -16,10 +16,10 @@ export function onStickyStrip(listener: () => void): () => void {
 	return () => void listeners.delete(listener);
 }
 
-/** The tallest strip mounted, as the root's `--sticky-strip`; none, and it is gone. */
+/** The tallest strip to keep clear of, as the root's `--sticky-strip`; none, and it is gone. */
 function declare() {
 	const root = document.documentElement;
-	const height = stickyStripHeight();
+	const height = tallest([...strips].flatMap(([strip, clear]) => (clear ? strip : [])));
 	if (height) root.style.setProperty('--sticky-strip', `${height}px`);
 	else root.style.removeProperty('--sticky-strip');
 	for (const listener of listeners) listener();
@@ -32,9 +32,18 @@ function declare() {
  * Shift+Tab up a course's open sections left 12 controls under its tabs at the root's padding alone
  * (64 px, the top bar's), in Chrome. The tallest strip mounted counts; its height follows the strip.
  */
-export const stickyStrip: Attachment<HTMLElement> = (strip) => {
+export const stickyStrip: Attachment<HTMLElement> = (strip) => put(strip, true);
+
+/**
+ * A strip of filters (PageHeader's): counted in the room the shell's bars leave (barRoom.ts), and not
+ * in the scroll padding. Its own filters stand inside that padding, so the page would scroll up by
+ * 265 px as one takes the focus, in Chrome.
+ */
+export const filterStrip: Attachment<HTMLElement> = (strip) => put(strip, false);
+
+function put(strip: HTMLElement, clear: boolean) {
 	observer ??= new ResizeObserver(declare);
-	strips.add(strip);
+	strips.set(strip, clear);
 	observer.observe(strip);
 	declare();
 	return () => {
@@ -42,4 +51,4 @@ export const stickyStrip: Attachment<HTMLElement> = (strip) => {
 		observer?.unobserve(strip);
 		declare();
 	};
-};
+}
