@@ -142,9 +142,11 @@
 </div>
 
 <style>
+	/* Safari 17.5 made a row of minmax(0, 1fr) here no higher than the window: the list under the video
+	   stayed out of the scroll's reach. */
 	.watch {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
 		grid-template-columns: minmax(0, 1fr);
 		min-block-size: 100dvh;
 		background: var(--bg);
