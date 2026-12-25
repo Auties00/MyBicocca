@@ -6,6 +6,7 @@
 	import { keepFieldInSight } from './fieldInSight.ts';
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
+	import { noticeInSight } from './noticeInSight.ts';
 	import { compact } from './media.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, shownHeight } from './viewport.ts';
@@ -209,6 +210,7 @@
 	bind:this={sheet}
 	{@attach short}
 	{@attach fieldInSight}
+	{@attach open ? noticeInSight : undefined}
 	class={[
 		'overlay',
 		`wide-${wide}`,
