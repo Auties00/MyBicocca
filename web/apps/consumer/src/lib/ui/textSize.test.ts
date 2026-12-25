@@ -483,6 +483,40 @@ describe('a page fitted to a screen under 320 pixels', () => {
 		expect(page).toMatchObject({ ...untouched, sent: expect.anything() });
 	});
 
+	it('is the same page upright and turned, though Firefox tells the screen one turn late', () => {
+		const UP = [270, 585] as const;
+		const SIDE = [585, 270] as const;
+		// Upright, turned, and so on: what Firefox 136 said each time.
+		const told = [SIDE, UP, UP, SIDE, UP];
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [...told[0]] });
+		for (const screen of told) {
+			[page.size.width, page.size.height] = screen;
+			page.send('resize');
+			expect(page.viewport.content).toBe('width=320, initial-scale=0.843, viewport-fit=cover');
+		}
+	});
+
+	it.each([
+		[320, 640],
+		[342, 741],
+		[360, 780],
+		[390, 844],
+		[820, 1180]
+	])('leaves the page of a screen of %i by %i as it is, turned and told late', (short, long) => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [long, short] });
+		for (const [width, height] of [
+			[long, short],
+			[short, long],
+			[short, long],
+			[long, short]
+		]) {
+			[page.size.width, page.size.height] = [width, height];
+			page.send('resize');
+			expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+			expect(page).toMatchObject({ root: '', marks: [] });
+		}
+	});
+
 	it('comes to at most twice the size, with what the browser already scales', () => {
 		expect(open({ userAgent: FIREFOX_ANDROID, screen: [120, 300] }).root).toBe('200%');
 		const scaled = open({ userAgent: FIREFOX_ANDROID, screen: [160, 400], initial: 24 });

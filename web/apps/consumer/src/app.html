@@ -776,15 +776,11 @@
 				var fitScreen = function () {
 					var narrow = Math.min(screen.width, screen.height);
 					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
+					// Not the width on its side: the browser itself widens the page to what is visible, and
+					// Firefox 136 tells which way the screen stands one turn late.
 					var scale = Math.floor((narrow / 320) * 1000) / 1000;
 					var content =
-						narrow < 320
-							? 'width=' +
-								Math.round((screen.width * 320) / narrow) +
-								', initial-scale=' +
-								scale +
-								', viewport-fit=cover'
-							: natural;
+						narrow < 320 ? 'width=320, initial-scale=' + scale + ', viewport-fit=cover' : natural;
 					var held = natural + ', minimum-scale=1, maximum-scale=1';
 					// Only a phone's browser fits the page: a desktop's window zoomed to so few pixels does not.
 					fitted = narrow < 320 && /Android/.test(navigator.userAgent) ? 320 / narrow : 1;
