@@ -1015,16 +1015,29 @@ return true;`,
 	 * Waits for the on-screen keyboard after a field was pressed. An iPad that shows its keyboard
 	 * minimized, as the shortcut bar at the bottom (CI, iPadOS 15.5: every field after the first time
 	 * the keyboard was put away), gets its keys back the way a person brings them up: the bar's
-	 * keyboard button. Without the keys, what is on the screen and the simulator's keyboard settings
-	 * are kept in the results, and the fill fails: nothing is typed around the on-screen keyboard.
+	 * keyboard button. A sheet of the system in the keyboard's place (iOS 26.5's "Never Forget a
+	 * Password Again") is declined and the field pressed again, as a person would. Without the keys, what is on the screen
+	 * and the simulator's keyboard settings are kept in the results, and the fill fails: nothing is
+	 * typed around the on-screen keyboard.
 	 */
 	private async keysUp(css: string) {
 		const tablet = isTablet(this.core.target);
 		const pressed = Date.now();
 		let raised: string | undefined;
+		let answered: string[] | undefined;
 		try {
 			await until('the software keyboard', 20000, async () => {
 				if (await this.keyboardShown()) return true;
+				if (!answered && Date.now() - pressed > 2000) {
+					answered = await this.answer();
+					if (answered.length) {
+						// Declined, it leaves the field with the page's focus and no keys (rented Mac, iOS 26.5:
+						// none in 18 s): a person presses the field again.
+						console.log(`${this.info.device} showed no keys: ${answered.join(', ')} stood in their place; ${css} pressed again`);
+						await this.press({ css });
+						return false;
+					}
+				}
 				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
 				return false;
 			});

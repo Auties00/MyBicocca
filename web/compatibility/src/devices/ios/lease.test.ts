@@ -196,6 +196,27 @@ function covered(state: { covers: Record<string, string>; keyboard: boolean; hit
 	return { device, clicks };
 }
 
+test("a sheet in the keyboard's place is declined and the field pressed again, which brings the keys", async () => {
+	const { core, device } = setup();
+	const clicks: string[] = [];
+	const wanted: Record<string, string> = { 'Never Forget a Password Again': 'sheet', 'Not Now': 'not-now' };
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => clicks.includes('the field'),
+		findElements: async (using: string, value: string) => {
+			if (using === '-ios class chain' || clicks.length) return [];
+			return Object.entries(wanted).flatMap(([label, ELEMENT]) => (value.includes(`"${label}"`) ? [{ ELEMENT }] : []));
+		},
+		isElementDisplayed: async () => true,
+		getElementAttribute: async () => '',
+		elementClick: async (id: string) => void clicks.push(id)
+	});
+	const field = device as unknown as { keysUp(css: string): Promise<void>; press(what: { css: string }): Promise<void> };
+	field.press = async ({ css }) => void clicks.push(css === 'input' ? 'the field' : css);
+	await field.keysUp('input');
+	assert.deepEqual(clicks, ['not-now', 'the field']);
+});
+
 test("what of the browser's own covers the page is named: an alert, a sheet or menu, or a modal over an untouchable page", async () => {
 	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: true }).device.popups.windows(), []);
 	assert.deepEqual(await covered({ covers: { a: 'Enable Translation?' }, keyboard: false, hittable: true }).device.popups.windows(), ['Enable Translation?']);

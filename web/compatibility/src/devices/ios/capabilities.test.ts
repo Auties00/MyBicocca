@@ -89,6 +89,10 @@ test('popups are found and declined in iOS 15 and later wordings', () => {
 	// iOS 18.6 (CI run 51320866412).
 	assert.match(password.find, /Do you want to save your password/);
 	assert.equal(POPUPS.find((p) => p.name.includes('strong password'))!.keyboardDown, true);
+	// iOS 26.5's sheet in the keyboard's place: declined, never "Use Passwords".
+	const passwords = POPUPS.find((p) => /Never Forget a Password Again/.test(p.find))!;
+	assert.equal(buttons(passwords), 'type == "XCUIElementTypeButton" AND label IN {"Not Now"}');
+	assert.equal(passwords.keyboardDown, undefined);
 	const translation = POPUPS.find((p) => p.name === "Declining Safari's translation")!;
 	assert.match(translation.find, /Enable Translation/);
 	assert.equal(buttons(translation), 'type == "XCUIElementTypeButton" AND label IN {"Not Now"}');
