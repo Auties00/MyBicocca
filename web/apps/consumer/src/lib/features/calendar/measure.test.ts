@@ -122,6 +122,17 @@ describe('cardText', { timeout: 30_000 }, () => {
 		expect(cardText(lesson).rangeSmall).toBeGreaterThanOrEqual(least);
 		expect(cardText(lesson).rangeSmall).toBeLessThan(least + 0.75);
 	});
+
+	it('sets the short label narrower before it gives way to a dot', async () => {
+		page(32, 1, 2);
+		const { cardText } = await import('./measure.ts');
+		const { cardDensity, ICON_PADDING } = await import('./layout.ts');
+		const text = cardText(lesson);
+		// "ASD" at 22px: 36.3px wide, 32.7 a step narrower.
+		expect(text.label).toBe(32.75);
+		expect(cardDensity(33 + ICON_PADDING, 120, text)).toBe('label');
+		expect(cardDensity(32 + ICON_PADDING, 120, text)).toBe('dot');
+	});
 });
 
 describe('stretchFor', { timeout: 30_000 }, () => {

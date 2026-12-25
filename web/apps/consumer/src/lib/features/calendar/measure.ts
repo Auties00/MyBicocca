@@ -229,7 +229,7 @@ export function cardText(event: CalendarEvent): CardText {
 		word: Math.max(0, ...words.map((word) => textWidth(word, cardFonts.title))),
 		range: timeWidth(timeRange(event), cardFonts.time),
 		rangeSmall: timeWidth(timeRange(event), cardFonts.timeSmall, 'semi-condensed'),
-		label: textWidth(compactLabel(event), cardFonts.label),
+		label: textWidth(compactLabel(event), cardFonts.label, 'semi-condensed'),
 		start: timeWidth(clockTime(event.start), cardFonts.small, 'condensed'),
 		timeAndTitle: linesHeight(cardFonts.timeSmall, cardFonts.titleSmall),
 		// 2px above and below, 1px between.

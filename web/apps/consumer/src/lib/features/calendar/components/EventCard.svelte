@@ -67,6 +67,10 @@
 	const place = $derived(locationLine(event));
 	const time = $derived(timeRange(event));
 	const title = $derived(displayTitle(event));
+	const labelClass = $derived(
+		(density === 'icon' || density === 'label') &&
+			stretchFor(compactLabel(event), cardFonts.label, widthPx - ICON_PADDING, textWidth)
+	);
 	/* A full card has room for its time as it is, or it would be a tight one. */
 	const timeClass = $derived(
 		density === 'icon'
@@ -154,7 +158,7 @@
 		<span class={['line', lineClass]} lang="it" aria-hidden="true">{line}</span>
 	{:else if density === 'label' || density === 'icon'}
 		<span class="lead" aria-hidden="true">
-			<span class="short">{compactLabel(event)}</span>
+			<span class={['short', labelClass]}>{compactLabel(event)}</span>
 			{#if density === 'icon'}
 				<span class={['start', timeClass]}>{clockTime(event.start)}</span>
 			{/if}
