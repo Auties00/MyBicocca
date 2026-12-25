@@ -471,10 +471,10 @@
 
 		/*
 		 * Between unpinned bars the map takes all the window but a strip: moved with a finger itself, it
-		 * would leave nowhere to scroll from.
+		 * would leave nowhere to scroll from. A finger's height: `--control-h` grows with the text.
 		 */
 		.fill-viewport.unpinned .main :global([data-page-fill='viewport']) {
-			block-size: calc(100dvh - var(--control-h));
+			block-size: calc(100dvh - min(var(--control-h), 44px));
 		}
 	}
 

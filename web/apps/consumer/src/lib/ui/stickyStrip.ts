@@ -37,7 +37,8 @@ export const stickyStrip: Attachment<HTMLElement> = (strip) => put(strip, true);
 /**
  * A strip of filters (PageHeader's): counted in the room the shell's bars leave (barRoom.ts), and not
  * in the scroll padding. Its own filters stand inside that padding, so the page would scroll up by
- * 265 px as one takes the focus, in Chrome.
+ * 265 px as one takes the focus, in Chrome. So for any strip always over a list, as the grip of the
+ * map's sheet.
  */
 export const filterStrip: Attachment<HTMLElement> = (strip) => put(strip, false);
 

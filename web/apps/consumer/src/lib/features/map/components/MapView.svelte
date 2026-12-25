@@ -20,12 +20,13 @@
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
+	import { headCrowds, sheetHeights, sheetStand, type Detent } from '../sheetHeights.ts';
 	import { MapState, setMapView, type Insets } from '../view.svelte.ts';
 	import BuildingDetail from './BuildingDetail.svelte';
 	import Directory from './Directory.svelte';
 	import MapCanvas, { type MapFailure } from './MapCanvas.svelte';
 	import MapPanel from './MapPanel.svelte';
-	import MapSheet, { type Detent } from './MapSheet.svelte';
+	import MapSheet from './MapSheet.svelte';
 	import RoomDetail from './RoomDetail.svelte';
 	import { compact } from '#lib/ui/media.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
@@ -63,7 +64,7 @@
 	const view = setMapView(
 		new MapState(
 			() => parseFilter(page.url.searchParams),
-			() => !compact.current || detent === 'full',
+			() => !compact.current || stand === 'full',
 			() => catalog.data,
 			untrack(() => parseQuery(page.url.searchParams))
 		)
@@ -95,6 +96,7 @@
 	let topInset = $state(0);
 	let tabZone = $state(0);
 	let band = $state(0);
+	let leastList = $state(0);
 	let panelWidth = $state(0);
 	let cornerHeight = $state(0);
 	let noteHeight = $state(0);
@@ -120,12 +122,11 @@
 	let drag = $state<number>();
 	/* What covers the top of the map: the top bar, or the offline band under it. */
 	const top = $derived(Math.max(topInset, band));
-	const heights = $derived.by((): Record<Detent, number> => {
-		const full = Math.max(0, height - top - 8);
-		const peek = Math.min(full, 24 + headHeight + tabZone);
-		const half = Math.min(full, Math.max(peek + 96, Math.round(height * 0.55)));
-		return { peek, half, full };
-	});
+	const sheetRoom = $derived({ height, top, head: headHeight, tabZone });
+	const heights = $derived(sheetHeights(sheetRoom));
+	const stand = $derived(sheetStand(heights, detent));
+	/* Too little of the list would show under the head: raised, the sheet scrolls both. */
+	const whole = $derived(compact.current && stand === 'full' && headCrowds(sheetRoom, leastList));
 	const shown = $derived(drag ?? heights[detent]);
 
 	/* A raised sheet leaves no map to recentre, nor does a lowered one on a very low screen. */
@@ -180,7 +181,7 @@
 			const row = root?.querySelector<HTMLElement>(selector);
 			if (!row) continue;
 			row.focus({ preventScroll: true });
-			const body = row.closest<HTMLElement>('[data-level-body]');
+			const body = row.closest<HTMLElement>(whole ? '[data-level]' : '[data-level-body]');
 			if (!body) return;
 			const box = row.getBoundingClientRect();
 			const area = body.getBoundingClientRect();
@@ -330,11 +331,13 @@
 	<span class="probe top" bind:offsetHeight={topInset}></span>
 	<span class="probe tab" bind:offsetHeight={tabZone}></span>
 	<span class="probe band" bind:offsetHeight={band}></span>
+	<span class="probe list" bind:offsetHeight={leastList}></span>
 
 	{#if compact.current}
 		<MapSheet
 			label={m.map_title()}
-			{detent}
+			detent={stand}
+			{whole}
 			{heights}
 			visible={shown}
 			ondrag={(value) => (drag = value)}
@@ -480,6 +483,11 @@
 		block-size: var(--shell-band);
 	}
 
+	/* Three lines: the least of the list to show under the sheet's head. */
+	.probe.list {
+		block-size: 4.5rem;
+	}
+
 	/* Over the top of the map: the camera frames the pins below it. */
 	.failed {
 		position: absolute;
@@ -618,5 +626,12 @@
 
 	.missing {
 		padding: var(--sp-4);
+	}
+
+	/* It is no level: in a low sheet it scrolls by itself, clear of the tab bar. */
+	.compact .missing {
+		block-size: 100%;
+		overflow-y: auto;
+		padding-block-end: var(--level-end, var(--sp-4));
 	}
 </style>
