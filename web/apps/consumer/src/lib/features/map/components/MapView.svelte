@@ -16,6 +16,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { BuildingData } from '../buildingData.svelte.ts';
 	import { buildings, findBuilding, type BuildingCategory } from '../catalog.ts';
+	import { CORNER_GAP, cornerFits } from '../cornerRoom.ts';
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
@@ -116,6 +117,12 @@
 	});
 	const shown = $derived(drag ?? heights[detent]);
 
+	/* A raised sheet leaves no map to recentre, nor does a lowered one on a very low screen. */
+	const cornerAway = $derived(
+		compact.current &&
+			(detent !== 'peek' || !cornerFits({ height, top, sheet: heights.peek, corner: cornerHeight }))
+	);
+
 	/* The corner's buttons follow the sheet only once it is measured, so the first layout doesn't slide them up from the screen's foot. */
 	let cornerSettled = $state(false);
 	$effect(() => {
@@ -203,11 +210,14 @@
 		if (compact.current) {
 			/* Raised all the way the sheet leaves no map to frame in: the framing stays as it was. */
 			const covered = heights[detent === 'full' ? 'half' : detent];
+			const corner = cornerFits({ height, top, sheet: covered, corner: cornerHeight })
+				? cornerHeight
+				: 0;
 			/* The recentre button stands on the sheet's edge. */
 			return {
 				top: top + 12 + (failure ? noteHeight : 0),
 				right: 12,
-				bottom: covered + 12 + cornerHeight,
+				bottom: covered + CORNER_GAP + corner,
 				left: 12
 			};
 		}
@@ -386,7 +396,9 @@
 	{/if}
 
 	<div
-		class={['corner', { hidden: compact.current && detent !== 'peek', settled: cornerSettled }]}
+		class={['corner', { hidden: cornerAway, settled: cornerSettled }]}
+		style:--corner-gap={`${CORNER_GAP}px`}
+		inert={cornerAway}
 		bind:offsetHeight={cornerHeight}
 	>
 		{#if !compact.current}
@@ -495,7 +507,7 @@
 	.compact .corner {
 		inset-block-end: 0;
 		inset-inline-end: var(--sp-3);
-		transform: translateY(calc(-1 * var(--sheet-shown) - 12px));
+		transform: translateY(calc(-1 * var(--sheet-shown) - var(--corner-gap)));
 	}
 
 	.corner.hidden {
