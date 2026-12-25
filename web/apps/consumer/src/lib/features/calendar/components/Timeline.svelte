@@ -774,10 +774,12 @@
 		padding-inline-end: var(--sp-2);
 	}
 
+	/* A finger held on a card would select its text on an iPhone, and held beside one, the nearest text. */
 	.grid {
 		display: grid;
 		grid-template-columns: var(--gutter-w) minmax(0, 1fr);
 		padding-block-end: calc(16px + var(--bottom-inset));
+		user-select: none;
 	}
 
 	.gutter {
