@@ -31,3 +31,14 @@ export function leavesWindow({ left, top, right, bottom }: Box): boolean {
 	const { innerWidth, innerHeight } = window;
 	return left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1;
 }
+
+/**
+ * Whether what opened above or below its trigger has to scroll there while the other side has more
+ * room. Not told in a page zoomed with two fingers, as above.
+ */
+export function squeezed(box: HTMLElement, trigger: HTMLElement): boolean {
+	if (box.scrollHeight <= box.clientHeight + 1 || pinchScale() > 1) return false;
+	const { top, bottom } = trigger.getBoundingClientRect();
+	const below = window.innerHeight - bottom;
+	return untransformed(box).top >= top ? top > below : below > top;
+}
