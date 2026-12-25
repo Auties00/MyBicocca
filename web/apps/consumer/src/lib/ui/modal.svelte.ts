@@ -9,7 +9,8 @@ import {
 	computeDialogBottomOcclusion,
 	onViewportChange,
 	pinchScale,
-	syncViewportMetrics
+	syncViewportMetrics,
+	visiblePart
 } from './viewport.ts';
 import { visibleTop } from './visibleTop.ts';
 
@@ -86,8 +87,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				clearDialogInset();
 				return;
 			}
-			const vv = window.visualViewport;
-			if (!vv) return;
+			if (!window.visualViewport) return;
+			const visible = visiblePart();
 			// Skip measurement mid-slide/drag transform so we never mistake a slide animation for occlusion.
 			const computed = getComputedStyle(dialog);
 			if (computed.transform !== 'none' && computed.transform !== 'matrix(1, 0, 0, 1, 0, 0)') {
@@ -97,8 +98,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			const occlusion = computeDialogBottomOcclusion({
 				rectBottom: dialog.getBoundingClientRect().bottom,
 				appliedBottomOffset,
-				vvOffsetTop: visibleTop(vv, window.scrollY),
-				vvHeight: vv.height,
+				vvOffsetTop: visibleTop(visible, window.scrollY),
+				vvHeight: visible.height,
 				vvScale: pinchScale()
 			});
 			dialog.style.setProperty('--dialog-vv-bottom', `${occlusion}px`);

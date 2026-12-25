@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	computeDialogBottomOcclusion,
 	computeViewportMetrics,
+	pageZoom,
 	pinchScale,
-	syncViewportMetrics
+	syncViewportMetrics,
+	visiblePart
 } from './viewport.ts';
 
 describe('computeViewportMetrics', () => {
@@ -152,12 +154,20 @@ describe('computeDialogBottomOcclusion', () => {
 });
 
 describe('a zoom of the page and one with two fingers', () => {
+	/** What brings up a keyboard; a list to choose from is a typing target too, but brings none. */
+	class Field {
+		isContentEditable = true;
+		constructor(readonly localName = 'input') {}
+	}
+
 	/** A page laid out `laidOut` px wide, and what the browser tells of its visible part. */
-	function browser(laidOut: number, visualViewport: object | null) {
+	function browser(laidOut: number, visualViewport: object | null, focused?: string) {
 		const said = new Map<string, string>();
 		const probe = { style: {}, isConnected: true, setAttribute() {}, remove() {} };
-		vi.stubGlobal('window', { visualViewport, innerHeight: 360 });
+		vi.stubGlobal('window', { visualViewport, innerHeight: 360, scrollY: 0 });
+		vi.stubGlobal('HTMLElement', Field);
 		vi.stubGlobal('document', {
+			activeElement: focused ? new Field(focused) : null,
 			documentElement: {
 				clientWidth: laidOut,
 				style: { setProperty: (name: string, value: string) => void said.set(name, value) }
@@ -190,9 +200,62 @@ describe('a zoom of the page and one with two fingers', () => {
 	});
 
 	it('keeps the keyboard’s room in a page Safari 18.6 zooms', () => {
-		const said = browser(300, { width: 300, height: 160, offsetTop: 0, scale: 1.25 });
+		const said = browser(300, { width: 300, height: 160, offsetTop: 0, scale: 1.25 }, 'input');
 		syncViewportMetrics();
 		expect(said.get('--vv-height')).toBe('160px');
 		expect(said.get('--vv-bottom')).toBe('200px');
+	});
+
+	it('does not lift the bars by what Safari 26.5 leaves out of the page it zooms', () => {
+		// 300 % on an upright iPhone with Safari's bar out: 113 px told, all of the window in sight.
+		const said = browser(130, { width: 130, height: 258, offsetTop: 0, scale: 3 });
+		syncViewportMetrics();
+		expect(said.get('--chrome-bottom')).toBe('0px');
+		expect(said.get('--vv-height')).toBe('360px');
+		// Scrolled, it counts the scrolling as well.
+		browser(130, { width: 130, height: 258, offsetTop: 60, pageTop: 60, scale: 3 });
+		expect(visiblePart()).toMatchObject({ height: 360, offsetTop: 0 });
+	});
+
+	it('does so with a list to choose from in focus, which brings no keyboard', () => {
+		browser(130, { width: 130, height: 258, offsetTop: 0, scale: 3 }, 'select');
+		expect(visiblePart().height).toBe(360);
+	});
+
+	it.each([1.25, 1.5, 2, 3])(
+		'knows a keyboard from a toolbar in a page zoomed %d times',
+		(scale) => {
+			// 250 px of the screen, and 90: fewer of the page's, the more it is zoomed.
+			const lift = (hidden: number) => {
+				const view = { width: 200, height: 360 - hidden / scale, offsetTop: 0, scale };
+				const said = browser(200, view, 'input');
+				syncViewportMetrics();
+				return parseInt(said.get('--chrome-bottom') ?? '');
+			};
+			expect(lift(250)).toBe(0);
+			expect(lift(90)).toBe(Math.round(90 / scale));
+		}
+	);
+
+	it('tells the page’s zoom from the fingers’ on top of it', () => {
+		// On its side at 125 %, then pinched (Safari 18.6 on the rented Mac): the window shrinks too.
+		browser(534, { width: 534, height: 260, offsetTop: 0, scale: 1.25 });
+		expect(pageZoom()).toBe(1.25);
+		const pinched = { width: 194, height: 50, offsetTop: 70, pageTop: 70, scale: 3.368 };
+		browser(534, pinched);
+		expect(pageZoom()).toBeCloseTo(1.22, 1);
+		expect(visiblePart()).toEqual({ height: 360, offsetTop: 70, pageTop: 70 });
+		browser(667, { width: 273, height: 133, offsetTop: 81, scale: 2.395 });
+		expect(pageZoom()).toBe(1);
+	});
+
+	it('goes by the browser in a page that is not zoomed, or zoomed with fingers', () => {
+		const shown = { width: 390, height: 300, offsetTop: 0, scale: 1 };
+		const said = browser(390, shown);
+		syncViewportMetrics();
+		expect(said.get('--chrome-bottom')).toBe('60px');
+		const pinched = { width: 150, height: 200, offsetTop: 30, scale: 2.5 };
+		browser(375, pinched);
+		expect(visiblePart()).toBe(pinched);
 	});
 });
