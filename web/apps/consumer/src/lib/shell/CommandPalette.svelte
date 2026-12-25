@@ -18,7 +18,7 @@
 	import { modal } from '#lib/ui/modal.svelte.ts';
 	import { onDrag } from '#lib/ui/onDrag.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
-	import { onViewportChange, pinchScale } from '#lib/ui/viewport.ts';
+	import { onViewportChange, pinchScale, visiblePart } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
 	import {
 		paletteRegistry,
@@ -243,9 +243,8 @@
 	/** Marks the palette `data-tiny` while so little shows (a phone on its side): it scrolls as a whole. */
 	function fitViewport(dialog: HTMLDialogElement) {
 		const follow = () => {
-			const viewport = window.visualViewport;
 			/* As it is without the pinch zoom, which is the user's own. */
-			const height = viewport ? viewport.height * pinchScale() : window.innerHeight;
+			const height = visiblePart().height * pinchScale();
 			dialog.toggleAttribute('data-tiny', height < TINY);
 		};
 		follow();

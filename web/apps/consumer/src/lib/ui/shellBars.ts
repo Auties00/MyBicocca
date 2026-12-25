@@ -1,3 +1,4 @@
+import { visiblePart } from './viewport.ts';
 import { visibleTop } from './visibleTop.ts';
 
 const element = (bar: string) => document.querySelector<HTMLElement>(`[data-shell-${bar}]`);
@@ -39,11 +40,11 @@ export function barsTake(): number {
  */
 export function barsCover(): number {
 	if (barsUnpinned()) return 0;
-	const viewport = window.visualViewport;
+	const visible = visiblePart();
 	// Where the visible part starts in the rects' coordinates: Safari's, with the keyboard up, already
 	// count from it (visibleTop.ts).
-	const start = viewport ? visibleTop(viewport, window.scrollY) : 0;
-	const end = start + (viewport?.height ?? window.innerHeight);
+	const start = visibleTop(visible, window.scrollY);
+	const end = start + visible.height;
 	const { top, tabs } = shellBars();
 	const above = top?.getBoundingClientRect();
 	const below = tabs?.getBoundingClientRect();

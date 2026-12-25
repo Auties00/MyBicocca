@@ -64,6 +64,8 @@ vi.stubGlobal('window', {
 	addEventListener: (_: string, run: () => void) => resizes.add(run),
 	removeEventListener: (_: string, run: () => void) => resizes.delete(run)
 });
+// In a page Safari zooms, a field in use brings the keyboard: none is, here.
+vi.stubGlobal('HTMLElement', class {});
 /** The window resized (a turn), as the browser tells it. */
 const resizeWindow = (height: number) => {
 	viewport.height = height;

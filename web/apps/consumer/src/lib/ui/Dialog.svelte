@@ -5,7 +5,7 @@
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, PINCH_ZOOM_SCALE } from './viewport.ts';
+	import { onViewportChange, PINCH_ZOOM_SCALE, visiblePart } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -113,9 +113,10 @@
 				dialog.setAttribute('data-zoomed', '');
 			} else unfollow();
 			// Enlarged on a narrow phone, the title alone wraps over most of the height.
-			const narrow = viewport.width < 280 && viewport.height < 640;
-			dialog.toggleAttribute('data-compact', viewport.height < 400 || narrow);
-			dialog.toggleAttribute('data-tiny', viewport.height < TINY);
+			const { height } = visiblePart();
+			const narrow = viewport.width < 280 && height < 640;
+			dialog.toggleAttribute('data-compact', height < 400 || narrow);
+			dialog.toggleAttribute('data-tiny', height < TINY);
 			revealField();
 		};
 		update();

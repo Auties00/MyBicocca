@@ -1,3 +1,5 @@
+import { isTypingTarget } from './platform.ts';
+
 export interface ViewportMetricsInput {
 	/** Height (in layout viewport CSS px) of a `position: fixed; inset: 0` box. */
 	fixedHeight: number;
@@ -7,6 +9,8 @@ export interface ViewportMetricsInput {
 	vvOffsetTop: number;
 	/** How much the page is pinch-zoomed (`pinchScale`; 1 when it is not). */
 	vvScale: number;
+	/** How much Safari zooms the page itself (`pageZoom`; 1 where it does not say). */
+	pageZoom?: number;
 }
 
 export interface ViewportMetrics {
@@ -38,7 +42,40 @@ export function pinchScale(): number {
 	return zoom > PINCH_ZOOM_SCALE ? zoom : 1;
 }
 
-/** Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+). */
+/**
+ * How much Safari zooms the page itself, 1 where it does not count that in `visualViewport.scale`
+ * (every other browser): a pixel of the page is then this many of the screen.
+ */
+export function pageZoom(): number {
+	return Math.max(1, (window.visualViewport?.scale ?? 1) / pinchScale());
+}
+
+/** The part of the page on screen, by the names `visualViewport` has for it. */
+export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
+
+/**
+ * The part of the page on screen, as `visualViewport` tells it, but for one case it gets wrong: in a
+ * page Safari 26.5 zooms to 300 % it says 113 px of the 215 there are while Safari's bar is out, and
+ * the tab bar, lifted by the difference, stood over the top bar. Without a keyboard it is the
+ * window's height at any page zoom (18.6 agrees), which a pinch makes smaller by itself; a field being
+ * filled in has a keyboard, which only `visualViewport` knows of. A list to choose from has none, and
+ * keeps the focus once chosen from.
+ */
+export function visiblePart(): VisiblePart {
+	const vv = window.visualViewport;
+	const { innerHeight: height, scrollY } = window;
+	if (!vv) return { height, offsetTop: 0, pageTop: scrollY };
+	const active = document.activeElement;
+	const typing = isTypingTarget(active) && active?.localName !== 'select';
+	if (typing || pageZoom() <= PINCH_ZOOM_SCALE) return vv;
+	const { offsetTop, pageTop } = pinchScale() > 1 ? vv : { offsetTop: 0, pageTop: scrollY };
+	return { height, offsetTop, pageTop };
+}
+
+/**
+ * Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+), in
+ * pixels of the screen: in a page zoomed to 300 % a keyboard hides 83 of the page's.
+ */
 export const KEYBOARD_OCCLUSION_THRESHOLD_PX = 140;
 
 /**
@@ -65,7 +102,8 @@ export function computeViewportMetrics(input: ViewportMetricsInput): ViewportMet
 	// By all the height that is missing, not only below: Safari moves the page up for a field, and what
 	// is left below may be no more than a toolbar's (59 px on iOS 26.5, where the tab bar, lifted by as
 	// much, covered the button under the field).
-	const keyboardOpen = input.fixedHeight - input.vvHeight > KEYBOARD_OCCLUSION_THRESHOLD_PX;
+	const hidden = (input.fixedHeight - input.vvHeight) * (input.pageZoom ?? 1);
+	const keyboardOpen = hidden > KEYBOARD_OCCLUSION_THRESHOLD_PX;
 	const chromeBottom = keyboardOpen ? 0 : vvBottom;
 	return { vvTop, vvBottom, vvHeight, chromeBottom, keyboardOpen };
 }
@@ -124,14 +162,15 @@ function ensureProbe(): HTMLDivElement | null {
 /** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
-	const vv = window.visualViewport;
+	const visible = visiblePart();
 	const probe = ensureProbe();
 	const fixedHeight = probe ? probe.getBoundingClientRect().height : window.innerHeight;
 	const metrics = computeViewportMetrics({
 		fixedHeight: fixedHeight > 0 ? fixedHeight : window.innerHeight,
-		vvHeight: vv ? vv.height : window.innerHeight,
-		vvOffsetTop: vv ? vv.offsetTop : 0,
-		vvScale: pinchScale()
+		vvHeight: visible.height,
+		vvOffsetTop: visible.offsetTop,
+		vvScale: pinchScale(),
+		pageZoom: pageZoom()
 	});
 
 	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}`;
