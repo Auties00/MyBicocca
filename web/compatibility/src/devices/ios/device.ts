@@ -809,7 +809,11 @@ return true;`,
 		const name = describeControl(what);
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const sought = await this.call('seek', [what]);
-			if (sought !== 'found') throw Error(`${name}: ${sought === 'missing' ? 'not found' : 'disabled'}`);
+			if (sought !== 'found') {
+				// Which of several, and what keeps each from a press: a menu open but invisible, one covered.
+				const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
+				throw Error(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : 'disabled'}`);
+			}
 			const before = await this.call('target', []);
 			if (!before) throw Error(`${name}: nothing marked`);
 			// A field under the on-screen keyboard can neither be seen nor scrolled to while the keys take the
