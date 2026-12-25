@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { overPage } from '#lib/ui/overPage.ts';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
@@ -25,6 +26,9 @@
 		typeof CSS !== 'undefined' &&
 		CSS.supports('anchor-name', '--a') &&
 		CSS.supports('position-area', 'block-end');
+
+	/* Without a top layer the page's container holds it (overPage.ts): in Firefox 115, 256 px beside. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
 	/*
 	 * Browsers that anchor do not all anchor well where the week strip scrolls under the cards:
@@ -186,6 +190,7 @@
 	style:--x={x === undefined ? undefined : `${x}px`}
 	style:--y={y === undefined ? undefined : `${y}px`}
 	{@attach dismiss}
+	{@attach layered ? undefined : overPage}
 >
 	{#if eventId && event}
 		<DetailPanel {event} {courses} onclose={() => onclose(true)} dense />

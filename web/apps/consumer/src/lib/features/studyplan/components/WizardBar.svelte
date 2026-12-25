@@ -4,6 +4,7 @@
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { overPage } from '#lib/ui/overPage.ts';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 	import { onBarsUnpinned } from '#lib/ui/shellBars.ts';
 
@@ -64,7 +65,13 @@
 	}
 </script>
 
-<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)} {@attach reserve}>
+<div
+	class="bar"
+	bind:offsetHeight={height}
+	{@attach pinIfRoom(10)}
+	{@attach reserve}
+	{@attach overPage}
+>
 	<div class="inner">
 		{#if index > 0}
 			<Button variant="tonal" icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />

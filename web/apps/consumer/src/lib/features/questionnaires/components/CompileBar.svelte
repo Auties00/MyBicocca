@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { overPage } from '#lib/ui/overPage.ts';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
@@ -55,7 +56,7 @@
 	let height = $state(0);
 </script>
 
-<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)}>
+<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)} {@attach overPage}>
 	{#if failure}
 		<div class="band failure" role="alert">
 			<IconWarningCircle class="band-icon" aria-hidden="true" />
