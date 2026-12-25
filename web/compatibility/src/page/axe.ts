@@ -254,7 +254,7 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 		// scrolled: a person scrolls. It is judged again scrolled clear of every bar; still too small
 		// there, or never clear of one, it fails as it did.
 		const sized = results.violations.find((r) => r.id === 'target-size');
-		if (sized) sized.nodes = await judgedClear(engine, sized.nodes);
+		if (sized) sized.nodes = await judgedClear(engine, sized.nodes.filter(crowded));
 	} catch (error) {
 		throw Error('axe failed: ' + message(error));
 	} finally {
@@ -309,6 +309,28 @@ export function barsOver(e: Element): (Element | null)[] {
 /** Whether a bar covers an element somewhere in its box (`barsOver`). */
 export function underBar(e: Element): boolean {
 	return barsOver(e).some(Boolean);
+}
+
+/**
+ * Whether a target-size finding has a neighbour a person can press. In a modal dialog what lies behind it
+ * is no target, but axe learns that a dialog is modal from what is at a point 10 px outside it, and a
+ * phone's sheet, as wide as the screen, has none there: in Safari 15.5 the tab bar behind the sheet
+ * counted as next to the sheet's last row.
+ */
+function crowded(node: NodeResult): boolean {
+	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+	if (!dialog || !node.element || !dialog.contains(node.element) || !modal(dialog)) return true;
+	const close = node.any.find((check) => check.id === 'target-offset')?.relatedNodes ?? [];
+	return !close.length || close.some(({ element }) => !element || dialog.contains(element));
+}
+
+/** Whether an open dialog is modal; Safari before 15.6 cannot say, and the app opens no other kind. */
+function modal(dialog: Element): boolean {
+	try {
+		return dialog.matches(':modal');
+	} catch {
+		return true;
+	}
 }
 
 /** The scroll offsets of an element's scrolling ancestors and the window, to be put back. */
