@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { actionsFill } from './lowDialog.ts';
+import { actionsFill, headingFills } from './lowDialog.ts';
 
 const css = (component: string) => {
 	const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8');
@@ -20,6 +20,17 @@ it('two actions under each other leave the question its room on a low page, and 
 	const row = 44 + 8;
 	expect(actionsFill(150, row)).toBe(false);
 	expect(actionsFill(645, 44 + 24)).toBe(false);
+});
+
+it('a title and text that leave the form no room scroll with it, others stay in place', () => {
+	// The PIN dialog in Chrome 159 on Android 16, 360 by 522 px: its text enlarged to 200%, and not.
+	expect(headingFills(522, 452, 56 + 24)).toBe(true);
+	expect(headingFills(522, 92, 44 + 24)).toBe(false);
+	const rules = css('ui/Dialog.svelte');
+	expect(rules).toMatch(
+		/\[data-head-scrolls\]\) \.content \{ display: block;[^}]* overflow: auto; \}/
+	);
+	expect(rules).toMatch(/\[data-head-scrolls\]\) \.body \{ overflow: visible; \}/);
 });
 
 it.each(['ui/Dialog.svelte', 'ui/Overlay.svelte'])(

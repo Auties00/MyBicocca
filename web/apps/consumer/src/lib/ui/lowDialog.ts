@@ -8,3 +8,11 @@ const MARGINS = 32;
  */
 export const actionsFill = (visibleHeight: number, actions: number): boolean =>
 	actions > (visibleHeight - MARGINS) / 2;
+
+/**
+ * Whether the title and text of a dialog, with its actions, would take more of it than they leave for
+ * the form between them: enlarged to 200%, the PIN's took all of a phone 522 px high, the field had
+ * nothing and the actions were below the edge. The title and text scroll with the form then.
+ */
+export const headingFills = (visibleHeight: number, heading: number, actions: number): boolean =>
+	actionsFill(visibleHeight, heading + actions);
