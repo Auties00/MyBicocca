@@ -179,6 +179,34 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 	return { visible: false, how: 'no focus ring on ' + describe(active) + ' or what draws it' };
 }
 
+/** The most room between a tooltip and its control, in px: the app leaves 8. */
+const TOOLTIP_ROOM = 12;
+
+/**
+ * The tooltip of the focused control, in words, and whether it stands next to the control: beside it or
+ * above or below it, within `TOOLTIP_ROOM`, not over it. Null when none is drawn, or when the one that shows
+ * is another control's (a mouse resting on it). A browser that drops the property that places it leaves
+ * it in the window's corner.
+ */
+export function focusTooltip(): { next: boolean; how: string } | null {
+	const tip = document.querySelector('[role=tooltip]');
+	const e = document.activeElement;
+	if (!tip?.getClientRects().length || !e || e === document.body || e === document.documentElement) return null;
+	const text = tip.textContent!.trim();
+	const own = e.getAttribute('aria-label')?.trim() || e.textContent!.trim();
+	const describes = (e.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(tip.id);
+	// The tooltip says the control's name (with its shortcut after it), or describes it.
+	if (!describes && !(own && text.startsWith(own))) return null;
+	const a = tip.getBoundingClientRect();
+	const b = e.getBoundingClientRect();
+	// Along each axis the room between the two; below 0 where they overlap on it.
+	const room = Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
+	return {
+		next: room >= -1 && room <= TOOLTIP_ROOM,
+		how: `"${text}" at ${Math.round(a.left)}, ${Math.round(a.top)} for ${describe(e)} at ${Math.round(b.left)}, ${Math.round(b.top)}`
+	};
+}
+
 /** Whether the focus is on the opener: the control itself, inside it, or the field of its label. */
 function onOpener(opener: Element, active: Element) {
 	if (opener === active || opener.contains(active)) return true;
