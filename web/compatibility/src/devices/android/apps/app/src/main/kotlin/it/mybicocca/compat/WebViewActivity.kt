@@ -44,7 +44,23 @@ class WebViewActivity : Activity() {
 		setContentView(frame)
 		if (Build.VERSION.SDK_INT >= 33)
 			onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
-		load(intent)
+		// Built again for a change of dark mode, display size or font size: the page and its history
+		// come back, as an app that keeps its state brings them back (not the page's memory or its
+		// sessionStorage: the page starts afresh at its address).
+		if (state == null || web.restoreState(state) == null) load(intent)
+	}
+
+	override fun onSaveInstanceState(out: Bundle) {
+		super.onSaveInstanceState(out)
+		web.saveState(out)
+	}
+
+	// The old view goes at once, and with it its DevTools target: one left to be collected stays
+	// listed, and the driver could not tell it from the new one.
+	override fun onDestroy() {
+		(web.parent as? FrameLayout)?.removeView(web)
+		web.destroy()
+		super.onDestroy()
 	}
 
 	override fun onNewIntent(intent: Intent) {
