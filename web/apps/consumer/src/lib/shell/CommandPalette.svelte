@@ -17,6 +17,7 @@
 	import { compact } from '#lib/ui/media.ts';
 	import { modal } from '#lib/ui/modal.svelte.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
+	import { onViewportChange } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
 	import {
 		paletteRegistry,
@@ -235,6 +236,21 @@
 		if (document.activeElement === input) scroller?.focus({ preventScroll: true });
 	}
 
+	/** Less than this above the keyboard has no room for the field and one whole result (large text) under it. */
+	const TINY = 180;
+
+	/** Marks the palette `data-tiny` while so little shows (a phone on its side): it scrolls as a whole. */
+	function fitViewport(dialog: HTMLDialogElement) {
+		const follow = () => {
+			const viewport = window.visualViewport;
+			/* As it is without the pinch zoom, which is the user's own. */
+			const height = viewport ? viewport.height * viewport.scale : window.innerHeight;
+			dialog.toggleAttribute('data-tiny', height < TINY);
+		};
+		follow();
+		return onViewportChange(follow);
+	}
+
 	/* As on Android, dragging the results puts the keyboard away. */
 	function hideKeyboardOnScroll(pane: HTMLElement) {
 		pane.addEventListener('touchmove', hideKeyboard, { passive: true });
@@ -306,6 +322,7 @@
 		dismissible: () => true,
 		close: () => (shell.paletteOpen = false)
 	})}
+	{@attach fitViewport}
 >
 	<div class="field">
 		{#if compact.current}
@@ -453,11 +470,14 @@
 
 <style>
 	.palette {
+		/* An on-screen keyboard leaves a phone on its side about 100 px: it goes up, and ends above it. */
+		--from-top: min(12vh, max(4px + var(--safe-top), var(--vv-height, 100dvh) - 60vh));
+		--room: calc(var(--vv-height, 100dvh) - var(--from-top) - 4px);
 		position: fixed;
-		inset: 12vh 0 auto;
+		inset: calc(var(--vv-top) + var(--from-top)) 0 auto;
 		margin-inline: auto;
 		inline-size: min(100% - 32px, 640px);
-		max-block-size: min(76vh, 640px);
+		max-block-size: min(76vh, 640px, var(--room));
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -490,7 +510,7 @@
 
 	@media (width >= 600px) and (height >= 1100px) {
 		.palette {
-			max-block-size: min(70vh, 800px);
+			max-block-size: min(70vh, 800px, var(--room));
 		}
 
 		.palette.typed {
@@ -819,6 +839,21 @@
 		.option {
 			min-block-size: 56px;
 		}
+	}
+
+	/* The field scrolls away with the results: any of them can then be brought whole above the keyboard. */
+	.palette[open]:global([data-tiny]) {
+		display: block;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.palette:global([data-tiny]) .results {
+		overflow: visible;
+	}
+
+	.palette:global([data-tiny]) .option {
+		scroll-margin-block: 4px;
 	}
 
 	@media (hover: none) {
