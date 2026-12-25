@@ -8,6 +8,8 @@ import { area, scenario } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { audit, sought, visit } from '../steps.ts';
+import { TEXT_LIMIT, shortOfLimit, widthGrowth } from '../textLimit.ts';
+import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -42,6 +44,22 @@ async function grows(d: Device, site: Site, css: string, settings: Partial<Setti
 		throw Error(`${JSON.stringify(settings)} did not reach the page: its text is drawn ${after.toFixed(1)} screen px high, ${before.toFixed(1)} before`);
 }
 
+/** Text whose size the setting takes past the app's own limit on iOS: it must end at the limit, exactly. */
+async function reachesLimit(d: Device, site: Site, css: string, textScale: number) {
+	const measure = async () => {
+		await visit(d, site, 'services');
+		await sought(d, { css });
+		return { root: await d.call('rootSize', []), widths: await d.call('lineWidths', []), high: await d.call('textSize', []) };
+	};
+	const before = await measure();
+	await apply(d, { textScale });
+	const after = await measure();
+	const grown = widthGrowth(before.widths, after.widths);
+	console.log(`text ${textScale.toFixed(2)}: 1rem ${before.root} to ${after.root} px, letters ${grown?.toFixed(3)} times, lines ${before.high} to ${after.high} screen px high`);
+	const wrong = shortOfLimit(before.root, after.root, grown);
+	if (wrong) throw Error(`text at ${Math.round(textScale * 100)}%: ${wrong}`);
+}
+
 async function auditAll(d: Device, site: Site, what: string) {
 	const problems: string[] = [];
 	for (const route of ROUTES) {
@@ -59,8 +77,10 @@ area(() => {
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			const textScale = (c.screen?.text ?? 1) * factor;
 			// The page's text is set in rem: it follows the text size. Growth is measured against the
-			// configuration's own size, and asked to be a third of the factor's at least.
-			await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3);
+			// configuration's own size, and asked to be a third of the factor's at least. On iOS the app draws
+			// it at most twice as large: a size over that must take it to the limit, no less and no more.
+			if (d.info.platform === 'ios' && bodyFactor(textScale) >= TEXT_LIMIT) await reachesLimit(d, c.site, 'main h1', textScale);
+			else await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3);
 			await auditAll(d, c.site, `text ${Math.round(textScale * 100)}%`);
 		});
 

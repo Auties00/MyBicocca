@@ -98,6 +98,9 @@ const CONTENT_SIZES = [
 ] as const;
 type ContentSize = (typeof CONTENT_SIZES)[number][0];
 
+/** How large the system's body text is at a text factor, over its default (17 pt). */
+export const bodyFactor = (factor: number) => new Map<string, number>(CONTENT_SIZES).get(contentSize(factor))! / 17;
+
 /** The content size whose body text is nearest the factor of the default (`large`, 17 pt). */
 export function contentSize(factor: number): ContentSize {
 	if (!(factor > 0)) throw Error(`Not a text factor: ${factor}`);
