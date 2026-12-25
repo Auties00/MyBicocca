@@ -147,7 +147,7 @@
 	@media (width < 600px) {
 		.bar {
 			position: fixed;
-			inset-inline: var(--gutter);
+			inset-inline: calc(var(--gutter) + var(--safe-left)) calc(var(--gutter) + var(--safe-right));
 			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
 		}
 

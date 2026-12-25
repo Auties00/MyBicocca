@@ -64,7 +64,8 @@
 		display: grid;
 		place-items: center;
 		min-block-size: 100dvh;
-		padding: var(--sp-4);
+		padding: var(--sp-4) calc(var(--sp-4) + var(--safe-right)) var(--sp-4)
+			calc(var(--sp-4) + var(--safe-left));
 	}
 
 	/*

@@ -137,6 +137,7 @@
 	.sheet {
 		display: flex;
 		flex-direction: column;
+		padding-inline: var(--safe-left) var(--safe-right);
 		border-radius: var(--r-xl) var(--r-xl) 0 0;
 		background: var(--surface-raised);
 		box-shadow: var(--elev-3), var(--inner-light);
@@ -208,6 +209,7 @@
 
 	:global(html[data-bars-unpinned]) .sheet {
 		block-size: auto !important;
+		padding-inline: 0;
 		border-radius: 0;
 		box-shadow: none;
 		transform: none;
