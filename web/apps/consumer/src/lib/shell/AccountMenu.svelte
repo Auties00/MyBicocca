@@ -349,4 +349,25 @@
 			white-space: normal;
 		}
 	}
+
+	/* A page zoomed to 300%: as wide as the sheet, and the links' room is their words'. */
+	@media (width < 200px) {
+		.menu {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		/* The picture and the arrow keep to one line. */
+		.active,
+		.other {
+			column-gap: 8px;
+		}
+
+		.link {
+			padding-inline: 0;
+		}
+
+		.link :global(svg) {
+			display: none;
+		}
+	}
 </style>
