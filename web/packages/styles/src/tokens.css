@@ -395,6 +395,7 @@
 		--vv-bottom: 0px;
 		--chrome-bottom: 0px;
 		--vv-height: 100dvh;
+		--vv-page-height: 100dvh;
 		--sheet-safe-bottom: var(--safe-bottom);
 		--viewport-inset-top: calc(var(--safe-top) + var(--vv-top));
 	}

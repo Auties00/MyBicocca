@@ -73,6 +73,20 @@ export function visiblePart(): VisiblePart {
 }
 
 /**
+ * How far Safari 26.5 has moved all that is fixed up with the page, in a page it zooms and says too
+ * little of (`visiblePart`): by the scrolling, up to the height it leaves out. It draws none of it
+ * below its own foot, so a sheet as tall as the window had its close button above the screen.
+ */
+function movedUp(): number {
+	const vv = window.visualViewport;
+	if (!vv || pinchScale() > 1 || visiblePart() === vv) return 0;
+	return Math.max(0, Math.min(vv.offsetTop, window.innerHeight - vv.height));
+}
+
+/** The height a sheet or a dialog has on screen: `--vv-height`, but for a pinch. */
+export const shownHeight = (): number => visiblePart().height - movedUp();
+
+/**
  * Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+), in
  * pixels of the screen: in a page zoomed to 300 % a keyboard hides 83 of the page's.
  */
@@ -159,21 +173,25 @@ function ensureProbe(): HTMLDivElement | null {
 	return probeEl;
 }
 
-/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`). */
+/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 	const visible = visiblePart();
+	const up = movedUp();
 	const probe = ensureProbe();
 	const fixedHeight = probe ? probe.getBoundingClientRect().height : window.innerHeight;
 	const metrics = computeViewportMetrics({
 		fixedHeight: fixedHeight > 0 ? fixedHeight : window.innerHeight,
-		vvHeight: visible.height,
-		vvOffsetTop: visible.offsetTop,
+		vvHeight: shownHeight(),
+		vvOffsetTop: visible.offsetTop + up,
 		vvScale: pinchScale(),
 		pageZoom: pageZoom()
 	});
 
-	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}`;
+	// Of what stands in the page, and moves with it, all is drawn.
+	const pageHeight = up > 0 ? Math.round(visible.height) : metrics.vvHeight;
+
+	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
 	if (key === lastKey) return;
 	lastKey = key;
 
@@ -182,6 +200,7 @@ export function syncViewportMetrics(): void {
 	root.setProperty('--vv-bottom', `${metrics.vvBottom}px`);
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
+	root.setProperty('--vv-page-height', `${pageHeight}px`);
 	root.setProperty(
 		'--sheet-safe-bottom',
 		metrics.vvBottom > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'

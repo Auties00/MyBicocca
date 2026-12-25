@@ -5,6 +5,7 @@ import {
 	pageZoom,
 	pinchScale,
 	syncViewportMetrics,
+	shownHeight,
 	visiblePart
 } from './viewport.ts';
 
@@ -215,6 +216,30 @@ describe('a zoom of the page and one with two fingers', () => {
 		// Scrolled, it counts the scrolling as well.
 		browser(130, { width: 130, height: 258, offsetTop: 60, pageTop: 60, scale: 3 });
 		expect(visiblePart()).toMatchObject({ height: 360, offsetTop: 0 });
+	});
+
+	it.each<[string, object, string | undefined, string[]]>([
+		['scrolled', { height: 258, offsetTop: 60 }, undefined, ['60px', '300px', '0px', '360px']],
+		['at most', { height: 258, offsetTop: 102 }, undefined, ['102px', '258px', '0px', '360px']],
+		['with all told', { height: 360, offsetTop: 20 }, undefined, ['0px', '360px', '0px', '360px']],
+		['typed in', { height: 258, offsetTop: 60 }, 'input', ['60px', '258px', '42px', '258px']]
+	])(
+		'keeps a sheet in sight where Safari 26.5 moves it up with the page: %s',
+		(_, view, focused, sizes) => {
+			const said = browser(130, { width: 130, offsetTop: 0, scale: 3, ...view }, focused);
+			syncViewportMetrics();
+			const names = ['--vv-top', '--vv-height', '--vv-bottom', '--vv-page-height'];
+			expect(names.map((name) => said.get(name))).toEqual(sizes);
+			expect(`${shownHeight()}px`).toBe(said.get('--vv-height'));
+		}
+	);
+
+	it('keeps its place and size there under two fingers, the rest a pan away', () => {
+		const said = browser(130, { width: 65, height: 129, offsetTop: 60, scale: 6 });
+		syncViewportMetrics();
+		const names = ['--vv-top', '--vv-height', '--vv-page-height'];
+		expect(names.map((name) => said.get(name))).toEqual(['0px', '720px', '720px']);
+		expect(shownHeight()).toBe(360);
 	});
 
 	it('does so with a list to choose from in focus, which brings no keyboard', () => {

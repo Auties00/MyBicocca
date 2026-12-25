@@ -8,7 +8,7 @@
 	import { modal } from './modal.svelte.ts';
 	import { compact } from './media.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, visiblePart } from './viewport.ts';
+	import { onViewportChange, shownHeight } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -169,7 +169,7 @@
 				.map((part) => part.offsetHeight)
 				.reduce((sum, height) => sum + height, 0);
 		const follow = () => {
-			const visible = visiblePart().height;
+			const visible = shownHeight();
 			/* 8 px kept free round it, as the short dialog's own height keeps. */
 			dialog.toggleAttribute('data-short', visible - 8 - pinned() < BODY_ROOM);
 		};
