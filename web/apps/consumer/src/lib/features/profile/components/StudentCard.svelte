@@ -167,8 +167,11 @@
 
 <style>
 	.badge {
-		--fill: light-dark(#f01d59, #9c0c35);
+		/* As light as the text allows: 4.5:1 for all of it, over the marks scattered under it too. */
+		--fill: light-dark(#da014d, #9c0c35);
 		--ink: #fff8f7;
+		/* The marks under the text. In the light theme half way to the fill, for the text's sake. */
+		--mark: light-dark(#ed7da2, #fff8f7);
 		--u: calc(100cqw / 380);
 		container-type: inline-size;
 		inline-size: 100%;
@@ -234,7 +237,10 @@
 		transform: rotateY(180deg);
 	}
 
-	/* Two multiply washes, as Android paints them: a fixed rainbow and a foil under the pointer. */
+	/*
+	 * Two multiply washes, as Android paints them: a fixed rainbow and a foil under the pointer. The
+	 * text stands over them (`z-index` in the two faces): they greyed it.
+	 */
 	.face::after,
 	.foil {
 		content: '';
