@@ -323,3 +323,13 @@ export function windowFits(
 			return !whole && window.width > 0 && window.height > 0;
 	}
 }
+
+/**
+ * How long Safari stays open the first time after a boot, in ms. On iOS 17.5 a new simulator's Safari
+ * closed as soon as it started leaves the next one without pages for the web inspector, for as long as
+ * that one lives ("3 web applications, but none of them had pages"), so no session starts. Measured on
+ * new 17.5 simulators (25 Dec 2026): closed at once, the next Safari listed no page in 45 s, nor after a
+ * page was opened in it; open for 15 s first, it listed its page after 15 s. On 15.5, 18.6 and 26 the
+ * same start leaves none of this.
+ */
+export const firstLife = (version: string) => (parseVersion(version).major === 17 ? 20000 : 0);

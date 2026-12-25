@@ -43,6 +43,8 @@ test("Safari is driven through Appium's web context with a long connect timeout"
 	assert.equal(WEBVIEW_TIMEOUT, 600000);
 	assert.equal(caps['appium:webviewConnectTimeout'], WEBVIEW_TIMEOUT);
 	assert.equal(caps['appium:safariInitialUrl'], inputs.blank);
+	// Safari's first page is waited for as long as any cold start took, not Appium's 10 s (iOS 17.5).
+	assert.equal(caps['appium:webviewConnectRetries'], 1200);
 	assert.equal(caps['appium:usePrebuiltWDA'], true);
 	assert.equal(caps['appium:derivedDataPath'], '/tmp/wda');
 	assert.equal(caps['appium:noReset'], true);

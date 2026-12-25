@@ -12,6 +12,7 @@ import {
 	contentSize,
 	defaultsArgs,
 	describeScreen,
+	firstLife,
 	parseVersion,
 	runtimeId,
 	runtimeSource,
@@ -194,4 +195,9 @@ test('a Stage Manager listed for an iPad without it fails naming the iPad and th
 		noStageManager('iPad Air (5th generation)', '17.5', 'Control Center').message,
 		'Stage Manager listed for iPad Air (5th generation) on 17.5 but Control Center has no control: fix versions.ts'
 	);
+});
+
+test('only iOS 17 keeps the first Safari of a boot open, longer than the 15 s that were enough', () => {
+	assert.equal(firstLife('17.5'), 20000);
+	for (const version of ['15.4', '15.5', '18.6', '26.0', '26.5']) assert.equal(firstLife(version), 0);
 });
