@@ -57,7 +57,7 @@
 		border-radius: var(--r-2xs);
 		background: var(--surface-sunken);
 		font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
-		font-size: 0.85em;
+		font-size: max(0.6875rem, 0.85em);
 		overflow-wrap: anywhere;
 	}
 

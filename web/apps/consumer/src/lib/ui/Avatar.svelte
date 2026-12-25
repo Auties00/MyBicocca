@@ -77,7 +77,7 @@
 	/* Drawn as generated content with empty alt text: the name around the avatar already says it. */
 	.initials::before {
 		content: attr(data-initials) / '';
-		font: 600 calc(var(--size) * 0.38) / 1 var(--font-ui);
+		font: 600 max(11px, var(--size) * 0.38) / 1 var(--font-ui);
 		letter-spacing: 0.02em;
 	}
 

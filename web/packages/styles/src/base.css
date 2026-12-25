@@ -169,6 +169,11 @@
 		letter-spacing: var(--track-title-s);
 	}
 
+	/* As browsers set them, but never under the smallest size. */
+	:where(small, sub, sup) {
+		font-size: max(0.6875rem, 1em / 1.2);
+	}
+
 	:where(p, li, dd, figcaption, blockquote) {
 		text-wrap: pretty;
 	}

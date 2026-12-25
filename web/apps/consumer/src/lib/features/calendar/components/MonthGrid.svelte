@@ -431,7 +431,7 @@
 	.weekdays span {
 		color: var(--text-muted);
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 		text-align: center;
 		text-transform: uppercase;
@@ -547,7 +547,6 @@
 
 	.wide .weekdays span {
 		padding-block-end: 2px;
-		font-size: 0.6875rem;
 	}
 
 	.wide .grid {

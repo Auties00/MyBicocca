@@ -372,8 +372,18 @@ describe('oddHourAlpha', () => {
 });
 
 describe('cardDensity', () => {
-	/* "Algoritmi" at 14 px, "10:30–12:30" at 11 px, "ASD" and "10:30" at 10 and 9 px. */
-	const text = { word: 66, range: 64, label: 20, start: 24 };
+	/* "Algoritmi" at 14 px, "10:30–12:30" at 11 px, spaced and not, "ASD" and "10:30" at 11 px. */
+	const text = {
+		word: 66,
+		range: 64,
+		rangeSmall: 60,
+		label: 22,
+		start: 29,
+		timeAndTitle: 37.9,
+		timeAndTitleLow: 32.6,
+		timeAndTitleFull: 39.5,
+		labelAndStart: 36.6
+	};
 
 	it('picks dot and mini by height first', () => {
 		expect(cardDensity(200, 10, text)).toBe('dot');
@@ -382,7 +392,7 @@ describe('cardDensity', () => {
 	});
 
 	it('prints the title where its longest word and the time range fit whole', () => {
-		expect(cardDensity(200, 30, text)).toBe('compact');
+		expect(cardDensity(200, 38, text)).toBe('compact');
 		expect(cardDensity(200, 118, text)).toBe('full');
 		expect(cardDensity(89, 118, text)).toBe('full');
 	});
@@ -390,25 +400,37 @@ describe('cardDensity', () => {
 	it('sets the title smaller where only the smaller type fits', () => {
 		const long = { ...text, word: 105 };
 		expect(cardDensity(120, 118, long)).toBe('tight');
-		expect(cardDensity(120, 30, long)).toBe('compact');
+		expect(cardDensity(120, 38, long)).toBe('compact');
 		expect(cardDensity(128, 118, long)).toBe('full');
 	});
 
 	it('falls back to the short label and start time where a word would be cut', () => {
 		expect(cardDensity(66, 118, text)).toBe('icon');
-		expect(cardDensity(66, 30, text)).toBe('icon');
+		expect(cardDensity(66, 37, text)).toBe('icon');
 		expect(cardDensity(77, 118, text)).toBe('icon');
 		expect(cardDensity(75, 118, { ...text, word: 66, range: 64 })).toBe('icon');
 	});
 
 	it("keeps Android's 50 px floor for titles", () => {
-		expect(cardDensity(48, 120, { word: 20, range: 24, label: 20, start: 24 })).toBe('icon');
+		expect(cardDensity(48, 120, { ...text, word: 20, rangeSmall: 24 })).toBe('icon');
 	});
 
 	it('drops the time, then the label, as a lane narrows', () => {
-		expect(cardDensity(33, 120, text)).toBe('icon');
+		expect(cardDensity(37, 120, text)).toBe('icon');
+		expect(cardDensity(36, 120, text)).toBe('label');
 		expect(cardDensity(30, 120, text)).toBe('label');
-		expect(cardDensity(26, 120, text)).toBe('dot');
+		expect(cardDensity(29, 120, text)).toBe('dot');
+	});
+
+	it('sets the time and the title closer where the card is low for them, then prints one line', () => {
+		expect(cardDensity(200, 37, text)).toBe('low');
+		expect(cardDensity(200, 32, text)).toBe('mini');
+		const twice = { ...text, timeAndTitle: 65.2, timeAndTitleLow: 57.8, timeAndTitleFull: 72 };
+		expect(cardDensity(200, 72, twice)).toBe('full');
+		expect(cardDensity(200, 71, twice)).toBe('tight');
+		expect(cardDensity(200, 64, twice)).toBe('low');
+		expect(cardDensity(200, 57, twice)).toBe('mini');
+		expect(cardDensity(66, 36, text)).toBe('label');
 	});
 });
 

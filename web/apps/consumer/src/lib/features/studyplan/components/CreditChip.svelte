@@ -45,7 +45,7 @@
 		margin-block-start: 3px;
 		color: var(--text-muted);
 		font: var(--type-overline);
-		font-size: 0.5625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 	}
 
@@ -60,7 +60,7 @@
 	}
 
 	:global(html[data-large-text]) .unit {
-		font-size: min(0.5625rem, 12px);
+		font-size: min(0.6875rem, 12px);
 		letter-spacing: 0;
 	}
 </style>

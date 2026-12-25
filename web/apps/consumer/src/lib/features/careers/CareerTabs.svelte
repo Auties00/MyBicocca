@@ -427,7 +427,6 @@
 
 		.state {
 			padding: 1px 5px;
-			font-size: 0.65625rem;
 		}
 	}
 

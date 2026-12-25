@@ -1139,6 +1139,18 @@ for (const browserName of browsers)
 			assert.equal(await call('textSize'), null, 'no text to measure');
 		});
 
+		test('smallTexts: the text set under a size, hidden from screen readers or not, pictures left out', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				document.documentElement.style.fontSize = '16px';
+				document.body.innerHTML =
+					'<main><p style="font-size:0.6875rem">Undici</p><p style="font-size:0.625rem">Dieci <b>grassetto</b></p>' +
+					'<span aria-hidden="true" style="font-size:9px">Nove</span><p style="font-size:9px;visibility:hidden">Nascosto</p>' +
+					'<div class="preview" data-palette="x" style="font-size:8px">28,4</div></main>';
+			});
+			assert.deepEqual(await call('smallTexts', 11), ['10.0px p "Dieci grassetto"', '10.0px b "grassetto"', '9.0px span "Nove"']);
+		});
+
 		test('a low window: a control cut by its bottom edge is scrolled until its middle is in it', async () => {
 			await browser.setWindowSize(1024, 420);
 			try {
