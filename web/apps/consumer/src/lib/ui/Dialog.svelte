@@ -3,7 +3,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
-	import { actionsFill } from './lowDialog.ts';
+	import { actionsFill, headingFills } from './lowDialog.ts';
 	import { modal } from './modal.svelte.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, PINCH_ZOOM_SCALE, shownHeight } from './viewport.ts';
@@ -73,7 +73,9 @@
 				return;
 			const scroller = dialog.hasAttribute('data-tiny')
 				? dialog
-				: field.closest<HTMLElement>(dialog.hasAttribute('data-compact') ? '.content' : '.body');
+				: field.closest<HTMLElement>(
+						dialog.hasAttribute('data-head-scrolls') ? '.content' : '.body'
+					);
 			if (!scroller) return;
 			const bounds = scroller.getBoundingClientRect();
 			const rect = field.getBoundingClientRect();
@@ -90,9 +92,13 @@
 		const release = () => {
 			unfollow();
 			dialog.removeAttribute('data-compact');
+			dialog.removeAttribute('data-head-scrolls');
 			dialog.removeAttribute('data-tiny');
 		};
+		const heading = dialog.querySelector<HTMLElement>('.heading');
+		const foot = () => dialog.querySelector<HTMLElement>(':scope > .foot');
 		let followed: number | undefined;
+		let size = '';
 		const update = () => {
 			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
 			// once the focus has gone. Any other zoom is the user's own: the dialog stops following and
@@ -115,9 +121,19 @@
 			// Enlarged on a narrow phone, the title alone wraps over most of the height.
 			const height = shownHeight();
 			const narrow = viewport.width < 280 && height < 640;
-			dialog.toggleAttribute('data-compact', height < 400 || narrow);
+			const compact = height < 400 || narrow;
+			dialog.toggleAttribute('data-compact', compact);
 			// Measured in the compact layout, which the whole one scrolls in too.
-			const actions = dialog.querySelector<HTMLElement>(':scope > .foot')?.offsetHeight ?? 0;
+			const actions = foot()?.offsetHeight ?? 0;
+			// At the same size it only comes: its scrollbar can put the close button under the title, which
+			// is wider and shorter then, and would take it away again, for ever.
+			const now = `${viewport.width} ${height}`;
+			const kept = now === size && dialog.hasAttribute('data-head-scrolls');
+			size = now;
+			dialog.toggleAttribute(
+				'data-head-scrolls',
+				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
+			);
 			dialog.toggleAttribute('data-tiny', height < TINY || actionsFill(height, actions));
 			revealField();
 		};
@@ -126,15 +142,14 @@
 		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
 		const resized = new ResizeObserver(revealField);
 		resized.observe(dialog);
-		// Its actions change without one too: a second step adds "Back", an error text its lines. In the
-		// next frame, since what follows may change their own width.
+		// Its text and actions change without one too: a second step has other words and adds "Back", an
+		// error text its lines. In the next frame, since what follows may change their own width.
 		let next = 0;
-		const actions = new ResizeObserver(() => {
+		const parts = new ResizeObserver(() => {
 			cancelAnimationFrame(next);
 			next = requestAnimationFrame(update);
 		});
-		const foot = dialog.querySelector(':scope > .foot');
-		if (foot) actions.observe(foot);
+		for (const part of [heading, foot()]) if (part) parts.observe(part);
 		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
 		const page = new ResizeObserver(update);
 		page.observe(document.documentElement);
@@ -143,7 +158,7 @@
 			stopFollowing();
 			resized.disconnect();
 			page.disconnect();
-			actions.disconnect();
+			parts.disconnect();
 			cancelAnimationFrame(next);
 			dialog.removeEventListener('focusin', revealField);
 			release();
@@ -329,8 +344,8 @@
 		padding: 16px 24px 24px;
 	}
 
-	/* Its own Tab stop while it scrolls with only text in it (scrollStop): the body, or (compact) the
-	   title and body together. */
+	/* Its own Tab stop while it scrolls with only text in it (scrollStop): the body, or the title
+	   and body together. */
 	.body:focus-visible,
 	.content:focus-visible {
 		outline: 2px solid var(--focus);
@@ -355,13 +370,13 @@
 	}
 
 	/* Keep the actions fixed while the title and form can scroll together. */
-	.dialog:global([data-compact]) .content {
+	.dialog:global([data-head-scrolls]) .content {
 		display: block;
 		min-block-size: 0;
 		overflow: auto;
 	}
 
-	.dialog:global([data-compact]) .body {
+	.dialog:global([data-head-scrolls]) .body {
 		overflow: visible;
 	}
 
