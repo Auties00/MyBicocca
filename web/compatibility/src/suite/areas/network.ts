@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, keptOffline, noAlerts, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { landing, noneWentBack, passedNote, type Landing } from '../backLanding.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -180,13 +181,18 @@ area(() => {
 	// one unfinished: every later page of the app then stayed blank until Safari was started again (iPad
 	// 15.5, 14 of 20 pages opened after one left 40 to 160 ms after its start, 25 December 2026). The page
 	// leaves by itself, with the app's data in place: it is reading its accounts then.
+	// The page that leaves and the address it leaves to each have an address of their own
+	// (backLanding.ts), and what came before it is read from the page: where Back lands then shows.
 	const leave = async (c: Running, after: number) => {
 		const d = c.device;
-		const away = c.site.url('demo', '__ci/blank');
+		const before: string = await d.call('url', [], { again: true });
+		const page = c.site.url('demo', `services?left=${after}`);
+		const away = c.site.url('demo', `__ci/blank?left=${after}`);
 		c.site.leave = { after, to: away };
-		await d.call('go', [c.site.url('demo', 'services')]);
+		await d.call('go', [page]);
 		await until(() => d.call('url', [], { again: true }), (u) => u === away, `the page to leave ${after} ms after its start`, 30_000);
 		c.site.leave = undefined;
+		return { before, page, away };
 	};
 
 	scenario('the app opened again after it was left at once', async (_t, c) => {
@@ -203,16 +209,19 @@ area(() => {
 
 	// A browser may put the next page in the place of one left before it had loaded: there is then nothing
 	// to go back to, and that try does not count.
-	scenario('back to a page that was left at once', async (_t, c) => {
+	scenario('back to a page that was left at once', async (t, c) => {
 		const d = c.device;
 		await visit(d, c.site, 'services');
+		const tries: { after: number; landing: Landing }[] = [];
 		let back = 0;
 		for (const after of [60, 120, 250, 500, 1000, 1500]) {
-			await leave(c, after);
-			const away = await path(d);
+			const { before, page, away } = await leave(c, after);
 			await d.back();
-			const at = await until(() => path(d), (now) => now !== away, 'the page before the one gone to', 15_000);
-			if (!at.startsWith('/services')) continue;
+			const at = await until(() => d.call('url', [], { again: true }), (now) => now !== away, 'the page before the one gone to', 15_000);
+			const landed = landing(at, page, before);
+			tries.push({ after, landing: landed });
+			if (landed === 'passed') t.diagnostic(passedNote(after, at));
+			if (landed !== 'page') continue;
 			await shown(d, `the page left at ${after} ms, gone back to`, 30_000);
 			// Its storage answers too: the next page reads from it.
 			await d.call('click', [LINK]);
@@ -221,6 +230,7 @@ area(() => {
 			await noAlerts(d, `the page left at ${after} ms, gone back to`);
 			if (++back === 2) return;
 		}
-		if (!back) skip(`${d.info.browser} on ${d.info.system} kept no page left in its first 1.5 s to go back to`);
+		const none = noneWentBack(tries);
+		if (none) throw Error(none);
 	});
 });
