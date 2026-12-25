@@ -196,6 +196,7 @@
 	}
 
 	.cloze :global(.mark) {
+		--icon-scale: 1;
 		display: inline-grid;
 		place-items: center;
 		inline-size: 20px;

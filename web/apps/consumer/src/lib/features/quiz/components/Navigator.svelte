@@ -149,8 +149,8 @@
 	.tile :global(.flag) {
 		position: absolute;
 		inset: -5px -5px auto auto;
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: min(16px * var(--icon-scale), 20px);
+		block-size: min(16px * var(--icon-scale), 20px);
 		padding: 2px;
 		border-radius: 50%;
 		background: var(--surface-raised);

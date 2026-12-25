@@ -453,6 +453,20 @@
 		white-space: nowrap;
 	}
 
+	/* Enlarged, a name or its description takes the lines it needs: the row's buttons leave it too
+	   little room for one. */
+	:global(html[data-large-text]) .name,
+	:global(html[data-large-text]) .description,
+	:global(html[data-large-text]) .group :global(.career .name) {
+		overflow: visible;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .side .title-line {
+		flex-wrap: wrap;
+	}
+
 	.tag {
 		flex: none;
 		padding: 1px 8px;

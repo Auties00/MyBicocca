@@ -177,7 +177,7 @@
 		position: relative;
 		display: grid;
 		gap: 4px;
-		padding: 13px 40px 14px 16px;
+		padding: 13px calc(40px + 18px * (var(--icon-scale) - 1)) 14px 16px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
@@ -322,7 +322,7 @@
 
 	.dense .card {
 		gap: 2px;
-		padding: 10px 36px 11px 14px;
+		padding: 10px calc(36px + 18px * (var(--icon-scale) - 1)) 11px 14px;
 		border-radius: var(--r-md);
 	}
 
@@ -342,7 +342,7 @@
 		}
 
 		.card {
-			padding-inline: 14px 34px;
+			padding-inline: 14px calc(34px + 18px * (var(--icon-scale) - 1));
 		}
 	}
 

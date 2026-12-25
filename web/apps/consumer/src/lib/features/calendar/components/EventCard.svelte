@@ -331,6 +331,7 @@
 	}
 
 	.flag {
+		--icon-scale: 1;
 		position: absolute;
 		inset-block-start: 6px;
 		inset-inline-end: 6px;

@@ -294,6 +294,23 @@ export function smallTexts(least: number): string[] {
 	return [...found];
 }
 
+/**
+ * How wide the first shown of `css` is, in CSS pixels and in the screen's, and how many times larger
+ * than designed the text is, as the app measured it. Null where none shows.
+ */
+export function iconSize(css: string): { width: number; drawn: number; text: number } | null {
+	for (const e of document.querySelectorAll(css)) {
+		const { width } = e.getBoundingClientRect();
+		if (width)
+			return {
+				width,
+				drawn: width * devicePixelRatio * (visualViewport?.scale ?? 1),
+				text: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-scale')) || 1
+			};
+	}
+	return null;
+}
+
 /** Whether a media query matches. */
 export const media = (query: string) => matchMedia(query).matches;
 

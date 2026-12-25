@@ -12,7 +12,8 @@
 		"./base.css": "./src/base.css",
 		"./fonts.css": "./src/fonts.css",
 		"./legacyStyles": "./src/legacyStyles.ts",
-		"./smallText": "./src/smallText.ts"
+		"./smallText": "./src/smallText.ts",
+		"./iconGrowth": "./src/iconGrowth.ts"
 	},
 	"sideEffects": [
 		"./src/*.css"

@@ -601,8 +601,8 @@
 	}
 
 	.collapse :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: min(16px * var(--icon-scale), 22px);
+		block-size: min(16px * var(--icon-scale), 22px);
 	}
 
 	.missing {

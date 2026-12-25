@@ -165,7 +165,7 @@
 	}
 
 	.fab {
-		--fab-icon: 20px;
+		--fab-icon: calc(20px * var(--icon-scale));
 		--fab-gap: 8px;
 		--fab-end: 20px;
 		--fab-bottom: max(var(--gutter), calc(var(--shell-inset-bottom) + 16px));

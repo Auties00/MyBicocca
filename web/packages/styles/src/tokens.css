@@ -322,8 +322,10 @@
 		--control-h-sm: 36px;
 		--control-h-lg: 52px;
 		--hit-min: 44px;
-		--icon: 20px;
-		--icon-sm: 16px;
+		/* How much icons that say something grow with enlarged text: half as large again at most. */
+		--icon-scale: 1;
+		--icon: calc(20px * var(--icon-scale));
+		--icon-sm: calc(16px * var(--icon-scale));
 
 		/* Motion. Springs are damped-oscillator curves (M3 standard spatial parity). */
 		--ease-out: cubic-bezier(0.25, 1, 0.5, 1);
@@ -426,6 +428,7 @@
 		--control-h: max(44px, 1.5rem + 8px);
 		--control-h-sm: max(36px, 1.25rem + 8px);
 		--control-h-lg: max(52px, 1.5rem + 12px);
+		--icon-scale: min(var(--text-scale), 1.5);
 	}
 
 	@media (width >= 600px) {

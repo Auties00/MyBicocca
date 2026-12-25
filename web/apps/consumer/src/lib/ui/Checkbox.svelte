@@ -114,8 +114,8 @@
 	}
 
 	.box :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
+		inline-size: min(14px * var(--icon-scale), 17px);
+		block-size: min(14px * var(--icon-scale), 17px);
 		opacity: 0;
 		transform: scale(0.5);
 		transition:

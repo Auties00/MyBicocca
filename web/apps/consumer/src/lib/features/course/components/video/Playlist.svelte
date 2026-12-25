@@ -127,7 +127,7 @@
 
 	a {
 		display: grid;
-		grid-template-columns: 24px minmax(0, 1fr);
+		grid-template-columns: calc(24px * var(--icon-scale)) minmax(0, 1fr);
 		gap: 12px;
 		padding: 10px 12px;
 		border-radius: var(--r-md);

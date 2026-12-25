@@ -196,8 +196,8 @@
 	}
 
 	.dot :global(svg) {
-		inline-size: 12px;
-		block-size: 12px;
+		inline-size: min(12px * var(--icon-scale), 17px);
+		block-size: min(12px * var(--icon-scale), 17px);
 	}
 
 	.done .dot {

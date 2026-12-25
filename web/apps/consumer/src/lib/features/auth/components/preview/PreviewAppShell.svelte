@@ -549,6 +549,7 @@
 
 	/* --- Phone Floating Pill TabBar (exact tokens from TabBar.svelte, scoped absolute) --- */
 	.tabbar {
+		--icon-scale: 1;
 		position: absolute;
 		inset-inline: 0;
 		inset-block-end: 10px;

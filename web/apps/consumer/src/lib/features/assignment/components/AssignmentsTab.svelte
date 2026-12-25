@@ -426,14 +426,14 @@
 	@container assignments (width >= 640px) {
 		.head {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) 168px 18px;
+			grid-template-columns: minmax(0, 1fr) 168px calc(18px * var(--icon-scale));
 			gap: 18px;
 			align-items: baseline;
 			padding-inline-end: 14px;
 		}
 
 		.head.grades {
-			grid-template-columns: minmax(0, 1fr) 168px 72px 18px;
+			grid-template-columns: minmax(0, 1fr) 168px 72px calc(18px * var(--icon-scale));
 		}
 
 		.column {
