@@ -374,6 +374,7 @@ export function dialogPlaces(): string {
 	const state = [
 		dialog?.getAttribute('style') ?? null,
 		dialog?.hasAttribute('data-compact') ?? false,
+		dialog?.hasAttribute('data-head-scrolls') ?? false,
 		dialog?.hasAttribute('data-tiny') ?? false,
 		scrollX,
 		scrollY,
