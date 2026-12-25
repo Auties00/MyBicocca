@@ -99,4 +99,20 @@ describe('in a window of 130 px', () => {
 		const source = readFileSync(new URL(`../${group}`, import.meta.url), 'utf8');
 		expect(source.indexOf('width < 236px')).toBeGreaterThan(source.indexOf('width < 260px'));
 	});
+
+	it('the name of an account and its address take the whole card, and none of it is cut', () => {
+		const menu = 'shell/AccountMenu.svelte';
+		const narrow = '@media (width < 260px)';
+		const both = (part = '') => ['.active', '.other'].map((card) => card + part).join(',\n\t\t');
+		expect(declared(menu, both(), narrow)['flex-wrap']).toBe('wrap');
+		expect(declared(menu, both(' .names'), narrow)).toMatchObject({ flex: '1 0 100%', order: '1' });
+		expect(declared(menu, '.name,\n\t\t.email', narrow)).toMatchObject({
+			'overflow-wrap': 'anywhere',
+			'white-space': 'normal'
+		});
+		// Last, over the rules it replaces.
+		const source = readFileSync(new URL(`../${menu}`, import.meta.url), 'utf8');
+		expect(source.indexOf(narrow)).toBeGreaterThan(source.lastIndexOf('flex: 1;'));
+		expect(source.indexOf(narrow)).toBeGreaterThan(source.lastIndexOf('nowrap'));
+	});
 });
