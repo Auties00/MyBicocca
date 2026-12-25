@@ -1444,6 +1444,14 @@ export class AndroidDevice implements Device {
 			// Android's "remove animations": browsers report prefers-reduced-motion from it.
 			await e.setting('global', 'animator_duration_scale', settings.reducedMotion ? 0 : 1);
 			s.reducedMotion = settings.reducedMotion;
+			// The WebView reads it only as it starts, unlike dark mode and the font size, which build its
+			// view again: started anew on the same page, it sees it (android-32-phone-webview-1, CI run
+			// 51774613083: "The page did not see the new prefers-reduced-motion", 8 scenarios).
+			if (this.#setup.target.browser === 'webview') {
+				const at: string = await this.call('url', [], { again: true });
+				console.log(`The WebView starts anew for the new animation setting, on ${new URL(at).pathname}`);
+				await this.reopen(at);
+			}
 			await this.#reaches('prefers-reduced-motion', (a) => a.reducedMotion === settings.reducedMotion);
 		}
 		if (settings.timeZone && settings.timeZone !== s.timeZone) {
