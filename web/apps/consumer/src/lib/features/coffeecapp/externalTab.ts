@@ -1,3 +1,5 @@
+import { openNewTab } from '#lib/newTab.ts';
+
 /**
  * Card registration, the bank's 3-D Secure check and external checkouts happen on the provider's
  * own pages, in a tab of their own, as Android opens them in a Custom Tab.
@@ -14,11 +16,12 @@ export interface PendingTab {
 }
 
 export function openPendingTab(): PendingTab {
-	const tab = window.open('about:blank', '_blank');
+	const tab = openNewTab();
 	if (tab) tab.opener = null;
 	return {
 		go(url) {
 			// The blank tab was blocked or closed: try once more, which at worst shows the popup bar.
+			// Another app showing this page without a second tab may refuse it, and nothing opens.
 			if (!tab || tab.closed) window.open(url, '_blank', 'noopener');
 			else tab.location.href = url;
 		},

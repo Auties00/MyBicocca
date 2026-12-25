@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { download } from './files.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { download, openPdf } from './files.ts';
+import { toast } from './toast.svelte.ts';
 
 let saved: { blob: Blob; name: string }[];
 
@@ -66,4 +68,41 @@ it("another app's own browser on an iPhone is given it so too", () => {
 it('elsewhere a file is saved as what it is', () => {
 	for (const type of ['application/pdf', PPTX, EVENT, ''])
 		expect(typeSaved(false, type)).toBe(type);
+});
+
+const pdf = () => Promise.resolve(new TextEncoder().encode('%PDF-1.7'));
+
+/** What the student is told of a PDF, the browser's answer to `window.open` being `tab`. */
+async function told(tab: object | null | 'none') {
+	toast.items = [];
+	vi.stubGlobal('navigator', { userAgent: '' });
+	const page = { stop: () => {}, open: (): unknown => (tab === 'none' ? page : tab) };
+	vi.stubGlobal('window', page);
+	await openPdf(pdf, 'avviso.pdf', '…');
+	return toast.items;
+}
+
+const tab = (closed: boolean) => ({
+	closed,
+	document: { title: '', body: { style: {}, textContent: '' } },
+	location: { href: '' }
+});
+
+it('a PDF whose tab was blocked is saved, and the browser shows that', async () => {
+	expect(await told(null)).toEqual([]);
+	expect(saved.map((file) => file.name)).toEqual(['avviso.pdf']);
+});
+
+it('where there are no tabs, which may drop the file, that is said until it is read', async () => {
+	expect(await told('none')).toMatchObject([{ message: m.payments_pay_blocked(), duration: 0 }]);
+	expect(saved).toHaveLength(1);
+});
+
+it('a PDF shown in its tab, or whose tab was closed meanwhile, says nothing', async () => {
+	const open = tab(false);
+	expect(await told(open)).toEqual([]);
+	expect(open.location.href).toMatch(/^blob:/);
+	expect(saved).toEqual([]);
+	expect(await told(tab(true))).toEqual([]);
+	expect(saved).toHaveLength(1);
 });

@@ -5,6 +5,7 @@ import { careerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { openPdf } from '#lib/ui/files.ts';
+import { openNewTab } from '#lib/newTab.ts';
 import { paymentOutcome, type PaymentOutcome } from './invoices.ts';
 import { chargesQuery, invoicesQuery } from './queries.ts';
 
@@ -60,7 +61,7 @@ export async function startPayment(
 	invoiceId: number,
 	waiting: string
 ): Promise<string | null> {
-	const tab = window.open('', '_blank');
+	const tab = openNewTab();
 	if (tab) {
 		tab.opener = null;
 		tab.document.title = 'pagoPA';

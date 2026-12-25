@@ -12,6 +12,7 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import type { Tone } from '#lib/ui/types.ts';
 	import { usePaymentsView } from '../context.ts';
 	import { invoiceActions, type Invoice, type PaymentOutcome } from '../invoices.ts';
@@ -39,6 +40,7 @@
 	let busy = $state<Task>();
 	let failure = $state<string>();
 	let outcome = $state<PaymentOutcome>();
+	let feedback = $state<HTMLElement>();
 
 	async function pay() {
 		const scope = session.current;
@@ -84,6 +86,20 @@
 	function continueToCheckout() {
 		if (checkout) window.open(checkout, '_blank', 'noopener');
 		checkout = undefined;
+	}
+
+	/*
+	 * With no tab opened, the way on stands below every other action, out of sight on a phone: paying
+	 * would seem to have done nothing, and be pressed again.
+	 */
+	function showWayOn() {
+		if (!checkout) return;
+		const button = feedback?.querySelector('button');
+		button?.focus({ preventScroll: true });
+		button?.scrollIntoView({
+			block: 'center',
+			behavior: reducedMotion.current ? 'instant' : 'smooth'
+		});
 	}
 
 	const outcomeTones: Record<PaymentOutcome['kind'], Tone> = {
@@ -211,7 +227,8 @@
 			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.payments_offline_actions()}</p>
 		{/if}
 
-		<div class="feedback" aria-live="polite">
+		<!-- The way on takes the focus, which reads it out with its reason; the region would say it again. -->
+		<div class="feedback" aria-live={checkout ? 'off' : 'polite'} bind:this={feedback}>
 			{#if failure}
 				<Banner tone="danger" message={failure} ondismiss={() => (failure = undefined)} />
 			{/if}
@@ -219,15 +236,21 @@
 				<Banner
 					tone="info"
 					title={m.payments_pay_started_title()}
-					message={checkout ? m.payments_pay_blocked() : m.payments_pay_started_body()}
-					ondismiss={() => (started = false)}
+					ondismiss={() => {
+						started = false;
+						checkout = undefined;
+					}}
 				>
+					<span id="{headingId}-started">
+						{checkout ? m.payments_pay_blocked() : m.payments_pay_started_body()}
+					</span>
 					{#snippet actions()}
 						{#if checkout}
 							<Button
 								size="sm"
 								variant="solid"
 								trailingIcon={IconArrowSquareOut}
+								aria-describedby="{headingId}-started"
 								onclick={continueToCheckout}
 							>
 								{m.payments_pay_continue()}
@@ -260,6 +283,7 @@
 		})}
 		confirmLabel={m.payments_pay_confirm()}
 		onconfirm={pay}
+		onclosed={showWayOn}
 		errorMessage={actionError}
 	/>
 {/if}
