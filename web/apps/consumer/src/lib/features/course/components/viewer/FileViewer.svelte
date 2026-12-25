@@ -26,6 +26,7 @@
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { filterStrip } from '#lib/ui/stickyStrip.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { displayName, findModule, moduleFiles, moduleTarget } from '../../content.ts';
@@ -157,6 +158,29 @@
 	});
 	const entryFailed = $derived(
 		entry !== undefined && extracted?.path === entry.path && 'failed' in extracted
+	);
+
+	const missing = $derived(
+		located.status === 'missing' ||
+			archive === 'unreadable' ||
+			(!!request?.entry && Array.isArray(archive) && entry === undefined)
+	);
+	const listing = $derived(Array.isArray(archive) && entry === undefined);
+
+	/**
+	 * What scrolls nothing itself: a message, a sound, a file without a preview. In a window too low
+	 * for it the whole viewer scrolls, its bar too, or the button at its end could not be reached.
+	 */
+	const plain = $derived(
+		missing ||
+			located.status === 'failed' ||
+			bytes.status === 'error' ||
+			shown === undefined ||
+			(!listing && ['audio', 'office', 'unknown'].includes(shown.kind.type))
+	);
+	/** What needs a height to scroll in, or to fit: the rest is as long as the file. */
+	const framed = $derived(
+		!plain && !listing && ['pdf', 'html', 'video'].includes(shown?.kind.type ?? '')
 	);
 
 	/*
@@ -312,8 +336,9 @@
 <svelte:window onkeydown={keydown} />
 <Immersive />
 
-<div class="viewer" data-course={course.slot}>
-	<header class="bar">
+<!-- The bar counts for the room the shell's bars must leave (barRoom.ts), and lets go with them. -->
+<div class={['viewer', { plain }]} data-course={course.slot}>
+	<header class="bar" {@attach filterStrip}>
 		<IconButton icon={IconX} label={m.course_viewer_close()} onclick={close} shortcut={['esc']} />
 		<div class="titles">
 			<h1 class="title">{title}</h1>
@@ -397,8 +422,11 @@
 		{/if}
 	</header>
 
-	<div class="stage" aria-busy={shown === undefined && !bytes.error}>
-		{#if located.status === 'missing' || archive === 'unreadable' || (request?.entry && Array.isArray(archive) && entry === undefined)}
+	<div
+		class={['stage', { framed, tooled: tooled?.coming === false }]}
+		aria-busy={shown === undefined && !bytes.error}
+	>
+		{#if missing}
 			<div class="center">
 				<EmptyState
 					icon={IconFileDashed}
@@ -488,9 +516,23 @@
 <style>
 	.viewer {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr);
 		block-size: 100dvh;
 		background: var(--bg);
+	}
+
+	/*
+	 * The page scrolls: always for what has no scrolling of its own, and for every file in a window so
+	 * low that the bars let go. The bar then goes up with the page, and the file is as long as it is.
+	 */
+	.viewer.plain,
+	:global(html[data-bars-unpinned]) .viewer {
+		--view-height: auto;
+		--view-chain: auto;
+		grid-template-rows: auto 1fr;
+		block-size: auto;
+		min-block-size: 100dvh;
 	}
 
 	.bar {
@@ -548,12 +590,34 @@
 		overflow: hidden;
 	}
 
+	.plain .stage,
+	:global(html[data-bars-unpinned]) .stage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-block-size: auto;
+		overflow: visible;
+	}
+
+	:global(html[data-bars-unpinned]) .stage {
+		--view-image: calc(100dvh - 2 * var(--sp-4));
+	}
+
+	/*
+	 * What scrolls inside takes the window but a strip to scroll the page from, as the map does; never
+	 * more than a finger needs, or in text three times as large a window 107 px high left 27 px.
+	 */
+	:global(html[data-bars-unpinned]) .stage.framed {
+		--view-height: 100%;
+		grid-template-rows: minmax(0, 1fr);
+		block-size: calc(100dvh - min(var(--control-h), 44px));
+	}
+
 	.center {
 		display: grid;
 		place-content: center;
 		justify-items: center;
 		gap: 14px;
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		padding: var(--sp-6);
 	}
 
@@ -587,6 +651,33 @@
 
 		.download-label {
 			display: none;
+		}
+
+		/* In the middle as before; where that is too low, its end scrolls clear of the tools. */
+		:global(html:not([data-bars-unpinned])) .plain .stage.tooled {
+			grid-template-rows: minmax(0, 1fr) auto minmax(
+					calc(var(--control-h) + 36px + var(--safe-bottom)),
+					1fr
+				);
+		}
+
+		:global(html:not([data-bars-unpinned])) .plain .stage.tooled > :global(*) {
+			grid-row: 2;
+		}
+
+		/* The bars let go: the tools too, under the title, on as many lines as they need. */
+		:global(html[data-bars-unpinned]) .bar {
+			flex-wrap: wrap;
+		}
+
+		:global(html[data-bars-unpinned]) .tools {
+			position: static;
+			flex-flow: row wrap;
+			flex-basis: 100%;
+			padding: 0 0 6px;
+			border-radius: 0;
+			background: none;
+			box-shadow: none;
 		}
 	}
 
