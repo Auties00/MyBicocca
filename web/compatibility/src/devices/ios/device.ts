@@ -1339,8 +1339,13 @@ return true;`,
 		if (core.target.browser === 'safari') {
 			const starts = await startUntilListed(
 				safariStarts(core.sim.version),
-				async () => {
+				async (n) => {
 					await end();
+					// Started again, it brings back the one tab the first start opened (versions.ts `safariStarts`).
+					if (n > 1) {
+						await this.sim().launchApp(bundle);
+						return;
+					}
 					await clearSafariTabs(core.sim.udid, this.token);
 					await this.sim().openUrl(url);
 				},
