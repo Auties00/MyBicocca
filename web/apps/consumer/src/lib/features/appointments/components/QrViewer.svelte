@@ -88,7 +88,7 @@
 	.close {
 		position: absolute;
 		inset-block-start: calc(var(--safe-top) + var(--sp-3));
-		inset-inline-end: var(--sp-3);
+		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
 		z-index: 1;
 		color: #1a1414;
 		--text: #1a1414;
