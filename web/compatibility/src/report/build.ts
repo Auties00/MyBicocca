@@ -1,7 +1,7 @@
 // A configuration's CTRF report (src/report/contract.ts), built with npm `ctrf` from the tests the
 // reporter saw and what the hooks recorded, and saved atomically to `<results>/ctrf.json`.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join, relative } from 'node:path';
 import { type Attachment, type CTRFReport, type Test, type TestStatus, calculateSummary, generateReportId, generateTestId } from 'ctrf';
@@ -172,22 +172,38 @@ export function buildReport(
 
 const file = (c: Context) => join(c.results, REPORT_FILE);
 let saves = 0;
+/** By report file: the number of the save whose report is in place. */
+const placed = new Map<string, number>();
+
 /** A temporary file of its own for each save, so two saves never write into the same one. */
-const temporary = (c: Context) => `${file(c)}.${process.pid}.${++saves}.tmp`;
+const temporary = (c: Context, number: number) => `${file(c)}.${process.pid}.${number}.tmp`;
+
+/**
+ * Puts a written report in place, unless one begun later is there already: a save still writing when a
+ * stopped job's last report was made would replace it, and the report would not say it was interrupted.
+ */
+function place(c: Context, tmp: string, number: number) {
+	const path = file(c);
+	if (number < (placed.get(path) ?? 0)) return rmSync(tmp, { force: true });
+	renameSync(tmp, path);
+	placed.set(path, number);
+}
 
 export async function save(c: Context, report: CTRFReport) {
+	const number = ++saves;
+	const tmp = temporary(c, number);
 	await mkdir(c.results, { recursive: true });
-	const tmp = temporary(c);
 	await writeFile(tmp, JSON.stringify(report, null, '\t'));
-	await rename(tmp, file(c));
+	place(c, tmp, number);
 }
 
 /** For the moments nothing may wait: a signal, the configuration's first report. */
 export function saveSync(c: Context, report: CTRFReport) {
+	const number = ++saves;
+	const tmp = temporary(c, number);
 	mkdirSync(c.results, { recursive: true });
-	const tmp = temporary(c);
 	writeFileSync(tmp, JSON.stringify(report, null, '\t'));
-	renameSync(tmp, file(c));
+	place(c, tmp, number);
 }
 
 /** The report of a configuration that started and has no result yet; never throws. */

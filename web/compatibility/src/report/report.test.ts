@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -8,11 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { type CTRFReport, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
+import { save, saveSync } from './build.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
 import { EVIDENCE_TIMEOUT, Recorder, filmStopLimit, install } from './evidence.ts';
 import { classify, fromMachinery } from './kind.ts';
-import { clock, readable, slug } from './names.ts';
+import { REPORT_FILE, clock, readable, slug } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
 import { github } from './summary.ts';
 import { fakeContext, fakeDevice } from './fixtures/fake.ts';
@@ -265,6 +266,25 @@ describe('the hooks', () => {
 		}
 	});
 
+});
+
+describe('saving', () => {
+	test('a save still writing never replaces a report made after it', async () => {
+		const results = mkdtempSync(join(tmpdir(), 'compat-save-'));
+		try {
+			const c = fakeContext(results);
+			const named = (reportId: string) => ({ reportId }) as CTRFReport;
+			const slow = save(c, named('running'));
+			saveSync(c, named('interrupted'));
+			await slow;
+			assert.equal(JSON.parse(readFileSync(join(results, REPORT_FILE), 'utf8')).reportId, 'interrupted');
+			assert.deepEqual(readdirSync(results).filter((name) => name.endsWith('.tmp')), []);
+			await save(c, named('ended'));
+			assert.equal(JSON.parse(readFileSync(join(results, REPORT_FILE), 'utf8')).reportId, 'ended');
+		} finally {
+			rmSync(results, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('failure kinds', () => {
