@@ -105,8 +105,8 @@
 		scroll-padding-block: 8px;
 	}
 
-	/* Phones: focus and anchor jumps clear the floating tab bar (TabBar carries the attribute). */
-	html:has([data-shell-tabbar]) {
+	/* Phones: focus and anchor jumps clear the floating tab bar (AppShell `data-tab-bar`: no :has() here). */
+	html[data-tab-bar] {
 		scroll-padding-block-end: calc(var(--tabbar-h) + max(10px, var(--safe-bottom)) + var(--sp-4));
 	}
 
@@ -277,8 +277,8 @@
 		outline: none;
 	}
 
-	/* The page behind a modal does not scroll. */
-	:root:has(dialog:modal) {
+	/* The page behind a modal does not scroll (the app's `markModal`: no :has() here, nor :modal). */
+	html[data-modal-open] {
 		overflow: hidden;
 	}
 

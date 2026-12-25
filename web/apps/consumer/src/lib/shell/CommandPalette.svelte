@@ -1018,11 +1018,11 @@
 	}
 
 	.removable:hover .remove,
-	.removable:has(.active) .remove {
+	.removable .active + .remove {
 		opacity: 0.7;
 	}
 
-	.removable:has(.active) .remove {
+	.removable .active + .remove {
 		color: var(--on-container);
 	}
 

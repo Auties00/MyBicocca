@@ -159,6 +159,24 @@ describe('pinIfRoom', () => {
 		expect(after.unpinned()).toBe(true);
 	});
 
+	it('tells what stands around the bar, which keeps room for it only while it is pinned', () => {
+		viewport.height = 300;
+		boxed('header', 'data-shell-topbar', { top: 0, height: 56 });
+		const form = document.createElement('div');
+		document.body.append(form);
+		const assignment = bar(110);
+		form.append(assignment.element);
+		const detach = pinIfRoom()(assignment.element);
+		expect(form.hasAttribute('data-bar-unpinned')).toBe(true);
+		viewportChanged({ height: 548 });
+		expect(form.hasAttribute('data-bar-unpinned')).toBe(false);
+		viewportChanged({ height: 300 });
+		assignment.element.remove();
+		if (typeof detach === 'function') detach();
+		// The next bar here starts pinned.
+		expect(form.hasAttribute('data-bar-unpinned')).toBe(false);
+	});
+
 	it('unpins it as the iPhone’s keyboard takes the room, told only by viewport.ts, and pins it again', () => {
 		viewport.height = 548;
 		boxed('header', 'data-shell-topbar', { top: 0, height: 56 });

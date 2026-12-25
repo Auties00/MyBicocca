@@ -90,3 +90,16 @@ describe("the page's title in the top bar", () => {
 		expect(content).not.toHaveBeenCalled();
 	});
 });
+
+it('leaves the offline notice to the page while any of its parts shows its own', async () => {
+	const { chrome, leave } = await open();
+	const composer = chrome.holdOfflineNotice();
+	const next = chrome.holdOfflineNotice();
+	composer();
+	composer();
+	expect(chrome.ownOfflineNotice).toBe(true);
+	next();
+	expect(chrome.ownOfflineNotice).toBe(false);
+	leave();
+	vi.unstubAllGlobals();
+});

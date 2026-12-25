@@ -44,7 +44,7 @@
 
 <!--
 	Sits under the top bar on phones and over the content column from 600 px. A page that says it is
-	offline in its own words marks that notice `data-offline-notice`, and the band steps aside.
+	offline in its own words says so to the shell (`holdOfflineNotice`), and the band steps aside.
 -->
 <div class="anchor" role="status" aria-live="polite">
 	<div
@@ -80,7 +80,6 @@
 	/*
 	 * In a window too low for the shell's bars (AppShell) it would take a third of what is left: it
 	 * stands at the top of the page, under the top bar, in room of its own, and scrolls away with them.
-	 * The room is made without :has(), and taken back apart: a browser without it drops the whole rule.
 	 */
 	@media screen {
 		:global(html[data-bars-unpinned] .shell:not(.immersive)) .anchor {
@@ -91,21 +90,13 @@
 			inset-block-start: calc(var(--topbar-h) + var(--safe-top) + 6px);
 		}
 
-		:global(html[data-bars-unpinned] .shell.offline:not(.immersive) #main) {
+		:global(html[data-bars-unpinned] .shell.offline:not(.immersive, .own-offline-notice) #main) {
 			--shell-band: 0px;
 			padding-block-start: calc(var(--band-h) + 14px);
 		}
-
-		:global(html[data-bars-unpinned] .shell.offline:has([data-offline-notice]) #main) {
-			padding-block-start: 0;
-		}
-
-		:global(html[data-bars-unpinned] .shell.offline:not(.tabs):has([data-offline-notice]) #main) {
-			padding-block-start: var(--shell-content-top);
-		}
 	}
 
-	:global(.shell:has([data-offline-notice])) .anchor {
+	:global(.shell.own-offline-notice) .anchor {
 		display: none;
 	}
 

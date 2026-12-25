@@ -96,6 +96,12 @@
 	const shown = $derived(compact || (header.collapsed && !destinationPage));
 	/* On phones the wordmark gives way to the title; with no title it stays. */
 	const brandAway = $derived(header.collapsed && !!header.title);
+	const collapsed = $derived(header.collapsed && shown);
+	/* What sticks to the top beside a scrolled page stands below the bar (ListDetail's list). */
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-top-bar-over', collapsed);
+		return () => document.documentElement.removeAttribute('data-top-bar-over');
+	});
 </script>
 
 <header
@@ -103,7 +109,7 @@
 		'topbar',
 		{
 			compact,
-			collapsed: header.collapsed && shown,
+			collapsed,
 			shown,
 			'brand-away': brandAway,
 			switching,

@@ -126,6 +126,10 @@
 	const tabBar = $derived(
 		compact.current && !chrome.immersive && !chrome.tabBarHidden && (!typing || unpinned)
 	);
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-tab-bar', tabBar);
+		return () => document.documentElement.removeAttribute('data-tab-bar');
+	});
 
 	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
 	let bandHeight = $state(0);
@@ -249,6 +253,7 @@
 			tabbar: tabBar,
 			unpinned,
 			offline: band !== 'online',
+			'own-offline-notice': chrome.ownOfflineNotice,
 			'pane-navigation': chrome.paneNavigation
 		}
 	]}
@@ -376,8 +381,8 @@
 		--nav-w: 0px;
 	}
 
-	/* A page's own offline notice (`data-offline-notice`) replaces the band (see OfflineBand). */
-	.offline:not(:has(:global([data-offline-notice]))) {
+	/* A page's own offline notice (`holdOfflineNotice`) replaces the band (see OfflineBand). */
+	.offline:not(.own-offline-notice) {
 		--shell-band: calc(var(--band-top) + var(--band-h) + 6px);
 	}
 
@@ -468,7 +473,7 @@
 		view-transition-name: page;
 	}
 
-	:global(:root:has(.shell.tabbar:not(.unpinned))) {
+	:global(html[data-tab-bar]:not([data-bars-unpinned])) {
 		--toast-offset: calc(var(--tabbar-h) + 22px);
 	}
 

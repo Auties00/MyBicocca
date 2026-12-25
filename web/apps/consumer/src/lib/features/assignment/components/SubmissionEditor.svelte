@@ -878,9 +878,9 @@
 	}
 
 	/* At the page's end the bar covers nothing: room kept for it would push what has focus under the top bar. */
-	.editor:has(.bar:global([data-unpinned]))
+	.editor:global([data-bar-unpinned])
 		:global(:is(button, input, textarea, summary, a, [contenteditable])),
-	.editor:has(.bar:global([data-unpinned])) .notices {
+	.editor:global([data-bar-unpinned]) .notices {
 		scroll-margin-block-end: 0;
 	}
 </style>

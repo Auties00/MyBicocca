@@ -1,6 +1,7 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import { focusBackIfFallen, openerFor } from './opener.ts';
+import { markModal } from './modalMark.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
@@ -54,9 +55,13 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		/* The address as it opened: another one when it closes means a navigation has run. */
 		let openedAt = '';
 		let releaseTab: (() => void) | null = null;
-		const letTabGo = () => {
+		/* The page behind keeps still while it is open. */
+		let releasePage: (() => void) | null = null;
+		const letGo = () => {
 			releaseTab?.();
 			releaseTab = null;
+			releasePage?.();
+			releasePage = null;
 		};
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
@@ -109,6 +114,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				opener = openerOf(dialog);
 				openedAt = page.url.href;
 				dialog.showModal();
+				releasePage ??= markModal();
 				releaseTab ??= keepTabInside(dialog);
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
@@ -171,7 +177,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			}
 		};
 		const close = () => {
-			letTabGo();
+			letGo();
 			if (options.open()) options.close();
 			const back = opener;
 			opener = null;
@@ -205,7 +211,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			dialog.removeEventListener('click', click);
 			dialog.removeEventListener('cancel', cancel);
 			dialog.removeEventListener('close', close);
-			letTabGo();
+			letGo();
 			if (dialog.open) dialog.close();
 		};
 	};
