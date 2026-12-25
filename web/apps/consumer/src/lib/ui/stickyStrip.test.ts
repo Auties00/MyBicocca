@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stickyStrip } from './stickyStrip.ts';
 
+// The parser's library loads here: on a busy PC that took longer than a hook may (11.6 s).
+new DOMParser().parseFromString('<body></body>', 'text/html');
+
 // The ResizeObserver the attachment makes, run by hand (Node lays nothing out), and a page of the
 // test's own: the attachment writes on its root. Each test takes back every strip it put up.
 const resized: (() => void)[] = [];

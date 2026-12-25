@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { agendaDrag, type Sheet } from './agendaDrag.ts';
 
+// The parser's library loads here: on a busy PC that took longer than a hook may (11.6 s).
+new DOMParser().parseFromString('<body></body>', 'text/html');
+
 /** The sheet's element, as far as the drag asks of it: a finger always lands on its list. */
 class SheetElement extends EventTarget {
 	setPointerCapture = vi.fn();
