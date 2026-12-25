@@ -26,9 +26,11 @@
 	import { setupTabMemory } from './tabMemory.svelte.ts';
 	import { palettes, theme, themeModes, type Palette } from '#lib/ui/theme.svelte.ts';
 	import TopBar from './TopBar.svelte';
-	import { barsAside } from './barsAside.ts';
+	import { barsAside, KeyboardReference, keyboardUp } from './barsAside.ts';
 	import { followBarRoom } from './barRoom.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
+	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { pinchScale, visiblePart } from '#lib/ui/viewport.ts';
 
 	interface Props {
 		children: Snippet;
@@ -42,9 +44,9 @@
 		compact.current ? 'tabs' : expanded.current && !shell.sidebarCollapsed ? 'sidebar' : 'rail'
 	);
 	/*
-	 * Chrome before 108 and Firefox shrink the page for the keyboard: the tab bar then rides above it
-	 * and covers the form being filled in a strip of a page. While a field has the focus and the
-	 * page is so much lower than it was at this width, the bar stands aside.
+	 * The keyboard leaves a strip of page, and the tab bar, riding above it, would cover the form being
+	 * filled in. While a field has the focus and the page, or the part of it on screen, is so much lower
+	 * than it was at this width, the bar stands aside (`keyboardUp`).
 	 */
 	let typing = $state(false);
 	/*
@@ -53,20 +55,23 @@
 	 */
 	let short = $state(false);
 	$effect(() => {
-		let width = window.innerWidth;
-		let tallest = window.innerHeight;
+		const reference = new KeyboardReference(window.innerWidth, window.innerHeight);
 		// A Tab pressed: the bar comes back before the focus moves, so it can take the focus.
 		let tabbing = false;
 		const editing = () =>
 			document.activeElement instanceof HTMLElement &&
 			document.activeElement.matches('input, textarea, select, [contenteditable]');
+		// What brings up a keyboard: not a checkbox, nor a list to choose from, which keep the focus too.
+		const typed = () =>
+			isTypingTarget(document.activeElement) && document.activeElement?.localName !== 'select';
 		const check = () => {
-			if (window.innerWidth !== width) {
-				width = window.innerWidth;
-				tallest = window.innerHeight;
-			}
-			if (!editing()) tallest = Math.max(tallest, window.innerHeight);
-			typing = editing() && window.innerHeight < tallest * 0.75;
+			typing = keyboardUp({
+				editing: typed(),
+				height: window.innerHeight,
+				visualHeight: visiblePart().height,
+				pinch: pinchScale(),
+				tallest: reference.at(window.innerWidth, window.innerHeight)
+			});
 			short = barsAside({
 				editing: editing(),
 				inBar: !!document.activeElement?.closest('[data-shell-topbar]'),
@@ -87,14 +92,18 @@
 			tabbing = true;
 			check();
 		};
-		window.addEventListener('resize', check);
-		window.visualViewport?.addEventListener('resize', check);
+		const resized = () => {
+			reference.resized(window.innerWidth, window.innerHeight, typed());
+			check();
+		};
+		window.addEventListener('resize', resized);
+		window.visualViewport?.addEventListener('resize', resized);
 		document.addEventListener('focusin', arrived);
 		document.addEventListener('focusout', left);
 		document.addEventListener('keydown', key, true);
 		return () => {
-			window.removeEventListener('resize', check);
-			window.visualViewport?.removeEventListener('resize', check);
+			window.removeEventListener('resize', resized);
+			window.visualViewport?.removeEventListener('resize', resized);
 			document.removeEventListener('focusin', arrived);
 			document.removeEventListener('focusout', left);
 			document.removeEventListener('keydown', key, true);
