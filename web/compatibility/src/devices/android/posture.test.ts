@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { Emulator } from './adb.ts';
 import { naturalShape, orientation, orientationOf, turn, type Hinged } from './posture.ts';
 
@@ -40,6 +40,74 @@ function tablet(override?: { width: number; height: number }) {
 test('the natural shape is the size override, which Android lays out unturned, else the panel', async () => {
 	assert.deepEqual(await naturalShape(tablet({ width: 1200, height: 1920 }).h), { width: 1200, height: 1920 });
 	assert.deepEqual(await naturalShape(tablet().h), { width: 2560, height: 1600 });
+});
+
+test('a closed fold is read from the outer panel it shows, upright by nature, not from the inner one (CI run 51780356296)', async () => {
+	// A Pixel Fold that started open (2208x1840) and was folded: Android shows the outer panel.
+	const outer = { width: 1080, height: 2092 };
+	let rotation = 1;
+	const e = {
+		sh: async (args: string[]) => (args.join(' ') === 'wm size' ? `Physical size: ${outer.width}x${outer.height}\n` : ''),
+		rotation: async () => rotation,
+		setting: async (_namespace: string, key: string, value: string | number) => {
+			if (key === 'user_rotation') rotation = Number(value);
+		},
+		screenshot: async () => {
+			const png = Buffer.alloc(24);
+			png.writeUInt32BE(rotation % 2 ? outer.height : outer.width, 16);
+			png.writeUInt32BE(rotation % 2 ? outer.width : outer.height, 20);
+			return png;
+		}
+	};
+	const h: Hinged = { e: e as unknown as Emulator, physical: { width: 2208, height: 1840 }, sleep: async () => {} };
+	assert.deepEqual(await naturalShape(h), outer);
+	assert.equal(await orientation(h), 'landscape');
+	await turn(h, false);
+	assert.equal(rotation, 0);
+	assert.equal(await orientation(h), 'portrait');
+	await turn(h, true);
+	assert.equal(rotation, 1);
+});
+
+test('a fold whose outer panel shows only after the first reading is turned at the second attempt', async () => {
+	// Folded a moment ago: the first `wm size` still names the inner panel, the next ones the outer.
+	const inner = { width: 2208, height: 1840 };
+	const outer = { width: 1080, height: 2092 };
+	let reads = 0;
+	let rotation = 0;
+	const e = {
+		sh: async (args: string[]) => {
+			if (args.join(' ') !== 'wm size') return '';
+			const panel = reads++ === 0 ? inner : outer;
+			return `Physical size: ${panel.width}x${panel.height}\n`;
+		},
+		rotation: async () => rotation,
+		setting: async (_namespace: string, key: string, value: string | number) => {
+			if (key === 'user_rotation') rotation = Number(value);
+		},
+		screenshot: async () => {
+			const png = Buffer.alloc(24);
+			png.writeUInt32BE(rotation % 2 ? outer.height : outer.width, 16);
+			png.writeUInt32BE(rotation % 2 ? outer.width : outer.height, 20);
+			return png;
+		}
+	};
+	// The first attempt's 15 s pass on a mocked clock, each pause moving it on.
+	mock.timers.enable({ apis: ['Date'] });
+	try {
+		const h: Hinged = { e: e as unknown as Emulator, physical: inner, sleep: async (ms) => mock.timers.tick(ms) };
+		await turn(h, true);
+	} finally {
+		mock.timers.reset();
+	}
+	assert.equal(rotation, 1);
+	assert.equal(reads > 2, true);
+});
+
+test('a size that names no panel leaves the one the device started on', async () => {
+	const e = { sh: async () => 'nothing', rotation: async () => 0 };
+	const h: Hinged = { e: e as unknown as Emulator, physical: { width: 2560, height: 1600 }, sleep: async () => {} };
+	assert.deepEqual(await naturalShape(h), { width: 2560, height: 1600 });
 });
 
 test('an overridden upright tablet is upright unturned, and turning it upright turns nothing (CI run 51320866412)', async () => {
