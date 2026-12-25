@@ -18,6 +18,8 @@ class Frame extends EventTarget {
 }
 
 let frame: Frame;
+/** Whether two fingers have enlarged the page. */
+let enlarged: boolean;
 let date: IsoDate;
 let drag: { from: IsoDate; by: number };
 /** The strip as the new day comes, before the pages are put back: a frame may show it. */
@@ -38,7 +40,8 @@ const show = (day: IsoDate) => {
 };
 
 beforeEach(() => {
-	vi.stubGlobal('document', { documentElement: { hasAttribute: () => false } });
+	enlarged = false;
+	vi.stubGlobal('document', { documentElement: { hasAttribute: () => enlarged } });
 	vi.stubGlobal('window', { visualViewport: null });
 	frame = new Frame();
 	[date, drag, at, gliding, shown, running] = [
@@ -209,6 +212,18 @@ it('a finger down the page, a mouse: no swipe', () => {
 	finger('pointermove', 60, 0, 'mouse');
 	finger('pointerup', 60, 0, 'mouse');
 	expect([date, drag.by, at]).toEqual([TUESDAY, 0, 0]);
+});
+
+it('leaves the finger to a page enlarged with two, and swipes again once it no longer is', async () => {
+	enlarged = true;
+	await draw([280, 200, 60]);
+	glide();
+	expect([date, drag.by, at]).toEqual([TUESDAY, 0, 0]);
+	expect(frame.setPointerCapture).not.toHaveBeenCalled();
+	enlarged = false;
+	await draw([280, 200, 60]);
+	glide();
+	expect(date).toBe('2026-10-28');
 });
 
 it('the timeline puts its pages and the strip back whenever its days change', () => {

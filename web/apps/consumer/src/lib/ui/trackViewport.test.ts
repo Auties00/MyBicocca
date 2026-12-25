@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { onViewportChange, trackViewportMetrics } from './viewport.ts';
+import { onViewportChange, pinched, trackViewportMetrics } from './viewport.ts';
 
 /** A phone on its side in Firefox 136: 222 px, of which the keyboard leaves 27. */
 const KEYBOARD = 27;
@@ -25,12 +25,15 @@ let view: View;
 let page: EventTarget;
 let said: Map<string, string>;
 let stop: () => void;
+/** What the page's root is marked with. */
+let marks: Set<string>;
 
 beforeEach(() => {
 	vi.useFakeTimers();
 	view = new View();
 	page = new Page();
 	said = new Map();
+	marks = new Set();
 	const probe = {
 		isConnected: true,
 		style: {},
@@ -50,6 +53,9 @@ beforeEach(() => {
 		createElement: () => probe,
 		documentElement: {
 			clientWidth: 700,
+			hasAttribute: (name: string) => marks.has(name),
+			toggleAttribute: (name: string, on: boolean) => (on ? marks.add(name) : marks.delete(name)),
+			removeAttribute: (name: string) => marks.delete(name),
 			style: { setProperty: (name: string, value: string) => void said.set(name, value) }
 		}
 	});
@@ -62,6 +68,27 @@ afterEach(() => {
 	stop();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+});
+
+it('says while two fingers have enlarged the page, and no longer', () => {
+	/** What the browser tells of a page laid out 700 px wide. */
+	const zoom = (scale: number, width: number) => {
+		Object.assign(view, { scale, width });
+		view.dispatchEvent(new Event('resize'));
+		vi.advanceTimersByTime(20);
+		return pinched();
+	};
+	expect(pinched()).toBe(false);
+	expect(zoom(2, 350)).toBe(true);
+	expect(zoom(1.01, 693)).toBe(false);
+	// Safari 18.6 at a page zoom of 200%: the page is laid out as wide as what is seen of it.
+	expect(zoom(2, 700)).toBe(false);
+	expect(zoom(3, 233)).toBe(true);
+	expect(zoom(1, 700)).toBe(false);
+	// A finger that comes down before the next frame, which sets the mark.
+	Object.assign(view, { scale: 2, width: 350 });
+	expect([pinched(), marks.has('data-pinched')]).toEqual([true, false]);
+	Object.assign(view, { scale: 1, width: 700 });
 });
 
 it('follows a height the browser changes before it tells of it', () => {

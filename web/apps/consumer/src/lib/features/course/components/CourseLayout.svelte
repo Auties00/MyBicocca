@@ -25,6 +25,7 @@
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 	import Tabs from '#lib/ui/Tabs.svelte';
+	import { pinched } from '#lib/ui/viewport.ts';
 	import { CourseState, setCourse } from '../course.svelte.ts';
 	import { coursePath } from '../links.ts';
 	import ContinueWatching from './ContinueWatching.svelte';
@@ -108,7 +109,7 @@
 		let horizontal = false;
 
 		const down = (event: PointerEvent) => {
-			if (event.pointerType === 'mouse' || !event.isPrimary) return;
+			if (event.pointerType === 'mouse' || !event.isPrimary || pinched()) return;
 			// Leave screen-edge gestures and controls with their native behavior.
 			if (event.clientX < 20 || event.clientX > window.innerWidth - 20) return;
 			if (
@@ -229,6 +230,10 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		touch-action: pan-y pinch-zoom;
+	}
+
+	:global(html[data-pinched]) .course {
+		touch-action: manipulation;
 	}
 
 	.watching {

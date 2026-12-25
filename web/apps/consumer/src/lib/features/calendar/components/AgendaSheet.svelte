@@ -254,7 +254,7 @@
 		box-shadow: var(--elev-3), var(--inner-light);
 		transform: translateY(var(--offset));
 		transition: transform var(--dur-sheet) var(--spring-standard);
-		touch-action: none;
+		touch-action: var(--touch-grip);
 		pointer-events: auto;
 		will-change: transform;
 	}
@@ -321,7 +321,7 @@
 	.expanded .content {
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	/*

@@ -25,6 +25,7 @@ const tap = () => {
 };
 
 beforeEach(() => {
+	vi.stubGlobal('window', { visualViewport: null });
 	vi.stubGlobal('document', new DOMParser().parseFromString('<body></body>', 'text/html'));
 	element = new SheetElement();
 	progress = 0;
@@ -57,6 +58,20 @@ describe('agendaDrag', () => {
 		finger('pointercancel', 100);
 		expect([progress, dragging]).toEqual([0, false]);
 		expect(tap()).toBe(true);
+	});
+
+	it('leaves the finger to a page enlarged with two, and drags again once it no longer is', () => {
+		document.documentElement.setAttribute('data-pinched', '');
+		finger('pointerdown', 300);
+		finger('pointermove', 280);
+		finger('pointermove', 100);
+		finger('pointerup', 100);
+		expect([progress, dragging]).toEqual([0, false]);
+		expect(tap()).toBe(true);
+		document.documentElement.removeAttribute('data-pinched');
+		finger('pointerdown', 300);
+		finger('pointermove', 100);
+		expect(progress).toBe(1);
 	});
 
 	it('takes no tap for the end of a drag that ended without a click', () => {

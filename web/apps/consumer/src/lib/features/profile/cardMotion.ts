@@ -8,6 +8,7 @@ import {
 	tapTarget,
 	tiltAt
 } from './card.ts';
+import { pinched } from '#lib/ui/viewport.ts';
 
 /** A damped spring toward `target` (Compose's `spring(dampingRatio, stiffness)`, unit mass). */
 class Spring {
@@ -136,6 +137,11 @@ export class CardMotion {
 		}
 		if (!this.#dragging) {
 			if (Math.abs(event.clientX - this.#downX) < SLOP) return;
+			// Over an enlarged page the finger moves the page; a tap still turns the card.
+			if (pinched()) {
+				this.#pointer = undefined;
+				return;
+			}
 			this.#dragging = true;
 			this.#dragStart = event.timeStamp;
 			this.#totalDrag = 0;

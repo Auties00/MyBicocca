@@ -98,6 +98,15 @@
 		-webkit-tap-highlight-color: transparent;
 		interpolate-size: allow-keywords;
 		hanging-punctuation: first allow-end last;
+		/* What a finger may do by itself where the app has a sideways swipe, and where it has a grip. */
+		--touch-swipe: pan-y;
+		--touch-grip: none;
+	}
+
+	/* A page enlarged with two fingers moves under one, any way (`pinched`, viewport.ts). */
+	html[data-pinched] {
+		--touch-swipe: manipulation;
+		--touch-grip: manipulation;
 	}
 
 	/* Typing with the bars stepped aside (AppShell `data-bars-aside`): no room is kept for them. */

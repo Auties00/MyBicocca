@@ -210,7 +210,7 @@
 		text-align: start;
 		box-shadow: inset 3px 0 0 var(--sw-accent);
 		cursor: pointer;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 		transition:
 			background-color var(--dur-fast) var(--ease-out),
 			box-shadow var(--dur-fast) var(--ease-out),

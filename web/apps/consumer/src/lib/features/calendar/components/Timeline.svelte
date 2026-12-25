@@ -27,6 +27,7 @@
 	} from '../layout.ts';
 	import { cardText } from '../measure.ts';
 	import { weekendWeights } from '../weekColumns.ts';
+	import { pinched } from '#lib/ui/viewport.ts';
 	import { isAllDay, isInProgress, type CalendarEvent } from '../model.ts';
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import AllDayRow from './AllDayRow.svelte';
@@ -369,7 +370,8 @@
 				element,
 				'touchstart',
 				(event) => {
-					if (event.touches.length !== 2) return;
+					// The page's own enlargement first: two fingers make it smaller again.
+					if (event.touches.length !== 2 || pinched()) return;
 					span0 = distance(event.touches);
 					stopPinch ??= on(element, 'touchmove', pinch, { passive: false });
 				},
@@ -781,7 +783,7 @@
 		align-self: start;
 		min-inline-size: 0;
 		overflow-x: clip;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	.track {
@@ -1012,7 +1014,7 @@
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 		cursor: pointer;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	@media (hover: hover) {

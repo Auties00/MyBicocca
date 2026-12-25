@@ -13,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { pinched } from '#lib/ui/viewport.ts';
 	import { busyLevel } from '../busy.ts';
 	import {
 		clockTime,
@@ -192,7 +193,7 @@
 		let start: { x: number; y: number; t: number; id: number } | null = null;
 		let horizontal = false;
 		const down = (event: PointerEvent) => {
-			if (!onstep || event.pointerType === 'mouse' || !event.isPrimary) return;
+			if (!onstep || event.pointerType === 'mouse' || !event.isPrimary || pinched()) return;
 			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
 			horizontal = false;
 		};
@@ -402,7 +403,7 @@
 	.stage {
 		position: relative;
 		min-block-size: 0;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	/* While two months pass each other, the stage shows only what is inside it. */
@@ -497,7 +498,7 @@
 		font: 500 0.8125rem / 1 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	.today .day {
