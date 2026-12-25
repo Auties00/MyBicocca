@@ -4,8 +4,7 @@ import type { Attachment } from 'svelte/attachments';
  * An area that scrolls (a dialog's body on a small screen or at a large text size) must be scrollable
  * from the keyboard. Arrow keys scroll the area around the focus, so one with a control in it needs
  * nothing more; one with only text gets a Tab stop of its own, named for screen readers, for as long
- * as it really scrolls and has no control. Otherwise it is left as it is: no stop where there is
- * nothing to scroll.
+ * as it really scrolls and has no control. Otherwise it is no stop, in any browser.
  */
 
 /** What Tab can stop on inside it, by which the keyboard can scroll it already. */
@@ -15,6 +14,9 @@ const CONTROL =
 
 /** What can change whether a control in it takes the focus, or whether it scrolls, with no change of size. */
 const ATTRIBUTES = ['disabled', 'inert', 'hidden', 'class', 'style', 'tabindex', 'open', 'href'];
+
+/** How long after its key a Tab press may still move the focus: some tasks, in Firefox for Android. */
+const PRESS_MS = 400;
 
 /** Whether `area` overflows in a direction it scrolls in. */
 export function scrolls(area: Element): boolean {
@@ -44,12 +46,16 @@ export function hasControl(area: Element): boolean {
 export function scrollStop(labelledby: () => string | undefined): Attachment<HTMLElement> {
 	return (area) => {
 		let given = false;
+		/* Out of the order for the Tab press going on. */
+		let passed = false;
+		let pressing: ReturnType<typeof setTimeout> | undefined;
 		const give = () => {
 			area.setAttribute('tabindex', '0');
 			area.setAttribute('role', 'region');
 			const label = labelledby();
 			if (label) area.setAttribute('aria-labelledby', label);
 			given = true;
+			passed = false;
 		};
 		const take = () => {
 			area.removeAttribute('tabindex');
@@ -62,6 +68,27 @@ export function scrollStop(labelledby: () => string | undefined): Attachment<HTM
 			if (needs && !given) give();
 			/* Not while it has the focus: taking the stop away then would drop the focus to the page. */
 			else if (!needs && given && document.activeElement !== area) take();
+		};
+		/*
+		 * Firefox stops on every area that scrolls, by a single pixel or with controls in it, and its own
+		 * stop goes, with the focus on it, once the area no longer scrolls. Out of the order only for the
+		 * press: with a tabindex all the time, a click on its text would focus it and not the dialog.
+		 */
+		const press = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab') return;
+			if (!given && !area.hasAttribute('tabindex')) {
+				area.setAttribute('tabindex', '-1');
+				passed = true;
+			}
+			pressedSoon();
+		};
+		const pressedSoon = () => {
+			clearTimeout(pressing);
+			pressing = setTimeout(() => {
+				if (!passed || document.activeElement === area) return;
+				area.removeAttribute('tabindex');
+				passed = false;
+			}, PRESS_MS);
 		};
 		let frame = 0;
 		const later = () => {
@@ -89,15 +116,23 @@ export function scrollStop(labelledby: () => string | undefined): Attachment<HTM
 			attributes: true,
 			attributeFilter: ATTRIBUTES
 		});
-		area.addEventListener('focusout', later);
+		const left = () => {
+			later();
+			if (passed) pressedSoon();
+		};
+		area.addEventListener('focusout', left);
+		/* Before the dialog's own keydown, which asks what Tab may stop on (tabWrap). */
+		document.addEventListener('keydown', press, true);
 		window.addEventListener('resize', later);
 		return () => {
 			cancelAnimationFrame(frame);
 			resize?.disconnect();
 			mutation.disconnect();
-			area.removeEventListener('focusout', later);
+			clearTimeout(pressing);
+			area.removeEventListener('focusout', left);
+			document.removeEventListener('keydown', press, true);
 			window.removeEventListener('resize', later);
-			if (given) take();
+			if (given || passed) take();
 		};
 	};
 }
