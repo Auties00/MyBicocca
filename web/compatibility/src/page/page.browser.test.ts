@@ -496,6 +496,20 @@ for (const browserName of browsers)
 			assert.ok(problems.some((p) => p.startsWith('Covered: button "Buried day"')), problems.join(' | '));
 		});
 
+		test('the audit finds what is fixed to the page instead of the window', async () => {
+			await open('adrift');
+			const adrift = async () => (await call('audit')).filter((p) => p.startsWith('Fixed to the page'));
+			const problems = await adrift();
+			assert.equal(problems.length, 1, problems.join(' | '));
+			assert.match(problems[0]!, /button\.held "Book"/);
+			// On a page no longer than its window as well.
+			await browser.execute(() => document.querySelector('.text')?.remove());
+			assert.equal((await adrift()).length, 1);
+			await browser.execute(() => document.querySelector('.held')?.remove());
+			assert.deepEqual(await adrift(), []);
+			assert.equal(await call('exists', 'body i'), false, 'no probe left');
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();
