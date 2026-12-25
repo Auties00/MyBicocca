@@ -23,10 +23,15 @@
 		items.filter((item) => item.completed || progress[item.cmId]?.completed).length
 	);
 
-	/* The playing item stays in view as the list scrolls within its column. */
+	/* The playing item stays in view as the list scrolls within its column. Only the list: under the video
+	   it doesn't scroll, and scrollIntoView would move the page away from the video instead. */
 	function reveal(list: HTMLElement) {
 		void current;
-		list.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+		const row = list.querySelector('[aria-current="true"]')?.getBoundingClientRect();
+		if (!row) return;
+		const box = list.getBoundingClientRect();
+		if (row.top < box.top) list.scrollTop += row.top - box.top;
+		else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 	}
 </script>
 
@@ -46,6 +51,7 @@
 					class={{ playing, watched }}
 					aria-current={playing ? 'true' : undefined}
 					data-sveltekit-replacestate
+					data-sveltekit-reset="false"
 				>
 					<span class="glyph" aria-hidden="true">
 						{#if playing}
