@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { on } from 'svelte/events';
 	import { expanded } from './media.ts';
+	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
 	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
@@ -91,7 +92,8 @@
 			aria-hidden={hidden || undefined}
 			aria-label={accessibleLabel}
 			{@attach tooltip(unavailable)}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}>{@render content()}</button
 		>
 	{:else if link}
 		<a
@@ -103,7 +105,8 @@
 			aria-keyshortcuts={shortcut}
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</a
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}>{@render content()}</a
 		>
 	{:else}
 		<button
@@ -116,7 +119,8 @@
 			aria-keyshortcuts={shortcut}
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}>{@render content()}</button
 		>
 	{/if}
 {/if}

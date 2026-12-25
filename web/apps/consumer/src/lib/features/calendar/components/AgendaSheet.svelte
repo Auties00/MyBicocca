@@ -3,6 +3,7 @@
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import { overPage } from '#lib/ui/overPage.ts';
 	import { barsUnpinned, onBarsUnpinned } from '#lib/ui/shellBars.ts';
 	import { agendaDrag } from './agendaDrag.ts';
 	import { openHeight } from './agendaHeight.ts';
@@ -86,8 +87,9 @@
 	tabindex={-1}
 	aria-label={m.calendar_agenda_collapse()}
 	onclick={() => settle(0)}
+	{@attach overPage}
 ></button>
-<div class="presence" data-no-pull {@attach measure}>
+<div class="presence" data-no-pull {@attach measure} {@attach overPage}>
 	<div
 		bind:this={sheet}
 		class={['sheet', { dragging, expanded }]}
