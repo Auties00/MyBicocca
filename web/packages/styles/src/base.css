@@ -219,6 +219,22 @@
 		hyphens: manual;
 	}
 
+	/*
+	 * An upright phone's page zoomed to 300% is 130 px wide, and its cards leave a heading 66: there too
+	 * a long word breaks with a hyphen, not wherever the line ends.
+	 */
+	@media (width < 236px) {
+		html {
+			-webkit-hyphens: auto;
+			hyphens: auto;
+		}
+
+		input {
+			-webkit-hyphens: manual;
+			hyphens: manual;
+		}
+	}
+
 	html[data-large-text] :where(*) {
 		grid-auto-columns: minmax(0, auto);
 	}
