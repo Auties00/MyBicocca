@@ -179,7 +179,9 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Positioned, so that it also clips the hidden word after a long name; else that widens the page. */
 	.section {
+		position: relative;
 		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);

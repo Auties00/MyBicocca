@@ -286,17 +286,20 @@
 	}
 
 	.heading {
+		min-inline-size: 0;
 		display: grid;
 		gap: 6px;
 		padding-block-start: 2px;
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 	}
 
 	.description {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font-size: 0.9375rem;
 	}

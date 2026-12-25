@@ -230,6 +230,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		font-size: 1rem;
 		letter-spacing: var(--track-title-s);

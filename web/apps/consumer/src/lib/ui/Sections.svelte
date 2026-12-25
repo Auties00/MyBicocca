@@ -97,12 +97,14 @@
 <style>
 	.sections {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-6);
 		min-inline-size: 0;
 	}
 
 	.section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
 		min-inline-size: 0;
 	}

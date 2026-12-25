@@ -350,6 +350,7 @@
 	}
 
 	.source-title {
+		min-inline-size: 0;
 		margin: 0;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);

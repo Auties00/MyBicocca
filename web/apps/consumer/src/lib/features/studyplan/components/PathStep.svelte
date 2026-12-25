@@ -245,6 +245,7 @@
 	}
 
 	.heading {
+		min-inline-size: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -252,6 +253,7 @@
 	}
 
 	.label {
+		min-inline-size: 0;
 		font: var(--type-body-strong);
 		font-size: 1rem;
 		line-height: 1.3;
@@ -275,6 +277,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 6px;
+		overflow-wrap: anywhere;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

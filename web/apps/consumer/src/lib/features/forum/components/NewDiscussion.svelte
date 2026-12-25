@@ -97,6 +97,7 @@
 	}
 
 	.head {
+		min-inline-size: 0;
 		display: grid;
 		gap: 4px;
 	}
@@ -107,6 +108,7 @@
 	}
 
 	.where {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		font-size: 0.875rem;

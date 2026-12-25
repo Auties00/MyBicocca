@@ -87,6 +87,7 @@
 	.watch {
 		display: grid;
 		grid-template-areas: 'thumb' 'text' 'actions';
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		padding: 12px;
 		border-radius: var(--r-lg);

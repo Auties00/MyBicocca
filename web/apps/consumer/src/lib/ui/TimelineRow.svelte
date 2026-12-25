@@ -153,12 +153,14 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-body-strong);
 		font-size: 0.9375rem;
 		line-height: 1.3;
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

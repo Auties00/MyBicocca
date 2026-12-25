@@ -52,21 +52,33 @@
 		--h: 32px;
 		position: relative;
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: 6px;
-		block-size: var(--h);
-		padding-inline: 12px;
-		border-radius: var(--r-pill);
+		max-inline-size: 100%;
+		min-block-size: var(--h);
+		padding: 3px 12px;
+		border-radius: max(calc(var(--h) / 2), 1.1em);
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: inset 0 0 0 1px var(--border);
 		font: var(--type-ui);
 		text-decoration: none;
-		white-space: nowrap;
 		touch-action: manipulation;
 		transition:
 			transform var(--dur-spring) var(--spring-pop),
 			background-color var(--dur-fast) var(--ease-out);
+	}
+
+	/* The text is cut to its letters: the padding alone keeps a second line clear of the edge. */
+	@supports (text-box: trim-both cap alphabetic) {
+		.chip {
+			padding-block: 8px;
+		}
+
+		.sm {
+			padding-block: 5px;
+		}
 	}
 
 	.chip::after {
@@ -88,6 +100,7 @@
 	}
 
 	.text {
+		min-inline-size: 0;
 		text-box: trim-both cap alphabetic;
 	}
 

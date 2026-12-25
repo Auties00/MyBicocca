@@ -121,6 +121,7 @@
 	/* Rows of the group, drawn as ListRow draws its own. */
 	li {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		overflow: clip;
 		background: var(--surface);
 		box-shadow: var(--inner-light);

@@ -173,6 +173,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: 650 0.9375rem / 1.18 var(--font-ui);
 		letter-spacing: -0.01em;
 		text-wrap: balance;

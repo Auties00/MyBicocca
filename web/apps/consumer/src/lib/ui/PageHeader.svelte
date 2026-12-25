@@ -273,6 +273,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-display-m);
 		letter-spacing: var(--track-display-m);
 		text-wrap: balance;
@@ -290,6 +291,7 @@
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		max-inline-size: 60ch;
 		color: var(--text-muted);
 		font-size: 1rem;

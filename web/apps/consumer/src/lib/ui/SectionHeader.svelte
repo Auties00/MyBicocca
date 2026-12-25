@@ -50,6 +50,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 	}
@@ -99,7 +100,7 @@
 	}
 
 	/* What stands beside the title goes under it. */
-	:global(html[data-large-text]) .row {
+	:global(html[data-large-text]) .section-header {
 		flex-wrap: wrap;
 	}
 
