@@ -1,3 +1,5 @@
+import { barsTake, barsUnpinned, shellBars } from './shellBars.ts';
+
 /** Where a line of text stands in the window, in px. */
 export interface TextPlace {
 	end: number;
@@ -74,4 +76,36 @@ export function labelFits(button: HTMLElement): boolean {
 		px(style.getPropertyValue('--safe-right'));
 	const width = labelledWidth(button, style);
 	return width === undefined || width <= document.documentElement.clientWidth - margins;
+}
+
+/** Its gap to the tab bar under it, as Fab.svelte gives it. */
+const ABOVE_BAR = 16;
+
+/**
+ * Where the button stands over the phone's tab bar. In a window so low that no row of its height is left
+ * between it and the top bar (a small phone on its side, 208 px), it covered the calendar's switcher and
+ * the last weekday, which no scrolling brings from under it: there it stands beside the bar, or shows its
+ * icon alone (`crowded`) where the bar leaves no room, or is gone while a keyboard shrinks the window.
+ * By the page's height with the browser's own bars out, as `barRoom.ts` does: the button must not jump
+ * as they come and go. `main` is the button at the corner, which a second one stands above: both move
+ * together.
+ */
+export function placeByBar(main: HTMLElement): 'above' | 'beside' | 'crowded' {
+	const { tabs } = shellBars();
+	if (barsUnpinned()) return 'above';
+	const height = main.offsetHeight;
+	const free = document.documentElement.clientHeight - barsTake() - ABOVE_BAR - height;
+	if (free >= height + 20) return 'above';
+	return tabs && roomBeside(main, tabs) >= height ? 'beside' : 'crowded';
+}
+
+/** From the tab bar to the button's end, which is the same wherever it stands. */
+const roomBeside = (button: HTMLElement, tabs: HTMLElement) =>
+	button.getBoundingClientRect().right - tabs.getBoundingClientRect().right - GAP;
+
+/** Whether the button has room for its label beside the tab bar. */
+export function labelFitsBeside(button: HTMLElement): boolean {
+	const { tabs } = shellBars();
+	const width = labelledWidth(button, getComputedStyle(button));
+	return !tabs || width === undefined || width <= roomBeside(button, tabs);
 }

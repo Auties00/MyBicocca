@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { iconPlace, labelFits, labelReaches, moved } from './labelRoom.ts';
+import {
+	iconPlace,
+	labelFits,
+	labelFitsBeside,
+	labelReaches,
+	moved,
+	placeByBar
+} from './labelRoom.ts';
 
 /** The button on a phone 393 px wide: 52 px high, 16 px from the edge, its label 128 px long. */
 let button: { top: number; right: number; height: number; label: number; icon: number };
 let shown: { folded: boolean; scale: number; position: string };
-const page = { clientWidth: 393 };
+const page = { clientWidth: 393, clientHeight: 700 };
+let bar: { right: number; height: number } | undefined;
+let unpinned: boolean;
 
 const rect = (left: number, top: number, width: number, height: number) => ({
 	left,
@@ -14,6 +23,14 @@ const rect = (left: number, top: number, width: number, height: number) => ({
 	right: left + width,
 	bottom: top + height
 });
+
+vi.mock('./shellBars.ts', () => ({
+	shellBars: () => ({
+		tabs: bar && { getBoundingClientRect: () => rect(0, 0, bar!.right, bar!.height) }
+	}),
+	barsUnpinned: () => unpinned,
+	barsTake: () => 56 + (bar ? bar.height + 10 : 0)
+}));
 
 function fab(): HTMLElement {
 	const { top, right, height, label, icon } = button;
@@ -35,6 +52,8 @@ function fab(): HTMLElement {
 beforeEach(() => {
 	button = { top: 568, right: 377, height: 52, label: 128, icon: 20 };
 	shown = { folded: false, scale: 1, position: 'fixed' };
+	bar = { right: 331, height: 64 };
+	unpinned = false;
 	vi.stubGlobal('getComputedStyle', () => ({
 		position: shown.position,
 		getPropertyValue: (name: string) =>
@@ -153,5 +172,58 @@ describe('the place of its icon alone', () => {
 	it('is none where the button stands in the page', () => {
 		shown.position = 'static';
 		expect(iconPlace(fab())).toBeUndefined();
+	});
+});
+
+/* The small phone on its side is 536 px wide and 208 high: the tab bar ends at 403, the button at 520. */
+describe('the place of a floating button by the tab bar', () => {
+	beforeEach(() => {
+		button.right = 520;
+		bar = { right: 403, height: 64 };
+		page.clientHeight = 208;
+	});
+	afterEach(() => (page.clientHeight = 700));
+
+	it('is beside it in a low window, and above it from 270 px on', () => {
+		expect(placeByBar(fab())).toBe('beside');
+		page.clientHeight = 269;
+		expect(placeByBar(fab())).toBe('beside');
+		page.clientHeight = 270;
+		expect(placeByBar(fab())).toBe('above');
+	});
+
+	it('is judged the same folded, pressed and unfolded', () => {
+		for (const folded of [false, true])
+			for (const scale of [1, 0.96]) {
+				shown = { ...shown, folded, scale };
+				expect(placeByBar(fab())).toBe('beside');
+				expect(labelFitsBeside(fab())).toBe(false);
+			}
+	});
+
+	it('needs 8 px free between them', () => {
+		bar!.right = 460;
+		expect(placeByBar(fab())).toBe('beside');
+		bar!.right = 461;
+		expect(placeByBar(fab())).toBe('crowded');
+	});
+
+	it('is where it was with the bars in the page', () => {
+		unpinned = true;
+		expect(placeByBar(fab())).toBe('above');
+	});
+
+	it('is where it was without a tab bar, its icon alone once a keyboard shrinks the window', () => {
+		bar = undefined;
+		expect(placeByBar(fab())).toBe('above');
+		page.clientHeight = 100;
+		expect(placeByBar(fab())).toBe('crowded');
+	});
+
+	it('leaves room for the label where the bar ends early enough', () => {
+		bar!.right = 320;
+		expect(labelFitsBeside(fab())).toBe(true);
+		bar!.right = 321;
+		expect(labelFitsBeside(fab())).toBe(false);
 	});
 });
