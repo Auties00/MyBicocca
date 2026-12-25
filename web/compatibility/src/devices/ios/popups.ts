@@ -49,6 +49,13 @@ export const POPUPS: Popup[] = [
 		decline: ['Not Now']
 	},
 	{
+		// iOS 26.5 can show it in the keyboard's place when a password field is pressed (rented Mac,
+		// 25 Dec 2026): no keys until it is declined. "Use Passwords" would open the Passwords app.
+		name: 'Declining the Passwords app',
+		find: 'label ==[c] "Never Forget a Password Again"',
+		decline: ['Not Now']
+	},
+	{
 		name: 'Dismissing the strong password suggestion',
 		find: 'label CONTAINS[c] "strong password"',
 		decline: ['Not Now', 'Close', 'Dismiss'],
