@@ -70,6 +70,7 @@
 	} from '../moodleSignInProtocol.ts';
 	import { onForwardToSignIn, takeReturn } from '../signInDocument.ts';
 	import { stepHref } from '../stepHref.ts';
+	import { waitAtMost } from '../waitAtMost.svelte.ts';
 	import { markedState, syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
@@ -338,6 +339,14 @@
 	const elearningPage = $derived(
 		flow.spaces.plannedYears.find((year) => year.courseYear === shownElearningYear)
 	);
+	/*
+	 * Continue waits here too, or the list coming in would put a button that enrols in a course under
+	 * the finger. Moodle can be slow and is not needed to go on: 5 seconds at most. A press under way
+	 * as the list comes in, on time or late, reaches none of its buttons.
+	 */
+	const elearningWait = waitAtMost(
+		() => flow.step === 'elearning_courses' && flow.spaces.yearLoading(shownElearningYear)
+	);
 
 	/* Each career's tab: its short name, then whether it is open. */
 	const careerLabels = $derived(careerShortLabels(flow.careers));
@@ -600,7 +609,7 @@
 			? `${academicYearLabel(elearningPage.academicYear)} · ${m.courses_elearning_body()}`
 			: m.courses_elearning_body()}
 	</p>
-	<div class="step-list">
+	<div class={['step-list', { 'is-fresh': elearningWait.fresh }]}>
 		<ElearningCourses
 			controller={flow.spaces}
 			year={shownElearningYear}
@@ -637,6 +646,7 @@
 			dock={{
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
+				primaryLoading: elearningWait.waiting,
 				primaryDisabled: flow.spaces.busy,
 				onprimary: () =>
 					continueYears(flow.elearningYears, shownElearningYear, (year) =>
@@ -1524,6 +1534,10 @@
 		margin-block-start: 8px;
 		padding: 0;
 		border: 0;
+	}
+
+	.step-list.is-fresh {
+		pointer-events: none;
 	}
 
 	.step-hint {
