@@ -63,6 +63,8 @@
 		--h: 32px;
 		position: relative;
 		display: inline-flex;
+		/* In a row that scrolls Safari 15.5 made it narrower than what it holds: the count ran out of it. */
+		flex: none;
 		align-items: center;
 		gap: 6px;
 		block-size: var(--h);
