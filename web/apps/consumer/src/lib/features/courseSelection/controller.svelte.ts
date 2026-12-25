@@ -830,6 +830,12 @@ export class ElearningCoursesController {
 		return this.yearErrors.get(courseYear);
 	}
 
+	/** Whether Moodle has yet to answer for a year, or for the first list before the years are known. */
+	yearLoading(courseYear: number | undefined): boolean {
+		if (courseYear === undefined) return this.courses === undefined && this.error === undefined;
+		return !this.yearReady(courseYear) && this.yearError(courseYear) === undefined;
+	}
+
 	/**
 	 * Looks up the spaces of the courses picked in each career a year at a time, as Android's
 	 * onboarding does: the years are known from the picks at once, then Moodle is asked for one
