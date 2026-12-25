@@ -58,19 +58,23 @@ function bar(width: number, words: number[], enlarged = true) {
 	const frames = new Map<number, () => void>();
 	let asked = 0;
 	const style = { ...unset };
+	const dataset: { lines?: string } = {};
+	/** Who hears of a style sheet added to the page. */
+	const sheets: (() => void)[] = [];
 	/** What the title set on the page itself. */
 	const onPage = new Map<string, string>();
-	/** At twice the size a rem is 32 px, and the styles' own smallest title 17 px. */
-	const size = () => (style.fontSize ? parseFloat(style.fontSize) * 32 : 17);
+	/** At twice the size a rem is 32 px, at the design's 16; the styles' own title is 17 px. */
+	const size = () => (style.fontSize ? parseFloat(style.fontSize) * (page.enlarged ? 32 : 16) : 17);
+	/** At the design's size the bar's own style keeps the title on its line, unless it takes two. */
+	const oneLine = () => style.whiteSpace === 'nowrap' || (!page.enlarged && !dataset.lines);
 	const room = () => page.width - BESIDE - PADDING;
 	const lines = () => {
 		const widths = [0];
 		for (const word of words) {
 			const longer = widths[0] + (widths[0] && 0.25) + word;
-			if (style.whiteSpace === 'nowrap' || !widths[0] || longer * size() <= room())
-				widths[0] = longer;
+			if (oneLine() || !widths[0] || longer * size() <= room()) widths[0] = longer;
 			else widths.unshift(word);
-			while (!style.whiteSpace && !style.overflowWrap && widths[0] * size() > room() + 0.01)
+			while (!oneLine() && !style.overflowWrap && widths[0] * size() > room() + 0.01)
 				widths.splice(0, 1, widths[0] - room() / size(), room() / size());
 		}
 		return widths.map((line) => line * size());
@@ -83,6 +87,7 @@ function bar(width: number, words: number[], enlarged = true) {
 	};
 	const title = {
 		style,
+		dataset,
 		closest: () => header,
 		getBoundingClientRect: () => ({ width: inner() + PADDING }),
 		get clientWidth() {
@@ -93,7 +98,7 @@ function bar(width: number, words: number[], enlarged = true) {
 		},
 		get clientHeight() {
 			const whole = style.webkitLineClamp === 'none' && style.display === 'block';
-			const shown = whole ? Infinity : 2;
+			const shown = whole ? Infinity : oneLine() ? 1 : 2;
 			return Math.round(Math.min(shown, lines().length) * size() * 1.15);
 		},
 		get scrollHeight() {
@@ -109,6 +114,7 @@ function bar(width: number, words: number[], enlarged = true) {
 			}
 		},
 		fonts,
+		head: {},
 		createRange: () => ({
 			selectNodeContents: () => {},
 			getBoundingClientRect: () => ({ width: Math.max(...lines()) })
@@ -131,6 +137,18 @@ function bar(width: number, words: number[], enlarged = true) {
 			disconnect() {}
 		}
 	);
+	vi.stubGlobal(
+		'MutationObserver',
+		class {
+			constructor(readonly run: () => void) {}
+			observe() {
+				sheets.push(this.run);
+			}
+			disconnect() {
+				sheets.splice(sheets.indexOf(this.run), 1);
+			}
+		}
+	);
 	vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
 		frames.set(++asked, run);
 		return asked;
@@ -143,6 +161,12 @@ function bar(width: number, words: number[], enlarged = true) {
 			return { size: Math.round(size() * 10) / 10, lines: lines().length };
 		},
 		style,
+		dataset,
+		/** A style sheet comes that makes every word `times` as wide (a user's text spacing). */
+		addSheet(times: number) {
+			words = words.map((word) => word * times);
+			sheets.forEach((heard) => heard());
+		},
 		/** Whether letters are lost, and the bar's height where it is not the design's. */
 		get cut() {
 			return title.scrollHeight > title.clientHeight + 1;
@@ -236,12 +260,12 @@ describe("the title on the page's bar", () => {
 		expect(title.barHeight).toBeUndefined();
 	});
 
-	it("gives the bar its height back at the design's size, and on leaving", () => {
+	it('gives the bar its height back once the title fits it again, and on leaving', () => {
 		const title = bar(278, [8, 8, 8]);
-		title.enlarge(false);
-		expect(title.style).toEqual(unset);
+		expect(title.barHeight).toBe('67px');
+		title.resize(844);
 		expect(title.barHeight).toBeUndefined();
-		title.enlarge(true);
+		title.resize(278);
 		expect(title.barHeight).toBe('67px');
 		title.leave();
 		expect(title.barHeight).toBeUndefined();
@@ -280,5 +304,66 @@ describe("the title on the page's bar", () => {
 		title.enlarge(true);
 		title.loadFont([5]);
 		expect(title.style).toEqual(unset);
+	});
+});
+
+describe("the bar's title at the design's size", () => {
+	afterEach(() => void vi.unstubAllGlobals());
+
+	it('is left as it is where it fits its line', () => {
+		const title = bar(390, [5, 5], false);
+		expect(title.style).toEqual(unset);
+		expect(title.dataset.lines).toBeUndefined();
+		expect(title.drawn).toEqual({ size: 17, lines: 1 });
+	});
+
+	it('takes two lines at the same size where it does not, in the bar of the usual height', () => {
+		// 14.25 em at 17 px: 242 px, in 212 px of room on a 320 px phone.
+		const title = bar(320, [7, 7], false);
+		expect(title.dataset.lines).toBe('2');
+		expect(title.drawn).toEqual({ size: 17, lines: 2 });
+		expect(title.cut).toBe(false);
+		expect(title.barHeight).toBeUndefined();
+	});
+
+	it('takes two lines where it is half a pixel too wide, which whole pixels would not show', () => {
+		// 212 px of room on a 320 px phone: 12.5 em at 17 px is 212.5 px.
+		const title = bar(320, [6.125, 6.125], false);
+		expect(title.dataset.lines).toBe('2');
+		expect(title.drawn.lines).toBe(2);
+		expect(title.cut).toBe(false);
+	});
+
+	it('stays on two lines when it is measured again: two lines leave the words as wide', () => {
+		const title = bar(320, [7, 7], false);
+		title.resize(320);
+		title.loadFont([7, 7]);
+		expect(title.drawn).toEqual({ size: 17, lines: 2 });
+		expect(title.dataset.lines).toBe('2');
+	});
+
+	it('takes more lines, in a taller bar, only where two would cut it', () => {
+		const title = bar(278, [8, 8, 8], false);
+		expect(title.drawn).toEqual({ size: 17, lines: 3 });
+		expect(title.cut).toBe(false);
+		expect(title.barHeight).toBe('67px');
+	});
+
+	it('goes back to one line where the room grows, as when the phone is turned', () => {
+		const title = bar(320, [7, 7], false);
+		title.resize(844);
+		expect(title.dataset.lines).toBeUndefined();
+		expect(title.drawn).toEqual({ size: 17, lines: 1 });
+	});
+
+	it("is measured again when a style sheet lengthens its words (a user's text spacing)", () => {
+		const title = bar(390, [6, 6], false);
+		expect(title.drawn.lines).toBe(1);
+		title.addSheet(1.5);
+		expect(title.drawn.lines).toBe(1);
+		title.frame();
+		expect(title.dataset.lines).toBe('2');
+		expect(title.drawn).toEqual({ size: 17, lines: 2 });
+		expect(title.cut).toBe(false);
 	});
 });

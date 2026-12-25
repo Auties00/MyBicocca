@@ -34,11 +34,15 @@ export function titleSize(
 }
 
 /**
- * Enlarged text only (app.html marks it): CSS alone cannot size a text by whether it fits, so the
- * bar's title is measured when it changes, when its room does and when the text size does. At the
- * design's size this returns at once and sets nothing. A title too long for two lines even at the
+ * CSS alone cannot size a text by whether it fits, so the bar's title is measured when it changes,
+ * when its room does, when the text size does and when a style sheet comes (a user's text spacing).
+ * Enlarged text (app.html marks it) is sized to one line or two. At the design's size a title that
+ * fits its line is left as it is, and one that does not takes two lines at the same size, in the same
+ * bar (`data-lines`): no title loses letters, at any size. A title too long for two lines even at the
  * smallest size takes the lines it needs, and the bar grows with it (`--topbar-h`, which whatever
- * stops under the bar follows): no letter of it is lost.
+ * stops under the bar follows). Measured in the attachment itself, so before the title is painted.
+ * Only style sheets added to the document's head are heard of: one put elsewhere, or a change the
+ * browser makes itself, is followed at the next change of the title or of its room.
  */
 export const fitTitle: Attachment<HTMLElement> = (title) => {
 	const root = document.documentElement;
@@ -54,8 +58,22 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 	const fit = () => {
 		title.style.fontSize = title.style.whiteSpace = '';
 		title.style.display = title.style.webkitLineClamp = '';
+		delete title.dataset.lines;
 		barWidth = bar.clientWidth;
-		if (!root.hasAttribute('data-large-text') || !title.clientWidth) return shrinkBar();
+		if (!title.clientWidth) return shrinkBar();
+		// At the design's size, on its one line: what fits stays so, measured in fractions of a pixel
+		// (whole ones let a title half a pixel too wide end in an ellipsis). Two lines at the same size
+		// do not change the words' width, so the choice never swings back.
+		if (!root.hasAttribute('data-large-text')) {
+			const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(title);
+			const room =
+				title.getBoundingClientRect().width -
+				parseFloat(paddingInlineStart) -
+				parseFloat(paddingInlineEnd);
+			words.selectNodeContents(title);
+			if (words.getBoundingClientRect().width <= room + 0.05) return shrinkBar();
+			title.dataset.lines = '2';
+		}
 		const least = drawn();
 		title.style.fontSize = `${FULL}rem`;
 		title.style.whiteSpace = 'nowrap';
@@ -99,12 +117,19 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 		if (bar.clientWidth !== barWidth) frame = requestAnimationFrame(fit);
 	});
 	observer.observe(bar);
+	// A style sheet added (a user's text spacing, a font of other widths) may lengthen the words.
+	const sheets = new MutationObserver(() => {
+		cancelAnimationFrame(frame);
+		frame = requestAnimationFrame(fit);
+	});
+	sheets.observe(document.head, { childList: true });
 	addEventListener('mybicocca:textsize', fit);
 	document.fonts.addEventListener('loadingdone', fit);
 	return () => {
 		shrinkBar();
 		cancelAnimationFrame(frame);
 		observer.disconnect();
+		sheets.disconnect();
 		removeEventListener('mybicocca:textsize', fit);
 		document.fonts.removeEventListener('loadingdone', fit);
 	};
