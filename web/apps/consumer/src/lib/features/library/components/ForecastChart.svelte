@@ -211,7 +211,7 @@
 		block-size: 120px;
 		border-radius: var(--r-sm);
 		outline-offset: 4px;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	.grid span {

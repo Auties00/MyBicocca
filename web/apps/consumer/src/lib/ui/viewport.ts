@@ -50,6 +50,18 @@ export function pageZoom(): number {
 	return Math.max(1, (window.visualViewport?.scale ?? 1) / pinchScale());
 }
 
+const PINCHED = 'data-pinched';
+
+/**
+ * Whether two fingers have enlarged the page. One finger then moves over it, any way, and no gesture of
+ * the app's may take that: a swipe that changed the month left half of it out of reach. What listens to
+ * a finger asks here as it comes down, and the styles leave it to the browser (`--touch-swipe`,
+ * base.css). The mark is set as the visual viewport changes (`look`), a frame after the browser tells of
+ * it: a finger that comes down before is asked of the viewport itself.
+ */
+export const pinched = (): boolean =>
+	document.documentElement.hasAttribute(PINCHED) || pinchScale() > 1;
+
 /** The part of the page on screen, by the names `visualViewport` has for it. */
 export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
 
@@ -160,6 +172,7 @@ export function onViewportChange(listener: () => void): () => void {
 
 /** Syncs the variables, then tells the listeners. */
 function look(): void {
+	document.documentElement.toggleAttribute(PINCHED, pinchScale() > 1);
 	syncViewportMetrics();
 	for (const listener of listeners) listener();
 }
@@ -318,5 +331,6 @@ export function trackViewportMetrics(): () => void {
 		probeEl?.remove();
 		probeEl = null;
 		lastKey = '';
+		document.documentElement.removeAttribute(PINCHED);
 	};
 }

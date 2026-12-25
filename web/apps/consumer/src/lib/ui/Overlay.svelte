@@ -9,7 +9,7 @@
 	import { noticeInSight } from './noticeInSight.ts';
 	import { compact } from './media.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, shownHeight } from './viewport.ts';
+	import { onViewportChange, pinched, shownHeight } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -100,6 +100,7 @@
 	function pointerdown(event: PointerEvent) {
 		if (!compact.current || !dismissible || closing || pointer !== undefined || event.button !== 0)
 			return;
+		if (pinched()) return;
 		if (
 			event.target instanceof Element &&
 			event.target.closest('button, a, input, select, textarea')
@@ -455,7 +456,7 @@
 		.head {
 			padding-block-start: 22px;
 			padding-inline: calc(16px + var(--safe-left)) calc(12px + var(--safe-right));
-			touch-action: none;
+			touch-action: var(--touch-grip);
 			cursor: grab;
 		}
 

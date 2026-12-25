@@ -1,5 +1,6 @@
 import { on } from 'svelte/events';
 import { barsUnpinned } from '#lib/ui/shellBars.ts';
+import { pinched } from '#lib/ui/viewport.ts';
 
 /** Android's fling threshold, 800 px/s. */
 const FLING = 0.8;
@@ -17,7 +18,8 @@ export interface Sheet {
 
 /**
  * Collapsed, the whole sheet drags; expanded, only its header does and the list scrolls. Standing in
- * the page (a window too low for the shell's bars) it is no sheet: the finger scrolls the page.
+ * the page (a window too low for the shell's bars) it is no sheet: the finger scrolls the page. Nor
+ * does it drag while two fingers have enlarged the page, which one then moves over.
  */
 export function agendaDrag(element: HTMLElement, sheet: Sheet): () => void {
 	let start: { y: number; progress: number; id: number } | null = null;
@@ -28,7 +30,7 @@ export function agendaDrag(element: HTMLElement, sheet: Sheet): () => void {
 	const down = (event: PointerEvent) => {
 		// Before anything else: a drag that ended with no click must not swallow the next tap.
 		moved = false;
-		if (event.button !== 0 || barsUnpinned()) return;
+		if (event.button !== 0 || barsUnpinned() || pinched()) return;
 		const fromHeader = (event.target as Element).closest('[data-sheet-header]') !== null;
 		if (sheet.progress() === 1 && !fromHeader) return;
 		start = { y: event.clientY, progress: sheet.progress(), id: event.pointerId };

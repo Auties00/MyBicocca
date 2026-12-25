@@ -180,7 +180,7 @@
 		position: relative;
 		perspective: calc(380 * var(--u) * 3);
 		border-radius: calc(20 * var(--u));
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 		-webkit-tap-highlight-color: transparent;
 		user-select: none;
 		-webkit-user-select: none;
@@ -200,7 +200,7 @@
 		border-radius: calc(20 * var(--u));
 		background: transparent;
 		cursor: inherit;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 		-webkit-tap-highlight-color: transparent;
 	}
 

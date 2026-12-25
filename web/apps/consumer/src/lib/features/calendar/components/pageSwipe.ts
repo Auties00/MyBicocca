@@ -1,6 +1,7 @@
 import { tick } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
+import { pinched } from '#lib/ui/viewport.ts';
 
 export interface Pager {
 	/** Whether a finger pages at all: a wide window has no pages beside the shown one. */
@@ -50,6 +51,8 @@ export function pageSwipe(pager: Pager) {
 		const track = element.firstElementChild as HTMLElement;
 		const down = (event: PointerEvent) => {
 			if (!pager.swipes() || event.pointerType === 'mouse' || !event.isPrimary || settling) return;
+			// Over a page enlarged with two fingers, one moves the page.
+			if (pinched()) return;
 			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
 			horizontal = false;
 		};

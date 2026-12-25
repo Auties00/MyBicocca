@@ -12,6 +12,7 @@
 	import Button from './Button.svelte';
 	import { toast, type Toast, type ToastTone } from './toast.svelte.ts';
 	import type { Icon } from './types.ts';
+	import { pinched } from './viewport.ts';
 
 	const glyphs: Record<ToastTone, Icon | undefined> = {
 		neutral: undefined,
@@ -74,7 +75,7 @@
 
 	let startX = 0;
 	function swipeStart(event: PointerEvent, id: number) {
-		if (event.target instanceof Element && event.target.closest('button')) return;
+		if (pinched() || (event.target instanceof Element && event.target.closest('button'))) return;
 		startX = event.clientX;
 		swipe = { id, dx: 0 };
 		(event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -212,7 +213,7 @@
 		color: var(--text);
 		box-shadow: var(--elev-3), var(--inner-light);
 		pointer-events: auto;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 		transform: translateX(var(--dx)) translateY(var(--y)) scale(var(--scale));
 		transform-origin: center bottom;
 		transition:
