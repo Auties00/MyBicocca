@@ -9,18 +9,25 @@
 		date: IsoDate;
 		today: IsoDate;
 		byDay: ReadonlyMap<IsoDate, readonly CalendarEvent[]>;
-		/** While the day pages are dragged: how far toward the next day (positive) or previous one. */
-		drag?: number;
+		/**
+		 * While the day pages are dragged: how far from the day `from` toward the next day (positive)
+		 * or previous one. It says nothing about any other day: drawn once with the new day and the old
+		 * drag, the pill would stand a day too far and glide back.
+		 */
+		drag?: { from: IsoDate; by: number };
 		/** Weekday names in full ("Lun") rather than initials. */
 		wide?: boolean;
 		onpick: (date: IsoDate) => void;
 	}
 
-	let { date, today, byDay, drag = 0, wide = false, onpick }: Props = $props();
+	let { date, today, byDay, drag, wide = false, onpick }: Props = $props();
 
 	const days = $derived(weekDays(date));
 	const index = $derived(days.indexOf(date));
-	const position = $derived(Math.min(6, Math.max(0, index + drag)));
+	const dragged = $derived(drag?.from === date ? drag.by : 0);
+	const position = $derived(Math.min(6, Math.max(0, index + dragged)));
+	/** The day the pill covers most of: its text is the one drawn for it, also under a finger. */
+	const covered = $derived(days[Math.round(position)]);
 
 	function dayLabel(day: IsoDate): string {
 		const count = byDay.get(day)?.length ?? 0;
@@ -34,13 +41,16 @@
 	}
 </script>
 
-<div class={['strip', { wide }]} style:--pos={position} style:--dragging={drag === 0 ? 0 : 1}>
-	<span class="pill" aria-hidden="true"></span>
+<div class={['strip', { wide }]} style:--pos={position} style:--dragging={dragged === 0 ? 0 : 1}>
+	<!-- Another week's days are other buttons: the pill stands on its day there, it does not cross them. -->
+	{#key days[0]}
+		<span class="pill" aria-hidden="true"></span>
+	{/key}
 	{#each days as day (day)}
 		{@const busy = (byDay.get(day)?.length ?? 0) > 0}
 		<button
 			type="button"
-			class={['day', { selected: day === date, today: day === today }]}
+			class={['day', { selected: day === covered, today: day === today }]}
 			aria-pressed={day === date}
 			onclick={() => onpick(day)}
 		>
