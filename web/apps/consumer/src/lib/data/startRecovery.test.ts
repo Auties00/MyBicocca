@@ -123,6 +123,9 @@ async function runTab(
 			addEventListener: (type: string, run: (event: unknown) => void) =>
 				listeners.push([type, run]),
 			document: {
+				addEventListener(type: string) {
+					if (type !== 'load') throw new Error(`${type} is not played`);
+				},
 				getElementById: (id: string) => (id === 'start-failed' ? failed : null),
 				querySelector: () => null,
 				querySelectorAll: () => [],
@@ -388,6 +391,18 @@ describe("app.html's guard asks the server before it reloads", () => {
 
 	type Answer = number | 'none' | 'never';
 
+	/** A link of the head to a style sheet, as far as the guard uses one. */
+	interface Sheet {
+		rel: string;
+		href: string;
+		sheet: { cssRules: unknown[] } | null;
+		parentNode: { insertBefore(good: Sheet, next: unknown): void; removeChild(gone: Sheet): void };
+		nextSibling: null;
+		cloneNode(): Sheet;
+		onload?: () => void;
+		onerror?: () => void;
+	}
+
 	/** One document: app.html's head script run, with the server's answer (a status) and the clock. */
 	function open({
 		storage = memoryStorage()
@@ -408,6 +423,13 @@ describe("app.html's guard asks the server before it reloads", () => {
 			held: new Set<string>(),
 			/** The host sends the page for them, or for this one, whatever it is asked past. */
 			wrong: false as boolean | string,
+			/** The style sheets of its head, and the attributes of <html>. */
+			sheets: [] as Sheet[],
+			/** While it loads, a second link is given the sheet the first one has, whatever is held since. */
+			reuses: false,
+			/** How many links were put in for one that failed. */
+			placed: 0,
+			attributes: new Set<string>(),
 			/** What it answers one asked for past the cache, where not `file`. */
 			past: undefined as Answer | undefined,
 			/** How long an answer takes. */
@@ -470,10 +492,20 @@ describe("app.html's guard asks the server before it reloads", () => {
 			addEventListener: (type: string, run: (event: unknown) => void) =>
 				listeners.push([type, run]),
 			document: {
+				// The text size is not played: its part of the script ends at its first listener here.
+				addEventListener(type: string, run: (event: unknown) => void) {
+					if (type !== 'load') throw new Error(`${type} is not played`);
+					listeners.push(["a link's load", run]);
+				},
 				getElementById: (id: string) => (id === 'start-failed' ? page.failed : null),
 				querySelector: () => null,
-				querySelectorAll: () => page.links.map((href) => ({ href })),
-				documentElement: { dataset: {} },
+				querySelectorAll: (selector: string) =>
+					selector.includes('modulepreload') ? page.links.map((href) => ({ href })) : page.sheets,
+				documentElement: {
+					dataset: {},
+					setAttribute: (name: string) => page.attributes.add(name),
+					removeAttribute: (name: string) => page.attributes.delete(name)
+				},
 				get readyState() {
 					return page.loading ? 'loading' : 'complete';
 				},
@@ -854,6 +886,146 @@ describe("app.html's guard asks the server before it reloads", () => {
 				await page.wait(1000);
 				expect(page.reloads).toBe(1);
 			}
+	});
+
+	/** A style sheet of the page's head as the browser has it: held as the app's page, or whole. */
+	function sheetOf(page: ReturnType<typeof open>, name: string, held: boolean): Sheet {
+		const href = `http://h/_app/${name}.css`;
+		const link = (rules: number): Sheet => ({
+			rel: 'stylesheet',
+			href,
+			sheet: { cssRules: Array(rules) },
+			nextSibling: null,
+			cloneNode: () => link(0),
+			parentNode: {
+				insertBefore(good) {
+					page.placed++;
+					page.sheets.splice(page.sheets.findIndex((s) => s.href === href) + 1, 0, good);
+					// Loaded 100 ms later, from what the browser now holds.
+					page.clock.at(100, () => {
+						const bad = page.held.has(href) || (page.loading && page.reuses);
+						good.sheet = { cssRules: Array(bad ? 0 : 5) };
+						(bad ? good.onerror : good.onload)?.();
+					});
+				},
+				removeChild: (gone) => void page.sheets.splice(page.sheets.indexOf(gone), 1)
+			}
+		});
+		if (held) {
+			page.held.add(href);
+			page.links.push(href);
+		}
+		const sheet = link(held ? 0 : 5);
+		page.sheets.push(sheet);
+		return sheet;
+	}
+	const rules = (page: ReturnType<typeof open>) =>
+		page.sheets.map((sheet) => sheet.sheet?.cssRules.length);
+
+	it('puts the good style sheet in place of one that came as the page, told by either sign', async () => {
+		// Safari 15.5 to 18.6: the app started without its main sheet, at every load, and said nothing.
+		// Edge 159 tells its load, with no rules in it.
+		for (const sign of ['error', "a link's load", 'no rules'] as const) {
+			const page = open();
+			page.delay = 200;
+			const ui = sheetOf(page, 'ui', true);
+			sheetOf(page, 'shell', false);
+			if (sign !== 'no rules') page.dispatch(sign, { target: ui });
+			else {
+				page.dispatch('DOMContentLoaded');
+				page.dispatch('load');
+			}
+			expect(page.attributes.has('data-sheet-late')).toBe(true);
+			await page.wait(600);
+			expect(rules(page)).toEqual([5, 5]);
+			expect(page.sheets[0]).not.toBe(ui);
+			expect(page.attributes.has('data-sheet-late')).toBe(false);
+			expect(page.asked).toEqual([ui.href, `${ui.href} reload`]);
+			expect(page.reloads).toBe(0);
+		}
+	});
+
+	it('puts it in place once the page has loaded, where a loading page is given the bad one again', async () => {
+		const page = open();
+		page.loading = page.reuses = true;
+		const ui = sheetOf(page, 'ui', true);
+		page.dispatch('error', { target: ui });
+		await page.wait(1000);
+		expect(rules(page)).toEqual([0]);
+		expect(page.attributes.has('data-sheet-late')).toBe(true);
+		page.dispatch('DOMContentLoaded');
+		page.loading = false;
+		page.dispatch('load');
+		await page.wait(200);
+		expect(rules(page)).toEqual([5]);
+		expect(page.attributes.has('data-sheet-late')).toBe(false);
+		expect(page.asked).toEqual([ui.href, `${ui.href} reload`]);
+	});
+
+	it('never hides the running app for a sheet it asks for, and puts that in place too', async () => {
+		for (const file of [200, 'never'] as const) {
+			const page = open();
+			page.text = 'E-Learning';
+			sheetOf(page, 'ui', false);
+			page.dispatch('DOMContentLoaded');
+			page.dispatch('load');
+			const later = sheetOf(page, 'map', true);
+			page.file = file;
+			page.delay = 200;
+			page.dispatch(file === 200 ? "a link's load" : 'error', { target: later });
+			for (let i = 0; i < 7; i++) {
+				expect(page.attributes.size).toBe(0);
+				await page.wait(100);
+			}
+			expect(rules(page)).toEqual(file === 200 ? [5, 5] : [5, 0]);
+		}
+	});
+
+	it('leaves the page as it is, once shown, where the sheet does not come right', async () => {
+		// Still the page; no answer (hidden 3 s at most); no network.
+		for (const [how, ms] of [
+			['wrong', 200],
+			['never', 3000],
+			['none', 200]
+		] as const) {
+			const page = open();
+			page.text = 'E-Learning';
+			const ui = sheetOf(page, 'ui', true);
+			if (how === 'wrong') page.wrong = true;
+			else page.file = how;
+			page.dispatch('DOMContentLoaded');
+			page.dispatch('error', { target: ui });
+			await page.wait(ms - 50);
+			expect(page.attributes.has('data-sheet-late')).toBe(how === 'never');
+			await page.wait(100);
+			expect(page.attributes.has('data-sheet-late')).toBe(false);
+			// Told again, by its other sign too: no second try.
+			page.dispatch('error', { target: ui });
+			page.dispatch('load');
+			await page.wait(60_000);
+			expect(page.asked).toEqual(how === 'wrong' ? [ui.href, `${ui.href} reload`] : [ui.href]);
+			expect(page.sheets).toEqual([ui]);
+			expect(page.placed).toBe(0);
+			expect(page.reloads).toBe(0);
+		}
+	});
+
+	it('fetches no style sheet that is whole, of an extension, or added since the page came', async () => {
+		const page = open();
+		const whole = sheetOf(page, 'ui', false);
+		page.dispatch('error', { target: whole });
+		page.dispatch("a link's load", { target: whole });
+		page.dispatch('error', {
+			target: { ...whole, href: 'chrome-extension://x/_app/a.css', sheet: null }
+		});
+		page.dispatch('error', { target: page.win });
+		page.dispatch('DOMContentLoaded');
+		// Still loading as the page's load is told: its own events will say.
+		sheetOf(page, 'late', false).sheet = null;
+		page.dispatch('load');
+		await page.wait(5000);
+		expect(page.asked).toEqual([]);
+		expect(page.attributes.size).toBe(0);
 	});
 
 	it('gives a second press its own time, the first one left and gone back to', async () => {
