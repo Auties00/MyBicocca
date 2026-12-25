@@ -3,7 +3,7 @@
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayed, gone, named, settings, type Native } from './ui.ts';
+import { closePageMenu, displayed, gone, named, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -82,4 +82,30 @@ test('Settings by its search when its list does not have the page', { timeout: 6
 
 test('an option by any of its names, whole or before the comma of a longer label', () => {
 	assert.equal(named(['Full-Screen Apps', 'Full Screen Apps']), '(label == "Full-Screen Apps" OR label BEGINSWITH "Full-Screen Apps," OR label == "Full Screen Apps" OR label BEGINSWITH "Full Screen Apps,")');
+});
+
+test("iOS 26.5's page menu is known by its own words: its first item and its text size buttons", () => {
+	assert.match(SITE_ITEM, /"Hide Distracting Items"/);
+	assert.match(ZOOM_SMALLER, /"Decrease text size"/);
+	assert.match(ZOOM_LARGER, /"Increase text size"/);
+	// The older names stay.
+	assert.match(ZOOM_SMALLER, /textformat\.size\.smaller/);
+	assert.match(ZOOM_LARGER, /textformat\.size\.larger/);
+});
+
+test("iOS 26.5's text size bar, which has no menu button, is closed by a touch on the page beside it", async () => {
+	let open = true;
+	const taps: { x: number; y: number }[] = [];
+	const browser = {
+		execute: async (_name: string, at: { x: number; y: number }) => {
+			taps.push(at);
+			open = false;
+		},
+		findElements: async (_using: string, predicate: string) => (open && predicate === ZOOM_LARGER ? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'larger' }] : []),
+		isElementDisplayed: async () => true,
+		getElementRect: async () => ({ x: 240, y: 755, width: 20, height: 24 }),
+		elementClick: async (id: string) => assert.fail(`pressed ${id}, which would change the text size`)
+	} as unknown as WebdriverIO.Browser;
+	await closePageMenu({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 390, height: 844 }) });
+	assert.deepEqual(taps, [{ x: 240, y: 378 }], 'one touch, in the page above the bar');
 });
