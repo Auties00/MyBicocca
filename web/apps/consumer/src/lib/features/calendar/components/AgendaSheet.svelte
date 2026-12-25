@@ -3,6 +3,7 @@
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import type { TextPlace } from '#lib/ui/labelRoom.ts';
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { barsUnpinned, onBarsUnpinned } from '#lib/ui/shellBars.ts';
 	import { agendaDrag } from './agendaDrag.ts';
@@ -13,10 +14,12 @@
 		collapsed: number;
 		/** 0 collapsed … 1 expanded; the page fades the Today button with it. */
 		progress?: number;
+		/** Where the agenda's heading stands in the window while the sheet is collapsed. */
+		heading?: TextPlace;
 		children: Snippet<[expanded: boolean]>;
 	}
 
-	let { collapsed, progress = $bindable(0), children }: Props = $props();
+	let { collapsed, progress = $bindable(0), heading = $bindable(), children }: Props = $props();
 
 	let viewport = $state(800);
 	/** The room the open sheet leaves above it for the top bar, and what is under it, in px. */
@@ -54,6 +57,27 @@
 		const offs = [on(window, 'resize', update), onBarsUnpinned(inPage)];
 		return () => offs.forEach((off) => off());
 	}
+
+	/** The heading in the sheet, in px from the sheet's top. */
+	let head = $state.raw<TextPlace>();
+
+	function measureHead(content: HTMLElement) {
+		const element = content.querySelector('[data-sheet-heading]');
+		if (!element) return;
+		const observer = new ResizeObserver(() => {
+			const box = element.getBoundingClientRect();
+			const top = (sheet?.getBoundingClientRect().top ?? 0) - content.scrollTop;
+			head = { end: box.right, top: box.top - top, bottom: box.bottom - top };
+		});
+		observer.observe(element);
+		observer.observe(content);
+		return () => observer.disconnect();
+	}
+
+	$effect(() => {
+		const top = viewport - under - low;
+		heading = head && { end: head.end, top: top + head.top, bottom: top + head.bottom };
+	});
 
 	function drag(element: HTMLElement) {
 		return agendaDrag(element, {
@@ -108,7 +132,7 @@
 				<span aria-hidden="true"></span>
 			</button>
 		</div>
-		<div class="content">
+		<div class="content" {@attach measureHead}>
 			{@render children(expanded)}
 		</div>
 	</div>

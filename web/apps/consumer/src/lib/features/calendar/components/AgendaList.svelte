@@ -85,7 +85,7 @@
 
 <div class="agenda">
 	<section class="day" aria-labelledby={headingId}>
-		<header class="head">
+		<header class="head" data-sheet-heading>
 			<p class="overline">
 				{date === today ? m.calendar_agenda_today() : m.calendar_agenda_selected()}
 			</p>
@@ -144,8 +144,10 @@
 		color: var(--text-muted);
 	}
 
+	/* As wide as its text: a floating button keeps clear of it (AgendaSheet). */
 	.head {
 		display: grid;
+		inline-size: fit-content;
 		gap: 2px;
 	}
 
