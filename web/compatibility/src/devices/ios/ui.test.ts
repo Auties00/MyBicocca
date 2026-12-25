@@ -66,6 +66,26 @@ function settingsApp(list: string[], found?: string) {
 	return { ui, pressed, typed };
 }
 
+test("a turned iPad's sidebar is scrolled in itself, not in the page beside it", { timeout: 60_000 }, async () => {
+	const app = settingsApp(['General']);
+	const list: number[] = [];
+	app.ui.window = async () => ({ width: 1180, height: 820 });
+	const { findElements } = app.ui.browser;
+	(app.ui.browser as { execute: unknown }).execute = async (name: string, args: { fromX: number }) => {
+		if (name === 'mobile: dragFromToWithVelocity') list.push(args.fromX);
+	};
+	// The row stands below the sidebar's fold until a finger moves the sidebar, 320 points wide.
+	(app.ui.browser as { findElements: unknown }).findElements = async (using: string, predicate: string) =>
+		predicate.startsWith('label == "Multitasking & Gestures"')
+			? list.some((x) => x < 320)
+				? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'Multitasking & Gestures' }]
+				: []
+			: (findElements as (using: string, predicate: string) => Promise<unknown>)(using, predicate);
+	await settings(app.ui, 'Multitasking & Gestures', ['Windowed Apps'], true);
+	assert.deepEqual(app.typed, [], 'found in the list, not searched for');
+	assert.equal(app.pressed[0], 'Multitasking & Gestures');
+});
+
 test('Settings from its own list: the page as a row there, then the option by its 26.5 name, never the search', { timeout: 60_000 }, async () => {
 	const app = settingsApp(['General', 'Multitasking & Gestures']);
 	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
