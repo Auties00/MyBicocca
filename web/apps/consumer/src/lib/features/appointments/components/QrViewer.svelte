@@ -53,8 +53,9 @@
 		border: 0;
 		background: #fff;
 		color: #1a1414;
-		/* The sheet is white in either theme: the light theme's focus ring shows on it. */
-		--focus: var(--c9);
+		/* The sheet is white in either theme: the light theme's focus ring shows on it (tokens.css: the
+		   plain one, where a browser needs it). */
+		--focus: var(--fb-focus-light, var(--c9));
 		opacity: 0;
 		transition:
 			opacity var(--dur-base) var(--ease-out),

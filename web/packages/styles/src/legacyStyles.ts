@@ -35,6 +35,10 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  *   colour then lost altogether: Chrome 91 drew today's number in the calendar white on white, and
  *   the dark calendar's events with no fill. Not a colour of its own (tokens.css gives the
  *   palette's);
+ * - an `outline` in a colour of its own: Safari 15.4 to 16.3 reads an outline's colour as if it knew no
+ *   oklch(), and drops the outline with it, though it draws the same colour anywhere else. There the
+ *   accent becomes the focus ring's colour, which tokens.css gives in plain, and any other the
+ *   text's;
  * - `@starting-style`: behind `STARTING_STYLE_SAFE`. Chrome 118 to 121 (Edge too) stop answering when
  *   a page whose style sheets hold any `@starting-style` rule is reloaded, the sheets then coming
  *   from the cache; they never paint a starting style either way.
@@ -44,6 +48,10 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  * Firefox from 120, so every browser that knows `@starting-style` passes but Chromium 117 to 122.
  */
 export const STARTING_STYLE_SAFE = '(color: light-dark(red, red))';
+
+/** Safari 15.4 to 16.3, which draws oklch() but not in an outline. */
+export const OUTLINE_WITHOUT_OKLCH =
+	'(color: oklch(50% 0.1 10)) and (not (outline-color: oklch(50% 0.1 10)))';
 
 /** The widest a container is taken to be where container units are unknown: a phone's. */
 const PHONE_CONTAINER_PX = 420;
@@ -119,6 +127,11 @@ export function legacyStyles(): Plugin {
 						)
 					);
 				}
+				if (/^outline(-color)?$/.test(prop) && plainOutline(value) !== value) {
+					const rule = postcss.atRule({ name: 'supports', params: OUTLINE_WITHOUT_OKLCH });
+					rule.append(declaration.clone({ value: plainOutline(value) }));
+					declaration.after(rule);
+				}
 				if (!/^(translate|rotate|scale)$/.test(prop) || !parent || moved.has(parent)) continue;
 				moved.add(parent);
 				const transform = asTransform(parent);
@@ -176,6 +189,18 @@ export function holdsForPhone(params: string): boolean {
 		/^\s*(?:[\w-]+\s+)?\(\s*(?:width|inline-size)\s*<=?\s*([\d.]+)px\s*\)\s*$/.exec(params) ??
 		/^\s*(?:[\w-]+\s+)?\(\s*max-(?:width|inline-size)\s*:\s*([\d.]+)px\s*\)\s*$/.exec(params);
 	return !!found && Number(found[1]) > PHONE_CONTAINER_PX;
+}
+
+/** An outline with each colour that may be written in oklch() as one drawn where OUTLINE_WITHOUT_OKLCH holds. */
+export function plainOutline(value: string): string {
+	return split(value)
+		.map((word) => {
+			if (word === 'var(--accent)') return 'var(--focus)';
+			const plain =
+				word === 'var(--focus)' || !/^(var|color-mix|light-dark|okl(ch|ab))\(/.test(word);
+			return plain ? word : 'currentColor';
+		})
+		.join(' ');
 }
 
 /** How light a colour is mixed with transparent must stay where its own alpha cannot be computed. */
