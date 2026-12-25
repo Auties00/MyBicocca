@@ -4,15 +4,17 @@
 	import {
 		iconPlace,
 		labelFits,
+		labelFitsBeside,
 		labelReaches,
 		moved,
+		placeByBar,
 		type IconPlace,
 		type TextPlace
 	} from './labelRoom.ts';
 	import { expanded } from './media.ts';
 	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
-	import { onBarsUnpinned, onTabBar } from './shellBars.ts';
+	import { onBarsUnpinned, onTabBar, shellBars } from './shellBars.ts';
 	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
@@ -67,6 +69,10 @@
 	/** Down the page the button folds to its icon, out of the reader's way; back up, it unfolds. */
 	let scrolledDown = $state(false);
 	let tight = $state(false);
+	/** In a low window it stands beside the tab bar instead of above it. */
+	let beside = $state(false);
+	/** It has found its place: until then it takes it at once, not seen folding as the page opens. */
+	let settled = $state(false);
 	const folded = $derived(secondary || scrolledDown || tight);
 	const hidden = $derived(fade >= 0.9);
 	const accessibleLabel = $derived(
@@ -96,8 +102,23 @@
 
 	/** The label shows only where the window holds it, and where it leaves `clearOf` free. */
 	function keepClear(button: HTMLElement) {
+		const main = secondary
+			? (button.parentElement?.querySelector<HTMLElement>('.fab:not(.secondary)') ?? button)
+			: button;
+		let bar: HTMLElement | undefined;
 		const look = (text?: TextPlace) => {
-			tight = !labelFits(button) || (!!text && labelReaches(button, text));
+			const { tabs } = shellBars();
+			if (tabs && tabs !== bar) {
+				if (bar) resized.unobserve(bar);
+				resized.observe((bar = tabs));
+			}
+			const by = placeByBar(main);
+			beside = by === 'beside';
+			tight =
+				by === 'crowded' ||
+				!labelFits(button) ||
+				(beside && !labelFitsBeside(button)) ||
+				(!!text && labelReaches(button, text));
 			const now = iconPlace(button);
 			if (moved(place, now)) iconAt = place = now;
 		};
@@ -111,9 +132,18 @@
 		});
 		resized.observe(button);
 		const offs = [on(window, 'resize', update), onBarsUnpinned(update), onTabBar(update)];
-		$effect(() => look(clearOf));
+		$effect(() => {
+			// Once it stands there, its place is told on.
+			void beside;
+			look(clearOf);
+		});
+		// Once its place is drawn, a frame later.
+		let settling = requestAnimationFrame(() => {
+			settling = requestAnimationFrame(() => (settled = true));
+		});
 		return () => {
 			cancelAnimationFrame(frame);
+			cancelAnimationFrame(settling);
 			resized.disconnect();
 			offs.forEach((off) => off());
 		};
@@ -134,7 +164,11 @@
 	{#if unavailable !== undefined}
 		<button
 			type="button"
-			class={['fab', 'unavailable', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={[
+				'fab',
+				'unavailable',
+				{ folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }
+			]}
 			style={fadeStyle}
 			aria-disabled="true"
 			aria-hidden={hidden || undefined}
@@ -146,7 +180,7 @@
 		>
 	{:else if link}
 		<a
-			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={['fab', { folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }]}
 			style={fadeStyle}
 			href={link}
 			aria-hidden={hidden || undefined}
@@ -162,7 +196,7 @@
 		<button
 			{...trigger}
 			type="button"
-			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={['fab', { folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }]}
 			style={fadeStyle}
 			aria-hidden={hidden || undefined}
 			aria-label={accessibleLabel}
@@ -261,6 +295,19 @@
 
 	.folded {
 		padding-inline-end: calc((var(--control-h-lg) - var(--fab-icon)) / 2);
+	}
+
+	.fab:not(.settled),
+	.fab:not(.settled) .label {
+		transition: none;
+	}
+
+	/* Level with the tab bar (`placeByBar`). */
+	.beside {
+		--fab-bottom: calc(
+			var(--chrome-bottom) + max(10px, var(--safe-bottom)) +
+				(var(--tabbar-h) - var(--control-h-lg)) / 2
+		);
 	}
 
 	/* Above the main button, on the same edge: the page's second action. */
