@@ -13,6 +13,7 @@ import {
 	hingeAngle,
 	barPosition,
 	checkedState,
+	darkThemeExplained,
 	DESKTOP_SITE,
 	coveredBy,
 	javaPattern,
@@ -289,6 +290,19 @@ test("Firefox 152's desktop site item says its state in its tag (a captured dump
 	assert.ok(DESKTOP_SITE.test('Sito desktop'));
 	assert.ok(!DESKTOP_SITE.test('Attiva Richiedi sito desktop'));
 	assert.ok(!DESKTOP_SITE.test('Sito desktop per tutti i siti web'));
+});
+
+test("Android 10's one-time explanation of its dark theme, and its OK alone (a captured dump)", () => {
+	const xml = captured('android-29-dark-theme-explained.xml');
+	const ok = darkThemeExplained(parseHierarchy(xml));
+	assert.equal(ok?.id, 'android:id/button1');
+	assert.equal(ok?.text, 'OK');
+	assert.deepEqual(ok?.bounds, { left: 811, top: 557, right: 955, bottom: 643 });
+	// Not another app's dialog, not one with a switch still in sight, not one without its message.
+	assert.equal(darkThemeExplained(parseHierarchy(xml), 'com.android.chrome'), undefined);
+	const withSwitch = xml.replace('</hierarchy>', '<node class="android.widget.Switch" package="com.android.settings" checkable="true" bounds="[900,300][980,360]"/></hierarchy>');
+	assert.equal(darkThemeExplained(parseHierarchy(withSwitch)), undefined);
+	assert.equal(darkThemeExplained(parseHierarchy(xml.replace('resource-id="android:id/message"', ''))), undefined);
 });
 
 test('a list by its class or id alone; one that says it scrolls comes first', () => {

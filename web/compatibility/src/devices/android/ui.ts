@@ -263,6 +263,19 @@ export function shownNames(nodes: UiNode[], limit = 40): string[] {
 export const DESKTOP_SITE = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop)(\s\S+)?$/i;
 
 /**
+ * The OK of the explanation Android 10's settings show once, the first time their dark theme is
+ * turned on ("Tema scuro: Anche le app supportate passeranno al tema scuro", CI run 51847153811): a
+ * dialog of the settings' package with a message and an OK button, and no switch to be seen. Nothing
+ * for any other OK, a dialog of another app, or a screen that still shows a switch.
+ */
+export function darkThemeExplained(nodes: UiNode[], pkg = 'com.android.settings'): UiNode | undefined {
+	const own = nodes.filter((n) => !n.inPage && n.pkg === pkg && area(n.bounds) > 0);
+	if (!own.some((n) => n.id === 'android:id/message')) return undefined;
+	if (own.some((n) => n.checkable)) return undefined;
+	return own.find((n) => n.id === 'android:id/button1' && n.clickable && /^(ok)$/i.test(n.text.trim()));
+}
+
+/**
  * Whether the menu item or setting labelled so is checked: its own `checked`; else that of the
  * checkbox or switch in its row, the nearest tappable node it is inside (a preference's row: its
  * title, its summary and its switch, which sits level with neither when the summary runs over
