@@ -211,6 +211,11 @@
 		text-decoration: none;
 	}
 
+	/* Large text: the name leaves the button beside it, which grows too, its room. */
+	.sidebar .home :global(.wordmark) {
+		font-size: min(1.0625rem, 35px - 0.25rem);
+	}
+
 	/* Arriving from the sign-in pages, their wordmark flies into this one (authTransitions.ts). */
 	@media (prefers-reduced-motion: no-preference) {
 		:global(:root:active-view-transition-type(auth-enter)) .home :global(.wordmark) {
