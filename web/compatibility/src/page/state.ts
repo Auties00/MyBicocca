@@ -36,20 +36,32 @@ export async function forget(): Promise<void> {
 	} catch {
 		// Blocked storage throws: there is nothing in it.
 	}
+	// Each delete's answer, and when, in the page's trace: a forget that never answers names the database
+	// it waited on (desktop Firefox 162, "forget did not answer in 30000 ms", 25 Dec 2026).
+	const noted = (line: string) => {
+		const trace = window.__ciTrace;
+		if (!trace) return;
+		trace.push(`${Math.round(performance.now())} ms forget: ${line}`);
+		if (trace.length > 200) trace.shift();
+	};
 	for (const name of ['mybicocca-demo', 'mybicocca'])
 		await new Promise<void>((done) => {
 			try {
+				const asked = performance.now();
 				const request = indexedDB.deleteDatabase(name);
+				noted(`deleting ${name}`);
 				// A page left while it opened this database can hold it, frozen in the back/forward cache:
 				// a message on the app's channel makes Chrome drop that page (idb.ts, `whileOpening`).
 				const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(`mybicocca:open:${name}`);
 				const timer = setInterval(() => channel?.postMessage('waiting'), 500);
-				request.onsuccess = request.onerror = request.onblocked = () => {
+				request.onsuccess = request.onerror = request.onblocked = (event: Event) => {
+					noted(`${name} ${event.type} after ${Math.round(performance.now() - asked)} ms`);
 					clearInterval(timer);
 					channel?.close();
 					done();
 				};
-			} catch {
+			} catch (error) {
+				noted(`${name} threw: ${String(error)}`);
 				done();
 			}
 		});
