@@ -203,17 +203,27 @@
 		return { name, kind: type, mime, coming: true };
 	});
 
+	/*
+	 * An archive's entry goes by its own name before the archive is read: come with it, the name and
+	 * what the entry is push the page down. An entry that is not in there leaves the archive's.
+	 */
+	const naming = $derived.by(() => {
+		if (request === null || !request.entry || missing || (kind && kind.type !== 'zip')) return;
+		const name = request.entry.split('/').at(-1) ?? request.entry;
+		const of = file?.name ?? (request.by === 'module' ? request.name : request.file.name);
+		return { name, kind: classifyFile(name, null), size: entry?.size, of };
+	});
 	const title = $derived(
-		entry?.name ??
+		naming?.name ??
 			(located.status === 'found' ? located.title : request?.by === 'module' ? request.name : '')
 	);
 	const subtitle = $derived.by(() => {
-		const name = entry?.name ?? file?.name;
-		const shownKind = entry ? classifyFile(entry.name, null) : kind;
-		const size = entry?.size ?? file?.size ?? bytes.data?.length;
+		const name = naming?.name ?? file?.name;
+		const shownKind = naming?.kind ?? kind;
+		const size = naming ? naming.size : (file?.size ?? bytes.data?.length);
 		if (name === undefined || shownKind === undefined) return undefined;
 		const parts = [kindLabel(shownKind, name), size ? formatBytes(size) : null];
-		if (entry && file) parts.push(m.course_viewer_in_archive({ name: file.name }));
+		if (naming) parts.push(m.course_viewer_in_archive({ name: naming.of }));
 		return parts.filter((part) => part).join(' · ');
 	});
 
