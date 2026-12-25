@@ -240,6 +240,13 @@
 		}
 	}
 
+	/* Safari 26.0 and 26.1 would leave it at the start of its transition, invisible (see Popover). */
+	@supports (position-area: block-end) and (not (position-visibility: always)) {
+		.popover:not(.manual) {
+			transition: none;
+		}
+	}
+
 	.manual {
 		margin: 0;
 		inset: var(--y) auto auto var(--x);

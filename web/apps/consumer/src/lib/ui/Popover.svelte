@@ -268,6 +268,17 @@
 		}
 	}
 
+	/*
+	 * Safari 26.0 and 26.1 cancel the opening transition of a box with `position-try-fallbacks` and
+	 * leave it at its start: open, and invisible. They are the ones that anchor and do not know
+	 * `position-visibility` (Safari 26.2, Chrome 125, Firefox 147): there it opens at once.
+	 */
+	@supports (position-area: block-end) and (not (position-visibility: always)) {
+		.popover:not(.manual) {
+			transition: none;
+		}
+	}
+
 	.bottom-start {
 		position-area: block-end span-inline-end;
 	}
