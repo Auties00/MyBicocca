@@ -88,13 +88,14 @@ export const destination = (css: string) =>
 	document.querySelector<HTMLAnchorElement>(css)?.pathname ?? null;
 
 /**
- * Marks the control nearest the bottom of the top dialog, the one a browser bar would cover, and
- * returns the selector to seek it by; null when there is none.
+ * Marks the control nearest the bottom of the top dialog or menu, the one a browser bar would cover,
+ * and returns the selector to seek it by; null when there is none. A menu's is looked for too: one that
+ * opened invisible is open for the page all the same (Safari 26.0, rented Mac, 25 Dec 2026).
  */
 export function lowest(): string | null {
 	document.querySelector('[data-ci-lowest]')?.removeAttribute('data-ci-lowest');
 	const top = topLayer();
-	if (top?.kind !== 'dialog') return null;
+	if (!top) return null;
 	const bottom = visibleOffset(visualViewport, { x: scrollX, y: scrollY }).top + (visualViewport?.height ?? innerHeight);
 	const controls = [...top.element.querySelectorAll<Control>('button, a[href]')].filter((e) => {
 		const r = e.getBoundingClientRect();

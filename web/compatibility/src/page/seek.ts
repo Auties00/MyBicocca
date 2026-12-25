@@ -10,6 +10,8 @@ const KEPT = 'data-ci-style';
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IMG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
 /** Where `paint` puts the column of marks, across the control: its middle first, else a quarter in. */
 const COLUMNS = [0.5, 0.25, 0.75];
+/** Whether the engine is Firefox's own: the others, Firefox on iOS among them, say "like Gecko". */
+const FIREFOX = /\bGecko\//.test(navigator.userAgent);
 /** The column `paint` chose, on the marked control, for `aimed`. */
 const COLUMN = 'data-ci-column';
 /** The band of the window the screen showed (`paint`), on the marked control, for `aimed`. */
@@ -184,10 +186,10 @@ function unpressable(e: Control): string | undefined {
 	let scroller = false;
 	for (let p: HTMLElement | null = target; p; p = p.parentElement) {
 		const style = styleOf(p);
-		// Firefox paints an open popover and goes on reporting the opacity it faded in from. Where the
-		// browser knows :popover-open it is shown. Elsewhere the report is what tells a menu that
-		// opened invisible.
-		if (style.opacity === '0' && !openPopover(p)) return 'opacity 0 on ' + describe(p);
+		// Firefox paints an open popover and goes on reporting the opacity it faded in from. Everywhere
+		// else the report is what tells a menu that opened invisible: Safari 26.0 cancelled the fade of
+		// the app's menus and left them at 0 (rented Mac, 25 Dec 2026).
+		if (style.opacity === '0' && !(FIREFOX && openPopover(p))) return 'opacity 0 on ' + describe(p);
 		// A fixed bar waiting outside the window cannot be scrolled to either. A control a fixed
 		// dialog's own scrolling took above the window can: its title and close button scroll with
 		// the form in a low window (a phone on its side), the dialog itself the box that scrolls

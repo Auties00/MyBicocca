@@ -1226,6 +1226,30 @@ for (const browserName of browsers)
 			assert.ok((JSON.parse(places) as unknown[][])[0].length >= 3, 'the dialog, its heading and buttons');
 		});
 
+		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {
+			await open('checks');
+			const has = await browser.execute(() => {
+				if (!('showPopover' in HTMLElement.prototype)) return false;
+				const menu = document.createElement('div');
+				menu.popover = 'auto';
+				menu.innerHTML = '<button id="first" style="display:block;height:40px;width:120px">Uno</button><button id="last" style="display:block;height:40px;width:120px">Due</button>';
+				document.body.append(menu);
+				menu.showPopover();
+				return true;
+			});
+			if (!has) return t.skip('This browser has no popover of its own');
+			assert.equal(await call('lowest'), '[data-ci-lowest]');
+			assert.equal(await call('exists', '#last[data-ci-lowest]'), true, 'the menu\u2019s last');
+			assert.equal(await call('closer'), null, 'and a menu has no close button');
+			assert.equal(await call('seek', { css: '[data-ci-lowest]' }), 'found');
+			await browser.execute(() => {
+				document.querySelector('[data-ci-lowest]')!.parentElement!.style.opacity = '0';
+			});
+			// Firefox goes on reporting the opacity a menu faded in from.
+			const unseen = browserName === 'firefox' ? 'found' : 'missing';
+			assert.equal(await call('seek', { css: '[data-ci-lowest]' }), unseen, 'a menu that opened invisible');
+		});
+
 		test('closer: the close button in sight, rounded or not, over one half scrolled away', async () => {
 			await open('checks');
 			await browser.execute(() => {
