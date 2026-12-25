@@ -57,6 +57,17 @@ describe('missingAsset', () => {
 		expect(answer.status).toBe(304);
 	});
 
+	it('goes by the dots of the last part alone', async () => {
+		const { answer } = await ask('/rooms/U1.2/plan', { headers: { accept: '*/*' } });
+		expect(answer.status).toBe(200);
+	});
+
+	it('answers HEAD, and asks the assets the same way', async () => {
+		const { answer, asked } = await ask('/login', { method: 'HEAD' });
+		expect(answer.status).toBe(200);
+		expect(asked.map((request) => request.method)).toEqual(['HEAD']);
+	});
+
 	it('takes no other method', async () => {
 		expect((await ask('/login', { method: 'POST' })).answer.status).toBe(405);
 	});

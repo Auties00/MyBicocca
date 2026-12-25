@@ -32,9 +32,9 @@ export async function missingAsset(request: Request, assets: Assets): Promise<Re
 /**
  * Whether `request` is for a page. Safari before 16.4 sends no `Sec-Fetch-Mode`, and a room's
  * address has dots too (`U-BERGAMO-0.AU.10`), so whatever asks for HTML counts, and any address
- * without an extension.
+ * without an extension. The compatibility suite's test site goes by it too.
  */
-function isPage(request: Request): boolean {
+export function isPage(request: Request): boolean {
 	const { pathname } = new URL(request.url);
 	if (FILES.some((folder) => pathname.startsWith(folder))) return false;
 	return (

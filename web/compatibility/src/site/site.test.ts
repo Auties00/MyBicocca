@@ -200,6 +200,19 @@ describe('files', () => {
 				404,
 				route
 			);
+		// Under the folders that hold files only, a page asked for is a 404 too, and nothing keeps it.
+		for (const route of [
+			'_app/immutable/chunks/missing.js',
+			'map-assets/abc123/missing',
+			'.well-known/apple-app-site-association'
+		]) {
+			const answer = await get('demo', route, { headers: { ...html, 'sec-fetch-mode': 'navigate' } });
+			assert.equal(answer.status, 404, route);
+			assert.equal(answer.headers.get('cache-control'), 'no-store', route);
+		}
+		const posted = await get('demo', 'calendar', { method: 'POST' });
+		assert.equal(posted.status, 405);
+		assert.equal(posted.headers.get('allow'), 'GET, HEAD');
 	});
 
 	it('names files as the host does, whatever the file system', async () => {
