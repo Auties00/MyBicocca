@@ -430,6 +430,30 @@ for (const browserName of browsers)
 			await call('erase');
 		});
 
+		test('paint marks a control of a modal dialog on it, whatever part of the window the page’s own box covers', async () => {
+			await open('short-body');
+			assert.equal(await call('seek', { css: '#low' }), 'found');
+			const low = await call('target');
+			assert.ok(low);
+			assert.ok(low.viewport.scrollY > 0, 'the page behind is scrolled, its box ending above the control');
+			await call('paint');
+			assertMarks(await screenshot(), low.rect, low.rect.x + low.rect.width / 2, low.viewport.devicePixelRatio);
+			assert.equal(await call('aimed'), null, 'the page agrees a press there meets the control');
+			await call('erase');
+		});
+
+		test('seek scrolls to a control its sheet cuts off, though what holds it is met beside it', async () => {
+			await open('cut-sheet');
+			assert.equal(await call('seek', { css: '#low' }), 'found');
+			const low = await call('target');
+			assert.ok(low);
+			const bottom = (low.viewport.innerHeight + 280) / 2;
+			assert.ok(low.rect.y + low.rect.height <= bottom + 0.5, `the button ends at ${low.rect.y + low.rect.height}, the sheet at ${bottom}`);
+			await call('paint');
+			assertMarks(await screenshot(), low.rect, low.rect.x + low.rect.width / 2, low.viewport.devicePixelRatio);
+			await call('erase');
+		});
+
 		test('paint marks a tall card around the middle of what shows', async () => {
 			await open('controls');
 			await call('seek', { css: '#card' });
