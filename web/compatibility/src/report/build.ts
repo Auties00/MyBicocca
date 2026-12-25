@@ -43,6 +43,7 @@ export function deviceExtra(c: Context, recorder: Recorder, ended?: number) {
 	const info = c.device?.info;
 	return {
 		target: t.id,
+		builds: c.site.versions,
 		platform: info?.platform ?? targetPlatform(t),
 		device: info?.device ?? (t.kind === 'ios' || t.kind === 'android' ? t.device : runnerSystem(t.runner)),
 		browser: info?.browser ?? t.browser,

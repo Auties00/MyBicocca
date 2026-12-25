@@ -242,6 +242,10 @@ class TestSite implements Site {
 		return this.#ports.demo;
 	}
 
+	get versions() {
+		return { prod: this.#builds.prod.version, demo: this.#builds.demo.version };
+	}
+
 	get answers() {
 		return this.#answers;
 	}

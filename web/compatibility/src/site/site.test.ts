@@ -623,6 +623,7 @@ describe('redeploy', () => {
 		assert.equal(await version('prod'), VERSION, 'production stays');
 		await site.redeploy();
 		assert.equal(await version('demo'), `${VERSION}-ci2`);
+		assert.deepEqual(site.versions, { prod: VERSION, demo: VERSION }, 'as built, for the report');
 	});
 });
 

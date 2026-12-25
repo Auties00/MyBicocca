@@ -179,6 +179,11 @@ export class Build {
 		return WORKER_NOTES + code;
 	}
 
+	/** The id it was built with, whatever has been deployed since. */
+	get version() {
+		return this.#version;
+	}
+
 	versionJson() {
 		return this.#version === undefined
 			? undefined
