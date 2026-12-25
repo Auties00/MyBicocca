@@ -281,9 +281,11 @@
 </PullToRefresh>
 
 <style>
+	/* Safari 17 makes an auto row taller than the grid in it, whose last rows then leave the page. */
 	.content {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		grid-auto-rows: max-content;
 		gap: var(--sp-4);
 	}
 
