@@ -399,12 +399,18 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 		: column * 100 + '%';
 	const css = tall || partly ? offsets.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
 	const tops = offsets.map((offset, i) => y(offset) ?? css[i]);
+	// One box over the control holds the three. Marks put in the control one by one were drawn under the
+	// sticky, opaque part of a day card by Safari 26.5, whatever their z-index, though nothing covers
+	// the card there; in a box they are not (rented Mac, 25 Dec 2026). What covers the control covers it.
+	const sheet = holder.ownerDocument.createElement('span');
+	sheet.setAttribute(MARKER, '');
+	sheet.setAttribute('aria-hidden', 'true');
+	sheet.style.cssText = 'display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:2147483647;pointer-events:none;margin:0;padding:0;border:0;opacity:1;filter:none';
 	MARKERS.forEach((color, i) => {
 		const mark = holder.ownerDocument.createElement('span');
 		mark.setAttribute(MARKER, '');
-		mark.setAttribute('aria-hidden', 'true');
 		mark.style.cssText =
-			'display:block;position:absolute;z-index:2147483647;pointer-events:none;margin:0;padding:0;' +
+			'display:block;position:absolute;pointer-events:none;margin:0;padding:0;' +
 			'border:0;opacity:1;filter:none;transform:translate(-50%,-50%);width:10px;left:' +
 			left +
 			// Well inside a tall card a hairline across it (the time now) takes too little to matter.
@@ -414,11 +420,12 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 			tops[i] +
 			';background:' +
 			color;
-		holder.appendChild(mark);
+		sheet.appendChild(mark);
 	});
+	holder.appendChild(sheet);
 	await frames(2);
 	const down = frameOffset(control).y;
-	return [...holder.querySelectorAll<HTMLElement>(':scope > [' + MARKER + ']')].map((mark) => {
+	return [...sheet.querySelectorAll<HTMLElement>('[' + MARKER + ']')].map((mark) => {
 		const r = mark.getBoundingClientRect();
 		return down + r.top + r.height / 2;
 	});
