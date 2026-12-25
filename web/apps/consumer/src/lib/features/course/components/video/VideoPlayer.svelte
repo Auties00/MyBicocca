@@ -8,6 +8,7 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import { getCourse } from '../../course.svelte.ts';
 	import { coursePath } from '../../links.ts';
 	import { continueWatching, progressRatio } from '../../video/progress.ts';
@@ -44,14 +45,32 @@
 	const titleNamed = $derived(item !== undefined || saved?.title !== undefined);
 
 	const hrefOf = (target: number) => coursePath(course.id, 'video', target);
+	/* Another recording leaves the page where it is. Chosen by hand it comes into sight, if it isn't. */
 	const play = (target: { cmId: number } | undefined) =>
-		target && goto(hrefOf(target.cmId), { replace: true });
+		target && goto(hrefOf(target.cmId), { replace: true, reset: false });
+
+	const choose = (target: { cmId: number } | undefined) => void play(target)?.then(showPlayer);
+
+	let bar = $state<HTMLElement>();
+	let player = $state<HTMLElement>();
+	function showPlayer() {
+		if (!bar || !player || document.fullscreenElement) return;
+		const { top, bottom } = player.getBoundingClientRect();
+		if (top >= bar.getBoundingClientRect().bottom - 1 && bottom <= window.innerHeight + 1) return;
+		// The page's scroll padding keeps it clear of the bar.
+		player.scrollIntoView({
+			block: 'nearest',
+			behavior: reducedMotion.current ? 'instant' : 'smooth'
+		});
+	}
 
 	/* Moving between recordings replaces the entry, so one Back leaves the player: to where it was
 	   opened from, or to the course when it was opened on its own. */
 	let fromApp = false;
 	afterNavigate(({ from, type }) => {
-		fromApp ||= type !== 'enter' && from !== null && !from.url.pathname.includes('/video/');
+		const moved = from?.url.pathname.includes('/video/') === true;
+		fromApp ||= type !== 'enter' && from !== null && !moved;
+		if (moved && type === 'link') showPlayer();
 	});
 
 	function back() {
@@ -67,7 +86,7 @@
 <Immersive />
 
 <div class="watch" data-course={course.slot}>
-	<header class="bar">
+	<header class="bar" bind:this={bar}>
 		<IconButton icon={IconArrowLeft} label={m.course_video_back_to_course()} onclick={back} />
 		<div class="titles">
 			<p class="course-title">{course.title ?? ''}</p>
@@ -77,7 +96,7 @@
 
 	<div class="layout">
 		<div class="primary">
-			<div class="player">
+			<div class="player" bind:this={player}>
 				<Player
 					courseId={course.id}
 					{cmId}
@@ -88,8 +107,8 @@
 					completed={item?.completed === true}
 					{saved}
 					ready={course.progress.data !== undefined}
-					onprevious={previous ? () => play(previous) : undefined}
-					onnext={next ? () => play(next) : undefined}
+					onprevious={previous ? () => choose(previous) : undefined}
+					onnext={next ? () => choose(next) : undefined}
 					onended={() => play(next)}
 				/>
 			</div>
@@ -110,6 +129,7 @@
 						disabled={previous === undefined}
 						href={previous ? hrefOf(previous.cmId) : undefined}
 						data-sveltekit-replacestate
+						data-sveltekit-reset="false"
 						label={previous ? m.course_video_previous_named({ title: previous.title }) : undefined}
 					>
 						{m.course_video_previous()}
@@ -120,6 +140,7 @@
 						disabled={next === undefined}
 						href={next ? hrefOf(next.cmId) : undefined}
 						data-sveltekit-replacestate
+						data-sveltekit-reset="false"
 						label={next ? m.course_video_next_named({ title: next.title }) : undefined}
 					>
 						{m.course_video_next()}
