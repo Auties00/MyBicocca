@@ -22,8 +22,12 @@ export interface AxeIssue {
 	impact: string | null;
 	help: string;
 	tags: string[];
-	/** Each element: axe's selector and the start of its markup. */
-	nodes: { target: string; html: string }[];
+	/**
+	 * Each element: axe's selector, the start of its markup, and why axe judged it so: the checks that
+	 * failed with their figures and the elements they name, and, where a dialog is open, whether the one on
+	 * top is modal and holds the element (cut at 300 characters).
+	 */
+	nodes: { target: string; html: string; why: string }[];
 }
 
 type Theme = 'light' | 'dark';
@@ -197,9 +201,38 @@ function issue(result: Result, nodes: NodeResult[]): AxeIssue {
 		tags: result.tags,
 		nodes: nodes.map((n) => ({
 			target: n.target.map(String).join(' '),
-			html: n.html.replace(/\s+/g, ' ').slice(0, 160)
+			html: n.html.replace(/\s+/g, ' ').slice(0, 160),
+			why: why(n)
 		}))
 	};
+}
+
+/** The end of a selector, where its own element is named, within `most` characters. */
+const tail = (selector: string, most: number) => (selector.length <= most ? selector : '…' + selector.slice(-(most - 1)));
+
+/**
+ * Why axe judged an element so, for the report: first the open dialog on top (modal or not, whether it
+ * holds the element; Safari before 15.6 cannot tell `:modal`, and says so), then the failed checks with
+ * their figures and the ends of the selectors they name, cut to what is left of 300 characters.
+ */
+function why(n: NodeResult): string {
+	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+	let top = '';
+	if (dialog) {
+		let state: string;
+		try {
+			state = dialog.matches(':modal') ? 'modal' : 'not modal';
+		} catch {
+			state = 'modal not known to this browser';
+		}
+		top = `dialog on top ${state}, ${n.element && dialog.contains(n.element) ? 'holding it' : 'not holding it'}; `;
+	}
+	const checks = [...n.any, ...n.all, ...n.none].map((check) => {
+		const figures = check.data && typeof check.data === 'object' ? JSON.stringify(check.data).slice(0, 80) : String(check.data ?? '');
+		const named = (check.relatedNodes ?? []).slice(0, 2).map((r) => tail(r.target.map(String).join(' '), 40));
+		return `${check.id}${figures ? ' ' + figures : ''}${named.length ? ' near ' + named.join(', ') : ''}`;
+	});
+	return (top + checks.join('; ')).slice(0, 300);
 }
 
 /**
@@ -379,7 +412,9 @@ async function judgedClear(engine: Axe, nodes: NodeResult[]): Promise<NodeResult
 				resultTypes: ['violations'],
 				elementRef: true
 			});
-			if (again.violations.some((r) => r.nodes.some((n) => n.element === e))) standing.push(node);
+			// Still too small: with the figures of this run, the target clear of the bars.
+			const second = again.violations.flatMap((r) => r.nodes).find((n) => n.element === e);
+			if (second) standing.push({ ...node, any: second.any, all: second.all, none: second.none });
 		} finally {
 			back();
 		}

@@ -853,6 +853,36 @@ for (const browserName of browsers)
 			assert.ok(visible > 0 && visible < 16, `the bar covers part of the link (${visible}px visible)`);
 			const sized = (await call('axe', '#smalls')).violations.find((v) => v.rule === 'target-size');
 			assert.ok(sized?.nodes.some((n) => n.target === '#small'), JSON.stringify(sized));
+			// Why axe judged it so, for the report: its check, with figures, at most 300 characters.
+			const why = sized!.nodes.find((n) => n.target === '#small')!.why;
+			assert.match(why, /target-(size|offset)/);
+			assert.ok(why.length <= 300, why);
+		});
+
+		test('axe says why, the dialog on top first, also with long selectors and a browser that cannot tell :modal', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				const sheet = document.createElement('dialog');
+				sheet.id = 'why-sheet';
+				// Selectors as long as the app's: deep, with long classes.
+				let inner = '<a id="why-a" class="small" href="#a">a</a><a id="why-b" class="small" href="#b">b</a>';
+				for (let i = 0; i < 6; i++) inner = `<div class="a-rather-long-class-name-of-the-app-${i}">${inner}</div>`;
+				sheet.innerHTML = inner;
+				document.body.append(sheet);
+				sheet.showModal();
+				// Safari before 15.6 does not know :modal.
+				const matches = Element.prototype.matches;
+				(Element.prototype as { matches: (selector: string) => boolean }).matches = function (this: Element, selector: string) {
+					if (selector === ':modal') throw new SyntaxError("':modal' is not a valid selector");
+					return matches.call(this, selector);
+				};
+			});
+			const sized = (await call('axe', '#why-sheet')).violations.find((v) => v.rule === 'target-size');
+			const node = sized?.nodes.find((n) => n.target.includes('why-a'));
+			assert.ok(node, JSON.stringify(sized));
+			assert.match(node!.why, /^dialog on top modal not known to this browser, holding it; /);
+			assert.match(node!.why, /target-(size|offset)/);
+			assert.ok(node!.why.length <= 300, node!.why);
 		});
 
 		test('axe fails a target under a fixed bar wherever the page is scrolled', async () => {
