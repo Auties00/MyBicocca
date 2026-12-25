@@ -1134,6 +1134,24 @@ for (const browserName of browsers)
 			await call('erase');
 		});
 
+		test('iconSize: the first icon shown and the size of its chip, or none', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const main = document.querySelector('main') ?? document.body.appendChild(document.createElement('main'));
+				main.insertAdjacentHTML(
+					'afterbegin',
+					'<ul id="hidden-list" style="display:none"><li><span class="chip sm"><svg width="16" height="16"></svg></span></li></ul>' +
+						'<div><span class="chip md"><svg style="width:20px;height:20px"></svg></span></div>' +
+						'<div><span class="chip"><svg id="no-size" style="width:24px;height:24px"></svg></span></div>'
+				);
+			});
+			const first = await call('iconSize', 'main .chip svg');
+			assert.equal(first?.chip, 'md', 'the hidden sm chip is passed over');
+			assert.equal(first?.width, 20);
+			assert.equal((await call('iconSize', '#no-size'))?.chip, null, 'a chip without a size');
+			assert.equal(await call('iconSize', '#hidden-list svg'), null, 'none shows');
+		});
+
 		test('textSize: the median height main\u2019s text is drawn at, a visually hidden heading left out', async () => {
 			await open('checks');
 			await browser.execute(() => {
