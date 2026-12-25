@@ -43,13 +43,21 @@
 	}
 
 	.row {
-		display: grid;
-		grid-template-columns: 52px 24px minmax(0, 1fr);
-		column-gap: 10px;
+		--date-w: 52px;
+		--rail-w: 24px;
+		--gap: 10px;
+		--need: calc(136px * var(--text-scale, 1) + 48px);
+		--beside: calc(100% - var(--date-w) - var(--rail-w) - 2 * var(--gap));
+		--rail: min(var(--rail-w), max(0px, (var(--beside) - var(--need) + 0.2px) * 9999));
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px var(--gap);
 		padding-block-end: 10px;
 	}
 
 	.date {
+		flex: none;
+		inline-size: var(--date-w);
 		display: grid;
 		justify-items: center;
 		align-content: start;
@@ -58,13 +66,16 @@
 	}
 
 	.rail {
-		justify-self: center;
-		inline-size: 3px;
+		flex: none;
+		margin-inline: calc((var(--rail) - min(3px, var(--rail))) / 2);
+		inline-size: min(3px, var(--rail));
 		border-radius: 2px;
 		background: var(--hairline);
 	}
 
 	.card {
+		flex: 1 1 min(100%, max(var(--need) - 0.2px, (var(--need) - var(--beside) - 0.2px) * 9999));
+		min-inline-size: 0;
 		display: grid;
 		gap: 4px;
 		padding: 13px 40px 14px 16px;
@@ -83,8 +94,9 @@
 	}
 
 	.dense .row {
-		grid-template-columns: 40px 18px minmax(0, 1fr);
-		column-gap: 8px;
+		--date-w: 40px;
+		--rail-w: 18px;
+		--gap: 8px;
 		padding-block-end: 8px;
 	}
 
@@ -106,8 +118,32 @@
 
 	@container (width < 360px) {
 		.row {
-			grid-template-columns: 40px 18px minmax(0, 1fr);
-			column-gap: 8px;
+			--date-w: 40px;
+			--rail-w: 18px;
+			--gap: 8px;
+		}
+	}
+
+	@media (width < 310px) {
+		.row {
+			display: block;
+		}
+
+		.date,
+		.dense .date {
+			inline-size: auto;
+			display: flex;
+			align-items: flex-end;
+			padding: 0 4px 6px;
+		}
+
+		.rail {
+			display: none;
+		}
+
+		.card,
+		.dense .card {
+			padding-inline: 14px;
 		}
 	}
 

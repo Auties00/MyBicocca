@@ -22,6 +22,111 @@ function declared(component: string, selector: string, query = ''): Record<strin
 	return found;
 }
 
+/*
+ * An upright phone's page zoomed to 200% is 195 px wide (iOS 15.5): beside the date and the line, a
+ * deadline's card had two letters a line, and ended in an ellipsis.
+ */
+describe('in a window of 195 px', () => {
+	const narrow = '@media (width < 310px)';
+	const row = 'features/services/components/DeadlineRow.svelte';
+	const skeleton = 'features/services/components/DeadlinesSkeleton.svelte';
+
+	it('the date of a deadline stands above its card, which has the whole width', () => {
+		expect(declared(row, '.row', narrow).display).toBe('block');
+		expect(declared(row, '.continued .date,\n\t\t.rail,\n\t\t.chevron', narrow).display).toBe(
+			'none'
+		);
+		// The preview's rules are as specific: the narrow ones have to name it.
+		expect(declared(row, '.date,\n\t\t.dense .date', narrow).display).toBe('flex');
+		expect(declared(row, '.card,\n\t\t.dense .card', narrow)['padding-inline']).toBe('14px');
+	});
+
+	it('in enlarged text the card goes under the date before a long word would break', () => {
+		expect(declared(row, '.row')['flex-wrap']).toBe('wrap');
+		const least = /^calc\((\d+)px \* var\(--text-scale, 1\) \+ (\d+)px\)$/.exec(
+			declared(row, '.row')['--need']
+		)!;
+		// The card's least width, and the rail that goes with it: either both change or neither.
+		expect(declared(row, '.card').flex).toBe(
+			'1 1 min(100%, max(var(--need) - 0.2px, (var(--need) - var(--beside) - 0.2px) * 9999))'
+		);
+		expect(declared(row, '.row')['--rail']).toContain(
+			'(var(--beside) - var(--need) + 0.2px) * 9999'
+		);
+		expect(declared(row, '.rail')['inline-size']).toBe('var(--rail)');
+		for (const name of ['--need', '--beside', '--rail', '--gap'])
+			expect(declared(skeleton, '.row')[name]).toBe(declared(row, '.row')[name]);
+		/** Whether a page leaves the card too little beside the date and the line. */
+		const under = (page: number, scale: number) => {
+			const list = page - 2 * 16;
+			const beside = list - (list < 360 ? 40 + 18 + 2 * 8 : 52 + 24 + 2 * 10);
+			return beside < Number(least[1]) * scale + Number(least[2]);
+		};
+		// "Programmazione" is 128 px wide in the title's 17 px.
+		expect(Number(least[1])).toBeGreaterThanOrEqual(128);
+		expect([under(310, 1), under(390, 1), under(390, 1.35)]).toEqual([false, false, false]);
+		expect([under(320, 1.35), under(390, 2), under(430, 2)]).toEqual([true, true, true]);
+	});
+
+	it('nothing said of a date elsewhere outweighs what a narrow window says of it', () => {
+		const source = readFileSync(
+			new URL('../features/services/components/DeadlineRow.svelte', import.meta.url),
+			'utf8'
+		).replaceAll('\r\n', '\n');
+		const css = source.slice(source.indexOf('<style>')).replaceAll(/\/\*[^]*?\*\//g, '');
+		const at = css.indexOf(narrow);
+		const dates = (part: string) =>
+			[...part.matchAll(/([^{}]*)\{/g)]
+				.flatMap(([, head]) => head.split(',').map((one) => one.trim()))
+				.filter((one) => one.endsWith('.date'));
+		const weight = (selector: string) => selector.match(/[.[:]/g)!.length;
+		const inside = Math.max(...dates(css.slice(at)).map(weight));
+		expect(dates(css.slice(0, at)).filter((one) => weight(one) > inside)).toEqual([]);
+		// Of the same weight, the later one counts.
+		expect(dates(css.slice(0, at))).toContain('.dense .date');
+		expect(declared(row, '.date,\n\t\t.dense .date', narrow).padding).toBe('0 4px 6px');
+	});
+
+	it('the rail shows the whole halo of its node, and nothing once it has no width', () => {
+		// In percent of the rail: a length would leave a strip of it above the card.
+		const sides = /^inset\(-\d+px -(\d+)%\)$/.exec(declared(row, '.rail')['clip-path'])!;
+		expect((Number(sides[1]) / 100) * 18).toBeGreaterThanOrEqual(4);
+	});
+
+	it('nothing the card says is cut', () => {
+		expect(declared(row, '.title,\n\t\t.detail', narrow).display).toBe('block');
+		expect(declared(row, '.kicker-lead', narrow)).toMatchObject({
+			'flex-wrap': 'wrap',
+			'white-space': 'normal'
+		});
+		expect(declared(row, '.when', narrow)['flex-shrink']).toBe('1');
+		expect(declared(row, '.career', narrow)['white-space']).toBe('normal');
+	});
+
+	it('what stands in for the list while it loads is laid out as the list', () => {
+		expect(declared(skeleton, '.row', narrow)).toEqual(declared(row, '.row', narrow));
+		expect(declared(skeleton, '.card').flex).toBe(declared(row, '.card').flex);
+		expect(declared(skeleton, '.rail', narrow).display).toBe('none');
+		for (const [selector, property] of [
+			['.date,\n\t\t.dense .date', 'padding'],
+			['.card,\n\t\t.dense .card', 'padding-inline']
+		])
+			expect(declared(skeleton, selector, narrow)[property]).toBe(
+				declared(row, selector, narrow)[property]
+			);
+	});
+
+	it.each([row, skeleton])('its rules come after those they replace: %s', (component) => {
+		const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8');
+		const rest = source.slice(source.indexOf(narrow));
+		expect(rest).toContain('.dense .card');
+		expect(source.lastIndexOf('@container')).toBeLessThan(source.indexOf(narrow));
+		expect(source.lastIndexOf(':global(html[data-large-text])')).toBeLessThan(
+			source.indexOf(narrow)
+		);
+	});
+});
+
 it('a filter is as wide as what it holds, in a row that has no room for all of them', () => {
 	expect(declared('ui/FilterChip.svelte', '.chip').flex).toBe('none');
 });
