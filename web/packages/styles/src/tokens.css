@@ -510,8 +510,6 @@
 		--fb-container-press-dark: #5f1e28;
 		--fb-on-container-light: #560c1d;
 		--fb-on-container-dark: #ffdddc;
-		--fb-focus-light: #9c0d35;
-		--fb-focus-dark: #fc9c9f;
 		--fb-brand-light: #9c0d35;
 		--fb-brand-dark: #cf284f;
 		--fb-brand-deep-light: #590126;
@@ -535,8 +533,6 @@
 		--fb-container-press-dark: #183764;
 		--fb-on-container-light: #082c5d;
 		--fb-on-container-dark: #dae7fe;
-		--fb-focus-light: #094fa8;
-		--fb-focus-dark: #94bbff;
 		--fb-brand-light: #094fa8;
 		--fb-brand-dark: #1b6dda;
 		--fb-brand-deep-light: #002e61;
@@ -560,8 +556,6 @@
 		--fb-container-press-dark: #1c4218;
 		--fb-on-container-light: #0b3807;
 		--fb-on-container-dark: #d9edda;
-		--fb-focus-light: #0c6604;
-		--fb-focus-dark: #92cc93;
 		--fb-brand-light: #0c6604;
 		--fb-brand-dark: #17820d;
 		--fb-brand-deep-light: #183700;
@@ -594,7 +588,6 @@
 		--hairline: light-dark(#e2dcdc, #353030);
 		--hairline-strong: light-dark(#cfc8c8, #4a4444);
 		--track: light-dark(#e2dcdc, #353030);
-		--focus: light-dark(var(--fb-focus-light), var(--fb-focus-dark));
 		--scrim: rgba(0, 0, 0, 0.45);
 		--veil: var(--bg);
 		--veil-raised: var(--surface-raised);
@@ -637,6 +630,35 @@
 		--course-container-hover: var(--container-hover);
 		--course-bar: var(--accent);
 		--course-ink: var(--on-container);
+	}
+}
+
+/*
+ * Safari 15.4 to 16.3 draws oklch() everywhere but in an outline, whose colour it reads as if it knew no
+ * newer notation than rgb(): the whole outline is then void, and nothing shows where the keyboard is. The
+ * focus ring in plain colours, for browsers without oklch() as well. Other outlines: legacyStyles.ts.
+ */
+@supports not (outline-color: oklch(50% 0.1 10)) {
+	:root,
+	[data-palette='bicocca'] {
+		--fb-focus-light: #9c0d35;
+		--fb-focus-dark: #fc9c9f;
+	}
+
+	[data-palette='oceano'] {
+		--fb-focus-light: #094fa8;
+		--fb-focus-dark: #94bbff;
+	}
+
+	[data-palette='bosco'] {
+		--fb-focus-light: #0c6604;
+		--fb-focus-dark: #92cc93;
+	}
+
+	:root,
+	[data-theme],
+	[data-palette] {
+		--focus: light-dark(var(--fb-focus-light), var(--fb-focus-dark));
 	}
 }
 

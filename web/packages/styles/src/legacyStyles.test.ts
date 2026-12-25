@@ -53,6 +53,28 @@ describe('legacyStyles', () => {
 		);
 	});
 
+	it('draws an outline in a colour Safari 15.4 to 16.3 takes for one', () => {
+		const safari = '(color: oklch(50% 0.1 10)) and (not (outline-color: oklch(50% 0.1 10)))';
+		for (const [value, plain] of [
+			['1.5px dashed var(--sw-accent)', '1.5px dashed currentColor'],
+			['2px solid oklch(100% 0 0)', '2px solid currentColor'],
+			['2px solid var(--accent)', '2px solid var(--focus)']
+		])
+			expect(build(`.a { outline: ${value} }`)).toBe(
+				tidy(`.a { outline: ${value}; @supports ${safari} { outline: ${plain} } }`)
+			);
+		expect(build('.a { outline-color: var(--accent) }')).toContain(
+			tidy(`@supports ${safari} { outline-color: var(--focus) }`)
+		);
+		for (const value of [
+			'none',
+			'2px solid var(--focus)',
+			'2px solid transparent',
+			'2px solid #fff'
+		])
+			expect(build(`.a { outline: ${value} }`)).toBe(tidy(`.a { outline: ${value} }`));
+	});
+
 	it('falls back from dynamic heights', () => {
 		expect(build('.a { max-height: calc(100dvh - 32px) }')).toContain(
 			tidy(
