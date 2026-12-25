@@ -6,6 +6,7 @@ import { targets } from '../config/matrix.ts';
 import { CheckedTarget, type Screen, type Target } from '../config/schema.ts';
 import { lowest } from '../config/support.ts';
 import { below } from '../config/ios.ts';
+import { imageChromeBelow } from '../config/android.ts';
 
 /** Targets the process tests add (MYBICOCCA_TEST_TARGETS), checked as the matrix's are. */
 function testTargets(): Target[] {
@@ -45,7 +46,7 @@ export function resultsFor(root: string, target: Target, index: number) {
 const suite = (name: string) => fileURLToPath(new URL(`../suite/areas/${name}.ts`, import.meta.url));
 
 /** Every area, in the order a configuration runs them. The popup safety net comes last. */
-const AREAS = [
+export const AREAS = [
 	'start',
 	// Before any page of the app loads: the interrupted network needs code no worker has cached yet.
 	'network',
@@ -79,10 +80,12 @@ const AREAS = [
 
 /**
  * The suite's files a target runs: the width sweep alone for sweep targets; the "unsupported" page
- * alone below the oldest supported Safari; every other area elsewhere.
+ * alone below the oldest supported Safari, and for an Android image's own Chrome below the oldest
+ * supported Chrome (config/android.ts `imageChromeBelow`); every other area elsewhere.
  */
 export function suiteFiles(target: Target): string[] {
 	if (target.kind === 'sweep') return ['start', 'sweep', 'popups'].map(suite);
-	if (target.kind === 'ios' && below(target.version, lowest.safari)) return ['start', 'unsupported', 'popups'].map(suite);
+	if ((target.kind === 'ios' && below(target.version, lowest.safari)) || imageChromeBelow(target))
+		return ['start', 'unsupported', 'popups'].map(suite);
 	return AREAS.map(suite);
 }

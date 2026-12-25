@@ -8,6 +8,7 @@
 // then chromedriver attaches to it through Appium's web context and the browser's DevTools socket.
 // Firefox reads its prefs from a YAML file, also only as the debug app.
 import type { TargetOf } from '../../config/schema.ts';
+import { imageChromeBelow } from '../../config/android.ts';
 import type { Device } from '../device.ts';
 
 export type AndroidTarget = TargetOf<'android'>;
@@ -16,7 +17,11 @@ export type AndroidTarget = TargetOf<'android'>;
 type AppName = 'chrome' | 'firefox' | 'opera';
 
 /** How the page is reached: a WebDriver session for it, or the in-page probe (site/contract.ts). */
-export type Driving = 'chromedriver' | 'geckodriver' | 'probe';
+/**
+ * How the page is reached: through a driver, through the in-page probe, or not at all (`native`: a
+ * browser the app turns away, whose page no driver and no probe can reach; only the screen is read).
+ */
+export type Driving = 'chromedriver' | 'geckodriver' | 'probe' | 'native';
 
 export interface BrowserApp {
 	name: AppName;
@@ -96,6 +101,9 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
 	const app = appOf(target);
 	if (!app) return 'chromedriver';
 	if (app.name === 'firefox') return proven(env).has('firefox') ? 'geckodriver' : 'probe';
+	// Chrome 69, the API 28 image's: Appium's chromedriver client takes no ChromeDriver older than its
+	// W3C status (`ready`, ChromeDriver 75), and the probe's bundle is built for Chrome 91.
+	if (imageChromeBelow(target)) return 'native';
 	return 'chromedriver';
 }
 

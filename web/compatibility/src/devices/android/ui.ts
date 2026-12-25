@@ -589,3 +589,13 @@ export function hingeAngle(answer: string): number {
 	if (value === undefined) throw Error(`No hinge angle in the console's answer: ${answer.trim()}`);
 	return Number(value);
 }
+
+/**
+ * Whether a box's top edge and its bottom edge each lie strictly inside a view (the page's), with the
+ * box across it: Chrome clips a box to the view, so a text cut there ends exactly at the view's edge,
+ * and that is no edge of the text. Nothing is inside no view.
+ */
+export function edgesShown(box: Bounds, view: Bounds | null): { top: boolean; bottom: boolean } {
+	if (!view || box.right <= box.left || box.left < view.left || box.right >= view.right) return { top: false, bottom: false };
+	return { top: box.top > view.top && box.top < view.bottom, bottom: box.bottom < view.bottom && box.bottom > view.top };
+}
