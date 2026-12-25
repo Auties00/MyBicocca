@@ -127,12 +127,12 @@
 		margin-block-start: 14px;
 	}
 
-	/* One row at every width: the retry stays beside the text, which wraps. */
+	/* One row, the text wrapping beside the retry, which goes under it where large text needs the width. */
 	.stale {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--sp-3);
+		gap: 0 var(--sp-3);
 		min-block-size: 44px;
 		padding: 6px 6px 6px 14px;
 		border-radius: var(--r-md);
@@ -142,15 +142,23 @@
 	}
 
 	.stale :global(.stale-glyph) {
+		flex: none;
 		inline-size: var(--icon);
 		block-size: var(--icon);
 		color: var(--warning);
 	}
 
+	/* Room for the longest word the messages use ("connessione", "unavailable"). */
 	.stale-text {
+		flex: 1 1 7.5em;
+		min-inline-size: 0;
 		padding-block: 4px;
 		font: var(--type-ui);
 		font-weight: 400;
+	}
+
+	.stale > :global(button) {
+		margin-inline-start: auto;
 	}
 
 	.stale-text .updated {
