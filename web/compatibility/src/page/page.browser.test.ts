@@ -1249,6 +1249,40 @@ for (const browserName of browsers)
 			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
 		});
 
+		test('focusTooltip says whether the focused control\u2019s tooltip stands next to it', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const button = Object.assign(document.createElement('button'), { id: 'told', textContent: 'x' });
+				button.setAttribute('aria-label', 'Chiudi');
+				button.style.cssText = 'position:fixed;left:200px;top:200px;height:40px;width:40px';
+				const tip = Object.assign(document.createElement('div'), { id: 'told-tip', textContent: 'Chiudi Esc' });
+				tip.setAttribute('role', 'tooltip');
+				tip.style.cssText = 'position:fixed;left:180px;top:248px;height:30px;width:80px;pointer-events:none';
+				document.body.append(button, tip);
+			});
+			const place = (left: number, top: number) =>
+				browser.execute((x, y) => {
+					const tip = document.querySelector<HTMLElement>('#told-tip')!;
+					tip.style.left = `${x}px`;
+					tip.style.top = `${y}px`;
+				}, left, top);
+			assert.equal(await call('focusTooltip'), null, 'nothing has the focus');
+			await browser.execute(() => document.querySelector<HTMLElement>('#told')!.focus());
+			assert.equal((await call('focusTooltip'))?.next, true, '8 px below it');
+			await place(248, 205);
+			assert.equal((await call('focusTooltip'))?.next, true, '8 px beside it');
+			await place(0, 0);
+			const corner = await call('focusTooltip');
+			assert.equal(corner?.next, false, 'in the corner');
+			assert.match(corner!.how, /^"Chiudi Esc" at 0, 0 for button "Chiudi" at 200, 200$/);
+			await place(190, 210);
+			assert.equal((await call('focusTooltip'))?.next, false, 'over the control');
+			await browser.execute(() => (document.querySelector('#told-tip')!.textContent = 'Altro'));
+			assert.equal(await call('focusTooltip'), null, 'another control\u2019s tooltip');
+			await browser.execute(() => Object.assign(document.querySelector<HTMLElement>('#told-tip')!, { hidden: true, textContent: 'Chiudi' }));
+			assert.equal(await call('focusTooltip'), null, 'one that is not drawn');
+		});
+
 		test('aimed gives the figures when the visible part the browser reports runs past the window', async () => {
 			await open('checks');
 			await browser.execute(() => {

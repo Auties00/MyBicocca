@@ -4,6 +4,9 @@
 // room for a strip stuck under the top bar (ui/stickyStrip.ts), 12 stops in Chrome and 4 in Firefox
 // put the control under the tabs or the top bar.
 //
+// On the same walk, the tooltip of the focused control stands next to it: placed by a property Chrome
+// has from 104 (`translate`), all of them stood in the window's corner in the ones before.
+//
 // It fails, rather than passes, where nothing was looked at: sections that did not open, a focus
 // that did not move through the page's own controls, or a focus that did not go up the page.
 import type { Device } from '../../devices/device.ts';
@@ -17,6 +20,9 @@ const STOPS = 50;
 const SECTIONS = 7;
 /** Different controls of the page's own the focus must have met on the way up: about half of them. */
 const LEAST_CONTROLS = 20;
+
+/** Tooltips the walk must have met beside their control: 11 in a wide window, 13 or 14 in a phone's (Chrome 90). */
+const LEAST_TOOLTIPS = 3;
 
 /** Where the focus is once it and the page hold still (page `focusPlace`): a stop is judged at rest. */
 async function settledStop(d: Device) {
@@ -41,7 +47,7 @@ async function settledStop(d: Device) {
 }
 
 area(() => {
-	scenario('focus up a page stays clear of its sticky bars', async (_t, c) => {
+	scenario('focus up a page stays clear of its sticky bars', async (t, c) => {
 		const d = c.device;
 		if (!d.key) skip(`${d.info.browser} on ${d.info.system} has no keyboard with keys`);
 		// A phone's width where a desktop can give one: there the course's tabs stick under the top bar.
@@ -58,6 +64,8 @@ area(() => {
 			throw Error(`The course does not show its ${SECTIONS} sections open (main li:nth-child(${SECTIONS}) .section .toggle)`);
 		if (!(await d.call('center', ['main li:last-child .section']))) throw Error('The last section could not be brought to the middle of the page');
 		const hidden: string[] = [];
+		let tooltips = 0;
+		const astray: string[] = [];
 		// Told apart by their place in Tab's order: two buttons may well say the same.
 		const met = new Set<number>();
 		// The highest the focus came in the page: 50 presses on a page of about 50 stops may go round to
@@ -77,8 +85,14 @@ area(() => {
 			}
 			const under = await d.call('focusObscured', []);
 			if (under && !hidden.includes(under)) hidden.push(under);
+			// None where the page scrolled to the control after it took the focus: that hides its tooltip.
+			const tooltip = await d.call('focusTooltip', []);
+			if (tooltip) tooltips++;
+			if (tooltip && !tooltip.next && !astray.includes(tooltip.how)) astray.push(tooltip.how);
 		}
+		t.diagnostic(`Tooltips of the focused control met: ${tooltips}, at ${STOPS} stops`);
 		if (hidden.length) throw Error(`The focused control was hidden in full: ${hidden.join(' | ')}`);
+		if (astray.length) throw Error(`The tooltip does not stand next to the focused control: ${astray.join(' | ')}`);
 		if (!stuckOnce) {
 			const { innerWidth } = await d.call('viewport', [], { again: true });
 			// Wide, the course shows its sections in a side column: no strip that could hide a control. A
@@ -90,5 +104,6 @@ area(() => {
 		if (met.size < LEAST_CONTROLS)
 			throw Error(`The focus met ${met.size} controls of the page in ${STOPS} presses of Shift+Tab, not ${LEAST_CONTROLS}: the walk looked at too little`);
 		if (first === undefined || !(highest! < first)) throw Error(`The focus did not go up the page (from ${first ?? 'nowhere'}, never above ${highest ?? 'it'} px below main's top)`);
+		if (tooltips < LEAST_TOOLTIPS) throw Error(`${tooltips} of the ${STOPS} stops showed a tooltip, not ${LEAST_TOOLTIPS}: where they stand was not looked at`);
 	});
 });

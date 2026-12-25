@@ -20,7 +20,7 @@ import {
 	workerState,
 	workerVersion
 } from './features.ts';
-import { focusState, markOpener, markTrigger } from './focus.ts';
+import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
@@ -93,6 +93,7 @@ export const api = {
 	focused,
 	focusObscured,
 	focusPlace,
+	focusTooltip,
 	reachable,
 	destination,
 	center,
