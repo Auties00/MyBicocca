@@ -219,7 +219,9 @@ export function appearance() {
 		dark: matchMedia('(prefers-color-scheme: dark)').matches,
 		reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		forcedColors: matchMedia('(forced-colors: active)').matches,
-		standalone: matchMedia('(display-mode: standalone)').matches
+		standalone: matchMedia('(display-mode: standalone)').matches,
+		// Safari's own word for a page opened from the Home Screen, with a manifest or without one.
+		homeScreen: (navigator as Navigator & { standalone?: boolean }).standalone === true
 	};
 }
 

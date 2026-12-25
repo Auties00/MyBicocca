@@ -10,6 +10,7 @@ import {
 	learn,
 	mappingKey,
 	nativeBars,
+	nativeControls,
 	screenBand,
 	nativeElements,
 	orient,
@@ -103,6 +104,14 @@ test('the bars are measured from the browser’s controls, at least the status b
 	assert.deepEqual(nativeBars(SOURCE, screen, 47), { top: 47, bottom: 104 });
 	const top = SOURCE.replace('y="740"', 'y="54"');
 	assert.deepEqual(nativeBars(top, screen, 47), { top: 98, bottom: 54 });
+});
+
+test('the browser’s controls around the page are named, whatever their height on the screen', () => {
+	const names = nativeControls(SOURCE);
+	assert.ok(names.includes('Address') && names.includes('Back'), names.join(', '));
+	// A phone on its side: Safari's one bar is no lower than the status bar of the phone upright.
+	const turned = SOURCE.replace('y="740"', 'y="10"');
+	assert.deepEqual(nativeControls(turned), names);
 });
 
 test('the viewport box comes from the web view, the bars and the page’s own height', () => {

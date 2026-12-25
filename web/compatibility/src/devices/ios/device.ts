@@ -47,6 +47,7 @@ import {
 	learn,
 	mappingKey,
 	nativeBars,
+	nativeControls,
 	nativeElements,
 	orient,
 	pngSize,
@@ -328,6 +329,7 @@ export class IosDevice implements Device {
 	readonly windowing?: Device['windowing'];
 	readonly window?: Device['window'];
 	readonly install?: Device['install'];
+	readonly surroundings: NonNullable<Device['surroundings']>;
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
 	private calls = 0;
@@ -372,6 +374,11 @@ export class IosDevice implements Device {
 			fold: (check?: boolean) => this.guard('bars', () => fold(this, check)),
 			...(movable ? { place: (where: 'top' | 'bottom' | 'compact') => this.guard('bars', () => place(this, where)) } : {})
 		};
+		this.surroundings = () =>
+			this.guard('surroundings', async () => {
+				const { bars, controls } = await this.screenPoints();
+				return { height: bars.top + bars.bottom, controls };
+			});
 		this.popups = {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows())
@@ -762,9 +769,10 @@ return true;`,
 		const xml = await this.driver.getPageSource();
 		const { webViews } = nativeElements(xml);
 		const bars = nativeBars(xml, screen, this.core.statusBar);
+		const controls = nativeControls(xml);
 		const webView = webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
 		this.core.screens.set(this.core.state.orientation, screen);
-		return { frame, screen, bars, webView };
+		return { frame, screen, bars, controls, webView };
 	}
 
 	private inPixels(bars: { top: number; bottom: number }) {

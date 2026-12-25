@@ -101,6 +101,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		print: optional(d.print),
 		devtoolsCommand: optional(d.devtoolsCommand),
 		install: install && guard(async (url: string) => lease(await install.call(d, url), scope)),
+		surroundings: optional(d.surroundings),
 		opened: opened && guard(async (expect?: RegExp) => lease(await opened.call(d, expect), scope)),
 		collectCrashes: optional(d.collectCrashes),
 		film: wrap(d.film),

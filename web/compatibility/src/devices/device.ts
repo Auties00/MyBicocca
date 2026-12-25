@@ -127,6 +127,14 @@ export type WindowMode =
 /** A PDF, and how it was printed where the driver could not print it itself (desktop/windowPrint.ts). */
 export type Printed = Buffer & { how?: string };
 
+/** What a browser puts around its page (`Device.surroundings`). */
+export interface Surroundings {
+	/** What the window or screen holds above and below the page, in points or CSS pixels: title bar, tabs, address bar, toolbars. */
+	height: number;
+	/** The browser's own controls shown there (its address field, its buttons), by name; absent where the system names none (desktop). */
+	controls?: string[];
+}
+
 export interface Device {
 	readonly info: DeviceInfo;
 
@@ -286,6 +294,11 @@ export interface Device {
 	opened?: (expect?: RegExp) => Promise<Device>;
 	/** Opens an address as an installed app (desktop app window, Home Screen web app). */
 	install?: (url: string) => Promise<Device>;
+	/**
+	 * What the browser puts around the page now, seen from outside the page: what an installed app opens
+	 * without. Wherever there is `install`, except in a headless browser, which has no window to see.
+	 */
+	surroundings?: () => Promise<Surroundings>;
 	/**
 	 * After a failed scenario: what the browser's crashes left since the last collection (crash
 	 * reports, logs), copied into `dir`. The suite asks the device itself, not a scenario's lease,

@@ -9,7 +9,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
-import { Abandoned, Unsupported, describeControl, type Device } from '../devices/device.ts';
+import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
@@ -487,6 +487,28 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 /** Waits until the page shows its content (no skeletons, the map ready). */
 export async function shown(d: Device, what: string, timeout = 45_000) {
 	await until(() => d.call('pending', [], { again: true, timeout: 15_000 }), (state) => state === true, what, timeout, 250);
+}
+
+/** Points a toolbar takes at the least: what an installed app's window must be shorter by than a tab's. */
+const TOOLBAR = 30;
+
+/**
+ * What is wrong with a page as an installed app: it must know it is one (its display mode, or Safari's
+ * `navigator.standalone`: a Home Screen page without a manifest keeps the display mode of a tab, iOS 26.0
+ * and 26.5), and the browser's bars must be gone from around it, seen from outside the page: none of its
+ * controls by name, or where the system names none, a toolbar's height less than `tab` had around it, a tab
+ * of the same browser. A look that names nothing around the tab either would see no bar at all, and fails.
+ */
+export function unlikeAnApp(look: { standalone: boolean; homeScreen: boolean }, around?: Surroundings, tab?: Surroundings): string[] {
+	const wrong: string[] = [];
+	if (!look.standalone && !look.homeScreen) wrong.push('it is not standalone (neither its display-mode nor navigator.standalone says so)');
+	if (!around) return wrong;
+	if (around.controls) {
+		if (around.controls.length) wrong.push(`the browser's controls are on the screen (${around.controls.join(', ')})`);
+		if (!tab?.controls?.length) wrong.push('no control of the browser was found around a tab either, so the look at the screen says nothing');
+	} else if (!tab || tab.height - around.height < TOOLBAR)
+		wrong.push(`the browser's bars are on the screen (${Math.round(around.height)} high around it, ${tab ? Math.round(tab.height) : 'not known'} around a tab)`);
+	return wrong;
 }
 
 /** Fails when the page shows an ErrorState or a `role=alert`. */
