@@ -1,7 +1,6 @@
 <script lang="ts">
 	import IconArmchair from '~icons/ph/armchair-duotone';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
-	import IconEnvelope from '~icons/ph/envelope-simple';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
@@ -13,7 +12,6 @@
 	import type { IsoDate } from '#lib/format/days.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -21,15 +19,8 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
-	import { siteDate, slotRange } from '../format.ts';
-	import {
-		bookHref,
-		bookedHref,
-		bookingsHref,
-		libraryHref,
-		loginHref,
-		reservationHref
-	} from '../links.ts';
+	import { slotRange } from '../format.ts';
+	import { bookHref, bookedHref, bookingsHref, libraryHref, reservationHref } from '../links.ts';
 	import { bookableLibraries, cleanPlace, isFreeAt, openDays, toSeats, toZone } from '../model.ts';
 	import {
 		agreementsQuery,
@@ -40,6 +31,8 @@
 		siteQuery
 	} from '../queries.ts';
 	import { WIZARD_STEPS, choicesBefore, stepOf, type WizardChoices } from '../wizard.ts';
+	import type { BookingOutcome } from '../writes.ts';
+	import AwaitingPanel from './AwaitingPanel.svelte';
 	import BookedPanel, { type Booked } from './BookedPanel.svelte';
 	import ConfirmStep from './ConfirmStep.svelte';
 	import LinkUnanswered from './LinkUnanswered.svelte';
@@ -149,9 +142,9 @@
 
 	/* A booking made here keeps its outcome on this URL; reloaded, the booking itself is shown. */
 	const bookedMarker = $derived(page.url.searchParams.get('booked'));
-	let booked = $state<{ marker: string; booking: Booked }>();
+	let booked = $state<{ marker: string; booking: Booked; outcome: BookingOutcome }>();
 	const done = $derived(
-		booked !== undefined && bookedMarker === booked.marker ? booked.booking : undefined
+		booked !== undefined && bookedMarker === booked.marker ? booked : undefined
 	);
 
 	$effect(() => {
@@ -171,21 +164,13 @@
 	const seatHref = (seatId: number): ResolvedPathname =>
 		bookHref(siteId, { zone: choices.zone, day, duration, start: choices.start, seat: seatId });
 
-	function markBooked(reservation: number | null) {
-		if (!zone || !chosen || !day || choices.start === undefined || !duration) return;
+	function markBooked(outcome: BookingOutcome, what: Omit<Booked, 'id'>) {
+		const reservation = outcome.state === 'booked' ? outcome.id : null;
 		if (session.current) rememberLibrary(session.current.account.id, siteId);
 		booked = {
 			marker: String(reservation ?? 'yes'),
-			booking: {
-				id: reservation,
-				library: library.name,
-				place: library.place,
-				zone: zone.name ?? m.library_zone_fallback(),
-				seat: chosen.short,
-				start: siteDate(day, choices.start),
-				end: siteDate(day, choices.start + duration),
-				duration
-			}
+			outcome,
+			booking: { id: reservation, ...what }
 		};
 		void goto(bookedHref(siteId, choices, reservation), { replace: true, reset: false });
 	}
@@ -204,24 +189,15 @@
 		loading={!placeKnown && library.place === null}
 	/>
 
-	{#if done}
-		<BookedPanel booked={done} />
+	{#if done?.outcome.state === 'booked'}
+		<BookedPanel booked={done.booking} />
+	{:else if done}
+		<AwaitingPanel booked={done.booking} outcome={done.outcome} />
 	{:else if bookedMarker === null}
 		<Stepper steps={stepItems} current={stepIndex} />
 
 		{#if link === undefined}
 			<LinkUnanswered />
-		{:else if !link.auth && step !== 'confirm'}
-			<Banner tone="info" icon={IconEnvelope} message={m.library_verify_email_body()}>
-				{#snippet actions()}
-					<Button
-						size="sm"
-						href={loginHref(`${page.url.pathname}${page.url.search}` as ResolvedPathname)}
-					>
-						{m.library_verify()}
-					</Button>
-				{/snippet}
-			</Banner>
 		{/if}
 
 		{#if slotGone}

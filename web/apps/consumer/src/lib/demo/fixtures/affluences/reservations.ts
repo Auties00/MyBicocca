@@ -213,9 +213,9 @@ function availableResources(zone: DemoZone, date: string, duration: number) {
 			capacity: 0,
 			site_timezone: 'Europe/Rome',
 			user_name_required: false,
-			user_phone_required: false,
+			user_phone_required: zone.prefix === 'C',
 			user_name_available: false,
-			user_phone_available: false,
+			user_phone_available: zone.prefix === 'C',
 			image_url: null,
 			slots_state: 'available',
 			hours: hours.map((start) => {
@@ -349,9 +349,8 @@ export const routes = [
 		{ empty: () => json([]) }
 	),
 	route(`POST ${API}/reserve/:resource`, async (request) => {
-		if (!accountToken(request)) {
-			return affluencesError(401, 'missing_auth_token', 'The authentication token is missing.');
-		}
+		// Without a token Affluences keeps the seat and emails a link that confirms it.
+		const linked = accountToken(request);
 		const id = Number(request.params.resource);
 		const seat = seatOf(id);
 		const body = await request.json<{
@@ -360,12 +359,15 @@ export const routes = [
 			start_time?: string;
 			end_time?: string;
 			note?: string | null;
+			user_phone?: string | null;
 		}>();
 		if (seat === undefined || !body.date || !body.start_time || !body.end_time) {
 			return affluencesError(400, 'invalid_parameters', 'Invalid parameters');
 		}
 		if (!body.note?.trim())
 			return affluencesError(400, 'note_required', 'Il campo nota è obbligatorio');
+		if (seat.zone.prefix === 'C' && !body.user_phone?.trim())
+			return affluencesError(400, 'phone_required', 'Il numero di telefono è obbligatorio');
 		const start = toMinutes(body.start_time);
 		const duration = (toMinutes(body.end_time) - start + 24 * 60) % (24 * 60);
 		if (!bookable(seat.zone, seat.number, body.date, start, duration)) {
@@ -392,20 +394,20 @@ export const routes = [
 			reservation_start_datetime: atMinutes(body.date, start).toISOString(),
 			reservation_end_datetime: atMinutes(body.date, start + duration).toISOString(),
 			request_datetime: new Date().toISOString(),
-			state: 'UPCOMING',
+			state: linked ? 'UPCOMING' : 'AWAITING_CONFIRMATION',
 			validated: false,
-			confirmation_mandatory: false,
+			confirmation_mandatory: !linked,
 			user_validation: false
 		};
 		reservations.push(reservation);
 		return json({
 			reservation_id: reservationId,
 			auth_token: null,
-			user_validation: false,
+			user_validation: !linked,
 			person_count: 1,
 			email: body.email ?? DemoStudent.email,
-			success: 'reservation_confirmed',
-			successMessage: 'Prenotazione confermata',
+			success: linked ? 'reservation_confirmed_send' : 'reservation_confirm_request_send',
+			successMessage: linked ? 'Prenotazione confermata' : 'Conferma la prenotazione',
 			cancellation_token: reservation.cancellation_token
 		});
 	}),

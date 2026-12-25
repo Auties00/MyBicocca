@@ -19,7 +19,8 @@
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
 	import { homeHref } from '../links.ts';
-	import { pollLink, requestLink } from '../writes.ts';
+	import { forgetSentLink, keepSentLink, readSentLink, type SentLink } from '../sentLink.ts';
+	import { linkFailure, pollLink, requestLink } from '../writes.ts';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 
 	interface Props {
@@ -33,30 +34,7 @@
 	const POLL_MS = 4_000;
 	/** After this, only the button checks: the link is likely forgotten. */
 	const POLL_FOR_MS = 10 * 60_000;
-	/** A sent link is resumed after a reload while it is this fresh. */
-	const REQUEST_TTL_MS = 30 * 60_000;
 	const SUCCESS_MS = 1_500;
-
-	interface SentLink {
-		uuid: string;
-		email: string;
-		sentAt: number;
-	}
-
-	const storageKey = (accountId: string) => `mybicocca:library-login:${accountId}`;
-
-	function readSent(accountId: string, email: string): SentLink | undefined {
-		try {
-			const sent = JSON.parse(
-				sessionStorage.getItem(storageKey(accountId)) ?? 'null'
-			) as SentLink | null;
-			return sent && sent.email === email && Date.now() - sent.sentAt < REQUEST_TTL_MS
-				? sent
-				: undefined;
-		} catch {
-			return undefined;
-		}
-	}
 
 	const scope = $derived(session.current);
 	const accountId = $derived(scope?.account.id);
@@ -67,12 +45,12 @@
 	let phase = $state<'idle' | 'sending' | 'waiting' | 'done'>('idle');
 	let checking = $state(false);
 	let notOpened = $state(false);
-	let failure = $state<string>();
+	let failure = $state<{ title: string; body: string }>();
 	let now = $state(Date.now());
 
 	$effect(() => {
 		if (accountId && phase === 'idle' && sent === undefined) {
-			const resumed = readSent(accountId, email);
+			const resumed = readSentLink(accountId, email);
 			if (resumed) {
 				sent = resumed;
 				phase = 'waiting';
@@ -102,14 +80,10 @@
 			const uuid = await requestLink(scope, email);
 			sent = { uuid, email, sentAt: Date.now() };
 			now = sent.sentAt;
-			try {
-				sessionStorage.setItem(storageKey(scope.account.id), JSON.stringify(sent));
-			} catch {
-				// Private windows may refuse: the link then lasts as long as the page.
-			}
+			keepSentLink(scope.account.id, sent);
 			phase = 'waiting';
 		} catch (error) {
-			failure = `${m.library_send_failed()} ${errorMessage(toDataError(error))}`;
+			failure = linkFailure(error, email);
 			phase = sent ? 'waiting' : 'idle';
 		}
 	}
@@ -123,7 +97,9 @@
 			if (linked) return succeed(scope.account.id);
 			if (manual) notOpened = true;
 		} catch (error) {
-			if (manual) failure = `${m.library_login_failed()} ${errorMessage(toDataError(error))}`;
+			if (manual) {
+				failure = { title: m.library_login_failed(), body: errorMessage(toDataError(error)) };
+			}
 		} finally {
 			checking = false;
 		}
@@ -131,11 +107,7 @@
 
 	function succeed(accountId: string) {
 		phase = 'done';
-		try {
-			sessionStorage.removeItem(storageKey(accountId));
-		} catch {
-			// Storage refused: the request was never kept either.
-		}
+		forgetSentLink(accountId);
 	}
 
 	/* The success shows a moment, then the page moves on, unless the student already left it. */
@@ -200,7 +172,9 @@
 			</div>
 
 			{#if failure}
-				<div class="notice"><Banner tone="danger" message={failure} role="alert" /></div>
+				<div class="notice">
+					<Banner tone="danger" title={failure.title} message={failure.body} role="alert" />
+				</div>
 			{/if}
 			{#if !network.online}
 				<div class="notice"><Banner tone="warning" message={m.common_error_offline()} /></div>
