@@ -186,16 +186,11 @@
 	/*
 	 * What the bar's tools are for: the file shown, or the one still coming, as its name tells. Theirs
 	 * is the room beside the title from the start: come later, they wrap it in large text and push the
-	 * page down.
+	 * page down. It stays theirs under a failure too, or its message would move the page as it comes.
 	 */
 	const tooled = $derived.by(() => {
 		if (shown) return { ...shown, coming: false };
-		const failed =
-			located.status === 'missing' ||
-			located.status === 'failed' ||
-			bytes.status === 'error' ||
-			entryFailed;
-		if (request === null || failed) return undefined;
+		if (request === null) return undefined;
 		const own = file?.name ?? (request.by === 'module' ? request.name : request.file.name);
 		const name = request.entry?.split('/').at(-1) ?? own;
 		const type = request.entry ? classifyFile(name, null) : (kind ?? classifyFile(name, null));
@@ -631,6 +626,15 @@
 		padding: var(--sp-6);
 	}
 
+	/* In a window this low a failure begins at the top, so that it says what it is without scrolling. */
+	:global(html[data-bars-unpinned]) .center:not([role]) {
+		padding-block: 0 var(--safe-bottom);
+	}
+
+	:global(html[data-bars-unpinned]) .center:not([role]) > :global(*) {
+		padding-block: var(--sp-2);
+	}
+
 	.loading {
 		display: grid;
 		justify-items: center;
@@ -698,8 +702,18 @@
 		white-space: normal;
 	}
 
+	/* Beside the tools the title keeps some words to a line, or the tools go under it. */
+	:global(html[data-large-text]) .bar {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .titles {
+		flex-basis: min(8rem, 100% - var(--control-h) - 8px);
+	}
+
 	:global(html[data-large-text]) .tools {
 		gap: 0;
+		margin-inline-start: auto;
 		max-inline-size: calc(100vw - 24px);
 	}
 
