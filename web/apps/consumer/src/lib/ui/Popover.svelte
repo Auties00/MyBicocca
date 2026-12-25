@@ -15,7 +15,7 @@
 
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
-	import { focusBack, focusFell } from './opener.ts';
+	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 
 	interface Props {
@@ -170,10 +170,7 @@
 	 */
 	function restore() {
 		const back = opener;
-		requestAnimationFrame(() => {
-			if (!back?.isConnected || back.getClientRects().length === 0) return;
-			if (focusFell(back)) focusBack(back);
-		});
+		requestAnimationFrame(() => focusBackIfFallen(back));
 	}
 
 	$effect(() => {

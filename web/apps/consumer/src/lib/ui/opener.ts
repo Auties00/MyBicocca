@@ -4,20 +4,24 @@
  * or a link that is clicked, so as the layer opens the focus is on the page, or still on whatever had
  * it before, and the control pressed is the one to remember.
  *
- * Only the press that opened the layer counts: one heard in the same task, while the click's handlers
- * and the updates they set off (Svelte's effects, run as microtasks) open it. A layer opened later,
- * after a wait, is not taken for that press's.
+ * The press counts for as long as the focus stays where it left it, as elsewhere the control would keep
+ * the focus: a layer may open some time after it (the scanner's code loads first; SvelteKit lets the
+ * page repaint before it asks whether to leave). Until the click's handlers and the updates they set
+ * off are over, moves of the focus are the press's own (a menu that closes as its item opens a dialog).
  */
 
 /*
  * What a press lands on to open something: a control, or what the page made one (a menu's items, out
- * of Tab's order). Not a container focusable only by script, as the app's `main` or a dialog.
+ * of Tab's order). Not a container focusable only by script, as the app's `main` or a dialog, nor a
+ * field out of that order: a hidden file input, which the button that stands for it clicks in turn.
  */
 const CONTROL =
-	'button, a[href], area[href], input, select, textarea, summary, [contenteditable], ' +
+	'button, a[href], area[href], input:not([tabindex^="-"]), select, textarea, summary, [contenteditable], ' +
 	'[tabindex]:not([tabindex^="-"]), [role^="menuitem"], [role="option"], [role="tab"]';
 
 let pressed: HTMLElement | null = null;
+/* Whether the press's own task is still running. */
+let pressing = false;
 /* What moved last: a pointer, or the keyboard (a key, or a press it made, as Enter on a button). */
 let pointer = false;
 
@@ -34,19 +38,30 @@ export function installOpenerTracking(page: Document = document): () => void {
 		const target = event.composedPath?.()[0] ?? event.target;
 		const control = target instanceof Element ? target.closest<HTMLElement>(CONTROL) : null;
 		pressed = control;
+		pressing = !!control;
+		if (!control) return;
 		/* After the click's handlers, and the microtasks they queue: the press is over. */
-		if (control)
-			setTimeout(() => {
-				if (pressed === control) pressed = null;
-			});
+		setTimeout(() => {
+			if (pressed !== control) return;
+			pressing = false;
+			/* Its handlers put the focus somewhere of their own, or left it in a field (an editor's tools). */
+			if (!focusFell(control, page)) pressed = null;
+		});
+	};
+	const moved = () => {
+		if (!pressing) pressed = null;
 	};
 	page.addEventListener('pointerdown', pointerdown, true);
 	page.addEventListener('keydown', keydown, true);
 	page.addEventListener('click', click, true);
+	page.addEventListener('focusin', moved, true);
+	page.addEventListener('focusout', moved, true);
 	return () => {
 		page.removeEventListener('pointerdown', pointerdown, true);
 		page.removeEventListener('keydown', keydown, true);
 		page.removeEventListener('click', click, true);
+		page.removeEventListener('focusin', moved, true);
+		page.removeEventListener('focusout', moved, true);
 		pressed = null;
 	};
 }
@@ -61,7 +76,7 @@ export function openerFor(layer: Element, page: Document = document): HTMLElemen
 		active instanceof HTMLElement && active !== page.body && !layer.contains(active)
 			? active
 			: null;
-	const press = pressed;
+	const press = pressed?.closest('dialog:not([open])') ? null : pressed;
 	if (press?.isConnected && !layer.contains(press) && !(focused && press.contains(focused)))
 		return press;
 	return focused;
@@ -86,9 +101,17 @@ export function focusFell(opener: Element, page: Document = document): boolean {
 }
 
 /**
- * Gives the focus back to `control`. After a press of a pointer the browser draws no keyboard ring
- * on what it focuses, and neither does this, where the browser lets a page say so.
+ * Gives the focus back to `control`, the page kept where it is scrolled, as a dialog's own return
+ * does: the press may be old, and the control out of sight. After a press of a pointer the browser
+ * draws no keyboard ring on what it focuses, and neither does this, where the browser lets a page
+ * say so.
  */
 export function focusBack(control: HTMLElement): void {
-	control.focus(pointer ? ({ focusVisible: false } as FocusOptions) : undefined);
+	control.focus({ preventScroll: true, ...(pointer && { focusVisible: false }) } as FocusOptions);
+}
+
+/** Once a layer has closed: the focus back to what opened it, if that is still shown and the focus fell. */
+export function focusBackIfFallen(opener: HTMLElement | null, page: Document = document): void {
+	if (!opener?.isConnected || opener.getClientRects().length === 0) return;
+	if (focusFell(opener, page)) focusBack(opener);
 }
