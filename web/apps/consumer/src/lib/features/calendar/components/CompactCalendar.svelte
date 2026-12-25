@@ -10,7 +10,9 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import { barsUnpinned } from '#lib/ui/shellBars.ts';
 	import type { CalendarController } from '../controller.svelte.ts';
 	import { monthName, weekSpan, weekdayDay } from '../format.ts';
 	import AgendaList from './AgendaList.svelte';
@@ -55,6 +57,28 @@
 	 * what is covered.
 	 */
 	const sheetOverlap = $derived(sheetRoom < sheetHeight ? sheetHeight + SHEET_GAP : 0);
+
+	/*
+	 * The day just picked comes out from under the folded sheet, which may still rise for its date: by
+	 * what it covers of the day, and not at all where the day is in sight.
+	 */
+	let month = $state<HTMLElement>();
+	let sheetTop = $state(0);
+	let seenDate = untrack(() => date);
+	let pickedAt = -Infinity;
+	$effect(() => {
+		const top = sheetTop;
+		if (date !== seenDate) {
+			seenDate = date;
+			pickedAt = performance.now();
+		}
+		if (!month || performance.now() - pickedAt > 500 || untrack(() => agendaProgress) > 0) return;
+		if (barsUnpinned()) return;
+		const day = month.querySelector(`[data-date="${date}"]`);
+		const covered = day ? day.getBoundingClientRect().bottom + 8 - top : 0;
+		if (covered > 0)
+			window.scrollBy({ top: covered, behavior: reducedMotion.current ? 'auto' : 'smooth' });
+	});
 
 	const segments = $derived([
 		{ value: 'day' as const, caption: m.calendar_view_day(), label: weekdayDay(date) },
@@ -156,7 +180,7 @@
 				{:else if view === 'week'}
 					<CalendarTimeline {ctl} />
 				{:else}
-					<div class="month" style:padding-block-end="{sheetOverlap}px">
+					<div class="month" style:padding-block-end="{sheetOverlap}px" bind:this={month}>
 						<MonthGrid
 							month={monthOf(date)}
 							byDay={data.byDay}
@@ -173,6 +197,7 @@
 					<AgendaSheet
 						room={sheetRoom}
 						bind:collapsed={sheetHeight}
+						bind:foldedTop={sheetTop}
 						bind:progress={agendaProgress}
 						bind:heading
 						button={fabIcon}
