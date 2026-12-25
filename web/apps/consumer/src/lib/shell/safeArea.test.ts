@@ -41,4 +41,22 @@ describe('beside the camera of a phone on its side', () => {
 		expect(padding).toContain('var(--safe-left)');
 		expect(padding).toContain('var(--safe-right)');
 	});
+
+	it.each([
+		['lib/features/quiz/components/AttemptBar.svelte', '.bar'],
+		['lib/features/quiz/components/AttemptDock.svelte', '.dock'],
+		['lib/features/course/components/video/VideoPlayer.svelte', '.bar'],
+		['lib/features/course/components/viewer/FileViewer.svelte', '.bar']
+	])(
+		'a full-screen page’s bar reaches both edges, what it holds stays clear: %s',
+		(component, selector) => {
+			const bar = rule(component, selector);
+			expect(bar).toContain(
+				'margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));'
+			);
+			const padding = /\bpadding: ([^;]*);/.exec(bar)?.[1];
+			expect(padding).toContain('var(--safe-left)');
+			expect(padding).toContain('var(--safe-right)');
+		}
+	);
 });

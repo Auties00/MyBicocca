@@ -59,7 +59,10 @@
 		z-index: var(--z-sticky);
 		display: grid;
 		gap: 8px;
-		padding: 10px var(--gutter) calc(10px + var(--safe-bottom));
+		/* The shell keeps the page clear of a turned phone's housing: the bar goes on to the edges. */
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: 10px calc(var(--gutter) + var(--safe-right)) calc(10px + var(--safe-bottom))
+			calc(var(--gutter) + var(--safe-left));
 		border-block-start: 1px solid var(--hairline);
 		background: var(--veil);
 		backdrop-filter: var(--veil-filter);

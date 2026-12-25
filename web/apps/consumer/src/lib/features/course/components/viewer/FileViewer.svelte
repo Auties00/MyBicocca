@@ -478,7 +478,9 @@
 		align-items: center;
 		gap: 8px;
 		min-block-size: calc(var(--topbar-h) + var(--safe-top));
-		padding: var(--safe-top) 12px 0 8px;
+		/* The shell keeps the page clear of a turned phone's housing: the bar goes on to the edges. */
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 		background: var(--surface);
 		box-shadow: 0 1px 0 var(--hairline);
 	}
