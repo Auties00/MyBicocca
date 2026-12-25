@@ -2,19 +2,16 @@
  * Tab out of a layer that does not hold the focus (a menu, a popover): the focus never sits outside
  * a layer still open, so leaving it closes it, as the ARIA menu pattern does. From its last stop Tab
  * goes on to what follows the control it is anchored to; from its first, Shift+Tab goes back to that
- * control.
+ * control. On Apple platforms Option+Tab is Tab too (as in tabWrap): unless told otherwise, Safari
+ * reaches buttons and links only with it.
  */
+
+import { isApple } from './platform.ts';
+import { mayStop } from './tabWrap.ts';
 
 const TABBABLE =
 	'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, ' +
 	'[contenteditable]:not([contenteditable="false"]), [tabindex]';
-
-/** Whether Tab can stop on it: enabled, drawn, not inert, not taken out of the order. */
-function stop(element: HTMLElement): boolean {
-	if (element.tabIndex < 0 || element.closest('[inert]')) return false;
-	if ((element as HTMLButtonElement).disabled) return false;
-	return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
-}
 
 /** Whether `b` comes after `a` in the document (inside it counts: Tab goes there next). */
 const after = (a: Node, b: Node) =>
@@ -28,18 +25,21 @@ const after = (a: Node, b: Node) =>
 export function tabOut(
 	event: KeyboardEvent,
 	surface: HTMLElement,
-	anchor: HTMLElement | null
+	anchor: HTMLElement | null,
+	apple = isApple
 ): { to: HTMLElement | null } | null {
 	if (
 		event.key !== 'Tab' ||
 		event.defaultPrevented ||
-		event.altKey ||
+		(event.altKey && !apple) ||
 		event.ctrlKey ||
 		event.metaKey
 	)
 		return null;
 	const active = document.activeElement ?? surface;
-	const inside = [...surface.querySelectorAll<HTMLElement>(TABBABLE)].filter(stop);
+	const inside = [...surface.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) =>
+		mayStop(element, active)
+	);
 	if (event.shiftKey) {
 		if (inside.some((element) => element !== active && after(element, active))) return null;
 		return { to: anchor };
@@ -47,7 +47,7 @@ export function tabOut(
 	if (inside.some((element) => after(active, element))) return null;
 	if (!anchor) return { to: null };
 	const next = [...document.querySelectorAll<HTMLElement>(TABBABLE)].find(
-		(element) => !surface.contains(element) && after(anchor, element) && stop(element)
+		(element) => !surface.contains(element) && after(anchor, element) && mayStop(element)
 	);
 	return { to: next ?? null };
 }

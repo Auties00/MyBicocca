@@ -1,6 +1,6 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
-import { focusBack, focusFell, openerFor } from './opener.ts';
+import { focusBackIfFallen, openerFor } from './opener.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
@@ -181,9 +181,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			 * Chrome 91 leaves it in the closed dialog, and the caller's would take the opener's place.
 			 */
 			requestAnimationFrame(() => {
-				if (dialog.open || !back?.isConnected || back.getClientRects().length === 0) return;
-				if (navigatedBefore || navigated()) return;
-				if (focusFell(back)) focusBack(back);
+				if (dialog.open || navigatedBefore || navigated()) return;
+				focusBackIfFallen(back);
 			});
 			options.closed?.();
 		};

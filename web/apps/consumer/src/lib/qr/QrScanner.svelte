@@ -5,6 +5,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { openCamera, type CameraFailure } from './camera.ts';
@@ -101,6 +102,8 @@
 	let dialogElement: HTMLDialogElement | undefined;
 	/* Tab goes round inside it, never out to the browser's interface. */
 	let releaseTab: (() => void) | null = null;
+	/* What opened it, which Safari did not focus: the browser would give the focus back elsewhere. */
+	let opener: HTMLElement | null = null;
 	const letTabGo = () => {
 		releaseTab?.();
 		releaseTab = null;
@@ -113,6 +116,7 @@
 	function present(dialog: HTMLDialogElement) {
 		dialogElement = dialog;
 		untrack(() => {
+			opener = openerFor(dialog);
 			dialog.showModal();
 			releaseTab = keepTabInside(dialog);
 			void start();
@@ -147,7 +151,12 @@
 		letTabGo();
 		open = false;
 		stop();
+		const back = opener;
+		/* Before what follows, which may open another layer (the code typed instead), for that to return to. */
+		focusBackIfFallen(back);
 		(ending ?? onclose)();
+		/* After the updates that sets off, unless they have put the focus somewhere. */
+		requestAnimationFrame(() => focusBackIfFallen(back));
 	}
 </script>
 
