@@ -17,7 +17,8 @@ const HEAD_SCRIPT = [...APP_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
 	.map((m) => m[1]!)
 	.find((script) => script.includes('unhandledrejection'))!;
 
-type Failing = 'start' | 'layout' | 'route' | 'dynamic';
+/** `init`: a polyfill the hooks import before SvelteKit draws anything (hooks.client.ts). */
+type Failing = 'start' | 'init' | 'layout' | 'route' | 'dynamic';
 type Mode = 'permanent' | 'once' | 'after 31 s';
 type Network = 'online' | 'offline' | 'offline, then online';
 type Deploy = 'none' | 'once' | 'every check';
@@ -36,22 +37,37 @@ interface Case {
 /** What the student sees at the end. */
 type End = 'started' | 'message' | 'error page' | 'blank';
 
+const settle = async () => {
+	for (let i = 0; i < 8; i++) await Promise.resolve();
+};
+
 /** A clock and the timers of one document, run in order. */
 class Clock {
 	now = 1_800_000_000_000;
 	#queue: { at: number; run: () => void }[] = [];
 	at(ms: number, run: () => void) {
-		this.#queue.push({ at: this.now + Math.max(0, ms), run });
+		const timer = { at: this.now + Math.max(0, ms), run };
+		this.#queue.push(timer);
 		this.#queue.sort((a, b) => a.at - b.at);
+		return timer;
 	}
-	/** Runs the timers until none is left or `stop` says so. */
-	drain(stop: () => boolean) {
-		while (this.#queue.length && !stop()) {
+	cancel(timer: unknown) {
+		this.#queue = this.#queue.filter((queued) => queued !== timer);
+	}
+	clear() {
+		this.#queue = [];
+	}
+	/** Runs the timers until none is left, `stop` says so or `ms` have gone by, promises settled between them. */
+	async drain(stop: () => boolean, ms = Infinity) {
+		const end = this.now + ms;
+		await settle();
+		while (this.#queue.length && !stop() && this.#queue[0]!.at <= end) {
 			const next = this.#queue.shift()!;
 			this.now = Math.max(this.now, next.at);
 			next.run();
+			await settle();
 		}
-		this.#queue = [];
+		if (ms !== Infinity) this.now = Math.max(this.now, end);
 	}
 }
 
@@ -108,12 +124,23 @@ async function runTab(
 			document: {
 				getElementById: (id: string) => (id === 'start-failed' ? failed : null),
 				querySelector: () => null,
+				querySelectorAll: () => [],
 				documentElement: { dataset: {} },
 				createElement: () => ({}),
-				head: { appendChild() {} }
+				head: { appendChild() {} },
+				body: {
+					get innerText() {
+						return !failed.hidden || shown || errorPage ? 'E-Learning' : '';
+					}
+				}
 			},
 			history: entry,
 			location: { reload: () => (reloaded = true) },
+			// The guard's own question to the server, answered as `ask` below answers the app's.
+			fetch: async () => {
+				if (!online) throw new TypeError('Failed to fetch');
+				return { status: c.mode === 'once' ? 200 : 404 };
+			},
 			navigator: {
 				get onLine() {
 					return online;
@@ -122,6 +149,7 @@ async function runTab(
 			},
 			Date: { now: () => clock.now },
 			setTimeout: (run: () => void, ms: number) => clock.at(ms, run),
+			clearTimeout: (timer: unknown) => clock.cancel(timer),
 			screen: { width: 390, height: 844 },
 			localStorage: memoryStorage(),
 			JSON,
@@ -153,6 +181,10 @@ async function runTab(
 			isOnline: () => online,
 			reload: () => (reloaded = true),
 			now: () => clock.now,
+			// The server asked before a start reloads (askServer): a file cut once is there, one that
+			// fails at every start is gone; offline, no answer.
+			ask: async (): Promise<'gone' | 'there' | 'unreachable'> =>
+				!online ? 'unreachable' : c.mode === 'once' ? 'there' : 'gone',
 			leaving: {
 				leaving: () => ({ since: 0, gone: false }),
 				later: (run: () => void, ms: number) => clock.at(ms, run),
@@ -211,8 +243,16 @@ async function runTab(
 					isStale: async () => c.deploy === 'every check' || server.version !== version
 				})
 			);
-			clock.at(60, () => (entry.state = { 'sveltekit:metadata': { historyIndex: load } }));
-			if (failing === 'layout' || failing === 'route') {
+			if (failing !== 'init')
+				clock.at(60, () => (entry.state = { 'sveltekit:metadata': { historyIndex: load } }));
+			if (failing === 'init') {
+				// Nothing is drawn, and nobody but the page's guard is told of it besides Vite's event.
+				const file = `chunks/polyfill-${nth}.js`;
+				clock.at(delay, () => {
+					preloadError(file);
+					dispatch('unhandledrejection', { reason: missing(file), preventDefault() {} });
+				});
+			} else if (failing === 'layout' || failing === 'route') {
 				const file = failing === 'layout' ? `nodes/0-${nth}.js` : `nodes/${7 + nth}.js`;
 				clock.at(delay, () => {
 					preloadError(file);
@@ -230,13 +270,8 @@ async function runTab(
 				online = true;
 				dispatch('online', {});
 			});
-		// Promises (the version check) settle between timers.
-		const settle = async () => {
-			for (let i = 0; i < 5; i++) await Promise.resolve();
-		};
-		clock.drain(stop);
-		await settle();
-		clock.drain(stop);
+		await clock.drain(stop);
+		clock.clear();
 		vi.unstubAllGlobals();
 		if (!reloaded) {
 			end = !failed.hidden ? 'message' : errorPage ? 'error page' : shown ? 'started' : 'blank';
@@ -249,7 +284,7 @@ async function runTab(
 }
 
 const cases: Case[] = [];
-for (const failing of ['start', 'layout', 'route', 'dynamic'] as const)
+for (const failing of ['start', 'init', 'layout', 'route', 'dynamic'] as const)
 	for (const mode of ['permanent', 'once', 'after 31 s'] as const)
 		for (const storage of ['working', 'blocked'] as const)
 			for (const network of ['online', 'offline', 'offline, then online'] as const)
@@ -275,7 +310,7 @@ describe('the recovery of a start whose code did not arrive', () => {
 			// Where the student is left: never a blank page.
 			expect(end).not.toBe('blank');
 			if (c.network === 'offline') expect(loads).toBe(1);
-			if (c.failing === 'start')
+			if (c.failing === 'start' || c.failing === 'init')
 				expect(end).toBe(c.mode === 'once' && c.network !== 'offline' ? 'started' : 'message');
 			if ((c.failing === 'layout' || c.failing === 'route') && c.mode !== 'once')
 				expect(end).toBe('error page');
@@ -344,5 +379,567 @@ describe('the recovery of a start whose code did not arrive', () => {
 		expect(calls).toEqual(['page.error']);
 		expect(ROOT_LAYOUT).toMatch(/\$effect\(\(\) => startWhenShown\(page\.error\)\)/);
 		expect(ROOT_LAYOUT).toMatch(/import \{ page \} from '\$app\/state'/);
+	});
+});
+
+describe("app.html's guard asks the server before it reloads", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	type Answer = number | 'none' | 'never';
+
+	/** One document: app.html's head script run, with the server's answer (a status) and the clock. */
+	function open({
+		storage = memoryStorage()
+	}: { storage?: ReturnType<typeof memoryStorage> } = {}) {
+		const clock = new Clock();
+		const page = {
+			clock,
+			storage,
+			answer: 'none' as Answer,
+			text: '',
+			online: true,
+			reloads: 0,
+			asked: [] as string[],
+			/** The files the page has a modulepreload link for, and what a fetch of one answers. */
+			links: [] as string[],
+			file: 200 as Answer,
+			/** How long an answer takes. */
+			delay: 0,
+			/** Those of them that came for the page itself. */
+			arrive(...links: string[]) {
+				for (const link of links) record(link, 'link');
+			},
+			failed: { hidden: true },
+			/** Still being read: a style sheet of the head has not come. */
+			loading: false,
+			stopped: 0,
+			win: {} as Record<string, unknown>,
+			entry: {
+				state: null as unknown,
+				replaceState(state: unknown) {
+					this.state = state;
+				}
+			},
+			dispatch(type: string, event: unknown = {}) {
+				for (const [name, run] of [...listeners]) if (name === type) run(event);
+			},
+			/** An import of the app's code that did not arrive, in Safari's words, or Chrome's with its name. */
+			cut(code?: string) {
+				page.dispatch('unhandledrejection', {
+					reason: new TypeError(
+						code
+							? `Failed to fetch dynamically imported module: http://h${code}`
+							: 'Importing a module script failed.'
+					),
+					preventDefault() {}
+				});
+			},
+			wait: (ms: number) => clock.drain(() => false, ms)
+		};
+		const listeners: [string, (event: unknown) => void][] = [];
+		// As browsers do it: 250 entries, and none after them, unless the page asks for more.
+		let limit = 250;
+		const entries: { name: string; initiatorType: string }[] = [];
+		const record = (name: string, initiatorType: string) => {
+			if (entries.length < limit) entries.push({ name, initiatorType });
+		};
+		Object.assign(page.win, {
+			addEventListener: (type: string, run: (event: unknown) => void) =>
+				listeners.push([type, run]),
+			document: {
+				getElementById: (id: string) => (id === 'start-failed' ? page.failed : null),
+				querySelector: () => null,
+				querySelectorAll: () => page.links.map((href) => ({ href })),
+				documentElement: { dataset: {} },
+				get readyState() {
+					return page.loading ? 'loading' : 'complete';
+				},
+				createElement: () => ({}),
+				head: { appendChild() {} },
+				body: {
+					get innerText() {
+						return page.text;
+					}
+				}
+			},
+			history: page.entry,
+			location: { origin: 'http://h', reload: () => page.reloads++ },
+			stop: () => page.stopped++,
+			performance: {
+				getEntriesByName: (url: string) => entries.filter((entry) => entry.name === url),
+				setResourceTimingBufferSize: (size: number) => (limit = size)
+			},
+			fetch: (url: string, init?: RequestInit) => {
+				page.asked.push(init ? `${url} ${init.cache}` : url);
+				record(url, 'fetch');
+				if (/^chrome-extension:/.test(url)) return Promise.reject(new TypeError('Failed to fetch'));
+				const answer = page.links.includes(url) && !init ? page.file : page.answer;
+				if (answer === 'never') return new Promise(() => undefined);
+				if (answer === 'none') return Promise.reject(new TypeError('Load failed'));
+				const response = { status: answer, arrayBuffer: async () => new ArrayBuffer(0) };
+				if (!page.delay) return Promise.resolve(response);
+				return new Promise((resolve) => clock.at(page.delay, () => resolve(response)));
+			},
+			navigator: {
+				get onLine() {
+					return page.online;
+				},
+				userAgent: ''
+			},
+			Date: { now: () => clock.now },
+			setTimeout: (run: (value?: unknown) => void, ms: number, value?: unknown) =>
+				clock.at(ms, () => run(value)),
+			clearTimeout: (timer: unknown) => clock.cancel(timer),
+			screen: { width: 390, height: 844 },
+			localStorage: memoryStorage(),
+			sessionStorage: storage,
+			JSON,
+			Error
+		});
+		page.win.window = page.win;
+		createContext(page.win);
+		runInContext(HEAD_SCRIPT, page.win);
+		return page;
+	}
+
+	it('reloads once for a file gone, or cut on its way, and asks past the caches', async () => {
+		for (const status of [404, 200]) {
+			const page = open();
+			page.answer = status;
+			page.cut('/_app/immutable/entry/start.js');
+			page.cut('/_app/immutable/entry/app.js');
+			await page.wait(60_000);
+			expect(page.reloads).toBe(1);
+			expect(page.asked).toEqual(['http://h/_app/immutable/entry/start.js no-store']);
+		}
+	});
+
+	it('leaves a page being left alone: no answer, no reload, and nothing said in its first 2 s', async () => {
+		// iOS 17.5: the guard reloaded the page left, 2 of 6 (leave3-175-2).
+		const page = open();
+		page.cut();
+		await page.wait(1900);
+		expect(page.failed.hidden).toBe(true);
+		page.dispatch('pagehide');
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+		expect(page.asked[0]).toBe('/_app/version.json no-store');
+		expect(page.storage.getItem('mybicocca:auto-reloads')).toBeNull();
+	});
+
+	it('says so where nothing shows after 2 s without an answer, and reloads once one comes', async () => {
+		const page = open();
+		page.cut();
+		await page.wait(2100);
+		expect(page.failed.hidden).toBe(false);
+		page.answer = 200;
+		await page.wait(3000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('never says so over a page that shows something', async () => {
+		const page = open();
+		page.text = 'E-Learning';
+		page.cut();
+		await page.wait(60_000);
+		expect(page.failed.hidden).toBe(true);
+		expect(page.reloads).toBe(0);
+	});
+
+	it('waits 10 s for an answer, then says so; a failing server is no answer', async () => {
+		const silent = open();
+		silent.answer = 'never';
+		silent.cut();
+		await silent.wait(9900);
+		expect(silent.failed.hidden).toBe(true);
+		await silent.wait(200);
+		expect(silent.failed.hidden).toBe(false);
+		expect(silent.reloads).toBe(0);
+		const failing = open();
+		failing.answer = 503;
+		failing.cut();
+		await failing.wait(60_000);
+		expect(failing.failed.hidden).toBe(false);
+		expect(failing.reloads).toBe(0);
+	});
+
+	it('asks again when the browser is online again, after its last question too', async () => {
+		const page = open();
+		page.cut();
+		await page.wait(60_000);
+		expect(page.asked).toHaveLength(4);
+		page.answer = 200;
+		page.dispatch('online');
+		await page.wait(100);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('repairs a page gone back to, left before the answer or before its reload', async () => {
+		const page = open();
+		page.cut();
+		await page.wait(100);
+		page.dispatch('pagehide');
+		page.answer = 200;
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+		page.dispatch('pageshow', { persisted: true });
+		await page.wait(100);
+		expect(page.reloads).toBe(1);
+		// That reload was cut short by another leaving: the page says so rather than stay blank.
+		page.dispatch('pagehide');
+		page.dispatch('pageshow', { persisted: true });
+		expect(page.failed.hidden).toBe(false);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('fetches the code again before it reloads: Safari keeps its failure for the next page', async () => {
+		// iOS 17.5 and 26.5, the network gone for 3 s: the page reloaded failed again at once, with no
+		// request for its code, and so did the message's own link, until the files had been fetched.
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/app.js'];
+		page.answer = 200;
+		page.file = 'never';
+		page.cut();
+		await page.wait(5000);
+		expect(page.asked.slice(1)).toEqual(page.links);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(true);
+		// A slow network: said meanwhile, and reloaded for after 30 s all the same.
+		await page.wait(6000);
+		expect(page.failed.hidden).toBe(false);
+		await page.wait(20_000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('does not reload a page left while it fetches the code again', async () => {
+		const page = open();
+		page.links = ['http://h/start.js'];
+		page.answer = 200;
+		page.file = 'none';
+		page.cut();
+		await page.wait(1000);
+		page.answer = 'none';
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+	});
+
+	it('fetches the code again when it gives up, for the page its link loads', async () => {
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const page = open({ storage });
+		page.links = ['http://h/start.js'];
+		page.cut();
+		await page.wait(100);
+		expect(page.failed.hidden).toBe(false);
+		expect(page.asked).toEqual(['http://h/start.js']);
+		expect(page.reloads).toBe(0);
+	});
+
+	it('repairs a start whose file Safari leaves unanswered for good, the page empty without a word', async () => {
+		// iOS 26.5, the network gone for 3 s: no rejection, nothing shown, 19 s after it was back.
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/app.js'];
+		page.arrive('http://h/start.js');
+		page.answer = 200;
+		await page.wait(11_000);
+		expect(page.asked).toEqual(['/_app/version.json no-store', ...page.links]);
+		expect(page.reloads).toBe(0);
+		await page.wait(1500);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('leaves a slow start alone: its own files come before those fetched later', async () => {
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/app.js'];
+		page.answer = 200;
+		await page.wait(10_500);
+		page.arrive(...page.links);
+		await page.wait(60_000);
+		expect(page.asked).toEqual(['/_app/version.json no-store', ...page.links]);
+		expect(page.reloads).toBe(0);
+		// Slower still: no fetch comes in time, but one of the page's own files does, each round.
+		const slower = open();
+		slower.links = ['a', 'b', 'c', 'd'].map((name) => `http://h/${name}.js`);
+		slower.answer = 200;
+		slower.file = 'never';
+		for (const link of slower.links) {
+			await slower.wait(20_000);
+			slower.arrive(link);
+		}
+		await slower.wait(60_000);
+		expect(slower.reloads).toBe(0);
+	});
+
+	it("reloads whatever a browser extension adds to the page: only the app's own files are fetched", async () => {
+		const page = open();
+		page.links = ['http://h/start.js', 'chrome-extension://abc/style.css'];
+		page.answer = 200;
+		page.cut();
+		await page.wait(1000);
+		expect(page.asked.slice(1)).toEqual(['http://h/start.js']);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('reloads an empty page none of whose requests is answered, the one to the server included', async () => {
+		// iOS 26.5, the network gone for 3 s after 0.4 s: the page stood empty for a minute after it was
+		// back, still loading, and not one request reached the server. The same in Firefox 115 where a
+		// style sheet never comes.
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/ui.css'];
+		page.answer = page.file = 'never';
+		page.loading = true;
+		await page.wait(24_900);
+		expect(page.reloads).toBe(0);
+		await page.wait(200);
+		expect(page.reloads).toBe(1);
+		await page.wait(120_000);
+		expect(page.reloads).toBe(1);
+		// The page reloaded ends the same way: said, once what it waits for is stopped.
+		const again = open({ storage: page.storage });
+		again.links = page.links;
+		again.answer = again.file = 'never';
+		again.loading = true;
+		await again.wait(120_000);
+		expect(again.reloads).toBe(0);
+		expect(again.stopped).toBeGreaterThan(0);
+		expect(again.failed.hidden).toBe(false);
+	});
+
+	it('leaves a start of many files alone, past the 250 timing entries a browser keeps', async () => {
+		// Chrome 160, every answer 2 s late: a page about to show was reloaded after 43 s.
+		const page = open();
+		page.answer = 200;
+		const files = (from: number) =>
+			Array.from({ length: 100 }, (_, i) => `http://h/${from + i}.js`);
+		page.links = files(0);
+		page.arrive(...page.links.slice(1));
+		await page.wait(10_500);
+		page.arrive(page.links[0]!);
+		page.links = [...page.links, ...files(100)];
+		await page.wait(12_000);
+		page.arrive(...page.links.slice(100));
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+	});
+
+	it('does not reload for a file that comes while the server is asked: the page may be drawn', async () => {
+		// Chrome 160, every answer 2 s late: shown at 41 s, thrown away at 44 s.
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/app.js'];
+		page.arrive('http://h/start.js');
+		page.answer = 200;
+		page.delay = 2000;
+		await page.wait(14_500);
+		expect(page.win.__mybicoccaReloading).toBe(true);
+		page.arrive('http://h/app.js');
+		page.text = 'E-Learning';
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(true);
+		// So a file that fails later is still repaired.
+		expect(page.win.__mybicoccaReloading).toBe(false);
+	});
+
+	it('still reloads where the late file fails while the server is asked', async () => {
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/app.js'];
+		page.arrive('http://h/start.js');
+		page.answer = 200;
+		page.delay = 2000;
+		await page.wait(14_500);
+		expect(page.win.__mybicoccaReloading).toBe(true);
+		// A failed file is recorded as one that came, and its import fails.
+		page.arrive('http://h/app.js');
+		page.cut('/app.js');
+		await page.wait(60_000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('still reloads once it has said so offline: a file may have ended as a failure', async () => {
+		const page = open();
+		page.links = ['http://h/start.js'];
+		page.answer = page.file = 'never';
+		page.online = false;
+		await page.wait(26_000);
+		expect(page.failed.hidden).toBe(false);
+		page.arrive('http://h/start.js');
+		page.online = true;
+		page.answer = page.file = 200;
+		page.dispatch('online');
+		await page.wait(1000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('gives a server that answers a minute more for its files, then asks it before a reload', async () => {
+		// At 5 KB a second the start's largest file holds up all the others for over half a minute.
+		const page = open();
+		page.links = ['http://h/start.js', 'http://h/boot.js'];
+		page.answer = 200;
+		page.file = 'never';
+		await page.wait(69_900);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(true);
+		await page.wait(10_200);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(false);
+		await page.wait(20_000);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('stops no page on its way to another: the leaving would end with it', async () => {
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const page = open({ storage });
+		page.links = ['http://h/ui.css'];
+		page.answer = page.file = 'never';
+		page.loading = true;
+		await page.wait(20_000);
+		page.dispatch('beforeunload');
+		await page.wait(60_000);
+		expect(page.stopped).toBe(0);
+		expect(page.reloads).toBe(0);
+	});
+
+	it('does not reload a silent page that is offline: it says so', async () => {
+		const page = open();
+		page.links = ['http://h/start.js'];
+		page.answer = page.file = 'never';
+		page.online = false;
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(false);
+	});
+
+	it("has its message in the page before the app's own script, where the reading may stop", () => {
+		expect(APP_HTML.indexOf('id="start-failed"')).toBeLessThan(
+			APP_HTML.indexOf('%sveltekit.body%')
+		);
+	});
+
+	it('says so on an empty page without a word whose network is gone, and mends it once back', async () => {
+		const page = open();
+		page.links = ['http://h/start.js'];
+		page.online = false;
+		page.file = 'none';
+		await page.wait(10_100);
+		expect(page.failed.hidden).toBe(false);
+		page.online = true;
+		page.answer = page.file = 200;
+		page.dispatch('online');
+		await page.wait(100);
+		expect(page.reloads).toBe(1);
+	});
+
+	it('does not look at all at a page that shows something, or one being left', async () => {
+		const shown = open();
+		shown.links = ['http://h/start.js'];
+		shown.answer = 200;
+		shown.text = 'E-Learning';
+		await shown.wait(60_000);
+		expect(shown.asked).toEqual([]);
+		const left = open();
+		left.links = ['http://h/start.js'];
+		left.file = 'none';
+		await left.wait(60_000);
+		expect(left.reloads).toBe(0);
+		expect(left.failed.hidden).toBe(true);
+	});
+
+	it('leaves alone an app that started meanwhile', async () => {
+		const page = open();
+		page.cut();
+		await page.wait(100);
+		page.win.__mybicoccaStarted = true;
+		page.answer = 200;
+		await page.wait(60_000);
+		expect(page.reloads).toBe(0);
+		expect(page.failed.hidden).toBe(true);
+	});
+
+	it('takes its message away once the app starts all the same, whatever it was said for', async () => {
+		for (const online of [true, false]) {
+			const page = open();
+			page.online = online;
+			page.cut();
+			await page.wait(2100);
+			expect(page.failed.hidden).toBe(false);
+			// Another try of the same import went well: the app's own markStarted.
+			vi.resetModules();
+			vi.stubGlobal('window', page.win);
+			vi.stubGlobal('document', page.win.document);
+			vi.stubGlobal('history', page.entry);
+			(await import('./preloadRecovery.ts')).markStarted();
+			vi.unstubAllGlobals();
+			expect(page.failed.hidden).toBe(true);
+			page.text = 'E-Learning';
+			page.online = true;
+			page.answer = 200;
+			page.dispatch('online');
+			await page.wait(60_000);
+			expect(page.failed.hidden).toBe(true);
+			expect(page.reloads).toBe(0);
+		}
+	});
+
+	it('covers no page that shows something as the network goes', async () => {
+		const page = open();
+		page.text = 'E-Learning';
+		page.cut();
+		await page.wait(100);
+		page.online = false;
+		await page.wait(60_000);
+		expect(page.failed.hidden).toBe(true);
+	});
+
+	it('covers no started app gone back to, whose reload was cut short', async () => {
+		const page = open();
+		page.answer = 200;
+		page.cut();
+		await page.wait(100);
+		expect(page.reloads).toBe(1);
+		page.win.__mybicoccaStarted = true;
+		page.dispatch('pagehide');
+		page.dispatch('pageshow', { persisted: true });
+		expect(page.failed.hidden).toBe(true);
+	});
+
+	it("counts one reload, not two, where the app's own recovery meets the same failure", async () => {
+		for (const first of ['guard', 'recovery'] as const) {
+			const page = open();
+			page.answer = 200;
+			vi.resetModules();
+			vi.stubGlobal('window', page.win);
+			const recovery = await import('./preloadRecovery.ts');
+			const target = new EventTarget();
+			recovery.installPreloadRecovery({
+				target,
+				storage: page.storage,
+				history: page.entry,
+				isOnline: () => true,
+				isStarting: () => true,
+				isStale: async () => false,
+				reload: () => page.reloads++,
+				now: () => page.clock.now,
+				ask: async () => 'there',
+				leaving: {
+					leaving: () => ({ since: 0, gone: false }),
+					later: (run, ms) => page.clock.at(ms, run),
+					staying: () => undefined
+				}
+			});
+			const event = Object.assign(new Event('vite:preloadError'), {
+				payload: new TypeError('Importing a module script failed.')
+			});
+			if (first === 'recovery') target.dispatchEvent(event);
+			page.cut();
+			if (first === 'guard') {
+				await settle();
+				target.dispatchEvent(event);
+			}
+			await page.wait(60_000);
+			expect(page.reloads, first).toBe(1);
+			expect(JSON.parse(page.storage.getItem('mybicocca:auto-reloads')!), first).toHaveLength(1);
+			vi.unstubAllGlobals();
+		}
 	});
 });
