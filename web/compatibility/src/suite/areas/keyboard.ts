@@ -100,6 +100,7 @@ area((c) => {
 				await d.press({ css: last.css, text: last.text });
 			} else if (last) await runSteps(d, [last]);
 			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
+			if (layer.shows) await runSteps(d, [layer.shows]);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const first = await focusSettled(d);
 			if (!first.inside) problems.push(`The focus did not move into the ${first.layer ?? 'layer'} (it is on ${first.active ?? 'nothing'})`);
@@ -144,6 +145,7 @@ area((c) => {
 			await visit(d, c.site, layer.route);
 			await runSteps(d, steps);
 			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
+			if (layer.shows) await runSteps(d, [layer.shows]);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const start = await focusSettled(d);
 			const depth = await d.call('depth', []);

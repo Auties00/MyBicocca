@@ -174,7 +174,8 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'sign-out',
 		uses: ['shell/AccountMenu'],
 		route: 'services',
-		open: [press('button.account, button.avatar, button.avatar-button'), press('button', 'Esci')]
+		open: [press('button.account, button.avatar, button.avatar-button'), press('button', 'Esci')],
+		shows: see(DIALOG + ' h2', 'Uscire da')
 	},
 	{
 		name: 'search',
@@ -241,7 +242,8 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 			press('main button.toggle[aria-expanded=false]'),
 			press('main button[aria-label^="Altre azioni"]'),
 			press('[role=menuitem]', 'Apri con')
-		]
+		],
+		shows: see(DIALOG)
 	},
 	{
 		name: 'folder',
@@ -413,19 +415,22 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'calendar-import',
 		uses: ['calendar/components/CalendarsSheet', 'calendar/components/CalendarLinkForm'],
 		route: 'calendar?view=week',
-		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Importa]')]
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Importa]')],
+		shows: see(DIALOG + ' h2', 'Importa calendario')
 	},
 	{
 		name: 'calendar-export',
 		uses: ['calendar/components/ExportDialog'],
 		route: 'calendar?view=week',
-		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')]
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')],
+		shows: see(DIALOG + ' h2', 'Esporta calendari')
 	},
 	{
 		name: 'calendar-share',
 		uses: ['calendar/components/ShareDialog'],
 		route: 'calendar?view=week',
-		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Condividi]')]
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Condividi]')],
+		shows: see(DIALOG + ' h2', 'Condividi')
 	},
 	{
 		name: 'coffeecapp-profile',
