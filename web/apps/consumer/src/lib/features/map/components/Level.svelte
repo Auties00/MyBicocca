@@ -29,19 +29,27 @@
 	 * forced) as it mounts.
 	 */
 	const keepScroll: Attachment<HTMLElement> = (node) => {
+		// In a low window the level scrolls instead of its body (MapSheet): one of the two is at 0.
+		const both = [node, node.querySelector('[data-level-body]')!];
 		const restored = view.scrollToRestore(key);
-		if (restored !== undefined) node.scrollTop = restored;
+		if (restored !== undefined) for (const one of both) one.scrollTop = restored;
 		let top = restored ?? 0;
-		const track = () => (top = node.scrollTop);
-		node.addEventListener('scroll', track, { passive: true });
+		const track = () => (top = Math.max(...both.map((one) => one.scrollTop)));
+		node.addEventListener('scroll', track, { capture: true, passive: true });
 		return () => {
-			node.removeEventListener('scroll', track);
+			node.removeEventListener('scroll', track, { capture: true });
 			view.rememberScroll(key, top);
 		};
 	};
 </script>
 
-<div class="level" data-vt-page={transition ? '' : undefined}>
+<div
+	class="level"
+	data-level
+	data-tab-scroll="map-level-{key}"
+	data-vt-page={transition ? '' : undefined}
+	{@attach keepScroll}
+>
 	<div class="head" data-level-head {@attach measureHead}>
 		{@render head()}
 	</div>
@@ -52,7 +60,6 @@
 		tabindex={view.scrollable ? 0 : undefined}
 		data-level-body
 		data-tab-scroll="map-{key}"
-		{@attach keepScroll}
 	>
 		{@render children()}
 	</div>
