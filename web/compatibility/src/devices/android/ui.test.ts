@@ -34,7 +34,8 @@ import {
 	welcomeStep,
 	resumedPackage,
 	bringForward,
-	repeatedDialog
+	repeatedDialog,
+	edgesShown
 } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
@@ -514,4 +515,17 @@ test('a system dialog that keeps coming back ends the start, named', () => {
 	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
 	// Different dialogs are counted apart.
 	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
+});
+
+test("a text's edges count only strictly inside the page's view, where a clipped box ends", () => {
+	const view = { left: 0, top: 100, right: 720, bottom: 1500 };
+	assert.deepEqual(edgesShown({ left: 40, top: 300, right: 680, bottom: 400 }, view), { top: true, bottom: true });
+	// Taller than the rest of the view: its top shows, its end lies below.
+	assert.deepEqual(edgesShown({ left: 40, top: 1400, right: 680, bottom: 1700 }, view), { top: true, bottom: false });
+	// Clipped by the view: the box ends exactly at its edges, which are not the text's.
+	assert.deepEqual(edgesShown({ left: 40, top: 1470, right: 680, bottom: 1500 }, view), { top: true, bottom: false });
+	assert.deepEqual(edgesShown({ left: 40, top: 100, right: 680, bottom: 160 }, view), { top: false, bottom: true });
+	// Across the view only: cut at its right edge, or in no view at all.
+	assert.deepEqual(edgesShown({ left: 40, top: 300, right: 720, bottom: 400 }, view), { top: false, bottom: false });
+	assert.deepEqual(edgesShown({ left: 40, top: 300, right: 680, bottom: 400 }, null), { top: false, bottom: false });
 });

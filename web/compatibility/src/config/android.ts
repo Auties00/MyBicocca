@@ -25,6 +25,22 @@ export const ANDROID_LEVELS = [
 ] as const;
 const api = (level: string) => parseInt(level);
 const OLDEST = ANDROID_LEVELS[0];
+
+/**
+ * The Chrome each Google Play image ships, by level: what a phone that never updated runs. Read from
+ * the image (system/app/Chrome/Chrome.apk, `aapt2 dump badging`; API 28 rev 8) and checked against the
+ * emulator's `dumpsys package` when the browser starts. Below the app's oldest Chrome (support.ts
+ * `lowest`) the app turns it away, and its targets check only that notice (cli/common.ts `suiteFiles`).
+ */
+export const IMAGE_CHROME: Readonly<Record<string, string>> = { '28': '69.0.3497.100' };
+
+/** Whether a target's browser is the image's Chrome, older than the oldest the app supports. */
+export function imageChromeBelow(target: { kind: string; browser?: string; chrome?: string; api?: string }): boolean {
+	if (target.kind !== 'android' || target.browser !== 'chrome' || target.chrome !== 'image') return false;
+	const version = IMAGE_CHROME[target.api ?? ''];
+	if (!version) throw Error(`No Chrome declared for the API ${target.api} image (config/android.ts IMAGE_CHROME)`);
+	return Number.parseInt(version, 10) < lowest.chrome;
+}
 const NEWEST = ANDROID_LEVELS[ANDROID_LEVELS.length - 1];
 /**
  * The Pixel Fold boots from Android 14: the images of Android 11 to 13 refuse it ("requires foldable

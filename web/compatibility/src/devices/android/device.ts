@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
+import { IMAGE_CHROME } from '../../config/android.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
@@ -64,7 +65,7 @@ import { addressOf, afterRebuild, Claims, classify, isDead, openedDocument, page
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 const KEYCODES: Record<string, number> = {
@@ -149,6 +150,7 @@ export class AndroidDevice implements Device {
 	readonly bars: NonNullable<Device['bars']>;
 	readonly popups: NonNullable<Device['popups']>;
 	readonly inspect: Device['inspect'];
+	readonly screenTexts: Device['screenTexts'];
 	readonly startNotes: Device['startNotes'];
 	readonly systemState: Device['systemState'];
 	/** What the last start needed besides opening the address, for the report (`startNotes`). */
@@ -273,6 +275,19 @@ export class AndroidDevice implements Device {
 			const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '300'], 30_000).catch(() => '');
 			const events = logged.split('\n').filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish|on_paused|on_stop)_?\w*/.test(l)).slice(-8).map((l) => l.trim().slice(0, 200));
 			return { browser: this.#pkg(), resumed, windows, events };
+		};
+		this.screenTexts = async () => {
+			const nodes = await this.#tree();
+			// Edges strictly inside the page's view: Chrome clips a box to the view, so a text cut there
+			// ends exactly at its edge. An old Chrome may give a page's text as its description only.
+			const view = pageView(nodes, this.#pkg());
+			return nodes
+				.map((n) => ({ n, text: (n.text || n.desc).trim() }))
+				.filter(({ text }) => text)
+				.map(({ n, text }) => {
+					const edges = edgesShown(n.bounds, view);
+					return { text, inPage: n.inPage, topShown: edges.top, bottomShown: edges.bottom, box: n.bounds };
+				});
 		};
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
@@ -535,6 +550,17 @@ export class AndroidDevice implements Device {
 			await this.#web((b) => b.url(url));
 			await channel.ready();
 			await this.#adoptWindows();
+			return;
+		}
+		if (driving === 'native') {
+			// A browser the app turns away (the API 28 image's Chrome 69): started, and only its screen read.
+			const declared = IMAGE_CHROME[this.#setup.target.api];
+			if (this.info.browserVersion !== declared)
+				throw new DeviceDied(
+					`The image's Chrome is ${this.info.browserVersion}, not the ${declared} config/android.ts IMAGE_CHROME declares for API ${this.#setup.target.api}`
+				);
+			await this.#e.sh(this.#intent(url, true), 120_000);
+			await this.#newSession();
 			return;
 		}
 		if (driving === 'probe') {
@@ -1044,6 +1070,9 @@ export class AndroidDevice implements Device {
 	#channel(): PageChannel {
 		const tab = tabs.getStore()?.channel;
 		if (tab) return tab;
+		// An error, not a skip: the first page call added to this path must not pass its check in silence.
+		if (this.#setup.driving === 'native')
+			throw Error(`${this.info.browser} ${this.info.browserVersion} is older than the app supports: no driver or probe reaches its page, only its screen is read`);
 		if (!this.#page) throw new DeviceDied('The browser is not running');
 		return this.#page;
 	}
@@ -1052,6 +1081,11 @@ export class AndroidDevice implements Device {
 
 	async open(url: string): Promise<void> {
 		this.#actionAt = Date.now();
+		// No page to ask: the address goes by intent, as a link from another app does.
+		if (this.#setup.driving === 'native') {
+			await this.#e.sh(this.#intent(url, false), 60_000);
+			return;
+		}
 		const page = this.#channel();
 		if (page instanceof WebDriverChannel) {
 			await this.#web((b) => b.url(url)).catch((error) => {
@@ -1436,7 +1470,11 @@ export class AndroidDevice implements Device {
 
 	/** Whether the browser still answers. After a failure (which is when the suite asks) the logs are kept. */
 	async alive(): Promise<boolean> {
-		const living = !!this.#page && (await this.#setup.emulator.alive()) && (await this.#page.alive().catch(() => false));
+		// A browser driven by nothing has no page to ask: whether it runs is all there is.
+		const living =
+			this.#setup.driving === 'native'
+				? (await this.#setup.emulator.alive()) && (await this.#running().catch(() => false))
+				: !!this.#page && (await this.#setup.emulator.alive()) && (await this.#page.alive().catch(() => false));
 		const crashes = await this.#setup.emulator.crashes(400);
 		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#saveLogs(living ? 'failure' : 'died');
 		return living;

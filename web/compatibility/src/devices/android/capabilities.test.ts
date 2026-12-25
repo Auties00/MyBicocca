@@ -22,6 +22,10 @@ import {
 	targetsText
 } from './capabilities.ts';
 import { geckodriverArgs } from './drivers.ts';
+import { basename } from 'node:path';
+import { AREAS, suiteFiles } from '../../cli/common.ts';
+import { IMAGE_CHROME } from '../../config/android.ts';
+import { lowest } from '../../config/support.ts';
 import { readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
 import { missingPolicies, ownerIn, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
@@ -194,6 +198,20 @@ test('Firefox keeps the probe until the prototype proves geckodriver', () => {
 	for (const browser of ['chrome', 'opera'] as const) assert.equal(driving(target({ browser }), {}), 'chromedriver');
 	assert.equal(driving(target({ browser: 'webview', browserVersion: '158' }), {}), 'chromedriver');
 	assert.equal(driving(target({ browser: 'customtabs', host: 'chrome' }), {}), 'chromedriver');
+});
+
+test("the API 28 image's Chrome 69 is driven by nothing, and runs only the notice's areas", () => {
+	const image = target({ browser: 'chrome', chrome: 'image', image: 'playstore', api: '28' });
+	assert.equal(driving(image, {}), 'native');
+	assert.deepEqual(
+		suiteFiles(image).map((f) => basename(f, '.ts')),
+		['start', 'unsupported', 'popups']
+	);
+	// A Chrome at or above the app's oldest runs everything, however it came on the phone.
+	const pinned = target({ browser: 'chrome', chrome: 'pinned', image: 'playstore', api: '28' });
+	assert.equal(driving(pinned, {}), 'chromedriver');
+	assert.equal(suiteFiles(pinned).length, AREAS.length);
+	assert.ok(Number.parseInt(IMAGE_CHROME['28'], 10) < lowest.chrome, 'the image declares a Chrome older than the app supports');
 });
 
 test('Chromium flags and their command-line file', () => {

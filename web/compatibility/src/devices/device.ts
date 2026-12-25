@@ -167,6 +167,15 @@ export interface Device {
 	systemState?: () => Promise<{ browser: string; resumed: string | null; windows: string[]; events: string[] }>;
 	/** What the browser's start needed besides opening the address (a question answered, the browser brought forward), for the report. */
 	startNotes?: () => string[];
+	/**
+	 * The texts on the screen as its accessibility tree has them (Android; a node's description where it
+	 * has no text): each with whether it lies in the page's view, whether its top edge and its bottom
+	 * edge each lie strictly inside that view (a text cut at the view's edge ends exactly there), and
+	 * its box (screen pixels). For a browser no driver reaches.
+	 */
+	screenTexts?: () => Promise<
+		{ text: string; inPage: boolean; topShown: boolean; bottomShown: boolean; box: { left: number; top: number; right: number; bottom: number } }[]
+	>;
 	/** One key (`Enter`, `Escape`, `Tab`, `Shift+Tab`, `Backspace`, a character), where there is a keyboard with keys. */
 	key?: (key: string) => Promise<void>;
 	/** A native drag from one point to another, in screen pixels. */
