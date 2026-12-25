@@ -140,6 +140,9 @@ export function computeDialogBottomOcclusion(params: {
 	return Math.max(0, Math.round(rawBottom - visibleBottom));
 }
 
+/** How long after a field was left its keyboard may still be going. */
+const KEYBOARD_SETTLES_MS = 1200;
+
 let probeEl: HTMLDivElement | null = null;
 let rafId: number | undefined;
 let lastKey = '';
@@ -226,24 +229,49 @@ export function trackViewportMetrics(): () => void {
 
 	const vv = window.visualViewport;
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
+	const webkit = navigator.vendor.startsWith('Apple');
+	/** Only Firefox names no vendor. */
+	const gecko = navigator.vendor === '';
+	let seen = '';
+	/** Whether the visible area is another than it was when this was last asked. */
+	const moved = () => {
+		if (!vv) return false;
+		const now = [vv.offsetLeft, vv.offsetTop, vv.width, vv.height].join();
+		if (now === seen) return false;
+		seen = now;
+		return true;
+	};
+	// Firefox 136 gives the height 0.2 to 1.2 s before the event that tells of it: until then the bars
+	// stand over a page thought to be 27 px high, or a dialog behind the keyboard. So the height is
+	// looked at while there is a field to type in, which a keyboard may leave and come back to at any
+	// time, and for a while after; and the event is given in the browser's place. Not in the others,
+	// which tell in time: a height only passed through there could be taken for the last.
+	const typing = () =>
+		!!document.activeElement?.matches('input, textarea, [contenteditable], iframe');
+	let settling: ReturnType<typeof setInterval> | undefined;
+	const watchKeyboard = () => {
+		clearInterval(settling);
+		if (!gecko || !vv) return;
+		moved();
+		const until = Date.now() + KEYBOARD_SETTLES_MS;
+		settling = setInterval(() => {
+			if (moved()) vv.dispatchEvent(new Event('resize'));
+			if (Date.now() >= until && !typing()) clearInterval(settling);
+		}, 100);
+	};
 	const onFocusChange = () => {
 		scheduleSync();
 		clearTimeout(settleTimer);
 		settleTimer = setTimeout(look, 180);
+		watchKeyboard();
 	};
 
 	// Safari 15 turned with the keyboard up pans the page to the field without a viewport event: on
 	// WebKit, while a field in an open dialog has the focus (the keyboard is up), a visible area that
 	// moved unheard is followed all the same.
-	const webkit = navigator.vendor.startsWith('Apple');
-	let seen = '';
 	let watch: ReturnType<typeof setInterval> | undefined;
 	const poll = () => {
-		if (!vv) return;
-		const now = [vv.offsetLeft, vv.offsetTop, vv.width, vv.height].join();
-		if (now === seen) return;
-		seen = now;
-		look();
+		if (moved()) look();
 	};
 	const isDialogField = (target: EventTarget | null) =>
 		target instanceof HTMLElement &&
@@ -277,6 +305,7 @@ export function trackViewportMetrics(): () => void {
 			rafId = undefined;
 		}
 		clearTimeout(settleTimer);
+		clearInterval(settling);
 		stopWatching();
 		window.removeEventListener('focusin', watchField, true);
 		window.removeEventListener('focusout', leaveField, true);
