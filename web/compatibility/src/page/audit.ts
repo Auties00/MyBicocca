@@ -1,6 +1,7 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
-// is cut off without an ellipsis, and that the end of the page is not under the tab bar.
+// is cut off without an ellipsis, that the end of the page is not under the tab bar, and that what is
+// fixed stays in the window.
 import {
 	belongs,
 	CONTROLS,
@@ -218,6 +219,45 @@ function endUnderBar(): string | undefined {
 }
 
 /**
+ * What is `position: fixed` without staying in the window: in Chrome 120, Firefox 115 and Safari 17.5
+ * a size container holds what is fixed inside it, and the page is one, so its main button stood at the
+ * page's end. The controls' own check never met that, as it scrolls to each control first. Asked in two ways:
+ * a box fixed beside it must stand where one in the body does (it needs no page longer than the
+ * window), and with the page scrolled to the middle it must not have moved along.
+ */
+function adrift(): string[] {
+	const fixed = [...document.body.querySelectorAll('*')].filter((e) => {
+		const style = styleOf(e);
+		if (style.position !== 'fixed' || style.display === 'none' || style.visibility !== 'visible') return false;
+		return !e.closest('dialog,[popover],.maplibregl-map') && e.getClientRects().length > 0;
+	});
+	if (!fixed.length) return [];
+	const corner = (parent: Element) => {
+		const box = document.createElement('i');
+		box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;margin:0;visibility:hidden';
+		parent.append(box);
+		const { left, top } = box.getBoundingClientRect();
+		box.remove();
+		return { left, top };
+	};
+	const free = corner(document.body);
+	const lost = new Set<Element>();
+	for (const e of fixed) {
+		const at = corner(e.parentElement ?? document.body);
+		if (Math.abs(at.left - free.left) > 1.5 || Math.abs(at.top - free.top) > 1.5) lost.add(e);
+	}
+	const html = document.documentElement;
+	const tops = () => fixed.map((e) => e.getBoundingClientRect().top);
+	scrollWindow({ top: 0 });
+	const from = scrollY;
+	const before = tops();
+	scrollWindow({ top: (html.scrollHeight - innerHeight) / 2 });
+	const by = scrollY - from;
+	if (by > 50) tops().forEach((top, i) => Math.abs(before[i]! - top - by) < 2 && lost.add(fixed[i]!));
+	return [...lost].map((e) => 'Fixed to the page, not to the window: ' + describe(e));
+}
+
+/**
  * Every problem of the layout in the top layer, or in `scope`, or in the page when nothing is open.
  * Scrolls as it goes and scrolls back where it started.
  */
@@ -269,6 +309,7 @@ export async function audit(scope?: string): Promise<string[]> {
 		if (root === document.body) {
 			const under = endUnderBar();
 			if (under) problems.push(under);
+			problems.push(...adrift());
 		}
 	} finally {
 		scrollWindow(home);
