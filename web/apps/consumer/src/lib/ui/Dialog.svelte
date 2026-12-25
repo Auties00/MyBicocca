@@ -5,6 +5,7 @@
 	import IconButton from './IconButton.svelte';
 	import { actionsFill, headingFills } from './lowDialog.ts';
 	import { modal } from './modal.svelte.ts';
+	import { noticeInSight } from './noticeInSight.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, PINCH_ZOOM_SCALE, shownHeight } from './viewport.ts';
 
@@ -184,6 +185,7 @@
 	aria-labelledby="{id}-title"
 	aria-describedby={description ? `${id}-description` : undefined}
 	{@attach open ? fitViewport : undefined}
+	{@attach open ? noticeInSight : undefined}
 	{@attach modal({
 		open: () => open,
 		dismissible: () => dismissible,

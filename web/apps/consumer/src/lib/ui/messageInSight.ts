@@ -44,7 +44,7 @@ function show(message: HTMLElement, sent: boolean): void {
 
 function showOne(): void {
 	const messages = [...called].filter(
-		(message) => message.isConnected && message.childElementCount
+		(message) => message.isConnected && message.textContent.trim()
 	);
 	messages.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
 	const active = document.activeElement;
@@ -63,6 +63,9 @@ function call(message: HTMLElement, sent = false): void {
 	if (!called.size) requestAnimationFrame(showOne);
 	called.add(message);
 }
+
+/** The same for a notice that is no field's: the answer to what was pressed (noticeInSight.ts). */
+export const bringIntoView = (notice: HTMLElement) => call(notice, true);
 
 /**
  * Brings a field's message into view in a dialog: in large text it stands under the actions that stay in
