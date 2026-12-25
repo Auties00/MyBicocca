@@ -373,6 +373,23 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		expect(opened(browser.assign.mock.calls[0][0])).toEqual({ state, back, same: '1' });
 	});
 
+	it('goes to the sign-in in this tab too where the browser opened it over this page', async () => {
+		const browser = tab(null);
+		const own = window as unknown as { stop: () => void };
+		own.stop = vi.fn();
+		browser.open.mockImplementation(() => window);
+		const flow = atElearning();
+		flow.openMoodleAuth();
+		expect(own.stop).toHaveBeenCalledOnce();
+		expect(browser.assign).not.toHaveBeenCalled();
+		const { state } = opened(browser.open.mock.calls[0][0]);
+		await vi.waitFor(() => expect(browser.assign).toHaveBeenCalledOnce());
+		/* What it comes back for is kept by the time it leaves. */
+		expect(await keptStates()).toContain(state);
+		expect(opened(browser.assign.mock.calls[0][0])).toMatchObject({ state, same: '1' });
+		expect(flow.moodle.leaving).toBe(true);
+	});
+
 	it('opens the sign-in without a state where nothing can be kept, or says the browser cannot', async () => {
 		const handoff = await import('./moodleHandoffStore.ts');
 		vi.spyOn(handoff, 'canKeepHandoffs').mockReturnValue(false);

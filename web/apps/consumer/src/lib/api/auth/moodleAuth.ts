@@ -1,4 +1,5 @@
 import { MOODLE_BROWSER_PREWARM_PATH } from '@mybicocca/relay/browser-protocol';
+import { openNewTab } from '#lib/newTab.ts';
 
 export const MOODLE_URL = 'https://elearning.unimib.it';
 
@@ -78,5 +79,5 @@ export function openRemoteMoodleLoginPopup(origin?: string, url?: string): Windo
 	if (typeof window === 'undefined') return null;
 	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
-	return window.open(url ?? `${base}${MOODLE_REMOTE_PATH}`, '_blank');
+	return openNewTab(url ?? `${base}${MOODLE_REMOTE_PATH}`) ?? null;
 }

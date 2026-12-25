@@ -1,4 +1,7 @@
 import { icsFile, type IcsEvent } from '#lib/format/ics.ts';
+import { openNewTab } from '#lib/newTab.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { toast } from './toast.svelte.ts';
 
 /**
  * Safari on iPhone follows a link to a file it can show, whatever its `download` says (WebKit bug
@@ -34,7 +37,8 @@ export function download(blob: Blob, name: string): void {
 /**
  * Shows a PDF that has still to be fetched in a new tab. The tab opens at once, inside the click,
  * so popup blockers allow it, and receives the file when it arrives; when no tab could be opened,
- * the file is downloaded instead.
+ * the file is downloaded instead. Where there are no tabs, in an app that shows the web inside itself,
+ * the student is told so too: such an app may drop the download, and nothing would say it.
  *
  * @param waiting Text the empty tab shows meanwhile.
  * @throws What `load` throws, after closing the tab.
@@ -44,7 +48,7 @@ export async function openPdf(
 	name: string,
 	waiting: string
 ): Promise<void> {
-	const tab = window.open('', '_blank');
+	const tab = openNewTab();
 	if (tab) {
 		tab.document.title = name;
 		tab.document.body.style.font = '15px system-ui, sans-serif';
@@ -60,6 +64,7 @@ export async function openPdf(
 	const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
 	if (!tab || tab.closed) {
 		download(blob, name);
+		if (tab === undefined) toast.info(m.payments_pay_blocked(), { duration: 0 });
 		return;
 	}
 	const url = URL.createObjectURL(blob);
