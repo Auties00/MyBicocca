@@ -35,6 +35,12 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  *   colour then lost altogether: Chrome 91 drew today's number in the calendar white on white, and
  *   the dark calendar's events with no fill. Not a colour of its own (tokens.css gives the
  *   palette's);
+ * - `oklch()` with a var() in it, or beside one (Chrome before 111, Firefox before 113): void when used, like
+ *   color-mix(). The nearest `rgba()` where it is written in numbers, else an `hsl()` of the same hue
+ *   (`plainColours`), unless the style sheet gives its own for the same property under
+ *   `@supports not (color: oklch(…))`;
+ * - a colour made invisible, `oklch(from … l c h / 0)` (Chrome before 119, Firefox before 128, Safari before
+ *   16.4): `transparent`;
  * - an `outline` in a colour of its own: Safari 15.4 to 16.3 reads an outline's colour as if it knew no
  *   oklch(), and drops the outline with it, though it draws the same colour anywhere else. There the
  *   accent becomes the focus ring's colour, which tokens.css gives in plain, and any other the
@@ -48,6 +54,9 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  * Firefox from 120, so every browser that knows `@starting-style` passes but Chromium 117 to 122.
  */
 export const STARTING_STYLE_SAFE = '(color: light-dark(red, red))';
+
+/** Chrome before 111 and Firefox before 113. */
+export const WITHOUT_OKLCH = 'not (color: oklch(50% 0.1 10))';
 
 /** Safari 15.4 to 16.3, which draws oklch() but not in an outline. */
 export const OUTLINE_WITHOUT_OKLCH =
@@ -83,11 +92,39 @@ export function legacyStyles(): Plugin {
 				}
 			}
 
+			// What a style sheet already gives in plain colours: a selector and a property. It has to stand
+			// after what it replaces, as any fallback under @supports.
+			const given = new Set<string>();
+			root.walkAtRules('supports', (rule) => {
+				if (!rule.params.startsWith('not (color: oklch(')) return;
+				rule.walkDecls(({ prop, parent }) => {
+					for (const selector of (parent as Rule).selectors ?? []) given.add(`${selector} ${prop}`);
+				});
+			});
+			const isGiven = (parent: Container | undefined, prop: string) =>
+				parent?.type === 'rule' &&
+				(parent as Rule).selectors.every((selector) => given.has(`${selector} ${prop}`));
+
 			const declarations: Declaration[] = [];
 			root.walkDecls((declaration) => void declarations.push(declaration));
 			const moved = new Set<Container>();
 			for (const declaration of declarations) {
-				const { prop, value, parent } = declaration;
+				const { prop, parent } = declaration;
+				const value = unrelated(declaration.value);
+				if (
+					value.includes('oklch(') &&
+					/\b(var|light-dark)\(/.test(value) &&
+					!isGiven(parent, prop)
+				) {
+					// Put in first, so that it ends up behind the other fallbacks: these browsers know neither
+					// color-mix() nor container units.
+					const drawn = plainColours(unmixed(measured(uncontained(value))));
+					if (!drawn.includes('oklch(')) {
+						const rule = postcss.atRule({ name: 'supports', params: WITHOUT_OKLCH });
+						rule.append(declaration.clone({ value: drawn }));
+						declaration.after(rule);
+					}
+				}
 				if (prop === 'overflow' && value === 'clip') {
 					declaration.after(unless('overflow: clip', declaration.clone({ value: 'hidden' })));
 				}
@@ -103,11 +140,7 @@ export function legacyStyles(): Plugin {
 						)
 					);
 				}
-				let plain = value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
-					const viewport = unit === 'min' ? 'vmin' : 'vw';
-					const px = (Number(size) * PHONE_CONTAINER_PX) / 100;
-					return `min(${size}${viewport}, ${Number(px.toFixed(2))}px)`;
-				});
+				let plain = uncontained(value);
 				if (plain !== value) {
 					plain = measured(plain);
 					declaration.after(unless('width: 1cqi', declaration.clone({ value: plain })));
@@ -131,6 +164,11 @@ export function legacyStyles(): Plugin {
 					const rule = postcss.atRule({ name: 'supports', params: OUTLINE_WITHOUT_OKLCH });
 					rule.append(declaration.clone({ value: plainOutline(value) }));
 					declaration.after(rule);
+				}
+				if (value !== declaration.value) {
+					declaration.after(
+						unless('color: oklch(from red l c h / 0)', declaration.clone({ value }))
+					);
 				}
 				if (!/^(translate|rotate|scale)$/.test(prop) || !parent || moved.has(parent)) continue;
 				moved.add(parent);
@@ -201,6 +239,143 @@ export function plainOutline(value: string): string {
 			return plain ? word : 'currentColor';
 		})
 		.join(' ');
+}
+
+/**
+ * `value` with each `oklch()` in it as a colour Chrome 91 can draw. Written in numbers alone, the sRGB
+ * colour it is. With a var() for its hue or chroma, which are not known here, an `hsl()`: sRGB puts an
+ * oklch hue some 30 degrees after the hsl one that looks alike, and hsl's lightness is not perceptual,
+ * so it is set where no hue comes out nearer to the middle than the oklch() colour does: a light tone at
+ * least as light, a dark one at least as dark, so what kept its contrast keeps it. One whose lightness
+ * is a var(), or taken from another colour (`from`), is left: its style sheet gives its own.
+ */
+export function plainColours(value: string): string {
+	let out = '';
+	let rest = value;
+	for (;;) {
+		const at = rest.indexOf('oklch(');
+		if (at < 0) return out + rest;
+		let depth = 0;
+		let end = at + 'oklch('.length;
+		for (; end < rest.length; end++) {
+			if (rest[end] === '(') depth++;
+			else if (rest[end] === ')' && depth-- === 0) break;
+		}
+		const inside = rest.slice(at + 'oklch('.length, end);
+		out += rest.slice(0, at) + (plainColour(inside) ?? `oklch(${inside})`);
+		rest = rest.slice(end + 1);
+	}
+}
+
+/** What a var() in a chroma is taken for: the middle of the catalogue's. The palettes' is a scale, about 1. */
+const CHROMA = 0.1;
+
+function plainColour(inside: string): string | undefined {
+	const words = split(inside.trim());
+	const slash = words.indexOf('/');
+	const alpha = slash < 0 ? undefined : words.slice(slash + 1).join(' ');
+	const [l, c, h] = slash < 0 ? words : words.slice(0, slash);
+	const lightness = /^[\d.]+%?$/.test(l) ? Number.parseFloat(l) / (l.endsWith('%') ? 100 : 1) : NaN;
+	if (Number.isNaN(lightness) || c === undefined || h === undefined) return undefined;
+	const numbers = [c, h].every((word) => /^-?[\d.]+$/.test(word));
+	if (numbers) {
+		const channels = srgb(lightness, Number(c), Number(h)).map((x) => Math.round(x * 255));
+		return alpha === undefined
+			? `rgb(${channels.join(', ')})`
+			: `rgba(${channels.join(', ')}, ${alpha})`;
+	}
+	const chroma = chromaOf(c, c.includes('--p-chroma') ? 1 : CHROMA);
+	if (Number.isNaN(chroma)) return undefined;
+	const { saturation, light } = tone(lightness, chroma);
+	const strength =
+		chroma === 0 || /^[\d.]+$/.test(c)
+			? `${saturation}%`
+			: `calc(${bare(c)} * ${Math.round(saturation / chroma)}%)`;
+	const hue = `calc(${bare(h)} - 30)`;
+	return alpha === undefined
+		? `hsl(${hue}, ${strength}, ${light}%)`
+		: `hsla(${hue}, ${strength}, ${light}%, ${alpha})`;
+}
+
+/** What stands in a calc(), in parentheses where it adds up. */
+const bare = (word: string) => {
+	const inside = /^calc\((.*)\)$/s.exec(word)?.[1];
+	return inside === undefined ? word : /\s[+-]\s/.test(inside) ? `(${inside})` : inside;
+};
+
+/** A chroma with `unknown` for each var() in it: sums and products of numbers only. */
+function chromaOf(word: string, unknown: number): number {
+	const sum = word
+		.replaceAll(/var\((?:[^()]|\([^()]*\))*\)/g, String(unknown))
+		.replaceAll(/calc|[()]/g, '');
+	return sum
+		.split(/\s\+\s/)
+		.reduce((total, part) => total + part.split('*').reduce((x, y) => x * Number(y), 1), 0);
+}
+
+/** An oklch colour's sRGB channels, 0 to 1, cut to what sRGB has. */
+function srgb(l: number, c: number, h: number): number[] {
+	const a = c * Math.cos((h * Math.PI) / 180);
+	const b = c * Math.sin((h * Math.PI) / 180);
+	const x = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const y = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const z = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	return [
+		4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+		-1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+		-0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z
+	].map((linear) => {
+		const part = Math.min(1, Math.max(0, linear));
+		return part <= 0.0031308 ? 12.92 * part : 1.055 * part ** (1 / 2.4) - 0.055;
+	});
+}
+
+/** An hsl colour's sRGB channels, 0 to 1; the saturation and the lightness as 0 to 1. */
+function fromHsl(h: number, s: number, l: number): number[] {
+	return [0, 8, 4].map((n) => {
+		const k = (n + h / 30) % 12;
+		return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+	});
+}
+
+/** WCAG's relative luminance. */
+export function luminance(channels: readonly number[]): number {
+	const [r, g, b] = channels.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const tones = new Map<string, { saturation: number; light: number }>();
+
+/** The hsl() saturation and lightness, in percent, for an oklch lightness and chroma at any hue. */
+function tone(l: number, c: number): { saturation: number; light: number } {
+	const key = `${l} ${c}`;
+	const known = tones.get(key);
+	if (known) return known;
+	const hues = Array.from({ length: 36 }, (_, i) => i * 10);
+	const asked = hues.map((h) => srgb(l, c, h));
+	const strengths = asked
+		.map((channels) => {
+			const [most, least] = [Math.max(...channels), Math.min(...channels)];
+			const middle = (most + least) / 2;
+			return most === least ? 0 : (most - least) / 2 / Math.min(middle, 1 - middle);
+		})
+		.sort((x, y) => x - y);
+	const saturation = Math.min(70, Math.round(strengths[18] * 100));
+	const lighter = l >= 0.65;
+	let light = lighter ? 100 : 0;
+	for (;;) {
+		const next = lighter ? light - 1 : light + 1;
+		const holds = hues.every((h, i) => {
+			const drawn = luminance(fromHsl((h + 330) % 360, saturation / 100, next / 100));
+			const meant = luminance(asked[i]);
+			return lighter ? drawn >= meant : drawn <= meant;
+		});
+		if (!holds || next <= 0 || next >= 100) break;
+		light = next;
+	}
+	const found = { saturation, light };
+	tones.set(key, found);
+	return found;
 }
 
 /** How light a colour is mixed with transparent must stay where its own alpha cannot be computed. */
@@ -318,6 +493,20 @@ function commas(value: string): string[] {
 /** Whether the rule itself declares the property. */
 function ownDeclaration(rule: Container | undefined, prop: string): boolean {
 	return (rule?.nodes ?? []).some((node) => node.type === 'decl' && node.prop === prop);
+}
+
+/** `value` with each colour made invisible from another as `transparent`. */
+function unrelated(value: string): string {
+	return value.replaceAll(/oklch\(\s*from\s[^/;]*?\sl\s+c\s+h\s*\/\s*0\s*\)/g, 'transparent');
+}
+
+/** Sizes in container units, taken from the window. */
+function uncontained(value: string): string {
+	return value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
+		const viewport = unit === 'min' ? 'vmin' : 'vw';
+		const px = (Number(size) * PHONE_CONTAINER_PX) / 100;
+		return `min(${size}${viewport}, ${Number(px.toFixed(2))}px)`;
+	});
 }
 
 /** The heights of the visible window, taken from the one the app's `polyfills.ts` measures. */

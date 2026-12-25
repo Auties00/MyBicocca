@@ -567,6 +567,14 @@
 	:root,
 	[data-theme],
 	[data-palette] {
+		/* The ramp's steps that are one of the roles below; the others are the build's (legacyStyles.ts). */
+		--c3: var(--container);
+		--c4: var(--container-hover);
+		--c5: var(--container-press);
+		--c9: var(--accent);
+		--c10: var(--accent-hover);
+		--c11: var(--accent-text);
+		--c12: var(--on-container);
 		--bg: light-dark(#faf7f7, #121010);
 		--surface: light-dark(#ffffff, #1b1818);
 		--surface-raised: light-dark(#ffffff, #221e1e);
