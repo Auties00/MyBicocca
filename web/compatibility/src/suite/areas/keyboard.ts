@@ -42,6 +42,21 @@ function keys(d: Device): NonNullable<Device['key']> {
 	return d.key;
 }
 
+/**
+ * Before an Escape under test, the on-screen keyboard put away, as setup: every key adb presses goes to
+ * the on-screen keyboard first, and the keyboard takes an Escape to hide itself. The layers must stay as
+ * they were; a Back that closed one would hide a fault, so the problem is returned instead.
+ */
+async function keyboardAway(d: Device, note: (text: string) => void): Promise<string | null> {
+	if (!d.keyboard || !(await d.keyboard.shown())) return null;
+	const depth = await d.call('depth', [], { again: true });
+	await d.keyboard.hide();
+	const after = await d.call('depth', [], { again: true });
+	if (after !== depth) return `Putting the on-screen keyboard away before the Escape closed a layer (${depth} open before, ${after} after)`;
+	note('Setup: the on-screen keyboard was up, and was put away before the Escape');
+	return null;
+}
+
 area((c) => {
 	scenario('Enter moves the sign-in to the password', async (_t, c) => {
 		const d = c.device;
@@ -89,9 +104,15 @@ area((c) => {
 			const first = await focusSettled(d);
 			if (!first.inside) problems.push(`The focus did not move into the ${first.layer ?? 'layer'} (it is on ${first.active ?? 'nothing'})`);
 			const open = await d.call('depth', []);
+			const away = await keyboardAway(d, (text) => t.diagnostic(text));
+			if (away) throw Error([...problems, away].join(' | '));
 			await key('Escape');
 			// The first one empties a search box.
-			if (layer.fill) await key('Escape');
+			if (layer.fill) {
+				const again = await keyboardAway(d, (text) => t.diagnostic(text));
+				if (again) throw Error([...problems, again].join(' | '));
+				await key('Escape');
+			}
 			let closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, 'Escape to close it', 8000).then(
 				() => true,
 				(e: unknown) => (problems.push(messageOf(e)), false)
@@ -101,6 +122,8 @@ area((c) => {
 			for (let more = 0; closed && more < 3; more++) {
 				const now = await d.call('depth', [], { again: true });
 				if (now <= base) break;
+				const away = await keyboardAway(d, (text) => t.diagnostic(text));
+				if (away) throw Error([...problems, away].join(' | '));
 				await key('Escape');
 				closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < now, 'Escape to close the layer under it', 8000).then(
 					() => true,
@@ -132,12 +155,16 @@ area((c) => {
 					// The walk ends where it began, which may be a field with text in it (the palette's, filled
 					// above): there the first Escape empties the field, and the next one closes the dialog.
 					const depthNow = () => d.call('depth', [], { again: true });
+					const away = await keyboardAway(d, (text) => t.diagnostic(text));
+					if (away) throw Error([...problems, away].join(' | '));
 					await key('Escape');
 					const shut = await until(depthNow, (now) => now < depth, 'Escape to close the dialog after the walk', 3000).then(
 						() => true,
 						() => false
 					);
 					if (!shut) {
+						const again = await keyboardAway(d, (text) => t.diagnostic(text));
+						if (again) throw Error([...problems, again].join(' | '));
 						await key('Escape');
 						await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000).then(
 							() => t.diagnostic('The first Escape after the walk did not close the dialog (it emptied a field); the second did'),
