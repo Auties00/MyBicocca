@@ -50,11 +50,13 @@ const PROCESS_EVENTS = /am_(kill|proc_died|crash|anr)|Force stopping|lowmemoryki
  * methods take neither flag, so this is a plain adb command (through appium-adb's `adbExec`, with our
  * time limit):
  * - `--no-streaming`: recent images lack the space to stage a streamed APK of this size;
- * - `-r -d`: replace, also with an older build than the image's own copy (pins may be older).
+ * - `-r -d`: replace, also with an older build than the image's own copy (pins may be older);
+ * - `-g`, with `grant`: every runtime permission the APK asks for, granted at install, as appium-adb's
+ *   installOrUpgrade does with grantPermissions.
  */
-export function installArgs(paths: string[]): string[] {
+export function installArgs(paths: string[], grant = false): string[] {
 	if (!paths.length) throw Error('Nothing to install');
-	return [paths.length === 1 ? 'install' : 'install-multiple', '--no-streaming', '-r', '-d', ...paths];
+	return [paths.length === 1 ? 'install' : 'install-multiple', '--no-streaming', '-r', '-d', ...(grant ? ['-g'] : []), ...paths];
 }
 
 export class Emulator {
@@ -287,13 +289,13 @@ export class Emulator {
 	 * appium-adb puts that on the error's `stdout`, not in its message, where a caller looking for the
 	 * reason (provision.ts trying a WebView signed with the other key) did not find it.
 	 */
-	async install(paths: string[]) {
+	async install(paths: string[], options: { grant?: boolean } = {}) {
 		const what = `Installing ${paths.join(', ')}`;
 		let refused: string | undefined;
 		await this.retry(
 			what,
 			async () => {
-				const answer = await this.exec(installArgs(paths), 400_000).catch((error: unknown) => {
+				const answer = await this.exec(installArgs(paths, options.grant), 400_000).catch((error: unknown) => {
 					const output = commandOutput(error);
 					if (!REFUSED.test(output)) throw error;
 					return output;

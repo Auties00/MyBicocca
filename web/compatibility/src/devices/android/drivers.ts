@@ -24,12 +24,15 @@ async function answers(url: string): Promise<boolean> {
 	}
 }
 
+/** Where the Appium server `ensureAppium` starts writes its log (appended, across starts). */
+export const APPIUM_LOG = join(tmpdir(), 'appium.log');
+
 /**
  * Makes sure an Appium server answers, starting one (the `appium` on PATH) when none does, as the
  * workflow would: chromedriver downloads allowed, so each browser's Chromium gets its own driver.
  * Returns the process it started, if any, for `close` to end.
  */
-export async function ensureAppium(log = join(tmpdir(), 'appium.log')): Promise<ChildProcess | undefined> {
+export async function ensureAppium(log = APPIUM_LOG): Promise<ChildProcess | undefined> {
 	const status = `http://${APPIUM.host}:${APPIUM.port}/status`;
 	if (await answers(status)) return undefined;
 	const server = spawn(

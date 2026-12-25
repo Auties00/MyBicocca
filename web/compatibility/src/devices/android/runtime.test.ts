@@ -267,6 +267,8 @@ test('every install path passes --no-streaming and allows downgrades', () => {
 		'install-multiple', '--no-streaming', '-r', '-d', '/c/base.apk', '/c/split_config.x86_64.apk'
 	]);
 	assert.throws(() => installArgs([]), /Nothing to install/);
+	// Granted at install, as the UiAutomator2 driver installs Appium Settings.
+	assert.deepEqual(installArgs(['/c/settings.apk'], true), ['install', '--no-streaming', '-r', '-d', '-g', '/c/settings.apk']);
 });
 
 test("adb's answer to a refused install is read from appium-adb's error, not only its message", () => {
@@ -420,8 +422,8 @@ function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
 	let log = '';
 	const emulator = {
 		api: async () => 31,
-		install: async (paths: string[]) => {
-			commands.push(`install ${paths.length}`);
+		install: async (paths: string[], options: { grant?: boolean } = {}) => {
+			commands.push(`install ${paths.length}${options.grant ? ', its permissions granted' : ''}`);
 			installed = true;
 		},
 		sh: async (args: string[]) => {
@@ -473,6 +475,11 @@ test("the system's language, Italian, through Appium Settings once it may change
 		'logcat -c',
 		'am broadcast --include-stopped-packages -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang it --es country IT'
 	]);
+	// Not there yet: installed with its runtime permissions, as UiAutomator2 installs it, or no session
+	// starts after it from API 34 on (its location-type foreground service).
+	const fresh = localeEmulator(false);
+	await setLocale(fresh.emulator, SYSTEM_LOCALE, 0, async () => 'settings_apk-debug.apk');
+	assert.deepEqual(fresh.commands.slice(0, 2), ['pm path io.appium.settings', 'install 1, its permissions granted']);
 	// Already Italian: nothing to run.
 	const already = localeEmulator(true, true, 'it-IT');
 	await setLocale(already.emulator, SYSTEM_LOCALE, 0);

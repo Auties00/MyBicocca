@@ -14,7 +14,7 @@
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
 import type { ChildProcess } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
@@ -53,7 +53,7 @@ import {
 	targetsText,
 	type SessionPlan
 } from './capabilities.ts';
-import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
+import { APPIUM, APPIUM_LOG, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
 import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
@@ -183,6 +183,8 @@ export class AndroidDevice implements Device {
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
 	#deaths = 0;
+	/** Sessions that did not start, for their logs' file names. */
+	#sessionFailures = 0;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
 	#keptOf = new Map<string, number>();
@@ -1011,6 +1013,8 @@ export class AndroidDevice implements Device {
 		if (this.#session) return;
 		const pin = this.#setup.driving === 'chromedriver' ? chromedriverPinFor(this.#setup.target) : undefined;
 		if (pin && !this.#chromedriver) this.#chromedriver = { executable: await pinnedChromedriver(pin, this.#setup.cache), disableBuildCheck: pin.disableBuildCheck };
+		// The device's clock as the attempt begins, for its log of the attempt (`logcat -T`).
+		const since = (await this.#e.sh(['date', '+%m-%d %H:%M:%S.000']).catch(() => '')).trim();
 		const session = await remote({
 			hostname: APPIUM.host,
 			port: APPIUM.port,
@@ -1019,8 +1023,9 @@ export class AndroidDevice implements Device {
 			connectionRetryCount: 0,
 			connectionRetryTimeout: 300_000,
 			logLevel: 'warn'
-		}).catch((error: Error) => {
-			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}`, { cause: error });
+		}).catch(async (error: Error) => {
+			const kept = await this.#keepSessionLogs(since);
+			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}${kept}`, { cause: error });
 		});
 		checkLease('Starting the session');
 		this.#session = session;
@@ -1498,6 +1503,36 @@ export class AndroidDevice implements Device {
 		const crashes = await this.#setup.emulator.crashes(400);
 		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#saveLogs(living ? 'failure' : 'died');
 		return living;
+	}
+
+	/**
+	 * What a session that did not start leaves to read: the Appium server's log (its last 400 lines, which
+	 * hold the session's attempt) and the device's log since the attempt began, kept as
+	 * session-<n>-appium.log and session-<n>-logcat.log in the results. Returned: the files' names, for the
+	 * failure's message (CI run 51774613083: "Appium Settings app is not running after 30000ms", and
+	 * nothing more to go by). Never throws.
+	 */
+	async #keepSessionLogs(since: string): Promise<string> {
+		const results = this.#setup.results;
+		if (!results) return '';
+		const n = ++this.#sessionFailures;
+		const appium = await readFile(APPIUM_LOG, 'utf8').then(
+			(log) => log.split('\n').slice(-400).join('\n'),
+			(error: unknown) => `Appium's log unread: ${messageOf(error)}`
+		);
+		// Since the attempt began: a refusal at the start of Appium's 30 s wait is the cause, its end only the
+		// failure, and a fresh emulator logs too much in between for a count of lines to reach back.
+		const logcat = await this.#e
+			.exec(['logcat', '-d', '-v', 'time', ...(since ? ['-T', since] : ['-t', '10000'])], 60_000)
+			.catch((error: unknown) => `logcat unread: ${messageOf(error)}`);
+		try {
+			await mkdir(results, { recursive: true });
+			await writeFile(join(results, `session-${n}-appium.log`), appium);
+			await writeFile(join(results, `session-${n}-logcat.log`), logcat);
+			return ` (kept: session-${n}-appium.log, session-${n}-logcat.log)`;
+		} catch (error) {
+			return ` (its logs not kept: ${messageOf(error)})`;
+		}
 	}
 
 	/** crash.log and processes.log (what Android killed and why), kept for every failure. */
