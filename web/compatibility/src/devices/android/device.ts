@@ -498,8 +498,10 @@ export class AndroidDevice implements Device {
 	/** Orientation, posture and bar position as the screen configuration says. */
 	async #configure() {
 		const { screen } = this.#setup;
-		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
+		// The posture first, as reset() does: a fold turned and then closed shows its outer panel at the
+		// inner one's rotation, which stands it upright on a turned configuration.
 		if (this.posture) await this.#fold(screen.posture ?? 'open');
+		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
