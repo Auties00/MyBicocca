@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
-	import { labelReaches, type TextPlace } from './labelRoom.ts';
+	import { iconPlace, labelReaches, moved, type IconPlace, type TextPlace } from './labelRoom.ts';
 	import { expanded } from './media.ts';
 	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
-	import { onBarsUnpinned } from './shellBars.ts';
+	import { onBarsUnpinned, onTabBar } from './shellBars.ts';
 	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
@@ -34,6 +35,8 @@
 		 * button shows its icon alone.
 		 */
 		clearOf?: TextPlace;
+		/** Where the icon alone stands, for text that cannot stand beside it either; read with `clearOf`. */
+		iconAt?: IconPlace;
 	}
 
 	let {
@@ -49,6 +52,7 @@
 		fade = 0,
 		spacer = true,
 		clearOf,
+		iconAt = $bindable(),
 		...trigger
 	}: Props = $props();
 
@@ -80,18 +84,28 @@
 		);
 	}
 
+	/** Told on only where it moved: `clearOf` may be made from it, and a new one measures again. */
+	let place: IconPlace | undefined;
+
 	function keepClear(button: HTMLElement) {
-		const text = clearOf;
-		if (!text) {
-			tight = false;
-			return;
-		}
-		const update = () => (tight = labelReaches(button, text));
-		const resized = new ResizeObserver(update);
+		const look = (text?: TextPlace) => {
+			tight = !!text && labelReaches(button, text);
+			const now = iconPlace(button);
+			if (moved(place, now)) iconAt = place = now;
+		};
+		const update = () => look(untrack(() => clearOf));
+		// On the next frame: folding changes the button's own size, which is not to be done while sizes
+		// are being told, or browsers report it as an error of the page.
+		let frame = 0;
+		const resized = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(update);
+		});
 		resized.observe(button);
-		const offs = [on(window, 'resize', update), onBarsUnpinned(update)];
-		update();
+		const offs = [on(window, 'resize', update), onBarsUnpinned(update), onTabBar(update)];
+		$effect(() => look(clearOf));
 		return () => {
+			cancelAnimationFrame(frame);
 			resized.disconnect();
 			offs.forEach((off) => off());
 		};

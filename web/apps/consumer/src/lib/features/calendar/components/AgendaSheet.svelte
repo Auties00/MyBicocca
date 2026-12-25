@@ -3,35 +3,59 @@
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
-	import type { TextPlace } from '#lib/ui/labelRoom.ts';
+	import type { IconPlace, TextPlace } from '#lib/ui/labelRoom.ts';
 	import { overPage } from '#lib/ui/overPage.ts';
-	import { barsUnpinned, onBarsUnpinned } from '#lib/ui/shellBars.ts';
+	import { barsUnpinned, onBarsUnpinned, onTabBar } from '#lib/ui/shellBars.ts';
 	import { agendaDrag } from './agendaDrag.ts';
-	import { openHeight } from './agendaHeight.ts';
+	import { foldedHeight, openHeight, wholeLines, type Line } from './agendaHeight.ts';
 
 	interface Props {
-		/** Height of the collapsed sheet, in px: the room left under the month grid. */
-		collapsed: number;
+		/** The room left under the month grid, in px: the collapsed sheet takes it, or more if it must. */
+		room: number;
+		/** The collapsed sheet's height, in px. */
+		collapsed?: number;
 		/** 0 collapsed … 1 expanded; the page fades the Today button with it. */
 		progress?: number;
 		/** Where the agenda's heading stands in the window while the sheet is collapsed. */
 		heading?: TextPlace;
+		/** Where the floating button's icon stands, which the day's date keeps clear of. */
+		button?: IconPlace;
 		children: Snippet<[expanded: boolean]>;
 	}
 
-	let { collapsed, progress = $bindable(0), heading = $bindable(), children }: Props = $props();
+	let {
+		room,
+		collapsed = $bindable(0),
+		progress = $bindable(0),
+		heading = $bindable(),
+		button,
+		children
+	}: Props = $props();
 
 	let viewport = $state(800);
 	/** The room the open sheet leaves above it for the top bar, and what is under it, in px. */
 	let above = $state(0);
 	let under = $state(0);
+	/** What of its foot the tab bar covers. */
+	let covered = $state(0);
 	let dragging = $state(false);
 	let sheet = $state<HTMLElement>();
+	/** The day's date with the word over it, from its top, and the lines after it. */
+	let head = $state.raw<{ top: number; date: Line; lines: Line[] }>();
 
 	const expandedHeight = $derived(openHeight(viewport, above, under));
-	const low = $derived(Math.min(collapsed, expandedHeight - 40));
+	const beside = $derived(button && { start: button.start, up: viewport - under - button.top });
+	const low = $derived(
+		Math.min(foldedHeight(room, covered, head?.date, beside), expandedHeight - 40)
+	);
 	const travel = $derived(Math.max(1, expandedHeight - low));
 	const expanded = $derived(progress === 1);
+	const open = $derived(progress > 0 || dragging);
+	/** From its opening until it has slid down again. */
+	let slides = $state(false);
+	$effect(() => {
+		if (open) slides = true;
+	});
 
 	function settle(target: 0 | 1) {
 		if (target !== progress && (target === 0 || target === 1)) haptics.feather();
@@ -42,9 +66,10 @@
 		const update = () => {
 			viewport = window.innerHeight;
 			// In px, as the browser resolves the styles below: a safe area has no other way to be read.
-			const { scrollMarginTop, bottom } = getComputedStyle(presence);
+			const { scrollMarginTop, scrollMarginBottom, bottom } = getComputedStyle(presence);
 			above = parseFloat(scrollMarginTop) || 0;
 			under = parseFloat(bottom) || 0;
+			covered = Math.max(0, (parseFloat(scrollMarginBottom) || 0) - under);
 		};
 		/* In a window too low for the shell's bars it stands in the page, collapsed: nothing opens it. */
 		const inPage = () => {
@@ -54,29 +79,82 @@
 			progress = 0;
 		};
 		inPage();
-		const offs = [on(window, 'resize', update), onBarsUnpinned(inPage)];
+		const offs = [on(window, 'resize', update), onBarsUnpinned(inPage), onTabBar(update)];
 		return () => offs.forEach((off) => off());
 	}
 
-	/** The heading in the sheet, in px from the sheet's top. */
-	let head = $state.raw<TextPlace>();
+	/** What of it the collapsed sheet shows, line by line, and whether that is all. */
+	const seen = $derived.by(() => {
+		if (!head) return undefined;
+		const whole = wholeLines(low, covered, head.lines, beside);
+		return { lines: [head.date, ...head.lines.slice(0, whole)], all: whole === head.lines.length };
+	});
+	/** Collapsed, what a line cut by the tab bar or the button takes from the list's foot, in px. */
+	const hiddenFoot = $derived(
+		!seen || seen.all || open ? 0 : expandedHeight - seen.lines.at(-1)!.bottom
+	);
 
 	function measureHead(content: HTMLElement) {
 		const element = content.querySelector('[data-sheet-heading]');
-		if (!element) return;
+		const title = element?.querySelector('h2');
+		if (!element || !title) return;
+		const text = document.createRange();
+		const endOf = (line: Element) => {
+			text.selectNodeContents(line);
+			return text.getBoundingClientRect().right;
+		};
+		let last = '';
+		const read = () => {
+			const top = (content.parentElement?.getBoundingClientRect().top ?? 0) - content.scrollTop;
+			const bottomOf = (line: Element) => line.getBoundingClientRect().bottom - top;
+			const now = {
+				top: element.getBoundingClientRect().top - top,
+				date: {
+					end: Math.max(endOf(element.firstElementChild ?? title), endOf(title)),
+					bottom: bottomOf(title)
+				},
+				lines: [...content.querySelectorAll('[data-sheet-line]')].map((line) => ({
+					end: endOf(line),
+					bottom: bottomOf(line)
+				}))
+			};
+			if (JSON.stringify(now) === last) return;
+			last = JSON.stringify(now);
+			head = now;
+		};
+		read();
+		// A new day is read as it is written: from a size observer, whatever follows the sheet's height
+		// would change size while sizes are being told, which browsers report as an error of the page.
+		const written = new MutationObserver(read);
+		written.observe(content, { childList: true, characterData: true, subtree: true });
+		let frame = 0;
 		const observer = new ResizeObserver(() => {
-			const box = element.getBoundingClientRect();
-			const top = (sheet?.getBoundingClientRect().top ?? 0) - content.scrollTop;
-			head = { end: box.right, top: box.top - top, bottom: box.bottom - top };
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(read);
 		});
 		observer.observe(element);
 		observer.observe(content);
-		return () => observer.disconnect();
+		// The list under it, whose lines come and go with the day's events.
+		if (content.firstElementChild) observer.observe(content.firstElementChild);
+		return () => {
+			cancelAnimationFrame(frame);
+			written.disconnect();
+			observer.disconnect();
+		};
 	}
 
 	$effect(() => {
 		const top = viewport - under - low;
-		heading = head && { end: head.end, top: top + head.top, bottom: top + head.bottom };
+		heading = head &&
+			seen && {
+				end: Math.max(...seen.lines.map((line) => line.end)),
+				top: top + head.top,
+				bottom: top + seen.lines.at(-1)!.bottom
+			};
+	});
+
+	$effect(() => {
+		collapsed = low;
 	});
 
 	function drag(element: HTMLElement) {
@@ -116,9 +194,12 @@
 <div class="presence" data-no-pull {@attach measure} {@attach overPage}>
 	<div
 		bind:this={sheet}
-		class={['sheet', { dragging, expanded }]}
+		class={['sheet', { dragging, expanded, open, slides }]}
 		style:block-size="{expandedHeight}px"
 		style:--offset="{(1 - progress) * travel}px"
+		ontransitionend={(event) => {
+			if (event.target === event.currentTarget && !open) slides = false;
+		}}
 		{@attach drag}
 	>
 		<div class="header" data-sheet-header>
@@ -132,7 +213,7 @@
 				<span aria-hidden="true"></span>
 			</button>
 		</div>
-		<div class="content" {@attach measureHead}>
+		<div class="content" style:--hidden-foot="{hiddenFoot}px" {@attach measureHead}>
 			{@render children(expanded)}
 		</div>
 	</div>
@@ -154,6 +235,8 @@
 		inset-block-end: var(--chrome-bottom);
 		/* The top bar and a gap, which the open sheet stays clear of (`measure`). */
 		scroll-margin-block-start: calc(var(--shell-inset-top) + 8px);
+		/* What the tab bar takes of the window, read there as well. */
+		scroll-margin-block-end: var(--shell-inset-bottom);
 		z-index: calc(var(--z-nav) - 1);
 		pointer-events: none;
 	}
@@ -213,6 +296,22 @@
 		min-block-size: 0;
 		overflow: hidden;
 		padding: 4px 20px calc(var(--shell-inset-bottom) + 18px);
+		clip-path: inset(0 0 var(--hidden-foot));
+	}
+
+	/* As far from the edge as the floating button: room for a long date beside it. */
+	:global(html[data-large-text]) .content {
+		padding-inline: var(--gutter);
+	}
+
+	/* Folding, it keeps its lines until it has slid down. */
+	.slides:not(.open) .content {
+		transition: clip-path 0s linear var(--dur-sheet);
+	}
+
+	/* A row with the keyboard's focus is scrolled into sight there. */
+	.content:focus-within {
+		clip-path: none;
 	}
 
 	.expanded .content {
@@ -238,6 +337,10 @@
 		box-shadow: none;
 		transform: none;
 		touch-action: auto;
+	}
+
+	:global(html[data-bars-unpinned]) .content {
+		clip-path: none;
 	}
 
 	:global(html[data-bars-unpinned]) .header,

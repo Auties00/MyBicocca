@@ -11,12 +11,21 @@ const UNPINNED = 'data-bars-unpinned';
 /** Whether they scroll with the page instead of staying over it, in a window too low for them (AppShell). */
 export const barsUnpinned = () => document.documentElement.hasAttribute(UNPINNED);
 
-/** Calls `listener` whenever that changes, until the function returned is called. */
-export function onBarsUnpinned(listener: () => void): () => void {
+function onRoot(attribute: string, listener: () => void): () => void {
 	const observer = new MutationObserver(listener);
-	observer.observe(document.documentElement, { attributeFilter: [UNPINNED] });
+	observer.observe(document.documentElement, { attributeFilter: [attribute] });
 	return () => observer.disconnect();
 }
+
+/** Calls `listener` whenever that changes, until the function returned is called. */
+export const onBarsUnpinned = (listener: () => void) => onRoot(UNPINNED, listener);
+
+/**
+ * Calls `listener` once the phone's tab bar has come or gone, until the function returned is called. It
+ * goes while the keyboard is up where that shrinks the window, and comes back after the window's
+ * `resize` was heard.
+ */
+export const onTabBar = (listener: () => void) => onRoot('data-tab-bar', listener);
 
 /**
  * What the shell's bars take of a page they are pinned over, in px, whether they are now or not

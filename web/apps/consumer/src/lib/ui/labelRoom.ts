@@ -5,10 +5,29 @@ export interface TextPlace {
 	bottom: number;
 }
 
+/** Where a floating button showing its icon alone starts and tops, in the window, in px. */
+export interface IconPlace {
+	start: number;
+	top: number;
+}
+
 /** What stays free between them. */
 const GAP = 8;
 
 const px = (value: string) => parseFloat(value) || 0;
+
+/** That place, whatever it shows now: a square at its corner at the end, from which it is also scaled. */
+export function iconPlace(button: HTMLElement): IconPlace | undefined {
+	if (getComputedStyle(button).position !== 'fixed') return undefined;
+	const { right, bottom } = button.getBoundingClientRect();
+	return { start: right - button.offsetHeight, top: bottom - button.offsetHeight };
+}
+
+/** Whether the icon stands elsewhere, not only a part of a pixel off as its button folds. */
+export function moved(from: IconPlace | undefined, to: IconPlace | undefined): boolean {
+	if (!from || !to) return from !== to;
+	return Math.abs(from.start - to.start) > 0.1 || Math.abs(from.top - to.top) > 0.1;
+}
 
 /**
  * Whether a floating button (Fab.svelte) with its label in sight would reach over `text`. The label is

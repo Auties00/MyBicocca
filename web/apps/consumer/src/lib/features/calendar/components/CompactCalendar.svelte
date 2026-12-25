@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
-	import type { TextPlace } from '#lib/ui/labelRoom.ts';
+	import type { IconPlace, TextPlace } from '#lib/ui/labelRoom.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
@@ -36,15 +37,24 @@
 		if (view !== initialView) switchedView = true;
 	});
 
+	/** The gap between the agenda sheet and the legend. */
+	const SHEET_GAP = 16;
+
 	let drag = $state(0);
 	let agendaProgress = $state(0);
 	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
 	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
 	/* The day's heading does not scroll away from under the button: the label gives way to it. */
 	let heading = $state.raw<TextPlace>();
+	let fabIcon = $state.raw<IconPlace>();
 	let sheetRoom = $state(220);
-	/* Room below the month for the collapsed sheet in a low window, so the page scrolls past it. */
-	let sheetOverlap = $state(0);
+	let sheetHeight = $state(0);
+	/*
+	 * Room below the month for a collapsed sheet that covers it, so the page scrolls past it: the page
+	 * ends with the legend, and going on below it for the sheet's height and the gap it scrolls by just
+	 * what is covered.
+	 */
+	const sheetOverlap = $derived(sheetRoom < sheetHeight ? sheetHeight + SHEET_GAP : 0);
 
 	const segments = $derived([
 		{ value: 'day' as const, caption: m.calendar_view_day(), label: weekdayDay(date) },
@@ -68,29 +78,31 @@
 		}
 	}
 
-	/** The least the agenda sheet takes, and the gap between it and the legend. */
-	const SHEET_MIN = 160;
-	const SHEET_GAP = 16;
-
 	/* The agenda sheet takes the room the month grid leaves, measured from the legend down. */
 	function measureRoom(legend: HTMLElement) {
 		const update = () => {
 			// Measured as if scrolled to the top, where the sheet first opens.
-			const room =
+			sheetRoom =
 				window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - SHEET_GAP;
-			sheetRoom = Math.max(SHEET_MIN, room);
-			// The page ends with the legend. To scroll the legend clear of a sheet that covers it, the page
-			// must go on below it for the sheet's height and the gap: it then scrolls by just what is
-			// covered.
-			sheetOverlap = room < SHEET_MIN ? SHEET_MIN + SHEET_GAP : 0;
 		};
-		const observer = new ResizeObserver(update);
+		// On the next frame: the room below the month is a part of the size followed here, and must not
+		// change while sizes are being told, which browsers report as an error of the page.
+		let frame = 0;
+		const observer = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(update);
+		});
 		observer.observe(legend);
 		// The legend moves without resizing when the month above it grows (fonts, the month's events).
 		if (legend.parentElement) observer.observe(legend.parentElement);
 		observer.observe(document.documentElement);
 		update();
-		return () => observer.disconnect();
+		const off = on(window, 'resize', update);
+		return () => {
+			off();
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
 	}
 
 	function pick(day: string) {
@@ -158,7 +170,13 @@
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
 					</div>
-					<AgendaSheet collapsed={sheetRoom} bind:progress={agendaProgress} bind:heading>
+					<AgendaSheet
+						room={sheetRoom}
+						bind:collapsed={sheetHeight}
+						bind:progress={agendaProgress}
+						bind:heading
+						button={fabIcon}
+					>
 						{#snippet children(expanded)}
 							<AgendaList
 								{date}
@@ -188,6 +206,7 @@
 	fade={fabFade}
 	spacer={false}
 	clearOf={view === 'month' ? heading : undefined}
+	bind:iconAt={fabIcon}
 	onclick={ctl.calendars.showList}
 />
 

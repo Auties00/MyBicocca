@@ -90,7 +90,7 @@
 				{date === today ? m.calendar_agenda_today() : m.calendar_agenda_selected()}
 			</p>
 			<h2 id={headingId} class={['date', heading]}>{dayMonth(date)}</h2>
-			<p class="count">
+			<p class="count" data-sheet-line>
 				{#if loading}
 					<Skeleton variant="text" width="5em" />
 				{:else}
@@ -105,7 +105,7 @@
 				{/each}
 			</div>
 		{:else if events.length === 0}
-			<p class="none">{m.calendar_no_events()}</p>
+			<p class="none" data-sheet-line>{m.calendar_no_events()}</p>
 		{:else}
 			<ul class="rows">
 				{#each events as event (event.id)}
