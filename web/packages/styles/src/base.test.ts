@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { legacyStyles } from './legacyStyles.ts';
+
+// Each test builds, and the build's tools alone can take 5 s to read from a slow disk.
+vi.setConfig({ testTimeout: 60_000 });
 
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -13,6 +17,7 @@ async function shipped(): Promise<string> {
 	const built = await build({
 		configFile: false,
 		logLevel: 'silent',
+		css: { postcss: { plugins: [legacyStyles()] } },
 		build: { write: false, target: targets, rolldownOptions: { input: file('./base.css') } }
 	});
 	const { output } = Array.isArray(built) ? built[0] : (built as Exclude<typeof built, unknown[]>);
@@ -51,4 +56,23 @@ it('leaves the size of texts to the page, on an iPhone on its side as in Firefox
 	const last = (names: RegExp) => told.findLast(({ name }) => names.test(name))?.value;
 	expect(last(/^-webkit-/)).toBe('100%');
 	expect(last(/^-(webkit|moz)-/)).toBe('none');
+});
+
+it('breaks long words with a hyphen in a window as narrow as a phone zoomed to 300%, but no field', async () => {
+	const css = await shipped();
+	// As Chrome 91 and Safari 15.5 read a query, once more for browsers without layers.
+	const narrow = [
+		...css.matchAll(/@media \(max-width:\s*([\d.]+)px\)\s*\{((?:[^{}]*\{[^{}]*\})*)/g)
+	].filter(([, , rules]) => rules.includes('hyphens'));
+	expect(narrow.length).toBeGreaterThan(0);
+	for (const [, width, rules] of narrow) {
+		// Wider than any phone's third, narrower than a small phone.
+		expect(Number(width)).toBeGreaterThan(430 / 3);
+		expect(Number(width)).toBeLessThan(320);
+		const said = (element: string) =>
+			new RegExp(`(?:^|\\})\\s*${element}\\s*\\{([^}]*)`).exec(rules)?.[1].split(/;\s*/);
+		// Safari before 17 knows only its own name of it.
+		expect(said('html')).toEqual(['-webkit-hyphens:auto', 'hyphens:auto']);
+		expect(said('input')).toEqual(['-webkit-hyphens:manual', 'hyphens:manual']);
+	}
 });
