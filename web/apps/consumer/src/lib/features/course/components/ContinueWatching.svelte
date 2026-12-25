@@ -165,12 +165,11 @@
 		font: var(--type-meta);
 	}
 
+	/* Whole, on as many lines as it takes: nothing else on the page says which part it is in. */
 	.section {
-		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
-		white-space: nowrap;
-		text-overflow: ellipsis;
+		overflow-wrap: break-word;
 	}
 
 	.actions {
@@ -224,10 +223,6 @@
 
 	:global(html[data-large-text]) .title {
 		display: block;
-	}
-
-	:global(html[data-large-text]) .section {
-		white-space: normal;
 	}
 
 	/* Side by side while the button's word fits whole, otherwise one under the other. */
