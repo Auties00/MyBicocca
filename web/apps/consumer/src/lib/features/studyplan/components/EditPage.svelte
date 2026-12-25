@@ -133,9 +133,10 @@
 	let wide = $state(false);
 
 	function measure(node: HTMLElement) {
-		const observer = new ResizeObserver(([entry]) => {
-			wide = entry.contentBoxSize[0].inlineSize >= TWO_PANE;
-		});
+		const look = () => (wide = node.getBoundingClientRect().width >= TWO_PANE);
+		// At once: the browser tells it only after a first layout, in one column.
+		look();
+		const observer = new ResizeObserver(look);
 		observer.observe(node);
 		return () => observer.disconnect();
 	}
