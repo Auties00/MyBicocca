@@ -172,6 +172,13 @@ export function nativeBars(xml: string, screen: { width: number; height: number 
 	return { top: Math.min(top, screen.height), bottom: Math.min(bottom, screen.height) };
 }
 
+/** The app's own controls outside the page, by name or type: Safari's bars, and none in a Home Screen web app. The status bar is the system's, not in an app's tree. */
+export function nativeControls(xml: string): string[] {
+	return nativeElements(xml)
+		.elements.filter((e) => !CONTAINERS.test(e.type))
+		.map((e) => e.label || e.type.replace('XCUIElementType', ''));
+}
+
 /**
  * The page's visual viewport in screenshot pixels: across the web view, from below the top bars, as
  * tall as the page says it is at the pixels per CSS pixel the width gives. Kept inside the screen.

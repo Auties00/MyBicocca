@@ -153,6 +153,7 @@ class Desktop implements DesktopDevice {
 	readonly print?: Device['print'];
 	readonly devtoolsCommand?: Device['devtoolsCommand'];
 	readonly install?: Device['install'];
+	readonly surroundings?: Device['surroundings'];
 	readonly opened?: Device['opened'];
 	readonly replaceTab?: Device['replaceTab'];
 	readonly film?: Device['film'];
@@ -249,6 +250,13 @@ class Desktop implements DesktopDevice {
 		const sameBrowserApp = !!app?.owner;
 		if (this.engine !== 'safari') this.print = () => this.guard(() => this.pdf());
 		if (this.engine === 'chromium') this.devtoolsCommand = (command: string, params?: object) => this.guard(() => this.cdp(command, params ?? {}));
+		// The window as the browser gives it, less the page in it: the driver reads both.
+		if (!options.headless)
+			this.surroundings = () =>
+				this.guard(async () => {
+					const s = await this.on();
+					return { height: barsOf(await s.getWindowRect(), await metrics(s)).top };
+				});
 		if (sameBrowserApp) return;
 		// What follows belongs to a browser, not to an app window beside its page.
 		if (this.engine !== 'safari')

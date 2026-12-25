@@ -11,7 +11,7 @@ import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, runSteps, steady, uncontrolled } from './steps.ts';
+import { arrived, runSteps, steady, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -359,5 +359,29 @@ describe('uncontrolled', () => {
 			}
 		} as unknown as Device;
 		await assert.rejects(uncontrolled(device, site, 'it has none'), /should run none \(it has none\): v1 install/);
+	});
+});
+
+describe('unlikeAnApp', () => {
+	const tab = { height: 148, controls: ['Address', 'Share'] };
+	const bare = { height: 62, controls: [] };
+	it('takes an app without bars that says it is one, by its display mode or as a Home Screen page', () => {
+		assert.deepEqual(unlikeAnApp({ standalone: true, homeScreen: false }, { height: 33 }, { height: 87 }), []);
+		assert.deepEqual(unlikeAnApp({ standalone: false, homeScreen: true }, bare, tab), []);
+	});
+	it('fails a normal tab, by the page, and by its controls or its height', () => {
+		assert.equal(unlikeAnApp({ standalone: false, homeScreen: false }, tab, tab).length, 2);
+		assert.equal(unlikeAnApp({ standalone: false, homeScreen: false }, { height: 87 }, { height: 87 }).length, 2);
+	});
+	it('fails bars around a page that says it is an app', () => {
+		assert.match(unlikeAnApp({ standalone: true, homeScreen: true }, { height: 62, controls: ['Address'] }, tab).join(), /controls.*Address/);
+		assert.match(unlikeAnApp({ standalone: true, homeScreen: false }, { height: 87 }, { height: 87 }).join(), /87 high around it, 87 around a tab/);
+	});
+	it('fails a look that sees no control around a tab either', () => {
+		assert.match(unlikeAnApp({ standalone: false, homeScreen: true }, bare, bare).join(), /says nothing/);
+	});
+	it('fails a page without bars that does not know it is an app, and one no window shows (headless)', () => {
+		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }, bare, tab).join(), /not standalone/);
+		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }).join(), /not standalone/);
 	});
 });
