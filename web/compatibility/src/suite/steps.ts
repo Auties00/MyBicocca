@@ -624,7 +624,7 @@ export async function axeFailures(d: Device, t: TestContext, where: string): Pro
 	// Measured mid-way: a colour may be one the page does not rest at.
 	if (found.unsettled) t.diagnostic(`${where}: axe ran with the page ${found.unsettled}`);
 	for (const issue of found.violations) {
-		const line = `${where}: ${issue.rule} (${issue.impact ?? 'no impact'}) ${issue.nodes.map((n) => n.target).join(', ')}`;
+		const line = `${where}: ${issue.rule} (${issue.impact ?? 'no impact'}) ${issue.nodes.map((n) => `${n.target} [${n.why}]`).join(', ')}`;
 		const serious = issue.impact === 'critical' || issue.impact === 'serious';
 		if (serious && !(issue.rule === 'aria-hidden-focus' && !found.inert)) fails.push(line);
 		else t.diagnostic(line);
