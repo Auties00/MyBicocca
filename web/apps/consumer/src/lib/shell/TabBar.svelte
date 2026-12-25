@@ -7,6 +7,7 @@
 	import { shownPath } from './pending.svelte.ts';
 	import { reselectDestination } from './reselect.ts';
 	import { keepCurrentDestination } from './tabMemory.svelte.ts';
+	import { fitNames } from './tabNames.ts';
 
 	interface Props {
 		destinationHref: (id: DestinationId) => string;
@@ -25,6 +26,7 @@
 
 <nav
 	class={['tabbar', { unpinned }]}
+	{@attach fitNames}
 	aria-label={m.shell_nav_label()}
 	style:--index={Math.max(0, index)}
 	style:--tab-count={primaryDestinations.length}
@@ -46,7 +48,7 @@
 				<destination.icon class="regular" />
 				<destination.iconActive class="filled" />
 			</span>
-			<span class="label">{destination.label()}</span>
+			<span class="label" data-tab-name>{destination.label()}</span>
 		</a>
 	{/each}
 </nav>
@@ -55,6 +57,9 @@
 	.tabbar {
 		/* Its labels are limited too. */
 		--icon-scale: 1;
+		--icon-top: 8px;
+		--icon-h: 30px;
+		--bar-pad: 4px;
 		position: fixed;
 		inset-inline: 0;
 		inset-block-end: 0;
@@ -68,7 +73,7 @@
 		margin-inline: auto;
 		/* Its gap to the screen's edge, or to the page's end. */
 		margin-block-end: calc(var(--chrome-bottom) + max(10px, var(--safe-bottom)));
-		padding-inline: 4px;
+		padding-inline: var(--bar-pad);
 		border-radius: var(--r-xl);
 		background: var(--veil-raised);
 		-webkit-backdrop-filter: var(--veil-filter);
@@ -83,10 +88,10 @@
 
 	.indicator {
 		position: absolute;
-		inset-block-start: 8px;
-		inset-inline-start: 4px;
-		inline-size: calc((100% - 8px) / var(--tab-count));
-		block-size: 30px;
+		inset-block-start: var(--icon-top);
+		inset-inline-start: var(--bar-pad);
+		inline-size: calc((100% - 2 * var(--bar-pad)) / var(--tab-count));
+		block-size: var(--icon-h);
 		transform: translateX(calc(var(--index) * 100%));
 		transition:
 			transform var(--dur-spring) var(--spring-standard),
@@ -113,7 +118,7 @@
 		justify-items: center;
 		align-content: start;
 		gap: 3px;
-		padding-block-start: 8px;
+		padding-block-start: var(--icon-top);
 		padding-inline: 6px;
 		color: var(--text-muted);
 		font: 600 0.6875rem / 1.2 var(--font-ui);
@@ -132,7 +137,7 @@
 	.icon {
 		display: grid;
 		place-items: center;
-		block-size: 30px;
+		block-size: var(--icon-h);
 		transition: transform var(--dur-spring) var(--spring-pop);
 	}
 
@@ -170,6 +175,71 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/*
+	 * In a window too narrow for the names (a phone's page zoomed to 150%), a step at a time, as far as
+	 * they need to stand whole (`fitNames`): first the room the bar and the tabs keep free.
+	 */
+	.tabbar:global([data-names]) {
+		--bar-pad: 2px;
+		inline-size: calc(100% - 8px);
+		max-inline-size: none;
+	}
+
+	.tabbar:global([data-names]) .tab {
+		padding-inline: 2px;
+	}
+
+	/* Then each tab as wide as its own name asks, the mark of the current one drawn by its icon. */
+	.tabbar:global([data-names~='packed']) {
+		grid-template-columns: repeat(var(--tab-count), auto);
+	}
+
+	.tabbar:global([data-names~='packed']) .tab {
+		padding-inline: 3px;
+	}
+
+	.tabbar:global([data-names~='packed']) .indicator {
+		display: none;
+	}
+
+	.tabbar:global([data-names~='packed']) .icon {
+		position: relative;
+		justify-self: stretch;
+	}
+
+	.tabbar:global([data-names~='packed']) .icon :global(svg) {
+		position: relative;
+	}
+
+	.tabbar:global([data-names~='packed']) .current .icon::before {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		inset-inline: max(0px, (100% - 56px) / 2);
+		border-radius: var(--r-pill);
+		background: var(--container);
+	}
+
+	/* Then narrower letters, never smaller ones. */
+	.tabbar:global([data-names~='narrow']) .tab {
+		font-stretch: 87.5%;
+		letter-spacing: 0;
+	}
+
+	.tabbar:global([data-names~='narrowest']) .tab {
+		font-stretch: 75%;
+		letter-spacing: 0;
+	}
+
+	/* At last the icons alone, all four: the names are not seen, still read out. */
+	.tabbar:global([data-names~='icons']) {
+		--icon-top: calc((var(--tabbar-h) - var(--icon-h)) / 2);
+	}
+
+	.tabbar:global([data-names~='icons']) .label {
+		opacity: 0;
 	}
 
 	@media print {
