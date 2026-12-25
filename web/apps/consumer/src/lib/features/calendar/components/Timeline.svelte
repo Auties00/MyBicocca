@@ -31,6 +31,7 @@
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import AllDayRow from './AllDayRow.svelte';
 	import EventCard from './EventCard.svelte';
+	import { pageSwipe } from './pageSwipe.ts';
 
 	interface Props {
 		/** The days on screen: one (day view) or seven (week view). */
@@ -153,11 +154,20 @@
 		)
 	);
 
+	const paging = pageSwipe({
+		swipes: () => swipe,
+		width: () => viewportWidth,
+		draw: (x, moving) => {
+			dragX = x;
+			settling = moving;
+		},
+		drag: (fraction) => ondrag?.(fraction),
+		page: (delta) => onpage?.(delta)
+	});
 	/* A swipe settles on its page, then the new days arrive: only then may the track recentre. */
 	$effect.pre(() => {
 		void days[0];
-		settling = false;
-		dragX = 0;
+		untrack(paging.arrived);
 	});
 
 	/*
@@ -383,66 +393,6 @@
 		return () => offs.forEach((off) => off());
 	}
 
-	/* Horizontal swipes page through days or weeks; vertical ones stay the browser's scroll. */
-	function swiping(element: HTMLElement) {
-		let start: { x: number; y: number; t: number; id: number } | null = null;
-		let horizontal = false;
-		const down = (event: PointerEvent) => {
-			if (!swipe || event.pointerType === 'mouse' || !event.isPrimary || settling) return;
-			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
-			horizontal = false;
-		};
-		const move = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			const dx = event.clientX - start.x;
-			const dy = event.clientY - start.y;
-			if (!horizontal) {
-				if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
-				else if (Math.abs(dx) > 10) {
-					horizontal = true;
-					element.setPointerCapture(event.pointerId);
-				}
-				return;
-			}
-			dragX = dx;
-			ondrag?.(-dx / Math.max(1, viewportWidth));
-		};
-		const up = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			const dx = event.clientX - start.x;
-			const velocity = dx / Math.max(1, event.timeStamp - start.t);
-			start = null;
-			if (!horizontal) return;
-			horizontal = false;
-			const delta = Math.abs(dx) > viewportWidth * 0.25 || Math.abs(velocity) > 0.45;
-			settling = true;
-			if (delta && event.type === 'pointerup') {
-				const direction = dx < 0 ? 1 : -1;
-				dragX = -direction * viewportWidth;
-				ondrag?.(direction);
-			} else {
-				dragX = 0;
-				ondrag?.(0);
-			}
-		};
-		const settled = (event: TransitionEvent) => {
-			if (event.target !== event.currentTarget || !settling) return;
-			if (dragX === 0) {
-				settling = false;
-				return;
-			}
-			onpage?.(dragX < 0 ? 1 : -1);
-		};
-		const offs = [
-			on(element, 'pointerdown', down),
-			on(element, 'pointermove', move),
-			on(element, 'pointerup', up),
-			on(element, 'pointercancel', up),
-			on(element.firstElementChild as HTMLElement, 'transitionend', settled)
-		];
-		return () => offs.forEach((off) => off());
-	}
-
 	function frame(
 		placed: Placement<CalendarEvent>,
 		columnWidth: number,
@@ -577,7 +527,7 @@
 					{/each}
 				</div>
 			</div>
-			<div class="viewport" {@attach measure} {@attach swiping}>
+			<div class="viewport" {@attach measure} {@attach paging.attach}>
 				<div
 					class={['track', { settling, swiping: swipe }]}
 					style:--pages={pages.length}

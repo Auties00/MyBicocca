@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import { monthOf } from '#lib/format/days.ts';
+	import { monthOf, type IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
@@ -42,7 +42,7 @@
 	/** The gap between the agenda sheet and the legend. */
 	const SHEET_GAP = 16;
 
-	let drag = $state(0);
+	let drag = $state.raw<{ from: IsoDate; by: number }>();
 	let agendaProgress = $state(0);
 	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
 	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
@@ -176,7 +176,7 @@
 							onpick={(day) => ctl.goTo(day)}
 						/>
 					</div>
-					<CalendarTimeline {ctl} ondrag={(fraction) => (drag = fraction)} />
+					<CalendarTimeline {ctl} ondrag={(by) => (drag = { from: date, by })} />
 				{:else if view === 'week'}
 					<CalendarTimeline {ctl} />
 				{:else}
