@@ -52,6 +52,10 @@ export function runtimeId(version: string) {
  * another size is refused early. The authority is the package's signature, checked with pkgutil.
  */
 export const PACKAGES: Record<string, { url: string; size: number }> = {
+	'15.2': {
+		url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_2-15.2.1.1643410298.dmg',
+		size: 5366291475
+	},
 	'15.4': {
 		url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_4-15.4.1.1650505652.dmg',
 		size: 5410170892

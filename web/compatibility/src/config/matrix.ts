@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { androidTargets } from './android.ts';
 import { groupOf } from './groups.ts';
-import { IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
+import { IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
 import { quarantine, quarantined } from './quarantine.ts';
 import { MAX_JOBS, type Runner } from './runners.ts';
 import { CheckedTarget, type Target } from './schema.ts';
@@ -98,9 +98,11 @@ function build(): Target[] {
 		if (!parsed.success) throw Error(`Target ${t.id}: ${z.prettifyError(parsed.error)}`);
 		return parsed.data;
 	});
-	if (!below(IOS_UNSUPPORTED, lowest.safari))
+	if (!below(IOS_UNSUPPORTED, IOS_GATE))
+		throw Error(`iOS ${IOS_UNSUPPORTED} is not below app.html's gate, iOS ${IOS_GATE}`);
+	if (below(IOS_ALLOWED, IOS_GATE) || !below(IOS_ALLOWED, lowest.safari))
 		throw Error(
-			`iOS ${IOS_UNSUPPORTED} is not below the oldest supported Safari, ${lowest.safari}`
+			`iOS ${IOS_ALLOWED} is not between app.html's gate (iOS ${IOS_GATE}) and the oldest supported Safari, ${lowest.safari}`
 		);
 	const ids = new Set<string>();
 	for (const t of out) {

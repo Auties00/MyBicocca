@@ -45,12 +45,12 @@ test('versions and runtimes', () => {
 	assert.equal(runtimeId('27.2.1'), 'com.apple.CoreSimulator.SimRuntime.iOS-27-2');
 });
 
-test('iOS 15.4 and 15.5 come from Apple’s packages, pinned with their size; the others from xcodebuild', () => {
-	for (const version of ['15.4', '15.5']) {
+test('iOS 15.2, 15.4 and 15.5 come from Apple’s packages, pinned with their size; the others from xcodebuild', () => {
+	for (const version of ['15.2', '15.4', '15.5']) {
 		const source = runtimeSource(version);
 		assert.ok(source.kind === 'package' && source.url.startsWith('https://') && source.size > 0, version);
 	}
-	assert.equal(runtimeSource('15.2').kind, 'xcodebuild');
+	assert.equal(runtimeSource('15.0').kind, 'xcodebuild');
 	assert.deepEqual(runtimeSource('17.5'), { kind: 'xcodebuild', args: ['-downloadPlatform', 'iOS', '-buildVersion', '17.5'] });
 	// From 26 Apple lists a universal and an arm64 runtime: the variant is named.
 	assert.deepEqual(runtimeSource('26.0'), {
