@@ -458,18 +458,49 @@ async function zoomByButtons(ui: Native, known: number, percent: number): Promis
 	}
 }
 
+/**
+ * An item of the open page menu, scrolled into sight if it stands below the menu's fold: on a turned
+ * iPhone SE Safari 17.5 shows 283 points of a menu 592 high, the site item in its hidden part (rented Mac,
+ * 25 Dec 2026). None if the menu does not hold it.
+ */
+async function menuItem(ui: Native, label: string): Promise<string | undefined> {
+	const wanted = `label == ${quote(label)}`;
+	for (let flicks = 0; ; flicks++) {
+		const [item] = await displayed(ui, wanted);
+		if (item) return item;
+		const [hidden] = await find(ui, '-ios predicate string', wanted);
+		if (!hidden) return undefined;
+		const r = await rectOf(ui, hidden).catch(gone);
+		if (!r) {
+			if (flicks === 3) return undefined;
+			continue;
+		}
+		const { height } = await ui.window();
+		const x = r.x + r.width / 2;
+		if (flicks === 3) {
+			// Back to its top, where `menuOpen` knows it: taken for closed, it would stay open over the page.
+			for (let back = 0; back < 3; back++) await flick(ui, { x, y: height * 0.4 }, { x, y: height * 0.8 }, 400);
+			await delay(700);
+			return undefined;
+		}
+		const [from, to] = r.y > height / 2 ? [0.7, 0.3] : [0.4, 0.8];
+		await flick(ui, { x, y: height * from }, { x, y: height * to }, 400);
+		await delay(700);
+	}
+}
+
 /** Asks Safari for the desktop or the mobile site of the page's site. */
 export async function desktopSite(ui: Native, desktop: boolean) {
 	await openPageMenu(ui);
 	const wanted = desktop ? 'Request Desktop Website' : 'Request Mobile Website';
 	const other = desktop ? 'Request Mobile Website' : 'Request Desktop Website';
-	const [item] = await displayed(ui, `label == ${quote(wanted)}`);
+	const item = await menuItem(ui, wanted);
 	if (item) {
 		await ui.browser.elementClick(item);
 		await delay(1500);
 		return;
 	}
-	const already = (await displayed(ui, `label == ${quote(other)}`)).length > 0;
+	const already = (await menuItem(ui, other)) !== undefined;
 	const shows = already ? '' : await contents(ui);
 	await closePageMenu(ui);
 	if (!already) throw new Untouched(`Safari's page menu offers neither ${wanted} nor ${other}; it shows ${shows}`);

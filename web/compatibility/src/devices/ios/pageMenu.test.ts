@@ -5,7 +5,7 @@
 // restore, and 537 scenarios failed on "no Page Zoom").
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Untouched, zoom, type Native } from './ui.ts';
+import { desktopSite, Untouched, zoom, type Native } from './ui.ts';
 
 const STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 
@@ -163,4 +163,55 @@ test('Safari 18 and later: Page Zoom by its two buttons, from the zoom the devic
 test('Safari 18 and later: with no zoom known, no percentage is guessed', async () => {
 	const { ui } = safari18({ open: false, percent: 100 });
 	await assert.rejects(zoom(ui, 125), /shows no Page Zoom/);
+});
+
+/** Safari 17.5's menu on a turned iPhone SE, 283 points of it in sight below 70: `site` is its item, 354 below its top; `never`: it never counts as shown. */
+function lowMenu(site: string, never = false) {
+	const state = { open: false, scrolled: 0, clicks: [] as string[], flicks: 0 };
+	const places: Record<string, number> = { Reset: 0, 'Show Reader': 68, [site]: 354 };
+	const top = (id: string) => (id === 'Page Settings' ? 7 : 70 + places[id]! - state.scrolled);
+	const shown = (id: string) => id === 'Page Settings' || (state.open && !(never && id === site) && top(id) >= 60 && top(id) + 68 <= 353);
+	const browser = {
+		findElements: async (_using: string, predicate: string) => {
+			if (predicate.includes('PageFormatMenuButton')) return [{ ELEMENT: 'Page Settings' }];
+			const wanted = predicate.includes('MATCHES') ? 'Reset' : predicate;
+			return Object.keys(places)
+				.filter((id) => state.open && wanted.includes(id))
+				.map((id) => ({ ELEMENT: id }));
+		},
+		isElementDisplayed: async (id: string) => shown(id),
+		getElementAttribute: async (id: string, name: string) => (name === 'label' ? id : name === 'type' ? 'XCUIElementTypeButton' : id === 'Reset' ? '100%' : null),
+		getElementRect: async (id: string) => ({ x: 175, y: top(id), width: 405, height: 68 }),
+		elementClick: async (id: string) => {
+			assert.ok(shown(id), `${id} was pressed out of sight`);
+			state.clicks.push(id);
+			state.open = id === 'Page Settings' ? !state.open : false;
+		},
+		execute: async (name: string, { fromY, toY }: { fromY: number; toY: number }) => {
+			assert.equal(name, 'mobile: dragFromToWithVelocity');
+			state.flicks++;
+			state.scrolled = Math.max(0, Math.min(309, state.scrolled + 2 * (fromY - toY)));
+		}
+	};
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 667, height: 375 }) } as unknown as Native;
+	return { ui, state };
+}
+
+test("the desktop site's item below the fold of a low menu is scrolled to and pressed", { timeout: 30_000 }, async () => {
+	const { ui, state } = lowMenu('Request Desktop Website');
+	await desktopSite(ui, true);
+	assert.deepEqual(state.clicks, ['Page Settings', 'Request Desktop Website']);
+	assert.equal(state.flicks, 1);
+});
+
+test('a site that already is as asked leaves the low menu closed', { timeout: 30_000 }, async () => {
+	const { ui, state } = lowMenu('Request Mobile Website');
+	await desktopSite(ui, true);
+	assert.deepEqual(state.clicks, ['Page Settings', 'Page Settings']);
+});
+
+test('an item that never comes into sight is an error, and the low menu is closed again', { timeout: 30_000 }, async () => {
+	const { ui, state } = lowMenu('Request Desktop Website', true);
+	await assert.rejects(desktopSite(ui, true), (error: Error) => error instanceof Untouched && /offers neither/.test(error.message));
+	assert.equal(state.open, false);
 });
