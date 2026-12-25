@@ -3,6 +3,8 @@
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import { barsUnpinned, onBarsUnpinned } from '#lib/ui/shellBars.ts';
+	import { agendaDrag } from './agendaDrag.ts';
 	import { openHeight } from './agendaHeight.ts';
 
 	interface Props {
@@ -14,9 +16,6 @@
 	}
 
 	let { collapsed, progress = $bindable(0), children }: Props = $props();
-
-	/** Android's fling threshold, 800 px/s. */
-	const FLING = 0.8;
 
 	let viewport = $state(800);
 	/** The room the open sheet leaves above it for the top bar, and what is under it, in px. */
@@ -43,69 +42,29 @@
 			above = parseFloat(scrollMarginTop) || 0;
 			under = parseFloat(bottom) || 0;
 		};
-		update();
-		return on(window, 'resize', update);
+		/* In a window too low for the shell's bars it stands in the page, collapsed: nothing opens it. */
+		const inPage = () => {
+			update();
+			if (!barsUnpinned()) return;
+			dragging = false;
+			progress = 0;
+		};
+		inPage();
+		const offs = [on(window, 'resize', update), onBarsUnpinned(inPage)];
+		return () => offs.forEach((off) => off());
 	}
 
-	/* Collapsed, the whole sheet drags; expanded, only its header does and the list scrolls. */
 	function drag(element: HTMLElement) {
-		let start: { y: number; progress: number; id: number } | null = null;
-		let moved = false;
-		let lastY = 0;
-		let lastT = 0;
-		let velocity = 0;
-		const down = (event: PointerEvent) => {
-			if (event.button !== 0) return;
-			const fromHeader = (event.target as Element).closest('[data-sheet-header]') !== null;
-			if (progress === 1 && !fromHeader) return;
-			start = { y: event.clientY, progress, id: event.pointerId };
-			moved = false;
-			lastY = event.clientY;
-			lastT = event.timeStamp;
-			velocity = 0;
-		};
-		const move = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			const dy = event.clientY - start.y;
-			if (!moved) {
-				if (Math.abs(dy) < 6) return;
-				moved = true;
-				dragging = true;
-				element.setPointerCapture(event.pointerId);
-			}
-			const next = Math.min(1, Math.max(0, start.progress - dy / travel));
-			if ((next === 0 || next === 1) && next !== progress) haptics.feather();
-			progress = next;
-			const dt = event.timeStamp - lastT;
-			if (dt > 0) velocity = (event.clientY - lastY) / dt;
-			lastY = event.clientY;
-			lastT = event.timeStamp;
-		};
-		const up = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			start = null;
-			if (!moved) return;
-			dragging = false;
-			if (velocity < -FLING) settle(1);
-			else if (velocity > FLING) settle(0);
-			else settle(progress >= 0.5 ? 1 : 0);
-		};
-		/* A drag is not a tap: the row under the finger must not open. */
-		const click = (event: MouseEvent) => {
-			if (moved) {
-				event.stopPropagation();
-				event.preventDefault();
-				moved = false;
-			}
-		};
-		const offs = [
-			on(element, 'pointerdown', down),
-			on(element, 'pointermove', move),
-			on(element, 'pointerup', up),
-			on(element, 'pointercancel', up),
-			on(element, 'click', click, { capture: true })
-		];
-		return () => offs.forEach((off) => off());
+		return agendaDrag(element, {
+			progress: () => progress,
+			travel: () => travel,
+			move: (to) => {
+				if ((to === 0 || to === 1) && to !== progress) haptics.feather();
+				progress = to;
+			},
+			dragging: (now) => (dragging = now),
+			settle
+		});
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -168,7 +127,7 @@
 		inset-inline: 0;
 		inset-block-end: var(--chrome-bottom);
 		/* The top bar and a gap, which the open sheet stays clear of (`measure`). */
-		scroll-margin-block-start: calc(var(--topbar-h) + var(--safe-top) + 8px);
+		scroll-margin-block-start: calc(var(--shell-inset-top) + 8px);
 		z-index: calc(var(--z-nav) - 1);
 		pointer-events: none;
 	}
@@ -233,5 +192,28 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		touch-action: pan-y;
+	}
+
+	/*
+	 * In a window too low for the shell's bars (AppShell) a sheet over the month would leave no room to
+	 * scroll it from: the day's agenda follows the month in the page (important: over the heights above,
+	 * set on the element).
+	 */
+	:global(html[data-bars-unpinned]) .presence {
+		position: relative;
+		inset: auto;
+	}
+
+	:global(html[data-bars-unpinned]) .sheet {
+		block-size: auto !important;
+		border-radius: 0;
+		box-shadow: none;
+		transform: none;
+		touch-action: auto;
+	}
+
+	:global(html[data-bars-unpinned]) .header,
+	:global(html[data-bars-unpinned]) .scrim {
+		display: none;
 	}
 </style>

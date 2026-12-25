@@ -93,7 +93,7 @@
 		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
-		scroll-margin-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 16px);
+		scroll-margin-block-start: calc(var(--shell-inset-top) + var(--control-h-lg) + 16px);
 	}
 
 	:global(li:first-child) > .group {

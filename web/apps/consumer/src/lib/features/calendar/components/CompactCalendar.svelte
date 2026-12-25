@@ -246,4 +246,9 @@
 		gap: var(--sp-5);
 		padding: var(--sp-1) var(--gutter) 0;
 	}
+
+	/* The agenda follows the month there (AgendaSheet): nothing covers its end. */
+	:global(html[data-bars-unpinned]) .month {
+		padding-block-end: var(--sp-5) !important;
+	}
 </style>

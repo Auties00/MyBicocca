@@ -110,6 +110,11 @@
 		scroll-padding-block-end: calc(var(--tabbar-h) + max(10px, var(--safe-bottom)) + var(--sp-4));
 	}
 
+	/* Bars that scroll with the page (AppShell `data-bars-unpinned`) cover nothing: only a strip does. */
+	html[data-bars-unpinned] {
+		scroll-padding-block: calc(var(--safe-top) + var(--sticky-strip, 0px) + 8px) 8px;
+	}
+
 	/* A page that fills the viewport (<Page fill="viewport">) doesn't scroll: no gutter beside it. */
 	html:has([data-page-fill='viewport']) {
 		scrollbar-gutter: auto;

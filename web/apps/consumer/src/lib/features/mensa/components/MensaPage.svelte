@@ -111,6 +111,7 @@
 	import BarcodeCard from './BarcodeCard.svelte';
 	import CatalogView from './CatalogView.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface FavoriteDish {
 		id: number;
@@ -2334,7 +2335,7 @@
 </Page>
 
 {#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
-	<div class="mobile-cart-bar">
+	<div class="mobile-cart-bar" {@attach pinIfRoom(12)}>
 		<div class="mobile-cart-meta">
 			<strong>{selectedDishCount} · {m.mensa_order_heading()}</strong>
 			{#if pricingBusy}
@@ -3771,6 +3772,12 @@
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-3);
+	}
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.mobile-cart-bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+		margin-inline: var(--sp-4);
 	}
 	.mobile-cart-meta {
 		display: grid;

@@ -10,9 +10,11 @@
 
 	interface Props {
 		destinationHref: (id: DestinationId) => string;
+		/** In a window too low for it (AppShell): at the page's end, not over it. */
+		unpinned?: boolean;
 	}
 
-	let { destinationHref }: Props = $props();
+	let { destinationHref, unpinned = false }: Props = $props();
 
 	const active = $derived(activeDestination(page.url.pathname));
 	/* A tap is answered at once: the destination being loaded already shows as current. */
@@ -23,7 +25,7 @@
 
 <!-- data-shell-tabbar: base.css keeps focus and anchor scrolling clear of the bar while it is here. -->
 <nav
-	class="tabbar"
+	class={['tabbar', { unpinned }]}
 	aria-label={m.shell_nav_label()}
 	style:--index={Math.max(0, index)}
 	style:--tab-count={primaryDestinations.length}
@@ -54,7 +56,7 @@
 	.tabbar {
 		position: fixed;
 		inset-inline: 0;
-		inset-block-end: calc(var(--chrome-bottom) + max(10px, var(--safe-bottom)));
+		inset-block-end: 0;
 		z-index: var(--z-nav);
 		display: grid;
 		grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
@@ -63,6 +65,8 @@
 		max-inline-size: calc(100% - 20px);
 		block-size: var(--tabbar-h);
 		margin-inline: auto;
+		/* Its gap to the screen's edge, or to the page's end. */
+		margin-block-end: calc(var(--chrome-bottom) + max(10px, var(--safe-bottom)));
 		padding-inline: 4px;
 		border-radius: var(--r-xl);
 		background: var(--veil-raised);
@@ -70,6 +74,10 @@
 		backdrop-filter: var(--veil-filter);
 		box-shadow: var(--elev-3), var(--inner-light);
 		view-transition-name: shell-tabbar;
+	}
+
+	.unpinned {
+		position: relative;
 	}
 
 	.indicator {

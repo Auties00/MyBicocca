@@ -245,7 +245,7 @@
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
-		scroll-margin-block: calc(var(--topbar-h) + 24px);
+		scroll-margin-block: calc(var(--shell-inset-top) + 24px);
 	}
 
 	.question:focus {

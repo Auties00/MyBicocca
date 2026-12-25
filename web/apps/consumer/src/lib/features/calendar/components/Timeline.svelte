@@ -756,6 +756,20 @@
 		scrollbar-width: none;
 	}
 
+	/*
+	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
+	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
+	 */
+	:global(html[data-bars-unpinned]) .narrow .scroller {
+		flex: none;
+		block-size: calc(100dvh - var(--control-h));
+		overscroll-behavior-y: auto;
+	}
+
+	:global(html[data-bars-unpinned]) .narrow .head {
+		position: relative;
+	}
+
 	.narrow .grid {
 		padding-inline-end: var(--sp-2);
 	}

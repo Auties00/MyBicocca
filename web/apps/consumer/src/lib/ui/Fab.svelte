@@ -257,6 +257,29 @@
 		outline-offset: 2px;
 	}
 
+	/*
+	 * In a window too low for the shell's bars (AppShell) it would cover half of what is left: it
+	 * stands after the page's content, as the tab bar does.
+	 */
+	:global(html[data-bars-unpinned]) .fab {
+		position: relative;
+		inset: auto;
+		display: flex;
+		flex: none;
+		align-self: flex-end;
+		justify-self: end;
+		inline-size: fit-content;
+		margin-inline-start: auto;
+	}
+
+	:global(html[data-bars-unpinned] [data-page-fill]) .fab {
+		margin: var(--sp-3) var(--gutter) var(--sp-4) auto;
+	}
+
+	:global(html[data-bars-unpinned]) .space {
+		display: none;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.fab,
 		.label {

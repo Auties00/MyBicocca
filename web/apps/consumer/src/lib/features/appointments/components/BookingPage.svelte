@@ -47,6 +47,7 @@
 	import Recap from './Recap.svelte';
 	import TimeSlots from './TimeSlots.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		serviceId: number;
@@ -539,7 +540,7 @@
 				<div class="single pick">
 					{@render calendar()}
 					{@render times()}
-					<div class="bar">
+					<div class="bar" {@attach pinIfRoom(12)}>
 						<div class="bar-text">
 							<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
 							<p class="bar-when" aria-live="polite">
@@ -693,6 +694,12 @@
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-3), var(--inner-light);
+	}
+
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
 	}
 
 	.bar-text {

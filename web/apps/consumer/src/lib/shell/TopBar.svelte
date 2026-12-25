@@ -26,11 +26,20 @@
 		compact: boolean;
 		/** Typing with less than three bars of page left: the bar steps aside from the field (AppShell). */
 		aside?: boolean;
+		/** In a window too low for it (AppShell): it scrolls away with the page. */
+		unpinned?: boolean;
 		account: AccountModel;
 		destinationHref: (id: DestinationId) => string;
 	}
 
-	let { chrome, compact, aside = false, account, destinationHref }: Props = $props();
+	let {
+		chrome,
+		compact,
+		aside = false,
+		unpinned = false,
+		account,
+		destinationHref
+	}: Props = $props();
 
 	const me = $derived(account.accounts.find((a) => a.id === account.activeId));
 	const accountHrefs: readonly string[] = [shellHref('profile'), shellHref('settings')];
@@ -63,10 +72,15 @@
 	const accountRoot = $derived(compact && accountHrefs.includes(path));
 	/*
 	 * Between a navigation and the new page's header reporting, the state still describes the page
-	 * left behind: it is dropped rather than shown for a frame or two under the new URL.
+	 * left behind: it is dropped rather than shown for a frame or two under the new URL. A bar that
+	 * scrolls away never takes over the title: gone with it, or both in sight.
 	 */
 	const current = $derived(
-		chrome.header.path === page.url.pathname ? chrome.header : { collapsed: false }
+		chrome.header.path !== page.url.pathname
+			? { collapsed: false }
+			: unpinned
+				? { ...chrome.header, collapsed: !!chrome.header.inBar }
+				: chrome.header
 	);
 	const header = $derived(
 		accountRoot
@@ -93,7 +107,8 @@
 			shown,
 			'brand-away': brandAway,
 			switching,
-			aside
+			aside,
+			unpinned
 		}
 	]}
 	inert={!shown || aside}
@@ -184,6 +199,10 @@
 		visibility: hidden;
 	}
 
+	.unpinned {
+		position: relative;
+	}
+
 	.shown {
 		background: var(--veil);
 		-webkit-backdrop-filter: var(--veil-filter);
@@ -210,7 +229,7 @@
 	}
 
 	/* Over a page that fills the viewport (the map), the bar floats like the tab bar. */
-	:global(.shell:has([data-page-fill='viewport'])) .compact {
+	:global(.shell:has([data-page-fill='viewport'])) .compact:not(.unpinned) {
 		margin-block-end: calc(-1 * (var(--topbar-h) + var(--safe-top)));
 	}
 
