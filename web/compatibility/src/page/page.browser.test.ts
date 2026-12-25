@@ -1283,6 +1283,38 @@ for (const browserName of browsers)
 			assert.equal(await call('focusTooltip'), null, 'one that is not drawn');
 		});
 
+		test('toastOver names a toast that keeps a finger from the marked control, and only that', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const add = (id: string, text: string, css: string) => {
+					const b = Object.assign(document.createElement('button'), { id, textContent: text });
+					b.style.cssText = 'position:fixed;height:40px;width:160px;' + css;
+					document.body.append(b);
+				};
+				add('tag', 'Collega tag', 'left:20px;bottom:20px');
+				add('corner', 'Angolo', 'left:310px;bottom:60px');
+				add('twin-free', 'Gemello', 'left:20px;top:20px');
+				add('twin-under', 'Gemello', 'left:200px;bottom:20px');
+				const toaster = Object.assign(document.createElement('section'), { className: 'toaster' });
+				toaster.innerHTML = '<ol style="margin:0;padding:0"><li class="toast success">Tag <b>scollegato.</b> <button aria-label="Chiudi">x</button></li></ol>';
+				toaster.style.cssText = 'position:fixed;left:0;width:420px;bottom:16px;height:56px;z-index:10;background:#fff';
+				document.body.append(toaster);
+			});
+			assert.equal(await call('seek', { css: '#tag' }), 'found');
+			assert.equal(await call('toastOver'), 'Tag scollegato. x', 'a toast over the whole control');
+			assert.equal(await call('seek', { css: '.toaster button[aria-label=Chiudi]' }), 'found');
+			assert.equal(await call('toastOver'), null, "the toast's own button is pressed at once");
+			assert.equal(await call('seek', { css: '#corner' }), 'found');
+			assert.equal(await call('toastOver'), null, 'a toast over a corner leaves a column to press');
+			assert.equal(await call('seek', { css: 'button', text: 'Gemello' }), 'found');
+			assert.equal(await call('toastOver'), null, 'the free one of two matches is the one marked');
+			await browser.execute(() => (document.querySelector<HTMLElement>('.toast')!.style.opacity = '0'));
+			assert.equal(await call('seek', { css: '#tag' }), 'found');
+			assert.equal(await call('toastOver'), null, 'a toast faded out');
+			await browser.execute(() => document.querySelector('.toaster')!.remove());
+			assert.equal(await call('toastOver'), null, 'no toast');
+		});
+
 		test('aimed gives the figures when the visible part the browser reports runs past the window', async () => {
 			await open('checks');
 			await browser.execute(() => {

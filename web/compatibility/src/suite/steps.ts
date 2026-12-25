@@ -14,7 +14,7 @@ import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
-import { GivenUp, isDeath, maybeContext, Skip, skip } from './context.ts';
+import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
 
 
 /** Errors no poll may wait through. */
@@ -181,6 +181,33 @@ export async function path(d: Device): Promise<string> {
 }
 
 /**
+ * How long a toast of the app's over a control is waited for: the longest the app shows one by itself
+ * (ToastHost: 5 s, 8 s with an Undo button) and 2 s more.
+ */
+export const TOAST_WAIT = 10_000;
+
+/**
+ * A toast of the app's that keeps a finger from the control `steady` just marked (page/seek's
+ * `toastOver`: not one over a corner, never the toast's own buttons): a person waits for it to go, as
+ * it does by itself, and then presses. A person cannot press the control meanwhile either, so the wait
+ * is no finding's end: the report's notes name the control, the toast and the page, each time. One
+ * still over it after TOAST_WAIT stays (the app keeps some until they are closed: the re-sign-in
+ * warning, a check-in's outcomes): the step fails on it, naming it.
+ */
+async function toastGone(d: Device, what: { css: string; text?: string }) {
+	const over = await d.call('toastOver', [], { again: true });
+	if (!over) return;
+	const started = Date.now();
+	await until(() => d.call('toastOver', [], { again: true }), (now) => !now, 'the toast to go', TOAST_WAIT).catch((error: unknown) => {
+		if (fatal(error)) throw error;
+		throw Error(`${describeControl(what)}: under a toast of the app's that stayed ${TOAST_WAIT / 1000} s: "${over}"`);
+	});
+	const note = `${describeControl(what)} was under a toast of the app's ("${over}") at ${await path(d)}: pressed once it had gone, ${Date.now() - started} ms later`;
+	console.log(note);
+	noteInReport(note);
+}
+
+/**
  * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
  * time; anything else the press throws fails the step.
@@ -189,6 +216,7 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 	const end = Date.now() + timeout;
 	for (;;) {
 		await steady(d, what, Math.max(1000, end - Date.now()));
+		await toastGone(d, what);
 		try {
 			await d.press(what);
 			return;

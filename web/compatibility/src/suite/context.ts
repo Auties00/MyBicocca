@@ -184,8 +184,15 @@ type Restore = (d: Device, site: Site) => Promise<void>;
 interface ScenarioScope {
 	lease: Device;
 	undo: Restore[];
+	/** Puts a line in the scenario's notes, which the report shows. */
+	note: (line: string) => void;
 }
 const scenarioScope = new AsyncLocalStorage<ScenarioScope>();
+
+/** A note in the report for the scenario running now (`t.diagnostic`); none outside one. */
+export function noteInReport(line: string): void {
+	scenarioScope.getStore()?.note(line);
+}
 
 /** The launched device (inside a scenario, its lease); throws when the browser never started. */
 export function device(): Device {
@@ -450,7 +457,7 @@ export function scenario(
 
 		// What the scenario runs: reset, its own steps, the page's exceptions.
 		let live = true;
-		const record: ScenarioScope = { lease, undo: [] };
+		const record: ScenarioScope = { lease, undo: [], note: (line) => t.diagnostic(line) };
 		const body = scenarioScope.run(record, async () => {
 			c.site.reset();
 			await lease.reset();
