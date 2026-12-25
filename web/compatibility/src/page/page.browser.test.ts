@@ -1278,6 +1278,39 @@ for (const browserName of browsers)
 			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits again');
 		});
 
+		test('a scrollWidth alone cuts no text: it is looked at where it stands', async () => {
+			await open('checks');
+			const audited = (width: string, told: number | undefined, inner: string) =>
+				browser
+					.execute(
+						(width, told, inner) => {
+							document.querySelector('#stands-case')?.remove();
+							const box = Object.assign(document.createElement('div'), { id: 'stands-case' });
+							const text = Object.assign(document.createElement('div'), { innerHTML: inner });
+							text.style.cssText = `overflow:hidden;white-space:nowrap;font-size:20px;line-height:30px;width:${width}`;
+							// Safari 17.5's word: wider than the box, whatever stands in it.
+							if (told) Object.defineProperty(text, 'scrollWidth', { get: () => text.clientWidth + told });
+							box.append(text);
+							document.body.append(box);
+						},
+						width,
+						told,
+						inner
+					)
+					.then(() => call('audit', '#stands-case'))
+					.then((problems) => problems.some((p) => p.startsWith('Cut off text')));
+			assert.ok(!(await audited('300px', 5, 'supporto.')), 'whole, whatever the browser says of its width');
+			assert.ok(await audited('60px', undefined, 'supporto.'), 'its last letters are outside the box');
+			assert.ok(await audited('60px;transform:scale(0.5);transform-origin:0 0', undefined, 'supporto.'), 'drawn smaller, they still are');
+			assert.ok(await audited('60px;transform:rotate(90deg)', undefined, 'supporto.'), 'turned, too');
+			assert.ok(await audited('60px;direction:rtl', undefined, 'supporto.'), 'its first letters, where text ends at the left');
+			assert.ok(await audited('300px;height:35px;white-space:normal', undefined, 'uno<br>due'), 'a last line half gone, by its height');
+			assert.ok(await audited('60px', undefined, 'di <b>supporto</b>'), 'so are those of an element in it');
+			assert.ok(await audited('60px', undefined, 'di <i><b style="display:inline-block">supporto</b></i>'), 'however deep');
+			assert.ok(await audited('60px', undefined, 'di <q style="quotes:\'supporto\' \'\'">di</q>'), 'and words of the style sheet');
+			assert.ok(await audited('60px', undefined, 'a <span style="display:inline-block;width:80px;height:9px"></span>'), 'and an element without a letter');
+		});
+
 		test('text spacing (WCAG 1.4.12): cut text is lost where nothing opens it and it stands whole nowhere, only noted in a link', async () => {
 			await open('checks');
 			await browser.execute(() => {

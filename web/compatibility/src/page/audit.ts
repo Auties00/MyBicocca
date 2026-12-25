@@ -193,7 +193,34 @@ function cutOff(e: Element) {
 	if (style.clipPath !== 'none' || !shown(e)) return false;
 	const r = e.getBoundingClientRect();
 	if (r.width < 4 || r.height < 4) return false;
-	return e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 4;
+	return (e.scrollWidth > e.clientWidth + 2 && !stands(e)) || e.scrollHeight > e.clientHeight + 4;
+}
+
+/**
+ * Whether everything in the box stands between its sides: each line of its text and each element, where
+ * it is drawn. Safari 17.5 (page zoom 300 %, 25 Dec 2026) told 99 px of scrollWidth of a 94 px paragraph
+ * whose widest line, "supporto.", ends at 94 and is whole on the screen. What cannot be measured so
+ * (text of the style sheet, a shadow root) leaves the browser its word.
+ */
+function stands(e: Element) {
+	const box = e.getBoundingClientRect();
+	const drawn = e instanceof HTMLElement && e.offsetWidth ? box.width / e.offsetWidth : 1;
+	// Turned or bent, its sides are not the screen's. `offsetWidth` is whole pixels: off by more in a tall box.
+	if (e instanceof HTMLElement && Math.abs(box.height - e.offsetHeight * drawn) > Math.max(2, box.height * 0.02)) return false;
+	const left = box.left + e.clientLeft * drawn;
+	const right = left + e.clientWidth * drawn;
+	const within = (rects: Iterable<DOMRect>) => [...rects].every((r) => r.width === 0 || (r.left >= left - 2 * drawn && r.right <= right + 2 * drawn));
+	const styled = (x: Element) => ['::before', '::after'].some((pseudo) => !/^(none|normal|""|'')$/.test(getComputedStyle(x, pseudo).content));
+	const inside = [...e.querySelectorAll('*')];
+	if ([e, ...inside].some((x) => x.shadowRoot || styled(x))) return false;
+	if (!inside.every((child) => within(child.getClientRects()))) return false;
+	const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+	const range = document.createRange();
+	for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+		range.selectNodeContents(text);
+		if (!within(range.getClientRects())) return false;
+	}
+	return true;
 }
 
 /** Whether the last text of the page can be scrolled clear of the phone's tab bar. */
