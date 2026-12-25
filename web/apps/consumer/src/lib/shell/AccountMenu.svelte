@@ -325,4 +325,28 @@
 	.danger :global(svg) {
 		color: var(--danger);
 	}
+
+	/*
+	 * A phone's page zoomed to 200% or 300% leaves the text a word beside the picture and the arrow, or
+	 * nothing: it takes the whole card under them, and an address longer than that goes on below.
+	 */
+	@media (width < 260px) {
+		.active,
+		.other {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.active .names,
+		.other .names {
+			flex: 1 0 100%;
+			order: 1;
+		}
+
+		.name,
+		.email {
+			overflow-wrap: anywhere;
+			white-space: normal;
+		}
+	}
 </style>
