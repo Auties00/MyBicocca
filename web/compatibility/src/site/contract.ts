@@ -57,6 +57,10 @@ export interface Site {
 	 * 5, 8), so the loss lands exactly between two reads, on every device alike.
 	 */
 	loseStorage?: number;
+	/** IndexedDB opens and then answers nothing (options.ts). Off unless a scenario sets it. */
+	silentStorage?: boolean;
+	/** The app's next pages leave by themselves (options.ts), until it is unset; `reset` unsets it. */
+	leave?: { after: number; to: string };
 	/** Makes storage throw, as a browser that blocks it does. */
 	blockStorage: boolean;
 	noWebGL: boolean;

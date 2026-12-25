@@ -35,6 +35,9 @@ const samePage = (a: string, b: string) => {
 	return x.origin === y.origin && x.pathname === y.pathname;
 };
 
+/** How the message for storage that does not answer begins; what the page is asked for is cut short. */
+const UNREADABLE = 'MyBicocca non riesce a leggere i dati salvati in questo browser.';
+
 area(() => {
 	for (const lose of [1, 2, 3, 5, 8])
 		scenario(`storage lost before use ${lose}`, async (_t, c) => {
@@ -43,6 +46,27 @@ area(() => {
 			await visit(d, c.site, 'services');
 			await audit(d, `services, storage lost before use ${lose}`);
 		});
+
+	// The wait for storage ends whatever the browser does: with the message and its button, never a blank
+	// page, nor one that takes the student for signed out. Once storage answers, the button opens the app.
+	scenario('storage that never answers', async (_t, c) => {
+		const d = c.device;
+		await visit(d, c.site, 'services');
+		c.site.silentStorage = true;
+		await d.reload();
+		const { errors } = await until(
+			() => d.call('states', [], { again: true }),
+			(state) => state.errors.length > 0,
+			'the message for storage that does not answer',
+			30_000
+		);
+		if (!errors.some((e) => e.includes(UNREADABLE))) throw Error(`The page says something else: ${errors.join(' | ')}`);
+		await audit(d, 'the message for storage that does not answer');
+		c.site.silentStorage = undefined;
+		await d.call('click', ['main [role=alert] button']);
+		await until(() => d.call('states', [], { again: true }), (state) => state.errors.length === 0, 'the message to go', 30_000);
+		await shown(d, 'services, once storage answers', 30_000);
+	});
 
 	scenario('storage blocked', async (_t, c) => {
 		const d = c.device;

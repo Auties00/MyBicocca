@@ -13,11 +13,11 @@ import {
 } from './account.ts';
 import type { AccountApi, AccountSession } from './accountSession.ts';
 import { accountStore, readMeta, writeMeta } from './accountStore.ts';
-import { idbVolatile, StorageNotAnswering } from './idb.ts';
+import { idbVolatile, limitStart, storageAnswered, StorageNotAnswering, visit } from './idb.ts';
 import { holdRecords, silent } from './storedRecord.ts';
 import { withLock } from './locks.ts';
 import { ACCOUNTS_LOCK, sweepOrphans } from './orphans.ts';
-import { atMost } from './accountWrites.ts';
+import { accountsChecked, atMost, checkAccounts, holdAccount } from './accountWrites.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { accountPrefix } from './keys.ts';
@@ -224,6 +224,7 @@ class Session {
 	}
 
 	async #commitOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
+		const since = visit();
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		const { esse3, elearning, remember, affluences, compassToken, coffeecApp } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
@@ -265,7 +266,10 @@ class Session {
 			await libraryLinks.link(account, affluences.email, affluences.authToken);
 		}
 
-		await this.#save(account, true);
+		// The page was left meanwhile, and the lock let go: another page may have swept what is above. The
+		// student confirms once more.
+		if (visit() !== since) throw new StorageNotAnswering();
+		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, transport));
 		await this.#setMeta(id);
 		this.events = this.events.filter(
@@ -299,16 +303,6 @@ class Session {
 		if (!outcome.ok) return outcome;
 
 		const now = Date.now();
-		const updated: Account = {
-			...account,
-			displayName: displayNameOf(outcome.session.user),
-			personId: outcome.session.user.personId ?? account.personId,
-			fiscalCode: outcome.session.user.fiscalCode,
-			careers: outcome.session.careers,
-			lastUsedAt: now,
-			lastSyncedAt: now
-		};
-
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,
 			...(remember ? { password } : { password: undefined }),
@@ -316,7 +310,16 @@ class Session {
 		}));
 		if (remember) delete this.#passwords[accountId];
 		else this.#passwords[accountId] = password;
-		await this.#save(updated);
+		const updated = await this.#change(accountId, {
+			displayName: displayNameOf(outcome.session.user),
+			personId: outcome.session.user.personId ?? account.personId,
+			fiscalCode: outcome.session.user.fiscalCode,
+			careers: outcome.session.careers,
+			lastUsedAt: now,
+			lastSyncedAt: now
+		});
+		// Signed out meanwhile, in another tab.
+		if (updated === undefined) return { ok: false, reason: 'unknown' };
 		this.#setApi(accountId, await this.#createApi(updated, liveTransport));
 		this.events = this.events.filter(
 			(event) =>
@@ -338,18 +341,17 @@ class Session {
 		const verified = await this.verifyElearning(tokens);
 		if (!verified.ok) return verified;
 
-		const updated: Account = {
-			...account,
-			learning: verified.session.learning,
-			lastUsedAt: Date.now()
-		};
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,
 			wsToken: verified.session.wsToken,
 			privateToken: verified.session.privateToken ?? current.privateToken ?? null
 		}));
 		await accountStore.saveJar(accountId, 'moodleWeb', []);
-		await this.#save(updated);
+		const updated = await this.#change(accountId, {
+			learning: verified.session.learning,
+			lastUsedAt: Date.now()
+		});
+		if (updated === undefined) return { ok: false, reason: 'unknown' };
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		this.#setApi(accountId, await this.#createApi(updated, transport));
 		this.events = this.events.filter(
@@ -384,16 +386,21 @@ class Session {
 		this.#leaving.add(accountId);
 		// Nor does a record of its own (favourites, history) write the changes it keeps meanwhile.
 		const records = await holdRecords(keyString(accountPrefix(accountId)));
+		let wiping: Promise<void> | undefined;
 		try {
 			await accountStore.retire(accountId);
 			// The vault part first (account, password, tokens): storage that fails or gives no answer
 			// here leaves the account signed in, nothing else touched, and the error goes to the caller.
 			// 5 s at most: past it the sign-out has failed, and says so (should the wipe still end later,
 			// the account is gone at the next start, all of it).
-			if (!(await atMost(accountStore.wipe(accountId))).ended) throw new StorageNotAnswering();
+			wiping = accountStore.wipe(accountId);
+			if (!(await atMost(wiping)).ended) throw new StorageNotAnswering();
 		} catch (error) {
 			this.#leaving.delete(accountId);
 			accountStore.restore(accountId);
+			// It may still be wiped: nothing more is written of it before the accounts are read after that,
+			// or a token renewed later would put part of it back.
+			if (wiping && silent(error)) this.#checkAccounts(wiping);
 			records.release();
 			throw error;
 		}
@@ -444,7 +451,7 @@ class Session {
 		await this.load();
 		const account = this.accounts.find((item) => item.id === accountId);
 		if (account === undefined) throw new Error(`No account ${accountId}`);
-		await this.#save({ ...account, lastUsedAt: Date.now() });
+		await this.#change(accountId, { lastUsedAt: Date.now() });
 		await this.#open(accountId);
 		await this.#setMeta(accountId);
 		this.#broadcast();
@@ -458,12 +465,12 @@ class Session {
 			api.esse3.careers.getCareers(),
 			api.esse3.transcript.getCareerSegments({ optionalFields: 'tipoCorsoCod' }).catch(() => [])
 		]);
+		await accountsChecked();
 		const account = this.accounts.find((item) => item.id === accountId);
 		const refreshed = toCareers(careers, segments);
 		if (account === undefined || refreshed.length === 0) return;
 		const events = reconcileCareers(accountId, account.careers, refreshed);
-		await this.#save({
-			...account,
+		await this.#change(accountId, {
 			displayName: displayNameOf(sessionInfo.user),
 			careers: refreshed,
 			lastSyncedAt: Date.now()
@@ -483,6 +490,8 @@ class Session {
 	}
 
 	async #load(): Promise<void> {
+		const started = limitStart();
+		const since = visit();
 		let answered = true;
 		let read = false;
 		try {
@@ -513,28 +522,56 @@ class Session {
 				this.storageInMemory = await idbVolatile().catch(() => false);
 				this.loaded = true;
 			}
+			started();
 		}
 		// What gone accounts left, swept once the accounts were read from storage that keeps them.
 		if (read && !this.storageInMemory) this.swept = sweepOrphans().catch(() => []);
 		if (!answered) return;
 		if (typeof BroadcastChannel !== 'undefined') {
 			this.#channel = new BroadcastChannel('mybicocca-session');
-			this.#channel.onmessage = () => void this.#reload();
+			this.#channel.onmessage = () => this.#checkAccounts();
+		}
+		if (typeof window !== 'undefined') {
+			// Back from the browser's cache, where no message of another tab's arrived.
+			window.addEventListener('pageshow', (event) => {
+				if (event.persisted) this.#checkAccounts();
+			});
+			// Put aside while they were read: what was read may be of before.
+			if (visit() !== since) this.#checkAccounts();
 		}
 	}
 
-	/** Another tab changed the accounts: read them again. */
-	async #reload(): Promise<void> {
+	/**
+	 * Another page may have changed the accounts: they are read again, once `after` has ended, and nothing
+	 * is written of any before (accountWrites.ts). Storage that gives no answer is asked again once it does.
+	 */
+	#checkAccounts(after?: Promise<unknown>): void {
+		checkAccounts(async () => {
+			await after?.catch(() => undefined);
+			await this.#readAccounts();
+		})
+			.then(async () => {
+				if (this.activeId !== null) await this.apiFor(this.activeId);
+			})
+			.catch((error: unknown) => {
+				if (silent(error)) void storageAnswered().then(() => this.#checkAccounts());
+			});
+	}
+
+	async #readAccounts(): Promise<void> {
 		const [accounts, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
 		const ids = new Set(accounts.map((account) => account.id));
+		// Signed out in another page: nothing this one still does may put part of them back.
+		for (const { id } of this.accounts) if (!ids.has(id)) void holdAccount(id);
+		for (const id of ids) if (!this.#leaving.has(id)) accountStore.restore(id);
 		for (const id of Object.keys(this.#apis)) if (!ids.has(id)) this.#setApi(id, undefined);
-		this.accounts = byLastUse(accounts);
+		// One being signed out here stays as it is shown until that is done, and is not shown again after.
+		const here = new Set(this.accounts.map((account) => account.id));
+		this.accounts = byLastUse(accounts.filter(({ id }) => !this.#leaving.has(id) || here.has(id)));
 		// A mark naming an account no longer here (its sign-out's mark got no answer): the most recent.
-		this.activeId =
-			meta.activeAccountId !== null && ids.has(meta.activeAccountId)
-				? meta.activeAccountId
-				: (this.accounts[0]?.id ?? null);
-		if (this.activeId !== null) await this.apiFor(this.activeId);
+		this.activeId = this.accounts.some((account) => account.id === meta.activeAccountId)
+			? meta.activeAccountId
+			: (this.accounts[0]?.id ?? null);
 	}
 
 	/** Signs into the demo account, whose every request the demo fixtures answer. */
@@ -543,6 +580,7 @@ class Session {
 	}
 
 	async #commitDemo(activates: boolean): Promise<void> {
+		const since = visit();
 		const demo = await demoTransport();
 		const { verifyEsse3SignIn, verifyMoodleTokens } = await import('./signIn.ts');
 		const [esse3, elearning] = await Promise.all([
@@ -578,7 +616,9 @@ class Session {
 		}));
 		// MoodleSession is minted lazily via mobile autologin on first web-session use.
 		await accountStore.saveJar(id, 'moodleWeb', []);
-		await this.#save(account, true);
+		// As in #commitOnboarding: left meanwhile, what is above may be gone.
+		if (visit() !== since) throw new StorageNotAnswering();
+		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, demo.demoTransport));
 		if (activates) await this.#setMeta(id);
 		this.#broadcast();
@@ -637,10 +677,7 @@ class Session {
 
 	/** Keeps the Moodle identity a later Moodle login found. */
 	async #learnt(accountId: string, learning: LearningIdentity): Promise<void> {
-		const account = this.accounts.find((item) => item.id === accountId);
-		if (account === undefined) return;
-		await this.#save({ ...account, learning });
-		this.#broadcast();
+		if (await this.#change(accountId, { learning })) this.#broadcast();
 	}
 
 	#emit(event: AccountEvent): void {
@@ -673,12 +710,28 @@ class Session {
 	}
 
 	/**
-	 * Stores the account and shows it. An account signed out, or being signed out, is never written
-	 * back; nor one that is no longer here, unless `adding` it (another tab signed it out).
+	 * Changes the account as it is now, not as it was before a request or before another page changed it.
+	 * Undefined, and nothing written, for one signed out, being signed out or no longer here.
 	 */
-	async #save(account: Account, adding = false): Promise<void> {
+	async #change(id: string, changes: Partial<Account>): Promise<Account | undefined> {
+		await accountsChecked();
+		const account = this.accounts.find((item) => item.id === id);
+		if (account === undefined || this.#leaving.has(id)) return undefined;
+		const changed = { ...account, ...changes };
+		try {
+			await this.#save(changed);
+		} catch (error) {
+			// Perhaps made later: shown then as it is stored.
+			if (silent(error)) void storageAnswered().then(() => this.#checkAccounts());
+			throw error;
+		}
+		return changed;
+	}
+
+	/** Stores the account and shows it. One signed out, or being signed out, is never written back. */
+	async #save(account: Account): Promise<void> {
 		const id = account.id;
-		if (this.#leaving.has(id) || (!adding && !this.accounts.some((item) => item.id === id))) return;
+		if (this.#leaving.has(id)) return;
 		await accountStore.saveAccount(account);
 		if (this.#leaving.has(id)) return;
 		this.accounts = byLastUse([...this.accounts.filter((item) => item.id !== id), account]);

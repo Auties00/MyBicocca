@@ -9,7 +9,7 @@
  * still on the previous version takes neither lock: its sign-in at the moment another tab starts can
  * lose its secrets, written before its record (rare, only around an update; it costs one sign-in).
  */
-import { idbDeletePrefix, idbEntries, idbVolatile } from './idb.ts';
+import { idbDeletePrefix, idbKeys, idbVolatile, visit } from './idb.ts';
 import { withLock } from './locks.ts';
 import { vault } from './vault.ts';
 
@@ -49,39 +49,52 @@ async function onboardings(): Promise<Set<string> | undefined> {
 const segment = (key: string) => /^acct\/([^/]+)\//.exec(key)?.[1];
 
 /**
- * Removes what no account owns, and says whose it was. Nothing where the onboardings cannot be asked
- * or the accounts cannot be read: no answer or a failure (thrown, so nothing is swept), or storage in
- * memory only.
+ * The accounts something is kept of with no record of theirs. None where the onboardings cannot be asked
+ * or the storage is in memory only.
  */
-export function sweepOrphans(): Promise<string[]> {
+async function orphans(): Promise<string[]> {
+	const staged = await onboardings();
+	if (staged === undefined || (await idbVolatile())) return [];
+	// The account records as stored, opened or not: one the key no longer opens is still one.
+	const vaultKeys = await idbKeys('vault', 'acct/');
+	const owned = new Set(staged);
+	for (const key of vaultKeys) {
+		const id = segment(key);
+		if (id !== undefined && key === `acct/${id}/account`) owned.add(id);
+	}
+	// An onboarding gone to sign in to E-Learning in this tab comes back to its staged account.
+	for (const [, kept] of await vault.entries<{ accountId?: unknown }>('handoff/'))
+		if (typeof kept?.accountId === 'string') owned.add(kept.accountId);
+	const cacheKeys = await idbKeys('cache', 'acct/');
+	// Asked again: one begun meanwhile has cached pages already, and one back from its sign-in may
+	// have ended its progress. Each marks its account first (`holdOnboarding`).
+	const since = await onboardings();
+	if (since === undefined) return [];
+	for (const id of since) owned.add(id);
+	const found = new Set<string>();
+	for (const key of [...vaultKeys, ...cacheKeys]) {
+		const id = segment(key);
+		if (id !== undefined && !owned.has(id)) found.add(id);
+	}
+	return [...found];
+}
+
+/**
+ * Removes what no account owns, and says whose it was. Nothing where the accounts cannot be read: no
+ * answer or a failure is thrown. The lock is asked for only when there is something to remove, and what
+ * is removed is looked for again under it: a start left as it asks could keep it from later pages
+ * (locks.ts).
+ */
+export async function sweepOrphans(): Promise<string[]> {
+	if ((await orphans()).length === 0) return [];
 	return withLock(ACCOUNTS_LOCK, async () => {
-		const staged = await onboardings();
-		if (staged === undefined || (await idbVolatile())) return [];
-		// The account records as stored, opened or not: one the key no longer opens is still one.
-		const vaultKeys = (await idbEntries('vault', 'acct/')).map(([key]) => key);
-		const owned = new Set(staged);
-		for (const key of vaultKeys) {
-			const id = segment(key);
-			if (id !== undefined && key === `acct/${id}/account`) owned.add(id);
+		// Nothing is removed on what was read before the browser put the page aside.
+		const now = visit();
+		const found = await orphans();
+		for (const id of found) {
+			await idbDeletePrefix('vault', `acct/${id}/`, now);
+			await idbDeletePrefix('cache', `acct/${id}/`, now);
 		}
-		// An onboarding gone to sign in to E-Learning in this tab comes back to its staged account.
-		for (const [, kept] of await vault.entries<{ accountId?: unknown }>('handoff/'))
-			if (typeof kept?.accountId === 'string') owned.add(kept.accountId);
-		const cacheKeys = (await idbEntries('cache', 'acct/')).map(([key]) => key);
-		// Asked again: one begun meanwhile has cached pages already, and one back from its sign-in may
-		// have ended its progress. Each marks its account first (`holdOnboarding`).
-		const since = await onboardings();
-		if (since === undefined) return [];
-		for (const id of since) owned.add(id);
-		const orphans = new Set<string>();
-		for (const key of [...vaultKeys, ...cacheKeys]) {
-			const id = segment(key);
-			if (id !== undefined && !owned.has(id)) orphans.add(id);
-		}
-		for (const id of orphans) {
-			await idbDeletePrefix('vault', `acct/${id}/`);
-			await idbDeletePrefix('cache', `acct/${id}/`);
-		}
-		return [...orphans];
+		return found;
 	});
 }

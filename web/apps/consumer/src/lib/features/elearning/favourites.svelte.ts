@@ -2,6 +2,7 @@ import { accountKey } from '#lib/data/keys.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { StoredRecord } from '#lib/data/storedRecord.ts';
 import { session } from '#lib/data/session.svelte.ts';
+import { tellUnsaved } from '#lib/data/unsaved.ts';
 
 type Choices = Readonly<Record<number, boolean>>;
 
@@ -23,7 +24,8 @@ export class AccountFavourites {
 				// What is stored with the choices made meanwhile (storedRecord.ts).
 				onread: (stored) => {
 					if (stored && typeof stored === 'object') this.choices = { ...stored };
-				}
+				},
+				onunsaved: tellUnsaved
 			}
 		);
 	}

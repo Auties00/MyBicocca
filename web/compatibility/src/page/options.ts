@@ -27,6 +27,13 @@ export interface SetupOptions {
 	 * transaction throws and the app must open it again. The scenarios use 1, 2, 3, 5 and 8.
 	 */
 	loseStorage?: number;
+	/**
+	 * IndexedDB opens, and then answers nothing: no transaction of the page hears how it ended, as where
+	 * a page the browser keeps holds the database (older Safari).
+	 */
+	silentStorage?: boolean;
+	/** The page follows a link to `to` this many ms after its start, as a student who leaves it at once. */
+	leave?: { after: number; to: string };
 	/** Storage throws as in a browser that blocks it (localStorage, sessionStorage, IndexedDB, caches). */
 	blockStorage: boolean;
 	/**

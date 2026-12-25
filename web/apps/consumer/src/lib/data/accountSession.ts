@@ -23,7 +23,8 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { telemetry, type Service as TelemetryService } from '#lib/telemetry/index.ts';
 import { learningIdentity, type Account, type LearningIdentity } from './account.ts';
 import { accountStore, type JarName } from './accountStore.ts';
-import { singleFlight, withLock } from './locks.ts';
+import { silent } from './silent.ts';
+import { RENEWAL_WAIT, singleFlight, withLock } from './locks.ts';
 
 /**
  * The SDK clients of one account, signed in and renewed as needed. Pass an account's own
@@ -104,7 +105,8 @@ export class AccountSession implements AccountApi {
 		this.#id = id;
 		const persisted = (name: JarName): CookieJar => {
 			const jar: CookieJar = new CookieJar(cookies[name], () => {
-				if (!this.#retired) void accountStore.saveJar(id, name, jar.cookies());
+				// Not kept: the next visit asks for a new one.
+				if (!this.#retired) accountStore.saveJar(id, name, jar.cookies()).catch(() => undefined);
 			});
 			return jar;
 		};
@@ -119,10 +121,15 @@ export class AccountSession implements AccountApi {
 					read: async () => (await accountStore.secrets(id)).esse3Jwt,
 					write: async (jwt) => {
 						if (this.#retired) return;
-						await accountStore.updateSecrets(id, (current) => ({ ...current, esse3Jwt: jwt }));
+						// Good for this visit all the same where the storage gives no answer.
+						await accountStore
+							.updateSecrets(id, (current) => ({ ...current, esse3Jwt: jwt }))
+							.catch((error: unknown) => {
+								if (!silent(error)) throw error;
+							});
 					}
 				},
-				lock: (run) => withLock(`auth:${id}:esse3`, run),
+				lock: (run) => withLock(`auth:${id}:esse3`, run, RENEWAL_WAIT),
 				onReauthRequired: () => this.#reauthRequired('esse3'),
 				trace: (run) => renewal('esse3', run)
 			},

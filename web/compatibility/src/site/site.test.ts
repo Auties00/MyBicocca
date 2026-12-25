@@ -103,6 +103,8 @@ describe('documents', () => {
 		site.language = 'en';
 		site.seedLanguage = true;
 		site.loseStorage = 300;
+		site.silentStorage = true;
+		site.leave = { after: 40, to: '/x' };
 		site.blockStorage = true;
 		site.noWebGL = true;
 		site.noWindows = true;
@@ -115,6 +117,8 @@ describe('documents', () => {
 			language: 'en',
 			seedLanguage: true,
 			loseStorage: 300,
+			silentStorage: true,
+			leave: { after: 40, to: '/x' },
 			blockStorage: true,
 			noWebGL: true,
 			noWindows: true,
@@ -138,6 +142,8 @@ describe('documents', () => {
 		assert.deepEqual(site.errors, []);
 		const after = await setup('demo');
 		assert.equal(after.loseStorage, undefined);
+		assert.equal(after.silentStorage, undefined);
+		assert.equal(after.leave, undefined);
 		assert.equal(after.seedLanguage, false);
 		assert.equal(after.generation, generation + 1);
 	});

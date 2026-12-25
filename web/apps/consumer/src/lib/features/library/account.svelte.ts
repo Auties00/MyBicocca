@@ -9,6 +9,8 @@ import type { Account } from '#lib/data/account.ts';
 import { DataFailure } from '#lib/data/errors.ts';
 import { accountKey } from '#lib/data/keys.ts';
 import { cache } from '#lib/data/query.svelte.ts';
+import { storageAnswered, visit } from '#lib/data/idb.ts';
+import { silent } from '#lib/data/silent.ts';
 import { vault } from '#lib/data/vault.ts';
 
 type Owner = Pick<Account, 'id'>;
@@ -75,12 +77,13 @@ function remembered<T>(
 ): Promise<T> {
 	let read = reads.get(key);
 	if (read === undefined) {
+		const since = visit();
 		read = vault
 			.get<T>(key)
 			.then(async (found) => {
 				if (found !== undefined) return found;
 				const value = await initial();
-				await vault.set(key, value);
+				await vault.set(key, value, since);
 				return value;
 			})
 			.catch((error: unknown) => {
@@ -165,7 +168,15 @@ class LibraryLinks {
 	}
 
 	async #write(account: Owner, link: StoredLink): Promise<void> {
-		await vault.set(linkVaultKey(account), link);
+		// Not known to be written: read again when next asked for.
+		this.#links.delete(linkVaultKey(account));
+		try {
+			await vault.set(linkVaultKey(account), link);
+		} catch (error) {
+			if (silent(error))
+				void storageAnswered().then(() => this.#refreshView(account).catch(() => undefined));
+			throw error;
+		}
 		this.#links.set(linkVaultKey(account), Promise.resolve(link));
 		await this.#refreshView(account);
 	}

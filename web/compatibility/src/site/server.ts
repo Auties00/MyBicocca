@@ -141,6 +141,8 @@ class TestSite implements Site {
 	now!: number | false;
 	language!: string;
 	loseStorage?: number;
+	silentStorage?: boolean;
+	leave?: { after: number; to: string };
 	blockStorage!: boolean;
 	seedLanguage!: boolean;
 	noWebGL!: boolean;
@@ -262,6 +264,8 @@ class TestSite implements Site {
 		| 'now'
 		| 'language'
 		| 'loseStorage'
+		| 'silentStorage'
+		| 'leave'
 		| 'blockStorage'
 		| 'seedLanguage'
 		| 'noWebGL'
@@ -276,6 +280,8 @@ class TestSite implements Site {
 			// Italian: the app's base locale, and what students see first.
 			language: this.#options.language ?? 'it',
 			loseStorage: undefined,
+			silentStorage: undefined,
+			leave: undefined,
 			blockStorage: false,
 			seedLanguage: false,
 			noWebGL: this.#options.noWebGL ?? false,
@@ -325,6 +331,8 @@ class TestSite implements Site {
 			language: this.language,
 			seedLanguage: this.seedLanguage,
 			...(this.loseStorage === undefined ? {} : { loseStorage: this.loseStorage }),
+			...(this.silentStorage ? { silentStorage: true } : {}),
+			...(this.leave ? { leave: this.leave } : {}),
 			blockStorage: this.blockStorage,
 			noWebGL: this.noWebGL,
 			noWindows: this.noWindows,

@@ -2,6 +2,7 @@ import { careerKey } from '#lib/data/keys.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { StoredRecord } from '#lib/data/storedRecord.ts';
 import { session } from '#lib/data/session.svelte.ts';
+import { tellUnsaved } from '#lib/data/unsaved.ts';
 import type { SavedCourse } from './model.ts';
 import { parseSelection } from './selection.ts';
 
@@ -13,7 +14,6 @@ import { parseSelection } from './selection.ts';
 export class CourseSelectionStore {
 	/** The saved selection; undefined until read, and for a career that never saved one. */
 	saved = $state.raw<SavedCourse[] | undefined>();
-	#written = false;
 	/* Read before written: storage that does not answer keeps the saved selection only in memory (storedRecord.ts). */
 	readonly #record: StoredRecord<unknown>;
 
@@ -23,9 +23,11 @@ export class CourseSelectionStore {
 				careerKey({ account: { id: accountId }, career: { id: careerId } }, 'courses.selection')
 			),
 			{
+				// What is stored, or the selection saved meanwhile (storedRecord.ts).
 				onread: (stored) => {
-					if (!this.#written) this.saved = parseSelection(stored);
-				}
+					this.saved = parseSelection(stored);
+				},
+				onunsaved: tellUnsaved
 			}
 		);
 	}
@@ -37,7 +39,6 @@ export class CourseSelectionStore {
 
 	/** Keeps the selection; storage that refuses it leaves it for this visit only. */
 	async save(courses: readonly SavedCourse[]): Promise<void> {
-		this.#written = true;
 		const saved = [...courses];
 		this.saved = saved;
 		await this.#record.change(() => saved).catch(() => undefined);

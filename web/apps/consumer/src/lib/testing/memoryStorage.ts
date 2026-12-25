@@ -69,6 +69,8 @@ export function memoryIdb() {
 			[...(await step('entries', store))].filter(([key]) => key.startsWith(prefix)) as Array<
 				[string, T]
 			>,
+		idbKeys: async (store: StoreName, prefix: string) =>
+			[...(await step('entries', store)).keys()].filter((key) => key.startsWith(prefix)),
 		idbVolatile: async () => memoryStorage().volatile
 	};
 }
@@ -80,10 +82,17 @@ export function memoryLocks() {
 	const tails = new Map<string, Promise<unknown>>();
 	return {
 		held,
-		request<T>(name: string, run: () => Promise<T>): Promise<T> {
+		request<T>(
+			name: string,
+			options: { signal?: AbortSignal } | (() => Promise<T>),
+			then?: () => Promise<T>
+		): Promise<T> {
+			const signal = typeof options === 'function' ? undefined : options.signal;
+			const run = typeof options === 'function' ? options : then!;
 			pending.set(name, (pending.get(name) ?? 0) + 1);
 			const mine = (tails.get(name) ?? Promise.resolve()).then(async () => {
 				pending.set(name, pending.get(name)! - 1);
+				signal?.throwIfAborted();
 				held.add(name);
 				try {
 					return await run();
@@ -95,7 +104,11 @@ export function memoryLocks() {
 				name,
 				mine.catch(() => undefined)
 			);
-			return mine;
+			if (!signal) return mine;
+			return new Promise<T>((resolve, reject) => {
+				signal.addEventListener('abort', () => reject(signal.reason as Error));
+				mine.then(resolve, reject);
+			});
 		},
 		async query() {
 			return {

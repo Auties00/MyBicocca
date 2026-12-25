@@ -1,7 +1,8 @@
-import { storageAnswered } from './idb.ts';
+import { storageAnswered, visit } from './idb.ts';
 import { silent } from './silent.ts';
 import { atMost } from './accountWrites.ts';
 import { withLock } from './locks.ts';
+import type { PersistedEntry } from './queryCache.ts';
 import { idbPersistence, type RecordPersistence } from './queryStore.ts';
 
 /** How long a write that got no answer waits before it is made again. */
@@ -9,18 +10,32 @@ export const RETRY_WRITE_MS = 5000;
 
 export { silent };
 
+/** A change to a record, kept until it is written. */
+interface Change<T> {
+	apply: (current: T | undefined) => T;
+	made: number;
+	/** The visit (idb.ts) it was made in. */
+	visit: number;
+	/** The `updatedAt` of its write that got no answer: made late, never, or still to come. */
+	tried?: number;
+}
+
 /**
  * One stored record that is read before anything is written over it: a store the student adds to
  * (favourites, search history, a course selection). Storage that does not answer (idb.ts) is not
  * taken for an empty record: the changes made meanwhile are kept in memory and merged into what is
  * stored once it answers, and if it never does, nothing on disk is touched. A read that fails
  * otherwise (a record the vault key no longer opens) counts as nothing stored, as before.
+ *
+ * A change whose write got no answer, or made before the browser put the page aside, is written again
+ * only over what is older than it. Where the record is that very write, made after all, or a newer one
+ * (another page's), the change is dropped and the screen shows what is stored.
  */
 export class StoredRecord<T> {
 	#state: 'unread' | 'read' | 'unreadable' = 'unread';
 	#stored: T | undefined;
 	#reading: Promise<void> | undefined;
-	#changes: ((current: T | undefined) => T)[] = [];
+	#changes: Change<T>[] = [];
 	readonly #onread: (stored: T | undefined) => void;
 
 	constructor(
@@ -29,6 +44,8 @@ export class StoredRecord<T> {
 			encrypted?: boolean;
 			/** Told what is stored at each good read, late ones included. */
 			onread?: (stored: T | undefined) => void;
+			/** Told when a change is not known to be saved: once, until one is saved again. */
+			onunsaved?: () => void;
 			persistence?: RecordPersistence;
 			answered?: () => Promise<void>;
 			/** Runs a write holding the record's lock across tabs (locks.ts). */
@@ -39,15 +56,15 @@ export class StoredRecord<T> {
 		const encrypted = options.encrypted ?? true;
 		const answered = options.answered ?? storageAnswered;
 		this.#onread = options.onread ?? (() => undefined);
+		this.#onunsaved = options.onunsaved ?? (() => undefined);
 		this.#read = () =>
 			persistence.read(key, encrypted).then(
 				(entry) => {
 					this.#state = 'read';
 					this.#stored = entry?.data as T | undefined;
 					// What is stored with the changes kept meanwhile: what the screen shows, and what is written next.
-					let shown = this.#stored;
-					for (const apply of this.#changes) shown = apply(shown);
-					this.#onread(shown);
+					this.#dropOutdated(entry);
+					this.#onread(this.#changed(this.#stored));
 				},
 				(error: unknown) => {
 					if (silent(error)) {
@@ -63,25 +80,22 @@ export class StoredRecord<T> {
 					this.#stored = undefined;
 				}
 			);
-		this.#write = (value: T) =>
-			persistence.write(key, { data: value, updatedAt: Date.now() }, encrypted);
+		this.#write = (entry, since) => persistence.write(key, entry, encrypted, since);
 		this.#fresh = () =>
-			persistence.read(key, encrypted).then(
-				(entry) => entry?.data as T | undefined,
-				(error: unknown) => {
-					if (silent(error)) throw error;
-					return undefined;
-				}
-			);
-		const lock = options.lock ?? withLock;
+			persistence.read(key, encrypted).catch((error: unknown) => {
+				if (silent(error)) throw error;
+				return undefined;
+			});
+		const lock = options.lock ?? ((name: string, run: () => Promise<void>) => withLock(name, run));
 		this.#locked = (run) => lock(`record:${key}`, run);
 		records.add(this as StoredRecord<unknown>);
 	}
 
 	readonly #read: () => Promise<void>;
-	readonly #write: (value: T) => Promise<void>;
+	readonly #write: (entry: PersistedEntry, since: number) => Promise<void>;
 	/** What is stored now, another tab's last write included. */
-	readonly #fresh: () => Promise<T | undefined>;
+	readonly #fresh: () => Promise<PersistedEntry | undefined>;
+	readonly #onunsaved: () => void;
 	readonly #locked: (run: () => Promise<void>) => Promise<void>;
 
 	/** Reads the record once (again after storage that did not answer answers). */
@@ -97,7 +111,7 @@ export class StoredRecord<T> {
 
 	/** A change made on what is stored; written only after a good read, kept in memory until then. */
 	async change(apply: (current: T | undefined) => T): Promise<void> {
-		this.#changes.push(apply);
+		this.#changes.push({ apply, made: Date.now(), visit: visit() });
 		// Held (its account signing out): kept, written on release, dropped by discard.
 		if (this.#held) return;
 		await this.#flush();
@@ -126,6 +140,37 @@ export class StoredRecord<T> {
 		this.#changes = [];
 	}
 
+	/** `stored` with the changes kept. */
+	#changed(stored: T | undefined): T | undefined {
+		return this.#changes.reduce<T | undefined>((value, { apply }) => apply(value), stored);
+	}
+
+	/**
+	 * Drops the changes tried before, or made before the page was put aside, where `entry` is of then or
+	 * later (this class' head). Whether it dropped any.
+	 */
+	#dropOutdated(entry: PersistedEntry | undefined): boolean {
+		const kept = this.#changes.filter((change) => {
+			// Over what this page wrote last, a change made after it is no older for having waited.
+			const untried = change.visit === visit() || entry?.updatedAt === this.#own;
+			const asOf = change.tried ?? (untried ? undefined : change.made);
+			if (entry === undefined || asOf === undefined || entry.updatedAt < asOf) return true;
+			if (entry.updatedAt !== change.tried) this.#unsaved();
+			return false;
+		});
+		const dropped = kept.length < this.#changes.length;
+		this.#changes = kept;
+		return dropped;
+	}
+
+	#unsaved() {
+		if (!this.#told) this.#onunsaved();
+		this.#told = true;
+	}
+
+	/** The `updatedAt` of the last write of this page's. */
+	#own: number | undefined;
+	#told = false;
 	#held = false;
 	#writing: Promise<void> | undefined;
 	#retry: ReturnType<typeof setTimeout> | undefined;
@@ -148,31 +193,50 @@ export class StoredRecord<T> {
 	 */
 	async #writeOnce(): Promise<void> {
 		await this.load();
-		if (this.#held || this.#state !== 'read' || !this.#changes.length) return;
-		const changes = this.#changes.slice();
+		if (this.#held || !this.#changes.length) return;
+		if (this.#state !== 'read') return this.#unsaved();
 		try {
 			// Read again and written holding the record's lock, so that two tabs' changes (a star
 			// in each) both stay rather than the last one's alone.
 			await this.#locked(async () => {
-				let next: T | undefined = await this.#fresh();
-				for (const apply of changes) next = apply(next);
+				const since = visit();
+				const entry = await this.#fresh();
+				const dropped = this.#dropOutdated(entry);
+				const changes = this.#changes.slice();
+				const next = this.#changed(entry?.data as T | undefined);
+				if (dropped) this.#onread(next);
+				if (!changes.length) {
+					this.#told = false;
+					return;
+				}
+				// Later than what it is written over, whatever the clock did in between.
+				const updatedAt = Math.max(Date.now(), (entry?.updatedAt ?? 0) + 1);
+				this.#own = updatedAt;
+				let refused = false;
 				try {
-					await this.#write(next as T);
+					await this.#write({ data: next, updatedAt }, since);
 				} catch (error) {
-					if (silent(error)) throw error;
+					if (silent(error)) {
+						for (const change of changes) change.tried = updatedAt;
+						throw error;
+					}
 					// Refused otherwise (no room): kept in memory as written, as before.
+					refused = true;
 				}
 				// Written (a hold that came meanwhile changes nothing of that): what is stored now.
 				this.#changes.splice(0, changes.length);
 				this.#stored = next;
+				if (refused) this.#unsaved();
+				else this.#told = false;
 			});
 		} catch (error) {
 			if (!silent(error)) throw error;
-			if (!this.#held)
-				this.#retry ??= setTimeout(() => {
-					this.#retry = undefined;
-					void this.#flush();
-				}, RETRY_WRITE_MS);
+			if (this.#held) return;
+			this.#unsaved();
+			this.#retry ??= setTimeout(() => {
+				this.#retry = undefined;
+				void this.#flush();
+			}, RETRY_WRITE_MS);
 		}
 	}
 }

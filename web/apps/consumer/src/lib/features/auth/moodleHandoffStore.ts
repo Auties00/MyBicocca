@@ -5,7 +5,9 @@ import {
 	idbGet,
 	idbPut,
 	idbVolatile,
-	StorageNotAnswering
+	onLeave,
+	StorageNotAnswering,
+	visit
 } from '#lib/data/idb.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { vault } from '#lib/data/vault.ts';
@@ -72,10 +74,13 @@ export function canKeepHandoffs(): boolean | undefined {
 	return keepable;
 }
 
-/** Runs `run` alone for `state`: after this tab's other runs for it, and holding the lock across tabs. */
-function exclusive<T>(state: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Runs `run` alone for `state`: after this tab's other runs for it, and holding the lock across tabs. It is
+ * given the visit (idb.ts) it began in, for its writes.
+ */
+function exclusive<T>(state: string, run: (since: number) => Promise<T>): Promise<T> {
 	const previous = chains.get(state) ?? Promise.resolve();
-	const next = previous.then(() => withLock(`moodle-handoff:${state}`, run));
+	const next = previous.then(() => withLock(`moodle-handoff:${state}`, () => run(visit())));
 	const settled = next.then(
 		() => undefined,
 		() => undefined
@@ -130,15 +135,20 @@ export function openHandoff(state: string, progress: unknown, now: number): Prom
 			return false;
 		}
 		keepable = true;
-		return exclusive(state, async () => {
+		return exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta?.consumed || meta?.returned) return false;
-			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress);
-			await idbPut('meta', metaKey(state), {
-				...meta,
-				failure: undefined,
-				expiresAt: now + MOODLE_HANDOFF_TTL_MS
-			} satisfies HandoffMeta);
+			if (progress !== undefined) await vault.set(sealedKey(state, 'progress'), progress, since);
+			await idbPut(
+				'meta',
+				metaKey(state),
+				{
+					...meta,
+					failure: undefined,
+					expiresAt: now + MOODLE_HANDOFF_TTL_MS
+				} satisfies HandoffMeta,
+				since
+			);
 			return true;
 		});
 	});
@@ -159,10 +169,10 @@ export function leaveFailure(
 	now: number
 ): Promise<boolean> {
 	return guarded('noting the failure', false, () =>
-		exclusive(state, async () => {
+		exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta === undefined || meta.consumed || meta.returned) return false;
-			await idbPut('meta', metaKey(state), { ...meta, failure } satisfies HandoffMeta);
+			await idbPut('meta', metaKey(state), { ...meta, failure } satisfies HandoffMeta, since);
 			return true;
 		})
 	);
@@ -183,15 +193,20 @@ export function failureOf(state: string, now: number): Promise<ElearningErrorCod
  */
 export function leaveTokens(state: string, tokens: MoodleTokens, now: number): Promise<boolean> {
 	return guarded('leaving the tokens', false, () =>
-		exclusive(state, async () => {
+		exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta === undefined || meta.consumed || meta.returned || meta.tokensUntil !== undefined)
 				return false;
-			await vault.set(sealedKey(state, 'tokens'), tokens);
-			await idbPut('meta', metaKey(state), {
-				...meta,
-				tokensUntil: now + MOODLE_TOKENS_TTL_MS
-			} satisfies HandoffMeta);
+			await vault.set(sealedKey(state, 'tokens'), tokens, since);
+			await idbPut(
+				'meta',
+				metaKey(state),
+				{
+					...meta,
+					tokensUntil: now + MOODLE_TOKENS_TTL_MS
+				} satisfies HandoffMeta,
+				since
+			);
 			return true;
 		})
 	);
@@ -206,7 +221,7 @@ export function takeTokens(
 	now: number
 ): Promise<MoodleTokens | 'failed' | undefined> {
 	return guarded('taking the tokens', 'failed' as const, () =>
-		exclusive(state, async () => {
+		exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta === undefined || meta.consumed || meta.tokensUntil === undefined) return undefined;
 			if (meta.tokensUntil <= now) {
@@ -214,7 +229,12 @@ export function takeTokens(
 				return undefined;
 			}
 			const tokens = await vault.get(sealedKey(state, 'tokens'));
-			await idbPut('meta', metaKey(state), { ...meta, consumed: true } satisfies HandoffMeta);
+			await idbPut(
+				'meta',
+				metaKey(state),
+				{ ...meta, consumed: true } satisfies HandoffMeta,
+				since
+			);
 			await vault.delete(sealedKey(state, 'tokens'));
 			return isMoodleTokens(tokens) ? tokens : undefined;
 		})
@@ -229,15 +249,20 @@ export function takeTokens(
  */
 export function takeProgress<T>(state: string, now: number): Promise<T | undefined> {
 	return guarded('taking the progress', undefined, () =>
-		exclusive(state, async () => {
+		exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta === undefined) return undefined;
 			if (!meta.returned)
-				await idbPut('meta', metaKey(state), {
-					...meta,
-					returned: true,
-					expiresAt: Math.min(meta.expiresAt, now + MOODLE_TAKEN_TTL_MS)
-				} satisfies HandoffMeta);
+				await idbPut(
+					'meta',
+					metaKey(state),
+					{
+						...meta,
+						returned: true,
+						expiresAt: Math.min(meta.expiresAt, now + MOODLE_TAKEN_TTL_MS)
+					} satisfies HandoffMeta,
+					since
+				);
 			return vault.get<T>(sealedKey(state, 'progress'));
 		})
 	);
@@ -261,7 +286,11 @@ export function holdReturn(state: string): Promise<(() => void) | undefined> {
 			.request(`mybicocca:moodle-return:${state}`, () => {
 				clearTimeout(timer);
 				if (late) return undefined;
-				return new Promise<void>((release) => resolve(release));
+				// Left, even if the browser keeps it: the next page is the one that comes back.
+				return new Promise<void>((release) => {
+					onLeave(release);
+					resolve(release);
+				});
 			})
 			.catch(() => {
 				/* No lock to be had: as without them. */

@@ -461,7 +461,7 @@ export async function shown(d: Device, what: string, timeout = 45_000) {
 }
 
 /** Fails when the page shows an ErrorState or a `role=alert`. */
-async function noAlerts(d: Device, where: string) {
+export async function noAlerts(d: Device, where: string) {
 	const { errors } = await d.call('states', [], { again: true });
 	if (errors.length) throw Error(`${where} shows an error: ${errors.join(' | ')}`);
 }

@@ -26,12 +26,15 @@
 		type CompassTakeawayReservation,
 		type CompassTakeawayService
 	} from '@mybicocca/data-api/compass';
-	import { accountStore } from '#lib/data/accountStore.ts';
+	import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import type { DataError } from '#lib/data/errors.ts';
 	import { accountKey } from '#lib/data/keys.ts';
 	import { invalidate, query } from '#lib/data/query.svelte.ts';
+	import { storageAnswered } from '#lib/data/idb.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { silent } from '#lib/data/silent.ts';
+	import { tellUnsaved } from '#lib/data/unsaved.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -167,6 +170,14 @@
 	let allergenIds = $state<number[]>([]);
 	let hideMatchingDishes = $state(false);
 	let favoriteDishes = $state<FavoriteDish[]>([]);
+	/** The preferences above were read: until then nothing chosen is written over what is stored. */
+	let preferencesRead = $state(false);
+	/** Reads them again; how many times the student changed them; and the changes still being kept. */
+	let readPreferences: () => Promise<void> = async () => undefined;
+	let changes = 0;
+	let keeping = 0;
+	/** One was not known to be kept: read again once none is under way. */
+	let readAgain = false;
 	let pickupPoints = $state<Record<number, string>>({});
 	let selectedDetail = $state<CompassDishDetail | undefined>();
 	let detailLoading = $state(false);
@@ -538,8 +549,10 @@
 		const accountId = scope?.account.id;
 		if (!accountId) return;
 		let live = true;
-		void accountStore.secrets(accountId).then((secrets) => {
+		preferencesRead = false;
+		const take = (secrets: Secrets) => {
 			if (!live) return;
+			preferencesRead = true;
 			allergenIds = secrets.mensaAllergenIds ?? [];
 			hideMatchingDishes = Boolean(secrets.mensaHideAllergenDishes);
 			pickupPoints = secrets.mensaPickupPoints ?? {};
@@ -551,7 +564,19 @@
 				}
 			}
 			favoriteDishes = combined;
-		});
+		};
+		const read = async (): Promise<void> => {
+			const at = changes;
+			try {
+				const secrets = await accountStore.secrets(accountId);
+				// Something else was chosen meanwhile, and is being kept: that is what counts.
+				if (at === changes) take(secrets);
+			} catch (error) {
+				if (live && silent(error)) void storageAnswered().then(() => (live ? read() : undefined));
+			}
+		};
+		readPreferences = read;
+		void read();
 		return () => {
 			live = false;
 		};
@@ -767,12 +792,40 @@
 	const money = (value: number) =>
 		new Intl.NumberFormat(strings, { style: 'currency', currency: 'EUR' }).format(value);
 
+	/**
+	 * Keeps what the student chose, and says so when it is not known to be kept: the page then shows what
+	 * is stored, which may be this very choice, kept late.
+	 */
+	function persist(accountId: string, chosen: Partial<Secrets>): Promise<boolean> {
+		changes++;
+		keeping++;
+		const ended = () => {
+			keeping--;
+			if (!readAgain || keeping > 0) return;
+			readAgain = false;
+			void readPreferences();
+		};
+		return accountStore
+			.updateSecrets(accountId, (saved) => ({ ...saved, ...chosen }))
+			.then(
+				() => {
+					ended();
+					return true;
+				},
+				(error: unknown) => {
+					tellUnsaved();
+					readAgain = true;
+					void (silent(error) ? storageAnswered() : Promise.resolve()).then(ended);
+					return false;
+				}
+			);
+	}
+
 	async function persistFavorites(accountId: string, list: FavoriteDish[]) {
-		await accountStore.updateSecrets(accountId, (saved) => ({
-			...saved,
+		await persist(accountId, {
 			mensaFavoriteDishIds: list.map((item) => item.id),
 			mensaFavoriteDishes: list
-		}));
+		});
 	}
 
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -797,6 +850,8 @@
 			password = '';
 		} catch (error) {
 			loginError = mensaError(error, m.mensa_sign_in_failed());
+			// Its token was perhaps kept late: signed in after all.
+			if (silent(error)) void storageAnswered().then(() => account.refresh());
 		} finally {
 			signingIn = false;
 		}
@@ -828,6 +883,7 @@
 	}
 
 	async function toggleDishFavorite(dishId: number, dishName = '') {
+		if (scope && !preferencesRead) return tellUnsaved();
 		const clean = stripDishPlaceNote(dishName);
 		const exists = favoriteDishes.some((item) => item.id === dishId);
 		const next = exists
@@ -838,15 +894,15 @@
 	}
 
 	async function persistAllergenPrefs(nextIds: number[], nextHide: boolean, showToast = false) {
+		if (scope && !preferencesRead) return tellUnsaved();
 		allergenIds = nextIds;
 		hideMatchingDishes = nextHide;
 		if (!scope) return;
-		await accountStore.updateSecrets(scope.account.id, (saved) => ({
-			...saved,
+		const saved = await persist(scope.account.id, {
 			mensaAllergenIds: nextIds,
 			mensaHideAllergenDishes: nextHide
-		}));
-		if (showToast) {
+		});
+		if (saved && showToast) {
 			placedOrderId = null;
 			flashNotice(m.mensa_saved());
 		}
@@ -946,10 +1002,7 @@
 			if (result.reservationId != null) {
 				const nextPoints = { ...pickupPoints, [result.reservationId]: pickupLabel };
 				pickupPoints = nextPoints;
-				void accountStore.updateSecrets(scope.account.id, (saved) => ({
-					...saved,
-					mensaPickupPoints: nextPoints
-				}));
+				void persist(scope.account.id, { mensaPickupPoints: nextPoints });
 				placedOrderId = result.reservationId;
 			}
 			clearCart();
@@ -2052,6 +2105,7 @@
 									><input
 										type="checkbox"
 										checked={allergenIds.includes(allergen.id)}
+										disabled={scope !== undefined && !preferencesRead}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img
 										class="allergen-option-icon"
@@ -2070,6 +2124,7 @@
 									><input
 										type="checkbox"
 										checked={allergenIds.includes(allergen.id)}
+										disabled={scope !== undefined && !preferencesRead}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img
 										class="allergen-option-icon"
@@ -2088,7 +2143,9 @@
 			{#if scope}
 				<section class="panel preferences-panel">
 					<SectionHeader title={m.mensa_favorite_dishes()} />
-					{#if favoriteDishes.length === 0}
+					{#if !preferencesRead}
+						<p class="muted">{m.mensa_loading()}</p>
+					{:else if favoriteDishes.length === 0}
 						<EmptyState
 							icon={IconStar}
 							title={m.mensa_favorite_dishes_empty()}

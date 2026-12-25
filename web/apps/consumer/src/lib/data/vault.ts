@@ -1,7 +1,7 @@
 import { deserialize, serialize } from './codec.ts';
 import { guarded } from './accountWrites.ts';
 import { silent as unanswered } from './silent.ts';
-import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut } from './idb.ts';
+import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut, visit } from './idb.ts';
 
 /** A value encrypted with the vault key. */
 export interface Sealed {
@@ -19,13 +19,15 @@ let key: Promise<CryptoKey> | undefined;
  */
 function vaultKey(): Promise<CryptoKey> {
 	key ??= (async () => {
+		// Never over another page's key, made while this one was put aside: nothing would open again.
+		const since = visit();
 		const stored = await idbGet<CryptoKey>('keys', KEY_ID);
 		if (stored !== undefined) return stored;
 		const generated = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
 			'encrypt',
 			'decrypt'
 		]);
-		await idbPut('keys', KEY_ID, generated);
+		await idbPut('keys', KEY_ID, generated, since);
 		return generated;
 	})().catch((error: unknown) => {
 		key = undefined;
@@ -57,9 +59,12 @@ export const vault = {
 		return sealed === undefined ? undefined : unseal<T>(sealed);
 	},
 
-	/** Writes, unless the account the key belongs to is signing out (accountWrites.ts). */
-	set(key: string, value: unknown): Promise<void> {
-		return guarded(key, async () => idbPut('vault', key, await seal(value)), undefined);
+	/**
+	 * Writes, unless the account the key belongs to is signing out (accountWrites.ts). `since` is the visit
+	 * (idb.ts) of what `value` was worked out from.
+	 */
+	set(key: string, value: unknown, since = visit()): Promise<void> {
+		return guarded(key, async () => idbPut('vault', key, await seal(value), since), undefined);
 	},
 
 	delete(key: string): Promise<void> {

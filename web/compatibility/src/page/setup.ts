@@ -513,6 +513,29 @@ function university() {
 	};
 }
 
+/** Every transaction ends as it would, and the page hears nothing of it. */
+function silence() {
+	const { transaction } = IDBDatabase.prototype;
+	IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>) {
+		const made = transaction.apply(this, args);
+		// Heard here first, on its way down to its requests too.
+		for (const event of ['success', 'error', 'complete', 'abort'])
+			made.addEventListener(event, (e) => e.stopImmediatePropagation(), true);
+		return made;
+	};
+}
+
+/** Follows a link away from the page, itself: no driver is quick enough for the first moments of one. */
+function leave({ after, to }: NonNullable<SetupOptions['leave']>) {
+	if (location.pathname.startsWith('/__ci/')) return;
+	setTimeout(() => {
+		const link = document.createElement('a');
+		link.href = to;
+		document.documentElement.append(link);
+		link.click();
+	}, after);
+}
+
 function setup(options: Partial<SetupOptions>) {
 	window.__ciTrace = [];
 	guarded('reporting', reporting);
@@ -532,6 +555,9 @@ function setup(options: Partial<SetupOptions>) {
 		});
 	if (options.build === 'prod') guarded('university', university);
 	guarded('storage', () => indexedDb(options.blockStorage ? undefined : options.loseStorage));
+	if (options.silentStorage) guarded('silentStorage', silence);
+	const { leave: left } = options;
+	if (left) guarded('leave', () => leave(left));
 	if (options.blockStorage) guarded('blockStorage', block);
 	guarded('webgl', () => webgl(!!options.noWebGL));
 	if (options.noWindows)

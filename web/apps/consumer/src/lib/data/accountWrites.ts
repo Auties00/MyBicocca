@@ -10,6 +10,28 @@ export const HOLD_WAIT_MS = 5000;
 
 /** The accounts signing out or signed out, by id. */
 const held = new Set<string>();
+/** How to read the accounts again, while it is not known which are still here (`checkAccounts`). */
+let unsure: { read: () => Promise<void>; reading?: Promise<void> } | undefined;
+
+/**
+ * Reads the accounts with `read`, and lets no write of an account's through until that is done: another page
+ * may have signed one out (`read` holds those gone). A read that fails is made again by the next write.
+ */
+export function checkAccounts(read: () => Promise<void>): Promise<void> {
+	unsure = { read };
+	return accountsChecked();
+}
+
+/** Once it is known which accounts are here; at once, but for the time `checkAccounts` reads them. */
+export async function accountsChecked(): Promise<void> {
+	while (unsure) {
+		const mine = unsure;
+		mine.reading ??= mine.read().finally(() => (mine.reading = undefined));
+		await mine.reading;
+		if (unsure === mine) unsure = undefined;
+	}
+}
+
 /** The writes of each account under way. */
 const underway = new Map<string, Set<Promise<unknown>>>();
 
@@ -23,6 +45,7 @@ export function accountOfKey(key: string): string | undefined {
 export function guarded<T>(key: string, run: () => Promise<T>, dropped: T): Promise<T> {
 	const account = accountOfKey(key);
 	if (account === undefined) return run();
+	if (unsure) return accountsChecked().then(() => guarded(key, run, dropped));
 	if (held.has(account)) return Promise.resolve(dropped);
 	const running = run();
 	const writes = underway.get(account) ?? new Set();
