@@ -10,6 +10,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { overPage } from '#lib/ui/overPage.ts';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
@@ -48,6 +49,8 @@
 		ondismiss
 	}: Props = $props();
 
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+
 	/* Picking an answer changes the count; only a new page or a problem is worth announcing. */
 	const announcement = $derived(
 		!online ? `${where}. ${m.questionnaires_offline_band()}` : alert ? `${where}. ${status}` : where
@@ -67,7 +70,7 @@
 			<IconButton icon={IconX} label={m.ui_close()} size="sm" onclick={ondismiss} />
 		</div>
 	{:else if !online}
-		<div class="band offline" data-offline-notice>
+		<div class="band offline" {@attach () => chrome?.holdOfflineNotice()}>
 			<IconWifiSlash class="band-icon" aria-hidden="true" />
 			<p class="band-text">{m.questionnaires_offline_band()}</p>
 		</div>

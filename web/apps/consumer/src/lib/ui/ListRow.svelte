@@ -116,7 +116,10 @@
 	const internal = $derived(disabled ? undefined : internalHref(href));
 	const external = $derived(disabled ? undefined : externalHref(href));
 	const interactive = $derived(!!(internal || external || onclick || control));
-	const classes = $derived(['inner', { interactive, 'meta-end': metaEnd || dense }]);
+	const classes = $derived([
+		'inner',
+		{ interactive, 'has-meta': !!meta, 'meta-end': metaEnd || dense }
+	]);
 	const caret = $derived(
 		!dense && chevron !== false && !external && !!(internal || onclick) && (chevron || !trailing)
 	);
@@ -433,7 +436,7 @@
 
 	/* A narrow row moves its value under the title; one without a value keeps one line. */
 	@container (width < 380px) {
-		.inner:not(.meta-end):has(> .meta) {
+		.inner.has-meta:not(.meta-end) {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 			grid-template-areas:
 				'leading main trailing chevron'

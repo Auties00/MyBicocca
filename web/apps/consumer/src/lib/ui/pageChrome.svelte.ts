@@ -136,6 +136,19 @@ export class PageChrome {
 		return once(() => untrack(() => this.#tabBarHidden--));
 	}
 
+	#ownOfflineNotice = $state(0);
+
+	/** The page says itself that it is offline: the shell's band steps aside. */
+	get ownOfflineNotice(): boolean {
+		return this.#ownOfflineNotice > 0;
+	}
+
+	/** Says so until the returned release is called. Untracked, as above. */
+	holdOfflineNotice(): () => void {
+		untrack(() => this.#ownOfflineNotice++);
+		return once(() => untrack(() => this.#ownOfflineNotice--));
+	}
+
 	#paneNavigation = $state(0);
 
 	/**

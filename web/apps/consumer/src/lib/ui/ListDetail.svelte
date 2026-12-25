@@ -432,7 +432,7 @@
 				padding-inline: var(--navigation-pane-padding);
 			}
 
-			:global(.shell:has(.topbar.collapsed)) .list {
+			:global(html[data-top-bar-over]) .list {
 				--list-inset-top: var(--shell-inset-top);
 			}
 

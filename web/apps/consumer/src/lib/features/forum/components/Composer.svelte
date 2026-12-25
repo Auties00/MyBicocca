@@ -28,6 +28,7 @@
 	import { sanitizeHtml } from '#lib/format/html.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -50,6 +51,7 @@
 
 	let { mode, onsubmitted, oncancel }: Props = $props();
 
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
 	const forum = getForum();
 	const course = getCourse();
 	const id = $props.id();
@@ -355,7 +357,7 @@
 	{/if}
 
 	{#if offline}
-		<div data-offline-notice>
+		<div {@attach () => chrome?.holdOfflineNotice()}>
 			<Banner tone="warning" message={m.forum_composer_offline()} />
 		</div>
 	{/if}

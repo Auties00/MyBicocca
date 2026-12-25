@@ -23,7 +23,6 @@
 	const reselect = reselectDestination(getPageChrome());
 </script>
 
-<!-- data-shell-tabbar: base.css keeps focus and anchor scrolling clear of the bar while it is here. -->
 <nav
 	class={['tabbar', { unpinned }]}
 	aria-label={m.shell_nav_label()}

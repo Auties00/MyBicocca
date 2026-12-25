@@ -53,6 +53,8 @@ export function pinIfRoom(gap = 0): Attachment<HTMLElement> {
 }
 
 function attach(bar: HTMLElement, gap: number) {
+	/** What keeps room for the bar beside it reads the mark here: :has() is not in every browser supported. */
+	const around = bar.parentElement;
 	const follow = () => {
 		// Zoomed in with two fingers, the visible part is a window panned over the page: left as it
 		// is, or the bar would leave and come back as the person pans to it.
@@ -60,7 +62,9 @@ function attach(bar: HTMLElement, gap: number) {
 		const visible = window.visualViewport?.height ?? window.innerHeight;
 		const unpinned = bar.hasAttribute('data-unpinned');
 		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight + gap);
-		if (next !== unpinned) bar.toggleAttribute('data-unpinned', next);
+		if (next === unpinned) return;
+		bar.toggleAttribute('data-unpinned', next);
+		around?.toggleAttribute('data-bar-unpinned', next);
 	};
 	follow();
 	const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
@@ -72,6 +76,7 @@ function attach(bar: HTMLElement, gap: number) {
 		resize?.disconnect();
 		stop();
 		stopBars();
+		around?.removeAttribute('data-bar-unpinned');
 		window.removeEventListener('resize', follow);
 	};
 }

@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
+	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { openCamera, type CameraFailure } from './camera.ts';
@@ -104,9 +105,12 @@
 	let releaseTab: (() => void) | null = null;
 	/* What opened it, which Safari did not focus: the browser would give the focus back elsewhere. */
 	let opener: HTMLElement | null = null;
-	const letTabGo = () => {
+	let releasePage: (() => void) | null = null;
+	const letGo = () => {
 		releaseTab?.();
 		releaseTab = null;
+		releasePage?.();
+		releasePage = null;
 	};
 
 	/*
@@ -119,10 +123,11 @@
 			opener = openerFor(dialog);
 			dialog.showModal();
 			releaseTab = keepTabInside(dialog);
+			releasePage = markModal();
 			void start();
 		});
 		return () => {
-			letTabGo();
+			letGo();
 			open = false;
 			stop();
 		};
@@ -148,7 +153,7 @@
 
 	/* Every way out goes through the dialog's close: Escape, the buttons, a scan. */
 	function closed() {
-		letTabGo();
+		letGo();
 		open = false;
 		stop();
 		const back = opener;

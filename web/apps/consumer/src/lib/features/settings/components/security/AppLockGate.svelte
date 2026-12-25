@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
+	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
 
@@ -8,13 +9,22 @@
 	let returnTo: HTMLElement | null = null;
 	/* Tab goes round inside it, never out to the browser's interface. */
 	let releaseTab: (() => void) | null = null;
+	let releasePage: (() => void) | null = null;
+	const letGo = () => {
+		releaseTab?.();
+		releaseTab = null;
+		releasePage?.();
+		releasePage = null;
+	};
 
 	$effect(() => appLock.watch());
+	$effect(() => letGo);
 
 	function show() {
 		if (!dialog) return;
 		dialog.showModal();
 		releaseTab ??= keepTabInside(dialog);
+		releasePage ??= markModal();
 		dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 	}
 
@@ -38,8 +48,7 @@
 			show();
 			return;
 		}
-		releaseTab?.();
-		releaseTab = null;
+		letGo();
 		const target = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
 		if (target instanceof HTMLElement) target.focus({ preventScroll: true });
 		returnTo = null;
