@@ -553,12 +553,36 @@ export async function stageManager(ui: Native, on: boolean, model: string, versi
 	await delay(1500);
 }
 
-/** iPadOS 26 windows: the browser's window corner dragged by this much (points). */
+/**
+ * iPadOS 26 windows: resizes the browser's window by its corner (points), as a person does: the grabber SpringBoard draws there
+ * ("resize-grabber", "Resize Safari"), held and dragged. XCUITest gives the app's window at 0,0 while
+ * iPadOS 26.5 showed it at 202,175: a corner taken from that frame was a point of the page, where holding
+ * and dragging a link made a second window of it (24 Dec 2026, "Presenze"). A drag that
+ * changes how many windows the browser has fails here, loudly: it met the page, not the corner.
+ */
 export async function resizeWindow(ui: Native, dx: number, dy: number) {
-	const own = await appWindow(ui);
-	const corner = { x: own.x + own.width - 4, y: own.y + own.height - 4 };
-	await hold(ui, corner, { x: corner.x + dx, y: corner.y + dy }, 0.6);
-	await delay(1200);
+	await ui.native();
+	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	try {
+		const before = await windowCards(ui);
+		const grabbers = await displayed(ui, 'name == "resize-grabber"');
+		if (!grabbers.length) throw new DeviceFault("The browser's window shows no corner to resize it by");
+		if (grabbers.length > 1 || before.length > 1) console.log(`The browser has ${before.length} windows and ${grabbers.length} corners: the first is resized`);
+		const r = await rectOf(ui, grabbers[0]!);
+		const from = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+		await hold(ui, from, { x: from.x + dx, y: from.y + dy }, 0.6);
+		await delay(1200);
+		const after = await windowCards(ui);
+		if (after.length !== before.length)
+			throw new DeviceFault(`Resizing the window changed the browser's windows from ${before.length} to ${after.length}: the drag met the page, not the window's corner`);
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+	}
+}
+
+/** The browser's windows as SpringBoard lists them, one card each (iPadOS 26 and later). */
+export async function windowCards(ui: Native): Promise<string[]> {
+	return find(ui, '-ios predicate string', `name BEGINSWITH ${quote(`card:${ui.bundle}:`)}`);
 }
 
 /**
