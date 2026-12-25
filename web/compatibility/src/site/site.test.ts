@@ -304,6 +304,8 @@ describe('collection', () => {
 		site.reset();
 		await get('prod', 'missing.css');
 		await get('prod', 'favicon.ico');
+		// Safari's own names for the home screen's icon, the size before "precomposed" (iOS 18.6).
+		for (const icon of ['-120x120-precomposed', '-120x120', '-precomposed']) await get('demo', `apple-touch-icon${icon}.png`);
 		await get('prod', 'relay/s3w.si.unimib.it/e3rest/api/login');
 		assert.equal(site.errors.length, 1);
 		assert.match(site.errors[0], /^#\d+ failed request: prod 404 GET \/missing\.css$/);
