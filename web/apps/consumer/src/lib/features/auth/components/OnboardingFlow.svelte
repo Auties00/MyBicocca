@@ -1339,8 +1339,8 @@
 		isolation: isolate;
 		display: flex;
 		flex-direction: column;
-		block-size: var(--vv-height, 100dvh);
-		min-block-size: var(--vv-height, 100dvh);
+		block-size: var(--vv-page-height, 100dvh);
+		min-block-size: var(--vv-page-height, 100dvh);
 		background: var(--doodle-surface);
 		color: var(--text);
 		padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
