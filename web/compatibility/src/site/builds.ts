@@ -85,11 +85,16 @@ const workerNotes = (version: string) => `(() => {
 })();
 `;
 
-/** The suite's own pages: as small as a document gets, with an icon so none is looked for. */
+/**
+ * The suite's own pages: as small as a document gets, with an icon so none is looked for. They cover the
+ * screen as the app's pages do: without it a turned iPhone 15 gives the page 734 of its 852 pixels, and
+ * a width read as the blank page came, still the app's, made Page Zoom 200% look wrong (rented Mac, iOS
+ * 17.5, 25 Dec 2026: 367 pixels, "not about 426").
+ */
 function suitePage(title: string, body = '<body>') {
 	return (
 		'<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-		'<meta name="viewport" content="width=device-width, initial-scale=1">' +
+		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
 		`<link rel="icon" href="data:,"><title>${title}</title></head>${body}</html>`
 	);
 }
