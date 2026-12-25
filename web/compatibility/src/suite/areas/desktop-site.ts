@@ -14,6 +14,9 @@ area((c) => {
 		scenario(name, async (_t, c) => {
 			const d = c.device;
 			if (d.info.platform === 'desktop') skip('A desktop browser always asks for the desktop site');
+			// An app's WebView has no menu of its own, so nothing that could ask for the desktop site
+			// (android-32-phone-webview-1, CI run 51774613083: "webview shows no menu button").
+			if (d.info.browser === 'webview') skip(`An app's WebView has no menu to ask for the desktop site with`);
 			await apply(d, { desktopSite });
 			const problems: string[] = [];
 			for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'map']) {
