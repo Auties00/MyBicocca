@@ -280,20 +280,25 @@ async function inCharge(t: TestContext, c: Running, { version, said, noted }: Up
 	const opening = c.site.listenToWorker();
 	await d.open(c.site.url('demo', 'elearning'));
 	const opened = await d.call('documentId', [], { again: true });
+	// The worker's note that it took over is lost when the browser is ended just then (Safari on iOS
+	// 17.5: in charge and activated, and never noted). So the worker in charge of the page is asked too.
+	const ownWord = () => d.call('workerVersion', [], { again: true });
 	await until(
-		async () => noted(/activate-(settled|failed)/),
+		async () => noted(/activate-(settled|failed)/) || (await ownWord()) === version,
 		(done) => done,
 		'the new service worker to be in charge of the app opened again',
 		20_000,
-		250
+		500
 	).catch(async (error: unknown) => {
 		const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
-		throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; ${said()}`);
+		const old = await ownWord().catch((e: unknown) => messageOf(e));
+		throw Error(`${messageOf(error)}: ${JSON.stringify(state)}, in charge: version ${old || 'unknown'}, not ${version}; ${said()}`);
 	});
 	c.site.hold = undefined;
 	if (noted(/failed/)) throw Error(`The new service worker failed; ${said()}`);
 	await shown(d, 'elearning after the update');
 	await controlled(d, c.site);
+	await until(ownWord, (of) => of === version, `the page's service worker to be that of version ${version}`, 20_000, 500);
 	// A worker installed only now is a first one: ending the browser took the others and the storage.
 	if (opening().some((note) => / install$/.test(note))) {
 		if (!d.replaceTab) skip(`${d.info.browser} on ${d.info.system} does not keep its service workers when it is ended here`);
@@ -311,5 +316,8 @@ async function inCharge(t: TestContext, c: Running, { version, said, noted }: Up
 	await d.open(c.site.url('demo', 'services/exams'));
 	await shown(d, 'services/exams offline after the update');
 	await audit(d, 'services/exams offline after the update');
+	// By now every note has come that was to come: a worker whose taking over failed answers for its version too.
+	if (noted(/failed/)) throw Error(`The new service worker failed; ${said()}`);
+	if (!noted(/activate-/)) t.diagnostic('The new worker is in charge by its own word; its note of taking over never came');
 	t.diagnostic(`Worker notes: ${said()}`);
 }

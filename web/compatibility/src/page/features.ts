@@ -1,6 +1,7 @@
 // What the browser offers the app and what became of it: the map, the service worker, video, the
 // camera, fonts and images, and the app's error and empty states.
 import { describe, message, pause, shown } from './dom.ts';
+import { WORKER_VERSION } from './options.ts';
 
 let webgl: { webgl2: boolean; renderer: string | null } | undefined;
 /**
@@ -62,6 +63,25 @@ export async function dropWorker() {
 /** The version of the app this page is, from the script that starts it: a worker's page says its own. */
 export const pageVersion = () =>
 	Array.from(document.scripts, (script) => /\bversion: "([^"]+)"/.exec(script.textContent ?? '')?.[1]).find(Boolean) ?? '';
+
+/**
+ * The version of the app whose service worker is in charge of this page, as that worker itself says
+ * (the site puts the answer before it); '' while none is, it is not activated or does not answer.
+ */
+export async function workerVersion(): Promise<string> {
+	const worker = navigator.serviceWorker?.controller;
+	if (worker?.state !== 'activated') return '';
+	const { port1, port2 } = new MessageChannel();
+	try {
+		return await new Promise<string>((resolve) => {
+			port1.onmessage = (event) => resolve(String(event.data));
+			setTimeout(() => resolve(''), 2000);
+			worker.postMessage(WORKER_VERSION, [port2]);
+		});
+	} finally {
+		port1.close();
+	}
+}
 
 /**
  * What became of the service worker, for an offline check that waited in vain. Where nothing is
