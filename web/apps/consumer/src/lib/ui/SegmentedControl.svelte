@@ -198,11 +198,31 @@
 
 	/*
 	 * The calendar's views: "September", the longest month and 5.3 times as wide as its letters are
-	 * high, stands whole in a third of the row.
+	 * high, and "Settimana" over it, 6.5 times, stand whole in a third of the row, however far the page
+	 * is zoomed.
 	 */
+	.captioned .segment,
+	:global(html[data-large-text]) .captioned .segment {
+		font-size: min(0.875rem, calc((100vw - 66px) / 16));
+	}
+
+	.captioned .caption {
+		font-size: min(0.6875rem, calc((100vw - 42px) / 20.7));
+	}
+
 	:global(html[data-large-text]) .captioned .segment {
 		padding-inline: 3px;
-		font-size: min(0.875rem, max(min(6vw, 11px), calc((100vw - 66px) / 16)));
+	}
+
+	:global(html[data-large-text]) .captioned .caption {
+		font-size: min(0.6875rem, 3.6vw, calc((100vw - 42px) / 20.7));
+	}
+
+	/* The segment's own padding would break "Settimana", which fits its third without it. */
+	@media (width < 240px) {
+		:global(html[data-large-text]) .captioned .caption {
+			white-space: nowrap;
+		}
 	}
 
 	/* The segments share a row of a fixed width: less room beside their labels, and a second line. */
