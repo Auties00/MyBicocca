@@ -102,9 +102,13 @@ area(() => {
 	// WCAG 2.2, 1.4.12 Text Spacing: a user's style (page/spacing.ts) on the pages the text sizes visit,
 	// those where text sits tightest (SPACED) and the PIN dialog, at a phone's width and a desktop's
 	// (phones and tablets: their screen). The layout audit is the measure: text cut off, a word split
-	// over lines, the page wider than its window, a control covered or out of reach. A page that fails
-	// is pictured with the style on (every page with MYBICOCCA_PICTURE_ALL, for what the audit does not
-	// measure: text over text); the style is taken away at the end, after a failure too.
+	// over lines, the page wider than its window, a control covered or out of reach; and text cut
+	// by a clamp or an ellipsis: lost in no opener (a switch's row, a field, a notice) where its
+	// words stand whole nowhere else on the page, with the style or without; only noted inside a
+	// link or button that opens the thing itself (a calendar's event, a course's card) where the
+	// style cut it. A page that fails is pictured with the style on (every page with
+	// MYBICOCCA_PICTURE_ALL, for what the audit does not measure: text over text); the style is
+	// taken away at the end, after a failure too.
 	scenario('text spacing (WCAG 1.4.12)', async (t, c) => {
 		const d = c.device;
 		const sizes: (Box | undefined)[] = d.window ? [PHONE, DESKTOP].filter((box) => fits(d, box)) : [];
@@ -114,13 +118,17 @@ area(() => {
 		const all = Env.parse(process.env).MYBICOCCA_PICTURE_ALL === '1';
 		const check = async (name: string, box: Box | undefined) => {
 			const where = `${name} with text spacing at ${named(box)}`;
-			const { off } = await d.call('textSpacing', [true]);
+			const { off, lost, noted } = await d.call('textSpacing', [true]);
 			if (off) throw Error(`${where}: the style did not reach the page's text: ${off}`);
+			if (noted.length)
+				t.diagnostic(`${where}: cut short by the spacing, whole where it opens: ${noted.join('; ')}`);
+			if (lost.length)
+				problems.push(`${where}: text cut, shown whole nowhere on the page: ${lost.join('; ')}`);
 			const failed = await audit(d, where).then(
 				() => false,
 				(e: unknown) => problems.push(messageOf(e)) > 0
 			);
-			if (!failed && !all) return;
+			if (!failed && !lost.length && !all) return;
 			// The whole page, a screenful at a time (at most six), then back to its top.
 			await mkdir(folder, { recursive: true });
 			for (let part = 0; part < 6 && (await d.call('screenful', [part])); part++)
