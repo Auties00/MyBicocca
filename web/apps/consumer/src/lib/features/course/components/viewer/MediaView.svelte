@@ -12,7 +12,7 @@
 	let { bytes, name, mime, kind }: Props = $props();
 </script>
 
-<div class={['media', kind]}>
+<div class={['media', { video: kind === 'video' }]}>
 	{#if kind === 'video'}
 		<video controls playsinline title={name} {@attach objectUrl(bytes, mime)}></video>
 	{:else}
@@ -46,6 +46,7 @@
 		justify-items: center;
 		gap: 16px;
 		inline-size: min(100% - 32px, 480px);
+		padding-block: var(--sp-6);
 	}
 
 	.glyph {
