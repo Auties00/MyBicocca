@@ -58,6 +58,32 @@ async function within<T>(
 	await pass(ms);
 	return end;
 }
+/**
+ * `within`, for what has to end by then. Where it does not, the failure says what stood still and what it
+ * took to go on: a start here once did not, on a busy machine, for a reason not found.
+ */
+async function ended<T>(promise: Promise<T>, ms = 1000): Promise<T | { failed: string }> {
+	const end = await within(promise, ms);
+	if (end !== 'waiting') return end;
+	const { held, pending } = await navigator.locks.query();
+	const names = (locks: LockInfo[] = []) => locks.map(({ name }) => name).join(', ') || 'none';
+	const stood =
+		`${database.unfinished} transactions unfinished, ${sealing.size} crypto jobs, ` +
+		`${vi.getTimerCount()} timers; locks held: ${names(held)}, waited for: ${names(pending)}`;
+	// Real work the clock did not wait for ends while the clock stands still.
+	const since = performance.now();
+	while (performance.now() - since < 1_000) await new Promise((next) => setImmediate(next));
+	const still = (await within(promise, 0)) === 'waiting';
+	const later = still && (await within(promise, 60_000)) === 'waiting';
+	throw new Error(
+		`Not ended in ${ms} ms: ${stood}. ` +
+			(later
+				? 'Nor in 60 s more'
+				: still
+					? 'It ended in 60 s more'
+					: 'It ended with the clock standing still: on real work')
+	);
+}
 
 beforeEach(() => {
 	vi.useFakeTimers({
@@ -213,7 +239,7 @@ describe('a page left with a Web Lock', () => {
 		const asked = vi.spyOn(navigator.locks, 'request');
 		browser.start();
 		const { session } = await import('./session.svelte.ts');
-		expect(await within(session.load())).toBeUndefined();
+		expect(await ended(session.load())).toBeUndefined();
 		expect(await within(session.swept!)).toEqual([]);
 		expect(asked).not.toHaveBeenCalled();
 		const { singleFlight, RENEWAL_WAIT } = await import('./locks.ts');
@@ -294,7 +320,7 @@ describe('a transaction that gets no answer', () => {
 		database.setSilent(true);
 		const { session } = await import('./session.svelte.ts');
 		const { START_TIMEOUT_MS } = await import('./idb.ts');
-		expect(await within(session.load(), START_TIMEOUT_MS)).toBeUndefined();
+		expect(await ended(session.load(), START_TIMEOUT_MS)).toBeUndefined();
 		expect(session.storageNotAnswering).toBe(true);
 		expect(session.loaded).toBe(false);
 	}, 60_000);
@@ -315,7 +341,7 @@ describe('a transaction that gets no answer', () => {
 			database.stores.keys.clear();
 			browser.start();
 			const { session } = await import('./session.svelte.ts');
-			expect(await within(session.load())).toBeUndefined();
+			expect(await ended(session.load())).toBeUndefined();
 			expect(session.storageNotAnswering).toBe(true);
 			const { storageAnswered } = await import('./idb.ts');
 			const { resumeWhenStorageAnswers } = await import('./storageResume.ts');
@@ -345,7 +371,7 @@ describe('a transaction that gets no answer', () => {
 		expect(database.stores.vault.size + database.stores.meta.size).toBe(0);
 		browser.start();
 		const { session } = await import('./session.svelte.ts');
-		expect(await within(session.load())).toBeUndefined();
+		expect(await ended(session.load())).toBeUndefined();
 		expect(session).toMatchObject({ loaded: true, storageNotAnswering: false, accounts: [] });
 		const { vault } = await import('./vault.ts');
 		await within(vault.set('acct/a/account', { id: 'a' }));
@@ -422,17 +448,16 @@ async function seed(...accounts: string[]) {
 	browser.start();
 	const { vault } = await import('./vault.ts');
 	for (const [i, id] of accounts.entries()) {
-		await within(
+		await ended(
 			vault.set(`acct/${id}/account`, {
 				id,
 				username: id,
 				careers: [],
 				lastUsedAt: 10 - i,
 				lastSyncedAt: Date.now()
-			}),
-			100
+			})
 		);
-		await within(vault.set(`acct/${id}/secrets`, { password: id }), 100);
+		await ended(vault.set(`acct/${id}/secrets`, { password: id }));
 	}
 	database.stores.meta.set('activeAccountId', accounts[0]);
 }
