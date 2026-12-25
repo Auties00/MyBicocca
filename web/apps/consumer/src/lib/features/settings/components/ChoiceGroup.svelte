@@ -61,6 +61,22 @@
 		margin-inline: -6px;
 	}
 
+	/*
+	 * Two to a row where three would cut their names (a phone 280 px wide), and under each other where
+	 * two would: "Disattivato" takes 117 px with its knob (a phone's page zoomed to 300%).
+	 */
+	@container page (width < 260px) {
+		.cards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@container page (width < 236px) {
+		.cards {
+			grid-template-columns: minmax(0, 150px);
+		}
+	}
+
 	@container page (width >= 600px) {
 		.cards {
 			gap: 16px;

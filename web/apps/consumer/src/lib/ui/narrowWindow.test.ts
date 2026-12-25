@@ -1,0 +1,102 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/** The declarations of a component's rules for exactly this selector, a later one over an earlier. */
+function declared(component: string, selector: string, query = ''): Record<string, string> {
+	const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8').replaceAll(
+		'\r\n',
+		'\n'
+	);
+	const css = source
+		.slice(source.indexOf('<style>') + '<style>'.length)
+		.replaceAll(/\/\*[^]*?\*\//g, '');
+	const found: Record<string, string> = {};
+	let around = '';
+	for (const [, head, body] of css.matchAll(/([^{}]*)(?:\{([^{}]*)(?=[}])\}|\{|\})/g)) {
+		const name = head.trim();
+		if (body === undefined) around = name.startsWith('@') ? name : '';
+		else if (around === query && name === selector)
+			for (const [, property, value] of body.matchAll(/([\w-]+):\s*([^;]+);/g))
+				found[property] = value.trim();
+	}
+	return found;
+}
+
+/*
+ * An upright phone's page zoomed to 300% is 130 px wide (iPhone 17, iOS 26.5): Services and Security
+ * were wider than that, and the page moved sideways under the finger.
+ */
+describe('in a window of 130 px', () => {
+	it('the wordmark gives up its name for want of room, and never its mark', () => {
+		const brand = declared('shell/TopBar.svelte', '.brand');
+		expect(brand).toMatchObject({
+			'inline-size': 'max-content',
+			'min-inline-size': '0',
+			'max-inline-size': 'calc(100% + 12px + 12px)'
+		});
+		const wordmark = declared('shell/TopBar.svelte', '.brand :global(.wordmark)');
+		expect(wordmark).toMatchObject({
+			'flex-wrap': 'wrap',
+			overflow: 'hidden',
+			'min-inline-size': 'var(--mark)'
+		});
+		// One line is shown, at any text size, and the name that wraps begins under it.
+		const line = /([\d.]+)em\)$/.exec(wordmark['block-size'])?.[1];
+		expect(Number(line)).toBeGreaterThanOrEqual(1);
+		expect(parseFloat(wordmark['row-gap'])).toBeGreaterThanOrEqual(Number(line));
+		// Alone, the mark takes the line's height, so its middle stays the bar's.
+		const mark = declared('shell/TopBar.svelte', '.brand :global(.wordmark .mark)');
+		expect(mark['margin-block']).toBe(`max(0px, calc((${line}em - var(--mark)) / 2))`);
+	});
+
+	it('the deadlines stand under their icon, and a word too long for the card breaks', () => {
+		const card = 'features/services/components/DeadlinesCard.svelte';
+		expect(declared(card, '.card')['flex-wrap']).toBe('wrap');
+		const most = Number(/^1 1 min\(6rem, (\d+)px\)$/.exec(declared(card, '.text').flex)?.[1]);
+		// What the card of a phone 340 px wide leaves beside the icon and the arrow: one line there.
+		expect(most).toBeLessThanOrEqual(340 - 2 * 16 - 30 - (44 + 14) - (36 + 14));
+		expect(declared(card, '.title')['min-inline-size']).toBe('0');
+	});
+
+	it.each([
+		['.row', "'main main main' 'meta meta meta' 'leading trailing chevron'"],
+		['.has-leading', "'leading trailing chevron' 'main main main' 'meta meta meta'"]
+	])('the text of a row takes the whole of it, beside nothing: %s', (which, areas) => {
+		const narrow = '@container (width < 200px)';
+		// As specific as the rules it replaces, for a value under the title and for enlarged text.
+		const selector = [
+			`${which} > .inner`,
+			`${which} > .inner:not(.meta-end)`,
+			`:global(html[data-large-text]) ${which} > .inner`
+		].join(',\n\t\t');
+		expect(declared('ui/ListRow.svelte', selector, narrow)).toMatchObject({
+			'grid-template-columns': 'minmax(0, 1fr) auto auto',
+			'grid-template-areas': areas
+		});
+	});
+
+	it('the rules of a narrow row come last, those with an icon after those without', () => {
+		const source = readFileSync(new URL('./ListRow.svelte', import.meta.url), 'utf8');
+		const [replaced, any, icon] = [
+			"areas: 'leading main",
+			"areas: 'main",
+			"areas: 'leading trailing"
+		];
+		expect(source.indexOf(any)).toBeGreaterThan(source.lastIndexOf(replaced));
+		expect(source.indexOf(icon)).toBeGreaterThan(source.lastIndexOf(any));
+		expect(source).toContain("'has-leading': !!(icon || leading || (control && controlStart))");
+	});
+
+	it('the choices of a setting stand two to a row, then under each other', () => {
+		const group = 'features/settings/components/ChoiceGroup.svelte';
+		const columns = (query?: string) => declared(group, '.cards', query)['grid-template-columns'];
+		// "Disattivato" beside its knob takes 117 px of a card, which stands 6 px out on each side.
+		expect(2 * 117 + 8 - 12).toBeLessThanOrEqual(236);
+		expect(columns('@container page (width < 236px)')).toBe('minmax(0, 150px)');
+		expect(columns('@container page (width < 260px)')).toBe('repeat(2, minmax(0, 1fr))');
+		// From 320 px less the page's margins, as designed.
+		expect(columns()).toContain('var(--columns)');
+		const source = readFileSync(new URL(`../${group}`, import.meta.url), 'utf8');
+		expect(source.indexOf('width < 236px')).toBeGreaterThan(source.indexOf('width < 260px'));
+	});
+});
