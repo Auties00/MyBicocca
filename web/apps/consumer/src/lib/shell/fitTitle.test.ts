@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fitTitle, oneLineSize, titleSize } from './fitTitle.ts';
+import { BAR, fitTitle, oneLineSize, titleSize } from './fitTitle.ts';
 
 /** Text at twice the size on a 390 px phone, where the smallest is just under 20 px. */
 const twice = { full: 34, least: 19.9 };
@@ -38,14 +39,23 @@ describe("the bar's title in enlarged text", () => {
 /** The title's padding, and what else the bar holds beside it, in px. */
 const PADDING = 8;
 const BESIDE = 100;
+/** The bar's own padding, all that stands beside a title on a line of its own. */
+const EDGES = 20;
 
 /** What `fitTitle` sets, with none of it set. */
-const unset = { fontSize: '', whiteSpace: '', overflowWrap: '', display: '', webkitLineClamp: '' };
+const unset = {
+	fontSize: '',
+	whiteSpace: '',
+	overflowWrap: '',
+	wordBreak: '',
+	display: '',
+	webkitLineClamp: ''
+};
 
 /**
  * A bar `width` px wide with a title of `words`, each as wide as its number of em, laid out by hand
  * (Node lays nothing out): lines broken between words, and inside one too long for its line unless
- * told not to; two of them shown, unless told to show all, in a box laid out anew: WebKit does not
+ * told not to by both properties, the older one being Safari 15's and Chrome 91's; two of them shown, unless told to show all, in a box laid out anew: WebKit does not
  * lay out again the lines it has cut.
  */
 function bar(width: number, words: number[], enlarged = true) {
@@ -59,6 +69,7 @@ function bar(width: number, words: number[], enlarged = true) {
 	let asked = 0;
 	const style = { ...unset };
 	const dataset: { lines?: string } = {};
+	const marks: { titleBelow?: string } = {};
 	/** Who hears of a style sheet added to the page. */
 	const sheets: (() => void)[] = [];
 	/** What the title set on the page itself. */
@@ -67,20 +78,22 @@ function bar(width: number, words: number[], enlarged = true) {
 	const size = () => (style.fontSize ? parseFloat(style.fontSize) * (page.enlarged ? 32 : 16) : 17);
 	/** At the design's size the bar's own style keeps the title on its line, unless it takes two. */
 	const oneLine = () => style.whiteSpace === 'nowrap' || (!page.enlarged && !dataset.lines);
-	const room = () => page.width - BESIDE - PADDING;
+	const room = () => page.width - (marks.titleBelow === undefined ? BESIDE : EDGES) - PADDING;
+	const breaks = () => !oneLine() && !(style.overflowWrap && style.wordBreak);
 	const lines = () => {
 		const widths = [0];
 		for (const word of words) {
 			const longer = widths[0] + (widths[0] && 0.25) + word;
 			if (oneLine() || !widths[0] || longer * size() <= room()) widths[0] = longer;
 			else widths.unshift(word);
-			while (!oneLine() && !style.overflowWrap && widths[0] * size() > room() + 0.01)
+			while (breaks() && widths[0] * size() > room() + 0.01)
 				widths.splice(0, 1, widths[0] - room() / size(), room() / size());
 		}
 		return widths.map((line) => line * size());
 	};
 	const inner = () => Math.min(room(), Math.max(...lines()));
 	const header = {
+		dataset: marks,
 		get clientWidth() {
 			return page.width;
 		}
@@ -170,6 +183,10 @@ function bar(width: number, words: number[], enlarged = true) {
 		/** Whether letters are lost, and the bar's height where it is not the design's. */
 		get cut() {
 			return title.scrollHeight > title.clientHeight + 1;
+		},
+		/** Whether it has a line of its own, under the bar's buttons. */
+		get below() {
+			return marks.titleBelow !== undefined;
 		},
 		get barHeight() {
 			return onPage.get('--topbar-h');
@@ -365,5 +382,86 @@ describe("the bar's title at the design's size", () => {
 		expect(title.dataset.lines).toBe('2');
 		expect(title.drawn).toEqual({ size: 17, lines: 2 });
 		expect(title.cut).toBe(false);
+	});
+});
+
+/* A phone's page zoomed to 200% is 195 px wide, and left "Scadenze" two letters a line. */
+describe('the title with no room for a word beside the buttons', () => {
+	afterEach(() => void vi.unstubAllGlobals());
+
+	it('has a line of its own under them, whole, in a bar taller by it', () => {
+		const title = bar(130, [4.3], false);
+		expect(title.below).toBe(true);
+		expect(title.drawn).toEqual({ size: 17, lines: 1 });
+		// The buttons' row, a line of 17 px at 1.15 and the room around it.
+		expect(title.barHeight).toBe('84px');
+	});
+
+	it('knows the height of the row of buttons', () => {
+		const tokens = new URL('../../../../../packages/styles/src/tokens.css', import.meta.url);
+		expect(readFileSync(tokens, 'utf8').match(/--topbar-h: [^;]+/g)).toEqual([
+			`--topbar-h: ${BAR}px`
+		]);
+	});
+
+	it('keeps the buttons where they are: nothing else takes of the height it adds', () => {
+		const source = readFileSync(new URL('./TopBar.svelte', import.meta.url), 'utf8');
+		const [rules] = /\.topbar:global\(\[data-title-below\]\) \{[^}]*\}/.exec(source)!;
+		expect(rules).toMatch(/padding-block-end: 8px;/);
+		// The bar has a gap, between its columns as designed.
+		expect(rules).toMatch(/row-gap: 0;/);
+		// And Back stays at its edge: it is no longer in a column as wide as itself.
+		expect(rules).toMatch(/justify-items: start;/);
+	});
+
+	it('takes the lines it needs there too, and loses no letter', () => {
+		const title = bar(130, [5, 5, 5, 5], false);
+		expect(title.below).toBe(true);
+		expect(title.cut).toBe(false);
+		expect(title.drawn).toEqual({ size: 17, lines: 4 });
+		expect(title.barHeight).toBe('142px');
+	});
+
+	it('stays beside them where its words are as short as the room', () => {
+		const title = bar(130, [1.2, 1.2], false);
+		expect(title.below).toBe(false);
+		expect(title.drawn.lines).toBe(2);
+		expect(title.barHeight).toBeUndefined();
+	});
+
+	it('stays beside them where there is room for some letters, a long word broken', () => {
+		// 68 px, four em of 17 px, are enough; a pixel less is not.
+		expect(bar(176, [4.3], false).below).toBe(false);
+		expect(bar(175, [4.3], false).below).toBe(true);
+	});
+
+	it('is asked anew at each width, and answers the same however often it is asked', () => {
+		const title = bar(130, [4.3], false);
+		title.loadFont([4.3]);
+		expect(title.below).toBe(true);
+		expect(title.barHeight).toBe('84px');
+		title.resize(390);
+		expect(title.below).toBe(false);
+		expect(title.barHeight).toBeUndefined();
+		title.resize(130);
+		expect(title.below).toBe(true);
+	});
+
+	it('in enlarged text is as large as its line allows', () => {
+		const title = bar(130, [4.3]);
+		expect(title.below).toBe(true);
+		expect(title.drawn).toEqual({ size: 23, lines: 1 });
+		expect(title.barHeight).toBe('90px');
+	});
+
+	it('leaves the bar as designed, and to the next title where that one comes first', () => {
+		const title = bar(130, [4.3], false);
+		const leaveNext = title.attachAgain();
+		title.leave();
+		expect(title.below).toBe(true);
+		expect(title.barHeight).toBe('84px');
+		leaveNext?.();
+		expect(title.below).toBe(false);
+		expect(title.barHeight).toBeUndefined();
 	});
 });

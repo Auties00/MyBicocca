@@ -426,4 +426,25 @@
 		line-height: 1.15;
 		white-space: normal;
 	}
+
+	/*
+	 * With too little room beside the buttons for a word (a phone's page zoomed to 200%), the title has
+	 * the width of the bar under them, and the bar is taller by it: `fitTitle` says so and how much.
+	 */
+	.topbar:global([data-title-below]) {
+		display: grid;
+		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+		row-gap: 0;
+		justify-items: start;
+		padding-block-end: 8px;
+	}
+
+	.topbar:global([data-title-below]) .lead {
+		display: contents;
+	}
+
+	.topbar:global([data-title-below]) .title {
+		grid-area: 2 / 1 / auto / -1;
+		margin-inline-start: 0;
+	}
 </style>
