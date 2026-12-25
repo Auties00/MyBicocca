@@ -7,10 +7,11 @@ import {
 	type AffluencesReservationToCancel,
 	type AffluencesResourceTypeInfo,
 	type AffluencesSiteCard,
+	type AffluencesSiteDetails,
 	type AffluencesWeekTimetable
 } from '@mybicocca/data-api/affluences';
-import { isIsoDate, type IsoDate } from '#lib/format/days.ts';
-import { romeDate } from '#lib/format/rome.ts';
+import { addDays, isIsoDate, type IsoDate } from '#lib/format/days.ts';
+import { romeDate, romeWallClock } from '#lib/format/rome.ts';
 
 /** The site of the university's library system, whose children are the bookable libraries. */
 export const LIBRARY_ROOT_ID = '61aa6184-f707-4dbd-9acb-45ff4e20c6b7';
@@ -122,16 +123,34 @@ export function activeReservations(
 ): Reservation[] {
 	return wires
 		.flatMap((wire) => toReservation(wire) ?? [])
-		.filter((reservation) => reservation.endsAt > now)
+		.filter((reservation) => !isOver(reservation, now))
 		.sort((a, b) => a.startsAt - b.startsAt);
 }
+
+/** The bookings that are over, the latest first. */
+export function pastReservations(
+	wires: readonly AffluencesMyReservation[],
+	now: number
+): Reservation[] {
+	return wires
+		.flatMap((wire) => toReservation(wire) ?? [])
+		.filter((reservation) => isOver(reservation, now))
+		.sort((a, b) => b.startsAt - a.startsAt || b.endsAt - a.endsAt);
+}
+
+/** Over by the clock, or closed by the library before its time. */
+export const isOver = (reservation: Reservation, now: number) =>
+	reservation.endsAt <= now || reservation.state === 'past';
+
+export const isOngoing = (reservation: Reservation, now: number) =>
+	!isOver(reservation, now) && reservation.startsAt <= now;
 
 export type CheckInPhase = 'early' | 'open' | 'ended';
 
 /** Where `now` falls in the check-in window, which opens shortly before the start. */
 export function checkInPhase(reservation: Reservation, now: number): CheckInPhase {
-	if (now < reservation.startsAt - CHECK_IN_LEAD_MINUTES * MINUTE_MS) return 'early';
-	return now > reservation.endsAt ? 'ended' : 'open';
+	if (now > reservation.endsAt || reservation.state === 'past') return 'ended';
+	return now < reservation.startsAt - CHECK_IN_LEAD_MINUTES * MINUTE_MS ? 'early' : 'open';
 }
 
 /** When the check-in window opens, on the library's wall clock. */
@@ -171,7 +190,7 @@ export type OccupancyLevel = 'low' | 'mid' | 'high';
 /** How busy an occupancy reads: the thresholds Android colours green, amber and red. */
 export function occupancyLevel(percent: number): OccupancyLevel {
 	if (percent < 40) return 'low';
-	return percent < 75 ? 'mid' : 'high';
+	return percent < 70 ? 'mid' : 'high';
 }
 
 /** Minutes of the day in "HH:mm", "HH:mm:ss" or "yyyy-MM-dd HH:mm:ss"; undefined otherwise. */
@@ -222,6 +241,23 @@ export function toLiveStatus(live: AffluencesLiveData): LiveStatus {
 		opens: status.isOpen ? undefined : change(status.openingAt),
 		text: blankToNull(status.isOpen ? status.closingText : status.openingText)
 	};
+}
+
+/** The library's wall clock when an answer came. */
+export interface AnsweredAt {
+	day: IsoDate;
+	minutes: number;
+	/** Still true of now; an older one, kept for a page without network, is not. */
+	live: boolean;
+}
+
+/** How long an answer about this moment is true of it: it is asked for again every minute. */
+const LIVE_MS = 5 * MINUTE_MS;
+
+export function answeredAt(updatedAt: number, now: number): AnsweredAt {
+	const { date, minutes } = romeWallClock(updatedAt);
+	const live = Math.abs(now - updatedAt) < LIVE_MS && date === romeWallClock(now).date;
+	return { day: date, minutes, live };
 }
 
 /** One slot of the day's forecast; slots differ in length. */
@@ -281,6 +317,46 @@ export function weekHours(timetable: AffluencesWeekTimetable): DayHours[] {
 			return open === undefined || close === undefined ? [] : [{ open, close }];
 		})
 	}));
+}
+
+/**
+ * The seven days from today, out of the weeks as Affluences keeps them, Monday to Sunday. Each week
+ * is kept on its own: one from before may be the same as the other, and one alone may start later.
+ */
+export function weekAhead(days: readonly DayHours[], today: IsoDate): DayHours[] {
+	const end = addDays(today, 7);
+	return days
+		.filter((item) => item.day >= today && item.day < end)
+		.filter((item, index, all) => all.findIndex(({ day }) => day === item.day) === index)
+		.sort((a, b) => a.day.localeCompare(b.day))
+		.map((item) => ({ ...item, today: item.day === today }));
+}
+
+/** What a library offers that the app has a word and an icon for. */
+export type FacilityKind = 'accessibility' | 'power' | 'wifi' | 'ac' | 'study_room';
+const FACILITIES: readonly string[] = [
+	'accessibility',
+	'power',
+	'wifi',
+	'ac',
+	'study_room'
+] satisfies FacilityKind[];
+
+export interface Facility {
+	/** Undefined for one only Affluences names. */
+	kind: FacilityKind | undefined;
+	name: string;
+}
+
+/** The library's facilities, each once; one without a name or a known kind says nothing. */
+export function facilities(details: AffluencesSiteDetails): Facility[] {
+	const list = details.services.flatMap((service): Facility[] => {
+		const type = service.type.trim().toLowerCase();
+		if (FACILITIES.includes(type)) return [{ kind: type as FacilityKind, name: type }];
+		const name = service.name.trim();
+		return name ? [{ kind: undefined, name }] : [];
+	});
+	return list.filter((item, index) => list.findIndex(({ name }) => name === item.name) === index);
 }
 
 export type ZoneColor =

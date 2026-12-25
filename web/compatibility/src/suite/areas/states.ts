@@ -16,7 +16,9 @@ const ROUTES = [
 	'services/fees',
 	'services/deadlines',
 	'profile/exams',
-	'services/library'
+	'services/library',
+	'services/library/libraries',
+	'services/library/bookings'
 ];
 const FIXTURES: Fixture[] = ['empty', 'huge', 'long-names'];
 

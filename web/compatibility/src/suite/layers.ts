@@ -93,7 +93,7 @@ export async function cannotOpen(d: Device, layer: { needs?: Layer['needs'] | Fl
  * no box the page is at the device's own size, known only for phones and tablets: a desktop window
  * left as it is shows neither layout for sure, so neither kind of layer runs there.
  */
-export function layerFits(layer: Layer, target: Target, box: Box | undefined): boolean {
+export function layerFits(layer: Pick<Layer, 'wide' | 'phone'>, target: Target, box: Box | undefined): boolean {
 	if (box) return !((layer.wide && !sameBox(box, DESKTOP)) || (layer.phone && !sameBox(box, PHONE)));
 	if (layer.wide) return false;
 	return !layer.phone || ((target.kind === 'ios' || target.kind === 'android') && target.family === 'phone');

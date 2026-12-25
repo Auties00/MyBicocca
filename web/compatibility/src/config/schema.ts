@@ -97,6 +97,8 @@ export const Flow = z.object({
 	 * its twin with the other, so one of them runs on every device.
 	 */
 	needs: z.enum(['camera', 'no-camera']).optional(),
+	/** Only on the phone layout: the steps go through controls other widths do not have. */
+	phone: z.boolean().optional(),
 	draft: z.boolean().optional()
 });
 export type Flow = z.infer<typeof Flow>;

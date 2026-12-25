@@ -5,22 +5,29 @@ import type {
 	AffluencesMyReservation
 } from '@mybicocca/data-api/affluences';
 import { describe, expect, it } from 'vitest';
+import { addDays, type IsoDate } from '#lib/format/days.ts';
 import {
 	activeReservations,
+	answeredAt,
 	buildingReference,
 	cancelTokenOf,
 	checkInPhase,
 	cleanAddress,
 	cleanPlace,
 	endMinutes,
+	facilities,
 	forecastSlots,
+	isOngoing,
+	isOver,
 	occupancyLevel,
 	parseClock,
+	pastReservations,
 	seatsAt,
 	startTimes,
 	toCancelPreview,
 	toReservation,
 	toSeats,
+	weekAhead,
 	zoneColor
 } from './model.ts';
 
@@ -77,6 +84,31 @@ describe('toReservation', () => {
 	});
 });
 
+describe('pastReservations', () => {
+	it('keeps the bookings that are over, the latest first, without the cancelled ones', () => {
+		const now = Date.parse('2026-10-28T16:30:00Z');
+		const day = (reservationId: number, date: string, overrides = {}) =>
+			reservation({
+				reservationId,
+				startDateTime: `2026-10-${date}T08:00:00Z`,
+				endDateTime: `2026-10-${date}T12:00:00Z`,
+				...overrides
+			});
+		const list = pastReservations(
+			[
+				day(1, '20'),
+				day(2, '29'),
+				reservation({ reservationId: 3 }),
+				day(4, '27', { state: 'CANCELLED' }),
+				day(5, '27'),
+				day(6, '27', { endDateTime: '2026-10-27T13:00:00Z' })
+			],
+			now
+		);
+		expect(list.map((item) => item.id)).toEqual([3, 6, 5, 1]);
+	});
+});
+
 describe('activeReservations', () => {
 	it('keeps the bookings not over yet, soonest first', () => {
 		const now = Date.parse('2026-10-28T15:00:00Z');
@@ -112,12 +144,97 @@ describe('checkInPhase', () => {
 	});
 });
 
+describe('a booking the library closed early', () => {
+	it('is over before its time', () => {
+		const early = reservation({ state: 'PAST' });
+		const during = Date.parse('2026-10-28T15:00:00.000Z');
+		expect(activeReservations([early], during)).toEqual([]);
+		expect(pastReservations([early], during)).toHaveLength(1);
+		expect(checkInPhase(toReservation(early)!, during)).toBe('ended');
+		expect(isOver(toReservation(early)!, during)).toBe(true);
+		expect(isOngoing(toReservation(early)!, during)).toBe(false);
+		expect(isOngoing(toReservation(reservation())!, during)).toBe(true);
+	});
+});
+
+describe('weekAhead', () => {
+	it('starts today, runs into next week and marks today by the clock', () => {
+		const days = Array.from({ length: 14 }, (_, index) => ({
+			day: `2026-11-${String(index + 2).padStart(2, '0')}`,
+			today: index === 0,
+			ranges: []
+		}));
+		const ahead = weekAhead([...days].reverse(), '2026-11-06');
+		expect(ahead.map((item) => item.day.slice(-2))).toEqual([
+			'06',
+			'07',
+			'08',
+			'09',
+			'10',
+			'11',
+			'12'
+		]);
+		expect(ahead.map((item) => item.today)).toEqual([true, ...Array(6).fill(false)]);
+	});
+
+	const week = (monday: IsoDate) =>
+		Array.from({ length: 7 }, (_, index) => ({
+			day: addDays(monday, index),
+			today: false,
+			ranges: []
+		}));
+
+	it('lists a day once when last week kept this one as the next', () => {
+		const ahead = weekAhead([...week('2026-10-26'), ...week('2026-10-26')], '2026-10-26');
+		expect(ahead.map((item) => item.day)).toEqual(week('2026-10-26').map((item) => item.day));
+	});
+
+	it('leaves out the same weekdays of the week after when only that week is known', () => {
+		const ahead = weekAhead(week('2026-11-02'), '2026-10-28');
+		expect(ahead.map((item) => item.day)).toEqual(['2026-11-02', '2026-11-03']);
+	});
+});
+
+describe('answeredAt', () => {
+	const at = Date.parse('2026-10-27T09:05:00Z');
+
+	it('is live for a few minutes, then only says when it was', () => {
+		expect(answeredAt(at, at + 60_000)).toEqual({ day: '2026-10-27', minutes: 605, live: true });
+		expect(answeredAt(at, at + 5 * 60_000).live).toBe(false);
+		expect(answeredAt(at, at + 24 * 3_600_000)).toEqual({
+			day: '2026-10-27',
+			minutes: 605,
+			live: false
+		});
+	});
+
+	it('is not live once the day has turned', () => {
+		const late = Date.parse('2026-10-27T22:59:00Z');
+		expect(answeredAt(late, late + 2 * 60_000).live).toBe(false);
+	});
+});
+
+describe('facilities', () => {
+	it('knows the usual ones, keeps the name of the others and says each once', () => {
+		const services = [
+			{ type: ' WIFI ', name: 'Rete' },
+			{ type: 'wifi', name: 'Wi-Fi' },
+			{ type: 'lockers', name: ' Armadietti ' },
+			{ type: 'lockers', name: ' ' }
+		];
+		expect(facilities({ services, infos: [] })).toEqual([
+			{ kind: 'wifi', name: 'wifi' },
+			{ kind: undefined, name: 'Armadietti' }
+		]);
+	});
+});
+
 describe('occupancyLevel', () => {
-	it('reads green below 40 and red from 75', () => {
+	it('reads green below 40 and red from 70', () => {
 		expect(occupancyLevel(39)).toBe('low');
 		expect(occupancyLevel(40)).toBe('mid');
-		expect(occupancyLevel(74)).toBe('mid');
-		expect(occupancyLevel(75)).toBe('high');
+		expect(occupancyLevel(69)).toBe('mid');
+		expect(occupancyLevel(70)).toBe('high');
 	});
 });
 

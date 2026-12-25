@@ -323,15 +323,30 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'library-menu',
-		uses: ['library/components/LibraryHome'],
+		uses: ['library/components/CancelLinkMenu'],
 		route: 'services/library',
-		open: [press('main button[aria-haspopup=menu]')]
+		open: [press('main button[aria-haspopup=menu]')],
+		// Phones have these as rows of the page.
+		wide: true
 	},
 	{
 		name: 'library-unlink',
-		uses: ['library/components/LibraryHome'],
-		route: 'services/library',
-		open: [press('main button[aria-haspopup=menu]'), press('[role=menuitem]', 'Scollega')]
+		uses: ['library/components/AccountPage'],
+		route: 'services/library/account',
+		open: [press('main button', 'Esci')]
+	},
+	{
+		name: 'library-bookings-menu',
+		uses: ['library/components/CancelLinkMenu'],
+		route: 'services/library/bookings',
+		open: [press('main button[aria-haspopup=menu]')],
+		wide: true
+	},
+	{
+		name: 'library-check-in-list',
+		uses: ['library/components/CheckInDialog'],
+		route: 'services/library/bookings',
+		open: [press('main button', 'Verifica presenza')]
 	},
 	{
 		name: 'library-check-in',
@@ -343,7 +358,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'library-cancel',
 		uses: ['library/components/ReservationPage'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Cancella prenotazione')]
+		open: [press('main button', 'Cancella')]
 	},
 	{
 		name: 'dish',
@@ -903,6 +918,37 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		route: LIBRARY + '/book',
 		// A strip of days, or the month where there is room for it.
 		steps: [press('main a.zone'), see('main .day-chip, main button.day')]
+	},
+	{
+		// Phones have no "⋮" on the library's pages (the layers `library-menu` and `library-bookings-menu`
+		// open it on wide windows): the home's list leads to what it held, and to the account. Back from
+		// each, by the browser's Back and by the top bar's, is the home with its list.
+		name: 'library-phone-list',
+		route: 'services/library',
+		phone: true,
+		steps: [
+			press('main a', 'Cancellazione dal link'),
+			at('^/services/library/cancel$'),
+			see('main form', 'Incolla il link di cancellazione'),
+			{ do: 'back' },
+			at('^/services/library$'),
+			press('main a', 'Cancellazione dal link'),
+			at('^/services/library/cancel$'),
+			see('main form', 'Incolla il link di cancellazione'),
+			press('[data-shell-topbar] .back-control a'),
+			at('^/services/library$'),
+			press('main a', 'Account'),
+			at('^/services/library/account$'),
+			see('main', 'Email collegata'),
+			{ do: 'back' },
+			at('^/services/library$'),
+			press('main a', 'Account'),
+			at('^/services/library/account$'),
+			see('main', 'Email collegata'),
+			press('[data-shell-topbar] .back-control a'),
+			at('^/services/library$'),
+			see('main a', 'Cancellazione dal link')
+		]
 	},
 	{
 		name: 'appointment',

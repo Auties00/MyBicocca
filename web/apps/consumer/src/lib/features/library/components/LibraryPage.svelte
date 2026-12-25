@@ -1,46 +1,36 @@
 <script lang="ts">
 	import IconArmchair from '~icons/ph/armchair';
-	import IconEnvelope from '~icons/ph/envelope-simple';
-	import IconGlobe from '~icons/ph/globe-simple';
-	import IconMapPin from '~icons/ph/map-pin';
-	import IconMapTrifold from '~icons/ph/map-trifold';
-	import IconPhone from '~icons/ph/phone';
 	import IconBooks from '~icons/ph/books-duotone';
-	import IconNavigation from '~icons/ph/navigation-arrow';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { findBuilding } from '#lib/features/map/catalog.ts';
-	import { buildingHref } from '#lib/features/map/links.ts';
-	import { formatRelative } from '#lib/format/dates.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import type { ExternalHref } from '#lib/ui/types.ts';
 	import { libraryLinks } from '../account.svelte.ts';
-	import { crowdLabel, statusChangeLabel } from '../format.ts';
-	import { bookHref, homeHref, loginHref } from '../links.ts';
+	import { buildingLine } from '../catalog.ts';
+	import { bookHref, librariesHref, loginHref } from '../links.ts';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import {
 		bookableLibraries,
-		buildingReference,
-		cleanAddress,
 		cleanPlace,
 		forecastSlots,
-		phoneText,
-		toLiveStatus
+		toLiveStatus,
+		weekAhead,
+		weekHours
 	} from '../model.ts';
-	import { librariesQuery, liveDataQuery, siteQuery } from '../queries.ts';
+	import { librariesQuery, liveDataQuery, siteQuery, weekTimetableQuery } from '../queries.ts';
+	import Facilities from './Facilities.svelte';
 	import ForecastChart from './ForecastChart.svelte';
-	import OccupancyRing from './OccupancyRing.svelte';
-	import OpeningHours from './OpeningHours.svelte';
+	import LibraryInfo from './LibraryInfo.svelte';
 
 	interface Props {
 		siteId: string;
@@ -84,26 +74,24 @@
 	const wall = $derived(romeWallClock(clock.now));
 	const status = $derived(live.data ? toLiveStatus(live.data) : undefined);
 	const slots = $derived(live.data ? forecastSlots(live.data) : []);
-	const change = $derived(status ? statusChangeLabel(status, wall.date) : null);
+	/* Seven days from today reach into next week. */
+	const weeks = [0, 1].map((offset) =>
+		query(() => session.current && weekTimetableQuery(session.current, siteId, offset))
+	);
+	const days = $derived(
+		weeks.every((week) => week.data || week.error)
+			? weekAhead(
+					weeks.flatMap((week) => (week.data ? weekHours(week.data) : [])),
+					wall.date
+				)
+			: undefined
+	);
 	const statusGate = new LoadingGate(() => !live.data && !live.error);
-	const siteGate = new LoadingGate(() => !site.data && !site.error);
 
 	const link = $derived(session.current && libraryLinks.of(session.current.account));
-	const bookTarget = $derived(link?.auth ? bookHref(siteId) : loginHref(bookHref(siteId)));
-
-	const address = $derived(cleanAddress(site.data?.address ?? null));
-	const reference = $derived(buildingReference(place ?? null));
-	const building = $derived(reference ? findBuilding(reference) : undefined);
-	const directions = $derived(
-		site.data?.latitude != null && site.data.longitude != null
-			? (`https://www.google.com/maps/dir/?api=1&destination=${site.data.latitude},${site.data.longitude}` as ExternalHref)
-			: undefined
-	);
-	const website = $derived(
-		site.data?.websiteUrl && /^https?:\/\//.test(site.data.websiteUrl)
-			? (site.data.websiteUrl as ExternalHref)
-			: undefined
-	);
+	/* Until the link is read, the booking page finds out. */
+	const canBook = $derived(link === undefined || link.auth !== undefined);
+	const bookTarget = $derived(canBook ? bookHref(siteId) : loginHref(bookHref(siteId)));
 
 	let broken = $state(false);
 </script>
@@ -114,19 +102,20 @@
 
 {#snippet bookButton(size: 'md' | 'lg')}
 	<Button variant="solid" {size} icon={IconArmchair} href={bookTarget}>
-		{link?.auth || link === undefined ? m.library_book_seat() : m.library_verify_to_book()}
+		{canBook ? m.library_book_seat() : m.library_verify_to_book()}
 	</Button>
 {/snippet}
 
 <Page width="dashboard">
 	<PageHeader
 		title={name ?? m.library_title()}
-		subtitle={place ?? undefined}
-		back={{ href: homeHref(), label: m.library_title() }}
+		subtitle={place === undefined ? undefined : (buildingLine({ id: siteId, place }) ?? undefined)}
+		back={{ href: librariesHref(), label: m.library_libraries_heading() }}
 		loading={place === undefined && { eyebrow: false }}
 	>
 		{#snippet actions()}
-			{#if !missing}<div class="header-book">{@render bookButton('md')}</div>{/if}
+			<!-- Phones have it in the dock, and a header with nothing to show takes no room. -->
+			{#if !missing && !compact.current}{@render bookButton('md')}{/if}
 		{/snippet}
 	</PageHeader>
 
@@ -138,171 +127,11 @@
 			body={m.library_not_found_body()}
 		>
 			{#snippet action()}
-				<Button href={homeHref()}>{m.library_all_libraries()}</Button>
+				<Button href={librariesHref()}>{m.library_all_libraries()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
 		<div class="layout">
-			<div class="column">
-				<section
-					class="card status"
-					aria-labelledby={status ? 'library-state' : undefined}
-					aria-busy={!status && !live.error}
-				>
-					{#if live.error && !live.data}
-						<ErrorState
-							title={m.library_status_loading_failed()}
-							message={errorMessage(live.error)}
-							onretry={live.refresh}
-							retrying={live.refreshing}
-						/>
-					{:else if !status}
-						<!-- Shaped like the library the listing says it is: ring and chart only while open. -->
-						<div class={['status-row', { ringed: card?.open !== false }]}>
-							{#if statusGate.visible}
-								{#if card?.open !== false}<Skeleton variant="circle" width="112px" />{/if}
-								<div class="status-text">
-									<Skeleton width="50%" />
-									<Skeleton width="70%" />
-									<Skeleton width="40%" />
-								</div>
-							{/if}
-						</div>
-						{#if card?.open !== false}
-							<div class="forecast" aria-hidden="true">
-								<div class="forecast-placeholder">
-									{#if statusGate.visible}<Skeleton variant="block" height="100%" />{/if}
-								</div>
-							</div>
-						{/if}
-					{:else}
-						{#if live.error}
-							<ErrorState
-								variant="stale"
-								message={errorMessage(live.error)}
-								updatedAt={live.updatedAt ? new Date(live.updatedAt) : undefined}
-								onretry={live.refresh}
-								retrying={live.refreshing}
-							/>
-						{/if}
-						<div class={['status-row', { ringed: status.open && status.occupancy !== null }]}>
-							{#if status.open && status.occupancy !== null}
-								<OccupancyRing percent={status.occupancy} size="lg" />
-							{/if}
-							<div class="status-text">
-								<p class={['state', { open: status.open }]} id="library-state">
-									<span class="dot" aria-hidden="true"></span>
-									{status.open ? m.library_open_now() : m.library_closed()}
-								</p>
-								{#if status.open && status.occupancy !== null}
-									<p class="crowd">{crowdLabel(status.occupancy)}</p>
-								{/if}
-								{#if change}<p class="change">{change}</p>{/if}
-								{#if live.updatedAt}
-									<p class="updated">
-										{m.ui_updated_ago({
-											time: formatRelative(Math.min(live.updatedAt, clock.now), new Date(clock.now))
-										})}
-									</p>
-								{/if}
-							</div>
-						</div>
-
-						{#if status.open}
-							<div class="forecast">
-								<div class="forecast-head">
-									<h2 class="card-title">{m.library_today_occupancy()}</h2>
-									<p class="hint">{m.library_forecast_caption()}</p>
-								</div>
-								<ForecastChart {slots} day={wall.date} now={wall.minutes} />
-							</div>
-						{/if}
-					{/if}
-				</section>
-
-				{#if !site.data && !site.error}
-					<div class="card info-placeholder" aria-hidden="true">
-						{#if siteGate.visible}
-							<Skeleton width="40%" />
-							<Skeleton width="85%" />
-							<Skeleton width="55%" />
-							<Skeleton width="60%" />
-						{/if}
-					</div>
-				{:else if site.data && (address || site.data.phone || site.data.email || website)}
-					<section class="card info" aria-labelledby="library-info">
-						<h2 class="card-title" id="library-info">{m.library_info()}</h2>
-						<dl class="facts">
-							{#if address}
-								<div class="fact">
-									<dt>
-										<IconMapPin aria-hidden="true" /><span class="sr-only"
-											>{m.library_address()}</span
-										>
-									</dt>
-									<dd>
-										<span>{address}</span>
-										<span class="links">
-											{#if building && reference}
-												<a href={buildingHref(building.code)}>
-													<IconMapTrifold aria-hidden="true" />{m.library_on_map({
-														building: reference
-													})}
-												</a>
-											{/if}
-											{#if directions}
-												<a href={directions} target="_blank" rel="external noopener noreferrer">
-													<IconNavigation aria-hidden="true" />{m.library_directions()}
-												</a>
-											{/if}
-										</span>
-									</dd>
-								</div>
-							{/if}
-							{#if site.data.phone}
-								<div class="fact">
-									<dt>
-										<IconPhone aria-hidden="true" /><span class="sr-only">{m.library_phone()}</span>
-									</dt>
-									<dd>
-										<a href="tel:{site.data.phone}" translate="no">{phoneText(site.data.phone)}</a>
-									</dd>
-								</div>
-							{/if}
-							{#if site.data.email}
-								<div class="fact">
-									<dt>
-										<IconEnvelope aria-hidden="true" /><span class="sr-only"
-											>{m.library_email()}</span
-										>
-									</dt>
-									<dd><a href="mailto:{site.data.email}" translate="no">{site.data.email}</a></dd>
-								</div>
-							{/if}
-							{#if website}
-								<div class="fact">
-									<dt>
-										<IconGlobe aria-hidden="true" /><span class="sr-only"
-											>{m.library_website()}</span
-										>
-									</dt>
-									<dd>
-										<a
-											href={website}
-											target="_blank"
-											rel="external noopener noreferrer"
-											translate="no"
-										>
-											{website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
-										</a>
-									</dd>
-								</div>
-							{/if}
-						</dl>
-					</section>
-				{/if}
-			</div>
-
 			<div class="column">
 				{#if picture === undefined}
 					<div class="photo" aria-hidden="true"></div>
@@ -318,7 +147,47 @@
 					/>
 				{/if}
 
-				<OpeningHours {siteId} />
+				<Facilities {siteId} />
+
+				{#if live.error}
+					<ErrorState
+						variant={live.data ? 'stale' : undefined}
+						title={live.data ? undefined : m.library_status_loading_failed()}
+						message={errorMessage(live.error)}
+						updatedAt={live.updatedAt ? new Date(live.updatedAt) : undefined}
+						onretry={live.refresh}
+						retrying={live.refreshing}
+					/>
+				{/if}
+				{#if status ? status.open : !live.error && card?.open !== false}
+					<section class="card" aria-labelledby="library-forecast" aria-busy={!status}>
+						<div class="forecast-head">
+							<h2 class="card-title" id="library-forecast">{m.library_today_occupancy()}</h2>
+							<p class="hint">{m.library_forecast_caption()}</p>
+						</div>
+						{#if status}
+							<ForecastChart {slots} day={wall.date} now={wall.minutes} />
+						{:else}
+							<div class="forecast-placeholder" aria-hidden="true">
+								{#if statusGate.visible}<Skeleton variant="block" height="100%" />{/if}
+							</div>
+						{/if}
+					</section>
+				{/if}
+			</div>
+
+			<div class="column">
+				<LibraryInfo
+					{siteId}
+					site={site.data}
+					loading={(!site.data && !site.error) || days === undefined}
+					{status}
+					{days}
+					hoursFailed={weeks.some((week) => week.error)}
+					onhours={() => Promise.all(weeks.map((week) => week.refresh()))}
+					today={wall.date}
+					{place}
+				/>
 			</div>
 		</div>
 
@@ -340,20 +209,7 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	/* One column: the photo heads the page, then how busy it is, where it is and its hours. */
-	@container page (width < 860px) {
-		.column {
-			display: contents;
-		}
-
-		.photo {
-			order: -1;
-			aspect-ratio: 21 / 8;
-			max-block-size: 220px;
-		}
-	}
-
-	/* Wide: how busy it is and where on the left, the photo and the hours on the right. */
+	/* Wide: what the library looks like and how busy it is, its hours and contacts beside them. */
 	@container page (width >= 860px) {
 		.layout {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -367,10 +223,6 @@
 	}
 
 	@media (width < 600px) {
-		.header-book {
-			display: none;
-		}
-
 		.dock {
 			/*
 			 * What it leaves of the page between the bars, under 160px of which it isn't pinned: on a
@@ -391,11 +243,6 @@
 		}
 	}
 
-	.info-placeholder {
-		block-size: 260px;
-		align-content: start;
-	}
-
 	.card {
 		display: grid;
 		gap: var(--sp-4);
@@ -410,73 +257,13 @@
 		letter-spacing: var(--track-title-s);
 	}
 
-	.status-row {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-5);
-		min-block-size: 76px;
-	}
-
-	.status-row.ringed {
-		min-block-size: 112px;
-	}
-
-	.status-text {
-		display: grid;
-		gap: 4px;
-		flex: 1;
-		min-inline-size: 0;
-	}
-
-	.state {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--danger);
-		font: var(--type-title-m);
-		letter-spacing: var(--track-title-m);
-	}
-
-	.state.open {
-		color: var(--success);
-	}
-
-	.dot {
-		inline-size: 10px;
-		block-size: 10px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-
-	.crowd {
-		font: var(--type-body-strong);
-	}
-
-	.change {
-		color: var(--text-muted);
-		font: var(--type-ui);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.updated {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	.forecast {
-		display: grid;
-		gap: var(--sp-3);
-		padding-block-start: var(--sp-4);
-		border-block-start: 1px solid var(--hairline);
-	}
-
 	.forecast-head {
 		display: grid;
 		gap: 2px;
 	}
 
 	.forecast-placeholder {
-		block-size: 240px;
+		block-size: 210px;
 	}
 
 	.hint {
@@ -492,75 +279,5 @@
 		object-fit: cover;
 		border-radius: var(--r-lg);
 		background: var(--surface-sunken);
-	}
-
-	.info {
-		gap: var(--sp-2);
-	}
-
-	.facts {
-		display: grid;
-		margin: 0;
-	}
-
-	.fact {
-		display: grid;
-		grid-template-columns: 20px minmax(0, 1fr);
-		align-items: start;
-		gap: var(--sp-3);
-		padding: 10px 0;
-		border-block-start: 1px solid var(--hairline);
-		font: var(--type-ui);
-	}
-
-	.fact:first-child {
-		border-block-start: 0;
-	}
-
-	dt {
-		color: var(--text-muted);
-		padding-block-start: 1px;
-	}
-
-	dd {
-		display: grid;
-		gap: 6px;
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2) var(--sp-4);
-	}
-
-	a {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--accent-text);
-		font-weight: 600;
-		text-decoration: none;
-	}
-
-	a :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
-	}
-
-	@media (hover: hover) {
-		a:hover {
-			text-decoration: underline;
-		}
-	}
-
-	/* The words go under the ring where they no longer fit beside it. */
-	:global(html[data-large-text]) .status-row {
-		flex-wrap: wrap;
-	}
-
-	:global(html[data-large-text]) .status-text {
-		flex-basis: 9rem;
 	}
 </style>

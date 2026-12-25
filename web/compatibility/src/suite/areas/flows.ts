@@ -6,7 +6,7 @@ import { flows } from '../../config/scenarios.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
-import { cannotOpen } from '../layers.ts';
+import { cannotOpen, layerFits } from '../layers.ts';
 import { choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { fatal, runSteps, until, visit } from '../steps.ts';
 
@@ -22,7 +22,9 @@ area((c) => {
 	const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 	const sizes: (Box | undefined)[] = desktop ? (c.target.browser === 'safari' ? [DESKTOP] : [PHONE, DESKTOP]) : [undefined];
 	for (const flow of flows)
-		for (const box of sizes)
+		for (const box of sizes) {
+			// A flow through the phone layout's own controls is not another layout's to do.
+			if (!layerFits(flow, c.target, box)) continue;
 			scenario(`flow ${flow.name}${box ? ' ' + box[0] : ''}`, async (_t, c) => {
 				const d = c.device;
 				if (box && !boxes(d).includes(box)) skip(`This browser's window cannot be ${named(box)}`);
@@ -34,8 +36,11 @@ area((c) => {
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				const why = await cannotOpen(d, flow);
 				if (why) skip(why);
+				// A phone on its side is wide enough for the other layout.
+				if (flow.phone && (await d.call('inspect', [])).layoutWidth >= 600) skip('This screen is too wide for the phone layout');
 				await runSteps(d, flow.steps);
 			});
+		}
 
 	scenario('the sign-in never sends the page off the site', async (_t, c) => {
 		const d = c.device;

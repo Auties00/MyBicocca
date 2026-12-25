@@ -20,6 +20,7 @@
 	import { libraryLinks } from '../account.svelte.ts';
 	import { homeHref } from '../links.ts';
 	import { pollLink, requestLink } from '../writes.ts';
+	import LinkUnanswered from './LinkUnanswered.svelte';
 
 	interface Props {
 		/** Where to go once the email is verified. */
@@ -162,7 +163,9 @@
 		back={{ href: homeHref(), label: m.library_title() }}
 	/>
 
-	<div class="panel">
+	<LinkUnanswered />
+	<!-- Until the link is read, nobody linked is asked to verify the email again. -->
+	<div class="panel" hidden={link === undefined && phase === 'idle' && sent === undefined}>
 		{#if phase === 'done' || (phase === 'idle' && link?.auth && sent === undefined)}
 			<div class="outcome" role="status">
 				<span class="hero success"><IconCheck aria-hidden="true" /></span>
