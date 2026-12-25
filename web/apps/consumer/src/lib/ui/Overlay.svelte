@@ -3,6 +3,7 @@
 	import IconX from '~icons/ph/x';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepFieldInSight } from './fieldInSight.ts';
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
 	import { compact } from './media.ts';
@@ -193,11 +194,21 @@
 			stop();
 		};
 	}
+
+	/* After `short`, which decides what scrolls: the body, or the dialog as a whole. */
+	function fieldInSight(dialog: HTMLDialogElement) {
+		return keepFieldInSight(dialog, () =>
+			dialog.hasAttribute('data-short')
+				? dialog
+				: dialog.querySelector<HTMLElement>(':scope > .body')
+		);
+	}
 </script>
 
 <dialog
 	bind:this={sheet}
 	{@attach short}
+	{@attach fieldInSight}
 	class={[
 		'overlay',
 		`wide-${wide}`,
