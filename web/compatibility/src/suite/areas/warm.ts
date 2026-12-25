@@ -15,12 +15,13 @@ area(() => {
 			await d.open(c.site.url('demo', '__ci/blank'));
 			await d.open(c.site.url('demo', route));
 			await shown(d, `${route} again`);
-			await audit(d, `${route} warm`);
+			// Before the audit, which scrolls the page to fold a phone's bars: what follows is no shift of its own.
 			const value = await layoutShift(d, `${route} warm`, 0).catch((e: unknown) => {
 				if (!(e instanceof Skip)) throw e;
 				t.diagnostic(e.message);
 				return 0;
 			});
 			if (value > 0) t.diagnostic(`CLS ${value.toFixed(3)} warm`);
+			await audit(d, `${route} warm`);
 		});
 });
