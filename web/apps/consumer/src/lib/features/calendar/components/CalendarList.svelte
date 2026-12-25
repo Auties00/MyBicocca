@@ -644,4 +644,65 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
 	}
+
+	/*
+	 * A page zoomed to 300%: a row's menu was off the right edge, out of reach. The box and the menu share
+	 * the first line, the name has the next to itself, and a level steps in by less.
+	 */
+	@media (width < 200px) {
+		.list,
+		.groups,
+		.tree,
+		.row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.group {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.row,
+		.group {
+			padding-inline: calc(var(--depth) * 8px) 0;
+		}
+
+		/* The name starts under the menu, which is higher than the box, and grows with the text. */
+		.toggle {
+			grid-column: 1;
+			grid-row: 1;
+			flex-wrap: wrap;
+			row-gap: max(10px, calc(var(--control-h-sm) - 28px));
+			padding-inline: 0;
+		}
+
+		.toggle .text {
+			flex: 1 1 100%;
+		}
+
+		.group-name {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+
+		.more,
+		.entry .more {
+			grid-column: -2;
+			grid-row: 1;
+			flex-wrap: wrap;
+			align-self: start;
+			justify-content: flex-end;
+			justify-self: end;
+		}
+
+		.name,
+		.description,
+		.group :global(.career .name) {
+			overflow-wrap: anywhere;
+			white-space: normal;
+		}
+
+		.tag {
+			flex: 0 1 auto;
+		}
+	}
 </style>
