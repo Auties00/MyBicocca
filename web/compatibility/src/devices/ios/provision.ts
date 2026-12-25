@@ -113,7 +113,7 @@ export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
 
 /**
  * Every iOS version builds WDA and runs with the image's default Xcode: macos-26 ships only Xcode 26.x
- * (actions/runner-images' macos-26-arm64 Readme), which installs Apple's runtimes back to 15.4 (their
+ * (actions/runner-images' macos-26-arm64 Readme), which installs Apple's runtimes back to 15.2 (their
  * index's maxXcodeVersion 26.99.0). iOS 16.4 is not tested: Xcode 26.6 never resumes WDA's test
  * runner on its runtime (config/ios.ts, IOS_LEFT_OUT). A WDA that does not attach fails the session
  * loudly.

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT } from './android.ts';
-import { below, inParts, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_UNSUPPORTED } from './ios.ts';
+import { below, inParts, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
@@ -107,13 +107,14 @@ test('an iOS release left out comes back only with its note taken out', () => {
 	}
 });
 
-test('an iOS below the oldest supported Safari is run, for its "unsupported" page', () => {
-	assert.ok(below(IOS_UNSUPPORTED, lowest.safari));
+test('below the oldest supported Safari, one iOS past app.html\'s gate (allowed) and one below it (turned away)', () => {
+	assert.ok(below(IOS_UNSUPPORTED, IOS_GATE), 'turned away: below the gate');
+	assert.ok(!below(IOS_ALLOWED, IOS_GATE) && below(IOS_ALLOWED, lowest.safari), 'allowed: past the gate, not supported');
 	assert.ok(!below(lowest.safari, lowest.safari));
 	assert.ok(below('9.3', '15.5'));
 	assert.deepEqual(
-		ios.filter((t) => below(t.version, lowest.safari)).map((t) => t.version),
-		[IOS_UNSUPPORTED]
+		ios.filter((t) => below(t.version, lowest.safari)).map((t) => t.version).sort(),
+		[IOS_UNSUPPORTED, IOS_ALLOWED].sort()
 	);
 });
 

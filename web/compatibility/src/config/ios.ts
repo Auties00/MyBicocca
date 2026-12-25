@@ -138,11 +138,15 @@ export const IOS: readonly {
 		tablets: ['iPad (A16)', 'iPad Pro 13-inch (M5)']
 	}
 ];
+/** The first iOS whose Safari passes app.html's gate (it has <dialog>): below it the app is turned away. */
+export const IOS_GATE = '15.4';
 /**
- * Just below the oldest supported Safari: the app must show a readable "unsupported" page there.
- * Provisioning fetches this runtime as it does 15.5's.
+ * The newest iOS below the gate that Xcode still offers (no 15.3): the app must show its readable
+ * "too old" notice there. Provisioning fetches this runtime as it does 15.5's.
  */
-export const IOS_UNSUPPORTED = '15.4';
+export const IOS_UNSUPPORTED = '15.2';
+/** Past the gate but below the oldest supported Safari: allowed, not supported; the app must start there. */
+export const IOS_ALLOWED = '15.4';
 
 for (const { version, phones, tablets } of IOS) {
 	// The tab bar: at the bottom on the compact iPhone, at the top on the large one, and compact
@@ -168,6 +172,7 @@ ios(
 	'unsupported',
 	'bottom'
 );
+ios({ kind: 'ios', version: IOS_ALLOWED, family: 'phone', device: 'iPhone 13' }, 'allowed', 'bottom');
 const newestIos = IOS[IOS.length - 1];
 const previousIos = IOS.findLast((r) => major(r.version) < major(newestIos.version))!;
 // Firefox for iOS, built on the runner: its toolbar at the bottom and at the top, and on the iPad.

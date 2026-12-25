@@ -1,4 +1,4 @@
-// On an iOS older than the oldest supported Safari (15.4, below 15.5), and on an Android image's own
+// On an iOS below app.html's gate (15.2; the gate is <dialog>, Safari 15.4), and on an Android image's own
 // Chrome older than the oldest supported Chrome (the API 28 image's Chrome 69, config/android.ts
 // IMAGE_CHROME), the app must tell the student, in its own words, that the browser is not supported,
 // rather than show a blank or broken page. Its words are its catalogue's (messages/it, messages/en):
@@ -10,14 +10,18 @@
 //   in the page around it. Both languages always show: the page needs no script to choose one, and a
 //   phone in a third language is served too. The rest of the suite does not apply to it: one skipped
 //   entry names those areas and why.
+// An iOS past that gate but older than the oldest supported Safari (15.4, below 15.5) is not turned
+// away: there the app must start, with no notice.
 import { readdirSync, readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { appPath } from '../../config/app.ts';
-import { below } from '../../config/ios.ts';
+import { below, IOS_GATE } from '../../config/ios.ts';
 import { lowest } from '../../config/support.ts';
 import { imageChromeBelow, IMAGE_CHROME } from '../../config/android.ts';
 import { AREAS, suiteFiles } from '../../cli/common.ts';
 import { area, scenario, skip } from '../context.ts';
-import { audit, until } from '../steps.ts';
+import { audit, until, visit } from '../steps.ts';
 
 const CATALOGUE = appPath('messages/it/');
 const LANGUAGES = { it: appPath('messages/it/'), en: appPath('messages/en/') };
@@ -59,6 +63,22 @@ const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 area((c) => {
 	const ios = c.target.kind === 'ios' && below(c.target.version, lowest.safari);
+	// Below the oldest supported Safari but past app.html's gate (<dialog>, Safari 15.4): allowed, not
+	// supported. The app is not turned away there: it must start and show its sign-in page.
+	if (ios && c.target.kind === 'ios' && !below(c.target.version, IOS_GATE)) {
+		scenario('the rest of the suite', () =>
+			skip(`iOS ${c.target.kind === 'ios' ? c.target.version : ''} is allowed (past app.html's gate, iOS ${IOS_GATE}) but older than the oldest supported Safari (${lowest.safari}): only the start of the app is checked`)
+		);
+		scenario('the app starts where it is allowed', async (t, c) => {
+			for (const [build, route] of [['prod', 'login'], ['demo', 'services']] as const) {
+				// visit(): the page shown, where it is to be, and no "too old" notice.
+				await visit(c.device, c.site, route, { build });
+				await audit(c.device, `${route} (${build}) on an allowed Safari`);
+				t.diagnostic(`${build} ${route}: shown, no notice`);
+			}
+		});
+		return;
+	}
 	const android = imageChromeBelow(c.target);
 	if (!ios && !android) return;
 	if (android) {
@@ -139,6 +159,12 @@ area((c) => {
 			);
 		for (const build of ['prod', 'demo'] as const) {
 			await d.open(c.site.url(build, build === 'prod' ? 'login' : 'services'));
+			// The real page first, as the student sees it, before its words are looked for.
+			await new Promise((done) => setTimeout(done, 3000));
+			const folder = join(c.results, 'unsupported');
+			await mkdir(folder, { recursive: true });
+			await writeFile(join(folder, `${build}.png`), await d.screenshot('viewport'));
+			t.diagnostic(`${build}: the page as shown, unsupported/${build}.png`);
 			const found = await until(
 				async () => {
 					for (const text of texts) if ((await d.call('seek', [{ css: 'body *', text }])) === 'found') return text;
