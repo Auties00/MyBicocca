@@ -50,3 +50,27 @@ it('the cards of the releases are as wide as the page, not as their words', () =
 		/\.notes \{[^}]*overflow-wrap: anywhere;/
 	);
 });
+
+it('the title of the deadlines’ card stays whole in enlarged text, on the smallest phones too', () => {
+	const rules = css('features/services/components/DeadlinesCard.svelte');
+	expect(rules).toMatch(
+		/@media \(width < 600px\) \{ :global\(html\[data-large-text\]\) \.go \{ display: none; \} \}/
+	);
+	expect(rules).toMatch(/@media \(width < 340px\) \{ \.go \{ display: none; \} \}/);
+	expect(rules).toMatch(/\.banner \.head \{ flex-wrap: wrap;/);
+	// "Scadenze" is 5.3rem: beside the tile there is that much, or the text goes under it.
+	const [, least] = /\.banner \.text \{ flex-basis: ([\d.]+)rem;/.exec(rules)!;
+	expect(Number(least)).toBeGreaterThan(5.3);
+	const [, gap] = /\.card \{[^}]*gap: (\d+)px; padding: 16px 16px 16px 14px;/.exec(rules)!;
+	const [, tile] = /\.tile \{[^}]*inline-size: (\d+)px;/.exec(rules)!;
+	for (const [page, rem] of [
+		[320, 31],
+		[320, 38],
+		[390, 47]
+	]) {
+		const card = page - 32 - 30;
+		const beside = card - Number(tile) - Number(gap);
+		const room = beside >= Number(least) * rem ? beside : card;
+		expect(room).toBeGreaterThanOrEqual(5.3 * rem);
+	}
+});
