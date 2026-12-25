@@ -96,7 +96,7 @@
 	}
 </script>
 
-<!-- Both forms render; the container shows the table from 720 px and the rows below. -->
+<!-- Both forms render; the container shows the table from 720 px (more with large text) and the rows below. -->
 <div class="data-table">
 	{#snippet content(column: DataColumn<T>, row: T)}
 		{#if column.cell}{@render column.cell(row)}{:else}{column.value(row)}{/if}
@@ -218,7 +218,11 @@
 		gap: var(--sp-5);
 	}
 
-	@container data-table (width >= 720px) {
+	/*
+	 * And from 36rem, which is more from 20 px of text on: a table wider than its place would push the
+	 * page sideways (the ISEE one takes 131 px and 28.5rem).
+	 */
+	@container data-table (width >= 720px) and (width >= 36rem) {
 		.table {
 			display: table;
 		}
@@ -281,15 +285,12 @@
 		font: var(--type-meta);
 	}
 
-	.row {
-		position: relative;
-	}
-
 	.row + .row > * {
 		border-block-start: 1px solid var(--hairline);
 	}
 
 	.title {
+		position: relative;
 		font-weight: 500;
 	}
 
@@ -305,11 +306,17 @@
 		min-inline-size: 0;
 	}
 
-	/* The whole row follows the title's link; the row shows its focus. */
+	/*
+	 * The whole row follows the title's link; the row shows its focus. The link's layer starts in the
+	 * title's cell, the first, and is as wide as the table: a row itself cannot hold it in Safari
+	 * before 27, where `position: relative` does nothing on a table row and the layer covered the page.
+	 */
 	a.name::after {
 		content: '';
 		position: absolute;
-		inset: 0;
+		inset-block: 0;
+		inset-inline-start: 0;
+		inline-size: 100cqi;
 	}
 
 	a.name:focus-visible {
