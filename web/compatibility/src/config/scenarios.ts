@@ -846,7 +846,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main button', 'Prenota questo appello'),
 			confirm,
 			press('main a', 'Vedi la prenotazione'),
-			at('^/services/exams/'),
+			// The booking's own page, not the one booked from (/services/exams/book matches the shorter
+			// pattern and has the same h1): a missed press is told here, not two steps later.
+			at('^/services/exams/(?!book$)[^/]+$'),
 			see('main h1', 'Sistemi Operativi'),
 			press('main button', 'Annulla prenotazione'),
 			confirm,
