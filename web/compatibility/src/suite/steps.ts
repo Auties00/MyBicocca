@@ -106,7 +106,12 @@ export async function sought(d: Device, what: { css: string; text?: string }, ti
 		(state) => state === 'found',
 		describeControl(what),
 		timeout
-	);
+	).catch(async (error: unknown) => {
+		// Missing where the selector matches: what keeps each match from being found (its box, hidden…).
+		if (fatal(error) || !/\(last: missing\)/.test(messageOf(error))) throw error;
+		const why = await d.call('unseen', [what], { again: true }).catch(() => '');
+		throw why ? Error(`${messageOf(error)}: ${why}`, { cause: error }) : error;
+	});
 }
 
 /**
