@@ -159,4 +159,16 @@
 			flex: 1 1 auto;
 		}
 	}
+
+	/* A page zoomed to 300% leaves "prenotazione" 90 px: no wider than the dialog, and all of it the word's. */
+	@media (width < 200px) {
+		.buttons {
+			min-inline-size: 0;
+			margin-inline: -4px;
+		}
+
+		.buttons > :global(.btn:not(.icon-only)) {
+			padding-inline: 4px;
+		}
+	}
 </style>

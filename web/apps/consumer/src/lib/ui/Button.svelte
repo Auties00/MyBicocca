@@ -310,4 +310,13 @@
 			min-inline-size: 0;
 		}
 	}
+
+	/* 130 px: "appuntamento" is wider than any button there. A hyphen, or a break without a dictionary. */
+	@media (width < 200px) {
+		.text {
+			-webkit-hyphens: auto;
+			hyphens: auto;
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

@@ -410,4 +410,27 @@
 	.actions.dense {
 		--action-min: 8rem;
 	}
+
+	/* A page zoomed to 300%: no wider than the sheet, the words under their icon. */
+	@media (width < 200px) {
+		.detail,
+		.rows {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.row,
+		.link {
+			flex-wrap: wrap;
+		}
+
+		.text,
+		.link .text {
+			flex: 1 1 100%;
+			order: 1;
+		}
+
+		.link :global(.go) {
+			margin-inline-start: auto;
+		}
+	}
 </style>
