@@ -458,13 +458,16 @@ async function zoomByButtons(ui: Native, known: number, percent: number): Promis
 	}
 }
 
+/** The setting for the whole site in the sheet behind the menu's "More", labelled as the page's own item is. */
+const WHOLE_SITE = 'RequestDesktopSitePreferenceSwitchCell';
+
 /**
  * An item of the open page menu, scrolled into sight if it stands below the menu's fold: on a turned
  * iPhone SE Safari 17.5 shows 283 points of a menu 592 high, the site item in its hidden part (rented Mac,
  * 25 Dec 2026). None if the menu does not hold it.
  */
 async function menuItem(ui: Native, label: string): Promise<string | undefined> {
-	const wanted = `label == ${quote(label)}`;
+	const wanted = `label == ${quote(label)} AND name != ${quote(WHOLE_SITE)}`;
 	for (let flicks = 0; ; flicks++) {
 		const [item] = await displayed(ui, wanted);
 		if (item) return item;
@@ -489,6 +492,32 @@ async function menuItem(ui: Native, label: string): Promise<string | undefined> 
 	}
 }
 
+/**
+ * iPadOS 18.6 and iOS 26.5: the page menu has no site item; its "More" opens a sheet that does, among the
+ * page's actions (rented Mac, 25 Dec 2026). Only that one is pressed, by its name, not `WHOLE_SITE` further
+ * down. Whether the site is now, or already was, as asked; undefined without a "More".
+ */
+async function siteBehindMore(ui: Native, wanted: string, other: string): Promise<boolean | undefined> {
+	const [more] = await displayed(ui, 'name == "MoreMenuItem"');
+	if (!more) return undefined;
+	await ui.browser.elementClick(more);
+	const item = await appear(ui, 'name == "ToggleDesktopMobileWebsite"', 'No site item behind More').catch(() => undefined);
+	const label = item && (await labelOf(ui, item));
+	if (item && label === wanted) {
+		await ui.browser.elementClick(item);
+		await delay(1500);
+	}
+	// Seen closed: left open it covers the page, and its setting for the whole site passes for the menu's item.
+	const done = 'type == "XCUIElementTypeButton" AND label == "Done"';
+	const sheet = `name IN {"ToggleDesktopMobileWebsite", "${WHOLE_SITE}"} OR (${done})`;
+	for (const end = Date.now() + 5000; (await displayed(ui, sheet)).length; await delay(500)) {
+		if (Date.now() > end) throw new DeviceFault(`The sheet behind the page menu's More stayed open; the screen shows ${await contents(ui)}`);
+		const [button] = await displayed(ui, done);
+		if (button) await ui.browser.elementClick(button).catch(gone);
+	}
+	return label === wanted || label === other;
+}
+
 /** Asks Safari for the desktop or the mobile site of the page's site. */
 export async function desktopSite(ui: Native, desktop: boolean) {
 	await openPageMenu(ui);
@@ -502,6 +531,7 @@ export async function desktopSite(ui: Native, desktop: boolean) {
 	}
 	const already = (await menuItem(ui, other)) !== undefined;
 	const shows = already ? '' : await contents(ui);
+	if (!already && (await siteBehindMore(ui, wanted, other))) return;
 	await closePageMenu(ui);
 	if (!already) throw new Untouched(`Safari's page menu offers neither ${wanted} nor ${other}; it shows ${shows}`);
 }

@@ -215,3 +215,52 @@ test('an item that never comes into sight is an error, and the low menu is close
 	await assert.rejects(desktopSite(ui, true), (error: Error) => error instanceof Untouched && /offers neither/.test(error.message));
 	assert.equal(state.open, false);
 });
+
+/**
+ * iPadOS 18.6: the menu without a site item, and the sheet its "More" opens, `label` its page's site item.
+ * `done`: whether the sheet shows its button.
+ */
+function menuWithMore(label: string, done = true) {
+	const state = { at: 'page' as 'page' | 'menu' | 'sheet', clicks: [] as string[] };
+	const holds = {
+		page: ['PageFormatMenuButton'],
+		menu: ['Hide Distracting Items', 'MoreMenuItem', 'PageFormatMenuButton'],
+		sheet: ['ToggleDesktopMobileWebsite', 'RequestDesktopSitePreferenceSwitchCell', ...(done ? ['Done'] : [])]
+	};
+	const labels: Record<string, string> = { ToggleDesktopMobileWebsite: label, RequestDesktopSitePreferenceSwitchCell: 'Request Desktop Website' };
+	const named = (id: string, predicate: string) => !predicate.includes(`name != "${id}"`) && (predicate.includes(`"${id}"`) || predicate.includes(`"${labels[id]}"`));
+	const browser = {
+		findElements: async (_using: string, predicate: string) =>
+			holds[state.at].filter((id) => named(id, predicate) || !/label|name|value/.test(predicate)).map((id) => ({ ELEMENT: id })),
+		isElementDisplayed: async () => true,
+		getElementAttribute: async (id: string, name: string) => (name === 'label' ? (labels[id] ?? id) : name === 'type' ? 'XCUIElementTypeButton' : null),
+		getElementRect: async () => ({ x: 100, y: 100, width: 89, height: 44 }),
+		elementClick: async (id: string) => {
+			state.clicks.push(id);
+			if (id === 'PageFormatMenuButton') state.at = state.at === 'page' ? 'menu' : 'page';
+			else if (id === 'MoreMenuItem') state.at = 'sheet';
+			else if (id === 'Done') state.at = 'page';
+		}
+	};
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) } as unknown as Native;
+	return { ui, state };
+}
+
+test("the mobile site behind the menu's More (iPadOS 18.6) is asked for by the page's own item", { timeout: 30_000 }, async () => {
+	const { ui, state } = menuWithMore('Request Mobile Website');
+	await desktopSite(ui, false);
+	assert.deepEqual(state.clicks, ['PageFormatMenuButton', 'MoreMenuItem', 'ToggleDesktopMobileWebsite', 'Done']);
+});
+
+test("a site that already is as asked: its setting for the whole site is not pressed behind the menu's More", { timeout: 30_000 }, async () => {
+	const { ui, state } = menuWithMore('Request Mobile Website');
+	await desktopSite(ui, true);
+	assert.deepEqual(state.clicks, ['PageFormatMenuButton', 'MoreMenuItem', 'Done']);
+});
+
+test("a sheet behind the menu's More that does not close is an error, and its setting for the whole site is never pressed", { timeout: 60_000 }, async () => {
+	const { ui, state } = menuWithMore('Request Mobile Website', false);
+	await assert.rejects(desktopSite(ui, true), /stayed open/);
+	await desktopSite(ui, true).catch(() => {});
+	assert.ok(!state.clicks.includes('RequestDesktopSitePreferenceSwitchCell'), state.clicks.join(', '));
+});
