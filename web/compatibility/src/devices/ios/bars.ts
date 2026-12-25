@@ -7,7 +7,7 @@ import type { IosDevice } from './device.ts';
 import { readDefault, writeBars } from './provision.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
-import { barEdge, barsPlan, barsProvenUpright, defaultsEqual, isTablet } from './versions.ts';
+import { barEdge, barsPlan, barsProvenUpright, defaultsEqual, isTablet, LISTED_WITHIN, safariStarts } from './versions.ts';
 
 /** What the bars need of the device. */
 type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'doc' | 'open' | 'reopenNow' | 'screenPoints' | 'sim' | 'contexts' | 'orientation'>;
@@ -94,10 +94,25 @@ function proveTabRow(where: 'top' | 'bottom' | 'compact', top: number, other: st
  * one tab, so the layouts are told apart with two. The caller starts Safari again afterwards (one tab).
  */
 async function twoTabsTop(d: View): Promise<number> {
-	const second = `${d.core.blank}?tab=2`;
+	const { core } = d;
+	const second = `${core.blank}?tab=2`;
+	const opened = async () => (await d.contexts()).some((c) => c.url?.split('#')[0] === second);
+	const again = safariStarts(core.sim.version) > 1;
 	await d.sim().openUrl(second);
 	try {
-		await until('Safari to open a second tab', 30000, async () => (await d.contexts()).some((c) => c.url?.split('#')[0] === second), 500);
+		await until('Safari to open a second tab', again ? LISTED_WITHIN : 30000, opened, 500).catch(async (error: unknown) => {
+			if (!again || error instanceof Abandoned || error instanceof DeviceDied) throw error;
+			// Safari 17 may show a page and never list it (versions.ts `safariStarts`): ended and only
+			// launched, it brings back both tabs, and the one in front is listed.
+			await d.sim().terminateApp(core.bundle).catch(() => {});
+			await delay(1500);
+			core.context = undefined;
+			core.expected = second;
+			core.mappings.clear();
+			await d.sim().launchApp(core.bundle);
+			await until('Safari, started again, to bring back its second tab', 30000, opened, 500);
+			console.log(`Safari listed no second tab in the web inspector for ${LISTED_WITHIN / 1000} s: started again, and its second tab came back`);
+		});
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
 		throw Error(`Safari on iPad opened no second tab at ${second}: its tab bar layout is told apart with two tabs (${(error as Error).message})`);
