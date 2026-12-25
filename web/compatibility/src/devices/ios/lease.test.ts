@@ -3,6 +3,9 @@
 // driver and a film process that only records what reaches it; no simulator.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { Abandoned, type DeviceInfo } from '../device.ts';
 import { Mappings, internals, offsetAlone } from './device.ts';
@@ -105,6 +108,23 @@ test("host commands on the simulator's files stop before running for an abandone
 	await assert.rejects(unwriteBars('UDID', target, 'bottom', token), Abandoned);
 	await assert.rejects(readDefault('UDID', '/plist', 'Key', token), Abandoned);
 	await assert.rejects(reboot('UDID', target, token), Abandoned);
+});
+
+test("Safari's tabs go from the simulator's own Library/Safari, and nothing else of Safari's there", async () => {
+	const set = await mkdtemp(join(tmpdir(), 'devices-'));
+	const before = process.env.SIMCTL_DEVICE_SET;
+	process.env.SIMCTL_DEVICE_SET = set;
+	try {
+		const safari = join(set, 'UDID/data/Library/Safari');
+		await mkdir(safari, { recursive: true });
+		for (const name of [...SAFARI_TAB_FILES, 'Bookmarks.db']) await writeFile(join(safari, name), '');
+		await clearSafariTabs('UDID');
+		assert.deepEqual(await readdir(safari), ['Bookmarks.db']);
+	} finally {
+		if (before === undefined) delete process.env.SIMCTL_DEVICE_SET;
+		else process.env.SIMCTL_DEVICE_SET = before;
+		await rm(set, { recursive: true, force: true });
+	}
 });
 
 test('page-side proofs: the desktop site is a Mac, Page Zoom narrows the viewport', () => {
