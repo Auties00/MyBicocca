@@ -64,7 +64,7 @@
 	class="tooltip"
 	popover="manual"
 	role={tooltipState.current ? 'tooltip' : undefined}
-	style:translate="{x}px {y}px"
+	style:transform="translate({x}px, {y}px)"
 >
 	{#if tooltipState.current}
 		<span>{tooltipState.current.text}</span>
