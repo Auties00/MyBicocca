@@ -144,7 +144,7 @@ export async function settings(ui: Native, page: string, option: string | readon
 	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
 	try {
 		await delay(1600);
-		if (!fromList || !(await scrolledTo(ui, row(page)))) await throughSearch(ui, page);
+		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR))) await throughSearch(ui, page);
 		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
 	} finally {
 		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
@@ -152,6 +152,13 @@ export async function settings(ui: Native, page: string, option: string | readon
 		await delay(1000);
 	}
 }
+
+/**
+ * Where a finger scrolls Settings' own list, in points from the left: an iPad has it in a sidebar beside
+ * the page, and turned it is longer than the screen. Flicked at the middle, the page scrolled and the row
+ * never showed (iPad Air 11, 26.5, rented Mac, 25 Dec 2026). A phone's list is the whole width.
+ */
+const SIDEBAR = 160;
 
 /** A row of Settings' lists: a cell on a phone, a button in an iPad's sidebar and its pages. */
 const row = (label: string) => `label == ${quote(label)} AND type IN {"XCUIElementTypeCell", "XCUIElementTypeButton"}`;
@@ -194,9 +201,10 @@ async function scrollTo(ui: Native, predicate: string, what: string) {
 	if (!(await scrolledTo(ui, predicate))) throw new DeviceFault(`${what} is not on the screen`);
 }
 
-/** Presses an element of a list, scrolling the list until it shows; false when it never does. */
-async function scrolledTo(ui: Native, predicate: string): Promise<boolean> {
+/** Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never does. */
+async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<boolean> {
 	const { width, height } = await ui.window();
+	const at = x ?? width / 2;
 	for (let tries = 0; tries < 10; tries++) {
 		const [id] = await displayed(ui, predicate);
 		if (id) {
@@ -204,7 +212,7 @@ async function scrolledTo(ui: Native, predicate: string): Promise<boolean> {
 			await delay(900);
 			return true;
 		}
-		await flick(ui, { x: width / 2, y: height * 0.75 }, { x: width / 2, y: height * 0.3 }, 500);
+		await flick(ui, { x: at, y: height * 0.75 }, { x: at, y: height * 0.3 }, 500);
 		await delay(500);
 	}
 	return false;
