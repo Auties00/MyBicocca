@@ -59,4 +59,32 @@ describe('beside the camera of a phone on its side', () => {
 			expect(padding).toContain('var(--safe-right)');
 		}
 	);
+
+	it.each([
+		['lib/features/questionnaires/components/CompileBar.svelte', '.bar'],
+		['lib/features/studyplan/components/WizardBar.svelte', '.bar'],
+		['lib/features/mensa/components/MensaPage.svelte', '.mobile-cart-bar']
+	])('a bar over the page stands clear on both sides: %s', (component, selector) => {
+		const inset = /\binset(?:-inline)?: ([^;]*safe-left[^;]*);/.exec(
+			rule(component, selector)
+		)?.[1];
+		expect(inset).toContain('var(--safe-left)');
+		expect(inset).toContain('var(--safe-right)');
+	});
+
+	it('the floating button stands clear at its edge', () => {
+		expect(rule('lib/ui/Fab.svelte', '.fab')).toContain(
+			'inset-inline-end: calc(var(--gutter) + var(--safe-right));'
+		);
+	});
+
+	it.each([
+		['lib/features/calendar/components/AgendaSheet.svelte', '.sheet'],
+		['routes/+error.svelte', '.page'],
+		['routes/+layout.svelte', '.slow']
+	])('what a sheet or a page without the shell holds stays clear: %s', (component, selector) => {
+		const padding = /\bpadding(?:-inline)?: ([^;]*);/.exec(rule(component, selector))?.[1];
+		expect(padding).toContain('var(--safe-left)');
+		expect(padding).toContain('var(--safe-right)');
+	});
 });

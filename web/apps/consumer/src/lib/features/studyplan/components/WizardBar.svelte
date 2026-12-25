@@ -148,7 +148,8 @@
 	@media (width < 600px) {
 		.bar {
 			position: fixed;
-			inset-inline: calc(var(--gutter) - 6px);
+			inset-inline: calc(var(--gutter) - 6px + var(--safe-left))
+				calc(var(--gutter) - 6px + var(--safe-right));
 			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
 			--bar-pad: 6px;
 			background: var(--veil-raised);

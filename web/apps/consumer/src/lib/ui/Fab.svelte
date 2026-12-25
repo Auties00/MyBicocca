@@ -140,7 +140,7 @@
 		--fab-icon: 20px;
 		--fab-bottom: max(var(--gutter), calc(var(--shell-inset-bottom) + 16px));
 		position: fixed;
-		inset-inline-end: var(--gutter);
+		inset-inline-end: calc(var(--gutter) + var(--safe-right));
 		inset-block-end: var(--fab-bottom);
 		z-index: var(--z-nav);
 		display: inline-flex;

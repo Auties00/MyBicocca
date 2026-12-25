@@ -3760,7 +3760,7 @@
 	}
 	.mobile-cart-bar {
 		position: fixed;
-		inset-inline: var(--sp-4);
+		inset-inline: calc(var(--sp-4) + var(--safe-left)) calc(var(--sp-4) + var(--safe-right));
 		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
 		z-index: 18;
 		display: flex;
