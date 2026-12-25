@@ -48,7 +48,7 @@ vi.mock('./viewport.ts', async (original) => ({
 	}
 }));
 
-const viewport = { height: 0, offsetTop: 0, pageTop: 0, scale: 1 };
+const viewport = { width: 0, height: 0, offsetTop: 0, pageTop: 0, scale: 1 };
 const page = { scrollY: 0 };
 const resizes = new Set<() => void>();
 vi.stubGlobal('window', {
@@ -74,6 +74,13 @@ const viewportChanged = (change: Partial<typeof viewport>) => {
 	Object.assign(viewport, change);
 	viewportNews.forEach((run) => run());
 };
+
+/** How wide the page is laid out. */
+const laidOut = (width: number) =>
+	Object.defineProperty(document.documentElement, 'clientWidth', {
+		configurable: true,
+		get: () => width
+	});
 
 /** An element of the page whose box the test gives, and can move. */
 function boxed(tag: string, attribute: string | null, box: { top: number; height: number }) {
@@ -107,7 +114,7 @@ beforeEach(() => {
 	viewportNews.clear();
 	marked.clear();
 	resizes.clear();
-	Object.assign(viewport, { height: 0, offsetTop: 0, pageTop: 0, scale: 1 });
+	Object.assign(viewport, { width: 0, height: 0, offsetTop: 0, pageTop: 0, scale: 1 });
 	page.scrollY = 0;
 });
 
@@ -248,8 +255,18 @@ describe('pinIfRoom', () => {
 		const assignment = bar(110);
 		pinIfRoom()(assignment.element);
 		expect(assignment.unpinned()).toBe(false);
-		for (const height of [228, 300, 120]) viewportChanged({ scale: 2.4, height });
+		laidOut(375);
+		for (const height of [228, 300, 120]) viewportChanged({ scale: 2.4, width: 156, height });
 		expect(assignment.unpinned()).toBe(false);
+	});
+
+	it('stands the bar at the page’s end in a page zoomed to 300 % by Safari 18.6, whose scale is 3', () => {
+		// On the rented Mac, on its side: a visible area of 222x108, as wide as the page is laid out.
+		Object.assign(viewport, { width: 222, height: 108, scale: 3 });
+		laidOut(222);
+		const booking = bar(165);
+		pinIfRoom(12)(booking.element);
+		expect(booking.unpinned()).toBe(true);
 	});
 });
 

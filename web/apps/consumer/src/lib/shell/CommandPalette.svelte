@@ -18,7 +18,7 @@
 	import { modal } from '#lib/ui/modal.svelte.ts';
 	import { onDrag } from '#lib/ui/onDrag.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
-	import { onViewportChange } from '#lib/ui/viewport.ts';
+	import { onViewportChange, pinchScale } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
 	import {
 		paletteRegistry,
@@ -245,7 +245,7 @@
 		const follow = () => {
 			const viewport = window.visualViewport;
 			/* As it is without the pinch zoom, which is the user's own. */
-			const height = viewport ? viewport.height * viewport.scale : window.innerHeight;
+			const height = viewport ? viewport.height * pinchScale() : window.innerHeight;
 			dialog.toggleAttribute('data-tiny', height < TINY);
 		};
 		follow();

@@ -5,7 +5,7 @@ export interface ViewportMetricsInput {
 	vvHeight: number;
 	/** Current `visualViewport.offsetTop` in CSS px. */
 	vvOffsetTop: number;
-	/** Current `visualViewport.scale` (1 when not pinch-zoomed). */
+	/** How much the page is pinch-zoomed (`pinchScale`; 1 when it is not). */
 	vvScale: number;
 }
 
@@ -24,6 +24,19 @@ export interface ViewportMetrics {
 
 /** Above this scale the page is pinch-zoomed: fixed surfaces are left where the layout puts them. */
 export const PINCH_ZOOM_SCALE = 1.02;
+
+/**
+ * How much the page is zoomed with two fingers, 1 if it is not. `visualViewport.scale` alone does not
+ * tell: Safari 18.6 counts its own page zoom in it (3 at 300 %), which lays the page out anew and
+ * leaves nothing out of sight. Zoomed with fingers, the visible part is narrower than the page is laid
+ * out, by as much as it is zoomed.
+ */
+export function pinchScale(): number {
+	const vv = window.visualViewport;
+	if (!vv || vv.scale <= PINCH_ZOOM_SCALE || vv.width <= 0) return 1;
+	const zoom = document.documentElement.clientWidth / vv.width;
+	return zoom > PINCH_ZOOM_SCALE ? zoom : 1;
+}
 
 /** Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+). */
 export const KEYBOARD_OCCLUSION_THRESHOLD_PX = 140;
@@ -118,7 +131,7 @@ export function syncViewportMetrics(): void {
 		fixedHeight: fixedHeight > 0 ? fixedHeight : window.innerHeight,
 		vvHeight: vv ? vv.height : window.innerHeight,
 		vvOffsetTop: vv ? vv.offsetTop : 0,
-		vvScale: vv ? vv.scale : 1
+		vvScale: pinchScale()
 	});
 
 	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}`;
