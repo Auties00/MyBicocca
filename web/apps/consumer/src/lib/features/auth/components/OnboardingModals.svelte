@@ -282,6 +282,7 @@
 					name="username"
 					autocomplete="username"
 					autocapitalize="none"
+					autocorrect="off"
 					spellcheck={false}
 					readonly={flow.esse3Status === 'loading'}
 					error={flow.esse3EmailInvalid ? m.onboarding_esse3_email_error() : undefined}

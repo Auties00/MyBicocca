@@ -1942,6 +1942,7 @@
 								bind:value={email}
 								autocomplete="username"
 								autocapitalize="off"
+								autocorrect="off"
 								spellcheck={false}
 								required
 							/>
