@@ -16,6 +16,7 @@ import {
 	cleanPlace,
 	endMinutes,
 	facilities,
+	forecastDay,
 	forecastSlots,
 	isOngoing,
 	isOver,
@@ -24,6 +25,7 @@ import {
 	pastReservations,
 	seatsAt,
 	startTimes,
+	statusNow,
 	toCancelPreview,
 	toReservation,
 	toSeats,
@@ -195,6 +197,111 @@ describe('weekAhead', () => {
 	});
 });
 
+describe('statusNow', () => {
+	const open = {
+		open: true,
+		occupancy: 40,
+		closes: { day: '2026-10-27', minutes: 22 * 60 },
+		opens: undefined,
+		text: null
+	};
+	const shut = {
+		open: false,
+		occupancy: null,
+		closes: undefined,
+		opens: { day: '2026-10-28', minutes: 8 * 60 + 30 },
+		text: null
+	};
+	const given = (live: boolean) => ({ day: '2026-10-27', minutes: 605, live });
+	const at = (date: IsoDate, hours: number, minutes = 0) => ({
+		date,
+		minutes: hours * 60 + minutes
+	});
+	const stamp = (date: IsoDate, hours: number) => ({ day: date, minutes: hours * 60 });
+	const day = (date: IsoDate, ...ranges: [number, number][]) => ({
+		day: date,
+		today: false,
+		ranges: ranges.map(([from, to]) => ({ open: from * 60, close: to * 60 }))
+	});
+
+	it('takes an answer just given as it is', () => {
+		const now = at('2026-10-27', 10, 6);
+		expect(statusNow({ status: open, answered: given(true), now })).toBe(open);
+	});
+
+	it('trusts an older answer until the closing it names, but not how full it was', () => {
+		const older = { status: open, answered: given(false) };
+		expect(statusNow({ ...older, now: at('2026-10-27', 21, 59) })).toEqual({
+			...open,
+			occupancy: null
+		});
+		expect(statusNow({ ...older, now: at('2026-10-27', 22) })).toBeUndefined();
+		expect(statusNow({ ...older, now: at('2026-10-28', 10) })).toBeUndefined();
+	});
+
+	it('trusts an older closed answer until the opening it names', () => {
+		const older = { status: shut, answered: given(false) };
+		expect(statusNow({ ...older, now: at('2026-10-28', 8, 29) })).toEqual(shut);
+		expect(statusNow({ ...older, now: at('2026-10-28', 8, 30) })).toBeUndefined();
+	});
+
+	it('does not outlive its closing, however new the answer', () => {
+		const status = { ...open, closes: { day: '2026-10-27', minutes: 606 } };
+		const now = at('2026-10-27', 10, 6);
+		expect(statusNow({ status, answered: given(true), now })).toBeUndefined();
+	});
+
+	it('takes a new answer whose time had passed when it came', () => {
+		const status = { ...shut, opens: { day: '2026-10-27', minutes: 9 * 60 } };
+		const now = at('2026-10-27', 10, 6);
+		expect(statusNow({ status, answered: given(true), now })).toBe(status);
+		expect(statusNow({ status, answered: given(false), now })).toBeUndefined();
+	});
+
+	it('leaves a timetable that the last answer contradicts', () => {
+		const hours = [day('2026-10-27', [9, 22])];
+		const unusual = { ...shut, opens: undefined, text: 'Chiusura straordinaria' };
+		const early = { ...open, closes: { day: '2026-10-27', minutes: 18 * 60 } };
+		const answered = given(false);
+		const [morning, evening] = [at('2026-10-27', 10, 40), at('2026-10-27', 18, 5)];
+		expect(statusNow({ status: unusual, answered, hours, now: morning })).toBeUndefined();
+		expect(statusNow({ status: early, answered, hours, now: evening })).toBeUndefined();
+	});
+
+	it('follows the timetable through a break the answer knew of', () => {
+		const hours = [day('2026-10-27', [9, 13], [14, 22])];
+		const status = { ...open, closes: { day: '2026-10-27', minutes: 13 * 60 } };
+		const said = (now: { date: IsoDate; minutes: number }) =>
+			statusNow({ status, answered: given(false), hours, now })?.open;
+		expect(said(at('2026-10-27', 13, 10))).toBe(false);
+		expect(said(at('2026-10-27', 14, 5))).toBe(true);
+	});
+
+	it('says nothing from an older answer without hours', () => {
+		const status = { ...open, closes: undefined, text: 'Aperta' };
+		const now = at('2026-10-27', 10, 40);
+		expect(statusNow({ status, answered: given(false), now })).toBeUndefined();
+	});
+
+	it('goes on with the timetable of this very day', () => {
+		const hours = [
+			day('2026-10-27', [9, 13], [14, 22]),
+			day('2026-10-28'),
+			day('2026-10-29', [9, 13])
+		];
+		const said = (now: { date: IsoDate; minutes: number }) => {
+			const status = statusNow({ status: undefined, answered: undefined, hours, now });
+			return status && [status.open, status.closes ?? status.opens];
+		};
+		expect(said(at('2026-10-27', 8))).toEqual([false, stamp('2026-10-27', 9)]);
+		expect(said(at('2026-10-27', 12, 59))).toEqual([true, stamp('2026-10-27', 13)]);
+		expect(said(at('2026-10-27', 13))).toEqual([false, stamp('2026-10-27', 14)]);
+		expect(said(at('2026-10-27', 22))).toEqual([false, stamp('2026-10-29', 9)]);
+		expect(said(at('2026-10-29', 13))).toEqual([false, undefined]);
+		expect(said(at('2026-10-30', 10))).toBeUndefined();
+	});
+});
+
 describe('answeredAt', () => {
 	const at = Date.parse('2026-10-27T09:05:00Z');
 
@@ -308,6 +415,18 @@ describe('forecastSlots', () => {
 			)
 		);
 		expect(slots[0]).toEqual({ start: 540, end: 600, occupancy: 20 });
+	});
+
+	it('ends at midnight only when the answer says so', () => {
+		const ends = (end: string) =>
+			forecastSlots(live([slot(['2026-10-27 22:00:00', end], 5)]))[0].end;
+		expect(ends('2026-10-28 00:00:00')).toBe(1440);
+		expect(ends('later')).toBe(1380);
+	});
+
+	it('is dated by its own hours, else by the day it is listed under', () => {
+		expect(forecastDay(live([slot(null, 5), slot(['2026-10-26 09:00:00'], 5)]))).toBe('2026-10-26');
+		expect(forecastDay(live([slot(['09:00'], 5)]))).toBe('2026-10-27');
 	});
 });
 
