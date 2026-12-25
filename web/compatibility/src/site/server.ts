@@ -95,7 +95,7 @@ interface WorkerNote {
 /** The suite's own traffic: neither the page's requests nor its failures. */
 const QUIET = new Set([SETUP_PATH, ERROR_PATH, WORKER_PATH, UI_STRINGS_PATH]);
 /** Icons browsers look for by themselves: a 404 there is no failure of the page's. */
-const ICON_PROBE = /^\/(favicon\.ico|apple-touch-icon(-precomposed)?(-\d+x\d+)?\.png)$/;
+const ICON_PROBE = /^\/(favicon\.ico|apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png)$/;
 
 /**
  * What a request is for: `Sec-Fetch-Dest`, or where a browser sends none (Safari before 16.4) a guess
