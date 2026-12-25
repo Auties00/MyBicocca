@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		/** "Pagina 2", or "Riepilogo". */
@@ -54,7 +55,7 @@
 	let height = $state(0);
 </script>
 
-<div class="bar" bind:offsetHeight={height}>
+<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)}>
 	{#if failure}
 		<div class="band failure" role="alert">
 			<IconWarningCircle class="band-icon" aria-hidden="true" />
@@ -153,6 +154,17 @@
 			display: block;
 			block-size: var(--bar-h);
 		}
+	}
+
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+		min-inline-size: 0;
+	}
+
+	.bar:global([data-unpinned]) + .spacer {
+		display: none;
 	}
 
 	.row {

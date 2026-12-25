@@ -136,8 +136,23 @@
 	}
 
 	/* The bar over the views is taller: they keep their height, and the page scrolls. */
-	:global(html[data-large-text]) .calendar,
+	:global(html[data-large-text]) .calendar {
+		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
+	}
+
 	:global(html[data-large-text] [data-page-fill]):has(> .calendar) {
 		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
+	}
+
+	/* In a window too low for the shell's bars (AppShell) it is a page as long as what it holds. */
+	:global(html[data-bars-unpinned]) .compact {
+		flex: none;
+		min-block-size: 0;
+	}
+
+	/* Apart: a browser without :has() drops the whole rule. */
+	:global(html[data-bars-unpinned] [data-page-fill]):has(> .compact) {
+		flex: none;
+		min-block-size: 0;
 	}
 </style>

@@ -75,6 +75,7 @@
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		mode: OnboardingMode;
@@ -936,7 +937,7 @@
 						{/if}
 					</div>
 					<!-- A long list outgrows the screen: Continue stays in reach at its foot. -->
-					<div class="card-dock">{@render listDock()}</div>
+					<div class="card-dock" {@attach pinIfRoom()}>{@render listDock()}</div>
 				{/if}
 			</section>
 		{:else}
@@ -1755,6 +1756,12 @@
 		margin-block: -8px;
 		padding-block: 8px calc(8px + var(--safe-bottom));
 		background: var(--bar);
+	}
+
+	/* Too little of the list would be left in sight (pinIfRoom): it stands after it. */
+	.card-dock:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
 	}
 
 	.card-dock::before {

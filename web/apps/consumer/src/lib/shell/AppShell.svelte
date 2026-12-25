@@ -27,6 +27,7 @@
 	import { palettes, theme, themeModes, type Palette } from '#lib/ui/theme.svelte.ts';
 	import TopBar from './TopBar.svelte';
 	import { barsAside } from './barsAside.ts';
+	import { followBarRoom } from './barRoom.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
 
 	interface Props {
@@ -99,11 +100,32 @@
 			document.removeEventListener('keydown', key, true);
 		};
 	});
+	/*
+	 * In a window so low that the bars would leave a few lines of page between them (a phone on its
+	 * side zoomed to 300%), they no longer stay over it: the top bar scrolls away with the page and
+	 * the tab bar stands at its end, in the room it always has there. `followBarRoom`.
+	 */
+	let unpinned = $state(false);
+	let barRoomWatch: ReturnType<typeof followBarRoom> | undefined;
+	$effect(() => {
+		barRoomWatch = followBarRoom((now) => (unpinned = now));
+		return () => barRoomWatch?.stop();
+	});
+	$effect(() => {
+		void [tabBar, chrome.immersive];
+		barRoomWatch?.check();
+	});
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-bars-unpinned', unpinned);
+		return () => document.documentElement.removeAttribute('data-bars-unpinned');
+	});
 	$effect(() => {
 		document.documentElement.toggleAttribute('data-bars-aside', short);
 		return () => document.documentElement.removeAttribute('data-bars-aside');
 	});
-	const tabBar = $derived(compact.current && !chrome.immersive && !chrome.tabBarHidden && !typing);
+	const tabBar = $derived(
+		compact.current && !chrome.immersive && !chrome.tabBarHidden && (!typing || unpinned)
+	);
 
 	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
 	let bandHeight = $state(0);
@@ -225,6 +247,7 @@
 		{
 			immersive: chrome.immersive,
 			tabbar: tabBar,
+			unpinned,
 			offline: band !== 'online',
 			'pane-navigation': chrome.paneNavigation
 		}
@@ -241,14 +264,21 @@
 	{/if}
 	<div class="column">
 		{#if !chrome.immersive}
-			<TopBar {chrome} compact={compact.current} aside={short} {account} {destinationHref} />
+			<TopBar
+				{chrome}
+				compact={compact.current}
+				aside={short && !unpinned}
+				{unpinned}
+				{account}
+				{destinationHref}
+			/>
 		{/if}
 		<main id="main" class="main" tabindex="-1">
 			{@render children()}
 		</main>
 	</div>
 	{#if tabBar}
-		<TabBar {destinationHref} />
+		<TabBar {destinationHref} {unpinned} />
 	{/if}
 	<OfflineBand bind:status={band} onheight={(height) => (bandHeight = height)} />
 </div>
@@ -296,6 +326,12 @@
 		--shell-inset-bottom: calc(
 			var(--tabbar-h) + var(--chrome-bottom) + max(10px, var(--safe-bottom))
 		);
+	}
+
+	/* Unpinned, they cover nothing. */
+	.unpinned {
+		--shell-inset-top: var(--safe-top);
+		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 	}
 
 	.tabs:not(.immersive) {
@@ -375,6 +411,15 @@
 		padding-block-end: calc(var(--shell-inset-bottom) + 18px);
 	}
 
+	/* The tab bar itself stands under the page, where its room was. */
+	.unpinned.tabbar {
+		grid-template-rows: 1fr auto;
+	}
+
+	.unpinned.tabbar .main {
+		padding-block-end: 18px;
+	}
+
 	.immersive .main {
 		padding: 0;
 	}
@@ -396,6 +441,20 @@
 		.shell:has(:global([data-page-fill='viewport'])) .main {
 			padding-block-start: 0;
 		}
+
+		/*
+		 * Between unpinned bars the page takes the height it asks for (the calendar), and the map all
+		 * the window but a strip: moved with a finger itself, it would leave nowhere to scroll from.
+		 * The map's height is its own, without :has(): a browser that has none would give it no height.
+		 */
+		.unpinned:has(:global([data-page-fill])) .column {
+			block-size: auto;
+		}
+
+		.unpinned .main :global([data-page-fill='viewport']) {
+			flex: none;
+			block-size: calc(100dvh - var(--control-h));
+		}
 	}
 
 	/* Only the sign-in handoff needs a snapshot of the app content. */
@@ -403,7 +462,7 @@
 		view-transition-name: page;
 	}
 
-	:global(:root:has(.shell.tabbar)) {
+	:global(:root:has(.shell.tabbar:not(.unpinned))) {
 		--toast-offset: calc(var(--tabbar-h) + 22px);
 	}
 
