@@ -13,10 +13,9 @@
 	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import { libraryLinks } from '../account.svelte.ts';
 	import { buildingLine } from '../catalog.ts';
 	import { crowdingHistory, crowdingWeek, dayForecast } from '../crowding.ts';
-	import { bookHref, librariesHref, loginHref } from '../links.ts';
+	import { bookHref, librariesHref } from '../links.ts';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import {
 		answeredAt,
@@ -111,11 +110,6 @@
 		live.data !== undefined || !live.error || history.some((item) => item !== undefined)
 	);
 
-	const link = $derived(session.current && libraryLinks.of(session.current.account));
-	/* Until the link is read, the booking page finds out. */
-	const canBook = $derived(link === undefined || link.auth !== undefined);
-	const bookTarget = $derived(canBook ? bookHref(siteId) : loginHref(bookHref(siteId)));
-
 	let broken = $state(false);
 </script>
 
@@ -124,8 +118,8 @@
 </svelte:head>
 
 {#snippet bookButton(size: 'md' | 'lg')}
-	<Button variant="solid" {size} icon={IconArmchair} href={bookTarget}>
-		{canBook ? m.library_book_seat() : m.library_verify_to_book()}
+	<Button variant="solid" {size} icon={IconArmchair} href={bookHref(siteId)}>
+		{m.library_book_seat()}
 	</Button>
 {/snippet}
 

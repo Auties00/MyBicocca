@@ -165,9 +165,12 @@
 				body={m.library_verify_email_body()}
 			>
 				{#snippet action()}
-					<Button variant="solid" href={loginHref(suggested && bookHref(suggested.id))}>
-						{m.library_verify_to_book()}
-					</Button>
+					{#if suggested}
+						<Button variant="solid" icon={IconArmchair} href={bookHref(suggested.id)}>
+							{m.library_book_at({ library: suggested.name })}
+						</Button>
+					{/if}
+					<Button href={loginHref()}>{m.library_verify()}</Button>
 				{/snippet}
 			</SectionNote>
 		{:else}

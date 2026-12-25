@@ -497,6 +497,7 @@ export interface Seat {
 	noteRequired: boolean;
 	/** What the note is for ("Cognome e nome"); a seat with one asks for it. */
 	noteLabel: string | null;
+	phoneRequired: boolean;
 	slots: SeatSlot[];
 }
 
@@ -510,6 +511,7 @@ export function toSeat(resource: AffluencesAvailableResource): Seat {
 		description: blankToNull(resource.description),
 		noteRequired: resource.noteRequired,
 		noteLabel: blankToNull(resource.noteDescription),
+		phoneRequired: resource.userPhoneRequired,
 		slots: resource.hours.flatMap((slot) => {
 			const start = parseClock(slot.hour);
 			return start === undefined ? [] : [{ start, bookable: slot.placesBookable }];

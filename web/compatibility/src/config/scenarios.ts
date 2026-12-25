@@ -956,6 +956,42 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// A seat booked before any email is linked: the account is left first, then Affluences writes to
+		// confirm the seat, and the bookings are linked from there. The demo opens the emailed link itself.
+		name: 'library-unlinked',
+		route: 'services/library/libraries',
+		steps: [
+			press('main .back, [data-shell-topbar] .back-control a'),
+			at('^/services/library$'),
+			press('main a[href$="/library/account"]'),
+			press('main button', 'Esci'),
+			press(`${DIALOG} button`, 'Esci'),
+			at('^/services/library$'),
+			{ do: 'back' },
+			at('^/services/library$'),
+			{ do: 'back' },
+			at('^/services/library/libraries$'),
+			press('main a', 'Biblioteca Centrale'),
+			press('main a', 'Prenota un posto'),
+			press('main a.zone'),
+			press('main a.time'),
+			press('main a.seat'),
+			see('main', 'per confermare il posto entro 2 ore'),
+			press('main .consent .switch'),
+			press('main button', 'Prenota…'),
+			press(`${DIALOG} button`, 'Prenota'),
+			see('main', 'Controlla la tua email'),
+			gone('main form'),
+			press('main button', 'Collega le prenotazioni'),
+			at('^/services/library/login$'),
+			at('^/services/library/bookings$'),
+			see('main', 'Da confermare'),
+			// The demo's three and this one, booked once.
+			see('main .bookings > li:nth-child(4)'),
+			gone('main .bookings > li:nth-child(5)')
+		]
+	},
+	{
 		name: 'appointment',
 		route: 'services/appointments/book/62',
 		steps: [press('main button.day.free'), see('main button, main label', ':')]
