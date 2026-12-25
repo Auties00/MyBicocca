@@ -333,3 +333,39 @@ export function windowFits(
  * same start leaves none of this.
  */
 export const firstLife = (version: string) => (parseVersion(version).major === 17 ? 20000 : 0);
+
+/**
+ * How often Safari may be started when the suite starts it afresh, before a page the web inspector
+ * never lists is taken for a dead browser. On iOS 17.5 a restarted Safari can live without ever listing
+ * its page (25 Dec 2026, phone and iPad: ten minutes with none, the page on the screen; closed and
+ * started once more, it was listed within 3 s). Elsewhere it has not been seen.
+ */
+export const safariStarts = (version: string) => (parseVersion(version).major === 17 ? 3 : 1);
+/** How long a restarted Safari has to list its page, where another start is left (1 to 3 s when it does). */
+export const LISTED_WITHIN = 20000;
+
+/** Starts a browser until its page is listed, `starts` times at most; which start it was that counts. */
+export async function startUntilListed(starts: number, start: () => Promise<void>, listed: () => Promise<boolean>): Promise<number> {
+	for (let n = 1; ; n++) {
+		await start();
+		if (n >= starts || (await listed())) return n;
+	}
+}
+
+/**
+ * Whether `ask` says yes within `timeout` ms, asked again each `pause` ms. Not waited for longer when it
+ * does not answer: Appium's list of contexts waits as long as a cold start may take (capabilities.ts,
+ * WEBVIEW_TIMEOUT) when Safari lists no page, and answers once a Safari started again lists its own.
+ */
+export async function answersWithin(timeout: number, ask: () => Promise<boolean>, pause = 500): Promise<boolean> {
+	const end = Date.now() + timeout;
+	for (;;) {
+		const asked = ask();
+		asked.catch(() => {}); // Left behind, it may fail later.
+		const left = Math.max(0, end - Date.now());
+		const answer = await Promise.race([asked, new Promise<undefined>((done) => setTimeout(done, left))]);
+		if (answer) return true;
+		if (answer === undefined || Date.now() + pause > end) return false;
+		await new Promise((done) => setTimeout(done, pause));
+	}
+}
