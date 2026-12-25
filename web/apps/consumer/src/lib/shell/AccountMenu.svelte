@@ -247,7 +247,7 @@
 	.mark {
 		display: grid;
 		place-items: center;
-		inline-size: 20px;
+		inline-size: calc(20px * var(--icon-scale));
 		flex-shrink: 0;
 	}
 

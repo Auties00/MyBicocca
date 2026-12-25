@@ -19,7 +19,7 @@
 <style>
 	.chip {
 		--size: 40px;
-		--glyph: 20px;
+		--glyph: calc(20px * var(--icon-scale));
 		display: inline-grid;
 		place-items: center;
 		flex-shrink: 0;
@@ -38,12 +38,12 @@
 
 	.sm {
 		--size: 32px;
-		--glyph: 16px;
+		--glyph: calc(16px * var(--icon-scale));
 	}
 
 	.lg {
 		--size: 48px;
-		--glyph: 24px;
+		--glyph: calc(24px * var(--icon-scale));
 	}
 
 	.neutral {

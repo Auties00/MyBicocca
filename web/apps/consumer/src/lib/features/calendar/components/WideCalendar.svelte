@@ -670,6 +670,7 @@
 	 * shown while the pointer is over the handle (or it has focus or is dragged).
 	 */
 	.grip {
+		--icon-scale: 1;
 		position: relative;
 		display: grid;
 		place-items: center;

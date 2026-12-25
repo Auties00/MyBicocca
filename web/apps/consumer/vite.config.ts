@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { relayPlugin } from '@mybicocca/relay/vite';
 import { legacyStyles } from '@mybicocca/styles/legacyStyles';
+import { iconGrowth } from '@mybicocca/styles/iconGrowth';
 import { smallText } from '@mybicocca/styles/smallText';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -350,7 +351,7 @@ if (demoStream && !/^(\/(?!\/)|https?:\/\/)/.test(demoStream))
 	);
 
 export default defineConfig(({ mode }) => ({
-	css: { postcss: { plugins: [smallText(), legacyStyles()] } },
+	css: { postcss: { plugins: [smallText(), iconGrowth(), legacyStyles()] } },
 	// The oldest browsers a student may have, from one file the compatibility suite reads too. Vite's
 	// own default is Safari 16.4: one newer piece of syntax and a browser refuses the whole file.
 	build: {

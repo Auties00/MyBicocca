@@ -72,7 +72,7 @@
 		grid-area: 1 / 1;
 		inline-size: 100%;
 		min-block-size: var(--control-h);
-		padding: 0 36px 0 12px;
+		padding: 0 calc(20px + 16px * var(--icon-scale)) 0 12px;
 		border: 0;
 		border-radius: var(--r-sm);
 		background: var(--surface-sunken);

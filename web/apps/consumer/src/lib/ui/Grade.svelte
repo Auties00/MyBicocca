@@ -204,8 +204,8 @@
 	}
 
 	.tile.md :global(.glyph) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: min(18px * var(--icon-scale), 22px);
+		block-size: min(18px * var(--icon-scale), 22px);
 	}
 
 	.short {

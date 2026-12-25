@@ -228,7 +228,7 @@
 
 	.notes li {
 		display: grid;
-		grid-template-columns: 16px minmax(0, 1fr);
+		grid-template-columns: calc(16px * var(--icon-scale)) minmax(0, 1fr);
 		gap: 8px;
 		color: var(--text-muted);
 		font: var(--type-meta);

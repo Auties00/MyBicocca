@@ -114,6 +114,39 @@ area(() => {
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 
+	// Icons that say something grow with enlarged text, half as large again at most; the tab bar's, whose
+	// labels are limited too, stay.
+	scenario('icons grow with the text', async (_t, c) => {
+		const d = c.device;
+		const desktop = d.info.platform === 'desktop';
+		const problems: string[] = [];
+		const drawn: number[] = [];
+		for (const factor of [1, 1.5, 2]) {
+			await apply(d, desktop ? { fontSize: 16 * factor } : { textScale: factor });
+			await visit(d, c.site, 'settings');
+			for (const [what, css, size, most] of [
+				["a row's icon", 'main .chip.sm svg', 16, 1.5],
+				["a tab's icon", '.tabbar .icon svg', 22, 1]
+			] as const) {
+				const icon = await d.call('iconSize', [css]);
+				if (!icon) {
+					if (most > 1) problems.push(`${what} does not show`);
+					continue;
+				}
+				if (most > 1) drawn.push(icon.drawn);
+				if (desktop && Math.abs(icon.text - factor) > 0.1)
+					problems.push(`text set ${factor} times as large is ${icon.text} times as large to the app`);
+				const expected = size * Math.min(Math.max(icon.text, 1), most);
+				if (Math.abs(icon.width - expected) > 0.6)
+					problems.push(`${what} is ${icon.width.toFixed(1)}px with text ${icon.text} times as large, not ${expected.toFixed(1)}px`);
+			}
+		}
+		// Whatever the app measured: a wrong measure would make every size above look right.
+		const growth = drawn[drawn.length - 1] / drawn[0];
+		if (!(growth >= 1.25)) problems.push(`with text twice as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
 	// Relative to the configuration's own text size (Android screens start at up to twice the default).
 	for (const factor of [1.3, 2])
 		scenario(`text size ${factor} times the configuration's`, async (_t, c) => {

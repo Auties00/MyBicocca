@@ -53,6 +53,8 @@
 
 <style>
 	.tabbar {
+		/* Its labels are limited too. */
+		--icon-scale: 1;
 		position: fixed;
 		inset-inline: 0;
 		inset-block-end: 0;
