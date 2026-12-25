@@ -6,6 +6,9 @@
 /** What the university stand-in answers with: the demo's data, or the edge cases of real accounts. */
 export type Fixture = 'normal' | 'empty' | 'huge' | 'long-names';
 
+/** What a page asks its service worker, whose version the site then answers with (site/builds.ts). */
+export const WORKER_VERSION = 'ci-worker-version';
+
 /** Where the app stores the student's theme; the suite keeps it across a forget, and sets it. */
 export const THEME_KEY = 'mybicocca:theme';
 

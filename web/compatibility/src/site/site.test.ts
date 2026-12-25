@@ -472,6 +472,7 @@ describe('collection', () => {
 		const worker = await text('demo', 'service-worker.js');
 		assert.ok(worker.body.includes("fetch('/__ci/sw?' + what)"), 'notes before the worker');
 		assert.ok(worker.body.indexOf('ExtendableEvent') < worker.body.indexOf('const version'));
+		assert.ok(worker.body.includes(`postMessage(${JSON.stringify(VERSION)})`), 'its version, for a page that asks');
 		assert.equal(worker.headers.get('cache-control'), 'no-store');
 		assert.equal((await get('demo', '__ci/sw?install-failed-TypeError%3A%20x')).status, 204);
 		assert.match(site.worker.at(-1) ?? '', /^#\d+ \d+ s demo install-failed-TypeError: x$/);
@@ -625,6 +626,10 @@ describe('redeploy', () => {
 		assert.equal(await version('demo'), `${VERSION}-ci1`);
 		assert.ok(
 			(await text('demo', 'service-worker.js')).body.includes(`const version = "${VERSION}-ci1"`)
+		);
+		assert.ok(
+			(await text('demo', 'service-worker.js')).body.includes(`postMessage("${VERSION}-ci1")`),
+			'the new worker says the new version'
 		);
 		assert.ok((await text('demo', '')).body.includes(`version: "${VERSION}-ci1"`));
 		assert.equal((await text('demo', '_app/immutable/entry/app.js')).body, app);

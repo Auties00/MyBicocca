@@ -17,7 +17,8 @@ import {
 	playsVideo,
 	states,
 	supports,
-	workerState
+	workerState,
+	workerVersion
 } from './features.ts';
 import { focusState, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
@@ -140,6 +141,7 @@ export const api = {
 	pageVersion,
 	dropWorker,
 	workerState,
+	workerVersion,
 	playsVideo,
 	hasCamera,
 	canvasDrawn,

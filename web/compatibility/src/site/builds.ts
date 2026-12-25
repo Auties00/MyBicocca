@@ -5,6 +5,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appPath } from '../config/app.ts';
+import { WORKER_VERSION } from '../page/options.ts';
 
 /** Where the service worker's notes go. */
 export const WORKER_PATH = '/__ci/sw';
@@ -47,9 +48,15 @@ export function cacheControl(path: string) {
 
 /**
  * Put before the service worker: whether its install settles, and whether it still runs meanwhile.
- * Safari on iOS has left one "installing" for good with all it had cached.
+ * Safari on iOS has left one "installing" for good with all it had cached. It also says which
+ * `version` it is to a page that asks (`workerVersion`), whose question the app's worker never sees.
  */
-const WORKER_NOTES = `(() => {
+const workerNotes = (version: string) => `(() => {
+	self.addEventListener('message', (event) => {
+		if (event.data !== '${WORKER_VERSION}') return;
+		event.stopImmediatePropagation();
+		if (event.ports[0]) event.ports[0].postMessage(${JSON.stringify(version)});
+	});
 	const note = (what) => fetch('${WORKER_PATH}?' + what).catch(() => {});
 	let settled = false;
 	// Which worker is alive, in what state, and which pages it controls: a waiting worker that never
@@ -176,7 +183,7 @@ export class Build {
 		let code = this.#deployed(this.#worker);
 		// A build with no id to change still gets a worker with other bytes.
 		if (this.#deploys && code === this.#worker) code += `\n// deploy ${this.#deploys}\n`;
-		return WORKER_NOTES + code;
+		return workerNotes(this.#deployed(this.#version ?? '')) + code;
 	}
 
 	/** The id it was built with, whatever has been deployed since. */
