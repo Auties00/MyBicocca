@@ -3,7 +3,7 @@
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closePageMenu, displayed, gone, named, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { closePageMenu, displayed, gone, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -108,4 +108,35 @@ test("iOS 26.5's text size bar, which has no menu button, is closed by a touch o
 	} as unknown as WebdriverIO.Browser;
 	await closePageMenu({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 390, height: 844 }) });
 	assert.deepEqual(taps, [{ x: 240, y: 378 }], 'one touch, in the page above the bar');
+});
+
+/** SpringBoard's corner of a window at 202,175 (iPadOS 26.5): the grabber, the cards, and what a drag does. */
+function springboard(cardsAfter: number) {
+	const drags: unknown[] = [];
+	let cards = 1;
+	const browser = {
+		updateSettings: async () => {},
+		findElements: async (_using: string, predicate: string) =>
+			predicate.includes('resize-grabber')
+				? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'grabber' }]
+				: Array.from({ length: cards }, (_, i) => ({ 'element-6066-11e4-a52f-4d0cdf86b8b9': `card${i}` })),
+		isElementDisplayed: async () => true,
+		getElementRect: async () => ({ x: 599, y: 870, width: 40, height: 40 }),
+		execute: async (_name: string, args: unknown) => {
+			drags.push(args);
+			cards = cardsAfter;
+		}
+	} as unknown as WebdriverIO.Browser;
+	const ui: Native = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 820, height: 1180 }) };
+	return { ui, drags };
+}
+
+test("an iPad's window is resized by SpringBoard's corner grabber, from its middle", { timeout: 30_000 }, async () => {
+	const sb = springboard(1);
+	await resizeWindow(sb.ui, -100, -200);
+	assert.deepEqual(sb.drags, [{ fromX: 619, fromY: 890, toX: 519, toY: 690, duration: (sb.drags[0] as { duration: number }).duration }]);
+});
+
+test('a drag that makes another window of the browser fails loudly', { timeout: 30_000 }, async () => {
+	await assert.rejects(resizeWindow(springboard(2).ui, -100, -100), /changed the browser's windows from 1 to 2/);
 });
