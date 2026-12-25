@@ -337,17 +337,19 @@ export const firstLife = (version: string) => (parseVersion(version).major === 1
 /**
  * How often Safari may be started when the suite starts it afresh, before a page the web inspector
  * never lists is taken for a dead browser. On iOS 17.5 a restarted Safari can live without ever listing
- * its page (25 Dec 2026, phone and iPad: ten minutes with none, the page on the screen; closed and
- * started once more, it was listed within 3 s). Elsewhere it has not been seen.
+ * its page (25 Dec 2026, phone and iPad: ten minutes with none, the page on the screen). Its tabs cleared
+ * and the address opened once more did not help: none of 16 such starts listed it within 20 s. Ended and
+ * only launched, with the tab it had, it listed it each time (7 of 7, after 0.8 to 7.1 s). Elsewhere it
+ * has not been seen.
  */
 export const safariStarts = (version: string) => (parseVersion(version).major === 17 ? 3 : 1);
 /** How long a restarted Safari has to list its page, where another start is left (1 to 3 s when it does). */
 export const LISTED_WITHIN = 20000;
 
-/** Starts a browser until its page is listed, `starts` times at most; which start it was that counts. */
-export async function startUntilListed(starts: number, start: () => Promise<void>, listed: () => Promise<boolean>): Promise<number> {
+/** Starts a browser until its page is listed, `starts` times at most (`start` is told which); which start it was that counts. */
+export async function startUntilListed(starts: number, start: (n: number) => Promise<void>, listed: () => Promise<boolean>): Promise<number> {
 	for (let n = 1; ; n++) {
-		await start();
+		await start(n);
 		if (n >= starts || (await listed())) return n;
 	}
 }

@@ -215,7 +215,7 @@ test('a browser is started until its page is listed, and no more often than allo
 		const did: string[] = [];
 		const used = await startUntilListed(
 			starts,
-			async () => void did.push('start'),
+			async (n) => void did.push(`start${n}`),
 			async () => {
 				did.push('look');
 				return answers.shift() ?? false;
@@ -223,10 +223,10 @@ test('a browser is started until its page is listed, and no more often than allo
 		);
 		return [used, did.join(' ')];
 	};
-	assert.deepEqual(await run(1, []), [1, 'start']);
-	assert.deepEqual(await run(3, [true]), [1, 'start look']);
-	assert.deepEqual(await run(3, [false, true]), [2, 'start look start look']);
-	assert.deepEqual(await run(3, [false, false]), [3, 'start look start look start']);
+	assert.deepEqual(await run(1, []), [1, 'start1']);
+	assert.deepEqual(await run(3, [true]), [1, 'start1 look']);
+	assert.deepEqual(await run(3, [false, true]), [2, 'start1 look start2 look']);
+	assert.deepEqual(await run(3, [false, false]), [3, 'start1 look start2 look start3']);
 });
 
 test('a page that is asked for and never answered for is given up in time', async () => {
