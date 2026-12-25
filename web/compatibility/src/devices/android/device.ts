@@ -13,10 +13,11 @@
 // Every press is a native tap (adb input), proven by the marker pixels (devices/native.ts, searched
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
-import type { ChildProcess } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
 import { IMAGE_CHROME } from '../../config/android.ts';
@@ -184,6 +185,8 @@ export class AndroidDevice implements Device {
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
 	#deaths = 0;
+	/** Which image and emulator ran, for the start's notes (`#readImage`). */
+	#imageLine?: string;
 	/** Sessions that did not start, for their logs' file names. */
 	#sessionFailures = 0;
 	/** system_server's process as last read (`#systemRestarted`). */
@@ -271,7 +274,7 @@ export class AndroidDevice implements Device {
 		};
 		this.popups = { answer: () => this.#answer(), windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
-		this.startNotes = () => [...this.#startNotes];
+		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
 		this.resetNotes = () => [...this.#resetNotes];
 		// Whether the browser was still in front when a scenario failed, and what moved it if not
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
@@ -464,6 +467,7 @@ export class AndroidDevice implements Device {
 	 * configuration says. Called once by `launch`.
 	 */
 	async boot(): Promise<void> {
+		this.#imageLine ??= await this.#readImage();
 		await this.#systemRestarted();
 		await this.#start(this.#blank());
 		await this.#configure();
@@ -471,6 +475,24 @@ export class AndroidDevice implements Device {
 
 	#blank() {
 		return this.#setup.site.url('demo', '__ci/blank');
+	}
+
+	/**
+	 * Which image and which emulator ran, as one line for the start's notes: the image's build fingerprint
+	 * and the emulator's version (`emulator -version` from ANDROID_HOME). sdkmanager installs the newest
+	 * image revision each run, and API 37.0's changed between 23 and 25 December with nothing in the
+	 * reports to say so. A part that cannot be read says so; never throws.
+	 */
+	async #readImage(): Promise<string> {
+		const fingerprint = (await this.#e.sh(['getprop', 'ro.build.fingerprint']).catch(() => '')).trim() || 'unread';
+		const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+		const emulator = sdk
+			? await promisify(execFile)(join(sdk, 'emulator', process.platform === 'win32' ? 'emulator.exe' : 'emulator'), ['-version'], { timeout: 30_000 }).then(
+					({ stdout }) => /Android emulator version (\S+ \(build_id \d+\))/.exec(stdout)?.[1] ?? 'unread',
+					() => 'unread'
+				)
+			: 'unread (no ANDROID_HOME)';
+		return `The image: ${fingerprint}; the emulator: ${emulator}`;
 	}
 
 	/** Orientation, posture and bar position as the screen configuration says. */
