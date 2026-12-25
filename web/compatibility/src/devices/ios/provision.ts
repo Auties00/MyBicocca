@@ -13,6 +13,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Env } from '../../config/env.ts';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
@@ -39,6 +40,7 @@ import {
 	cameraSchemaOk,
 	defaultsEqual,
 	defaultsArgs,
+	firstLife,
 	runtimeId,
 	runtimeSource,
 	screenCommands,
@@ -123,7 +125,7 @@ export async function provision(target: IosTarget): Promise<Provisioned> {
 	const wda = await buildWda();
 	const app = await browserApp(target);
 	const udid = await createSimulator(target);
-	await boot(udid);
+	await boot(udid, target);
 	if (app) await simctl(udid).installApp(app);
 	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, target, APPS[target.browser]);
 	const version = await runtimeVersion(target.version);
@@ -353,13 +355,14 @@ async function createSimulator(target: IosTarget): Promise<string> {
 }
 
 /** Boots and waits until SpringBoard accepts app launches (before XCTest starts). */
-export async function boot(udid: string, token?: Token) {
+export async function boot(udid: string, target: IosTarget, token?: Token) {
 	const s = sim(udid, token);
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	await s.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
 	await s.launchApp(SAFARI, 10);
+	await delay(firstLife(target.version));
 	await s.terminateApp(SAFARI).catch(() => {});
 }
 
@@ -371,7 +374,7 @@ export async function reboot(udid: string, target: IosTarget, token?: Token) {
 		const device = Object.values(await s.getDevices()).flat().find((d) => d.udid === udid);
 		return !device || /shutdown/i.test(device.state);
 	});
-	await boot(udid, token);
+	await boot(udid, target, token);
 	await configure(udid, target, token);
 }
 

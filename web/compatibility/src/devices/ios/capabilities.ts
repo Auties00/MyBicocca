@@ -11,6 +11,12 @@ import { APPS, FENNEC, SAFARI, parseVersion, type IosTarget } from './versions.t
  */
 export const WEBVIEW_TIMEOUT = 600000;
 
+/**
+ * How many times Appium looks for Safari's page as its session starts, half a second apart: the slowest
+ * cold start measured on the other versions (WEBVIEW_TIMEOUT), not Appium's default of about 10 s.
+ */
+export const SAFARI_CONNECT_RETRIES = WEBVIEW_TIMEOUT / 500;
+
 /** Appium ends a session after this long without a command; longer than any run. */
 const QUIET = 4 * 60 * 60;
 
@@ -95,6 +101,11 @@ export function capabilities(
 				browserName: 'Safari',
 				'appium:safariInitialUrl': inputs.blank,
 				'appium:safariIgnoreFraudWarning': true,
+				// Appium joins Safari's page as the session starts, and gives up after webviewConnectRetries, by
+				// default about 10 s: on iOS 17.5 the page is listed after 15 s even once Safari has had its
+				// first life (versions.ts, firstLife), and without this no session started there ("none of them
+				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
+				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
 				// only when every app's are; the device picks a page by its app's bundle id.
 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
