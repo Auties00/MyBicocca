@@ -3,9 +3,9 @@
 // half-open posture of a foldable. Each first proves the page sees the setting.
 import { flows, layers } from '../../config/scenarios.ts';
 import { Unsupported } from '../../devices/device.ts';
-import { DESKTOP, fits, resize } from '../boxes.ts';
+import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, Skip, skip } from '../context.ts';
-import { cannotOpen, closeLayer, layerFits, openLayer, openPin } from '../layers.ts';
+import { closeLayer, leftOut, openLayer, openPin } from '../layers.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { audit, fatal, runSteps, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
@@ -25,9 +25,9 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		const problems: string[] = [];
 		for (const layer of layers) {
-			// A layer of the other layout is another size's to check; one the browser cannot open says why.
-			if (!layerFits(layer, c.target, box)) continue;
-			const why = await cannotOpen(d, layer);
+			// A layer of the other layout is another size's to check, said; so is one the browser cannot
+			// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
+			const why = await leftOut(d, c.target, layer, box);
 			if (why) {
 				t.diagnostic(`${layer.name} not opened: ${why}`);
 				continue;
@@ -54,14 +54,31 @@ area((c) => {
 		await apply(d, { reducedMotion: true });
 		if (flows.some((flow) => choosesTheme(flow.steps))) restoreThemeAfter();
 		const problems: string[] = [];
-		for (const flow of flows) {
+		// On a desktop, the phone layout's flows at a phone's size, as their own scenarios run them; the
+		// rest at the desktop's (a window that cannot be a phone's size, Safari's, leaves them out, said).
+		const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
+		let phoneSized = false;
+		for (const [i, flow] of flows.entries()) {
+			const box = desktop && flow.phone && fits(d, PHONE) ? PHONE : undefined;
 			try {
+				if (box && !phoneSized) await resize(d, box);
+				else if (!box && phoneSized && fits(d, DESKTOP)) await resize(d, DESKTOP);
+				phoneSized = !!box;
 				c.site.noWindows = flow.noWindows ?? false;
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
-				if (!(await d.call('appearance', [])).reducedMotion) throw Error('The page does not see reduced motion');
-				// A flow for a browser with a camera, or without one, where this one is the other: its twin runs.
-				const why = await cannotOpen(d, flow);
+				const seen = await d.call('appearance', []);
+				// A tab still in front of the page (one the last flow opened and left there): the flows after it
+				// would all fail on what hides them, judged on nothing. One fault, naming them.
+				if (seen.hidden) {
+					const rest = flows.slice(i).map((f) => f.name);
+					problems.push(`another tab stands in front of the page after ${flows[i - 1]?.name ?? 'the start'}; not judged: ${rest.join(', ')}`);
+					break;
+				}
+				if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
+				// Not for this device or window (the other layout, a camera it has or lacks, the phone layout
+				// on a screen that shows the wide one): said, as its own scenario skips (layers.ts `leftOut`).
+				const why = await leftOut(d, c.target, flow, box, true);
 				if (why) {
 					t.diagnostic(`${flow.name} not run: ${why}`);
 					continue;

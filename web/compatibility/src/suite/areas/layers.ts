@@ -6,7 +6,7 @@
 import { layers } from '../../config/scenarios.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, LANDSCAPE, named, PHONE, resize, SHORT_TABLET, type Box } from '../boxes.ts';
-import { besideItsAnchor, cannotOpen, closeLayer, layerFits, openLayer } from '../layers.ts';
+import { besideItsAnchor, closeLayer, layerFits, leftOut, openLayer } from '../layers.ts';
 import { audit } from '../steps.ts';
 
 area((c) => {
@@ -22,7 +22,7 @@ area((c) => {
 				const d = c.device;
 				if (box && !boxes(d).includes(box)) skip(`This browser's window cannot be ${named(box)}`);
 				if (box) await resize(d, box);
-				const why = await cannotOpen(d, layer);
+				const why = await leftOut(d, c.target, layer, box);
 				if (why) skip(why);
 				await openLayer(d, c.site, layer);
 				const misplaced = await besideItsAnchor(d, layer);

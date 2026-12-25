@@ -6,7 +6,7 @@ import { flows } from '../../config/scenarios.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
-import { cannotOpen, layerFits } from '../layers.ts';
+import { layerFits, leftOut } from '../layers.ts';
 import { choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { fatal, runSteps, until, visit } from '../steps.ts';
 
@@ -34,10 +34,9 @@ area((c) => {
 				c.site.noWindows = flow.noWindows ?? false;
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
-				const why = await cannotOpen(d, flow);
+				// Not for this device or window, as the flows of "reduced motion: flows" are told (layers.ts).
+				const why = await leftOut(d, c.target, flow, box, true);
 				if (why) skip(why);
-				// A phone on its side is wide enough for the other layout.
-				if (flow.phone && (await d.call('inspect', [])).layoutWidth >= 600) skip('This screen is too wide for the phone layout');
 				await runSteps(d, flow.steps);
 			});
 		}

@@ -89,6 +89,31 @@ export async function cannotOpen(d: Device, layer: { needs?: Layer['needs'] | Fl
 }
 
 /**
+ * Why a layer or a flow is not for this device and window, or nothing where it is: of the other layout
+ * for this target and size (`layerFits`), one the browser cannot open (`cannotOpen`), or, for a flow
+ * (`flow`), of the phone layout where the page is laid out at 600 px or more (a phone on its side: the
+ * app shows its wide layout there). One answer for a scenario of its own and for the scenarios that
+ * run every layer or flow in one session, so that they cannot drift apart (the turned iPhone 15.5 ran
+ * library-phone-list in "reduced motion: flows" while "flow library-phone-list" skipped itself, 25 Dec
+ * 2026). The width is the page's where the flow starts. Not for layers: a phone layer has a limit of
+ * its own (the canteen's dish opens as a dialog while its page is under 740 px, in windows up to about
+ * 867 px), so 600 would leave it out of turned phones where it opens.
+ */
+export async function leftOut(
+	d: Device,
+	target: Target,
+	item: Pick<Layer, 'wide' | 'phone'> & { needs?: Layer['needs'] | Flow['needs'] },
+	box: Box | undefined,
+	flow = false
+): Promise<string | undefined> {
+	if (!layerFits(item, target, box)) return `It is for the ${item.wide ? 'wide' : 'phone'} layout, which this ${box ? 'window' : 'screen'} does not show`;
+	const why = await cannotOpen(d, item);
+	if (why) return why;
+	if (flow && item.phone && (await d.call('inspect', [], { again: true })).layoutWidth >= 600) return 'This screen is too wide for the phone layout';
+	return undefined;
+}
+
+/**
  * Whether a layer is for a configuration's layout: `wide` only where the app shows its desktop layout
  * (a desktop window), `phone` only on the phone layout (a phone, or a desktop at a phone's size). With
  * no box the page is at the device's own size, known only for phones and tablets: a desktop window

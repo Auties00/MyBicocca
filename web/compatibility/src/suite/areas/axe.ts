@@ -6,7 +6,7 @@ import { layers } from '../../config/scenarios.ts';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
-import { cannotOpen, layerFits, openLayer } from '../layers.ts';
+import { layerFits, leftOut, openLayer } from '../layers.ts';
 import { apply, storeTheme } from '../settings.ts';
 import { axeFailures as axe, visit } from '../steps.ts';
 
@@ -45,7 +45,7 @@ area((c) => {
 				const d = c.device;
 				if (box && !boxes(d).includes(box)) skip(`This browser's window cannot be ${named(box)}`);
 				if (box) await resize(d, box);
-				const why = await cannotOpen(d, layer);
+				const why = await leftOut(d, c.target, layer, box);
 				if (why) skip(why);
 				await openLayer(d, c.site, layer);
 				const fails = await axe(d, t, `${layer.name} open`);
