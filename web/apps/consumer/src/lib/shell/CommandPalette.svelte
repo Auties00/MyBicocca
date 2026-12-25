@@ -750,6 +750,20 @@
 		}
 	}
 
+	/* Between the two buttons one letter could be seen (a page zoomed to 300%): the text has its own line. */
+	@media (width < 200px) {
+		.field {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		input {
+			flex: 1 0 100%;
+			order: 1;
+			block-size: 44px;
+		}
+	}
+
 	/* What a provider couldn't load: one quiet line over the results. */
 	.notice {
 		display: flex;

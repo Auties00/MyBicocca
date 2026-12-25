@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { actionsFill } from './lowDialog.ts';
+
+const css = (component: string) => {
+	const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8');
+	return source
+		.slice(source.indexOf('<style>'))
+		.replaceAll(/\/\*[^]*?\*\//g, '')
+		.replaceAll(/\s+/g, ' ');
+};
+
+it('two actions under each other leave the question its room on a low page, and one row stays', () => {
+	// 300% on an iPhone 17 (iOS 26.5): 215 px, of which a forgotten keyboard leaves 155.
+	const stacked = 2 * 44 + 8 + 8;
+	expect(actionsFill(155, stacked)).toBe(true);
+	expect(actionsFill(215, stacked)).toBe(true);
+	expect(actionsFill(322, stacked)).toBe(false);
+	// One row, above the keyboard of a phone on its side and on a whole phone.
+	const row = 44 + 8;
+	expect(actionsFill(150, row)).toBe(false);
+	expect(actionsFill(645, 44 + 24)).toBe(false);
+});
+
+it.each(['ui/Dialog.svelte', 'ui/Overlay.svelte'])(
+	'a title keeps the room of a word, its buttons under it where there is none beside: %s',
+	(component) => {
+		const rules = css(component);
+		expect(rules).toMatch(/\.head \{[^}]*flex-wrap: wrap;/);
+		const [, rem] = /\.heading \{ flex: 1 1 min\(([\d.]+)rem, 100%\);/.exec(rules)!;
+		// "Calendari", 98 px at the title's size; beside three buttons on a phone 320 px wide.
+		expect(Number(rem) * 16).toBeGreaterThanOrEqual(98);
+		expect(Number(rem) * 16 + 8 + 3 * 44 + 2 * 4).toBeLessThanOrEqual(320 - 16 - 12);
+	}
+);
+
+it('nothing on a button of a narrow page runs out of it', () => {
+	const narrow = css('ui/Button.svelte').split('@media (width < 260px)')[1];
+	expect(narrow).toMatch(
+		/\.btn:not\(\.icon-only\) \{[^}]*max-inline-size: 100%;[^}]*white-space: normal;/
+	);
+	expect(narrow).toMatch(/\.text \{ min-inline-size: 0; \}/);
+	// base.css hyphenates the whole of so narrow a page: "An-nul-la".
+	expect(narrow).toMatch(/\.btn[^}]* hyphens: manual;/);
+});
+
+it('what is typed in the search has a line of its own on a narrow page', () => {
+	const narrow = css('shell/CommandPalette.svelte').split('@media (width < 200px)')[1];
+	expect(narrow).toMatch(/\.field \{ flex-wrap: wrap;/);
+	expect(narrow).toMatch(/input \{ flex: 1 0 100%; order: 1;/);
+});

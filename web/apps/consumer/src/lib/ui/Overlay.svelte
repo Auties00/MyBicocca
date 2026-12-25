@@ -312,8 +312,9 @@
 	.head {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 8px;
+		gap: 0 8px;
 		padding: 18px 12px 12px 24px;
 		user-select: none;
 	}
@@ -335,7 +336,8 @@
 	}
 
 	.heading {
-		flex: 1;
+		/* The buttons go under a title they would leave no room for a word (a page at 200%). */
+		flex: 1 1 min(6.5rem, 100%);
 		display: grid;
 		gap: 2px;
 		min-inline-size: 0;
@@ -356,7 +358,10 @@
 
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 4px;
+		margin-inline-start: auto;
 	}
 
 	.head:has(+ .subheader) {
