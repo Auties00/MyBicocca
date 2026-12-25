@@ -196,6 +196,15 @@
 		cursor: not-allowed;
 	}
 
+	/*
+	 * The calendar's views: "September", the longest month and 5.3 times as wide as its letters are
+	 * high, stands whole in a third of the row.
+	 */
+	:global(html[data-large-text]) .captioned .segment {
+		padding-inline: 3px;
+		font-size: min(0.875rem, max(min(6vw, 11px), calc((100vw - 66px) / 16)));
+	}
+
 	/* The segments share a row of a fixed width: less room beside their labels, and a second line. */
 	:global(html[data-large-text]) .segment {
 		font-size: min(0.875rem, 6vw);
