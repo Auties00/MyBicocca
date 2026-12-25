@@ -1,6 +1,6 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
-import { belongs, describe, documents, frameOffset, frames, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
+import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
 
 /** The attribute on the marks `paint` draws. */
 const MARKER = 'data-ci-marker';
@@ -30,6 +30,27 @@ function shown(control: HTMLElement): Band {
 }
 
 /**
+ * The boxes that clip an element's height, inside to outside: none past the dialog or popover it is
+ * in, drawn in the top layer where nothing around it clips, and never the page's own `html` (nor `body`
+ * where the window takes its overflow), whose clip is the window. The app locks the page behind a
+ * dialog with `overflow: hidden` on `html`: taken for a clip, an `html` no taller than the window and
+ * scrolled up with the page ended above the control, and the marks were drawn off it. A press on
+ * "Apri corso" went 27 to 46 px too high, one on a menu's last row 200 (rented Mac, iOS 26.5 turned,
+ * 25 Dec 2026).
+ */
+function clippers(e: Element): Element[] {
+	const boxes: Element[] = [];
+	const { body, documentElement } = e.ownerDocument;
+	for (let p = e.parentElement; p && p !== documentElement; p = p.parentElement) {
+		if (p === body && styleOf(documentElement).overflow === 'visible') break;
+		if (styleOf(p).overflowY !== 'visible') boxes.push(p);
+		// A modal dialog is fixed; one shown with `show()` stays where it is, and what clips it still does.
+		if (popped(p) || (p.matches('dialog[open]') && styleOf(p).position === 'fixed')) break;
+	}
+	return boxes;
+}
+
+/**
  * Where `paint` puts the three marks in `control` with its column `column` across: the window's points,
  * in its document's own coordinates. A tall control, or one partly hidden, is marked around the middle
  * of what of it shows; a mark on a cut edge is only half there.
@@ -40,11 +61,10 @@ function markPoints(control: HTMLElement, column: number, whole = false) {
 	// What of the control shows: the boxes that clip it (a timeline that scrolls) and the visible part
 	// of the window (an open keyboard, a control half out of it). A mark outside it is not drawn.
 	let seen = [box.top, box.bottom];
-	for (let p = control.parentElement; p; p = p.parentElement)
-		if (styleOf(p).overflow !== 'visible') {
-			const r = p.getBoundingClientRect();
-			seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
-		}
+	for (const p of clippers(control)) {
+		const r = p.getBoundingClientRect();
+		seen = [Math.max(seen[0], r.top), Math.min(seen[1], r.bottom)];
+	}
 	// In a frame's coordinates where the control is in one. `whole`: the window's visible part is the
 	// screen's to say, not the page's (iOS 15 gives it a wrong offset with the keyboard up, and marks
 	// cut to it were drawn outside the control, where the screen showed none: CI run 51411820906).
@@ -86,9 +106,22 @@ function inView(control: HTMLElement, x: number, y: number) {
 	return x >= left && x < left + visual.width && y >= top && y < bottom;
 }
 
+/**
+ * Whether a point is in what the boxes around the control leave of its height. What the page meets
+ * there does not say: past a sheet's lower edge it is the sheet, which holds the control and so counts
+ * as the control's own (dom `hits`). A button one pixel of which showed above that edge was taken for
+ * one in reach and never scrolled to (rented Mac, iOS 26.5, a phone on its side, 25 Dec 2026).
+ */
+function unclipped(control: HTMLElement, y: number) {
+	return clippers(control).every((p) => {
+		const r = p.getBoundingClientRect();
+		return y >= r.top && y <= r.bottom;
+	});
+}
+
 /** What a finger at a point of the control's document meets: the control, inside it, or its label. */
 function reaches(control: HTMLElement, x: number, y: number) {
-	return inView(control, x, y) && belongs(hitAt(control.ownerDocument, x, y), control);
+	return inView(control, x, y) && unclipped(control, y) && belongs(hitAt(control.ownerDocument, x, y), control);
 }
 
 /** Whether a finger reaches the control at each mark of a column. */
