@@ -115,25 +115,37 @@ area(() => {
 	});
 
 	// Icons that say something grow with enlarged text, half as large again at most; the tab bar's, whose
-	// labels are limited too, stay.
-	scenario('icons grow with the text', async (_t, c) => {
+	// labels are limited too, stay. A row's icon is the first row icon shown at each size, whatever the
+	// size of its chip (IconChip: 16, 20 or 24 px), and its growth is per pixel it was designed with: a
+	// narrow window shows the settings as rows of md chips, a wider one also a list of sm ones beside the
+	// pane, and larger text may narrow the window from one to the other (a foldable, an iPad).
+	scenario('icons grow with the text', async (t, c) => {
 		const d = c.device;
 		const desktop = d.info.platform === 'desktop';
 		const problems: string[] = [];
+		/** The row's icon on the screen at each size, for each pixel it was designed with. */
 		const drawn: number[] = [];
+		const CHIP: Record<string, number> = { sm: 16, md: 20, lg: 24 };
+		const chips: string[] = [];
 		for (const factor of [1, 1.5, 2]) {
 			await apply(d, desktop ? { fontSize: 16 * factor } : { textScale: factor });
 			await visit(d, c.site, 'settings');
-			for (const [what, css, size, most] of [
-				["a row's icon", 'main .chip.sm svg', 16, 1.5],
+			for (const [what, css, tab, most] of [
+				["a row's icon", 'main .chip svg', undefined, 1.5],
 				["a tab's icon", '.tabbar .icon svg', 22, 1]
 			] as const) {
 				const icon = await d.call('iconSize', [css]);
 				if (!icon) {
-					if (most > 1) problems.push(`${what} does not show`);
+					if (most > 1) problems.push(`${what} does not show at text ${factor} times as large`);
 					continue;
 				}
-				if (most > 1) drawn.push(icon.drawn);
+				if (!tab && !icon.chip) {
+					problems.push(`${what} is in a .chip without a size of IconChip's (sm, md or lg): not one of the app's row icons`);
+					continue;
+				}
+				const size = tab ?? CHIP[icon.chip!];
+				if (!tab) chips.push(`${factor}: ${icon.chip}`);
+				if (most > 1) drawn.push(icon.drawn / size);
 				if (desktop && Math.abs(icon.text - factor) > 0.1)
 					problems.push(`text set ${factor} times as large is ${icon.text} times as large to the app`);
 				const expected = size * Math.min(Math.max(icon.text, 1), most);
@@ -141,9 +153,12 @@ area(() => {
 					problems.push(`${what} is ${icon.width.toFixed(1)}px with text ${icon.text} times as large, not ${expected.toFixed(1)}px`);
 			}
 		}
+		t.diagnostic(`The row icon measured, by text size: ${chips.join(', ')} (IconChip's chip)`);
 		// Whatever the app measured: a wrong measure would make every size above look right.
-		const growth = drawn[drawn.length - 1] / drawn[0];
-		if (!(growth >= 1.25)) problems.push(`with text twice as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
+		if (drawn.length === 3) {
+			const growth = drawn[2] / drawn[0];
+			if (!(growth >= 1.25)) problems.push(`with text twice as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
+		}
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 

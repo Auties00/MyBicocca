@@ -308,16 +308,18 @@ export function smallTexts(least: number): string[] {
 
 /**
  * How wide the first shown of `css` is, in CSS pixels and in the screen's, and how many times larger
- * than designed the text is, as the app measured it. Null where none shows.
+ * than designed the text is, as the app measured it; with the size class of the chip it is in
+ * (IconChip's sm, md or lg), if any. Null where none shows.
  */
-export function iconSize(css: string): { width: number; drawn: number; text: number } | null {
+export function iconSize(css: string): { width: number; drawn: number; text: number; chip: string | null } | null {
 	for (const e of document.querySelectorAll(css)) {
 		const { width } = e.getBoundingClientRect();
 		if (width)
 			return {
 				width,
 				drawn: width * devicePixelRatio * (visualViewport?.scale ?? 1),
-				text: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-scale')) || 1
+				text: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-scale')) || 1,
+				chip: ['sm', 'md', 'lg'].find((size) => e.closest('.chip')?.classList.contains(size)) ?? null
 			};
 	}
 	return null;
