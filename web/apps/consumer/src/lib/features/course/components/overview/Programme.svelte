@@ -96,6 +96,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
 		text-wrap: balance;

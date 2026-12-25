@@ -118,6 +118,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: var(--type-ui-strong);
 		font-size: 0.9375rem;
 	}

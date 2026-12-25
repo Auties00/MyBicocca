@@ -62,6 +62,7 @@
 		--outer: var(--r-lg);
 		--inner: var(--r-2xs);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		container-type: inline-size;
 	}
@@ -75,6 +76,10 @@
 		border-radius: var(--outer) var(--outer) var(--inner) var(--inner);
 		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
+	}
+
+	.heading {
+		min-inline-size: 0;
 	}
 
 	.title {
@@ -106,6 +111,7 @@
 
 	.rows {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		margin: 0;
 		padding: 0;

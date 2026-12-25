@@ -226,6 +226,29 @@
 		text-box: trim-both cap alphabetic;
 	}
 
+	/* Where the chips wrap, one longer than the row wraps inside: nothing scrolls to its end. */
+	@media (width >= 1024px) {
+		.chip {
+			max-inline-size: 100%;
+			block-size: auto;
+			min-block-size: var(--h);
+			padding-block: 6px;
+			border-radius: max(calc(var(--h) / 2), 1.1em);
+			white-space: normal;
+		}
+
+		.text {
+			min-inline-size: 0;
+		}
+
+		/* The text is cut to its letters: the padding alone keeps a second line clear of the edge. */
+		@supports (text-box: trim-both cap alphabetic) {
+			.chip {
+				padding-block: 9px;
+			}
+		}
+	}
+
 	.selected {
 		padding-inline-start: 10px;
 		background: var(--container);

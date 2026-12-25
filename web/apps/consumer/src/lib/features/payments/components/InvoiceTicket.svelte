@@ -121,6 +121,7 @@
 	}
 
 	.meta {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

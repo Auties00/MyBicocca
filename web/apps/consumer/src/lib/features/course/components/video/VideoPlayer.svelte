@@ -145,6 +145,7 @@
 	.watch {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		min-block-size: 100dvh;
 		background: var(--bg);
 		container-type: inline-size;
@@ -216,12 +217,14 @@
 	}
 
 	.details {
+		min-inline-size: 0;
 		display: grid;
 		gap: 6px;
 		padding-inline: var(--gutter);
 	}
 
 	.section {
+		min-inline-size: 0;
 		color: var(--course-ink);
 		font: var(--type-overline);
 		letter-spacing: var(--track-overline);
@@ -229,6 +232,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-l);
 		letter-spacing: var(--track-title-l);
 		text-wrap: balance;

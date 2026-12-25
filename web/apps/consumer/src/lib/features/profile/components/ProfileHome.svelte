@@ -368,6 +368,8 @@
 			overflow: hidden;
 			clip-path: inset(50%);
 			white-space: nowrap;
+			/* A heading wraps all the same (`text-wrap`), here after every letter. */
+			overflow-wrap: normal;
 		}
 
 		/*

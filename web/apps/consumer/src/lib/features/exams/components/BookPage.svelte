@@ -395,6 +395,7 @@
 <style>
 	.controls {
 		display: flex;
+		min-inline-size: 0;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--sp-2) var(--sp-3);
