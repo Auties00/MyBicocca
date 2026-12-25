@@ -182,6 +182,37 @@ test('a page the inspector newly lists does not take the context the suite chose
 	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
 });
 
+test('two blank pages are only Safari starting; the page is taken once it says its address', async () => {
+	const { core, device } = setup();
+	const switched: string[] = [];
+	const page = { id: 'WEBVIEW_2.1', url: 'http://127.0.0.1:4000/services/coffeecapp' };
+	// iOS 15.5, Safari opened anew: nothing, two pages at about:blank, then the one page there was.
+	const answers = [[], [{ id: 'WEBVIEW_2.1', url: 'about:blank' }, { id: 'WEBVIEW_2.2', url: 'about:blank' }], [page]];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+		switchAppiumContext: async (id: string) => void switched.push(id)
+	});
+	core.expected = page.url;
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_2.1']);
+});
+
+test('blank pages that stay blank are named, and two pages with addresses at once', async () => {
+	const blank = (id: string) => ({ id, url: 'about:blank' });
+	const { core, device } = setup();
+	Object.assign(core.browser, { getAppiumContexts: async () => [blank('WEBVIEW_2.1'), blank('WEBVIEW_2.2')] });
+	core.expected = 'http://127.0.0.1:4000/services';
+	const began = Date.now();
+	await assert.rejects(device.toWeb(), /2 pages could be the browser's \(about:blank, about:blank\), 0 of them at/);
+	assert.ok(Date.now() - began >= 9000, `after ${Date.now() - began} ms`);
+	const two = setup();
+	Object.assign(two.core.browser, { getAppiumContexts: async () => ['/a', '/b'].map((path, i) => ({ id: `WEBVIEW_2.${i + 1}`, url: `http://127.0.0.1:4000${path}` })) });
+	two.core.expected = 'http://127.0.0.1:4000/services';
+	const then = Date.now();
+	await assert.rejects(two.device.toWeb(), /2 pages could be the browser's/);
+	assert.ok(Date.now() - then < 900, `after ${Date.now() - then} ms`);
+});
+
 test("iOS 15: a control outside the visible part by Safari's offset alone is looked for on the screen; one really outside is not", () => {
 	const outside = 'Control outside visible viewport';
 	// CI run 51320866412, iOS 15.5: the PIN field drawn whole above the keys, by the screen.

@@ -122,6 +122,14 @@ const withoutHash = (url: string) => url.split('#')[0];
 const pathOf = (url: string) => url.split(/[?#]/)[0];
 
 /**
+ * Whether Safari is only starting: the web inspector lists several pages, and none says its address yet.
+ * iOS 15.5 did so for less than a second after the suite opened Safari anew, then listed the one page
+ * there was, at the address it was opened with (rented Mac, 25 Dec 2026).
+ */
+export const starting = (candidates: WebContext[]) =>
+	candidates.length > 1 && candidates.every((c) => !c.url || c.url === 'about:blank');
+
+/**
  * The page to drive among the web views a device may drive: the only one; else the one at the address
  * last opened; else none, naming them (the device never guesses between two tabs). Pages the site
  * serves are preferred over a browser's own (Firefox's home).

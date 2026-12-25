@@ -59,7 +59,7 @@ import {
 	type Mapping
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
-import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, type WebContext } from './popups.ts';
+import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
@@ -105,6 +105,8 @@ type Chooser = (context: WebContext) => boolean;
 const NATIVE = 'NATIVE_APP';
 /** A host command or gesture slower than this is logged, with its time. */
 const SLOW_MS = 5000;
+/** How long several pages without an address are taken for a browser that is only starting (popups.ts). */
+const NAMELESS_MS = 10000;
 /** How often a command looks for a crash of the GPU stand-in while it waits. */
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
@@ -487,13 +489,20 @@ export class IosDevice implements Device {
 		const { core } = this;
 		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context);
 		const end = Date.now() + timeout;
-		let gone: number | undefined;
+		let gone: number | undefined, nameless: number | undefined;
 		for (;;) {
 			const listed = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW'));
-			const chosen = pickContext(
-				listed.filter((c) => this.chooser(c)),
-				core.expected
-			);
+			const own = listed.filter((c) => this.chooser(c));
+			if (starting(own)) {
+				if (nameless === undefined) console.log(`The web inspector lists ${own.length} pages without an address (${own.map((c) => c.id).join(', ')}): the browser is taken for only starting, for up to ${NAMELESS_MS / 1000} s`);
+				nameless ??= Date.now();
+			} else {
+				if (nameless !== undefined) console.log(`After ${Date.now() - nameless} ms the web inspector lists ${own.map((c) => `${c.id} at ${c.url}`).join(', ') || 'no page'}`);
+				nameless = undefined;
+			}
+			// Still nameless after that, they are what they say: several blank pages, told by pickContext.
+			const waiting = nameless !== undefined && Date.now() - nameless < NAMELESS_MS;
+			const chosen = waiting ? undefined : pickContext(own, core.expected);
 			if (chosen) {
 				await this.driver.switchAppiumContext(chosen.id);
 				core.context = chosen.id;
