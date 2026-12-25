@@ -66,6 +66,26 @@ describe('computeViewportMetrics', () => {
 		});
 	});
 
+	/* As the app read them on iPhones, all but the last: the top, height and bottom of what shows. */
+	it.each([
+		['iOS 26.5, upright, the page moved up for a field', 211, 375, 59, true],
+		['iOS 26.0, on its side, the page moved up', 135, 99, 94, true],
+		['iOS 15.5, on its side', 22, 108, 185, true],
+		['iOS 26.0, on its side, the keyboard gone and the page still moved', 64, 264, 0, false],
+		['a tall toolbar', 0, 734, 110, false]
+	])('tells a keyboard from a toolbar: %s', (_, vvTop, vvHeight, vvBottom, keyboardOpen) => {
+		const fixedHeight = vvTop + vvHeight + vvBottom;
+		expect(
+			computeViewportMetrics({ fixedHeight, vvHeight, vvOffsetTop: vvTop, vvScale: 1 })
+		).toEqual({
+			vvTop,
+			vvBottom,
+			vvHeight,
+			chromeBottom: keyboardOpen ? 0 : vvBottom,
+			keyboardOpen
+		});
+	});
+
 	it('ignores offsets while pinch-zoomed', () => {
 		expect(
 			computeViewportMetrics({

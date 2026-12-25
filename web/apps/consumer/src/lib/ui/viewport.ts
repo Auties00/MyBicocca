@@ -49,7 +49,10 @@ export function computeViewportMetrics(input: ViewportMetricsInput): ViewportMet
 	const vvTop = Math.max(0, Math.round(input.vvOffsetTop));
 	const visibleBottom = input.vvOffsetTop + input.vvHeight;
 	const vvBottom = Math.max(0, Math.round(input.fixedHeight - visibleBottom));
-	const keyboardOpen = vvBottom > KEYBOARD_OCCLUSION_THRESHOLD_PX;
+	// By all the height that is missing, not only below: Safari moves the page up for a field, and what
+	// is left below may be no more than a toolbar's (59 px on iOS 26.5, where the tab bar, lifted by as
+	// much, covered the button under the field).
+	const keyboardOpen = input.fixedHeight - input.vvHeight > KEYBOARD_OCCLUSION_THRESHOLD_PX;
 	const chromeBottom = keyboardOpen ? 0 : vvBottom;
 	return { vvTop, vvBottom, vvHeight, chromeBottom, keyboardOpen };
 }
