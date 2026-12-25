@@ -36,7 +36,10 @@
 	}
 
 	.head {
+		/* A column of the narrow timeline: the window less its 38 px of hours and 8 px at the end. */
+		--room: calc((100vw - 46px) / var(--cols));
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
 		gap: 4px;
 		padding-block: 6px;
@@ -49,6 +52,7 @@
 	.weekday {
 		color: var(--text-muted);
 		font: 600 0.6875rem / 1.2 var(--font-ui);
+		font-size: min(0.6875rem, calc(var(--room) / 1.2));
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
 	}
@@ -56,10 +60,12 @@
 	.number {
 		display: grid;
 		place-items: center;
-		inline-size: 32px;
+		inline-size: min(32px, 100%);
 		block-size: 32px;
 		border-radius: var(--r-pill);
 		font: 500 1rem / 1 var(--font-ui);
+		/* Two digits are 1.2 em wide, and stay apart from the next day's. */
+		font-size: min(1rem, calc(var(--room) / 1.5));
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -86,8 +92,8 @@
 
 	/* The circle grows with the number, and the number with its column's room. */
 	:global(html[data-large-text]) .number {
-		inline-size: max(32px, 1.6em);
+		inline-size: min(max(32px, 1.6em), 100%);
 		block-size: max(32px, 1.6em);
-		font-size: min(1rem, 6.4vw);
+		font-size: min(1rem, 6.4vw, calc(var(--room) / 1.5));
 	}
 </style>
