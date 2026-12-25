@@ -55,6 +55,7 @@ import {
 	url,
 	written
 } from './state.ts';
+import { screenful, textSpacing } from './spacing.ts';
 import { sweep } from './sweep.ts';
 import { translate } from './translate.ts';
 
@@ -107,6 +108,8 @@ export const api = {
 	audit,
 	sweep,
 	fakeKeyboard,
+	textSpacing,
+	screenful,
 	layoutShift,
 	layoutShiftReset,
 	hoverOnly,

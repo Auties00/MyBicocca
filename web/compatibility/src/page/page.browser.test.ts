@@ -1178,6 +1178,42 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('text spacing (WCAG 1.4.12): text in a box of fixed height is cut off, and the style comes away again', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const box = Object.assign(document.createElement('div'), { id: 'spacing-case' });
+				// One word, one line high exactly: line height 1.5 makes it 30 px in a 20 px box.
+				const cut = Object.assign(document.createElement('div'), { id: 'cut', textContent: 'Orario' });
+				cut.style.cssText = 'height:20px;overflow:hidden;font-size:20px;line-height:20px;width:300px';
+				const host = Object.assign(document.createElement('div'), { id: 'shadow-host' });
+				host.attachShadow({ mode: 'open' }).innerHTML = '<p style="font-size:20px">Esami</p>';
+				box.append(cut, host);
+				document.body.append(box);
+			});
+			const cutOff = (problems: string[]) => problems.some((p) => p.startsWith('Cut off text: div') && p.includes('Orario'));
+			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits its box without the style');
+			const put = await call('textSpacing', true);
+			assert.equal(put.off, null, 'every text has the four values');
+			assert.ok(put.roots >= 2, `the page and the shadow root: ${put.roots}`);
+			const inShadow = await browser.execute(() => {
+				const p = document.querySelector('#shadow-host')!.shadowRoot!.querySelector('p')!;
+				const s = getComputedStyle(p);
+				return [s.letterSpacing, s.wordSpacing, s.lineHeight, s.marginBottom].map((v) => Math.round(parseFloat(v) * 100) / 100);
+			});
+			assert.deepEqual(inShadow, [2.4, 3.2, 30, 40], 'the style reaches inside the shadow root');
+			assert.equal((await call('textSpacing', true)).roots, put.roots, 'put in once per root, asked twice');
+			const problems = await call('audit', '#spacing-case');
+			assert.ok(cutOff(problems), `the box of fixed height cuts its text: ${problems.join(' | ')}`);
+			await call('textSpacing', false);
+			const left = await browser.execute(
+				() =>
+					document.querySelectorAll('style[data-ci-spacing]').length +
+					document.querySelector('#shadow-host')!.shadowRoot!.querySelectorAll('style[data-ci-spacing]').length
+			);
+			assert.equal(left, 0, 'taken away from the page and the shadow root');
+			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits again');
+		});
+
 		test('paint marks the column of a card a floating button leaves free; aimed says who takes the tap', async () => {
 			await open('checks');
 			await browser.execute(() => {

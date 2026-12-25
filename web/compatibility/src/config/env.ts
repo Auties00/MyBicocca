@@ -42,6 +42,11 @@ export const Env = z.object({
 	/** Desktop browsers with no window (local runs; CI is headful, for films and stills). */
 	MYBICOCCA_HEADLESS: z.enum(['0', '1']).optional(),
 	/**
+	 * Local looks only: the text spacing scenario (suite/areas/text.ts) pictures every page it checks,
+	 * not only those that fail, for what its audit does not measure (text over text). Unset on CI.
+	 */
+	MYBICOCCA_PICTURE_ALL: z.enum(['0', '1']).optional(),
+	/**
 	 * iOS targets run side by side on one Mac (not on CI, where each has its own): this run's slot, from
 	 * 0. It gives the run its own WebDriverAgent and MJPEG ports (devices/ios/capabilities.ts `slotPorts`)
 	 * and its own temporary folder (devices/ios/provision.ts `tempFolder`). Unset: one run, as on CI.
