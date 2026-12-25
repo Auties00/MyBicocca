@@ -4,6 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconChip from './IconChip.svelte';
+	import { descriptionLines, titleLines as titleClamp } from './rowLines.ts';
 	import {
 		externalHref,
 		internalHref,
@@ -22,7 +23,7 @@
 		title: string;
 		/** Language of the title when it differs from the UI's (Esse3's Italian names in English). */
 		titleLang?: string;
-		/** Max lines for the title; `all` shows it whole (long office names). */
+		/** Max lines for the title; `all` shows it whole (long office names), as a `control` row does. */
 		titleLines?: 1 | 2 | 3 | 'all';
 		/** Beside the title: a Badge that neither squeezes the description nor grows the row. */
 		badge?: Snippet;
@@ -69,7 +70,7 @@
 		disabled?: boolean;
 		/** 0–1: paints a tonal fill from the left behind the row (attendance, completion). */
 		progress?: number;
-		/** Max lines for the description. */
+		/** Max lines for the description; a row with a `control` shows it whole (rowLines.ts). */
 		lines?: 1 | 2 | 3;
 		/**
 		 * A list beside an open detail: one line each for title and description, `meta` kept on
@@ -119,7 +120,8 @@
 	const caret = $derived(
 		!dense && chevron !== false && !external && !!(internal || onclick) && (chevron || !trailing)
 	);
-	const clamp = $derived(dense ? 1 : titleLines === 'all' ? 'none' : titleLines);
+	const clamp = $derived(titleClamp({ control: !!control, dense, titleLines }));
+	const descriptionClamp = $derived(descriptionLines({ control: !!control, dense, lines }));
 </script>
 
 {#snippet content()}
@@ -137,7 +139,7 @@
 		</span>
 		{#if spoken}<span class="sr-only">{spoken}</span>{/if}
 		{#if description}
-			<span class="description" lang={descriptionLang} style:--lines={dense ? 1 : lines}>
+			<span class="description" lang={descriptionLang} style:--lines={descriptionClamp}>
 				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
 			</span>
 		{/if}
