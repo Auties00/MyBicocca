@@ -1,8 +1,25 @@
 import { icsFile, type IcsEvent } from '#lib/format/ics.ts';
 
+/**
+ * Safari on iPhone follows a link to a file it can show, whatever its `download` says (WebKit bug
+ * 263608): the file took the app's place. Of a type it cannot show, it saves it; what the file is, its
+ * name tells. Only an event keeps its type: iPhones offer to add it to the calendar.
+ *
+ * Not in the installed app: there iOS 26.5 saved a PDF neither way, and as plain data it showed only the
+ * file's name, where the PDF as such can at least be read. Nor in another app's own browser, which has
+ * no "Safari/" in its name and may not save files either: untested, so left as it was.
+ */
+function toSave(blob: Blob): Blob {
+	const ios = typeof CSS !== 'undefined' && CSS.supports('-webkit-touch-callout', 'none');
+	const installed = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+	const saves = ios && !installed && navigator.userAgent.includes('Safari/');
+	if (!saves || /^text\/calendar\b/i.test(blob.type)) return blob;
+	return blob.slice(0, blob.size, 'application/octet-stream');
+}
+
 /** Saves `blob` to the device's downloads as `name`, through a temporary link. */
 export function download(blob: Blob, name: string): void {
-	const url = URL.createObjectURL(blob);
+	const url = URL.createObjectURL(toSave(blob));
 	const link = document.createElement('a');
 	link.href = url;
 	link.download = name;
