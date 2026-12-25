@@ -22,6 +22,10 @@ function declared(component: string, selector: string, query = ''): Record<strin
 	return found;
 }
 
+it('a filter is as wide as what it holds, in a row that has no room for all of them', () => {
+	expect(declared('ui/FilterChip.svelte', '.chip').flex).toBe('none');
+});
+
 /*
  * An upright phone's page zoomed to 300% is 130 px wide (iPhone 17, iOS 26.5): Services and Security
  * were wider than that, and the page moved sideways under the finger.
