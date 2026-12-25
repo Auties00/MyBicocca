@@ -39,7 +39,7 @@ import {
 } from '../device.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, type Markers } from '../native.ts';
+import { explainMarkers, leftItsPlace, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -1318,6 +1318,11 @@ export class AndroidDevice implements Device {
 					return this.#prove(what, true);
 				}
 			}
+			// Gone from where it was sought: a list took the place of its shorter placeholder and pushed the
+			// button under it out of the window (the onboarding's e-learning courses, the text at 130 %,
+			// API 37.0, CI run 51781608218). Sought once more where it holds still; one still in its place
+			// is hidden.
+			if (!retried && leftItsPlace(before.rect, (await this.call('target', []))?.rect) && (await this.#stillAgain())) return this.#prove(what, true);
 			throw Error(`${name}: ${explainMarkers(markers)}${await this.#around()}`);
 		}
 		const found = markers.found;

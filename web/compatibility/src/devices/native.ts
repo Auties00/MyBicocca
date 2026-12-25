@@ -9,7 +9,7 @@
 // the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
 // something (a bar, the keyboard, another layer) and does not count.
 import { PNG } from 'pngjs';
-import { MARKERS } from '../page/contract.ts';
+import { MARKERS, type Rect } from '../page/contract.ts';
 import type { Point } from './device.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
@@ -28,6 +28,15 @@ export function explainMarkers(markers: Markers): string {
 	if ('covered' in markers) return `partly covered: ${markers.seen} of the 3 marker colours seen, not a whole set in one column`;
 	if ('ambiguous' in markers) return `ambiguous: ${markers.count} copies of the control on screen`;
 	return 'found';
+}
+
+/**
+ * Whether a control whose markers no screenshot showed has left the place it was marked at: something
+ * came into the page above it. Only then may it be sought again. One still in its place is hidden, and
+ * one that is gone (`now` undefined) was taken away: both fail.
+ */
+export function leftItsPlace(marked: Rect, now: Rect | undefined): boolean {
+	return !!now && (Math.abs(now.x - marked.x) > 1 || Math.abs(now.y - marked.y) > 1);
 }
 
 /**

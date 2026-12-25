@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, markersGone } from './native.ts';
+import { findMarkers, leftItsPlace, markersGone } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -127,4 +127,12 @@ test('markersGone near the set looks only there', () => {
 	assert.equal(markersGone(png, { at: { x: 360, y: 900 }, radius: 100 }), true);
 	// ... one left where the set was does.
 	assert.equal(markersGone(picture(720, 1280, [{ x: 350, y: 880, w: 4, h: 4, colour: MARKERS[1] }]), { at: { x: 360, y: 900 }, radius: 100 }), false);
+});
+
+test('a control is sought again only when it left its place: a hidden one fails', () => {
+	const marked = { x: 16, y: 190, width: 288, height: 44 };
+	assert.equal(leftItsPlace(marked, { ...marked }), false, 'hidden where it stands');
+	assert.equal(leftItsPlace(marked, { ...marked, y: 190.6 }), false, 'the same place, a fraction of a pixel off');
+	assert.equal(leftItsPlace(marked, undefined), false, 'taken off the page');
+	assert.equal(leftItsPlace(marked, { ...marked, y: 1260 }), true, 'pushed down by a list that came in above it');
 });
