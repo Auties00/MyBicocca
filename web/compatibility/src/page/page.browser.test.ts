@@ -1264,6 +1264,86 @@ for (const browserName of browsers)
 			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits again');
 		});
 
+		test('text spacing (WCAG 1.4.12): cut text is lost where nothing opens it and it stands whole nowhere, only noted in a link', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const box = Object.assign(document.createElement('div'), { id: 'cut-case' });
+				// Each text on one line ending in an ellipsis, as wide as it is and 4 px more: whole until
+				// letter and word spacing widen it.
+				const line = (id: string, text: string) => {
+					const span = Object.assign(document.createElement('span'), { id, textContent: text });
+					span.style.cssText = 'display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;width:max-content';
+					return span;
+				};
+				const row = document.createElement('label');
+				row.append(line('in-label', 'Attivo di default, cancella il codice'), Object.assign(document.createElement('input'), { type: 'checkbox' }));
+				const toggle = Object.assign(document.createElement('button'), { type: 'button' });
+				toggle.setAttribute('role', 'switch');
+				toggle.setAttribute('aria-checked', 'false');
+				toggle.append(line('in-switch', 'Notifiche delle scadenze'));
+				const submit = Object.assign(document.createElement('button'), { type: 'submit' });
+				submit.append(line('in-submit', 'Collega le prenotazioni'));
+				const link = Object.assign(document.createElement('a'), { href: '#course' });
+				link.append(line('in-link', 'Algoritmi e Strutture Dati'));
+				const notice = Object.assign(document.createElement('p'), { id: 'notice' });
+				notice.append(line('in-notice', 'Il pagamento scade il 23 novembre'));
+				// A top bar's title cut to one line, whose words stand whole in the page's heading.
+				const bar = line('in-bar', 'Probabilità e Statistica');
+				const heading = Object.assign(document.createElement('h2'), { textContent: 'Probabilità e Statistica' });
+				// Cut before the style already: in a notice it says nothing whole at any spacing; in a link
+				// that opens the thing, it is the design's.
+				const before = line('cut-before', 'Un testo lungo tagliato comunque');
+				const linked = Object.assign(document.createElement('a'), { href: '#long' });
+				linked.append(line('cut-before-link', 'Un titolo lungo tagliato apposta'));
+				// Copies that excuse nothing: hidden for screen readers only, behind an inert page, cut themselves.
+				const srOnly = Object.assign(document.createElement('div'), { textContent: 'Sede di Monza' });
+				srOnly.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+				const inert = Object.assign(document.createElement('div'), { textContent: 'Sede di Milano' });
+				inert.inert = true;
+				box.append(row, toggle, submit, link, notice, bar, heading, before, linked);
+				box.append(line('by-sr-only', 'Sede di Monza'), srOnly, line('by-inert', 'Sede di Milano'), inert);
+				box.append(line('cut-twice-1', 'Sede di Bergamo, edificio U7'), line('cut-twice-2', 'Sede di Bergamo, edificio U7'));
+				// The same twice with the words in a span inside the cut one: the span is cut by what holds it.
+				for (const id of ['cut-inner-1', 'cut-inner-2']) {
+					const outer = line(id, '');
+					outer.append(Object.assign(document.createElement('span'), { textContent: 'Sede di Lecco, aula 3' }));
+					box.append(outer);
+				}
+				// A clamped heading that holds its link, as a course card's title: the link opens the course.
+				const cardTitle = line('card-title', '');
+				cardTitle.append(Object.assign(document.createElement('a'), { href: '#card', textContent: 'Reti di Calcolatori' }));
+				box.append(cardTitle);
+				document.body.append(box);
+				for (const span of box.querySelectorAll<HTMLElement>('span[id]')) span.style.width = span.getBoundingClientRect().width + 4 + 'px';
+				for (const id of ['#cut-before', '#cut-before-link']) document.querySelector<HTMLElement>(id)!.style.width = '60px';
+			});
+			const put = await call('textSpacing', true);
+			const named = (list: string[], text: string) => list.some((entry) => entry.includes(text));
+			for (const text of ['Attivo di default', 'Notifiche delle scadenze', 'Collega le prenotazioni', 'Il pagamento scade'])
+				assert.ok(named(put.lost, text), `${text}: ${put.lost.join(' | ')}`);
+			assert.ok(named(put.lost, 'Un testo lungo tagliato comunque" (cut already without the spacing)'), `cut before, in a notice: ${put.lost.join(' | ')}`);
+			for (const text of ['Sede di Monza', 'Sede di Milano'])
+				assert.ok(named(put.lost, text), `${text}: its whole copy is not shown: ${put.lost.join(' | ')}`);
+			assert.equal(put.lost.filter((entry) => entry.includes('edificio U7')).length, 2, 'two cut copies excuse neither');
+			assert.ok(named(put.lost, 'Sede di Lecco, aula 3'), `two copies cut by what holds them: ${put.lost.join(' | ')}`);
+			assert.ok(!named(put.lost, 'Reti di Calcolatori'), 'a heading opened by the link it holds');
+			assert.ok(named(put.noted, 'Reti di Calcolatori'), `noted with its link: ${put.noted.join(' | ')}`);
+			assert.ok(!named(put.lost, 'Algoritmi'), 'a link opens the course, where its whole name stands');
+			assert.ok(named(put.noted, 'Algoritmi e Strutture Dati'), `noted in the link: ${put.noted.join(' | ')}`);
+			assert.ok(!named([...put.lost, ...put.noted], 'Probabilità'), 'whole in the heading on the same page');
+			assert.ok(!named([...put.lost, ...put.noted], 'Un titolo lungo'), 'cut before, in a link: the design\u2019s');
+			assert.deepEqual((await call('textSpacing', true)).lost, [], 'asked again: nothing new to say');
+			await call('textSpacing', false);
+			assert.equal(await browser.execute(() => document.querySelectorAll('[data-ci-cut]').length), 0, 'the marks taken away too');
+			// Room to spare: the same texts, wide enough with the spacing too, lose nothing.
+			await browser.execute(() => {
+				for (const span of document.querySelectorAll<HTMLElement>('#cut-case span[id]')) span.style.width = '600px';
+			});
+			const roomy = await call('textSpacing', true);
+			assert.deepEqual([roomy.lost, roomy.noted], [[], []]);
+			await call('textSpacing', false);
+		});
+
 		test('paint marks the column of a card a floating button leaves free; aimed says who takes the tap', async () => {
 			await open('checks');
 			await browser.execute(() => {
