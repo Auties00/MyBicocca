@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { labelReaches } from './labelRoom.ts';
+import { iconPlace, labelReaches, moved } from './labelRoom.ts';
 
 /** The button on a phone 393 px wide: 52 px high, 16 px from the edge, its label 128 px long. */
 let button: { top: number; right: number; height: number; label: number; icon: number };
@@ -98,5 +98,31 @@ describe('the label of a floating button beside text', () => {
 		// 377 - (15 + 26 + 8 + 166 + 20) = 142.
 		expect(labelReaches(fab(), heading(134))).toBe(false);
 		expect(labelReaches(fab(), heading(135))).toBe(true);
+	});
+});
+
+describe('the place of its icon alone', () => {
+	it('is the same folded, unfolded and drawn smaller', () => {
+		const place = { start: 325, top: 568 };
+		expect(iconPlace(fab())).toEqual(place);
+		shown.folded = true;
+		expect(iconPlace(fab())).toEqual(place);
+		shown.scale = 0.8;
+		expect(iconPlace(fab())?.start).toBeCloseTo(325);
+		expect(iconPlace(fab())?.top).toBeCloseTo(568);
+	});
+
+	it('has not moved by a hair, and has once it is elsewhere', () => {
+		const place = { start: 325, top: 568 };
+		expect(moved(place, { start: 325.01, top: 567.99 })).toBe(false);
+		expect(moved(place, { start: 325, top: 560 })).toBe(true);
+		expect(moved(undefined, place)).toBe(true);
+		expect(moved(place, undefined)).toBe(true);
+		expect(moved(undefined, undefined)).toBe(false);
+	});
+
+	it('is none where the button stands in the page', () => {
+		shown.position = 'static';
+		expect(iconPlace(fab())).toBeUndefined();
 	});
 });
