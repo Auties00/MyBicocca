@@ -527,13 +527,19 @@ export async function unwriteBars(udid: string, target: IosTarget, where: NonNul
 /** The files Safari keeps its open tabs in: before Safari 15, and from it. */
 export const SAFARI_TAB_FILES = ['BrowserState.db', 'BrowserState.db-wal', 'BrowserState.db-shm', 'SafariTabs.db', 'SafariTabs.db-wal', 'SafariTabs.db-shm'];
 
-/** Safari restores its tabs at launch: with the databases of its tabs gone it starts with one. */
+/**
+ * Safari restores its tabs at launch: with the databases of its tabs gone it starts with one. A
+ * simulator keeps them in its own Library/Safari, outside every app's container (17.5, 18.6
+ * and 26.0, 25 Dec 2026); looked for in the containers alone, none was ever found, and tabs of runs
+ * before came back beside the page (up to three on the 18.6 iPad and four on the 15.5 one).
+ */
 export async function clearSafariTabs(udid: string, token?: Token) {
 	// Safari 15 and later keep their tabs in SafariTabs.db (with tab groups); BrowserState.db alone left
 	// every tab of the run to come back at each start (CI run 51478606835, iPadOS 15.5: four and more
 	// tabs, a blank one in front of the app's page, "warm visit services" waiting for a heading).
 	for (const name of SAFARI_TAB_FILES)
-		for (const file of await containerFiles(udid, name, token)) await host(token, 'rm', () => rm(file, { force: true }));
+		for (const file of [join(dataFolder(udid), 'Library/Safari', name), ...(await containerFiles(udid, name, token))])
+			await host(token, 'rm', () => rm(file, { force: true }));
 }
 
 /** Home Screen web apps added by earlier installs (their web clips), removed; true if any was. */
