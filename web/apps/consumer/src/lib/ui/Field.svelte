@@ -11,6 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import IconWarningCircle from '~icons/ph/warning-circle-fill';
 	import { m } from '#lib/paraglide/messages.js';
+	import { messageInSight } from './messageInSight.ts';
 
 	interface Props {
 		label: string;
@@ -50,7 +51,7 @@
 	);
 </script>
 
-<div class="field">
+<div class="field" data-field-box>
 	<div class={['top', { 'sr-only': hideLabel }]}>
 		<label class="label" for={id}>
 			{#if labelLang}<span lang={labelLang}>{label}</span>{:else}{label}{/if}
@@ -64,7 +65,11 @@
 		Always in the page, so that a message set while the control has the focus (a PIN that does not
 		match, refused) is read out. Empty, it is out of the flow and leaves no gap.
 	-->
-	<div class={['alerts', { idle: !error }]} aria-live="polite">
+	<div
+		class={['alerts', { idle: !error }]}
+		aria-live="polite"
+		{@attach messageInSight(() => error)}
+	>
 		{#if error}
 			<p class="error" id="{id}-error">
 				<IconWarningCircle aria-hidden="true" />
