@@ -39,7 +39,7 @@ import {
 } from '../device.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, leftItsPlace, type Markers } from '../native.ts';
+import { explainMarkers, leftItsPlace, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -145,6 +145,13 @@ interface AndroidSetup {
 	/** Where pinned drivers are kept between runs (MYBICOCCA_CACHE). */
 	cache: string;
 }
+
+/** Where a control stands, and in which page, for an error. */
+const standing = (at: { rect: Rect; viewport: Viewport }) =>
+	`${Math.round(at.rect.x)},${Math.round(at.rect.y)} in a page scrolled ${Math.round(at.viewport.scrollY)}`;
+
+/** The page, not the control in it, moved between the seek and the press, at a second look too. */
+class Moved extends Error {}
 
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
@@ -1322,8 +1329,12 @@ export class AndroidDevice implements Device {
 			// button under it out of the window (the onboarding's e-learning courses, the text at 130 %,
 			// API 37.0, CI run 51781608218). Sought once more where it holds still; one still in its place
 			// is hidden.
-			if (!retried && leftItsPlace(before.rect, (await this.call('target', []))?.rect) && (await this.#stillAgain())) return this.#prove(what, true);
-			throw Error(`${name}: ${explainMarkers(markers)}${await this.#around()}`);
+			const now = await this.call('target', []);
+			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true);
+			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
+			// marks show, and the page says a moment later that it stands elsewhere.
+			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${await this.#around()}`;
+			throw now && wentWithPage(before, now) ? new Moved(how) : Error(how);
 		}
 		const found = markers.found;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
@@ -1338,13 +1349,16 @@ export class AndroidDevice implements Device {
 		// sliding away or back after a scroll): the visual viewport says so.
 		if (after && viewMoved(before.viewport, after.viewport)) {
 			if (!retried && (await this.#stillAgain())) return this.#prove(what, true);
-			throw Error(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
+			throw new Moved(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
 		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
 			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
 			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true);
-			throw Error(`${name}: the control moved before the press`);
+			const message = `${name}: the control moved before the press`;
+			if (!after) throw Error(`${message}: it is gone`);
+			const how = `${message} (${standing(before)} to ${standing(after)})`;
+			throw wentWithPage(before, after) ? new Moved(how) : Error(how);
 		}
 		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
 		// pressed, next to them (a floating bar can let marks drawn above it show while it takes the tap).
@@ -1373,12 +1387,62 @@ export class AndroidDevice implements Device {
 		return false;
 	}
 
+	/**
+	 * Where to press. Firefox draws a page that a script scrolled near its end elsewhere than it says,
+	 * while its toolbar takes room from it: 115, a phone on its side, said 72 px and drew 22, off by the
+	 * toolbar's height, for as long as it was left (emulator, API 34, 25 Dec 2026). The suite brings a
+	 * control into view by a script, and the page was thrown back at every look. A person's finger folds
+	 * the toolbar away as it scrolls, and there the two agree: where the page moved under the control
+	 * (`Moved`), the suite scrolls with a finger, says so, and proves the control from the start. A
+	 * control that moves in a page that stands still fails, and so does one that still moves after it.
+	 * Not with the keyboard up: the finger would land on its keys.
+	 */
+	async #proven(what: { css: string; text?: string }): Promise<Point> {
+		try {
+			return await this.#prove(what);
+		} catch (error) {
+			if (!(error instanceof Moved) || this.#app?.engine !== 'gecko' || (await this.#e.keyboardShown())) throw error;
+			console.log(`::warning title=Finger's scroll::${this.info.browser}: ${error.message}; scrolled with a finger, then looked for again`);
+			let swiped = 'before any swipe ended';
+			try {
+				swiped = await this.#fingerScroll();
+				console.log(`Finger's scroll: ${swiped}`);
+				return await this.#prove(what);
+			} catch (second) {
+				if (second instanceof Error && !isDead(second)) second.message += `; after a finger's scroll (${swiped}), before it: ${error.message}`;
+				throw second;
+			}
+		}
+	}
+
+	/**
+	 * Scrolls with a finger until the page has the toolbar's room, three times at most. On a page at its
+	 * end one swipe may slide the toolbar only half away, and Firefox then slides it back (the emulator
+	 * above, in the career step). The page says it: the bars measured on the screen stayed the same there.
+	 * Returns the swipes and what they changed, for the log.
+	 */
+	async #fingerScroll(): Promise<string> {
+		const height = async () => {
+			const { innerHeight, visual } = await this.call('viewport', [], { again: true });
+			return Math.max(innerHeight, visual.height);
+		};
+		const before = await height();
+		let after = before;
+		let swipes = 0;
+		while (swipes < 3 && after <= before + 4) {
+			await this.#foldBars();
+			swipes++;
+			after = await height();
+		}
+		return `${swipes} swipe${swipes === 1 ? '' : 's'}, the page ${Math.round(before)} px high, then ${Math.round(after)}`;
+	}
+
 	locate(what: { css: string; text?: string }): Promise<Point> {
-		return this.#prove(what);
+		return this.#proven(what);
 	}
 
 	async press(what: { css: string; text?: string }): Promise<void> {
-		const at = await this.#prove(what);
+		const at = await this.#proven(what);
 		this.#actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
 	}
