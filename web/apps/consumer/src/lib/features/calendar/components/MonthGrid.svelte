@@ -437,9 +437,11 @@
 		text-transform: uppercase;
 	}
 
+	/* A finger held on an event would select its text on an iPhone, and held beside one, the nearest text. */
 	.grid {
 		display: grid;
 		gap: 4px;
+		user-select: none;
 	}
 
 	.cell {
