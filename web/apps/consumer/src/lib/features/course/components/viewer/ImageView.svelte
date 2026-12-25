@@ -29,7 +29,7 @@
 <style>
 	.stage {
 		display: grid;
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		overflow: auto;
 		padding: var(--sp-4);
 		background-color: var(--surface-sunken);
@@ -40,7 +40,7 @@
 			transparent 0
 		);
 		background-size: 24px 24px;
-		overscroll-behavior: contain;
+		overscroll-behavior: contain var(--view-chain, contain);
 	}
 
 	.frame {
@@ -61,7 +61,7 @@
 
 	img {
 		max-inline-size: 100%;
-		max-block-size: calc(100dvh - 160px);
+		max-block-size: var(--view-image, calc(100dvh - 160px));
 		object-fit: contain;
 		border-radius: var(--r-xs);
 		box-shadow: var(--elev-2);

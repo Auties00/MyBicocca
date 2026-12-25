@@ -336,13 +336,23 @@
 		background: var(--surface-sunken);
 	}
 
+	/* In the middle; in a window too low for it, it scrolls from its top. */
 	.center {
-		display: grid;
-		place-content: center;
-		justify-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
 		gap: 14px;
 		block-size: 100%;
 		padding: var(--sp-6);
+		overflow: auto;
+	}
+
+	.center > :global(:first-child) {
+		margin-block-start: auto;
+	}
+
+	.center > :global(:last-child) {
+		margin-block-end: auto;
 	}
 
 	.loading {
@@ -353,7 +363,7 @@
 	.scroller {
 		block-size: 100%;
 		overflow: auto;
-		overscroll-behavior: contain;
+		overscroll-behavior: contain var(--view-chain, contain);
 		scrollbar-gutter: stable;
 		outline-offset: -3px;
 	}

@@ -28,7 +28,7 @@
 	.media {
 		display: grid;
 		place-items: center;
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 	}
 
 	.video {
