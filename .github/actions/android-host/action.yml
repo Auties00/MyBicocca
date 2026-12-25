@@ -59,6 +59,9 @@ runs:
       run: |
         npm install -g "appium@$APPIUM"
         if [ "$CACHED" != true ]; then appium driver install "uiautomator2@$UIAUTOMATOR2"; fi
+        # The driver's link to Appium is in the cache, the Appium it leads to is not: made anew each
+        # time, to this runner's (src/devices/appiumLink.ts).
+        node web/compatibility/src/devices/appiumLink.ts
         for list in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
           [ -f "$list" ] || continue
           sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0
