@@ -3,7 +3,7 @@
  * IndexedDB of older WebKit: nothing of the page left keeps the next from the database, every wait ends,
  * and no write of before puts back old data or an account signed out meanwhile.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLocks } from '#lib/testing/memoryStorage.ts';
 import { pages, webkitDatabase } from '#lib/testing/webkitIndexedDb.ts';
 
@@ -38,11 +38,31 @@ async function sealed() {
 		await new Promise((next) => setImmediate(next));
 	} while (sealing.size);
 }
-/** Runs the timers and what waits on them, sealing included (its crypto is no timer). */
+const real = { setTimeout, clearTimeout };
+/** Until the modules the app imports are there: real time, of which a second of the clock takes 3 ms. */
+async function imported() {
+	let late: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise((_, fail) => {
+		const error = new Error('A module the app imports is not there after 3 s of real time');
+		late = real.setTimeout(() => fail(error), 3_000);
+	});
+	await Promise.race([vi.dynamicImportSettled(), limit]).finally(() => real.clearTimeout(late));
+}
+/**
+ * Runs the timers and what waits on them: sealing (its crypto is no timer) and imports included. An
+ * import is only waited for while no timer is pending: a start with one all along outruns it again.
+ */
 async function pass(ms: number) {
 	for (let left = ms; left > 0; left -= 50) {
 		await vi.advanceTimersByTimeAsync(Math.min(50, left));
 		await sealed();
+		if (vi.getTimerCount()) continue;
+		await imported();
+		await sealed();
+		if (vi.getTimerCount()) continue;
+		// Nothing more can come of the time that is left.
+		vi.advanceTimersByTime(Math.max(0, left - 50));
+		return;
 	}
 }
 /** `promise`'s end within `ms`, or 'waiting'. */
@@ -59,8 +79,8 @@ async function within<T>(
 	return end;
 }
 /**
- * `within`, for what has to end by then. Where it does not, the failure says what stood still and what it
- * took to go on: a start here once did not, on a busy machine, for a reason not found.
+ * `within`, for what has to end by then. Where it does not, the failure says what stood still and how
+ * long it took to go on, on the clock and in real time: a wait of the app's own takes the clock.
  */
 async function ended<T>(promise: Promise<T>, ms = 1000): Promise<T | { failed: string }> {
 	const end = await within(promise, ms);
@@ -70,21 +90,24 @@ async function ended<T>(promise: Promise<T>, ms = 1000): Promise<T | { failed: s
 	const stood =
 		`${database.unfinished} transactions unfinished, ${sealing.size} crypto jobs, ` +
 		`${vi.getTimerCount()} timers; locks held: ${names(held)}, waited for: ${names(pending)}`;
-	// Real work the clock did not wait for ends while the clock stands still.
-	const since = performance.now();
-	while (performance.now() - since < 1_000) await new Promise((next) => setImmediate(next));
-	const still = (await within(promise, 0)) === 'waiting';
-	const later = still && (await within(promise, 60_000)) === 'waiting';
+	const began = { clock: Date.now(), real: performance.now() };
+	const passed = () => Date.now() - began.clock;
+	let last: unknown;
+	do last = await within(promise, 10);
+	while (last === 'waiting' && passed() < 60_000 && (vi.getTimerCount() || database.unfinished));
 	throw new Error(
-		`Not ended in ${ms} ms: ${stood}. ` +
-			(later
-				? 'Nor in 60 s more'
-				: still
-					? 'It ended in 60 s more'
-					: 'It ended with the clock standing still: on real work')
+		`Not ended in ${ms} ms: ${stood}. ${last === 'waiting' ? 'Nor' : 'It ended'} in ${passed()} ms ` +
+			`more, ${Math.round(performance.now() - began.real)} ms of real time` +
+			(last === 'waiting' && !vi.getTimerCount() ? ', and no timer is left to end it' : '')
 	);
 }
 
+// The app is compiled as it is first imported, for longer than a test may take on a busy machine.
+beforeAll(async () => {
+	pages(webkitDatabase()).start();
+	await import('./session.svelte.ts');
+	vi.unstubAllGlobals();
+}, 120_000);
 beforeEach(() => {
 	vi.useFakeTimers({
 		toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
@@ -210,15 +233,10 @@ describe('a page left with a Web Lock', () => {
 		database.stores.cache.set('acct/z/page', 1);
 		const first = browser.start();
 		const { session } = await import('./session.svelte.ts');
-		await vi.waitFor(async () => {
-			void session.load();
-			await vi.advanceTimersByTimeAsync(1);
-			expect(session.swept).toBeDefined();
-		}, 30_000);
-		await vi.waitFor(async () => {
-			await vi.advanceTimersByTimeAsync(1);
-			expect((await navigator.locks.query()).held).toHaveLength(1);
-		});
+		void session.load();
+		const holds = async () => (await navigator.locks.query()).held?.length === 1;
+		for (let ms = 0; ms < 1000 && !(await holds()); ms++) await pass(1);
+		expect(await holds()).toBe(true);
 		browser.leave(first);
 		browser.start();
 		const { withLock, LOCK_WAIT_MS } = await import('./locks.ts');
