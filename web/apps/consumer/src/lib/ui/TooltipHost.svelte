@@ -14,6 +14,37 @@
 	/* Without a layer of its own it would show under the dialog its button is in. */
 	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
+	type Shown = NonNullable<typeof tooltipState.current>;
+
+	function place(tip: HTMLElement, shown: Shown, holder: HTMLElement | undefined) {
+		const room = roomIn(holder);
+		const a = shown.anchor.getBoundingClientRect();
+		const w = tip.offsetWidth;
+		const h = tip.offsetHeight;
+		let side = shown.placement;
+		if (side === 'top' && a.top - h - gap < room.top + margin) side = 'bottom';
+		else if (side === 'bottom' && a.bottom + h + gap > room.bottom - margin) side = 'top';
+		else if (side === 'right' && a.right + w + gap > room.right - margin) side = 'left';
+		else if (side === 'left' && a.left - w - gap < room.left + margin) side = 'right';
+
+		let left =
+			side === 'left'
+				? a.left - w - gap
+				: side === 'right'
+					? a.right + gap
+					: a.left + a.width / 2 - w / 2;
+		let top =
+			side === 'top'
+				? a.top - h - gap
+				: side === 'bottom'
+					? a.bottom + gap
+					: a.top + a.height / 2 - h / 2;
+		left = Math.min(Math.max(left, room.left + margin), room.right - w - margin);
+		top = Math.min(Math.max(top, room.top + margin), room.bottom - h - margin);
+		x = left - room.origin.x;
+		y = top - room.origin.y;
+	}
+
 	$effect(() => {
 		const shown = tooltipState.current;
 		if (!el) return;
@@ -31,37 +62,15 @@
 				return;
 			}
 		}
-		const room = roomIn(holder);
-		const a = shown.anchor.getBoundingClientRect();
-		const w = el.offsetWidth;
-		const h = el.offsetHeight;
-		let place = shown.placement;
-		if (place === 'top' && a.top - h - gap < room.top + margin) place = 'bottom';
-		else if (place === 'bottom' && a.bottom + h + gap > room.bottom - margin) place = 'top';
-		else if (place === 'right' && a.right + w + gap > room.right - margin) place = 'left';
-		else if (place === 'left' && a.left - w - gap < room.left + margin) place = 'right';
-
-		let left =
-			place === 'left'
-				? a.left - w - gap
-				: place === 'right'
-					? a.right + gap
-					: a.left + a.width / 2 - w / 2;
-		let top =
-			place === 'top'
-				? a.top - h - gap
-				: place === 'bottom'
-					? a.bottom + gap
-					: a.top + a.height / 2 - h / 2;
-		left = Math.min(Math.max(left, room.left + margin), room.right - w - margin);
-		top = Math.min(Math.max(top, room.top + margin), room.bottom - h - margin);
-		x = left - room.origin.x;
-		y = top - room.origin.y;
+		place(el, shown, holder);
 	});
 </script>
 
 <svelte:window
-	onscroll={() => tooltipState.current && tooltipState.release(tooltipState.current.anchor)}
+	onscroll={() => {
+		const shown = tooltipState.scrolled() ? tooltipState.current : null;
+		if (el && shown) place(el, shown, layered ? undefined : topHolder(shown.anchor));
+	}}
 />
 
 <!-- A tooltip with nothing to say, fading out, is no tooltip: it has the role only while shown. -->

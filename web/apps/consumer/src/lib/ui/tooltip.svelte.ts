@@ -17,6 +17,13 @@ interface Shown {
 	anchor: HTMLElement;
 }
 
+/** Whether `anchor` can still be seen: in the window, and not gone under a bar that stays put. */
+function inSight(anchor: HTMLElement): boolean {
+	const { left, top, width, height } = anchor.getBoundingClientRect();
+	const there = document.elementFromPoint(left + width / 2, top + height / 2);
+	return !!there && anchor.contains(there);
+}
+
 /** Id of the single tooltip element rendered by `TooltipHost`. */
 export const tooltipId = 'ui-tooltip';
 
@@ -28,8 +35,11 @@ class TooltipState {
 	current = $state<Shown | null>(null);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#hiddenAt = 0;
+	/* Whether the keyboard asked for the current one, not a pointer that rests. */
+	#byKeyboard = false;
 
 	request(next: Shown, immediate: boolean) {
+		this.#byKeyboard = immediate;
 		clearTimeout(this.#timer);
 		const warm = performance.now() - this.#hiddenAt < warmWindow || this.current !== null;
 		if (immediate || warm) this.current = next;
@@ -42,6 +52,17 @@ class TooltipState {
 			this.current = null;
 			this.#hiddenAt = performance.now();
 		}
+	}
+
+	/**
+	 * The page scrolled. True where the tooltip is to follow its control: Tab scrolls to a control it
+	 * finds out of sight, and what that button does is to be read there as well. Any other goes.
+	 */
+	scrolled(): boolean {
+		if (!this.current) return false;
+		if (this.#byKeyboard && !usedPointerLast() && inSight(this.current.anchor)) return true;
+		this.release(this.current.anchor);
+		return false;
 	}
 }
 
