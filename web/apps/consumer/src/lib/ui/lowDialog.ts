@@ -16,3 +16,19 @@ export const actionsFill = (visibleHeight: number, actions: number): boolean =>
  */
 export const headingFills = (visibleHeight: number, heading: number, actions: number): boolean =>
 	actionsFill(visibleHeight, heading + actions);
+
+/** Six lines at the usual text size: a dish's name on four, its allergens on two. */
+const LINES = 144;
+
+/**
+ * Whether a dialog's title and actions, held in place, leave fewer than six lines for what has to be
+ * read before the actions: at 200% on a phone 320 by 568 px the canteen's order showed "Contiene:"
+ * of its dish, and "Latte" lay behind the button that sends it. By the size the text is drawn at
+ * (`--text-scale`, app.html): some browsers enlarge it and leave the page's own size as it was.
+ */
+export const textCutShort = (
+	visibleHeight: number,
+	head: number,
+	actions: number,
+	textScale: number
+): boolean => visibleHeight - MARGINS - head - actions < LINES * Math.max(1, textScale);
