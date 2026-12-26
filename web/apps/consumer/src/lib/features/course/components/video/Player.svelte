@@ -821,6 +821,7 @@
 		position: absolute;
 		inset: auto 0 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		padding: 40px 12px 8px;
 		background: linear-gradient(transparent, oklch(0% 0 0 / 0.75));
@@ -886,7 +887,14 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* One line: the whole length wraps out of it, unseen, where the row has no room for it. */
 	.time {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 0.3em;
+		overflow: hidden;
+		min-inline-size: 0;
+		block-size: 1.33em;
 		padding-inline: 8px;
 		font: var(--type-label);
 		font-variant-numeric: tabular-nums;
@@ -903,6 +911,21 @@
 
 	@container (width < 420px) {
 		.skip {
+			display: none;
+		}
+	}
+
+	@supports not (container-type: inline-size) {
+		@media (width < 460px) {
+			.skip {
+				display: none;
+			}
+		}
+	}
+
+	/* No room for more than the buttons. */
+	@media (width < 240px) {
+		.time {
 			display: none;
 		}
 	}
