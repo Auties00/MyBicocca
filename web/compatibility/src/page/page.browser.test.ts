@@ -2634,6 +2634,29 @@ for (const browserName of browsers)
 			const places = await call('dialogPlaces');
 			assert.equal(await call('dialogPlaces'), places, 'a still dialog is in the same place');
 			assert.ok((JSON.parse(places) as unknown[][])[0].length >= 3, 'the dialog, its heading and buttons');
+			const stands = await call('standing');
+			assert.deepEqual(await call('standing'), stands, 'a still page is in the same place');
+			assert.equal(stands.dialog, true);
+			assert.ok(stands.over[0].right > stands.over[0].left && stands.over[0].radius >= 0, 'the dialog stands over the page');
+			const added = (opacity: string, times = 0) =>
+				browser.execute((opacity: string, times: number) => {
+					document.getElementById('ci-added')?.remove();
+					const bar = document.createElement('div');
+					bar.id = 'ci-added';
+					bar.style.cssText = `position: fixed; left: 7px; top: 9px; width: 11px; height: 3px; opacity: ${opacity}`;
+					bar.append(document.createElement('i'));
+					document.body.append(bar);
+					// -1: without an end (a script's answer cannot carry Infinity).
+					if (times) bar.animate?.([{ transform: 'none' }, { transform: 'translateX(40px)' }], { duration: 60_000, iterations: times < 0 ? Infinity : times });
+					return { sees: !!bar.checkVisibility, animates: !!document.getAnimations };
+				}, opacity, times);
+			if ((await added('0')).sees) assert.deepEqual(await call('standing'), stands, 'what is not drawn does not count');
+			await added('1');
+			assert.notDeepEqual(await call('standing'), stands, 'what is drawn does');
+			if ((await added('1', -1)).animates) assert.deepEqual(await call('standing'), stands, 'nor what never rests, nor what is in it');
+			await added('1', 1);
+			assert.notDeepEqual(await call('standing'), stands, 'a movement that ends does');
+			await browser.execute(() => document.getElementById('ci-added')?.remove());
 		});
 
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {

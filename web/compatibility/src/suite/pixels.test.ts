@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { movedAside, restored } from './pixels.ts';
+import { movedAside, movedBehind, restored } from './pixels.ts';
 
 const png = (width: number, height: number, mark = 0) => {
 	const p = new PNG({ width, height });
@@ -74,5 +74,39 @@ describe('restored after turning (pixelmatch)', () => {
 		}))
 			assert.equal(movedAside(before, after, 2), undefined, what);
 		assert.equal(movedAside(before, png(90, 100), 2), undefined, 'another size');
+	});
+
+	// The dialog: the square at 40,40; a bar: the one at 0,80. The page behind: the small ones at 10.
+	const over = [
+		{ left: 38, top: 38, right: 62, bottom: 62, radius: 4 },
+		{ left: 0, top: 78, right: 100, bottom: 100, radius: 0 }
+	];
+	const page = squares([40, 40, 20], [10, 10, 6], [80, 10, 6], [0, 80, 15]);
+
+	test('iOS 26.5: the page behind a dialog and the bars drawn one screen pixel higher or lower is that move', () => {
+		assert.equal(movedBehind(page, squares([40, 40, 20], [10, 9, 6], [80, 9, 6], [0, 80, 15]), over), -1);
+		assert.equal(movedBehind(page, squares([40, 40, 20], [10, 11, 6], [80, 11, 6], [0, 80, 15]), over), 1);
+	});
+
+	test('iOS 26.5: a dialog or a bar moved, a page moved further or sideways, or anything else changed is not', () => {
+		for (const [what, after] of Object.entries({
+			'the dialog too': squares([40, 39, 20], [10, 9, 6], [80, 9, 6], [0, 80, 15]),
+			'the dialog alone': squares([40, 39, 20], [10, 10, 6], [80, 10, 6], [0, 80, 15]),
+			'a bar too': squares([40, 40, 20], [10, 9, 6], [80, 9, 6], [0, 79, 15]),
+			'two pixels': squares([40, 40, 20], [10, 8, 6], [80, 8, 6], [0, 80, 15]),
+			sideways: squares([40, 40, 20], [11, 10, 6], [81, 10, 6], [0, 80, 15]),
+			'two ways': squares([40, 40, 20], [10, 9, 6], [80, 11, 6], [0, 80, 15]),
+			gone: squares([40, 40, 20], [10, 9, 6], [0, 80, 15]),
+			'a change in the dialog': squares([40, 40, 20], [10, 9, 6], [80, 9, 6], [0, 80, 15], [60, 50, 1])
+		}))
+			assert.equal(movedBehind(page, after, over), undefined, what);
+		const higher = squares([40, 40, 20], [10, 9, 6], [80, 9, 6], [0, 80, 15]);
+		assert.equal(movedBehind(page, higher, []), undefined, 'with nothing known to stand over the page');
+	});
+
+	test('iOS 26.5: behind the round corner of a dialog the page may move, within the corner nothing may', () => {
+		const round = [{ left: 38, top: 38, right: 62, bottom: 62, radius: 12 }];
+		assert.equal(movedBehind(squares([38, 38, 3]), squares([38, 37, 3]), round), -1);
+		assert.equal(movedBehind(squares([48, 48, 3]), squares([48, 47, 3]), round), undefined);
 	});
 });

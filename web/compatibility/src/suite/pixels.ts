@@ -84,6 +84,41 @@ export function movedAside(before: Buffer, after: Buffer, most: number): { dx: n
 	return undefined;
 }
 
+/** A box in the picture's pixels, with round corners. */
+export interface Over {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+	radius: number;
+}
+
+/**
+ * Whether `after` is `before` with nothing but the page behind `over` drawn one screen pixel higher or
+ * lower: the one move, and which way, or undefined. For two pictures `restored` found to differ. No pixel within any of `over` may have changed; its
+ * outermost pixel, where the page shines through a round edge, and what lies outside its corners do not
+ * count as within.
+ */
+export function movedBehind(before: Buffer, after: Buffer, over: readonly Over[]): 1 | -1 | undefined {
+	const move = movedAside(before, after, 1);
+	if (!move?.dy || !over.length) return undefined;
+	const a = PNG.sync.read(before);
+	const b = PNG.sync.read(after);
+	for (const box of over) {
+		const [left, top, right, bottom, radius] = [box.left + 1, box.top + 1, box.right - 1, box.bottom - 1, Math.max(0, box.radius - 1)];
+		for (let y = Math.max(0, Math.ceil(top)); y <= Math.min(a.height, bottom) - 1; y++)
+			for (let x = Math.max(0, Math.ceil(left)); x <= Math.min(a.width, right) - 1; x++) {
+				const [mx, my] = [x + 0.5, y + 0.5];
+				const cx = Math.min(Math.max(mx, left + radius), right - radius);
+				const cy = Math.min(Math.max(my, top + radius), bottom - radius);
+				if (Math.hypot(mx - cx, my - cy) > radius && (mx !== cx || my !== cy)) continue;
+				const i = 4 * (y * a.width + x);
+				if (delta(a.data, i, b.data, i) > MAX_DELTA * 0.01) return undefined;
+			}
+	}
+	return move.dy > 0 ? 1 : -1;
+}
+
 const DIFF: [number, number, number] = [214, 20, 48];
 /** pixelmatch's largest colour difference (YIQ): its threshold is a share of it, squared. */
 const MAX_DELTA = 35215;
