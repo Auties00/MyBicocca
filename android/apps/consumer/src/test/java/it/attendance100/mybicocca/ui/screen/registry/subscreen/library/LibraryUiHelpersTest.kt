@@ -77,6 +77,29 @@ class LibraryUiHelpersTest {
     }
 
     @Test
+    fun resolveHoursDetailText_names_the_closing_time_of_an_evening_that_runs_past_midnight() {
+        val thursday = LocalDate.of(2026, 6, 18)
+        val weekHours = LibraryWeekHours(
+            days = listOf(
+                LibraryDayHours(thursday, isToday = false, ranges = listOf(LibraryOpeningRange(LocalTime.of(9, 0), LocalTime.of(2, 0)))),
+                LibraryDayHours(thursday.plusDays(1), isToday = true, ranges = listOf(LibraryOpeningRange(LocalTime.of(9, 0), LocalTime.of(22, 0)))),
+            ),
+        )
+
+        val detail = resolveHoursDetailText(
+            isOpen = true,
+            statusText = null,
+            weekHours = weekHours,
+            nowTime = LocalTime.of(0, 30),
+            closesAtFormatter = { "Chiude alle $it" },
+            opensAtFormatter = { "Apre alle $it" },
+            today = thursday.plusDays(1),
+        )
+
+        assertThat(detail).isEqualTo("Chiude alle 02:00")
+    }
+
+    @Test
     fun resolveHoursDetailText_words_a_closed_library_from_the_timetable_for_today_and_tomorrow() {
         val thursday = LocalDate.of(2026, 6, 18)
         val hours = listOf(LibraryOpeningRange(LocalTime.of(8, 30), LocalTime.of(22, 0)))

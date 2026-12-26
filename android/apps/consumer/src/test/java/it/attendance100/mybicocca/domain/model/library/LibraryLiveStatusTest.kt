@@ -91,4 +91,20 @@ class LibraryLiveStatusTest {
 
         assertThat(libraryOpenAt(null, hours, thursday.atTime(23, 30))).isTrue()
     }
+
+    @Test
+    fun `a library open past midnight is still open on the next day until it closes`() {
+        val friday = thursday.plusDays(1)
+        val late = listOf(LocalTime.of(9, 0) to LocalTime.of(2, 0))
+        val hours = hours(thursday to late, friday to nineToTen)
+
+        assertThat(libraryOpenAt(null, hours, friday.atTime(0, 30))).isTrue()
+        assertThat(libraryOpenAt(null, hours, friday.atTime(2, 0))).isFalse()
+        // The answer given after midnight agrees with that evening, not with the new day's hours.
+        val open = status(isOpen = true, closesAt = friday.atTime(2, 0)).copy(answeredAt = friday.atTime(0, 30))
+        assertThat(libraryOpenAt(open, hours, friday.atTime(2, 0))).isFalse()
+
+        val untilMidnight = hours(thursday to listOf(LocalTime.of(9, 0) to LocalTime.MIDNIGHT), friday to nineToTen)
+        assertThat(libraryOpenAt(null, untilMidnight, friday.atTime(0, 0))).isFalse()
+    }
 }

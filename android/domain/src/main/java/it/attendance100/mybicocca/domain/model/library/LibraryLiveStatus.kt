@@ -59,29 +59,35 @@ fun LibraryLiveStatus.holdsAt(now: LocalDateTime): Boolean {
 
 /**
  * Whether a library is open at [now], or null when nothing proves it either way. The [status]
- * answers while it holds; after that the timetable does, if [now]'s own day is in [hours] and the
- * answer has not shown it wrong the same day (an unusual closing).
+ * answers while it holds; after that the timetable does, if [now]'s own day is in [hours] (or the
+ * evening before runs on into it) and the answer has not shown it wrong the same day (an unusual
+ * closing).
  */
 fun libraryOpenAt(status: LibraryLiveStatus?, hours: LibraryWeekHours?, now: LocalDateTime): Boolean? {
     if (status != null) {
         if (status.holdsAt(now)) return status.isOpen
         val answeredAt = status.answeredAt
         if (answeredAt != null && answeredAt.toLocalDate() == now.toLocalDate()) {
-            val then = hours?.on(answeredAt.toLocalDate())?.rangeAt(answeredAt.toLocalTime())
+            val then = hours?.openRangeAt(answeredAt)
             if ((then != null) != status.isOpen) return null
             if (status.closesAt != null && status.closesAt.toLocalTime() != then?.close) return null
         }
     }
-    val today = hours?.on(now.toLocalDate()) ?: return null
-    return today.rangeAt(now.toLocalTime()) != null
+    if (hours?.openRangeAt(now) != null) return true
+    return if (hours?.on(now.toLocalDate()) == null) null else false
+}
+
+/** The opening range [now] falls in: one of its own day, or one of the evening before past midnight. */
+fun LibraryWeekHours.openRangeAt(now: LocalDateTime): LibraryOpeningRange? {
+    val time = now.toLocalTime()
+    return on(now.toLocalDate())?.ranges?.firstOrNull {
+        !time.isBefore(it.open) && (time.isBefore(it.close) || it.endsNextDay())
+    } ?: on(now.toLocalDate().minusDays(1))?.ranges?.firstOrNull { it.endsNextDay() && time.isBefore(it.close) }
 }
 
 private fun LibraryWeekHours.on(date: LocalDate): LibraryDayHours? = days.firstOrNull { it.day == date }
 
-/** The opening range [time] falls in; one that closes at or before it opens runs past midnight. */
-private fun LibraryDayHours.rangeAt(time: LocalTime): LibraryOpeningRange? = ranges.firstOrNull {
-    !time.isBefore(it.open) && (time.isBefore(it.close) || !it.close.isAfter(it.open))
-}
+private fun LibraryOpeningRange.endsNextDay(): Boolean = !close.isAfter(open)
 
 /** Estimated crowd level reported by Affluences when no exact occupancy percentage is available. */
 enum class LibraryCrowd { Fluid, Moderate, Dense }

@@ -22,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
 import it.attendance100.mybicocca.domain.model.library.matchedMetadata
+import it.attendance100.mybicocca.domain.model.library.openRangeAt
 import it.attendance100.mybicocca.domain.model.library.shortSeatName
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
@@ -173,7 +174,8 @@ fun resolveHoursDetailText(
     val todayHours = days.firstOrNull { if (today != null) it.day == today else it.isToday }
     if (isOpen) {
         val todayRanges = todayHours?.ranges.orEmpty()
-        val closingTime = todayRanges.firstOrNull { !nowTime.isBefore(it.open) && nowTime.isBefore(it.close) }?.close
+        val now = (today ?: todayHours?.day)?.atTime(nowTime)
+        val closingTime = now?.let { weekHours?.openRangeAt(it) }?.close
             ?: todayRanges.lastOrNull()?.close
         if (closingTime != null) {
             return closesAtFormatter(closingTime.format(TimeFormat))
