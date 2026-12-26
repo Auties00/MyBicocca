@@ -632,6 +632,52 @@ for (const browserName of browsers)
 			assert.equal(await call('exists', 'body i'), false, 'no probe left');
 		});
 
+		test('the audit wants the tab bar\u2019s names whole, all of them or none', async () => {
+			await open('clean');
+			const problems = async (width: number, change = '') => {
+				await browser.execute(
+					(width: number, change: string) => {
+						document.querySelector('[data-shell-tabbar]')?.remove();
+						const bar = document.createElement('nav');
+						bar.setAttribute('data-shell-tabbar', '');
+						bar.style.cssText = `position:absolute;top:0;left:0;display:grid;grid-template-columns:repeat(2,${width}px)`;
+						const label =
+							'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:16px sans-serif;max-width:100%';
+						bar.innerHTML = ['Calendario', 'Mappa']
+							.map(
+								(t) =>
+									`<a href="#${t}" style="min-width:0;min-height:44px"><span style="${label}">${t}</span></a>`
+							)
+							.join('');
+						for (const name of bar.querySelectorAll('span'))
+							if (change.startsWith('all ') || name.textContent === 'Mappa')
+								name.style.cssText += ';' + change.replace(/^all /, '');
+						if (change.startsWith('bar ')) bar.style.cssText += ';' + change.slice(4);
+						document.body.prepend(bar);
+					},
+					width,
+					change
+				);
+				return (await call('audit')).filter((p) => /tab/i.test(p));
+			};
+			assert.deepEqual(await problems(120), [], 'whole');
+			const cut = await problems(50);
+			assert.equal(cut.length, 1, cut.join(' | '));
+			assert.match(cut[0]!, /^A tab\u2019s name cut short: a "Calendario"/);
+			assert.deepEqual(await problems(50, 'all opacity:0'), [], 'none drawn, all read out');
+			const out = await problems(120, 'bar width:200px');
+			assert.equal(out.length, 1, out.join(' | '));
+			assert.match(out[0]!, /^A tab out of its bar: a "Mappa"/);
+			assert.match(
+				(await problems(120, 'opacity:0')).join(),
+				/^Tabs with a name beside tabs without: a "Mappa"$/
+			);
+			assert.match(
+				(await problems(50, 'all visibility:hidden')).join(),
+				/^A tab without a name: a "Calendario",A tab without a name: a "Mappa"$/
+			);
+		});
+
 		test('the audit finds what sticks to a box that does not scroll, and not where only paint is contained', async () => {
 			await open('held');
 			const names = () =>

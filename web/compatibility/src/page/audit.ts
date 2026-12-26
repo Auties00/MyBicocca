@@ -1,9 +1,9 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
-// is cut off without an ellipsis, that the end of the page is not under the tab bar, that what is
-// fixed stays in the window, that what is sticky follows a box that scrolls, that nothing fixed lies
-// over the heading of another fixed part or cuts the lines by it, and that a small calendar day
-// answers a tap anywhere in its square.
+// is cut off without an ellipsis, that the tab bar's names stand whole, all four or none, that the end
+// of the page is not under the tab bar, that what is fixed stays in the window, that what is sticky
+// follows a box that scrolls, that nothing fixed lies over the heading of another fixed part or cuts
+// the lines by it, and that a small calendar day answers a tap anywhere in its square.
 import {
 	belongs,
 	CONTROLS,
@@ -305,6 +305,46 @@ function stands(e: Element) {
 	return true;
 }
 
+/**
+ * What is wrong with the names in the phone's tab bar. An ellipsis there is no design: "Calend…" and
+ * "E-lear…" say less than an icon alone. They stand whole, all of them, or none is drawn; a tab
+ * without its name on screen still has it for a screen reader; and no tab is pushed out of the bar.
+ */
+function tabNames(): string[] {
+	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
+	if (!bar) return [];
+	const problems: string[] = [];
+	const room = bar.getBoundingClientRect();
+	const range = document.createRange();
+	const drawn: Element[] = [];
+	const missing: Element[] = [];
+	for (const tab of bar.querySelectorAll('a[href]')) {
+		const name = [tab, ...tab.querySelectorAll('*')].find((e) => ownText(e) && !e.closest('svg'));
+		const read = !!name && shown(name);
+		const box = tab.getBoundingClientRect();
+		if (box.left < room.left - 1 || box.right > room.right + 1)
+			problems.push('A tab out of its bar: ' + describe(tab));
+		if (!read && !tab.getAttribute('aria-label'))
+			problems.push('A tab without a name: ' + describe(tab));
+		let seen = read;
+		for (let e: Element | null = name ?? null; e && e !== bar; e = e.parentElement)
+			if (Number(styleOf(e).opacity) === 0) seen = false;
+		if (!name || !seen) {
+			missing.push(tab);
+			continue;
+		}
+		drawn.push(tab);
+		// In fractions of a pixel: half a pixel too wide already ends in an ellipsis.
+		range.selectNodeContents(name);
+		const over = range.getBoundingClientRect().width - name.getBoundingClientRect().width;
+		if (over > 0.1 || name.scrollWidth > name.clientWidth + 1)
+			problems.push('A tab\u2019s name cut short: ' + describe(tab));
+	}
+	if (drawn.length && missing.length)
+		problems.push('Tabs with a name beside tabs without: ' + missing.map(describe).join(', '));
+	return problems;
+}
+
 /** Where the part of an element that its boxes let show ends: a list that scrolls in a box ends with it. */
 function shownEnd(e: Element, main: Element) {
 	let end = e.getBoundingClientRect().bottom;
@@ -576,6 +616,7 @@ export async function audit(scope?: string): Promise<string[]> {
 		if (root === document.body) {
 			problems.push(
 				...endOutOfReach(),
+				...tabNames(),
 				...adrift(),
 				...(await headingsCovered()),
 				...deadSquares(root)
