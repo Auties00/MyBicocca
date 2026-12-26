@@ -32,18 +32,16 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.model.library.LibraryZoneId
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** The Affluences library-system root site; its children are the two bookable Bicocca libraries. */
 const val LIBRARY_ROOT_ID = "61aa6184-f707-4dbd-9acb-45ff4e20c6b7"
-
-/** The Bicocca libraries publish times local to Europe/Rome; all wire date-time strings are in it. */
-val LibraryZoneId: ZoneId = ZoneId.of("Europe/Rome")
 
 private val DateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 private val DateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -53,8 +51,9 @@ private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
  * Maps a children-listing card to a library. The card carries only a light status (open flag
  * plus occupancy), enough for the landing cards, and omits contact/address fields. It also
  * omits the booking flag, which defaults to bookable — both Bicocca children accept booking.
+ * The status names no closing or opening time, so it only holds shortly after [answeredAt].
  */
-fun AffluencesSiteCard.toLibrary(): Library = Library(
+fun AffluencesSiteCard.toLibrary(answeredAt: LocalDateTime = libraryNow()): Library = Library(
     id = id,
     slug = slug,
     name = primaryName,
@@ -74,6 +73,7 @@ fun AffluencesSiteCard.toLibrary(): Library = Library(
             occupancyPercentage = liveAttendance?.occupancyPercentage,
             crowdLevel = liveAttendance?.flow?.toCrowd(),
             todayForecast = emptyList(),
+            answeredAt = answeredAt,
         )
     },
 )
@@ -115,8 +115,9 @@ fun AffluencesSiteService.toService(): LibraryService = LibraryService(
  * an hour range or occupancy are dropped, which also drops the bucket's leading whole-day
  * summary entry. The forecast date is taken strictly from the date inside the forecast ranges
  * (site zone, Europe/Rome), falling back to the today-bucket header date — never the device clock.
+ * [answeredAt] and the closing or opening time tell how long the status can be repeated.
  */
-fun AffluencesLiveData.toLiveStatus(): LibraryLiveStatus {
+fun AffluencesLiveData.toLiveStatus(answeredAt: LocalDateTime = libraryNow()): LibraryLiveStatus {
     val todayBucket = forecasts.firstOrNull { it.todayOffset == 0 }
     val rawSlots = todayBucket?.forecasts?.takeIf { it.isNotEmpty() } ?: todayForecasts
     var rangeDate: LocalDate? = null
@@ -158,6 +159,9 @@ fun AffluencesLiveData.toLiveStatus(): LibraryLiveStatus {
         crowdLevel = liveAttendance?.flow?.toCrowd(),
         todayForecast = mappedForecast,
         forecastDate = forecastDate,
+        answeredAt = answeredAt,
+        closesAt = status.closingAt?.takeIf { status.isOpen }?.let(::parseLocalDateTime),
+        opensAt = status.openingAt?.takeUnless { status.isOpen }?.let(::parseLocalDateTime),
     )
 }
 

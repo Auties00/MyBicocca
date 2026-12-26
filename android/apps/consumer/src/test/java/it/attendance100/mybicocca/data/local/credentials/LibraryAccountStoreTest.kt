@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -128,6 +129,34 @@ class LibraryAccountStoreTest {
     }
 
     @Test
+    fun `a sent booking is on disk at once, stays with its account and goes with it`() = runTest {
+        val sent = LibrarySentBooking(
+            libraryName = "Biblioteca Centrale",
+            zoneName = "Sala lettura",
+            seatName = "10",
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(14, 30),
+            durationMinutes = 120,
+            email = "student@campus.unimib.it",
+            linked = true,
+        )
+        val first = AccountId("acc-1")
+        val second = AccountId("acc-2")
+
+        store.setSentBooking(first, sent)
+        assertThat(fakePrefs.commits).isEqualTo(1)
+        store.setSentBooking(second, sent.copy(seatName = "11"))
+        assertThat(store.sentBooking(first)).isEqualTo(sent)
+
+        store.clearSentBooking(second)
+        assertThat(store.sentBooking(second)).isNull()
+        assertThat(store.sentBooking(first)).isEqualTo(sent)
+
+        store.clearAccount(first)
+        assertThat(store.sentBooking(first)).isNull()
+    }
+
+    @Test
     fun `appVersion, lastSeenLatestBuild, and lastCheckinAt round-trip cleanly`() = runTest {
         assertThat(store.appVersion()).isNull()
         assertThat(store.lastSeenLatestBuild()).isNull()
@@ -180,6 +209,8 @@ class LibraryAccountStoreTest {
 
 private class InMemorySharedPreferences : SharedPreferences {
     private val map = mutableMapOf<String, Any?>()
+    var commits = 0
+        private set
 
     fun putRaw(key: String, value: String) {
         map[key] = value
@@ -213,6 +244,7 @@ private class InMemorySharedPreferences : SharedPreferences {
         override fun clear() = apply { clearAll = true }
 
         override fun commit(): Boolean {
+            commits++
             apply()
             return true
         }

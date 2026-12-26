@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -32,12 +33,15 @@ import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.model.library.LibraryZoneId
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
@@ -47,6 +51,7 @@ import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryReservationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ClearLibraryBookingDraftUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ClearLibrarySentBookingUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConsumeLibraryActionUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetAvailableSeatsUseCase
@@ -88,6 +93,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.net.UnknownHostException
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
@@ -136,6 +142,7 @@ class LibraryViewModelTest {
     private val getPreferredCampus: GetPreferredLibraryCampusUseCase = mockk()
     private val recordLastUsedLibrary: RecordLastUsedLibraryUseCase = mockk(relaxed = true)
     private val observeCrowdingHistory: ObserveLibraryCrowdingHistoryUseCase = mockk()
+    private val clearSentBooking: ClearLibrarySentBookingUseCase = mockk(relaxed = true)
 
     private val reservationsFlow = MutableStateFlow<List<LibraryReservation>>(emptyList())
     private val linkedEmailFlow = MutableStateFlow<String?>(null)
@@ -150,6 +157,7 @@ class LibraryViewModelTest {
         AppClock.clock = Clock.fixed(fixedInstant, ZoneOffset.UTC)
         coEvery { getPendingState.pendingValidation() } returns null
         coEvery { getPendingState.bookingDraft() } returns null
+        coEvery { getPendingState.sentBooking() } returns null
         coEvery { getPreferredCampus() } returns null
         coEvery { getLibraryServices(any()) } returns emptyList()
         every { observeCrowdingHistory(any()) } returns crowdingHistoryFlow
@@ -239,9 +247,20 @@ class LibraryViewModelTest {
             requestEmailValidation, confirmEmailValidation, logout, cancelBookingByToken,
             observeActiveAccount, observePendingLibraryAction, consumeLibraryAction,
             getPendingState, saveBookingDraft, clearBookingDraft, getPreferredCampus,
-            recordLastUsedLibrary, observeCrowdingHistory,
+            recordLastUsedLibrary, observeCrowdingHistory, clearSentBooking,
         )
     }
+
+    private fun sentBooking(linked: Boolean) = LibrarySentBooking(
+        libraryName = "Biblioteca Centrale",
+        zoneName = "Sala lettura",
+        seatName = "10",
+        date = tomorrow,
+        startTime = LocalTime.of(14, 0),
+        durationMinutes = 120,
+        email = "mario.rossi@campus.unimib.it",
+        linked = linked,
+    )
 
     private fun advanceToConfirm(
         vm: LibraryViewModel,
@@ -975,6 +994,238 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `an unclear booking ends the wizard, cannot be sent again and leads to the bookings`() = runTest {
+        val email = "mario.rossi@campus.unimib.it"
+        val vm = viewModel(account = account(), linkedEmail = email, libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Unclear(sentBooking(linked = true), cause = IOException("timeout"))
+
+        vm.events.test {
+            vm.submit()
+            vm.submit()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.BookingUnclear(sentBooking(linked = true)))
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+
+        clearMocks(refreshReservations, answers = false)
+        vm.checkBookings()
+
+        assertThat(vm.backStack.value).containsExactly(LibraryPage.Home, LibraryPage.Bookings).inOrder()
+        coVerify(exactly = 1) { refreshReservations() }
+    }
+
+    @Test
+    fun `an unclear booking without a linked email names the inbox to check`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Unclear(sentBooking(linked = false))
+
+        vm.submit()
+
+        assertThat(vm.backStack.value.last())
+            .isEqualTo(LibraryPage.BookingUnclear(sentBooking(linked = false)))
+    }
+
+    @Test
+    fun `a booking under way outlives its sheet and no second one goes out`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm)
+        val answer = CompletableDeferred<LibraryBookingOutcome>()
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers { answer.await() }
+
+        vm.submit()
+        vm.resetNavigation()
+        vm.onSheetOpened()
+
+        assertThat(vm.submitting.value).isTrue()
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+
+        // Neither the search nor another library leads to a second booking meanwhile.
+        vm.openLibraryFromSearch("lib-2")
+        vm.openReservationFromSearch("7")
+        vm.openQrCheckInFromSearch()
+        vm.startBooking(library("lib-2"))
+        vm.submit()
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        assertThat(vm.bookingLibrary.value?.id).isEqualTo("lib-1")
+
+        answer.complete(LibraryBookingOutcome.Confirmed("1"))
+
+        assertThat(vm.submitting.value).isFalse()
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done)
+        assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a booking that fails while its sheet is away can be tried again`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm)
+        val answer = CompletableDeferred<LibraryBookingOutcome>()
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers { answer.await() } andThen LibraryBookingOutcome.Confirmed("1")
+
+        vm.submit()
+        vm.resetNavigation()
+        answer.completeExceptionally(UnknownHostException())
+        vm.onSheetOpened()
+
+        vm.events.test {
+            assertThat(awaitItem()).isInstanceOf(LibraryEvent.BookingFailed::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        vm.submit()
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done)
+    }
+
+    @Test
+    fun `a booking cut short by the app being closed is told as unclear when the sheet opens`() = runTest {
+        val sent = sentBooking(linked = true)
+        coEvery { getPendingState.sentBooking() } returns sent
+        val vm = viewModel(account = account(), linkedEmail = sent.email, libraries = listOf(library()))
+
+        // Closed before anything was shown: nothing to forget yet.
+        vm.resetNavigation()
+        coVerify(exactly = 0) { clearSentBooking() }
+
+        vm.onSheetOpened()
+        vm.onSheetOpened()
+        assertThat(vm.backStack.value)
+            .containsExactly(LibraryPage.Home, LibraryPage.BookingUnclear(sent)).inOrder()
+        coVerify(exactly = 0) { clearSentBooking() }
+
+        vm.finishBooking()
+        assertThat(vm.backStack.value).containsExactly(LibraryPage.Home)
+        coVerify(exactly = 1) { clearSentBooking() }
+    }
+
+    @Test
+    fun `a booking cut short is told also when the sheet opens on a library from the search`() = runTest {
+        val sent = sentBooking(linked = false)
+        coEvery { getPendingState.sentBooking() } returns sent
+        val vm = viewModel(account = account(), libraries = listOf(library()))
+
+        vm.openLibraryFromSearch("lib-1")
+        vm.onSheetOpened()
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.BookingUnclear(sent))
+    }
+
+    @Test
+    fun `an interrupted booking that cannot be rebuilt leaves alone one started meanwhile`() = runTest {
+        coEvery { getPendingState.bookingDraft() } returns LibraryBookingDraft(
+            libraryId = "lib-1",
+            zoneId = 1,
+            date = tomorrow,
+            durationMinutes = 120,
+            startTime = LocalTime.of(14, 0),
+            seatResourceId = 10,
+            note = "",
+            consentAccepted = false,
+            savedAt = fixedInstant,
+        )
+        coEvery { getPendingState.pendingValidation() } returns
+            LibraryPendingValidation("mario.rossi@campus.unimib.it", "req-1", fixedInstant)
+        val rebuilding = CompletableDeferred<List<LibraryZone>>()
+        coEvery { getZones("lib-1") } coAnswers { rebuilding.await() }
+        val vm = viewModel(account = account(), libraries = listOf(library()))
+
+        vm.onSheetOpened()
+        advanceToConfirm(vm)
+        rebuilding.completeExceptionally(IOException("offline"))
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
+    }
+
+    @Test
+    fun `submit does nothing once the page of a finished booking is open`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Confirmed("1")
+
+        vm.submit()
+        vm.submit()
+
+        assertThat(vm.backStack.value.count { it == LibraryPage.Done }).isEqualTo(1)
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a refused booking whose seat is gone says so and goes back to the seats`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws RuntimeException("refused")
+        coEvery { getAvailableSeats("lib-1", 1, tomorrow, 120, null) } returns listOf(
+            seat(10, LocalTime.of(14, 0), placesBookable = 0),
+            seat(11, LocalTime.of(14, 0), placesBookable = 1),
+        )
+
+        vm.events.test {
+            vm.submit()
+            assertThat(awaitItem()).isEqualTo(LibraryEvent.SeatNoLongerAvailable)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Seats)
+        assertThat(vm.selectedStartTime.value).isEqualTo(LocalTime.of(14, 0))
+    }
+
+    @Test
+    fun `a refused booking with no seat left at that time goes back to the times`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws RuntimeException("refused")
+        coEvery { getAvailableSeats("lib-1", 1, tomorrow, 120, null) } returns listOf(
+            seat(10, LocalTime.of(16, 0), placesBookable = 1),
+        )
+
+        vm.events.test {
+            vm.submit()
+            assertThat(awaitItem()).isEqualTo(LibraryEvent.SlotNoLongerAvailable)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.DateTime)
+        assertThat(vm.selectedStartTime.value).isNull()
+    }
+
+    @Test
+    fun `a refused booking whose seat is still free, or one never sent, is a plain failure on Confirm`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
+            RuntimeException("refused") andThenThrows UnknownHostException()
+
+        vm.events.test {
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause).hasMessageThat().isEqualTo("refused")
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause).isInstanceOf(UnknownHostException::class.java)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
+    }
+
+    @Test
     fun `double tap submit when session expires saves draft once and pushes only one Login`() = runTest {
         val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm)
@@ -1072,6 +1323,8 @@ class LibraryViewModelTest {
             crowdLevel = null,
             todayForecast = emptyList(),
             forecastDate = fixedDate,
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(22, 0),
         )
         val medicinaLive = LibraryLiveStatus(
             isOpen = true,
@@ -1080,6 +1333,8 @@ class LibraryViewModelTest {
             crowdLevel = null,
             todayForecast = emptyList(),
             forecastDate = fixedDate,
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(20, 0),
         )
         coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns centraleLive
         coEvery { getLiveStatus(LibraryCatalog.MEDICINA_ID) } returns medicinaLive
@@ -1102,6 +1357,41 @@ class LibraryViewModelTest {
         // Explicit retry forces a fresh fetch.
         vm.retryDetail()
         coVerify(exactly = 2) { getLiveStatus(LibraryCatalog.CENTRALE_ID) }
+    }
+
+    @Test
+    fun `a status whose closing time has passed is fetched again instead of reused`() = runTest {
+        val centrale = library(LibraryCatalog.CENTRALE_ID)
+        val open = LibraryLiveStatus(
+            isOpen = true,
+            statusText = "Aperta fino alle 22:00",
+            occupancyPercentage = 55,
+            crowdLevel = null,
+            todayForecast = emptyList(),
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(22, 0),
+        )
+        coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns open
+        val vm = viewModel(libraries = listOf(centrale))
+        vm.onSheetOpened()
+
+        AppClock.clock = Clock.fixed(
+            fixedDate.atTime(22, 5).atZone(LibraryZoneId).toInstant(),
+            ZoneOffset.UTC,
+        )
+        val closed = open.copy(
+            isOpen = false,
+            statusText = "Apre alle 08:30",
+            answeredAt = libraryNow(),
+            closesAt = null,
+            opensAt = fixedDate.plusDays(1).atTime(8, 30),
+        )
+        coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns closed
+
+        vm.openLibrary(centrale)
+
+        assertThat((vm.liveStatus.value as Loadable.Loaded).value).isEqualTo(closed)
+        assertThat((vm.libraries.value as Loadable.Loaded).value.single().liveStatus).isEqualTo(closed)
     }
 
     @Test

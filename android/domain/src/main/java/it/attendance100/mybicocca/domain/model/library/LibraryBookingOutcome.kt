@@ -5,7 +5,8 @@ package it.attendance100.mybicocca.domain.model.library
  *
  * Linked-account bookings confirm immediately ([Confirmed]); unlinked bookings create a pending
  * reservation that must be confirmed from the email Affluences sends within 2 hours
- * ([AwaitingEmailConfirmation]).
+ * ([AwaitingEmailConfirmation]). A request that was sent but whose fate Affluences did not tell is
+ * [Unclear]: it may have taken the seat, so it is neither a booking nor a failure to try again.
  */
 sealed interface LibraryBookingOutcome {
     data class Confirmed(
@@ -18,5 +19,14 @@ sealed interface LibraryBookingOutcome {
         val reservationId: String?,
         val email: String,
         val cancellationToken: String? = null,
+    ) : LibraryBookingOutcome
+
+    /**
+     * @property booking What was sent.
+     * @property cause What the answer was lost to; null when an answer came but said nothing.
+     */
+    data class Unclear(
+        val booking: LibrarySentBooking,
+        val cause: Throwable? = null,
     ) : LibraryBookingOutcome
 }

@@ -7,6 +7,7 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -95,6 +96,29 @@ class GetLibraryPendingStateUseCaseTest {
 
         assertThat(useCase.bookingDraft()).isNull()
         coVerify(exactly = 1) { repository.clearBookingDraft() }
+    }
+
+    @Test
+    fun `a sent booking is kept until its time is over, then cleared`() = runTest {
+        val sent = LibrarySentBooking(
+            libraryName = "Biblioteca Centrale",
+            zoneName = "Sala lettura",
+            seatName = "10",
+            date = LocalDate.of(2026, 6, 15),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 121,
+            email = "student@campus.unimib.it",
+            linked = true,
+        )
+        coEvery { repository.sentBooking() } returns sent
+
+        // Noon in Milan: one minute is left.
+        assertThat(useCase.sentBooking()).isEqualTo(sent)
+        coVerify(exactly = 0) { repository.clearSentBooking() }
+
+        coEvery { repository.sentBooking() } returns sent.copy(durationMinutes = 120)
+        assertThat(useCase.sentBooking()).isNull()
+        coVerify(exactly = 1) { repository.clearSentBooking() }
     }
 
     private fun draft(date: LocalDate, startTime: LocalTime, savedAt: Instant) = LibraryBookingDraft(

@@ -7,10 +7,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import it.attendance100.mybicocca.core.time.AppClock
-import it.attendance100.mybicocca.data.mapper.library.LibraryZoneId
 import it.attendance100.mybicocca.di.DataStoreModule
 import it.attendance100.mybicocca.domain.model.library.LibraryCrowdingSlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
+import it.attendance100.mybicocca.domain.model.library.LibraryZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map

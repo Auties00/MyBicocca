@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state
 
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
+
 /** One page of the Biblioteca modal's in-sheet pager. */
 sealed interface LibraryPage {
     /** Stable identity used as the pager's content key. */
@@ -81,6 +83,15 @@ sealed interface LibraryPage {
     data class BookingEmailConfirm(val email: String) : LibraryPage {
         override val key = "booking_email_confirm"
     }
+
+    /**
+     * Booking wizard, final step when Affluences did not tell whether it kept the seat: where to
+     * check before booking again — "My bookings" for a linked account, the inbox otherwise. Holds
+     * the [booking] itself, as it can open without the wizard after the app was closed.
+     */
+    data class BookingUnclear(val booking: LibrarySentBooking) : LibraryPage {
+        override val key = "booking_unclear"
+    }
 }
 
 /** Pager depth governing horizontal transition direction for every [LibraryPage]. */
@@ -103,4 +114,9 @@ fun LibraryPage.depth(): Int = when (this) {
     LibraryPage.Confirm -> 6
     LibraryPage.Done -> 8
     is LibraryPage.BookingEmailConfirm -> 8
+    is LibraryPage.BookingUnclear -> 8
 }
+
+/** Whether this page tells how a booking ended: there is no way back into the wizard from it. */
+val LibraryPage.isBookingResult: Boolean
+    get() = this is LibraryPage.Done || this is LibraryPage.BookingEmailConfirm || this is LibraryPage.BookingUnclear
