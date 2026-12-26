@@ -109,7 +109,8 @@
 			await openPdf(
 				() => scope.api.planning.reservations.getReservationPdf(entryId),
 				`Appuntamento-${reservation.code}.pdf`,
-				m.appointments_pdf_waiting()
+				m.appointments_pdf_waiting(),
+				m.appointments_pdf()
 			);
 		} catch (error) {
 			const failure = toDataError(error);

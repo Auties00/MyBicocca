@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { m } from '#lib/paraglide/messages.js';
 import { download, openPdf } from './files.ts';
-import { toast } from './toast.svelte.ts';
+import { pdfOverPage } from './shownPdf.svelte.ts';
 
 let saved: { blob: Blob; name: string }[];
 
@@ -72,14 +71,14 @@ it('elsewhere a file is saved as what it is', () => {
 
 const pdf = () => Promise.resolve(new TextEncoder().encode('%PDF-1.7'));
 
-/** What the student is told of a PDF, the browser's answer to `window.open` being `tab`. */
-async function told(tab: object | null | 'none') {
-	toast.items = [];
+/** What is shown over the page of a PDF, the browser's answer to `window.open` being `tab`. */
+async function over(tab: object | null | 'none') {
+	pdfOverPage.drop();
 	vi.stubGlobal('navigator', { userAgent: '' });
 	const page = { stop: () => {}, open: (): unknown => (tab === 'none' ? page : tab) };
 	vi.stubGlobal('window', page);
-	await openPdf(pdf, 'avviso.pdf', '…');
-	return toast.items;
+	await openPdf(pdf, 'avviso.pdf', '…', 'Avviso');
+	return pdfOverPage.file;
 }
 
 const tab = (closed: boolean) => ({
@@ -89,20 +88,44 @@ const tab = (closed: boolean) => ({
 });
 
 it('a PDF whose tab was blocked is saved, and the browser shows that', async () => {
-	expect(await told(null)).toEqual([]);
+	expect(await over(null)).toBeUndefined();
 	expect(saved.map((file) => file.name)).toEqual(['avviso.pdf']);
 });
 
-it('where there are no tabs, which may drop the file, that is said until it is read', async () => {
-	expect(await told('none')).toMatchObject([{ message: m.payments_pay_blocked(), duration: 0 }]);
+it('where there are no tabs, it is shown over the page, and no download is tried', async () => {
+	expect(await over('none')).toMatchObject({ bytes: await pdf(), title: 'Avviso' });
+	expect(saved).toEqual([]);
+});
+
+it('a PDF shown in its tab, or whose tab was closed meanwhile, is not', async () => {
+	const open = tab(false);
+	expect(await over(open)).toBeUndefined();
+	expect(open.location.href).toMatch(/^blob:/);
+	expect(saved).toEqual([]);
+	expect(await over(tab(true))).toBeUndefined();
 	expect(saved).toHaveLength(1);
 });
 
-it('a PDF shown in its tab, or whose tab was closed meanwhile, says nothing', async () => {
-	const open = tab(false);
-	expect(await told(open)).toEqual([]);
-	expect(open.location.href).toMatch(/^blob:/);
-	expect(saved).toEqual([]);
-	expect(await told(tab(true))).toEqual([]);
-	expect(saved).toHaveLength(1);
+it('a PDF whose page or account has gone is not shown, loaded before that or after', async () => {
+	await over('none');
+	pdfOverPage.drop();
+	expect(pdfOverPage.file).toBeUndefined();
+	let loaded: (bytes: Uint8Array) => void = () => {};
+	const asked = openPdf(() => new Promise((done) => (loaded = done)), 'avviso.pdf', '…', 'Avviso');
+	pdfOverPage.drop();
+	loaded(await pdf());
+	await asked;
+	expect(pdfOverPage.file).toBeUndefined();
+	expect(await over('none')).toBeDefined();
+});
+
+it('of two PDFs asked for, the one asked for last is shown, whichever comes last', async () => {
+	await over(null);
+	vi.stubGlobal('window', { stop: () => {}, open: () => window });
+	let loaded: (bytes: Uint8Array) => void = () => {};
+	const slow = openPdf(() => new Promise((done) => (loaded = done)), '1.pdf', '…', 'Primo');
+	await openPdf(pdf, '2.pdf', '…', 'Secondo');
+	loaded(await pdf());
+	await slow;
+	expect(pdfOverPage.file?.title).toBe('Secondo');
 });
