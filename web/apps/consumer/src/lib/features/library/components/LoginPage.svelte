@@ -5,7 +5,6 @@
 	import IconEnvelopeOpen from '~icons/ph/envelope-simple-open';
 	import IconLockOpen from '~icons/ph/lock-simple-open';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
-	import { goto } from '$app/navigation';
 	import type { ResolvedPathname } from '$app/types';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
@@ -14,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import { pageLeaver } from '#lib/ui/leavePage.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
@@ -110,10 +110,12 @@
 		forgetSentLink(accountId);
 	}
 
+	const leave = pageLeaver();
+
 	/* The success shows a moment, then the page moves on, unless the student already left it. */
 	$effect(() => {
 		if (phase !== 'done') return;
-		const timer = setTimeout(() => void goto(next ?? homeHref(), { replace: true }), SUCCESS_MS);
+		const timer = setTimeout(() => void leave(next ?? homeHref()), SUCCESS_MS);
 		return () => clearTimeout(timer);
 	});
 </script>

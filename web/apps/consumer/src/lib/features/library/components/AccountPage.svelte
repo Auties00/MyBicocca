@@ -1,7 +1,6 @@
 <script lang="ts">
 	import IconEnvelope from '~icons/ph/envelope-simple-open-duotone';
 	import IconSignOut from '~icons/ph/sign-out';
-	import { goto } from '$app/navigation';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -9,6 +8,7 @@
 	import Card from '#lib/ui/Card.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import { pageLeaver } from '#lib/ui/leavePage.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
@@ -20,12 +20,13 @@
 	const initialsFrom = $derived((link?.email ?? '').split('@')[0].replace(/[^\p{L}]+/gu, ' '));
 
 	let leaving = $state(false);
+	const leave = pageLeaver();
 
 	async function signOut() {
 		const account = session.current?.account;
 		if (!account) return;
 		await libraryLinks.unlink(account);
-		await goto(homeHref(), { replace: true });
+		await leave(homeHref());
 	}
 </script>
 

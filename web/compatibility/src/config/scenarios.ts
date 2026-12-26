@@ -969,8 +969,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main button', 'Esci'),
 			press(`${DIALOG} button`, 'Esci'),
 			at('^/services/library$'),
-			{ do: 'back' },
-			at('^/services/library$'),
+			// Back to the home the account was opened from: the home stands in the history once.
 			{ do: 'back' },
 			at('^/services/library/libraries$'),
 			press('main a', 'Biblioteca Centrale'),
