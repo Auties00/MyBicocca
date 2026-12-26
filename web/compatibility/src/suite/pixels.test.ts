@@ -31,6 +31,17 @@ describe('restored after turning (pixelmatch)', () => {
 		return PNG.sync.write(p);
 	};
 
+	test('a part alone: what changed behind it and in its round corners is not counted, in it all is', () => {
+		const within = { left: 20, top: 20, width: 60, height: 60, corner: 8 };
+		const before = squares([40, 40, 20], [2, 2, 10], [20, 20, 6]);
+		assert.equal(restored(before, squares([40, 40, 20], [2, 6, 10]), { within }).share, 0);
+		assert.equal(restored(before, squares([40, 40, 20], [2, 6, 10])).same, false);
+		const changed = restored(before, squares([40, 44, 20], [2, 2, 10]), { within });
+		assert.equal(changed.same, false);
+		assert.equal(changed.share, 160 / (60 * 60 - 4 * 64));
+		assert.throws(() => restored(before, before, { within: { ...within, left: 200 } }), /Nothing of the part/);
+	});
+
 	test('iOS 15: an edge drawn again a pixel aside does not count, with `redrawn` only', () => {
 		const before = squares([40, 40, 20], [10, 10, 6]);
 		const after = squares([41, 40, 20], [10, 10, 6]);

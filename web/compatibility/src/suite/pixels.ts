@@ -21,15 +21,43 @@ export interface Restored {
 	picture?: Buffer;
 }
 
+/** A box in a picture, in its pixels, and how much of each corner is round: what stands behind shows there. */
+export interface Part {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	corner: number;
+}
+
+/** Whether the pixel (x, y) lies in `part` and in none of its corners. */
+function inside({ left, top, width, height, corner }: Part, x: number, y: number) {
+	const [right, below] = [left + width - 1 - x, top + height - 1 - y];
+	const [across, down] = [Math.min(x - left, right), Math.min(y - top, below)];
+	return across >= 0 && down >= 0 && (across >= corner || down >= corner);
+}
+
 export function restored(
 	before: Buffer,
 	after: Buffer,
-	options: { threshold?: number; noticeable?: number; redrawn?: boolean } = {}
+	options: { threshold?: number; noticeable?: number; redrawn?: boolean; within?: Part } = {}
 ): Restored {
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return { same: false, share: 1, otherSize: true };
 	const threshold = options.threshold ?? 0.1;
+	let size = a.width * a.height;
+	if (options.within) {
+		// What lies outside counts as it was, and the share is one of the part.
+		size = 0;
+		for (let y = 0; y < a.height; y++)
+			for (let x = 0; x < a.width; x++) {
+				const i = 4 * (y * a.width + x);
+				if (inside(options.within, x, y)) size++;
+				else a.data.copy(b.data, i, i, i + 4);
+			}
+		if (!size) throw Error(`Nothing of the part to compare is in the picture: ${JSON.stringify(options.within)}`);
+	}
 	const out = new PNG({ width: a.width, height: a.height });
 	let changed = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold, includeAA: false, diffColor: DIFF, alpha: 0.3 });
 	if (options.redrawn) {
@@ -46,7 +74,7 @@ export function restored(
 				changed--;
 			}
 	}
-	const share = changed / (a.width * a.height || 1);
+	const share = changed / (size || 1);
 	return { same: share < (options.noticeable ?? NOTICEABLE), share, otherSize: false, picture: PNG.sync.write(out) };
 }
 

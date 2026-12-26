@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { movedAside, movedBehind, restored } from '../pixels.ts';
+import { movedAside, movedBehind, restored, type Part } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
@@ -66,6 +66,17 @@ async function still(d: Device): Promise<[Buffer, string, Viewport]> {
 	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
 	return [picture, last!, viewport];
 }
+
+/** The open dialog in a picture of what the screen shows, by its first place in `dialogPlaces`. */
+function dialogIn(picture: Buffer, places: string, { visual }: Viewport): Part {
+	const [[box]] = JSON.parse(places) as [string[][]];
+	const scale = picture.readUInt32BE(16) / visual.width;
+	const [left, top, width, height] = box.map((n) => Math.round(Number(n) * scale));
+	return { left, top, width, height, corner: Math.round(ROUND * scale) };
+}
+
+/** How round a dialog's corners are at most, in CSS pixels. */
+const ROUND = 32;
 
 /**
  * Puts the keyboard away once its field has lost the focus. It goes by itself then, a moment later: hidden
@@ -151,7 +162,19 @@ area(() => {
 		// edges of the dialog's parts again a pixel aside after a turn (CI run 51497325102: 0.48%, the
 		// parts in place): there an edge counts only where neither picture has its colour within a pixel.
 		const ios15 = c.target.kind === 'ios' && /^15\./.test(c.target.version);
-		const same = restored(before, after, { redrawn: ios15 });
+		// Firefox may show another part of a page it enlarged after the turns. The dialog follows it, the
+		// page behind stands elsewhere on the screen: the dialog alone is compared then, and its edges, drawn
+		// again at another fraction of a pixel, as on iOS 15 (0.35% of it, 0.001% so: CI run 51961277280).
+		const [was, is] = [seenBefore, seenAfter].map(({ visual }) =>
+			[visual.offsetLeft, visual.offsetTop].map((n) => (n * before.readUInt32BE(16)) / visual.width)
+		);
+		const apart = Math.max(...was.map((n, i) => Math.abs(n - is[i])));
+		// Less than a pixel of the screen: the page behind stands where it stood, and counts.
+		const other = enlarged && apart >= 1;
+		const at = (part: number[]) => part.map(Math.round).join(',');
+		if (other) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
+		const within = other ? dialogIn(before, placed, seenBefore) : undefined;
+		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0), within });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
@@ -187,7 +210,7 @@ area(() => {
 			throw Error(
 				same.otherSize
 					? 'The page came back at another size'
-					: `The page did not return to its first appearance: ${(same.share * 100).toFixed(2)}% of it changed (turning/difference.png)`
+					: `The ${other ? 'dialog' : 'page'} did not return to its first appearance: ${(same.share * 100).toFixed(2)}% of it changed (turning/difference.png)`
 			);
 		}
 	});
