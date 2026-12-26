@@ -70,12 +70,15 @@ export async function leaveAttempt(
 	}
 }
 
+/** How often leaving saves what a save before left out, before it takes the answers as not saved. */
+const SAVE_ROUNDS = 3;
+
 interface Options {
 	/** Whether the guard holds: not once the attempt is over. */
 	active: () => boolean;
 	/** Answers not saved yet: closing the tab with them asks the browser's own question. */
 	dirty: () => boolean;
-	/** Saves what's pending; failures are the page's to show. */
+	/** Saves what's pending; rejects when that fails. */
 	flush: () => Promise<void>;
 	/** The attempt's own pages, which come and go freely. */
 	inside: (url: URL) => boolean;
@@ -89,9 +92,11 @@ interface Options {
 export class LeaveGuard {
 	/** The confirmation is showing. */
 	open = $state(false);
+	/** Leaving stopped at answers that couldn't be saved; until it is asked for anew. */
+	refused = $state(false);
 
 	readonly #options: Options;
-	#target: { url: URL; delta?: number } | undefined;
+	#go: (() => void | Promise<void>) | undefined;
 	#released = false;
 
 	constructor(options: Options) {
@@ -112,13 +117,17 @@ export class LeaveGuard {
 			}
 			navigation.cancel();
 			if (to) {
-				this.#target = {
-					url: to.url,
-					delta: navigation.type === 'popstate' ? navigation.delta : undefined
-				};
-				this.open = true;
+				const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
+				this.ask(() => (delta === undefined ? goto(sameAppHref(to.url)) : history.go(delta)));
 			}
 		});
+	}
+
+	/** Asks before `go`, a way out of the attempt. */
+	ask(go: () => void | Promise<void>): void {
+		this.#go = go;
+		this.refused = false;
+		this.open = true;
 	}
 
 	/** Lets every navigation through from now on: the attempt is over, or the student chose to go. */
@@ -127,12 +136,27 @@ export class LeaveGuard {
 		this.open = false;
 	}
 
-	/** Goes where the student was headed, once what's pending is saved. */
-	async leave(): Promise<void> {
-		await this.#options.flush().catch(() => undefined);
+	/**
+	 * Goes where the student was headed, once what's pending is saved. When that fails it goes only
+	 * if `warned`, the student having been told of answers not saved; otherwise it stays and throws,
+	 * for the confirmation to tell them.
+	 */
+	async leave(warned: boolean): Promise<void> {
+		try {
+			// A save that ends well leaves out what one before it, still on its way, then failed to save.
+			let rounds = 0;
+			do await this.#options.flush();
+			while (this.#options.dirty() && ++rounds < SAVE_ROUNDS);
+			if (this.#options.dirty()) throw new Error('Some answers are still not saved');
+		} catch (error) {
+			if (!warned) {
+				// The refusal ended the attempt: the page says so in place of the questions.
+				if (!this.#options.active()) return;
+				this.refused = true;
+				throw error;
+			}
+		}
 		this.release();
-		const target = this.#target;
-		if (target?.delta !== undefined) history.go(target.delta);
-		else if (target) await goto(sameAppHref(target.url));
+		await this.#go?.();
 	}
 }
