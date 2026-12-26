@@ -105,6 +105,26 @@ test("Chrome's content view is the page's view when Chrome lists no WebView, les
 	assert.deepEqual(pageView(parseHierarchy(CHROME), 'com.android.chrome'), { left: 0, top: 280, right: 1080, bottom: 2200 });
 });
 
+test("Opera's page view is its Chromium container, less its own bars and the system's", () => {
+	// The address bar at the top: the page drawn from under it (257, not its container's 289) to Opera's
+	// bottom bar; at the bottom: from under the status bar to the top of the bottom bar.
+	assert.deepEqual(pageView(parseHierarchy(captured('opera-105-page-bar-top.xml')), 'com.opera.browser'), { left: 0, top: 257, right: 720, bottom: 1070 });
+	assert.deepEqual(pageView(parseHierarchy(captured('opera-105-page-bar-bottom.xml')), 'com.opera.browser'), { left: 0, top: 145, right: 720, bottom: 966 });
+	// A navigation bar at the side takes nothing from the page's height.
+	const side = captured('opera-105-page-bar-top.xml').replace(/(navigation_bar_frame"[^>]*bounds=")\[0,1184\]\[720,1280\]/, '$1[624,145][720,1184]');
+	assert.notEqual(side, captured('opera-105-page-bar-top.xml'));
+	assert.deepEqual(pageView(parseHierarchy(side), 'com.opera.browser'), { left: 0, top: 257, right: 720, bottom: 1070 });
+	// Another browser's: not this one's page.
+	assert.equal(pageView(parseHierarchy(captured('opera-105-page-bar-top.xml')), 'com.android.chrome'), null);
+	// Its sheet over the page lists no container: no page view, and the sheet answered past with "Ho capito",
+	// never "Scopri di più".
+	const sheet = parseHierarchy(captured('opera-105-points-sheet.xml'));
+	assert.equal(pageView(sheet, 'com.opera.browser'), null);
+	const found = answerable(sheet, ['com.opera.browser', 'android']);
+	assert.equal(found?.label, 'Ho capito');
+	assert.equal(found?.context, 'Hai guadagnato: \uFFFC 40');
+});
+
 test("answering declines the browser's question, never the page's buttons", () => {
 	const found = answerable(parseHierarchy(CHROME), ['com.android.chrome']);
 	assert.equal(found?.label, 'Never');
