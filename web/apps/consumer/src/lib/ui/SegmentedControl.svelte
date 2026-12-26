@@ -44,7 +44,7 @@
 	{#each options as option (option.value)}
 		<label class={['segment', { selected: option.value === value }]}>
 			<input
-				class="sr-only"
+				class="over-label"
 				type="radio"
 				{name}
 				value={option.value}
@@ -113,6 +113,7 @@
 
 	.segment {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		place-content: center;
 		justify-items: center;
@@ -129,11 +130,10 @@
 		transition: color var(--dur-fast) var(--ease-out);
 	}
 
-	.segment::after {
-		content: '';
-		position: absolute;
-		inset-block: min(0px, calc((var(--h) - 2 * var(--pad) - var(--hit-min)) / 2));
-		inset-inline: 0;
+	.segment input {
+		--out: min(0px, calc((var(--h) - 2 * var(--pad) - var(--hit-min)) / 2));
+		inset-block: var(--out);
+		block-size: calc(100% - 2 * var(--out));
 	}
 
 	.label {
@@ -171,23 +171,17 @@
 		outline-offset: 0;
 	}
 
-	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
 	@supports not selector(:has(*)) {
 		.segment input:focus-visible {
-			position: absolute;
-			inset: 0;
-			inline-size: 100%;
-			block-size: 100%;
-			margin: 0;
+			--out: 0px;
 			border: 0;
 			border-radius: inherit;
-			clip-path: none;
 			appearance: none;
 			background: none;
 			opacity: 1;
 			outline: 2px solid var(--focus);
 			outline-offset: 0;
-			pointer-events: none;
 		}
 	}
 

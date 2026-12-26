@@ -404,6 +404,8 @@
 	}
 
 	.toggle {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		gap: 10px;

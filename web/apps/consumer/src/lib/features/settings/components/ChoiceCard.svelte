@@ -33,7 +33,7 @@
 <!-- A native radio under a picture: arrow keys move between the cards of a group, Space picks. -->
 <label class={['card', { checked }]}>
 	<input
-		class="sr-only"
+		class="over-label"
 		type="radio"
 		{name}
 		{value}
@@ -53,6 +53,8 @@
 
 <style>
 	.card {
+		position: relative;
+		isolation: isolate;
 		container-type: inline-size;
 		display: grid;
 		gap: 10px;
@@ -77,31 +79,22 @@
 		outline-offset: 2px;
 	}
 
-	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
 	@supports not selector(:has(*)) {
-		.card {
-			position: relative;
-		}
-
 		.card input:focus-visible {
-			position: absolute;
-			inset: 0;
-			inline-size: 100%;
-			block-size: 100%;
-			margin: 0;
 			border: 0;
 			border-radius: inherit;
-			clip-path: none;
 			appearance: none;
 			background: none;
 			opacity: 1;
 			outline: 2px solid var(--focus);
 			outline-offset: 2px;
-			pointer-events: none;
 		}
 	}
 
 	.art {
+		/* Nothing in the picture may lie over the control. */
+		isolation: isolate;
 		display: block;
 		border-radius: var(--r-md);
 		outline: 2px solid transparent;

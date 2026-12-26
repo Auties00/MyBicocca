@@ -102,6 +102,7 @@
 					{#each durations as option (option)}
 						<label class="chip">
 							<input
+								class="over-label"
 								type="radio"
 								name="{id}-duration"
 								value={option}
@@ -137,6 +138,7 @@
 						{@const chip = dayChip(option, today)}
 						<label class={['day-chip', { today: option === today }]}>
 							<input
+								class="over-label"
 								type="radio"
 								name="{id}-day"
 								value={option}
@@ -288,16 +290,9 @@
 
 	.chip {
 		position: relative;
-		display: inline-grid;
-	}
-
-	.chip input,
-	.day-chip input {
-		position: absolute;
-		inset: 0;
-		margin: 0;
-		opacity: 0;
+		isolation: isolate;
 		cursor: pointer;
+		display: inline-grid;
 	}
 
 	.chip span {
@@ -358,6 +353,8 @@
 
 	.day-chip {
 		position: relative;
+		isolation: isolate;
+		cursor: pointer;
 		display: grid;
 		flex-shrink: 0;
 	}
