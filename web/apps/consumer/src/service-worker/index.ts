@@ -4,7 +4,7 @@ import { mapAssetsBase } from 'virtual:map-assets';
 import { bundles, onDemand, scripts, statics } from 'virtual:offline';
 import { OfflineFiles } from '#lib/offline/offlineFiles.ts';
 import { Handover } from '#lib/offline/handover.ts';
-import { isKeepOffline } from '#lib/offline/message.ts';
+import { isKeepOffline, isOtherTabs, SIGN_IN_PAGE } from '#lib/offline/message.ts';
 import { pageFirstFromNetwork } from '#lib/offline/navigation.ts';
 
 /*
@@ -81,6 +81,24 @@ if (!dev) {
 
 	self.addEventListener('message', (event) => {
 		const { data, ports } = event;
+		if (isOtherTabs(data)) {
+			const asking = (event.source as Client | null)?.id;
+			event.waitUntil(
+				self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(
+					(all) =>
+						ports[0]?.postMessage(
+							all.filter(
+								(client) =>
+									client.id !== asking &&
+									client.frameType !== 'nested' &&
+									!SIGN_IN_PAGE.test(new URL(client.url).pathname)
+							).length
+						),
+					() => ports[0]?.postMessage(null)
+				)
+			);
+			return;
+		}
 		if (!isKeepOffline(data)) return;
 		if (!data.waiting) handover.inCharge = true;
 		// Older versions' files can go once no page of theirs is open: this one's is the only page.

@@ -174,6 +174,77 @@ describe('signing out', () => {
 		expect(ids(session.accounts)).toEqual(['a']);
 	}, 60_000);
 
+	it('says another tab gives no answer where the worker counts one that did not answer, and only there', async () => {
+		/* A worker that counts `others` other tabs of the app. */
+		const worker = (others: number) =>
+			vi.stubGlobal('navigator', {
+				...navigator,
+				locks: navigator.locks,
+				serviceWorker: {
+					controller: {
+						postMessage: (_: unknown, [port]: MessagePort[]) => port!.postMessage(others)
+					}
+				}
+			});
+		/* A channel of this test's own: the sessions of earlier tests, still listening, are no tabs of it. */
+		const bus = () => {
+			const open = new Set<{ name: string; onmessage: ((event: MessageEvent) => void) | null }>();
+			return class {
+				onmessage: ((event: MessageEvent) => void) | null = null;
+				constructor(readonly name: string) {
+					open.add(this);
+				}
+				postMessage(data: unknown) {
+					for (const other of open)
+						if (other !== this && other.name === this.name)
+							queueMicrotask(() => other.onmessage?.(new MessageEvent('message', { data })));
+				}
+				close() {
+					open.delete(this);
+				}
+			};
+		};
+		for (const [others, answers, name] of [
+			[1, false, 'AnotherTabSilent'],
+			[1, true, 'StorageNotAnswering'],
+			[0, false, 'StorageNotAnswering']
+		] as const) {
+			resetMemoryStorage();
+			vi.stubGlobal('BroadcastChannel', bus());
+			await seed('a');
+			const session = await start();
+			worker(others);
+			/* The other tab, where it answers. */
+			if (answers) {
+				const other = new BroadcastChannel('mybicocca-session');
+				other.onmessage = ({ data }: MessageEvent<{ type?: string; from?: string }>) => {
+					if (data?.type === 'ping')
+						other.postMessage({ type: 'pong', to: data.from, from: 'other' });
+				};
+			}
+			storage.gate['deletePrefix:vault'] = new Promise(() => undefined);
+			const failed = await session.signOut('a').then(
+				() => undefined,
+				(error: unknown) => error
+			);
+			expect((failed as Error | undefined)?.name).toBe(name);
+			/* Either way the account stays: nothing claims it was removed. */
+			expect(ids(session.accounts)).toEqual(['a']);
+			vi.unstubAllGlobals();
+			vi.stubGlobal('indexedDB', {});
+			Object.defineProperty(navigator, 'locks', { value: memoryLocks(), configurable: true });
+		}
+	}, 60_000);
+
+	it('is done after all where the vault part ends while the other tabs are asked', async () => {
+		await seed('a', 'b');
+		const session = await start();
+		/* Past the 5 s, inside the moment the other tabs are asked (no worker here: about 1 s). */
+		storage.gate['deletePrefix:vault'] = new Promise((resolve) => setTimeout(resolve, 5500));
+		await session.signOut('a');
+		expect(ids(session.accounts)).toEqual(['b']);
+	}, 60_000);
+
 	it('is done in 5 s when the cached pages never go: told once, left for the sweep', async () => {
 		await seed('a', 'b');
 		const session = await start();

@@ -14,6 +14,7 @@
 	import IconArrowsLeftRight from '~icons/ph/arrows-left-right';
 	import IconUserPlus from '~icons/ph/user-plus';
 	import IconSignOut from '~icons/ph/sign-out';
+	import { AnotherTabSilent } from '#lib/data/silentTabs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -172,6 +173,8 @@
 		message={m.shell_sign_out_message()}
 		confirmLabel={m.shell_sign_out()}
 		tone="danger"
+		errorMessage={(error) =>
+			error instanceof AnotherTabSilent ? m.shell_sign_out_other_tab() : m.ui_error_generic()}
 		onconfirm={async () => {
 			await model.signOut(active.id);
 			close();
