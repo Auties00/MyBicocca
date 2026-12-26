@@ -77,6 +77,24 @@
 		}
 	}
 
+	/*
+	 * Safari 15 and Chrome 91 know no container queries: the same by the window, 32 px wider than the page,
+	 * where the columns kept their widest name's width and the page grew with them.
+	 */
+	@supports not (container-type: inline-size) {
+		@media (width < 292px) {
+			.cards {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+		}
+
+		@media (width < 268px) {
+			.cards {
+				grid-template-columns: minmax(0, 150px);
+			}
+		}
+	}
+
 	@container page (width >= 600px) {
 		.cards {
 			gap: 16px;
