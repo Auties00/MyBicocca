@@ -22,6 +22,7 @@ import it.attendance100.mybicocca.testing.FakeService
 import it.attendance100.mybicocca.testing.NoNetwork
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Before
 import org.junit.Test
 
@@ -100,6 +101,41 @@ class ChangesOnceTest {
     }
 
     @Test
+    fun `a presence goes out once, on E-Learning and with a lesson code`() {
+        val moodle = "/webservice/rest/server.php?wsfunction=tool_mobile_get_content"
+        val lessonCode = "/easybadge/api/TimbratureApi.php"
+        lost.forEach { (name, answer) ->
+            assertWithMessage(name).that(timesSent(answer, HttpMethod.Post, moodle) { sendChangesOnce(::isMoodleRead) }).isEqualTo(1)
+            assertWithMessage(name).that(timesSent(answer, HttpMethod.Post, lessonCode) { sendChangesOnce(::isEasyStaffRead) }).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `what is only read with a POST keeps the recovery`() {
+        val reads = listOf<Pair<String, (Request) -> Boolean>>(
+            "/webservice/rest/server.php?wsfunction=core_course_search_courses" to ::isMoodleRead,
+            "/PortaleStudenti/grid_call.php" to ::isEasyStaffRead,
+            "/api/public/v1/reservations/takeaway/temporaryCost" to ::isCompassRead,
+            "/api/public/v1/cfp/total/sumCalculated" to ::isCompassRead,
+            "/api/auth/v1/account/canDelete" to ::isCompassRead,
+            "/stickers/users/uid-a/info" to ::isCoffeecAppRead,
+        )
+        reads.forEach { (path, isRead) ->
+            assertWithMessage(path).that(timesSent(Answer(hangUp = true), HttpMethod.Post, path) { sendChangesOnce(isRead) }).isEqualTo(2)
+        }
+
+        val changes = listOf<Pair<String, (Request) -> Boolean>>(
+            "/api/myrcazienda_v3/invio_prenotazione_self_take_away" to ::isCompassRead,
+            "/api/auth/v1/account/delete" to ::isCompassRead,
+            "/payments/transactions/users/uid-a/open" to ::isCoffeecAppRead,
+            "/payments/ccards/users/uid-a/wallets/recharge" to ::isCoffeecAppRead,
+        )
+        changes.forEach { (path, isRead) ->
+            assertWithMessage(path).that(timesSent(Answer(hangUp = true), HttpMethod.Post, path) { sendChangesOnce(isRead) }).isEqualTo(1)
+        }
+    }
+
+    @Test
     fun `every client that can change something has the rule`() {
         val clients = mapOf(
             "Esse3" to Esse3ApiFactory(mockk(relaxed = true)).create(AccountCredentials("a", "b"), {}, {}),
@@ -108,6 +144,7 @@ class ChangesOnceTest {
             "CoffeecApp" to RemoteClientModule.provideCoffeecAppApi(),
             "library" to RemoteClientModule.provideAffluencesApi(),
             "appointments" to RemoteClientModule.provideEasyStaffPlanningApi(),
+            "lesson codes" to RemoteClientModule.provideEasyStaffApi(),
         )
         clients.forEach { (name, api) -> assertWithMessage(name).that(api.httpClient().sendsChangesOnce()).isTrue() }
         assertWithMessage("canteen sign-up and password").that(changesOnceEngine().config.sendsChangesOnce()).isTrue()

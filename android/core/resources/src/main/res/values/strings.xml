@@ -479,6 +479,7 @@
     <string name="attendance_msg_session_closed">La sessione non è più disponibile</string>
     <string name="attendance_msg_failed">Registrazione non riuscita</string>
     <string name="attendance_msg_unconfirmed">Non è stato possibile confermare la registrazione: controlla il registro su e-learning</string>
+    <string name="attendance_msg_code_unconfirmed">Non è stato possibile confermare se la presenza è stata registrata</string>
     <string name="attendance_msg_code_unrecognized">Codice non riconosciuto</string>
     <string name="attendance_msg_no_register_found">Nessun corso con registro presenze trovato</string>
     <string name="attendance_msg_session_not_in_courses">La sessione non è aperta o non è tra i tuoi corsi</string>

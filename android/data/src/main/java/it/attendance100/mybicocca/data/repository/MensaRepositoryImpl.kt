@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.data.local.credentials.CompassAccountStore
 import it.attendance100.mybicocca.data.mapper.mensa.toDomain
 import it.attendance100.mybicocca.data.network.changesOnceEngine
+import it.attendance100.mybicocca.data.network.OpenChanges
 import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.compass.dto.CompassBearerAuthAuth
@@ -32,6 +33,7 @@ import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -79,6 +81,15 @@ class MensaRepositoryImpl constructor(
         accountStore: CompassAccountStore,
         @ApplicationScope appScope: CoroutineScope,
     ) : this(api, accountStore, appScope, { CompassPasswordResetClient(changesOnceEngine()) })
+
+    /** Orders without an answer that weren't in the list, by the canteen account that sent them. */
+    private val openOrders = OpenChanges<OpenOrder>()
+
+    /** An order for [date], sent when the list held the orders [known]. */
+    private data class OpenOrder(val known: Set<Int>, val date: LocalDate) {
+        fun isIn(orders: List<MensaReservation>) = matching(orders).isNotEmpty()
+        fun matching(orders: List<MensaReservation>) = orders.filter { it.id !in known && it.date == date }
+    }
 
     private val sessionFlow = MutableStateFlow<MensaSession?>(null)
     private val reservationsFlow = MutableStateFlow<List<MensaReservation>>(emptyList())
@@ -308,32 +319,42 @@ class MensaRepositoryImpl constructor(
         val filtered = dishesQty.filterValues { it > 0 }
         require(filtered.isNotEmpty()) { "At least one dish is required" }
         // Read right before, so that a lost answer can be told from the orders alone.
-        val before = readTakeawayReservations()?.map { it.id }?.toSet()
-        withBearerAuth { auth ->
-            val result = try {
-                api.takeaway.submitTakeawayOrder(
-                    turnId = turnId,
-                    reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                    menuId = menuId,
-                    dishesQtyJson = encodeDishQtyMap(filtered),
-                    mealTypeId = mealTypeId,
-                    serviceId = serviceId,
-                    placeId = placeId,
-                    userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
-                    auth = auth,
-                )
-            } catch (cause: Exception) {
-                currentCoroutineContext().ensureActive()
-                if (!cause.leavesOutcomeOpen()) throw cause
-                val placed = before?.let { known ->
-                    readTakeawayReservations()?.singleOrNull { it.id !in known && it.date == date }
-                } ?: throw MensaOrderUnclearException(cause)
-                return@withBearerAuth placed.id to placed.code
+        val before = readTakeawayReservations()
+        val order = before?.let { listed -> OpenOrder(listed.map { it.id }.toSet(), date) }
+        val owner = accountStore.email().orEmpty()
+        if (before != null) openOrders.settle(owner) { it.isIn(before) }
+        // Seen through once it goes out, also when the app's window is closed meanwhile.
+        withContext(NonCancellable) {
+            withBearerAuth { auth ->
+                val result = try {
+                    api.takeaway.submitTakeawayOrder(
+                        turnId = turnId,
+                        reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                        menuId = menuId,
+                        dishesQtyJson = encodeDishQtyMap(filtered),
+                        mealTypeId = mealTypeId,
+                        serviceId = serviceId,
+                        placeId = placeId,
+                        userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
+                        auth = auth,
+                    )
+                } catch (cause: Exception) {
+                    if (!cause.leavesOutcomeOpen()) throw cause
+                    val listed = readTakeawayReservations().orEmpty()
+                        // Another account's orders prove nothing about this one.
+                        .takeIf { accountStore.email().orEmpty() == owner }.orEmpty()
+                    val placed = order?.takeUnless { openOrders.any(owner) }?.matching(listed)?.singleOrNull()
+                    if (placed == null) {
+                        openOrders.add(owner, order)
+                        throw MensaOrderUnclearException(cause)
+                    }
+                    return@withBearerAuth placed.id to placed.code
+                }
+                if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
+                    error(result.messaggio ?: "Order submission failed (${result.status})")
+                }
+                result.reservationId to result.reservationCode
             }
-            if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
-                error(result.messaggio ?: "Order submission failed (${result.status})")
-            }
-            result.reservationId to result.reservationCode
         }
     }.also { runCatching { getTakeawayReservations() } }
 

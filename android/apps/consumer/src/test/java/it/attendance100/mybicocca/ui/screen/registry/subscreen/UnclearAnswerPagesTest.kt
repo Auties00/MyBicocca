@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -24,6 +25,7 @@ import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
+import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCourse
 import it.attendance100.mybicocca.domain.model.mensa.MensaDayMealType
@@ -47,17 +49,21 @@ import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.feedback.rememberAppSnackbarController
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppDispenserState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaSubPage
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Before
@@ -301,5 +307,104 @@ class UnclearAnswerPagesTest {
         text(R.string.coffeecapp_wallet_title).performScrollTo().performClick()
         compose.waitForIdle()
         assertThat(vm.state.value.page).isEqualTo(CoffeecAppPage.Home)
+    }
+
+    private val machine = """{"v":1,"mid":"M-1","tid":"tx","n":"Macchina","amt":50,"cur":"EUR","ts":0}"""
+
+    @Test
+    fun leaving_during_a_machine_payment_neither_ends_it_nor_hides_how_it_went() {
+        val answer = CompletableDeferred<Unit>()
+        var payments = 0
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                payments++
+                secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
+                answer.await()
+                throw CoffeecAppPaymentUnclearException(noAnswer)
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi { vm.openDispenserCode(machine) }
+        onUi { vm.back() }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi { vm.openDispenserCode(machine) }
+        assertThat(payments).isEqualTo(1)
+        assertThat(vm.state.value.dispenser).isInstanceOf(CoffeecAppDispenserState.Offline::class.java)
+
+        onUi { vm.back() }
+        onUi { answer.complete(Unit) }
+        assertThat(vm.state.value.message).isEqualTo(CoffeecAppHomeMessage.PaymentUnclear)
+        assertThat(vm.state.value.dispenser).isEqualTo(CoffeecAppDispenserState.Idle)
+        text(R.string.coffeecapp_dispenser_payment_unclear_body).assertIsDisplayed()
+
+        // It outlasts the timed messages, other pages and the closed sheet, until it is dismissed.
+        compose.mainClock.advanceTimeBy(60_000)
+        onUi { vm.navigate(CoffeecAppPage.Account) }
+        onUi { vm.resetNavigation() }
+        text(R.string.coffeecapp_dispenser_payment_unclear_body).assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.common_close)).performClick()
+        settle()
+        assertThat(vm.state.value.message).isNull()
+    }
+
+    @Test
+    fun an_unclear_payment_is_told_to_the_account_that_paid() {
+        val answer = CompletableDeferred<Unit>()
+        val ada = CoffeecAppSession("+390000000000", "uid-a", CoffeecAppWallet(4_200), tag = null, cards = listOf(card))
+        val sessions = MutableStateFlow<CoffeecAppSession?>(ada)
+        val vm = coffeecApp {
+            every { observeSession() } returns sessions
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
+                answer.await()
+                throw CoffeecAppPaymentUnclearException(noAnswer)
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi { vm.openDispenserCode(machine) }
+        onUi { sessions.value = ada.copy(uid = "uid-b") }
+        onUi { answer.complete(Unit) }
+
+        assertThat(vm.state.value.message).isNull()
+        assertThat(vm.state.value.dispenser).isEqualTo(CoffeecAppDispenserState.Idle)
+        onUi { sessions.value = ada }
+        assertThat(vm.state.value.message).isEqualTo(CoffeecAppHomeMessage.PaymentUnclear)
+    }
+
+    @Test
+    fun leaving_before_the_payment_goes_out_ends_it() {
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.CONNECTING)
+                awaitCancellation()
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi { vm.openDispenserCode(machine) }
+        onUi { vm.back() }
+
+        assertThat(vm.state.value.dispenser).isEqualTo(CoffeecAppDispenserState.Idle)
+        assertThat(vm.state.value.homeMessage).isNull()
+    }
+
+    @Test
+    fun a_top_up_that_turns_out_unclear_after_leaving_its_page_is_told_on_the_home() {
+        val answer = CompletableDeferred<Unit>()
+        val vm = coffeecApp {
+            coEvery { rechargeWithCard(any(), any()) } coAnswers {
+                answer.await()
+                throw CoffeecAppPaymentUnclearException(noAnswer)
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.TopUp) }
+        onUi { vm.rechargeWithCard(card, 5_000) }
+        onUi { vm.back() }
+        onUi { answer.complete(Unit) }
+
+        assertThat(vm.state.value.message).isEqualTo(CoffeecAppHomeMessage.TopUpUnclear)
     }
 }

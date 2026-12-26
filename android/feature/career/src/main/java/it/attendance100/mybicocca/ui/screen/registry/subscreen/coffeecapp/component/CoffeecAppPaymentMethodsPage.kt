@@ -108,7 +108,7 @@ internal fun CoffeecAppPaymentMethodsPage(
             .testTag(CoffeecAppTestTags.PAYMENTS_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.paymentError?.let { CoffeecAppPaymentErrorBanner(it) }
 
         if (cards.isEmpty()) {

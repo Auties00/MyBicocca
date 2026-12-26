@@ -108,7 +108,7 @@ internal fun CoffeecAppTopUpPage(
             .testTag(CoffeecAppTestTags.TOPUP_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.paymentError?.let { CoffeecAppPaymentErrorBanner(it) }
 
         // Current balance hero card

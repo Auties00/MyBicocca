@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.data.coffeecapp.newCoffeecAppPkceVerifier
 import it.attendance100.mybicocca.data.coffeecapp.toAuth
 import it.attendance100.mybicocca.data.local.credentials.CoffeecAppAccountStore
+import it.attendance100.mybicocca.data.network.OpenChanges
 import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.coffeecapp.dto.CoffeecAppAddTagRequest
@@ -58,6 +59,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +69,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -411,6 +414,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         // Read right before, so that a lost answer can be told from the balance alone.
         val before = readBalance(auth)
         val topUp = before?.let { PendingTopUp(auth.uid, balanceAfter = it + amountMilliEuros) }
+        openTopUps.settle(auth.uid) { it.balanceAfter == before }
         val response = topUpOrLookItUp(auth, topUp, "Could not recharge wallet.") {
             api.payments.rechargeWithCard(
                 uid = auth.uid,
@@ -454,25 +458,32 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     /**
      * The answer to [send], or null when it was lost but the balance shows the money of [topUp]
      * arrived. The balance is read again in any case, so the student is told to check a fresh one.
+     * Seen through once it goes out, also when the app's window is closed meanwhile.
      */
     private suspend fun <T : Any> topUpOrLookItUp(
         auth: CoffeecAppAuth,
         topUp: PendingTopUp?,
         fallback: String,
         send: suspend () -> T,
-    ): T? = try {
-        send()
-    } catch (error: Exception) {
-        currentCoroutineContext().ensureActive()
-        if (!error.leavesOutcomeOpen()) {
-            if (error !is CoffeecAppException || error.isUnauthorized) throw error
-            throw error.asPaymentError(fallback)
+    ): T? = withContext(NonCancellable) {
+        try {
+            send()
+        } catch (error: Exception) {
+            if (!error.leavesOutcomeOpen()) {
+                if (error !is CoffeecAppException || error.isUnauthorized) throw error
+                throw error.asPaymentError(fallback)
+            }
+            val balance = runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
+                .also { currentCoroutineContext().ensureActive() }
+                .getOrNull()?.wallet?.totalBalanceMilliEuros
+            // Asked to confirm the same top-up again: it is the open one itself.
+            if (topUp?.transactionId != null) openTopUps.settle(auth.uid) { it == topUp }
+            if (topUp == null || openTopUps.any(auth.uid) || balance != topUp.balanceAfter) {
+                openTopUps.add(auth.uid, topUp)
+                throw CoffeecAppPaymentUnclearException(error)
+            }
+            null
         }
-        val balance = runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
-            .also { currentCoroutineContext().ensureActive() }
-            .getOrNull()?.wallet?.totalBalanceMilliEuros
-        if (topUp == null || balance != topUp.balanceAfter) throw CoffeecAppPaymentUnclearException(error)
-        null
     }
 
     /** The balance CoffeecApp reports now, or null when it doesn't tell. */
@@ -487,6 +498,9 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     }
 
     private data class PendingTopUp(val uid: String, val balanceAfter: Long, val transactionId: String? = null)
+
+    /** Top-ups without an answer that the balance didn't show, by CoffeecApp user. */
+    private val openTopUps = OpenChanges<PendingTopUp>()
 
     /** The last top-up the bank wanted confirmed: its answer can get lost as well. */
     @Volatile
@@ -662,7 +676,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         qr: OfflineDispenserQr,
         onPhase: (OfflineDispensePhase) -> Unit,
     ): OfflineDispenseResult {
-        if (validAuthOrNull() == null) throw CoffeecAppNotLoggedInException()
+        val payer = validAuthOrNull() ?: throw CoffeecAppNotLoggedInException()
         var transactionId: String? = null
         // From when the payment goes out until it is known to be refused.
         var maybeRecorded = false
@@ -672,6 +686,8 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             ble.authorize(qr) {
                 onPhase(OfflineDispensePhase.RECORDING_TRANSACTION)
                 val response = withAuth { current ->
+                    // Reaching the machine takes a while; the account may have been switched since.
+                    if (current.uid != payer.uid) throw CoffeecAppNotLoggedInException()
                     maybeRecorded = true
                     try {
                         api.dispensers.recordOfflineTransaction(

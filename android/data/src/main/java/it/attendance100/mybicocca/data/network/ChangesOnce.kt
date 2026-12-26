@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
+import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -35,9 +36,28 @@ fun HttpClientConfig<*>.sendChangesOnce(isRead: (Request) -> Boolean = { false }
 /** The engine for clients that take one instead of a configuration; see [sendChangesOnce]. */
 fun changesOnceEngine(): HttpClientEngine = OkHttp.create { addInterceptor(ChangesOnceInterceptor { false }) }
 
-/** Moodle's web service is asked with a POST for everything; its reads carry `_get_` in their name. */
-fun isMoodleRead(request: Request): Boolean =
-    request.url.queryParameter("wsfunction")?.contains("_get_") == true
+/**
+ * Moodle's web service is asked with a POST for everything; its reads carry `_get_` in their name.
+ * `tool_mobile_get_content` does too, but rendering a plugin's view can record a presence.
+ */
+fun isMoodleRead(request: Request): Boolean = when (val function = request.url.queryParameter("wsfunction")) {
+    null, "tool_mobile_get_content" -> false
+    "core_course_search_courses" -> true
+    else -> "_get_" in function
+}
+
+/** EasyStaff's timetables are read with a POST; only a presence is recorded with one. */
+fun isEasyStaffRead(request: Request): Boolean = !request.url.encodedPath.endsWith("/TimbratureApi.php")
+
+/** The canteen works out prices, and whether an account can be deleted, with a POST. */
+fun isCompassRead(request: Request): Boolean =
+    COMPASS_READS.any { request.url.encodedPath.endsWith(it) }
+
+private val COMPASS_READS = listOf("/takeaway/temporaryCost", "/cfp/total/sumCalculated", "/account/canDelete")
+
+/** CoffeecApp describes a machine's sticker with a POST. */
+fun isCoffeecAppRead(request: Request): Boolean =
+    request.url.encodedPath.let { "/stickers/users/" in it && it.endsWith("/info") }
 
 /** No connection was ever made, so the request cannot have been acted on. */
 internal fun Throwable.neverReachedServer(): Boolean =
@@ -49,6 +69,13 @@ internal fun Throwable.neverReachedServer(): Boolean =
 
 /** The service read the request and turned it down; a 408 or a 5xx leaves open what it did. */
 internal fun ApiException.isRefusal(): Boolean = statusCode in 400..499 && statusCode != 408
+
+/** The connection or the service was in trouble: the same request may well work later on. */
+internal fun Throwable.isOutage(): Boolean = generateSequence(this) { it.cause }.take(MAX_CAUSES).any {
+    it is IOException || (it is ApiException && (it.statusCode >= 500 || it.statusCode == 408 || it.statusCode == 429))
+}
+
+private const val MAX_CAUSES = 8
 
 /**
  * Whether a request that failed like this may still have been carried out: it went out, and no

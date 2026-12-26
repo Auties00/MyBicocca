@@ -36,6 +36,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -139,6 +142,86 @@ class LostAnswerTest {
         assertThat(unknownBefore.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
     }
 
+    /** Orders three times without an answer; [listed] is what the list holds after that many were sent. */
+    private fun threeOrders(listed: List<Answer>): List<Boolean> {
+        var sent = 0
+        return FakeService {
+            when {
+                "/history" in it.path -> listed[sent]
+                "/invio_prenotazione" in it.path -> Answer(hangUp = true).also { sent++ }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                List(listed.size - 1) {
+                    val result = runCatching { repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null) }
+                    if (result.isFailure) assertThat(result.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+                    result.isSuccess
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an older order that arrives late is not taken for this one`() {
+        // The first order shows up only after the second one, which is still missing, went out.
+        assertThat(threeOrders(listOf(orders(), orders(), orders(8 to day), orders(8 to day, 9 to day))))
+            .containsExactly(false, false, false).inOrder()
+    }
+
+    @Test
+    fun `once the older order is in the list the next one is recognised again`() {
+        var reads = 0
+        var sent = 0
+        FakeService {
+            when {
+                // Empty around the first order; then the first has arrived, then the second as well.
+                "/history" in it.path -> when {
+                    reads++ < 2 -> orders()
+                    sent < 2 -> orders(8 to day)
+                    else -> orders(8 to day, 9 to day)
+                }
+                "/invio_prenotazione" in it.path -> Answer(hangUp = true).also { sent++ }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                suspend fun order() = runCatching { repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null) }
+                assertThat(order().exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+                assertThat(order().getOrNull()).isEqualTo(9 to "C-9")
+            }
+        }
+    }
+
+    @Test
+    fun `an order is seen through when the app's window closes, and an older one never passes for the next`() {
+        var sent = 0
+        FakeService {
+            when {
+                "/history" in it.path -> if (sent < 2) orders() else orders(8 to day)
+                "/invio_prenotazione" in it.path -> Answer(hangUp = true, waitMs = 600).also { sent++ }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                suspend fun order() = repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null)
+                val closed = scope.launch { runCatching { order() } }
+                while (sent == 0) delay(20)
+                closed.cancelAndJoin()
+
+                // The order of the closed window arrives during the next one.
+                assertThat(runCatching { order() }.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+                assertThat(service.count("POST", "/invio_prenotazione")).isEqualTo(2)
+            }
+        }
+    }
+
     @Test
     fun `a refused order stays a refusal`() {
         val refused = Answer(422, """{"message":"Turno al completo"}""")
@@ -200,6 +283,43 @@ class LostAnswerTest {
                 assertWithMessage("$name, balance $after").that(service.count("POST", "/wallets/recharge")).isEqualTo(1)
             }
         }
+    }
+
+    /** Tops up by 5 euros without an answer, as often as there are [balances]: before and after each. */
+    private fun topUps(vararg balances: Pair<Long, Long>): List<Boolean> {
+        var sent = 0
+        var asked = 0
+        return FakeService {
+            when {
+                it.path.endsWith("/info") -> balance(if (asked < sent) balances[sent - 1].second else balances[asked].first)
+                it.method == "POST" -> Answer(hangUp = true).also { sent++ }
+                else -> Answer(200, "[]")
+            }
+        }.use { service ->
+            runBlocking {
+                coffee.saveAuth(
+                    CoffeecAppAuth("access", "refresh", "uid-a", "Bearer", System.currentTimeMillis() + 3_600_000),
+                    "+390000000000",
+                )
+                val repository = CoffeecAppRepositoryImpl(CoffeecAppApi { toService(service) }, coffee, ble, scope)
+                List(balances.size) {
+                    val result = runCatching { repository.rechargeWithCard("card", 5_000) }
+                    if (result.isFailure) assertThat(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+                    asked++
+                    result.isSuccess
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an older top-up of the same amount that arrives late is not taken for this one`() {
+        assertThat(topUps(1_000L to 1_000L, 1_000L to 6_000L, 6_000L to 11_000L)).containsExactly(false, false, false).inOrder()
+    }
+
+    @Test
+    fun `once the older top-up is in the balance the next one is recognised again`() {
+        assertThat(topUps(1_000L to 1_000L, 6_000L to 11_000L)).containsExactly(false, true).inOrder()
     }
 
     @Test

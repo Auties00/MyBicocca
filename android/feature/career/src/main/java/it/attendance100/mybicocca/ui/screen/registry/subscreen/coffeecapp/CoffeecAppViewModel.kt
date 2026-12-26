@@ -106,6 +106,8 @@ enum class CoffeecAppHomeMessage {
     CardAdded,
     CardRemoved,
     TopUpCompleted,
+    TopUpUnclear,
+    PaymentUnclear,
     DeleteAccountFailed,
 }
 
@@ -235,10 +237,17 @@ data class CoffeecAppUiState(
     val emulationUnsupported: Boolean = false,
     val dispenser: CoffeecAppDispenserState = CoffeecAppDispenserState.Idle,
     val homeMessage: CoffeecAppHomeMessage? = null,
+    /**
+     * By CoffeecApp user, a top-up or a payment that turned out unclear after its page was left.
+     * It stays until the student dismisses it: it is what keeps them from paying twice.
+     */
+    val unclearByUser: Map<String, CoffeecAppHomeMessage> = emptyMap(),
     /** Set by the home's QR card: the dispenser page opens straight on the camera, once. */
     val scanOnOpen: Boolean = false,
 ) {
     val page: CoffeecAppPage get() = pages.last()
+
+    val message: CoffeecAppHomeMessage? get() = homeMessage ?: session?.let { unclearByUser[it.uid] }
 
     val lowBalance: Boolean
         get() = session?.wallet?.isBelowDispenserMinimum == true
@@ -278,6 +287,13 @@ class CoffeecAppViewModel @Inject constructor(
     private var emulationTimeoutJob: Job? = null
     private var openJob: Job? = null
     private var dispatchJob: Job? = null
+
+    /**
+     * A payment to a machine is on its way. It can't be called back any more, so leaving the page
+     * doesn't end it, and no other one starts meanwhile.
+     */
+    @Volatile
+    private var paying = false
     private var pendingBrowserFlow: PendingBrowserFlow? = null
 
     init {
@@ -363,7 +379,7 @@ class CoffeecAppViewModel @Inject constructor(
                 scannedSakHex = null,
                 tagError = null,
                 tagScanning = false,
-                dispenser = CoffeecAppDispenserState.Idle,
+                dispenser = if (paying) it.dispenser else CoffeecAppDispenserState.Idle,
                 homeMessage = null,
                 emulation = it.emulation.copy(error = null),
             )
@@ -1069,6 +1085,7 @@ class CoffeecAppViewModel @Inject constructor(
 
     fun rechargeWithCard(card: CoffeecAppCard, amountMilliEuros: Long) {
         if (_state.value.paymentBusy) return
+        val payer = _state.value.session?.uid
         viewModelScope.launch {
             _state.update { it.copy(paymentBusy = true, paymentError = null) }
             try {
@@ -1098,12 +1115,7 @@ class CoffeecAppViewModel @Inject constructor(
                     )
                 }
             } catch (_: CoffeecAppPaymentUnclearException) {
-                _state.update {
-                    it.copy(
-                        paymentBusy = false,
-                        paymentError = context.getString(R.string.coffeecapp_topup_unclear),
-                    )
-                }
+                showUnclearTopUp(payer)
             } catch (_: Throwable) {
                 _state.update {
                     it.copy(
@@ -1114,6 +1126,17 @@ class CoffeecAppViewModel @Inject constructor(
             }
         }
     }
+
+    private fun showUnclearTopUp(payer: String?) = _state.update {
+        if (it.page == CoffeecAppPage.TopUp && it.session?.uid == payer) {
+            it.copy(paymentBusy = false, paymentError = context.getString(R.string.coffeecapp_topup_unclear))
+        } else {
+            it.copy(paymentBusy = false).withUnclear(payer, CoffeecAppHomeMessage.TopUpUnclear)
+        }
+    }
+
+    private fun CoffeecAppUiState.withUnclear(payer: String?, message: CoffeecAppHomeMessage) =
+        if (payer == null) copy(homeMessage = message) else copy(unclearByUser = unclearByUser + (payer to message))
 
     fun openPaymentSystem(system: CoffeecAppPaymentSystem) {
         _state.update { it.copy(paymentError = null) }
@@ -1138,6 +1161,7 @@ class CoffeecAppViewModel @Inject constructor(
             }
 
             is PendingBrowserFlow.VerifyCardRecharge -> {
+                val payer = _state.value.session?.uid
                 viewModelScope.launch {
                     _state.update { it.copy(paymentBusy = true, paymentError = null) }
                     try {
@@ -1155,12 +1179,7 @@ class CoffeecAppViewModel @Inject constructor(
                             )
                         }
                     } catch (_: CoffeecAppPaymentUnclearException) {
-                        _state.update {
-                            it.copy(
-                                paymentBusy = false,
-                                paymentError = context.getString(R.string.coffeecapp_topup_unclear),
-                            )
-                        }
+                        showUnclearTopUp(payer)
                     } catch (_: Throwable) {
                         _state.update {
                             it.copy(
@@ -1323,7 +1342,9 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun dismissHomeMessage() {
-        _state.update { it.copy(homeMessage = null) }
+        _state.update {
+            if (it.homeMessage != null) it.copy(homeMessage = null) else it.copy(unclearByUser = it.unclearByUser - it.session?.uid.orEmpty())
+        }
     }
 
     // Fallbacks for a tag linked by typing its UID, or before ATQA/SAK were captured: a 7- or
@@ -1407,6 +1428,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun openDispenserCode(raw: String) {
+        if (paying) return
         val trimmed = raw.trim()
         if (trimmed.startsWith("PAGOPA|", ignoreCase = true)) {
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.BillQr)) }
@@ -1462,6 +1484,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun closeDispenser() {
+        if (paying) return
         openJob?.cancel()
         openJob = null
         pollJob?.cancel()
@@ -1516,12 +1539,15 @@ class CoffeecAppViewModel @Inject constructor(
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.LowBalance)) }
             return
         }
-        dispatchJob = viewModelScope.launch {
+        val payer = _state.value.session?.uid
+        // Not the view model's scope: a payment on its way outlives the app's window as well.
+        dispatchJob = appScope.launch {
             _state.update {
                 it.copy(dispenser = CoffeecAppDispenserState.Offline(qr, OfflineDispensePhase.SCANNING))
             }
             try {
                 repository.offlineDispense(qr) { phase ->
+                    if (phase == OfflineDispensePhase.RECORDING_TRANSACTION) paying = true
                     _state.update {
                         val dispenser = it.dispenser
                         if (dispenser is CoffeecAppDispenserState.Offline) {
@@ -1529,6 +1555,7 @@ class CoffeecAppViewModel @Inject constructor(
                         } else it
                     }
                 }
+                refresh()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: CoffeecAppBluetoothUnavailableException) {
@@ -1542,12 +1569,16 @@ class CoffeecAppViewModel @Inject constructor(
                 }
             } catch (_: CoffeecAppPaymentUnclearException) {
                 _state.update {
-                    it.copy(
-                        dispenser = CoffeecAppDispenserState.Error(
-                            CoffeecAppDispenserError.PaymentUnclear,
-                            context.getString(R.string.coffeecapp_dispenser_payment_unclear_body),
-                        ),
-                    )
+                    if (it.page == CoffeecAppPage.Dispenser && it.session?.uid == payer) {
+                        it.copy(
+                            dispenser = CoffeecAppDispenserState.Error(
+                                CoffeecAppDispenserError.PaymentUnclear,
+                                context.getString(R.string.coffeecapp_dispenser_payment_unclear_body),
+                            ),
+                        )
+                    } else {
+                        it.copy(dispenser = CoffeecAppDispenserState.Idle).withUnclear(payer, CoffeecAppHomeMessage.PaymentUnclear)
+                    }
                 }
             } catch (error: CoffeecAppDispenserException) {
                 _state.update {
@@ -1556,6 +1587,12 @@ class CoffeecAppViewModel @Inject constructor(
             } catch (_: Throwable) {
                 _state.update {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.OfflineFailed))
+                }
+            } finally {
+                paying = false
+                // Nobody is on the machine's page: its next visit starts afresh.
+                _state.update {
+                    if (it.page == CoffeecAppPage.Dispenser) it else it.copy(dispenser = CoffeecAppDispenserState.Idle)
                 }
             }
         }
@@ -1583,7 +1620,7 @@ class CoffeecAppViewModel @Inject constructor(
         unwatchNfcState()
         pollJob?.cancel()
         openJob?.cancel()
-        dispatchJob?.cancel()
+        if (!paying) dispatchJob?.cancel()
         if (_state.value.emulation.active || _state.value.emulation.starting) {
             // viewModelScope is cancelled by now; the hardware must still be released.
             appScope.launch { emulator.stop() }

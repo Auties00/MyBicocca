@@ -8,6 +8,9 @@ import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.courseselection.PublicEsse3
 import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
+import it.attendance100.mybicocca.data.network.isCoffeecAppRead
+import it.attendance100.mybicocca.data.network.isCompassRead
+import it.attendance100.mybicocca.data.network.isEasyStaffRead
 import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
@@ -47,6 +50,7 @@ object RemoteClientModule {
             requestTimeoutMillis = EASYSTAFF_TIMEOUT_MS
         }
         install(HttpMetrics) { service = Service.EASYSTAFF }
+        sendChangesOnce(::isEasyStaffRead)
     }
 
     /** Esse3 with no credential, for the public offer and logistics of any programme. */
@@ -89,13 +93,13 @@ object RemoteClientModule {
     @Singleton
     fun provideCompassApi(): CompassApi = CompassApi {
         install(HttpMetrics) { service = Service.COMPASS }
-        sendChangesOnce()
+        sendChangesOnce(::isCompassRead)
     }
 
     /** CoffeecApp: OAuth + vending machines, independent of the university backends. */
     @Provides
     @Singleton
-    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi { sendChangesOnce() }
+    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi { sendChangesOnce(::isCoffeecAppRead) }
 
     /**
      * The GitHub Releases client behind the app-update check. Unauthenticated;
