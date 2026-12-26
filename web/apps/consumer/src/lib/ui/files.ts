@@ -43,6 +43,17 @@ export function download(blob: Blob, name: string): void {
 }
 
 /**
+ * Called as a file that has still to load is asked for: gives what saves it then. The installed app
+ * leaves it out if the account has changed by then, whose share sheet or dialog would offer it.
+ */
+export function askDownload(): typeof download {
+	const wanted = saveSheet.ask();
+	return (blob, name) => {
+		if (!installedOnIos() || wanted()) download(blob, name);
+	};
+}
+
+/**
  * Opens the share sheet with `file` at once. WebKit allows that only shortly after a tap (on iOS 26.5
  * after 3 s, not after 5): a file that took longer to load asks for a tap of its own.
  */
@@ -87,6 +98,7 @@ export async function openPdf(
 ): Promise<void> {
 	const tab = openNewTab();
 	const show = pdfOverPage.ask();
+	const save = askDownload();
 	if (tab) {
 		tab.document.title = name;
 		tab.document.body.style.font = '15px system-ui, sans-serif';
@@ -105,7 +117,7 @@ export async function openPdf(
 	}
 	const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
 	if (!tab || tab.closed) {
-		download(blob, name);
+		save(blob, name);
 		return;
 	}
 	const url = URL.createObjectURL(blob);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { download, openPdf } from './files.ts';
+import { askDownload, download, openPdf } from './files.ts';
 import { saveSheet } from './saveSheet.svelte.ts';
 import { pdfOverPage } from './shownPdf.svelte.ts';
 
@@ -198,6 +198,35 @@ describe('in the app installed on an iPhone, which has no downloads', () => {
 			['application/pdf', 'Slide 5.pdf']
 		]);
 		expect(saveSheet.open).toBe(false);
+	});
+
+	it('one still loading as the account changes is offered to nobody, the next one is', async () => {
+		installed(refused('NotAllowedError'));
+		const late = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+		const save = askDownload();
+		saveSheet.drop();
+		save(late, 'Ricevuta.pdf');
+		await vi.runAllTimersAsync();
+		expect([shared, saved, saveSheet.open]).toEqual([[], [], false]);
+		askDownload()(late, 'Slide 5.pdf');
+		await vi.runAllTimersAsync();
+		expect([shared.length, saveSheet.file?.name]).toEqual([1, 'Slide 5.pdf']);
+	});
+
+	it('nor is a document whose tab was blocked', async () => {
+		installed(async () => {});
+		vi.stubGlobal('window', { open: () => null });
+		let arrive: (bytes: Uint8Array) => void = () => {};
+		const opening = openPdf(
+			() => new Promise((resolve) => (arrive = resolve)),
+			'Avviso.pdf',
+			'…',
+			'Avviso'
+		);
+		saveSheet.drop();
+		arrive(new Uint8Array(1));
+		await opening;
+		expect([shared, saved]).toEqual([[], []]);
 	});
 
 	it('an event still goes to the calendar, and a Mac still has its downloads', () => {

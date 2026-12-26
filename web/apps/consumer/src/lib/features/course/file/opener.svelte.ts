@@ -5,6 +5,7 @@ import type { ResolvedPathname } from '$app/types';
 import { toDataError, type DataError } from '#lib/data/errors.ts';
 import { cache, policies } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { askDownload } from '#lib/ui/files.ts';
 import type { CourseFile } from '../content.ts';
 import { classifyFile, mimeFor, viewableKind, type FileKind, type OfficeApp } from '../files.ts';
 import { fileQuery } from '../queries.ts';
@@ -94,8 +95,9 @@ export class FileOpener {
 		if (scope === undefined || this.downloading.has(file.url)) return undefined;
 		this.downloading.add(file.url);
 		if (this.failed?.url === file.url) this.failed = null;
+		const save = askDownload();
 		try {
-			saveFile(await fetchFile(scope, file), file.name, fileMime(file));
+			saveFile(await fetchFile(scope, file), file.name, fileMime(file), save);
 			return undefined;
 		} catch (error) {
 			const failure = toDataError(error);
