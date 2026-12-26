@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -90,6 +91,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.net.UnknownHostException
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
@@ -974,6 +976,122 @@ class LibraryViewModelTest {
 
         assertThat(vm.note.value).isEqualTo("hello")
         assertThat(vm.consentAccepted.value).isTrue()
+    }
+
+    @Test
+    fun `an unclear booking ends the wizard, cannot be sent again and leads to the bookings`() = runTest {
+        val email = "mario.rossi@campus.unimib.it"
+        val vm = viewModel(account = account(), linkedEmail = email, libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Unclear(email, linked = true, cause = IOException("timeout"))
+
+        vm.events.test {
+            vm.submit()
+            vm.submit()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.BookingUnclear(email, linked = true))
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+
+        clearMocks(refreshReservations, answers = false)
+        vm.checkBookings()
+
+        assertThat(vm.backStack.value).containsExactly(LibraryPage.Home, LibraryPage.Bookings).inOrder()
+        coVerify(exactly = 1) { refreshReservations() }
+    }
+
+    @Test
+    fun `an unclear booking without a linked email names the inbox to check`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Unclear("mario.rossi@campus.unimib.it", linked = false)
+
+        vm.submit()
+
+        assertThat(vm.backStack.value.last())
+            .isEqualTo(LibraryPage.BookingUnclear("mario.rossi@campus.unimib.it", linked = false))
+    }
+
+    @Test
+    fun `submit does nothing once the page of a finished booking is open`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.Confirmed("1")
+
+        vm.submit()
+        vm.submit()
+
+        assertThat(vm.backStack.value.count { it == LibraryPage.Done }).isEqualTo(1)
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a refused booking whose seat is gone says so and goes back to the seats`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws RuntimeException("refused")
+        coEvery { getAvailableSeats("lib-1", 1, tomorrow, 120, null) } returns listOf(
+            seat(10, LocalTime.of(14, 0), placesBookable = 0),
+            seat(11, LocalTime.of(14, 0), placesBookable = 1),
+        )
+
+        vm.events.test {
+            vm.submit()
+            assertThat(awaitItem()).isEqualTo(LibraryEvent.SeatNoLongerAvailable)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Seats)
+        assertThat(vm.selectedStartTime.value).isEqualTo(LocalTime.of(14, 0))
+    }
+
+    @Test
+    fun `a refused booking with no seat left at that time goes back to the times`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws RuntimeException("refused")
+        coEvery { getAvailableSeats("lib-1", 1, tomorrow, 120, null) } returns listOf(
+            seat(10, LocalTime.of(16, 0), placesBookable = 1),
+        )
+
+        vm.events.test {
+            vm.submit()
+            assertThat(awaitItem()).isEqualTo(LibraryEvent.SlotNoLongerAvailable)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.DateTime)
+        assertThat(vm.selectedStartTime.value).isNull()
+    }
+
+    @Test
+    fun `a refused booking whose seat is still free, or one never sent, is a plain failure on Confirm`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
+            RuntimeException("refused") andThenThrows UnknownHostException()
+
+        vm.events.test {
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause).hasMessageThat().isEqualTo("refused")
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause).isInstanceOf(UnknownHostException::class.java)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
     }
 
     @Test

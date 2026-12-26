@@ -738,7 +738,13 @@
     <string name="library_cancellation_failed">Annullamento non riuscito</string>
     <string name="library_booking_failed">Prenotazione non riuscita</string>
     <string name="library_seat_unavailable">Posto non più disponibile</string>
-    <string name="library_seat_unavailable_body">Il posto scelto è stato prenotato nel frattempo. Scegline un altro.</string>
+    <string name="library_seat_unavailable_body">È stato prenotato nel frattempo: scegli un altro posto per lo stesso orario.</string>
+    <string name="library_slot_gone">Questo orario non è più prenotabile</string>
+    <string name="library_slot_gone_body">Scegli di nuovo il giorno e l\'ora.</string>
+    <string name="library_booking_unclear_title">Il posto potrebbe non essere prenotato</string>
+    <string name="library_booking_unclear_body">Affluences non ci ha detto se ha tenuto il posto. Prima di prenotare di nuovo, controlla l\'email di %1$s: se trovi un link di conferma, aprilo entro 2 ore. Se non arriva nulla, considera il posto non prenotato.</string>
+    <string name="library_booking_unclear_linked_body">Affluences non ci ha detto se ha tenuto il posto. Prima di prenotare di nuovo, controlla se lo trovi in «Le mie prenotazioni».</string>
+    <string name="library_go_to_bookings">Vai alle prenotazioni</string>
     <string name="library_opening_hours">Orari di apertura</string>
     <string name="library_my_bookings">Le mie prenotazioni</string>
     <string name="library_account">Account</string>

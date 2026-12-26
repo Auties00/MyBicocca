@@ -81,6 +81,14 @@ sealed interface LibraryPage {
     data class BookingEmailConfirm(val email: String) : LibraryPage {
         override val key = "booking_email_confirm"
     }
+
+    /**
+     * Booking wizard, final step when Affluences did not tell whether it kept the seat: where to
+     * check before booking again — "My bookings" if [linked], the inbox of [email] otherwise.
+     */
+    data class BookingUnclear(val email: String, val linked: Boolean) : LibraryPage {
+        override val key = "booking_unclear"
+    }
 }
 
 /** Pager depth governing horizontal transition direction for every [LibraryPage]. */
@@ -103,4 +111,9 @@ fun LibraryPage.depth(): Int = when (this) {
     LibraryPage.Confirm -> 6
     LibraryPage.Done -> 8
     is LibraryPage.BookingEmailConfirm -> 8
+    is LibraryPage.BookingUnclear -> 8
 }
+
+/** Whether this page tells how a booking ended: there is no way back into the wizard from it. */
+val LibraryPage.isBookingResult: Boolean
+    get() = this is LibraryPage.Done || this is LibraryPage.BookingEmailConfirm || this is LibraryPage.BookingUnclear

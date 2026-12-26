@@ -56,10 +56,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.SerializationException
 import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -632,6 +637,71 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `an answer that does not say what happened is unclear, never booked`() = runTest {
+        val email = "student@campus.unimib.it"
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        listOf(
+            AffluencesReservationResult(),
+            AffluencesReservationResult(userValidation = false),
+            AffluencesReservationResult(reservationId = 5, reservationToken = "CODE5"),
+            AffluencesReservationResult(success = "something_new"),
+        ).forEach { answer ->
+            coEvery { api.reservations.createReservation(10, any(), null) } returns answer
+
+            assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(email = email, linked = false))
+        }
+
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
+        coEvery { api.reservations.createReservation(10, any(), AffluencesAccountAuth("key", "auth")) } returns
+            AffluencesReservationResult(userValidation = false)
+
+        assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(email = email, linked = true))
+    }
+
+    @Test
+    fun `an answer lost after the request went out is unclear and not sent again`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        listOf(
+            SocketTimeoutException("timeout"),
+            IOException("unexpected end of stream"),
+            SerializationException("empty body"),
+            AffluencesException(408, null, "Request timeout"),
+            AffluencesException(500, null, "Internal server error"),
+            AffluencesException(503, null, "Service unavailable"),
+        ).forEach { cause ->
+            var requests = 0
+            coEvery { api.reservations.createReservation(10, any(), null) } coAnswers {
+                requests++
+                throw cause
+            }
+
+            assertThat(book()).isEqualTo(
+                LibraryBookingOutcome.Unclear(email = "student@campus.unimib.it", linked = false, cause = cause),
+            )
+            assertThat(requests).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a booking turned down or never sent is a failure`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        listOf(
+            AffluencesException(400, "resource_already_booked", "Already booked"),
+            AffluencesException(409, null, "Conflict"),
+            UnknownHostException("reservation.affluences.com"),
+            ConnectException("Connection refused"),
+        ).forEach { cause ->
+            coEvery { api.reservations.createReservation(10, any(), null) } throws cause
+
+            assertThat(runCatching { book() }.exceptionOrNull()).isSameInstanceAs(cause)
+        }
+    }
+
+    @Test
     fun `bookSeat maps phone_required and email_requirements_do_not_match to domain exceptions`() = runTest {
         coEvery { accountStore.apiKey() } returns null
         coEvery { accountStore.authToken() } returns null
@@ -890,6 +960,17 @@ class LibraryRepositoryImplTest {
         websiteUrl = null,
         bookable = true,
         liveStatus = null,
+    )
+
+    private suspend fun book(): LibraryBookingOutcome = repository.bookSeat(
+        library = library(),
+        zone = zone(),
+        seat = seat(),
+        date = LocalDate.of(2026, 6, 16),
+        startTime = LocalTime.of(10, 0),
+        durationMinutes = 60,
+        email = "student@campus.unimib.it",
+        note = null,
     )
 
     private fun zone() = LibraryZone(

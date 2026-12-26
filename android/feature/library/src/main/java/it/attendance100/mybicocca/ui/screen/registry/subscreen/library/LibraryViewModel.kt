@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
@@ -89,6 +90,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -568,6 +570,13 @@ class LibraryViewModel @Inject constructor(
 
     fun finishBooking() = resetNavigation()
 
+    /** Leaves an unclear booking for "My bookings", loaded again to show whether the seat is there. */
+    fun checkBookings() {
+        resetNavigation()
+        openBookings()
+        if (linkedEmail.value != null) refresh()
+    }
+
     fun openLogin(fromBooking: Boolean = false) {
         silentCheckJob?.cancel()
         silentCheckJob = null
@@ -736,12 +745,20 @@ class LibraryViewModel @Inject constructor(
 
     private suspend fun onReturnedFromBookingLogin() {
         runCatching { clearBookingDraft() }
-        val library = _bookingLibrary.value ?: return
-        val zone = _selectedZone.value ?: return
-        val date = _selectedDate.value ?: return
-        val duration = _selectedDuration.value ?: return
-        val startTime = _selectedStartTime.value ?: return
-        val selectedSeat = _selectedSeat.value ?: return
+        recheckSelectedSeat()
+    }
+
+    /**
+     * Loads the free seats again while Confirm is open. If the chosen one is gone, goes back to
+     * where another can be picked, says so and returns true.
+     */
+    private suspend fun recheckSelectedSeat(): Boolean {
+        val library = _bookingLibrary.value ?: return false
+        val zone = _selectedZone.value ?: return false
+        val date = _selectedDate.value ?: return false
+        val duration = _selectedDuration.value ?: return false
+        val startTime = _selectedStartTime.value ?: return false
+        val selectedSeat = _selectedSeat.value ?: return false
 
         _seatsStatus.value = SyncStatus.Refreshing
         runCatching {
@@ -750,7 +767,7 @@ class LibraryViewModel @Inject constructor(
             onSuccess = { seats ->
                 if (_backStack.value.lastOrNull() != LibraryPage.Confirm) {
                     _seatsStatus.value = SyncStatus.Idle
-                    return
+                    return false
                 }
                 _seats.value = Loadable.Loaded(seats)
                 _seatsStatus.value = SyncStatus.Idle
@@ -763,12 +780,14 @@ class LibraryViewModel @Inject constructor(
                         _selectedSeat.value = null
                         cutBackStackTo(LibraryPage.Seats)
                         _events.send(LibraryEvent.SeatNoLongerAvailable)
+                        return true
                     }
                     else -> {
                         _selectedSeat.value = null
                         _selectedStartTime.value = null
                         cutBackStackTo(LibraryPage.DateTime)
-                        _events.send(LibraryEvent.SeatNoLongerAvailable)
+                        _events.send(LibraryEvent.SlotNoLongerAvailable)
+                        return true
                     }
                 }
             },
@@ -776,6 +795,7 @@ class LibraryViewModel @Inject constructor(
                 _seatsStatus.value = SyncStatus.Idle
             },
         )
+        return false
     }
 
     /**
@@ -1207,6 +1227,8 @@ class LibraryViewModel @Inject constructor(
 
     fun submit() {
         if (_submitting.value) return
+        // The page that tells how a booking ended slides in over a button that can still be tapped.
+        if (_backStack.value.lastOrNull() != LibraryPage.Confirm) return
         val library = _bookingLibrary.value ?: return
         val zone = _selectedZone.value ?: return
         val seat = _selectedSeat.value ?: return
@@ -1243,6 +1265,10 @@ class LibraryViewModel @Inject constructor(
                         is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
                         is LibraryBookingOutcome.AwaitingEmailConfirmation ->
                             push(LibraryPage.BookingEmailConfirm(outcome.email))
+                        is LibraryBookingOutcome.Unclear -> {
+                            outcome.cause?.let { Telemetry.handled(it) }
+                            push(LibraryPage.BookingUnclear(outcome.email, outcome.linked))
+                        }
                     }
                 },
                 onFailure = { cause ->
@@ -1255,10 +1281,9 @@ class LibraryViewModel @Inject constructor(
                         }
                         is LibraryEmailNotAllowedException ->
                             _events.send(LibraryEvent.BookingFailed(cause))
-                        else -> {
-                            _events.send(LibraryEvent.BookingFailed(cause))
-                            maybeLoadSeats()
-                        }
+                        // Affluences was not reached, so it cannot say which seats are free either.
+                        is IOException -> _events.send(LibraryEvent.BookingFailed(cause))
+                        else -> if (!recheckSelectedSeat()) _events.send(LibraryEvent.BookingFailed(cause))
                     }
                 },
             )

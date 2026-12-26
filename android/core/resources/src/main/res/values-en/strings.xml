@@ -737,7 +737,13 @@
     <string name="library_cancellation_failed">Cancellation failed</string>
     <string name="library_booking_failed">Booking failed</string>
     <string name="library_seat_unavailable">Seat no longer available</string>
-    <string name="library_seat_unavailable_body">The selected seat was booked in the meantime. Please choose another one.</string>
+    <string name="library_seat_unavailable_body">It has been booked in the meantime: pick another seat for the same time.</string>
+    <string name="library_slot_gone">This time can no longer be booked</string>
+    <string name="library_slot_gone_body">Pick the day and time again.</string>
+    <string name="library_booking_unclear_title">Your seat may not be booked</string>
+    <string name="library_booking_unclear_body">Affluences didn\'t tell us whether it kept the seat. Before you book again, check the inbox of %1$s: if you find a confirmation link, open it within 2 hours. If nothing arrives, assume the seat isn\'t booked.</string>
+    <string name="library_booking_unclear_linked_body">Affluences didn\'t tell us whether it kept the seat. Before you book again, check whether you find it in \"My bookings\".</string>
+    <string name="library_go_to_bookings">Go to bookings</string>
     <string name="library_opening_hours">Opening hours</string>
     <string name="library_my_bookings">My bookings</string>
     <string name="library_account">Account</string>

@@ -100,7 +100,8 @@ interface LibraryRepository {
     /**
      * Creates a booking, authenticated when a session exists or anonymously otherwise. Authenticated
      * bookings confirm immediately and re-sync the cached list; anonymous bookings await email
-     * confirmation within 2 hours.
+     * confirmation within 2 hours. Throws when Affluences turned the booking down or was never
+     * reached; once the request went out, a lost or unknown answer is [LibraryBookingOutcome.Unclear].
      */
     suspend fun bookSeat(
         library: Library,
