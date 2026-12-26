@@ -740,4 +740,31 @@
 			max-inline-size: 280px;
 		}
 	}
+
+	/* On a zoomed page the words go under their icons: beside them "Consegnato" had a few letters' width. */
+	@media (width < 280px) {
+		.headline {
+			flex-wrap: wrap;
+			overflow-wrap: anywhere;
+		}
+
+		.glyph {
+			flex: none;
+		}
+
+		.fact {
+			padding-block-start: 46px;
+			padding-inline-start: 0;
+		}
+
+		.tile {
+			inset-block-start: 0;
+		}
+	}
+
+	@media (width < 160px) {
+		.panel {
+			padding: 12px;
+		}
+	}
 </style>

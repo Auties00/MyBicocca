@@ -189,7 +189,7 @@
 
 	.facts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
 		gap: var(--sp-3) var(--sp-5);
 		margin: 0;
 		padding: var(--sp-4) var(--sp-5) var(--sp-5);
@@ -250,5 +250,19 @@
 
 	:global(html[data-large-text]) .grade {
 		flex-wrap: wrap;
+	}
+
+	/* On a zoomed page "e lode" goes under its 30, which had cut it off. */
+	@media (width < 280px) {
+		.grade {
+			flex-wrap: wrap;
+		}
+	}
+
+	@media (width < 160px) {
+		.numeral,
+		:global(html[data-large-text]) .numeral {
+			font-size: min(3rem, 37vw);
+		}
 	}
 </style>

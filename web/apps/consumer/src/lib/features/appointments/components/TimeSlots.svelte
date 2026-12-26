@@ -241,4 +241,11 @@
 			transition: none;
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.title {
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

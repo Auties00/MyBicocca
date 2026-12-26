@@ -470,4 +470,19 @@
 			flex-wrap: wrap;
 		}
 	}
+
+	/* 130 px: a page zoomed to 300%. */
+	@media (width < 160px) {
+		.hero {
+			padding: 12px;
+		}
+
+		.value {
+			font-size: 2.5rem;
+		}
+
+		.count {
+			padding-inline: 8px;
+		}
+	}
 </style>

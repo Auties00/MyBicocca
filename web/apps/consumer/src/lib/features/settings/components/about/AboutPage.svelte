@@ -188,4 +188,12 @@
 	:global(html[data-large-text]) .wordmark {
 		font-size: min(2rem, 45px);
 	}
+
+	/* 130 px, a page zoomed to 300%: the name is one word. */
+	@media (width < 160px) {
+		.wordmark,
+		:global(html[data-large-text]) .wordmark {
+			font-size: min(1.125rem, 14vw);
+		}
+	}
 </style>

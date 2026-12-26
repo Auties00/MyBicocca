@@ -319,4 +319,12 @@
 			overflow-wrap: anywhere;
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%: the label goes under the icon where the two do not fit side by side. */
+	@media (width < 160px) {
+		.btn:not(.icon-only) {
+			flex-wrap: wrap;
+			gap: 4px 6px;
+		}
+	}
 </style>
