@@ -6,7 +6,7 @@ import { lease as onDesktop } from '../devices/desktop/lease.ts';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { Skip } from './context.ts';
-import { needsLayoutShifts } from './shift.ts';
+import { layoutShift, needsLayoutShifts } from './shift.ts';
 
 const site = { url: (build: string, path: string) => `${build}/${path}` } as unknown as Site;
 
@@ -37,4 +37,17 @@ test('a browser that reports them goes on, asked once', async () => {
 	await needsLayoutShifts(onDesktop(device), site);
 	await needsLayoutShifts(onDesktop(device), site);
 	assert.deepEqual(done, ['demo/__ci/blank', 'layoutShift']);
+});
+
+test('a shift over the limit is told, with the font file that came just before it', async () => {
+	const shift = { supported: true, measured: true, value: 0.2, since: 0, shifts: 1, largest: 'div.list', at: 1075, font: null as number | null };
+	const device = { info: { browser: 'chrome', browserVersion: '143' }, call: async () => shift } as unknown as Device;
+	const told = async (font: number | null) => {
+		shift.font = font;
+		return layoutShift(device, 'map', 0).then(String, (e: Error) => e.message);
+	};
+	const plain = 'map: layout shift 0.200 > 0.1 (1 shifts, most by div.list at 1075 ms';
+	assert.equal(await told(null), `${plain})`);
+	assert.equal(await told(40), `${plain}, 40 ms after a font file came)`);
+	assert.equal(await told(900), `${plain})`);
 });

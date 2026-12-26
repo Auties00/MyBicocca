@@ -72,11 +72,20 @@ export function layoutShiftReset(): number {
 	return since;
 }
 
+/** How long before `at` the last font file had come, in ms; null if none had. Late ones redraw the text. */
+function fontBefore(at: number) {
+	const come = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+		.filter((e) => /\.woff2?(\?|$)/.test(e.name) && e.responseEnd > 0 && e.responseEnd <= at)
+		.map((e) => e.responseEnd);
+	return come.length ? Math.round(at - Math.max(...come)) : null;
+}
+
 /**
  * The CLS of the shifts since `since` (ms since the document started), or since the last
  * `layoutShiftReset`, or of the whole document (`since: 0`). `measured` is false until web-vitals has
  * reported (first paint) and always where the browser reports no shifts: a value of 0 then means
- * nothing. `largest` names the element that moved most in the burst that set the value.
+ * nothing. `largest` names the element that moved most in the burst that set the value, `at` when, and `font` how
+ * long before it the last font file had come.
  */
 export function layoutShift(options: { since?: number } = {}) {
 	start();
@@ -91,6 +100,7 @@ export function layoutShift(options: { since?: number } = {}) {
 		since: from,
 		shifts: burst.length,
 		largest: node instanceof Element ? describe(node) : null,
-		at: largest ? Math.round(largest.startTime) : null
+		at: largest ? Math.round(largest.startTime) : null,
+		font: largest ? fontBefore(largest.startTime) : null
 	};
 }

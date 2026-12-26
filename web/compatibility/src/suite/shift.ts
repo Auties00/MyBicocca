@@ -8,6 +8,9 @@ import { until } from './steps.ts';
 /** The most layout shift a page may have. */
 const MOST_SHIFT = 0.1;
 
+/** A shift this soon after a font file, in ms, is said to be: on a slow machine it may be the text drawn anew. */
+const FONT_SHIFT = 300;
+
 const noShifts = (d: Device) => `${d.info.browser} ${d.info.browserVersion} reports no layout shifts`;
 /** By the device's `info`: every scenario has a lease of its own, and all pass the same one on. */
 const asked = new WeakMap<Device['info'], boolean>();
@@ -43,9 +46,10 @@ export async function layoutShift(d: Device, where: string, since?: number) {
 		250
 	);
 	if (!shift.supported) skip(noShifts(d));
+	const font = shift.font !== null && shift.font <= FONT_SHIFT ? `, ${shift.font} ms after a font file came` : '';
 	if (shift.value > MOST_SHIFT)
 		throw Error(
-			`${where}: layout shift ${shift.value.toFixed(3)} > ${MOST_SHIFT} (${shift.shifts} shifts, most by ${shift.largest ?? 'an unnamed element'} at ${shift.at} ms)`
+			`${where}: layout shift ${shift.value.toFixed(3)} > ${MOST_SHIFT} (${shift.shifts} shifts, most by ${shift.largest ?? 'an unnamed element'} at ${shift.at} ms${font})`
 		);
 	return shift.value;
 }
