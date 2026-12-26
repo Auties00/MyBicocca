@@ -3,6 +3,7 @@
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { IDLE_WAIT } from './capabilities.ts';
 import { closePageMenu, displayed, gone, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
@@ -36,7 +37,9 @@ test('any other error of the session is not taken for an element gone', async ()
  * (iPadOS 26.5 on the rented Mac, 24 Dec 2026: "No Results for “Multitasking & Gestures”", the page a
  * row of the sidebar), and the page's options as 26.5 labels them.
  */
-function settingsApp(list: string[], found?: string) {
+function settingsApp(list: string[], found?: string, moving = 0) {
+	const settingsAsked: { defaultActiveApplication: string; waitForIdleTimeout: number }[] = [];
+	const looks: string[] = [];
 	const pressed: string[] = [];
 	const typed: string[] = [];
 	const shown = new Set(list);
@@ -47,12 +50,19 @@ function settingsApp(list: string[], found?: string) {
 			: predicate.includes(`label == "${id}"`) || (id.includes(',') && predicate.includes(`label BEGINSWITH "${id.slice(0, id.indexOf(','))},"`));
 	const browser = {
 		execute: async () => true,
-		updateSettings: async () => {},
+		updateSettings: async (settings: { defaultActiveApplication: string; waitForIdleTimeout: number }) => {
+			settingsAsked.push(settings);
+		},
+		getElementRect: async (id: string) => {
+			looks.push(id);
+			return { x: 0, y: moving-- > 0 ? 900 - 40 * looks.length : 300, width: 300, height: 44 };
+		},
 		findElements: async (_using: string, predicate: string) =>
 			[...shown, 'search'].filter((id) => matches(id, predicate)).map((id) => ({ 'element-6066-11e4-a52f-4d0cdf86b8b9': id })),
 		isElementDisplayed: async () => true,
 		elementClick: async (id: string) => {
 			pressed.push(id);
+			if (id === list[0]) assert.ok(moving <= 0, 'pressed while the list still ran on');
 			if (id === 'Multitasking & Gestures') for (const r of page) shown.add(r);
 		},
 		elementClear: async () => {},
@@ -63,7 +73,7 @@ function settingsApp(list: string[], found?: string) {
 		getElementAttribute: async () => typed.at(-1)
 	} as unknown as WebdriverIO.Browser;
 	const ui: Native = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 820, height: 1180 }) };
-	return { ui, pressed, typed };
+	return { ui, pressed, typed, settingsAsked };
 }
 
 test("a turned iPad's sidebar is scrolled in itself, not in the page beside it", { timeout: 60_000 }, async () => {
@@ -98,6 +108,21 @@ test('Settings by its search when its list does not have the page', { timeout: 6
 	await settings(app.ui, 'Multitasking & Gestures', 'Windowed Apps', true);
 	assert.deepEqual(app.pressed, ['search', 'Multitasking & Gestures', 'Windowed Apps, Resize and arrange multiple windows in a single space to multitask with ease.']);
 	assert.deepEqual(app.typed, ['Multitasking & Gestures']);
+});
+
+test('a row of a list that still runs on is pressed once it stands still', { timeout: 30_000 }, async () => {
+	const app = settingsApp(['Multitasking & Gestures'], undefined, 4);
+	await settings(app.ui, 'Multitasking & Gestures', 'Windowed Apps', true);
+	assert.equal(app.pressed[0], 'Multitasking & Gestures');
+});
+
+test("Settings is waited for as long as XCTest does by itself, the browser for a second again after it", { timeout: 30_000 }, async () => {
+	const app = settingsApp(['Multitasking & Gestures']);
+	await settings(app.ui, 'Multitasking & Gestures', 'Windowed Apps');
+	assert.deepEqual(app.settingsAsked, [
+		{ defaultActiveApplication: 'com.apple.Preferences', waitForIdleTimeout: 10 },
+		{ defaultActiveApplication: 'auto', waitForIdleTimeout: IDLE_WAIT }
+	]);
 });
 
 test('an option by any of its names, whole or before the comma of a longer label', () => {

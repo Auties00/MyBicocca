@@ -6,6 +6,7 @@
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
 import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
+import { IDLE_WAIT } from './capabilities.ts';
 import { nativeElements } from './geometry.ts';
 import { quote } from './popups.ts';
 
@@ -79,6 +80,15 @@ async function appear(ui: Native, predicate: string, missing: string, timeout = 
 	}
 }
 
+/**
+ * Whose elements are asked for next: the browser's, or another app's, whose animations a touch then waits
+ * for as long as XCTest does by itself. Only Safari was seen never to say that its own are over (IDLE_WAIT).
+ */
+async function turnTo(ui: Native, app: string) {
+	const browser = app === 'auto' || app === ui.bundle;
+	await ui.browser.updateSettings({ defaultActiveApplication: app, waitForIdleTimeout: browser ? IDLE_WAIT : 10 });
+}
+
 /** A finger's flick or scroll, in points: pressed briefly, moved at a speed, let go. */
 export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
 	const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -116,13 +126,13 @@ export async function hold(ui: Native, from: Point, to: Point, seconds = 0.6) {
 /** The browser's own window (points): the whole screen, or its part in Split View, Slide Over, a window. */
 export async function appWindow(ui: Native): Promise<Rect> {
 	await ui.native();
-	await ui.browser.updateSettings({ defaultActiveApplication: ui.bundle });
+	await turnTo(ui, ui.bundle);
 	try {
 		const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
 		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return await rectOf(ui, id);
 		throw new DeviceFault("The browser's window is not in the accessibility tree");
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 }
 
@@ -141,13 +151,13 @@ export async function settings(ui: Native, page: string, option: string | readon
 	await ui.native();
 	await ui.browser.execute('mobile: terminateApp', { bundleId: 'com.apple.Preferences' });
 	await ui.browser.execute('mobile: launchApp', { bundleId: 'com.apple.Preferences' });
-	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.Preferences' });
+	await turnTo(ui, 'com.apple.Preferences');
 	try {
 		await delay(1600);
 		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR))) await throughSearch(ui, page);
 		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 		await ui.browser.execute('mobile: activateApp', { bundleId: ui.bundle });
 		await delay(1000);
 	}
@@ -208,6 +218,17 @@ async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<bo
 	for (let tries = 0; tries < 10; tries++) {
 		const [id] = await displayed(ui, predicate);
 		if (id) {
+			// A list that still runs on is only stopped by a finger: pressed once it stands still.
+			for (let was = await rectOf(ui, id), looks = 1; ; looks++) {
+				await delay(200);
+				const now = await rectOf(ui, id);
+				if (now.x === was.x && now.y === was.y) break;
+				if (looks === 10) {
+					console.log(`The list still moves after ${looks} looks: its row is pressed all the same (${predicate})`);
+					break;
+				}
+				was = now;
+			}
 			await ui.browser.elementClick(id);
 			await delay(900);
 			return true;
@@ -544,7 +565,7 @@ export async function desktopSite(ui: Native, desktop: boolean) {
 export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | 'split-half' | 'split-third' | 'slide-over'>) {
 	const own = await appWindow(ui);
 	const centre = own.x + own.width / 2;
-	await ui.browser.updateSettings({ defaultActiveApplication: ui.bundle });
+	await turnTo(ui, ui.bundle);
 	let control: string | undefined;
 	try {
 		for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
@@ -568,11 +589,16 @@ export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | '
 		const item = { full: 'Full Screen', 'split-half': 'Split View', 'split-third': 'Split View', 'slide-over': 'Slide Over' }[mode];
 		await press(ui, labelled([item]), `The multitasking menu's ${item}`);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 	if (mode === 'full') return;
 	// The Home Screen shows to pick the app beside the browser.
-	await press(ui, `type == "XCUIElementTypeIcon" AND label == "Settings"`, 'The Settings icon on the Home Screen', 15000);
+	await turnTo(ui, 'com.apple.springboard');
+	try {
+		await press(ui, `type == "XCUIElementTypeIcon" AND label == "Settings"`, 'The Settings icon on the Home Screen', 15000);
+	} finally {
+		await turnTo(ui, 'auto');
+	}
 	await delay(1500);
 	if (mode === 'split-third') {
 		// The divider is the browser's window's inner edge, whichever side the browser is on; dragged so
@@ -607,15 +633,14 @@ export async function stageManager(ui: Native, on: boolean, model: string, versi
 	await ui.native();
 	await flick(ui, { x: screen.width - 12, y: 2 }, { x: screen.width - 12, y: screen.height * 0.5 }, 300);
 	await delay(1200);
-	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	await turnTo(ui, 'com.apple.springboard');
 	try {
-		const [toggle] = await displayed(ui, `label ==[c] "Stage Manager" AND type IN {"XCUIElementTypeButton", "XCUIElementTypeSwitch"}`);
-		if (!toggle) throw noStageManager(model, version, 'Control Center');
+		const toggle = await appear(ui, `label ==[c] "Stage Manager" AND type IN {"XCUIElementTypeButton", "XCUIElementTypeSwitch"}`, noStageManager(model, version, 'Control Center').message);
 		const value = String(await ui.browser.getElementAttribute(toggle, 'value'));
 		if ((value === '1' || /^on$/i.test(value)) !== on) await ui.browser.elementClick(toggle);
 		await delay(800);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 	// Control Center goes as it came: a flick from the bottom up.
 	await flick(ui, { x: screen.width / 2, y: screen.height - 4 }, { x: screen.width / 2, y: screen.height * 0.3 }, 300);
@@ -631,7 +656,7 @@ export async function stageManager(ui: Native, on: boolean, model: string, versi
  */
 export async function resizeWindow(ui: Native, dx: number, dy: number) {
 	await ui.native();
-	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const before = await windowCards(ui);
 		const grabbers = await displayed(ui, 'name == "resize-grabber"');
@@ -645,7 +670,7 @@ export async function resizeWindow(ui: Native, dx: number, dy: number) {
 		if (after.length !== before.length)
 			throw new DeviceFault(`Resizing the window changed the browser's windows from ${before.length} to ${after.length}: the drag met the page, not the window's corner`);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 }
 
@@ -673,10 +698,15 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	await delay(1500);
 	const icon = `type == "XCUIElementTypeIcon" AND label == ${quote(name)}`;
 	const { width, height } = await ui.window();
-	// New icons go to the last page of the Home Screen.
-	for (let page = 0; page < 6 && !(await displayed(ui, icon)).length; page++) {
-		await flick(ui, { x: width * 0.85, y: height / 2 }, { x: width * 0.15, y: height / 2 }, 250);
-		await delay(800);
+	await turnTo(ui, 'com.apple.springboard');
+	try {
+		// New icons go to the last page of the Home Screen.
+		for (let page = 0; page < 6 && !(await displayed(ui, icon)).length; page++) {
+			await flick(ui, { x: width * 0.85, y: height / 2 }, { x: width * 0.15, y: height / 2 }, 250);
+			await delay(800);
+		}
+		await press(ui, icon, `The ${name} icon on the Home Screen`);
+	} finally {
+		await turnTo(ui, 'auto');
 	}
-	await press(ui, icon, `The ${name} icon on the Home Screen`);
 }
