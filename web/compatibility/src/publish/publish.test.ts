@@ -324,6 +324,23 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		}
 	});
 
+	test('says that a run is only one wave, and names what it did not run', async () => {
+		const matrix = [...targets, ...targets.filter((t) => t.id === 'ubuntu-24.04-chrome').map((t) => ({ ...t, id: 'chrome-150' }))].filter((t) => ['ubuntu-24.04-chrome', 'chrome-150'].includes(t.id));
+		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'first' }, store: withBaselines().store, fetcher: github().fetcher, targets: matrix, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.match(result.comment, /This run is the first of two waves: 1 of 2 targets/);
+		assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Not in this run: chrome-150\./);
+	});
+
+	test('a second wave leaves the first wave’s comment and its ticks alone', async () => {
+		const gh = github();
+		const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
+		const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: 'second' }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, false);
+		assert.ok(!existsSync(join(root, 'comment.md')));
+		assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
+		assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
+	});
+
 	test('carries over a tick from the bot’s comment while the page looks as approved', async () => {
 		const s3 = withBaselines();
 		// Run 8 showed the same home picture, and its comment was ticked.

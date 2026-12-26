@@ -1,4 +1,6 @@
 name: Web App
+# The second wave's runs by name (SECOND_RUN in web/compatibility/src/config/selection.ts); else GitHub's own.
+run-name: "${{ inputs.selection == 'second' && 'Web App: second wave' || '' }}"
 
 on:
   push:
@@ -32,14 +34,27 @@ on:
         description: Pull request this run is for (empty for none)
         required: false
         default: ''
+      selection:
+        description: Which compatibility targets run (web/compatibility/src/config/selection.ts)
+        type: choice
+        options: [first, second, all]
+        default: first
+
+env:
+  # Pull requests and pushes to main run the first wave, about a day; the second, every other target,
+  # or all of them only when started by hand.
+  MYBICOCCA_SELECTION: ${{ inputs.selection || 'first' }}
 
 permissions:
   contents: read
 
 # A run takes hours: one that started finishes, and the newest commit gets the next full run. A
-# closed pull request's run stops, so its previews are deleted at once and stay deleted.
+# closed pull request's run stops, so its previews are deleted at once and stay deleted. The second
+# wave has a queue of its own: the next commit doesn't wait for its end, and it goes on when the pull
+# request is closed. It does take up to 18 of the 20 machines GitHub gives at once, so a first wave
+# started meanwhile, and a release after it, take longer.
 concurrency:
-  group: web-app-${{ github.event.pull_request.number || inputs.pr || github.ref }}
+  group: web-app-${{ inputs.selection == 'second' && format('second-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 jobs:
@@ -571,7 +586,8 @@ jobs:
   # The required check. Nothing needs it, so approving pictures (ticking them in the bot's comment,
   # then re-running this job) re-runs nothing else.
   verified:
-    name: Web compatibility gate
+    # A name of its own for the second wave, so that it never passes for the first one's check.
+    name: Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || '' }}
     if: always() && github.event.action != 'closed'
     needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
     runs-on: ubuntu-latest
@@ -822,8 +838,9 @@ jobs:
   release:
     name: Deploy & verify web.mybicocca.it
     needs: verified
-    # Only main's own commits: the screenshot bot dispatches runs on pull requests' branches too.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    # Only a push to main, after its own first wave's gate: a run started by hand releases nothing,
+    # whatever it ran and however it ended. To release again, re-run the push's run.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

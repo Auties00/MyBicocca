@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { SECOND_RUN } from '../config/selection.ts';
 import { approve } from './approve.ts';
 import { MARKER } from './github.ts';
 
@@ -55,6 +56,17 @@ describe('re-running the gate when a page is ticked', () => {
 		const result = await approve({ env: event(), fetcher: gh.fetcher });
 		assert.equal(result.rerun, true);
 		assert.deepEqual(gh.reruns, ['/repos/o/r/actions/jobs/51/rerun']);
+	});
+
+	test('passes over a run of the second wave: the ticks are the first wave’s', async () => {
+		const gh = github({
+			runs: [
+				{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request', display_title: 'A pull request' },
+				{ id: 9, created_at: '2026-12-20T12:00:00Z', head_sha: 'head1', event: 'workflow_dispatch', display_title: SECOND_RUN }
+			]
+		});
+		const result = await approve({ env: event(), fetcher: gh.fetcher });
+		assert.equal(result.why, 're-ran the gate of run 2');
 	});
 
 	test('finds the gate of any run at the pull request’s head: dispatched, or a push', async () => {

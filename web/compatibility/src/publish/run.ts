@@ -38,6 +38,7 @@ import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
 import { jobsByTarget } from '../config/groups.ts';
 import { Durations, type Target } from '../config/schema.ts';
+import { leftOut, select, selectionOf } from '../config/selection.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
 import type { Appearance } from './appearance.ts';
@@ -173,13 +174,21 @@ export async function publish(options: PublishOptions) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
 	// On main (`reference`) the run is main's, whatever pull request its commit heads.
-	const run = options.reference ? runContext(env) : await withPullRequest(runContext(env), gh);
+	const selection = selectionOf(env);
+	// Nor is a run of the second wave the pull request's: the comment and its ticks are the first wave's.
+	const run =
+		selection === 'second'
+			? { ...runContext(env), pr: undefined, pullRequest: false }
+			: options.reference
+				? runContext(env)
+				: await withPullRequest(runContext(env), gh);
 	const today = options.today ?? day(new Date());
 	const notes: string[] = [];
 	/** What must fail the step once everything else is written. */
 	const errors: string[] = [];
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
-	const targets = options.targets ?? (await import('../config/matrix.ts')).targets;
+	const { targets, left } = select(options.targets ?? (await import('../config/matrix.ts')).targets, selection);
+	if (left.length) notes.push(`${leftOut(selection, targets, left)}; the full report and the gate name them.`);
 
 	let store = options.store;
 	if (!store && !run.fork) {
@@ -208,7 +217,7 @@ export async function publish(options: PublishOptions) {
 	}
 
 	const baselineUrl = (key: string) => (store && seen?.base ? store.url(`${keys.baselines(seen.base)}/${key}`) : undefined);
-	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, today, baseline: baselineUrl });
+	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, left, today, baseline: baselineUrl });
 	const links: Links = {
 		file: (path) => (store && uploaded.has(path) ? store.url(`${prefix}/${path}`) : undefined),
 		summary: (job) => (job.job?.id && run.runUrl ? `${run.runUrl}#summary-${job.job.id}` : job.job?.html_url),
@@ -259,7 +268,8 @@ export async function publish(options: PublishOptions) {
 		errors.push(...recorded.errors);
 	}
 
-	writeDurations(root, jobs, { history, targets, run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
+	// Of every target, so that the other wave's minutes are not forgotten.
+	writeDurations(root, jobs, { history, targets: [...targets, ...left], run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
 
 	if (run.summary) await core.summary.addRaw(comment, true).write();
 	return { jobs, comment, uploaded, notes, errors, appearance: seen, history, posted: posting === true };
@@ -325,6 +335,8 @@ async function uploadReport(input: {
 	seen: Appearance | undefined;
 	run: RunContext;
 	notes: string[];
+	/** The targets this run leaves to the other wave. */
+	left: readonly Target[];
 	today: string;
 	baseline: (key: string) => string | undefined;
 }) {
@@ -333,7 +345,7 @@ async function uploadReport(input: {
 	const uploaded = new Set(input.early);
 	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
 	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
-	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes, today: input.today, has: available }));
+	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${input.left.map((t) => t.id).join(', ')}.`] : [])], today: input.today, has: available }));
 	let report: string | undefined;
 	if (store) {
 		const index = await uploadAll(store, [{ key: `${prefix}/index.html`, file: join(root, 'index.html') }]);

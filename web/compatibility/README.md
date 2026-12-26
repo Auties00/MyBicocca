@@ -25,11 +25,41 @@ version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 
 the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
 desktop browsers draw the map.
 
+## The two waves
+
+The whole matrix takes two to three days on GitHub's free plan. A pull request and a push to main
+therefore run the first wave only, about a day (`src/config/selection.ts`): every browser, every
+system, every iOS and Android version and every kind of device at least once. It leaves out:
+
+- two of an Android phone's or foldable's three configurations and one of a tablet's two, though every
+  text size, theme, screen size, cutout, bar position and way of navigating runs somewhere;
+- most devices of each iOS version (one runs of 15.5, 17.5, 18.6, 26.5 and 27.0, two of 26.0 and 27.2),
+  Firefox on the iPad and on iOS 26.5, and the in-app views on iOS 15.5;
+- older desktop releases but two of Chrome, Firefox and Edge each, the Beta channels, some pairs of
+  browser and system, and the page widths in Safari.
+
+The rest is the second wave. Start it by hand, on a branch that still has the commit:
+
+```bash
+gh workflow run web-app.yml --ref <branch> -f selection=second   # or all, for both
+```
+
+The second wave has a queue and a check of its own, "Web compatibility gate (second wave)". It goes on
+when the pull request is closed, and doesn't touch the bot's comment: its results are in its run's
+summary. No run started by hand releases the app, only a push to main whose first wave passed. To
+release again, re-run that push's run.
+
+It takes up to 18 of the 20 machines GitHub gives at once, for about two days: a first wave started
+meanwhile takes longer, and on main a release with it.
+
+For `all` on an open pull request add `-f pr=<number>`. The bot's comment says that a run was one wave
+only, and the full report and the gate's summary name every target left out.
+
 ## Running a target
 
 ```bash
 npm ci
-node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system
+node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION: one wave)
 node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop targets run locally as is)
 MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches
 ```
