@@ -38,7 +38,9 @@ export interface InputWindow {
 /**
  * Where the viewport starts in the screen still, found exactly: a control's markers where `locate`
  * found them, less its centre in the page. Valid while the bars and the viewport are those it was
- * found with (each measuring of the bars gives a new object).
+ * found with (each measuring of the bars gives a new object). The middle mark is the centre only on a
+ * control not marked in a free stretch of its own (page/seek.ts `freeStretch`, a tall one under a
+ * fixed part): `locate` finds only the PIN dialog's controls, none of them tall.
  */
 const placed = new WeakMap<object, { bars: object; viewport: object | undefined; x: number; y: number; scale: number }>();
 
