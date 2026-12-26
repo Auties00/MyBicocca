@@ -2,11 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { installOpenerTracking } from './opener.ts';
 import { tooltip, tooltipState } from './tooltip.svelte.ts';
 
-let page: EventTarget & { activeElement: unknown };
+let page: EventTarget & { activeElement: unknown; elementFromPoint: () => unknown };
+/* What the page shows where the button is: the button, a bar over it, or nothing out of the window. */
+let there: unknown;
 let stop: () => void;
 
 beforeEach(() => {
-	page = Object.assign(new EventTarget(), { activeElement: null });
+	page = Object.assign(new EventTarget(), {
+		activeElement: null,
+		elementFromPoint: () => there
+	});
 	vi.stubGlobal('document', page);
 	stop = installOpenerTracking(page as unknown as Document);
 });
@@ -20,10 +25,17 @@ function button(text: string) {
 	const node = Object.assign(new EventTarget(), {
 		textContent: '',
 		getAttribute: () => text,
-		matches: (selector: string) => selector === ':focus-visible'
+		matches: (selector: string) => selector === ':focus-visible',
+		contains: (other: unknown) => other === node,
+		getBoundingClientRect: () => ({ left: 0, top: 0, width: 44, height: 44 })
 	});
 	const remove = tooltip(text)(node as unknown as HTMLElement);
+	there = node;
 	return {
+		/** A mouse comes over it, a tooltip having just gone: it shows at once. */
+		hover() {
+			node.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+		},
 		focus() {
 			page.activeElement = node;
 			node.dispatchEvent(new Event('focus'));
@@ -82,6 +94,45 @@ it('comes with the focus on another button, though no key was heard since the fi
 	await share.blur();
 	more.focus();
 	expect(shown()).toBe('Altre azioni');
+	await more.remove();
+	await share.remove();
+});
+
+it('stays with a control the keyboard scrolled to, until that is out of sight', async () => {
+	const more = button('Altre azioni');
+	page.dispatchEvent(new Event('keydown'));
+	more.focus();
+	expect(tooltipState.scrolled()).toBe(true);
+	expect(shown()).toBe('Altre azioni');
+	/* Under a bar, or out of the window. */
+	for (const other of [{}, null]) {
+		there = other;
+		more.focus();
+		expect(tooltipState.scrolled()).toBe(false);
+		expect(shown()).toBeUndefined();
+	}
+	await more.remove();
+});
+
+it('goes as a finger scrolls, though the button had it by keyboard', async () => {
+	const more = button('Altre azioni');
+	page.dispatchEvent(new Event('keydown'));
+	more.focus();
+	page.dispatchEvent(new Event('pointerdown'));
+	expect(tooltipState.scrolled()).toBe(false);
+	expect(shown()).toBeUndefined();
+	await more.remove();
+});
+
+it('goes as the page scrolls under a mouse', async () => {
+	const more = button('Altre azioni');
+	const share = button('Condividi');
+	page.dispatchEvent(new Event('keydown'));
+	more.focus();
+	share.hover();
+	expect(shown()).toBe('Condividi');
+	expect(tooltipState.scrolled()).toBe(false);
+	expect(shown()).toBeUndefined();
 	await more.remove();
 	await share.remove();
 });
