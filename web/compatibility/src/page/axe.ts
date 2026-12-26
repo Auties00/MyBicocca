@@ -345,16 +345,32 @@ export function underBar(e: Element): boolean {
 }
 
 /**
- * Whether a target-size finding has a neighbour a person can press. In a modal dialog what lies behind it
- * is no target, but axe learns that a dialog is modal from what is at a point 10 px outside it, and a
- * phone's sheet, as wide as the screen, has none there: in Safari 15.5 the tab bar behind the sheet
- * counted as next to the sheet's last row.
+ * Whether a target-size finding stands, for a target in a modal dialog. What lies behind a modal dialog can
+ * neither be pressed nor cover anything a person sees there, but axe takes it for both: it learns that a
+ * dialog is modal from what is at a point 10 px outside it, and a phone's sheet, as wide as the screen, has
+ * none there. Safari 15.5 lists the tab bar behind an open sheet over its full-width button, which axe then
+ * measured at 16.7 of its 343 px, and next to that sliver it found the sheet's own button above too close
+ * ("axe layer event", the upright iPhone 15.5, CI run axe0-155-1, 26 Dec 2026). So the two checks are judged
+ * apart, as axe accepts a target where either passes:
+ * - its size: where everything axe names as covering it lies outside the dialog, the target's own box is
+ *   measured against axe's least size; big enough, the finding goes;
+ * - its neighbours: where every one axe names lies outside the dialog, none can be pressed, and it goes.
+ * Anything of the dialog's own covering it, or too close to it, keeps the finding as axe made it, unless every
+ * neighbour axe names lies outside the dialog: axe names only the neighbours it can see.
  */
-function crowded(node: NodeResult): boolean {
+export function crowded(node: NodeResult): boolean {
 	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
 	if (!dialog || !node.element || !dialog.contains(node.element) || !modal(dialog)) return true;
-	const close = node.any.find((check) => check.id === 'target-offset')?.relatedNodes ?? [];
-	return !close.length || close.some(({ element }) => !element || dialog.contains(element));
+	const outside = (related: NodeResult['any'][number]['relatedNodes'] = []) =>
+		related.length > 0 && related.every(({ element }) => !!element && !dialog.contains(element));
+	const size = node.any.find((check) => check.id === 'target-size');
+	if (size && outside(size.relatedNodes)) {
+		const least = typeof size.data?.minSize === 'number' ? size.data.minSize : 24;
+		const box = node.element.getBoundingClientRect();
+		if (box.width >= least && box.height >= least) return false;
+	}
+	const offset = node.any.find((check) => check.id === 'target-offset');
+	return !offset || !outside(offset.relatedNodes);
 }
 
 /** Whether an open dialog is modal; Safari before 15.6 cannot say, and the app opens no other kind. */
