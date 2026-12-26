@@ -549,7 +549,8 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
  * Scrolls the marked control up, where the page or a box around it can still scroll, until its foot stands
  * `edge` CSS px above the bottom of what shows: Android's gesture handle lies over the foot of an
  * edge-to-edge page, as over a tablet's "Scollega tag" with 638 px of page left below it (CI run
- * 51877078393). How far it went; 0 where it already stood clear or nothing around it could scroll.
+ * 51877078393), and an iPad's home indicator over the page's (17.5 and 26.5: the same button, and
+ * "Paga 20,00 €", rented Mac, 26 Dec 2026). How far it went; 0 where it already stood clear or nothing around it could scroll.
  */
 export function liftFromBottom(edge: number): number {
 	const control = marked();
