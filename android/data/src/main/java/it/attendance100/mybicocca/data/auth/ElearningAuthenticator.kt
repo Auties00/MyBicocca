@@ -123,10 +123,11 @@ class ElearningAuthenticator @Inject constructor() {
         // Moodle only hands out autologin keys to clients identifying as its mobile app.
         private const val MOODLE_MOBILE_USER_AGENT = "MoodleMobile 4.5.0"
 
+        const val INVALID_PRIVATE_TOKEN = "invalidprivatetoken"
         private const val AUTOLOGIN_LOCKOUT_ERROR_CODE = "autologinkeygenerationlockout"
         private val INVALID_TOKEN_ERROR_CODES = setOf(
             MoodleException.INVALID_TOKEN,
-            "invalidprivatetoken",
+            INVALID_PRIVATE_TOKEN,
             MoodleException.ACCESS_EXCEPTION,
         )
 

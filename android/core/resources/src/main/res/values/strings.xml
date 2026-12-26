@@ -63,6 +63,18 @@
     <string name="auth_error_bad_credentials">Credenziali non valide. Controlla username e password.</string>
     <string name="auth_error_no_connection">Impossibile raggiungere il server. Controlla la connessione o riprova più tardi.</string>
     <string name="auth_error_already_signed_in">Questo account è già presente sul dispositivo.</string>
+    <string name="auth_error_elearning_incomplete">E-Learning non ha dato a MyBicocca tutto ciò che serve per restare collegato. Non abbiamo salvato niente: prova ad accedere di nuovo.</string>
+    <string name="sign_in_again_title">Accedi di nuovo</string>
+    <string name="sign_in_again_step">Passaggio %1$d di %2$d</string>
+    <string name="sign_in_again_esse3_body">Esse3 non accetta più la password salvata. Se l\'hai cambiata, inserisci quella nuova.</string>
+    <string name="sign_in_again_esse3_wrong_password">Password non corretta. Se sei sicuro che sia giusta, riprova più tardi.</string>
+    <string name="sign_in_again_esse3_unavailable">Esse3 non è disponibile al momento. Riprova più tardi.</string>
+    <string name="sign_in_again_elearning_body">Il tuo accesso a E-Learning è terminato. Accedi di nuovo con UniMiB, SPID, CIE o IDEM.</string>
+    <string name="sign_in_again_action">Accedi</string>
+    <string name="sign_in_again_later">Più tardi</string>
+    <string name="sign_in_again_esse3_stopped">Esse3 non si aggiorna: serve la tua password.</string>
+    <string name="sign_in_again_elearning_stopped">E-Learning non si aggiorna: accedi di nuovo.</string>
+    <string name="sign_in_again_both_stopped">Esse3 ed E-Learning non si aggiornano: accedi di nuovo.</string>
     <string name="auth_error_unknown">Accesso non riuscito. Riprova tra qualche istante.</string>
 
     <!-- Career picker -->
@@ -81,8 +93,6 @@
     <string name="nav_tab_registry">Servizi</string>
 
     <!-- Shell / session messages -->
-    <string name="shell_session_expired">La sessione è scaduta. Effettua di nuovo l\'accesso.</string>
-    <string name="shell_credentials_lost">Effettua di nuovo l\'accesso per continuare a usare MyBicocca.</string>
     <string name="shell_account_removed">Account rimosso</string>
     <string name="shell_new_career_available">Nuova carriera disponibile: %s</string>
     <string name="shell_update_available">Nuova versione disponibile</string>

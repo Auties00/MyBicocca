@@ -596,7 +596,7 @@ internal fun SignInFailure.toEsse3StringRes(): Int = when (this) {
     SignInFailure.BadCredentials -> R.string.auth_error_bad_credentials
     SignInFailure.NoConnection -> R.string.auth_error_no_connection
     SignInFailure.AlreadySignedIn -> R.string.auth_error_already_signed_in
-    SignInFailure.Unknown -> R.string.auth_error_unknown
+    SignInFailure.IncompleteElearning, SignInFailure.Unknown -> R.string.auth_error_unknown
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

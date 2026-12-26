@@ -8,7 +8,9 @@ import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.EndedAccess
 import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
+import it.attendance100.mybicocca.domain.model.account.SignInAgainResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
@@ -35,6 +37,17 @@ class AccountRepositoryImpl @Inject constructor(
     override fun observeAccounts(): Flow<List<Account>> = sessionManager.accounts
 
     override fun observeEvents(): Flow<AccountEvent> = sessionManager.events
+
+    override fun observeEndedAccess(): Flow<Map<AccountId, EndedAccess>> = sessionManager.endedAccess
+
+    override suspend fun signInAgainToEsse3(accountId: AccountId, password: String): SignInAgainResult =
+        sessionManager.signInAgainToEsse3(accountId, password)
+
+    override suspend fun signInAgainToElearning(
+        accountId: AccountId,
+        wsToken: String,
+        privateToken: String?,
+    ): SignInAgainResult = sessionManager.signInAgainToElearning(accountId, wsToken, privateToken)
 
     override suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult =
         sessionManager.verifyEsse3(username, password)

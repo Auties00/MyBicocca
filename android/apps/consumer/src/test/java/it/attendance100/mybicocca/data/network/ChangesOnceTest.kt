@@ -138,7 +138,7 @@ class ChangesOnceTest {
     @Test
     fun `every client that can change something has the rule`() {
         val clients = mapOf(
-            "Esse3" to Esse3ApiFactory(mockk(relaxed = true)).create(AccountCredentials("a", "b"), {}, {}),
+            "Esse3" to Esse3ApiFactory(mockk(relaxed = true)).create(AccountCredentials("a", "b")),
             "E-Learning" to ElearningApiFactory().create().moodle,
             "canteen" to RemoteClientModule.provideCompassApi(),
             "CoffeecApp" to RemoteClientModule.provideCoffeecAppApi(),

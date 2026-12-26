@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.auth
 
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.data.network.isMoodleRead
 import it.attendance100.mybicocca.data.network.sendChangesOnce
@@ -16,7 +17,9 @@ import javax.inject.Singleton
  * in place later through [ElearningApi.updateMoodleSessionCookie].
  */
 @Singleton
-class ElearningApiFactory @Inject constructor() {
+class ElearningApiFactory(private val configure: HttpClientConfig<*>.() -> Unit) {
+    @Inject
+    constructor() : this({})
 
     fun create(moodleSessionCookie: String? = null): ElearningApi =
         ElearningApi(
@@ -30,6 +33,7 @@ class ElearningApiFactory @Inject constructor() {
             }
             install(HttpMetrics) { serviceOf = ::elearningService }
             sendChangesOnce(isRead = ::isMoodleRead)
+            configure()
         }
 
     /**

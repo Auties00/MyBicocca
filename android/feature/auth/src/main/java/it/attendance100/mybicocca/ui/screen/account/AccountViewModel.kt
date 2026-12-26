@@ -151,8 +151,6 @@ class AccountViewModel @Inject constructor(
 
     private fun mapDomainEvent(event: DomainAccountEvent): AccountEvent = when (event) {
         is DomainAccountEvent.NewCareerAvailable -> AccountEvent.NewCareerAvailable(event.accountId, event.career)
-        is DomainAccountEvent.RequireReauth -> AccountEvent.RequireReauth(event.accountId, event.cause)
-        is DomainAccountEvent.CredentialsLost -> AccountEvent.CredentialsLost(event.accountId)
     }
 
     private companion object {

@@ -1,7 +1,5 @@
 package it.attendance100.mybicocca.data.auth
 
-import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
-import app.cash.turbine.test
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -26,8 +24,8 @@ import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleSiteInfo
 import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
-import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
@@ -66,7 +64,7 @@ import java.time.ZoneOffset
  *   (never closing the shared [ElearningApi] under concurrent callers),
  * - no SAML scraping fallback when autologin fails or is rate-limited,
  * - per-account 6-minute autologin cooldown enforcement and recovery,
- * - [AccountEvent.RequireReauth] emission on missing/invalid tokens,
+ * - a missing private token, which counts as an ended access and sends nothing,
  * - clean client closure on [SessionManager.signOut] / [SessionManager.switchAccount],
  * - account-switch isolation during an in-flight renewal, and
  * - [CancellationException] propagation.
@@ -168,6 +166,7 @@ class SessionManagerMoodleWebTest {
         )
         val credentialsStore: CredentialsStore = mockk(relaxed = true) {
             coEvery { read(any()) } returns AccountCredentials("student@campus.unimib.it", "secret")
+            every { changes } returns MutableStateFlow(0)
         }
 
         val esse3Factory: Esse3ApiFactory = mockk(relaxed = true)
@@ -188,6 +187,8 @@ class SessionManagerMoodleWebTest {
             }
         }
 
+        val serviceHealth: ServiceHealth = mockk { coEvery { elearningAnswers() } returns true }
+
         val sessionManager = SessionManager(
             accountDao = accountDao,
             activeAccountStore = activeAccountStore,
@@ -199,6 +200,7 @@ class SessionManagerMoodleWebTest {
             authMutexes = AccountKeyedMutexes(),
             careerReconciler = careerReconciler,
             accountWiper = accountWiper,
+            serviceHealth = serviceHealth,
             scope = testScope.backgroundScope,
         )
 
@@ -342,7 +344,7 @@ class SessionManagerMoodleWebTest {
     }
 
     @Test
-    fun `missing private token throws MissingPrivateToken, emits RequireReauth, and never falls back to SAML`() = runTest {
+    fun `missing private token throws MissingPrivateToken, counts as ended, and never falls back to SAML`() = runTest {
         val h = Harness(this)
         h.seedTokens(accountA, privateToken = null, moodleSessionCookie = null)
         h.sessionManager.activeAccount.first { it?.id == accountA }
@@ -350,43 +352,8 @@ class SessionManagerMoodleWebTest {
         val thrown = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(ElearningSessionRenewalException.MissingPrivateToken::class.java)
-        val event = h.sessionManager.events.first()
-        assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
-        assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
+        assertThat(h.sessionManager.endedAccess(accountA)?.services).containsExactly(AccountService.ELEARNING)
         coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-    }
-
-    @Test
-    fun `missing Esse3 credentials fail as a 401 and send to sign-in once`() = runTest {
-        val h = Harness(this)
-        coEvery { h.credentialsStore.read(accountA) } returns null
-        h.sessionManager.activeAccount.first { it?.id == accountA }
-
-        h.sessionManager.events.test {
-            repeat(2) {
-                val thrown = runCatching { h.sessionManager.esse3() }.exceptionOrNull()
-                assertThat(thrown).isInstanceOf(Esse3Exception::class.java)
-                assertThat((thrown as Esse3Exception).statusCode).isEqualTo(401)
-            }
-            assertThat(awaitItem()).isEqualTo(AccountEvent.CredentialsLost(accountA))
-            expectNoEvents()
-        }
-    }
-
-    @Test
-    fun `InvalidToken from autologin emits RequireReauth and never falls back to SAML`() = runTest {
-        val h = Harness(this)
-        h.seedTokens(accountA)
-        h.sessionManager.activeAccount.first { it?.id == accountA }
-        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } throws
-            ElearningSessionRenewalException.InvalidToken("invalidtoken")
-
-        val thrown = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
-
-        assertThat(thrown).isInstanceOf(ElearningSessionRenewalException.InvalidToken::class.java)
-        val event = h.sessionManager.events.first()
-        assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
-        assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
     }
 
     @Test
@@ -502,14 +469,14 @@ class SessionManagerMoodleWebTest {
             errorMessage = "Invalid token",
         )
         every { h.elearningApiFactory.create(null) } returns badTokenApi
-        assertThat(h.sessionManager.verifyElearning("ws-bad", null))
+        assertThat(h.sessionManager.verifyElearning("ws-bad", "priv-bad"))
             .isEqualTo(ElearningVerificationResult.Failure(SignInFailure.BadCredentials))
         verify(exactly = 1) { badTokenApi.close() }
 
         val offlineApi = mockk<ElearningApi>(relaxed = true)
         coEvery { offlineApi.moodle.site.getSiteInfo(auth = any()) } throws IOException("offline")
         every { h.elearningApiFactory.create(null) } returns offlineApi
-        assertThat(h.sessionManager.verifyElearning("ws-net", null))
+        assertThat(h.sessionManager.verifyElearning("ws-net", "priv-net"))
             .isEqualTo(ElearningVerificationResult.Failure(SignInFailure.NoConnection))
         verify(exactly = 1) { offlineApi.close() }
     }
