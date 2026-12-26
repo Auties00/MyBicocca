@@ -18,7 +18,8 @@ import {
  * which `quiz.elearning.ts` answers): Algorithms has two graded attempts, Databases one running
  * against the clock, Statistics and Programming finished ones, the rest none. Starting, saving
  * and submitting change them, and a submitted quiz counts as completed on the course page. Each
- * quiz words a band of grades with the teacher's overall feedback.
+ * quiz words a band of grades with the teacher's overall feedback. The quiz still to open
+ * (`laterQuiz`) has no attempts, and takes none.
  */
 
 const SERVER = 'https://elearning.unimib.it/webservice/rest/server.php';
@@ -535,7 +536,24 @@ export const routes = [
 		});
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_quiz_access_information`, async (request) => {
-		const course = courseOfQuiz(Number((await request.form()).get('quizid')));
+		const quizId = Number((await request.form()).get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id) {
+			const opens = DemoElearning.laterQuiz.opensAt();
+			return json({
+				canattempt: true,
+				canmanage: false,
+				canpreview: false,
+				canreviewmyattempts: true,
+				canviewreports: false,
+				accessrules: [
+					`Il quiz aprirà il ${opens.toLocaleString('it-IT', { dateStyle: 'full', timeStyle: 'short' })}`
+				],
+				activerulenames: ['quizaccess_openclosedate'],
+				preventaccessreasons: ['Questo quiz al momento non è disponibile'],
+				warnings: []
+			});
+		}
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		const closes = DemoElearning.quizClosesAt(course);
 		return json({
@@ -559,7 +577,10 @@ export const routes = [
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_attempt_access_information`, async (request) => {
 		const form = await request.form();
-		const course = courseOfQuiz(Number(form.get('quizid')));
+		const quizId = Number(form.get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id)
+			return json({ isfinished: false, preventnewattemptreasons: [], warnings: [] });
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		const own = attempts().filter((item) => item.course === course);
 		const requested = Number(form.get('attemptid') ?? 0);
@@ -583,7 +604,9 @@ export const routes = [
 		});
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_combined_review_options`, async (request) => {
-		const course = courseOfQuiz(Number((await request.form()).get('quizid')));
+		const quizId = Number((await request.form()).get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id) return json(combinedReview([]));
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		return json(combinedReview(attempts().filter((item) => item.course === course)));
 	}),

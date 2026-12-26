@@ -342,6 +342,22 @@ function summaryWithFigure(course: DemoCourse, number: number): string {
 	return `<p>Lo schema visto a lezione, da tenere sotto mano per gli esercizi:</p><p><img src="${SITE}/pluginfile.php/${900000 + id}/course/section/${id}/schema_albero.svg" alt="Schema di un albero binario di ricerca" width="320" height="200"></p>`;
 }
 
+/** The quiz still to open, in the week it is about. */
+function laterQuiz(course: DemoCourse, week: number): ModuleSpec[] {
+	const quiz = DemoElearning.laterQuiz;
+	if (course !== quiz.course || week !== quiz.week) return [];
+	return [
+		{
+			index: quiz.index,
+			name: quiz.title,
+			modname: 'quiz',
+			instance: quiz.id,
+			tracked: true,
+			dates: [{ label: 'Apertura:', timestamp: epochSeconds(quiz.opensAt()), dataid: 'timeopen' }]
+		}
+	];
+}
+
 /** The forums of `course`'s page, as `forum.ts` answers them: Statistics has only announcements. */
 function forums(course: DemoCourse): ModuleSpec[] {
 	const specs: ModuleSpec[] = [
@@ -402,7 +418,8 @@ export function demoSections(course: DemoCourse) {
 					tracked: true
 				},
 				pdf(course, base + 2, `Esercizi ${week + 1}`, `esercizi_${week + 1}.pdf`),
-				...extras(course, week, base)
+				...extras(course, week, base),
+				...laterQuiz(course, week)
 			],
 			week === 2 ? summaryWithFigure(course, week + 1) : ''
 		);
