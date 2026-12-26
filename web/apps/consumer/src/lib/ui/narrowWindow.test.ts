@@ -10,14 +10,17 @@ function declared(component: string, selector: string, query = ''): Record<strin
 	const css = source
 		.slice(source.indexOf('<style>') + '<style>'.length)
 		.replaceAll(/\/\*[^]*?\*\//g, '');
+	const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ');
 	const found: Record<string, string> = {};
-	let around = '';
-	for (const [, head, body] of css.matchAll(/([^{}]*)(?:\{([^{}]*)(?=[}])\}|\{|\})/g)) {
+	const around: string[] = [];
+	for (const [whole, head, body] of css.matchAll(/([^{}]*)(?:\{([^{}]*)(?=[}])\}|\{|\})/g)) {
 		const name = head.trim();
-		if (body === undefined) around = name.startsWith('@') ? name : '';
-		else if (around === query && name === selector)
+		if (body === undefined) {
+			if (whole.endsWith('{')) around.push(name);
+			else around.pop();
+		} else if (around.join(' ') === query && oneLine(name) === oneLine(selector))
 			for (const [, property, value] of body.matchAll(/([\w-]+):\s*([^;]+);/g))
-				found[property] = value.trim();
+				found[property] = value.trim().replaceAll(/\s+/g, ' ');
 	}
 	return found;
 }
@@ -167,33 +170,107 @@ describe('in a window of 130 px', () => {
 		expect(declared(card, '.title')['min-inline-size']).toBe('0');
 	});
 
+	const listRow = 'ui/ListRow.svelte';
+	const old = '@supports not (container-type: inline-size) ';
+	const rule = (selectors: string[], query: string) =>
+		declared(listRow, selectors.join(`,\n${query.startsWith(old) ? '\t\t\t' : '\t\t'}`), query);
+
+	/** What a row 16 px in on each side leaves its text beside a chip (40) and a switch (52), 12 px apart. */
+	const between = (row: number) => row - 2 * 16 - (40 + 12) - (12 + 52);
+
+	/** `none` too: WebKit keeps the lines it has cut when a page is zoomed or its text grows. */
+	const whole = { display: 'block', '-webkit-line-clamp': 'none', 'line-clamp': 'none' };
+
+	it('a name keeps all its letters: the row grows', () => {
+		for (const query of ['@container (width < 248px)', `${old}@media (width < 280px)`])
+			expect(rule(['.title', '.description'], query)).toEqual(whole);
+	});
+
+	it('on a phone less than 390 px wide a name stays whole, and the line under it has three lines', () => {
+		const phone = '@media (width < 390px)';
+		expect(declared(listRow, '.title', phone)).toEqual(whole);
+		expect(declared(listRow, '.description', phone)).toEqual({
+			'-webkit-line-clamp': 'var(--lines-on-phone)',
+			'line-clamp': 'var(--lines-on-phone)'
+		});
+		const source = readFileSync(new URL('./ListRow.svelte', import.meta.url), 'utf8');
+		// What a switch asks is never cut, there either.
+		expect(source.replaceAll(/\s+/g, ' ')).toContain(
+			"style:--lines-on-phone={descriptionClamp === 'none' ? 'none' : 3}"
+		);
+		// Over the usual lines, and under what narrower rows say.
+		expect(source.indexOf(phone)).toBeGreaterThan(source.indexOf('var(--lines);'));
+		expect(source.indexOf(phone)).toBeLessThan(source.indexOf('@container (width < 248px)'));
+	});
+
+	it('a value goes under the title without container queries too', () => {
+		for (const selector of ['.inner.has-meta:not(.meta-end)', '.inner:not(.meta-end) .meta'])
+			expect(declared(listRow, selector, `${old}@media (width < 280px)`)).toEqual(
+				declared(listRow, selector, '@container (width < 380px)')
+			);
+		expect(
+			declared(listRow, '.inner:not(.meta-end) .meta', '@container (width < 380px)')
+		).toHaveProperty('justify-self', 'start');
+	});
+
+	it('a switch goes under the text before a long word would break between it and the icon', () => {
+		// "Disattivandolo" in a description's 14 px.
+		expect(between(248)).toBeGreaterThanOrEqual(95);
+		for (const query of ['@container (width < 248px)', `${old}@media (width < 280px)`]) {
+			expect(
+				rule(['.has-leading > .has-trailing', '.has-leading > .has-trailing:not(.meta-end)'], query)
+			).toEqual({
+				'grid-template-columns': 'auto minmax(0, 1fr) auto',
+				'grid-template-areas':
+					"'leading main chevron' 'leading meta chevron' 'leading trailing chevron'"
+			});
+			expect(rule(['.has-leading > .has-trailing :is(.meta, .trailing)'], query)).toEqual({
+				'justify-self': 'start'
+			});
+		}
+		// A phone 320 px wide keeps the switch at the end of the row.
+		expect(320 - 2 * 16).toBeGreaterThanOrEqual(248);
+	});
+
 	it.each([
 		['.row', "'main main main' 'meta meta meta' 'leading trailing chevron'"],
 		['.has-leading', "'leading trailing chevron' 'main main main' 'meta meta meta'"]
 	])('the text of a row takes the whole of it, beside nothing: %s', (which, areas) => {
-		const narrow = '@container (width < 200px)';
-		// As specific as the rules it replaces, for a value under the title and for enlarged text.
-		const selector = [
-			`${which} > .inner`,
-			`${which} > .inner:not(.meta-end)`,
-			`:global(html[data-large-text]) ${which} > .inner`
-		].join(',\n\t\t');
-		expect(declared('ui/ListRow.svelte', selector, narrow)).toMatchObject({
-			'grid-template-columns': 'minmax(0, 1fr) auto auto',
-			'grid-template-areas': areas
-		});
+		// By the window where containers are unknown.
+		for (const query of ['@container (width < 200px)', `${old}@media (width < 232px)`])
+			// As specific as the rules it replaces, for a value under the title and for enlarged text.
+			expect(
+				rule(
+					[
+						`${which} > .inner`,
+						`${which} > .inner:not(.meta-end)`,
+						`:global(html[data-large-text]) ${which} > .inner`
+					],
+					query
+				)
+			).toEqual({
+				'grid-template-columns': 'minmax(0, 1fr) auto auto',
+				'grid-template-areas': areas
+			});
 	});
 
-	it('the rules of a narrow row come last, those with an icon after those without', () => {
+	it('the rules of a narrower row come after those of a wider one', () => {
 		const source = readFileSync(new URL('./ListRow.svelte', import.meta.url), 'utf8');
-		const [replaced, any, icon] = [
-			"areas: 'leading main",
-			"areas: 'main",
-			"areas: 'leading trailing"
-		];
-		expect(source.indexOf(any)).toBeGreaterThan(source.lastIndexOf(replaced));
-		expect(source.indexOf(icon)).toBeGreaterThan(source.lastIndexOf(any));
+		const places = [
+			'@container (width < 14rem)',
+			'@container (width < 248px)',
+			'@container (width < 200px)',
+			'@media (width < 280px)',
+			'@media (width < 232px)'
+		].map((query) => source.indexOf(query));
+		expect(places).toEqual(places.toSorted((a, b) => a - b));
+		expect(places[0]).toBeGreaterThan(0);
+		// Of the same weight: an icon's row is laid out by the later one.
+		expect(source.indexOf('.has-leading > .inner,')).toBeGreaterThan(
+			source.indexOf('.row > .inner,')
+		);
 		expect(source).toContain("'has-leading': !!(icon || leading || (control && controlStart))");
+		expect(source).toContain("'has-trailing': !!(trailing || (control && !controlStart))");
 	});
 
 	it('the choices of a setting stand two to a row, then under each other', () => {

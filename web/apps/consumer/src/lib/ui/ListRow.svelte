@@ -118,7 +118,12 @@
 	const interactive = $derived(!!(internal || external || onclick || control));
 	const classes = $derived([
 		'inner',
-		{ interactive, 'has-meta': !!meta, 'meta-end': metaEnd || dense }
+		{
+			interactive,
+			'has-meta': !!meta,
+			'meta-end': metaEnd || dense,
+			'has-trailing': !!(trailing || (control && !controlStart))
+		}
 	]);
 	const caret = $derived(
 		!dense && chevron !== false && !external && !!(internal || onclick) && (chevron || !trailing)
@@ -142,7 +147,12 @@
 		</span>
 		{#if spoken}<span class="sr-only">{spoken}</span>{/if}
 		{#if description}
-			<span class="description" lang={descriptionLang} style:--lines={descriptionClamp}>
+			<span
+				class="description"
+				lang={descriptionLang}
+				style:--lines={descriptionClamp}
+				style:--lines-on-phone={descriptionClamp === 'none' ? 'none' : 3}
+			>
 				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
 			</span>
 		{/if}
@@ -451,10 +461,29 @@
 		}
 	}
 
-	/* Nothing is cut short: a row grows. */
+	/*
+	 * A phone less than 390 px wide has two short lines for "Laboratorio di Programmazione Web", and one for
+	 * a time and its room: names stay whole there, and what stands under them has three lines.
+	 */
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.description {
+			-webkit-line-clamp: var(--lines-on-phone);
+			line-clamp: var(--lines-on-phone);
+		}
+	}
+
+	/* Nothing is cut short: a row grows. (WebKit would keep the lines it has cut, but for `none`.) */
 	:global(html[data-large-text]) .title,
 	:global(html[data-large-text]) .description {
 		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
 	}
 
 	/* What stands beside the text goes under it once a row holds few words. */
@@ -471,8 +500,31 @@
 	}
 
 	/*
+	 * Between an icon and a switch "Disattivandolo" has no room (a phone's page zoomed to 150%): the switch
+	 * goes under the text. And a row this narrow grows, as in enlarged text: names lost their letters.
+	 */
+	@container (width < 248px) {
+		.title,
+		.description {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.has-leading > .has-trailing,
+		.has-leading > .has-trailing:not(.meta-end) {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+		}
+
+		.has-leading > .has-trailing :is(.meta, .trailing) {
+			justify-self: start;
+		}
+	}
+
+	/*
 	 * Beside an icon, a switch or an arrow a row this narrow leaves its text a word's width or less (a
-	 * phone's page zoomed to 300%): the text takes the whole row, under the icon where there is one.
+	 * phone's page zoomed to 200%): the text takes the whole row, under the icon where there is one.
 	 */
 	@container (width < 200px) {
 		.row > .inner,
@@ -487,6 +539,57 @@
 		:global(html[data-large-text]) .has-leading > .inner {
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+		}
+	}
+
+	/* Safari 15 and Chrome 91 know no container queries: the same by the window, 32 px wider than a row. */
+	@supports not (container-type: inline-size) {
+		@media (width < 280px) {
+			.title,
+			.description {
+				display: block;
+				-webkit-line-clamp: none;
+				line-clamp: none;
+			}
+
+			.inner.has-meta:not(.meta-end) {
+				grid-template-columns: auto minmax(0, 1fr) auto auto;
+				grid-template-areas:
+					'leading main trailing chevron'
+					'leading meta trailing chevron';
+			}
+
+			.inner:not(.meta-end) .meta {
+				justify-self: start;
+				margin-block: -4px 4px;
+				font: var(--type-meta);
+			}
+
+			.has-leading > .has-trailing,
+			.has-leading > .has-trailing:not(.meta-end) {
+				grid-template-columns: auto minmax(0, 1fr) auto;
+				grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+			}
+
+			.has-leading > .has-trailing :is(.meta, .trailing) {
+				justify-self: start;
+			}
+		}
+
+		@media (width < 232px) {
+			.row > .inner,
+			.row > .inner:not(.meta-end),
+			:global(html[data-large-text]) .row > .inner {
+				grid-template-columns: minmax(0, 1fr) auto auto;
+				grid-template-areas: 'main main main' 'meta meta meta' 'leading trailing chevron';
+			}
+
+			.has-leading > .inner,
+			.has-leading > .inner:not(.meta-end),
+			:global(html[data-large-text]) .has-leading > .inner {
+				grid-template-columns: minmax(0, 1fr) auto auto;
+				grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+			}
 		}
 	}
 </style>
