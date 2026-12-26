@@ -626,9 +626,11 @@
 					var letters = 'mmmmmmmmmm';
 					var probe = document.createElement('div');
 					var word = document.createElement('span');
+					// As the page itself says it (base.css): Firefox's own name last, as it reads -webkit- too.
+					// Without it Firefox enlarged this text alone, and the icons grew by what no text did.
 					probe.style.cssText =
 						'all:initial;position:absolute;visibility:hidden;inline-size:100%;' +
-						'-webkit-text-size-adjust:100%;text-size-adjust:100%';
+						'-webkit-text-size-adjust:100%;text-size-adjust:100%;-moz-text-size-adjust:none';
 					// Over the styles a reader may add for every element (more space between letters).
 					word.style.cssText =
 						'font:1rem/1 sans-serif!important;letter-spacing:0!important;white-space:nowrap';
