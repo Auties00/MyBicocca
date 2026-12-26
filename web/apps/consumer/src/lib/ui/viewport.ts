@@ -42,6 +42,26 @@ export function pinchScale(): number {
 	return zoom > PINCH_ZOOM_SCALE ? zoom : 1;
 }
 
+/** Firefox on Android goes no smaller, whatever scale a page asks for. */
+const LEAST_SCALE = 0.25;
+
+/**
+ * `pinchScale`, and beside it the zoom of a page fitted to a screen under 320 px (app.html). That one
+ * rests at a scale under 1, and Firefox, enlarging it for a field to type in, may stay under 1 too
+ * (0.45 to 0.69 on Android 10). For what follows the visible part by itself (Dialog): the room of the
+ * keyboard, which the rest of the app goes by, is told as if there were no zoom.
+ */
+export function zoomOverFit(): number {
+	const pinch = pinchScale();
+	const vv = window.visualViewport;
+	if (pinch > 1 || !vv || vv.width <= 0) return pinch;
+	const zoom = document.documentElement.clientWidth / vv.width;
+	if (zoom <= PINCH_ZOOM_SCALE) return 1;
+	const content = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')?.content ?? '';
+	const resting = Math.max(LEAST_SCALE, Number(/initial-scale=([\d.]+)/.exec(content)?.[1]) || 1);
+	return vv.scale > PINCH_ZOOM_SCALE * resting ? zoom : 1;
+}
+
 /**
  * How much Safari zooms the page itself, 1 where it does not count that in `visualViewport.scale`
  * (every other browser): a pixel of the page is then this many of the screen.
