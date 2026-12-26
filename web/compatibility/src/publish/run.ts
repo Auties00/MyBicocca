@@ -1,6 +1,7 @@
 // Publishes a workflow run's compatibility results; src/cli/publish.ts runs it.
 //
-// The reports folder holds the downloaded `report-*` artifacts. The run's jobs (with `id`,
+// The reports folder holds the downloaded `report-*` artifacts; with `download`, publish reads them
+// itself, a few at a time (src/publish/artifacts.ts). The run's jobs (with `id`,
 // `started_at` and `completed_at`), for jobs that left no report and for durations, come from a jobs
 // file when one is given or the reports folder has `jobs.json`, and else from GitHub's API. The
 // targets come from src/config/matrix.ts.
@@ -40,13 +41,14 @@ import { Durations, type Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
 import type { Appearance } from './appearance.ts';
+import { downloadReports } from './artifacts.ts';
 import { carryApprovals, readApprovals } from './approvals.ts';
 import { type Links, renderComment } from './comment.ts';
 import { day } from './gate.ts';
 import { type GitHub, type Job, after, cancelled, forPullRequest, gitHub, headOf, postComment, prNumber, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
 import { renderHtml } from './html.ts';
-import { type JobResult, Jobs, collect, readJson } from './load.ts';
+import { type JobResult, Jobs, collect, findReports, readConfiguration, readJson } from './load.ts';
 import { R2Store, keys, r2Env, uploadAll } from './store.ts';
 import { appearance, pictures, storeBaselines } from './visual.ts';
 
@@ -116,7 +118,7 @@ export async function withPullRequest(run: RunContext, gh: GitHub | undefined): 
 const FILM = /\.(mp4|webm|mov)$/i;
 
 /** The reports folder's files the report and the comment may link: inside it, there, not empty films. */
-export function referenced(root: string, jobs: JobResult[], seen?: Appearance) {
+export function referenced(root: string, jobs: Pick<JobResult, 'configurations'>[], seen?: Appearance) {
 	const paths = new Set<string>();
 	const add = (path: string | undefined) => {
 		if (!path) return;
@@ -148,6 +150,8 @@ export function referenced(root: string, jobs: JobResult[], seen?: Appearance) {
 export interface PublishOptions {
 	root: string;
 	reference?: boolean;
+	/** Reads the run's artifacts itself, instead of finding them unpacked in `root`. */
+	download?: boolean | Parameters<typeof downloadReports>[4];
 	/** The run's jobs file; without it, `<root>/jobs.json` when there, else GitHub's API. */
 	jobs?: string;
 	/** The targets, when not config's (tests). */
@@ -176,7 +180,6 @@ export async function publish(options: PublishOptions) {
 	const errors: string[] = [];
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
 	const targets = options.targets ?? (await import('../config/matrix.ts')).targets;
-	const jobs = collect(root, { jobs: jobList, matrix: [...targets] });
 
 	let store = options.store;
 	if (!store && !run.fork) {
@@ -184,6 +187,10 @@ export async function publish(options: PublishOptions) {
 		if (r2.ok) store = R2Store.fromEnv(r2.env);
 		else notes.push(`R2 is not configured (${r2.missing.join(', ')}): films, the full report and pictures were not uploaded or compared.`);
 	}
+
+	const prefix = keys.run(run.runId, run.attempt);
+	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download }) : new Set<string>();
+	const jobs = collect(root, { jobs: jobList, matrix: [...targets] });
 
 	let history: History | undefined;
 	if (store)
@@ -200,9 +207,8 @@ export async function publish(options: PublishOptions) {
 		writeFileSync(join(root, 'visual.json'), JSON.stringify(seen, null, '\t') + '\n');
 	}
 
-	const prefix = keys.run(run.runId, run.attempt);
 	const baselineUrl = (key: string) => (store && seen?.base ? store.url(`${keys.baselines(seen.base)}/${key}`) : undefined);
-	const { uploaded, report } = await uploadReport({ root, store, prefix, jobs, seen, run, notes, today, baseline: baselineUrl });
+	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, today, baseline: baselineUrl });
 	const links: Links = {
 		file: (path) => (store && uploaded.has(path) ? store.url(`${prefix}/${path}`) : undefined),
 		summary: (job) => (job.job?.id && run.runUrl ? `${run.runUrl}#summary-${job.job.id}` : job.job?.html_url),
@@ -280,6 +286,32 @@ async function readJobs(file: string | undefined, root: string, run: RunContext,
 }
 
 /**
+ * Reads the run's artifacts and uploads what each one's reports refer to at once: only the reports and
+ * the pictures stay on disk. Returns the paths uploaded.
+ */
+async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4] }) {
+	const { root, store, prefix, run, gh, notes, how } = input;
+	const uploaded = new Set<string>();
+	if (!gh || run.local) throw Error('Only a workflow run with a token can read its artifacts');
+	const { total, failed } = await downloadReports(gh, run.runId, root, async (name) => {
+		if (!store) return;
+		const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
+		for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
+	}, how);
+	core.info(`Read the results of ${total - failed.length} of ${total} targets`);
+	if (failed.length) notes.push(`The results of ${failed.length} targets could not be read: ${failed.join(', ')}.`);
+	return uploaded;
+}
+
+/** Uploads files of the reports folder under the run's keys; returns those that are there now. */
+async function upload(store: R2Store, prefix: string, root: string, paths: string[], notes: string[], of?: string) {
+	const result = await uploadAll(store, paths.map((path) => ({ key: `${prefix}/${path}`, file: join(root, path) })));
+	for (const f of result.failed.slice(0, 10)) core.warning(`${f.key} was not uploaded: ${f.error}`, { title: 'R2 upload' });
+	if (result.failed.length) notes.push(`${result.failed.length} of ${paths.length} files${of ? ` of ${of}` : ''} could not be uploaded; their links are left out.`);
+	return [...result.done].map((key) => key.slice(prefix.length + 1));
+}
+
+/**
  * Uploads the files the reports refer to, then writes the HTML report linking those that are there
  * and uploads it last. Without R2 the report links the files on disk.
  */
@@ -287,6 +319,8 @@ async function uploadReport(input: {
 	root: string;
 	store: R2Store | undefined;
 	prefix: string;
+	/** What was uploaded already, and is no longer on disk. */
+	early: Set<string>;
 	jobs: JobResult[];
 	seen: Appearance | undefined;
 	run: RunContext;
@@ -296,14 +330,8 @@ async function uploadReport(input: {
 }) {
 	const { root, store, prefix, jobs, seen, run, notes } = input;
 	const local = new Set(referenced(root, jobs, seen));
-	let uploaded = new Set<string>();
-	if (store) {
-		const files = [...local].map((path) => ({ key: `${prefix}/${path}`, file: join(root, path) }));
-		const result = await uploadAll(store, files);
-		uploaded = new Set([...result.done].map((key) => key.slice(prefix.length + 1)));
-		for (const f of result.failed.slice(0, 10)) core.warning(`${f.key} was not uploaded: ${f.error}`, { title: 'R2 upload' });
-		if (result.failed.length) notes.push(`${result.failed.length} of ${files.length} files could not be uploaded; their links are left out.`);
-	}
+	const uploaded = new Set(input.early);
+	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
 	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
 	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes, today: input.today, has: available }));
 	let report: string | undefined;

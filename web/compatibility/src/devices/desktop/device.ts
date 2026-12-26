@@ -87,7 +87,7 @@ export interface LaunchOptions {
 	installed?: Installed;
 	/** No window on any screen (local tests). CI runs headful: films and stills see the browser's bars. */
 	headless?: boolean;
-	/** Where drivers write their logs and profiles live; absent: no logs, profiles in the temp folder. */
+	/** Where drivers write their logs; absent: no logs. Profiles live in the temp folder. */
 	results?: string;
 	/** Where WebdriverIO keeps drivers and browsers it fetches. */
 	cacheDir: string;
@@ -466,9 +466,8 @@ class Desktop implements DesktopDevice {
 
 	newProfile() {
 		if (!this.#profilesRoot) {
-			const base = this.options.results ? resolve(this.options.results) : tmpdir();
-			mkdirSync(base, { recursive: true });
-			this.#profilesRoot = mkdtempSync(join(base, 'profiles-'));
+			// Never in the results: a job cut off would upload the whole profile with them.
+			this.#profilesRoot = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'profiles-'));
 			this.#profiles.push(this.#profilesRoot);
 		}
 		this.#profile = mkdtempSync(join(this.#profilesRoot, `${this.target.browser}-`));

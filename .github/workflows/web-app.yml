@@ -515,7 +515,7 @@ jobs:
     # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     permissions:
       actions: read
       contents: read
@@ -534,10 +534,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: report-*
-          path: web/compatibility/reports
+      # Publish reads the targets' results itself, a few at a time: all of them fill the runner's disk.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -548,9 +545,9 @@ jobs:
           R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            node src/cli/publish.ts reports --reference
+            node src/cli/publish.ts reports --download --reference
           else
-            node src/cli/publish.ts reports --post
+            node src/cli/publish.ts reports --download --post
           fi
       - name: Keep visual.json for the gate
         if: always()

@@ -62,11 +62,11 @@ describe('reading from GitHub', () => {
 		const job = (i: number) => ({ id: i, name: `Linux / t${i}`, status: 'completed', conclusion: 'success' });
 		const fetcher = (async (input: string | URL | Request) => {
 			const page = Number(new URL(String(input)).searchParams.get('page'));
-			const jobs = page === 1 ? Array.from({ length: 100 }, (_, i) => job(i)) : [job(100)];
-			return new Response(JSON.stringify({ total_count: 101, jobs }), { status: 200 });
+			const jobs = page < 4 ? Array.from({ length: 30 }, (_, i) => job((page - 1) * 30 + i)) : [job(90)];
+			return new Response(JSON.stringify({ total_count: 91, jobs }), { status: 200 });
 		}) as typeof fetch;
 		const jobs = await runJobs(gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, fetcher)!, '9');
-		assert.equal(jobs.length, 101);
-		assert.equal(jobs.at(-1)!.name, 'Linux / t100');
+		assert.equal(jobs.length, 91);
+		assert.equal(jobs.at(-1)!.name, 'Linux / t90');
 	});
 });
