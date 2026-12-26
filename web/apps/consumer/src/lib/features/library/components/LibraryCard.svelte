@@ -170,8 +170,10 @@
 		gap: var(--sp-3);
 	}
 
+	/* No wider than the card: a column of its own size is as wide as the name's longest word. */
 	.text {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		min-inline-size: 0;
 	}
