@@ -1,8 +1,9 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
 // is cut off without an ellipsis, that the end of the page is not under the tab bar, that what is
-// fixed stays in the window, that what is sticky follows a box that scrolls, and that nothing fixed
-// lies over the heading of another fixed part or cuts the lines by it.
+// fixed stays in the window, that what is sticky follows a box that scrolls, that nothing fixed lies
+// over the heading of another fixed part or cuts the lines by it, and that a small calendar day
+// answers a tap anywhere in its square.
 import {
 	belongs,
 	CONTROLS,
@@ -487,6 +488,36 @@ async function headingsCovered(): Promise<string[]> {
 	return first.filter((problem) => still.includes(problem));
 }
 
+/** A grid's square up to this size is a finger's width: all of it must belong to its one control. */
+const SMALL_CELL = 64;
+
+/** Whether a box drawn before or after the control's content widens the place it can be pressed in. */
+const widened = (e: Element) =>
+	['::before', '::after'].some((pseudo) => {
+		const { content, position } = styleOf(e, pseudo);
+		return position === 'absolute' && !['', 'none', 'normal'].includes(content);
+	});
+
+/**
+ * The squares of a grid whose control leaves a part of them without effect. In Safari 15.5 and 17.5 a day
+ * of the month was as high as its number, a third of the square a student sees.
+ */
+function deadSquares(root: Element): string[] {
+	const dead: string[] = [];
+	for (const cell of root.querySelectorAll('[role="gridcell"]')) {
+		const controls = cell.querySelectorAll<HTMLElement>(CONTROLS);
+		const r = cell.getBoundingClientRect();
+		if (controls.length !== 1 || !shown(cell) || r.width > SMALL_CELL || r.height > SMALL_CELL) continue;
+		if (widened(controls[0]!)) continue;
+		const c = controls[0]!.getBoundingClientRect();
+		if (c.width < r.width * 0.8 || c.height < r.height * 0.8)
+			dead.push(
+				`A day answers in a part of its square only: ${describe(controls[0]!)}, ${Math.round(c.width)}x${Math.round(c.height)} of ${Math.round(r.width)}x${Math.round(r.height)}`
+			);
+	}
+	return dead;
+}
+
 /**
  * Every problem of the layout in the top layer, or in `scope`, or in the page when nothing is open.
  * Scrolls as it goes and scrolls back where it started.
@@ -546,7 +577,8 @@ export async function audit(scope?: string): Promise<string[]> {
 			problems.push(
 				...endOutOfReach(),
 				...adrift(),
-				...(await headingsCovered())
+				...(await headingsCovered()),
+				...deadSquares(root)
 			);
 		}
 	} finally {
