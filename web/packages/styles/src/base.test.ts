@@ -76,3 +76,8 @@ it('breaks long words with a hyphen in a window as narrow as a phone zoomed to 3
 		expect(said('input')).toEqual(['-webkit-hyphens:manual', 'hyphens:manual']);
 	}
 });
+
+it('keeps a bracket, a quote or a full stop at the edge of a text inside its box', async () => {
+	// Safari hangs them outside with this property, where a box that cuts what overflows cuts them off.
+	expect(await shipped()).not.toContain('hanging-punctuation');
+});
