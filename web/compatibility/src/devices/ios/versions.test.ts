@@ -9,6 +9,7 @@ import {
 	defaultsEqual,
 	stageManager,
 	windowFits,
+	bodySize,
 	contentSize,
 	defaultsArgs,
 	describeScreen,
@@ -68,6 +69,8 @@ test('the text factor picks the nearest content size', () => {
 	assert.equal(contentSize(2), 'accessibility-large');
 	assert.equal(contentSize(5), 'accessibility-extra-extra-extra-large');
 	assert.throws(() => contentSize(0));
+	// What the page must see of it, in points.
+	assert.deepEqual([1, 1.3, 1.65, 2, 2.71].map(bodySize), [17, 23, 28, 33, 47]);
 });
 
 test('the screen configuration as simctl commands', () => {
