@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Career } from '#lib/data/account.ts';
+import type { Account, Career } from '#lib/data/account.ts';
 import { session, type VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import { v4 as randomUUID } from 'uuid';
 import { idbEntries } from '#lib/data/idb.ts';
+import { accountStore } from '#lib/data/accountStore.ts';
+import { withLock } from '#lib/data/locks.ts';
+import { ACCOUNTS_LOCK } from '#lib/data/orphans.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
 import { memoryLocks } from '#lib/testing/memoryStorage.ts';
@@ -523,8 +526,73 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 			expect(await marked()).toBe(true);
 			expect(await vault.get(`handoff/${first.state}/progress`)).toMatchObject({ accountId: id });
 			flow.dispose();
-			expect(removed).toHaveBeenCalledOnce();
+			await vi.waitFor(() => expect(removed).toHaveBeenCalledOnce());
 			await vi.waitFor(async () => expect(await marked()).toBe(false));
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	});
+
+	it('never removes the cached pages of an account committed meanwhile under the staged id', async () => {
+		const first = await launched(null);
+		const id = first.flow.moodleProgress()?.accountId ?? '';
+		expect(id).not.toBe('');
+		first.flow.dispose();
+		/* Back from the sign-in, this page stages the same account again (as a second tab does)... */
+		const flow = new OnboardingController('add_account');
+		expect(await flow.resumeMoodle(first.state)).toBe('restored');
+		/* ...while the same setup finishes elsewhere: the account is stored, its pages are its own now. */
+		await accountStore.saveAccount({ id, username: 'm.rossi@campus.unimib.it' } as Account);
+		const removed = vi.spyOn(cache, 'remove');
+		flow.dispose();
+		/* The guard reads the accounts first: given time, it still removes nothing. */
+		await new Promise((done) => setTimeout(done, 100));
+		expect(removed).not.toHaveBeenCalled();
+	});
+
+	it('waits for a commit under way before it reads whether the staged account is stored', async () => {
+		const locks = memoryLocks();
+		const before = navigator.locks;
+		Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+		try {
+			const first = await launched(null);
+			const id = first.flow.moodleProgress()?.accountId ?? '';
+			first.flow.dispose();
+			const flow = new OnboardingController('add_account');
+			expect(await flow.resumeMoodle(first.state)).toBe('restored');
+			const order: string[] = [];
+			const removed = vi
+				.spyOn(cache, 'remove')
+				.mockImplementation(async () => void order.push('removed'));
+			/* Another tab commits the same setup, under the accounts' lock, and is not done yet. */
+			let store!: () => Promise<void>;
+			const committing = withLock(
+				ACCOUNTS_LOCK,
+				() =>
+					new Promise<void>((done) => {
+						store = async () => {
+							await accountStore.saveAccount({
+								id,
+								username: 'm.rossi@campus.unimib.it'
+							} as Account);
+							order.push('stored');
+							done();
+						};
+					})
+			);
+			await vi.waitFor(async () =>
+				expect(
+					(await locks.query()).held?.some(({ name }) => name === `mybicocca:${ACCOUNTS_LOCK}`)
+				).toBe(true)
+			);
+			flow.dispose();
+			await new Promise((done) => setTimeout(done, 50));
+			expect(order).toEqual([]);
+			await store();
+			await committing;
+			await new Promise((done) => setTimeout(done, 50));
+			expect(order).toEqual(['stored']);
+			expect(removed).not.toHaveBeenCalled();
 		} finally {
 			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
 		}
