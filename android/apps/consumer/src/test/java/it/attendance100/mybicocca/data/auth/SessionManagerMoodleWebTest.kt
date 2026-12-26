@@ -175,7 +175,7 @@ class SessionManagerMoodleWebTest {
         val accountWiper: AccountWiper = mockk(relaxed = true)
 
         val elearningApiFactory: ElearningApiFactory = mockk {
-            every { create(any()) } answers {
+            every { create(any(), any()) } answers {
                 val initialCookie = firstArg<String?>()
                 var currentCookie = initialCookie
                 mockk<ElearningApi>(relaxed = true) {

@@ -81,6 +81,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
+import it.attendance100.mybicocca.domain.model.sync.SavedData
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
@@ -298,6 +300,7 @@ private fun TaxesBody(
             .testTag(TaxesTestTags.ROOT)
             .fillMaxSize(),
     ) {
+        SavedDataNotice(SavedData.INVOICES)
         if (view == null) {
             CareerTaxes(
                 invoices = null,

@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import it.attendance100.mybicocca.ui.component.bar.ConnectivityBannerHost
+import it.attendance100.mybicocca.ui.component.feedback.LocalSavedDataShown
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
 import it.attendance100.mybicocca.ui.navigation.route.RootScreenNames
 import it.attendance100.mybicocca.ui.navigation.route.RootRoute
@@ -88,10 +89,11 @@ fun AppRoot(
     val phase by viewModel.phase.collectAsStateWithLifecycle()
     val locked by lockViewModel.locked.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val savedDataShown by viewModel.savedDataShown.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         ConnectivityBannerHost(isOnline = isOnline) {
-            CompositionLocalProvider(LocalIsOnline provides isOnline) {
+            CompositionLocalProvider(LocalIsOnline provides isOnline, LocalSavedDataShown provides savedDataShown) {
                 RootNavDisplay(phase = phase, viewModel = viewModel)
             }
         }

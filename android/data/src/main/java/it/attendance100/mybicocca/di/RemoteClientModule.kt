@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
 import it.attendance100.mybicocca.data.network.isCoffeecAppRead
 import it.attendance100.mybicocca.data.network.isCompassRead
 import it.attendance100.mybicocca.data.network.isEasyStaffRead
+import it.attendance100.mybicocca.data.network.requireLibraryBookings
 import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
@@ -85,6 +86,7 @@ object RemoteClientModule {
     @Singleton
     fun provideAffluencesApi(): AffluencesApi = AffluencesApi {
         install(HttpMetrics) { service = Service.AFFLUENCES }
+        requireLibraryBookings()
         sendChangesOnce()
     }
 

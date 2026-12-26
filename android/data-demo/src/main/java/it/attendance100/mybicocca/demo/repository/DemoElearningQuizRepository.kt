@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.time.Instant
 
 /**
  * One self-assessment quiz per course with a finished attempt already on record. New attempts
@@ -85,8 +86,14 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
     override suspend fun loadAttemptPage(accountId: AccountId, attemptId: AttemptId, page: Int): AttemptPage =
         page(attemptId, review = false)
 
-    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) {
+    override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> =
+        page(attemptId, review = false).questions
+
+    override fun elearningTime(): Instant = DemoClock.fixed.instant()
+
+    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
         drafts.update { it + (attemptId to answers) }
+        return AttemptState.InProgress
     }
 
     override suspend fun submitAttempt(

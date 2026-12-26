@@ -85,6 +85,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
@@ -98,6 +99,7 @@ import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.component.exam.shortLabel
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
@@ -466,6 +468,7 @@ private fun SheetBody(
             .testTag(ExamResultsTestTags.ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.EXAM_RESULTS)
         if (view == null) {
             CareerResults(
                 loaded = false,

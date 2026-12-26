@@ -84,6 +84,9 @@ class QuizDetailViewModelTest {
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = saveDraft,
+        observeDraftAnswers = mockk { every { this@mockk.invoke(any(), any()) } returns flowOf(emptyList()) },
+        loadAttemptQuestions = mockk(),
+        elearningTime = mockk(relaxed = true),
         submitAttempt = submitAttempt,
         loadReview = loadReview,
     )

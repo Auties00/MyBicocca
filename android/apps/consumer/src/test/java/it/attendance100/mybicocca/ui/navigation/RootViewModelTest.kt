@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.domain.usecase.connectivity.ObserveConnectivit
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -66,7 +67,7 @@ class RootViewModelTest {
     ): RootViewModel {
         every { observeActiveAccount() } returns flowOf(activeAccount)
         every { observeConnectivity() } returns flowOf(online)
-        return RootViewModel(observeActiveAccount, observeConnectivity)
+        return RootViewModel(observeActiveAccount, observeConnectivity, mockk { every { this@mockk() } returns emptyFlow() })
     }
 
     @Test

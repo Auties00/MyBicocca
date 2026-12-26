@@ -3,8 +3,11 @@ package it.attendance100.mybicocca.ui.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.domain.model.sync.SavedData
+import it.attendance100.mybicocca.domain.model.sync.SavedDataShown
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.connectivity.ObserveConnectivityUseCase
+import it.attendance100.mybicocca.domain.usecase.sync.ObserveSavedDataShownUseCase
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +31,7 @@ private const val HANDOFF_HOLD_TIMEOUT_MS = 10_000L
 class RootViewModel @Inject constructor(
     observeActiveAccount: ObserveActiveAccountUseCase,
     observeConnectivity: ObserveConnectivityUseCase,
+    observeSavedDataShown: ObserveSavedDataShownUseCase,
 ) : ViewModel() {
 
     /**
@@ -43,6 +47,10 @@ class RootViewModel @Inject constructor(
     /** Drives the app-wide connectivity band in [AppRoot] and the LocalIsOnline gate for action buttons. */
     val isOnline: StateFlow<Boolean> = observeConnectivity()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** What the pages show from the phone because its last read failed. */
+    val savedDataShown: StateFlow<Map<SavedData, SavedDataShown>> = observeSavedDataShown()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * The resolved session phase. [RootPhase.Loading] is only the initial value before the active

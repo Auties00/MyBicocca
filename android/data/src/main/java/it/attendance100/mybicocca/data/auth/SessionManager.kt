@@ -62,6 +62,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -150,7 +151,7 @@ class SessionManager @Inject constructor(
             runCatching {
                 val session = esse3.auth.login()
                 val careersDto = esse3.careers.getCareers()
-                Triple(session, careersDto, courseTypeCodes(esse3))
+                Triple(session, careersDto, courseTypeCodes(esse3).orEmpty())
             }
         } finally {
             esse3.close()
@@ -200,7 +201,7 @@ class SessionManager @Inject constructor(
         if (siteInfoResult.isFailure) {
             val cause = siteInfoResult.exceptionOrNull()
             if (cause is CancellationException) throw cause
-            return ElearningVerificationResult.Failure(classifyElearningFailure(cause))
+            return ElearningVerificationResult.Failure(elearningFailure(cause))
         }
 
         val siteInfo = siteInfoResult.getOrThrow()
@@ -211,6 +212,25 @@ class SessionManager @Inject constructor(
                 learning = siteInfo.toLearningIdentity(),
             ),
         )
+    }
+
+    /**
+     * Why E-Learning turned a sign-in down. Only [MoodleException.INVALID_TOKEN] speaks of the token
+     * itself; a service in trouble says the other two as well, so they count only while it is up.
+     */
+    private suspend fun elearningFailure(cause: Throwable?): SignInFailure {
+        val refusal = generateSequence(cause) { it.cause }.filterIsInstance<MoodleException>().firstOrNull()
+        val refused = when {
+            refusal == null -> false
+            refusal.errorCode == MoodleException.INVALID_TOKEN -> true
+            refusal.errorCode == MoodleException.ACCESS_EXCEPTION || refusal.statusCode == 401 -> serviceHealth.elearningAnswers()
+            else -> false
+        }
+        return when {
+            refused -> SignInFailure.BadCredentials
+            looksLikeNetworkFailure(cause) -> SignInFailure.NoConnection
+            else -> SignInFailure.Unknown
+        }
     }
 
     /**
@@ -378,14 +398,20 @@ class SessionManager @Inject constructor(
             val esse3 = esse3ForAccount(accountId)
             val careersDto = esse3.careers.getCareers()
             val session = esse3.auth.login()
-            val refreshed = buildAcademicIdentity(session, careersDto, courseTypeCodes(esse3))
             val previous = current.toDomain().academic.careers
+            val courseTypes = courseTypeCodes(esse3)
+            val refreshed = buildAcademicIdentity(
+                session,
+                careersDto,
+                courseTypes ?: previous.mapNotNull { career -> career.courseTypeCode?.let { career.id.value to it } }.toMap(),
+            )
             val now = System.currentTimeMillis()
             accountDao.replaceCareers(
                 accountId.value,
                 refreshed.careers.map { it.toEntity(accountId) },
             )
-            accountDao.updateLastSynced(accountId.value, now)
+            // Without them the refresh isn't complete, and the next one shouldn't wait for a day.
+            if (courseTypes != null) accountDao.updateLastSynced(accountId.value, now)
             careerReconciler.reconcile(
                 accountId = accountId,
                 previous = previous,
@@ -394,15 +420,17 @@ class SessionManager @Inject constructor(
         }
     }
 
-    private suspend fun courseTypeCodes(esse3: Esse3Api): Map<Long, String> =
+    /** The course type of each career, or null when Esse3 didn't tell. */
+    private suspend fun courseTypeCodes(esse3: Esse3Api): Map<Long, String>? =
         runCatching { esse3.transcript.getCareerSegments(optionalFields = COURSE_TYPE_FIELD) }
-            .getOrDefault(emptyList())
-            .mapNotNull { segment ->
+            .also { currentCoroutineContext().ensureActive() }
+            .getOrNull()
+            ?.mapNotNull { segment ->
                 val id = segment.studentId ?: return@mapNotNull null
                 val code = segment.courseTypeCode ?: return@mapNotNull null
                 id to code
             }
-            .toMap()
+            ?.toMap()
 
     suspend fun esse3(): Esse3Api {
         val active = activeAccount.value ?: error("No active account.")
@@ -562,7 +590,7 @@ class SessionManager @Inject constructor(
                 existing
             } else {
                 existing?.close()
-                elearningApiFactory.create(cookie).also {
+                elearningApiFactory.create(cookie) { onElearningTokenRefused(account.id) }.also {
                     elearningApi = it
                     elearningApiAccountId = account.id
                 }
@@ -608,6 +636,30 @@ class SessionManager @Inject constructor(
         }
     }
 
+    /** When a token was last asked about, so that a page full of refused requests asks once. */
+    private val tokenChecks = ConcurrentHashMap<String, Instant>()
+
+    /** Moodle has turned down the token of [accountId] in some request: settles whether it has ended. */
+    private fun onElearningTokenRefused(accountId: AccountId) {
+        scope.launch {
+            val token = sessionCache.read(accountId).takeUnless { it.elearningEnded }?.wsToken ?: return@launch
+            val now = Instant.now(clock)
+            var isDue = false
+            tokenChecks.compute(token) { _, last ->
+                isDue = last == null || !now.isBefore(last.plus(TOKEN_CHECK_INTERVAL))
+                if (isDue) now else last
+            }
+            if (!isDue) return@launch
+            try {
+                settleElearningRefusal(accountId, token, ElearningSessionRenewalException.InvalidToken("Moodle turned the token down."))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // E-Learning didn't tell; the next refusal asks again.
+            }
+        }
+    }
+
     private suspend fun warmupElearningSilently(accountId: AccountId) {
         try {
             val cached = sessionCache.read(accountId)
@@ -634,7 +686,7 @@ class SessionManager @Inject constructor(
             return@withLock existing to version
         }
         existing?.close()
-        val newApi = elearningApiFactory.create(cookie)
+        val newApi = elearningApiFactory.create(cookie) { onElearningTokenRefused(accountId) }
         elearningApi = newApi
         elearningApiAccountId = accountId
         newApi to version
@@ -642,6 +694,7 @@ class SessionManager @Inject constructor(
 
     private companion object {
         const val STATE_KEEP_ALIVE_MS = 5_000L
+        val TOKEN_CHECK_INTERVAL: Duration = Duration.ofMinutes(1)
         const val DEFAULT_USERNAME_DOMAIN = "campus.unimib.it"
         const val COURSE_TYPE_FIELD = "tipoCorsoCod"
 
@@ -656,32 +709,10 @@ class SessionManager @Inject constructor(
             return SignInFailure.Unknown
         }
 
-        fun classifyElearningFailure(elearning: Throwable?): SignInFailure {
-            if (looksLikeBadElearningToken(elearning)) return SignInFailure.BadCredentials
-            if (looksLikeNetworkFailure(elearning)) return SignInFailure.NoConnection
-            return SignInFailure.Unknown
-        }
-
         private fun looksLikeBadCredentials(t: Throwable?): Boolean {
             var cur: Throwable? = t
             while (cur != null) {
                 if (cur is Esse3Exception && cur.refusesPassword()) return true
-                cur = cur.cause
-            }
-            return false
-        }
-
-        private fun looksLikeBadElearningToken(t: Throwable?): Boolean {
-            var cur: Throwable? = t
-            while (cur != null) {
-                if (cur is MoodleException && (
-                        cur.errorCode == MoodleException.INVALID_TOKEN ||
-                            cur.errorCode == MoodleException.ACCESS_EXCEPTION ||
-                            cur.statusCode == 401
-                        )
-                ) {
-                    return true
-                }
                 cur = cur.cause
             }
             return false

@@ -6,6 +6,7 @@ import it.attendance100.mybicocca.data.mapper.questionnaire.toActivityQuestionna
 import it.attendance100.mybicocca.data.mapper.questionnaire.toDomain
 import it.attendance100.mybicocca.data.mapper.questionnaire.toEntity
 import it.attendance100.mybicocca.data.mapper.questionnaire.toQuestionnaireActivity
+import it.attendance100.mybicocca.data.network.leavesSavedData
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3Answer
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TagsList
 import it.attendance100.mybicocca.domain.model.career.Career
@@ -18,6 +19,7 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnairePage
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSession
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSummary
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,7 @@ import javax.inject.Singleton
 class QuestionnaireRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
     private val questionnaireCacheDao: QuestionnaireCacheDao,
+    private val savedData: SavedDataRepositoryImpl,
 ) : QuestionnaireRepository {
 
     /**
@@ -69,8 +72,10 @@ class QuestionnaireRepositoryImpl @Inject constructor(
                 careerId.value,
                 activities.mapIndexed { index, activity -> activity.toEntity(careerId, index) },
             )
+            savedData.noteRead(SavedData.QUESTIONNAIRES, careerId)
             activities
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.QUESTIONNAIRES, careerId, e)
             questionnaireCacheDao.getActivities(careerId.value)
                 .map { it.toDomain() }
                 .ifEmpty { throw e }
@@ -98,7 +103,8 @@ class QuestionnaireRepositoryImpl @Inject constructor(
                 },
             )
             questionnaires
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (!e.leavesSavedData()) throw e
             val parent = questionnaireCacheDao
                 .getActivityQuestionnaires(careerId.value, activityChoiceId) ?: throw e
             val units = questionnaireCacheDao.getUnits(careerId.value, activityChoiceId)

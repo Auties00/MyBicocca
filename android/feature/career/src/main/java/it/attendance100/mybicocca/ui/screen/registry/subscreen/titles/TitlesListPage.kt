@@ -53,8 +53,10 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.document.AcademicTitle
 import it.attendance100.mybicocca.domain.model.document.TitleCategory
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
@@ -189,6 +191,7 @@ private fun TitlesCategoryPager(
             .testTag(TitlesTestTags.STATE_CONTENT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.TITLES)
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,

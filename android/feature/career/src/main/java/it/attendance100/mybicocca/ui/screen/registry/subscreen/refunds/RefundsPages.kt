@@ -83,6 +83,7 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.ui.component.button.RetryButton
@@ -95,6 +96,7 @@ import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
@@ -261,6 +263,7 @@ private fun RefundsListBody(
             .testTag(RefundsTestTags.ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.REFUNDS)
         if (view == null) {
             CareerRefundsList(
                 refunds = null,

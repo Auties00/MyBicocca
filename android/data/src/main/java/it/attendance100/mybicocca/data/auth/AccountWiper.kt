@@ -18,6 +18,7 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
 import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
+import it.attendance100.mybicocca.data.repository.SavedDataRepositoryImpl
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +49,7 @@ class AccountWiper @Inject constructor(
     private val compassAccountStore: CompassAccountStore,
     private val coffeecAppAccountStore: CoffeecAppAccountStore,
     private val courseSelectionStore: CourseSelectionStore,
+    private val savedData: SavedDataRepositoryImpl,
 ) {
     suspend fun wipe(accountId: AccountId) {
         wipeEsse3(accountId)
@@ -70,6 +72,7 @@ class AccountWiper @Inject constructor(
         runCatching { transcriptSyncStateDao.deleteForAccount(id) }
         runCatching { careerCourseDao.deleteForAccount(id) }
         runCatching { courseSelectionStore.clearAccount(accountId) }
+        runCatching { savedData.clearAccount(accountId) }
     }
 
     private suspend fun wipeElearning(accountId: AccountId) {

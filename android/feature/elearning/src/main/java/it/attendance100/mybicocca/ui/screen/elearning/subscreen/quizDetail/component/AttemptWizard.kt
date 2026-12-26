@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -47,27 +48,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.QuizDetailViewModel
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.LeftOutAnswer
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
@@ -106,7 +115,6 @@ internal fun AttemptWizard(
         try {
             progress.collect { event -> backProgress.snapTo(event.progress) }
             backProgress.snapTo(0f)
-            viewModel.onSaveDraft()
             viewModel.loadPage(state.page.pageIndex - 1)
         } catch (_: CancellationException) {
             backProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
@@ -120,9 +128,31 @@ internal fun AttemptWizard(
     val isLastPage = state.page.nextPage == null
     val showDots = totalPages != null && totalPages in 2..MAX_PAGE_DOTS
 
-    val limit = quiz?.timeLimitSeconds?.takeIf { it > 0 }
-    val start = attempt?.timeStart
-    val showTimer = limit != null && start != null
+    val hasLimit = (quiz?.timeLimitSeconds ?: 0) > 0
+    // E-Learning's own end also knows what the teacher changed for one student.
+    val end = state.page.endsAt ?: attempt?.let { quiz?.endOf(it) }
+    var now by remember { mutableStateOf(viewModel.elearningNow()) }
+    val currentEnd by rememberUpdatedState(end)
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = viewModel.elearningNow()
+            // Every second, as the end or the clock may just have been put right.
+            if (currentEnd?.let { it <= now } == true) viewModel.onTimeUp()
+            delay(1_000)
+        }
+    }
+    LifecycleStartEffect(Unit) {
+        viewModel.onScreen(true)
+        onStopOrDispose { viewModel.onScreen(false) }
+    }
+    // The page itself is only drawn anew when one of these changes, not with every second.
+    fun left(until: Instant) = Duration.between(now, until)
+    val lastMinute by remember(end) { derivedStateOf { end != null && left(end).toMinutes() < 1 } }
+    val expired by remember(end) { derivedStateOf { end != null && left(end) <= Duration.ZERO } }
+    // Like on the site, a mere closing date counts down only in its last hour.
+    val showTimer by remember(end, hasLimit) { derivedStateOf { end != null && (hasLimit || left(end).toHours() < 1) } }
+    // E-Learning closes the attempt with the answers it has: it should have them all by then.
+    LaunchedEffect(lastMinute) { if (lastMinute && !expired) viewModel.onSaveDraft() }
 
     Column(Modifier.fillSheetPage()) {
         if (showTimer || !showDots) {
@@ -134,7 +164,7 @@ internal fun AttemptWizard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        RemainingTimePill(start = start, limitSeconds = limit)
+                        end?.let { RemainingTimePill { left(it) } }
                     }
                 }
                 if (!showDots) {
@@ -192,24 +222,25 @@ internal fun AttemptWizard(
                             onAnswer = { fields -> viewModel.setAnswer(question.slot, fields) },
                             onToggleFlag = { viewModel.toggleFlag(question.slot) },
                         )
+                        current.leftOut.firstOrNull { it.slot == question.slot }?.let { LeftOutNote(it) }
                     }
                 }
             }
         }
 
+        SaveNotice(
+            unsaved = state.unsaved,
+            timeUp = state.timeUp,
+            leftOut = state.leftOut.map { it.slot } - state.page.questions.map { it.slot }.toSet(),
+        )
         QuizWizardBottomBar(
+            turning = state.turning,
             pageCount = totalPages ?: 0,
             currentPage = pageIndex,
             showDots = showDots,
             isLast = isLastPage,
-            onBack = {
-                viewModel.onSaveDraft()
-                viewModel.loadPage(pageIndex - 1)
-            },
-            onNext = {
-                viewModel.onSaveDraft()
-                state.page.nextPage?.let(viewModel::loadPage)
-            },
+            onBack = { viewModel.loadPage(pageIndex - 1) },
+            onNext = { state.page.nextPage?.let(viewModel::loadPage) },
             onSubmit = {
                 viewModel.onSaveDraft()
                 onRequestSubmit()
@@ -219,20 +250,13 @@ internal fun AttemptWizard(
 }
 
 /**
- * Countdown pill that ticks once a second, washes errorContainer when under a minute remains,
+ * Countdown pill that washes errorContainer when under a minute remains,
  * and clamps at 00:00 once expired.
  */
 @Composable
-private fun RemainingTimePill(start: Instant, limitSeconds: Long) {
+private fun RemainingTimePill(left: () -> Duration) {
+    val remaining = left()
     val scheme = MaterialTheme.colorScheme
-    var now by remember { mutableStateOf(Instant.now(AppClock.clock)) }
-    LaunchedEffect(start) {
-        while (true) {
-            delay(1_000)
-            now = Instant.now(AppClock.clock)
-        }
-    }
-    val remaining = Duration.between(now, start.plusSeconds(limitSeconds))
     val expired = remaining.isNegative || remaining.isZero
     val critical = !expired && remaining.toMinutes() < 1
     val label = if (expired) {
@@ -254,6 +278,69 @@ private fun RemainingTimePill(start: Instant, limitSeconds: Long) {
     }
 }
 
+/** At a question whose answer from this device gave way to E-Learning's: that answer, to give it again. */
+@Composable
+internal fun LeftOutNote(answer: LeftOutAnswer) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.secondaryContainer,
+        contentColor = scheme.onSecondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.elearning_quiz_answers_left_out, 1, answer.slot.toString()),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (answer.text.isNotBlank()) {
+                SelectionContainer {
+                    Text(
+                        text = stringResource(R.string.elearning_quiz_answer_given_here, answer.text),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** What is known of the answers: not on E-Learning yet, or out of time. */
+@Composable
+internal fun SaveNotice(unsaved: Boolean, timeUp: Boolean, leftOut: List<Int>, modifier: Modifier = Modifier) {
+    val state = when {
+        unsaved && timeUp -> stringResource(R.string.elearning_quiz_time_up_unsaved)
+        unsaved -> stringResource(R.string.elearning_quiz_unsaved)
+        timeUp -> stringResource(R.string.elearning_quiz_time_up)
+        else -> null
+    }
+    val theirs = if (leftOut.isEmpty()) null else {
+        pluralStringResource(R.plurals.elearning_quiz_answers_left_out, leftOut.size, leftOut.sorted().joinToString())
+    }
+    val text = listOfNotNull(state, theirs).ifEmpty { return }.joinToString("\n")
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (unsaved) scheme.errorContainer else scheme.surfaceContainerHigh,
+        contentColor = if (unsaved) scheme.onErrorContainer else scheme.onSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+}
+
 /**
  * The app's connected button pair (see StudyPlanEditPage/EventDetailPage), fixed under the
  * sliding question list: an icon-only tonal back that springs in past the first page, and the
@@ -265,6 +352,7 @@ private fun RemainingTimePill(start: Instant, limitSeconds: Long) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QuizWizardBottomBar(
+    turning: Boolean,
     pageCount: Int,
     currentPage: Int,
     showDots: Boolean,
@@ -273,7 +361,7 @@ private fun QuizWizardBottomBar(
     onNext: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    val isOnline = LocalIsOnline.current
+    val canGoOn = LocalIsOnline.current && !turning
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val spatialOffsetSpec = motion.defaultSpatialSpec<IntOffset>()
@@ -303,7 +391,7 @@ private fun QuizWizardBottomBar(
             ) {
                 FilledTonalButton(
                     onClick = { haptic.tap(); onBack() },
-                    enabled = isOnline,
+                    enabled = canGoOn,
                     modifier = Modifier
                         .width(64.dp)
                         .height(56.dp),
@@ -332,7 +420,7 @@ private fun QuizWizardBottomBar(
                     haptic.tap()
                     if (isLast) onSubmit() else onNext()
                 },
-                enabled = isOnline,
+                enabled = canGoOn,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),

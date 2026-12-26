@@ -71,9 +71,11 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.utils.capitalizeString
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.model.tax.IseeDeclaration
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -182,6 +184,7 @@ private fun DeclarationsPage(
     Column(
         modifier = Modifier.fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.ISEE)
         when {
             failure != null && declarations == null -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,

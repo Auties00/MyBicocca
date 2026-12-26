@@ -136,9 +136,16 @@ class MensaRepositoryImpl constructor(
     override suspend fun login(email: String, password: String, slot: ServiceSlot): MensaSession {
         val owner = accountStore.pinned(slot) ?: throw MensaNotLoggedInException()
         val trimmedEmail = email.trim()
-        val result = api.account.loginBasic(username = trimmedEmail, password = password)
+        val result = try {
+            api.account.loginBasic(username = trimmedEmail, password = password)
+        } catch (cause: CompassException) {
+            // A page in the canteen's place may say 401 too, but it has no message of its own.
+            val refused = cause.statusCode == 401 && (cause.serverMessage ?: cause.errorCode) != null
+            throw if (refused) MensaInvalidCredentialsException(cause.serverMessage) else cause
+        }
+        // Neither yes nor no: nothing says that the password is wrong.
         val token = result.token?.takeIf { it.isNotBlank() }
-            ?: throw MensaInvalidCredentialsException()
+            ?: throw CompassException(200, null, "The canteen's sign-in gave no token.")
         val auth = CompassBearerAuthAuth(token)
         val profile = api.account.getUserProfile(auth)
         val balance = runCatching { api.wallet.getWalletBalance(auth).saldo }.getOrNull()

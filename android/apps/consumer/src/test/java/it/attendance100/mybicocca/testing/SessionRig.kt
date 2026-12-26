@@ -56,10 +56,15 @@ class MemoryAccountDao(initial: List<AccountWithCareers>) : AccountDao {
         rows.value.values.firstOrNull { it.account.recordUserId == recordUserId }
     override suspend fun upsertAccount(account: AccountEntity) =
         rows.update { it + (account.id to AccountWithCareers(account, it[account.id]?.careers.orEmpty())) }
-    override suspend fun upsertCareers(careers: List<CareerEntity>) = Unit
-    override suspend fun deleteCareersFor(accountId: String) = Unit
+    override suspend fun upsertCareers(careers: List<CareerEntity>) = rows.update { all ->
+        all.mapValues { (id, row) -> row.copy(careers = row.careers + careers.filter { it.accountId == id }) }
+    }
+    override suspend fun deleteCareersFor(accountId: String) =
+        rows.update { all -> all.mapValues { (id, row) -> if (id == accountId) row.copy(careers = emptyList()) else row } }
     override suspend fun updateLastUsed(accountId: String, timestamp: Long) = Unit
-    override suspend fun updateLastSynced(accountId: String, timestamp: Long) = Unit
+    override suspend fun updateLastSynced(accountId: String, timestamp: Long) = rows.update { all ->
+        all.mapValues { (id, row) -> if (id == accountId) row.copy(account = row.account.copy(lastSyncedAtEpochMillis = timestamp)) else row }
+    }
     override suspend fun delete(accountId: String) = rows.update { it - accountId }
 }
 
@@ -113,7 +118,7 @@ class SessionRig(
     val lazyPrefs = MemoryPrefs().let { prefs -> Lazy<SharedPreferences> { prefs } }
     val activeAccountStore =
         ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to ADA.value)))
-    private val accountDao = MemoryAccountDao(listOf(accountRow(ADA, 101), accountRow(BEA, 202)))
+    val accountDao = MemoryAccountDao(listOf(accountRow(ADA, 101), accountRow(BEA, 202)))
     val authenticator: ElearningAuthenticator = mockk(relaxed = true)
 
     /** Moved on by hand, so that a minute doesn't take one. */

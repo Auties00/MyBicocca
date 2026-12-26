@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.auth
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
 import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
@@ -16,7 +17,9 @@ import it.attendance100.mybicocca.testing.FakeService
 import it.attendance100.mybicocca.testing.NoNetwork
 import it.attendance100.mybicocca.testing.SessionRig
 import it.attendance100.mybicocca.testing.page
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 
@@ -137,5 +140,79 @@ class ElearningEndedTest {
         assertThat(sessions.signInAgainToElearning(ADA, "token", "private"))
             .isEqualTo(SignInAgainResult.OtherAccount("acc-a@campus.unimib.it", "studente-999"))
         assertThat(savedTokens.read(ADA).wsToken).isEqualTo("w".repeat(32))
+    }
+
+    private suspend fun SessionRig.until(condition: suspend () -> Boolean) = withTimeout(5_000) { while (!condition()) delay(20) }
+
+    @Test
+    fun `an ordinary request notices that the token has ended, and one check settles it`() = withRig(refused) { service ->
+        val sessions = start()
+        val session = sessions.elearning()
+
+        repeat(5) { runCatching { session.api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(session.wsToken)) } }
+
+        until { sessions.ended() == setOf(AccountService.ELEARNING) }
+        assertThat(service.asked.count { it.isHealthCheck }).isEqualTo(1)
+        // The five requests and the one question.
+        assertThat(service.asked.count { !it.isHealthCheck }).isEqualTo(6)
+        assertThat(sessions.ended(BEA)).isEmpty()
+    }
+
+    @Test
+    fun `an ordinary request refused while E-Learning is in maintenance ends nothing`() = withRig(refused, healthy(maintenance = 1)) { service ->
+        val sessions = start()
+        val session = sessions.elearning()
+
+        runCatching { session.api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(session.wsToken)) }
+
+        until { service.asked.any { it.isHealthCheck } }
+        delay(200)
+        assertThat(sessions.ended()).isEmpty()
+    }
+
+    @Test
+    fun `an outage isn't read as a refused sign-in`() {
+        fun signIn(answer: Answer, health: Answer): SignInFailure {
+            var failure: SignInFailure? = null
+            withRig(answer, health) {
+                failure = (start().verifyElearning("token", "private") as ElearningVerificationResult.Failure).reason
+            }
+            return failure!!
+        }
+        val noAccess = Answer(200, """{"exception":"e","errorcode":"accessexception","message":"m"}""")
+
+        assertThat(signIn(refused, page(503))).isEqualTo(SignInFailure.BadCredentials)
+        assertThat(signIn(noAccess, healthy())).isEqualTo(SignInFailure.BadCredentials)
+        assertThat(signIn(noAccess, page(503))).isNotEqualTo(SignInFailure.BadCredentials)
+        assertThat(signIn(page(401), page(503))).isNotEqualTo(SignInFailure.BadCredentials)
+    }
+
+    @Test
+    fun `careers keep their course type when Esse3 doesn't tell it`() {
+        var types = page(503)
+        FakeService {
+            when {
+                it.path.contains("/login") -> Answer(200, """{"user":{"userId":"rec-acc-a","persId":1,"nome":"Ada","cognome":"Prova"},"jwt":"j"}""")
+                it.path.contains("/libretti") -> types
+                it.path.contains("/carriere") -> Answer(200, """[{"stuId":1,"matId":1001,"cdsId":1,"matricola":"900001"}]""")
+                else -> Answer(200, "[]")
+            }
+        }.use { service ->
+            SessionRig(service).use { rig ->
+                runBlocking {
+                    val sessions = rig.seed().start()
+                    sessions.refreshCareers(ADA)
+                    val kept = rig.accountDao.getById(ADA.value)!!
+                    assertThat(kept.careers.single().courseTypeCode).isEqualTo("L2")
+                    assertThat(kept.account.lastSyncedAtEpochMillis).isEqualTo(0)
+
+                    types = Answer(200, """[{"stuId":1,"tipoCorsoCod":"LM"}]""")
+                    sessions.refreshCareers(ADA)
+                    val updated = rig.accountDao.getById(ADA.value)!!
+                    assertThat(updated.careers.single().courseTypeCode).isEqualTo("LM")
+                    assertThat(updated.account.lastSyncedAtEpochMillis).isGreaterThan(0)
+                }
+            }
+        }
     }
 }

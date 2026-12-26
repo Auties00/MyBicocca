@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.repository
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.elearning.ElearningClock
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncScope
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDao
@@ -11,18 +12,24 @@ import it.attendance100.mybicocca.data.mapper.elearning.toDomain
 import it.attendance100.mybicocca.data.mapper.elearning.toEntity
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleKeyValue
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptPage
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +55,7 @@ import kotlinx.coroutines.flow.map
  * forced.
  *
  * Draft answers are written to Room before the remote autosave so leaving an attempt never
- * loses progress; submitting clears them. Attempt payloads returned by the start, page and
+ * loses progress; they go once the autosave or the submission has arrived. Attempt payloads returned by the start, page and
  * review calls are upserted so the cached attempt state stays reconciled.
  */
 @Singleton
@@ -58,6 +65,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     private val syncStateDao: ElearningSyncStateDao,
     private val stalePolicy: StalePolicy,
     @ApplicationScope private val scope: CoroutineScope,
+    private val elearningClock: ElearningClock,
 ) : ElearningQuizRepository {
 
     private val courseRefreshInFlight = ConcurrentHashMap<RefreshKey, Deferred<Unit>>()
@@ -149,25 +157,43 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         page: Int,
     ): AttemptPage {
         val (api, token) = sessionManager.elearning()
-        val resp = api.moodle.quiz.getAttemptData(attemptId.value, page, preflightData = emptyList(), auth = MoodleTokenAuth(token))
+        val resp = attemptCall {
+            api.moodle.quiz.getAttemptData(attemptId.value, page, preflightData = emptyList(), auth = MoodleTokenAuth(token))
+        }
         quizDao.upsertAttempts(listOf(resp.attempt.toEntity(accountId)))
         return resp.toDomain(attemptId, page)
     }
+
+    override fun elearningTime(): Instant = elearningClock.now()
 
     override suspend fun saveDraft(
         accountId: AccountId,
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
-    ) {
+    ): AttemptState {
         quizDao.upsertAnswers(answers.map { it.toEntity(accountId, attemptId) })
         val items = answers.toApiItems()
         val (api, token) = sessionManager.elearning()
-        api.moodle.quiz.saveAttempt(
-            attemptId = attemptId.value,
-            data = items,
-            preflightData = emptyList(),
-            auth = MoodleTokenAuth(token),
-        )
+        // Not save_attempt: once the time is up that closes the attempt without these answers.
+        val state = attemptCall {
+            api.moodle.quiz.processAttempt(
+                attemptId = attemptId.value,
+                data = items,
+                finishAttempt = false,
+                timeUp = false,
+                preflightData = emptyList(),
+                auth = MoodleTokenAuth(token),
+            )
+        }.state
+        quizDao.deleteAnswers(accountId.value, attemptId.value)
+        return AttemptState.fromRaw(state)
+    }
+
+    override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> {
+        val (api, token) = sessionManager.elearning()
+        return attemptCall {
+            api.moodle.quiz.getAttemptSummary(attemptId.value, preflightData = emptyList(), auth = MoodleTokenAuth(token))
+        }.questions.map { it.toDomain(it.page) }
     }
 
     /**
@@ -183,14 +209,16 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     ) {
         val items = answers.toApiItems()
         val (api, token) = sessionManager.elearning()
-        api.moodle.quiz.processAttempt(
-            attemptId = attemptId.value,
-            data = items,
-            finishAttempt = true,
-            timeUp = timeUp,
-            preflightData = emptyList(),
-            auth = MoodleTokenAuth(token),
-        )
+        attemptCall {
+            api.moodle.quiz.processAttempt(
+                attemptId = attemptId.value,
+                data = items,
+                finishAttempt = true,
+                timeUp = timeUp,
+                preflightData = emptyList(),
+                auth = MoodleTokenAuth(token),
+            )
+        }
         quizDao.deleteAnswers(accountId.value, attemptId.value)
     }
 
@@ -203,6 +231,16 @@ class ElearningQuizRepositoryImpl @Inject constructor(
 
     override suspend fun clearForAccount(accountId: AccountId) {
         quizDao.clearAllForAccount(accountId.value)
+    }
+
+    private inline fun <T> attemptCall(call: () -> T): T = try {
+        call()
+    } catch (e: MoodleException) {
+        throw when (e.errorCode) {
+            "attemptalreadyclosed" -> QuizAttemptClosedException(e)
+            "submissionoutofsequencefriendlymessage" -> QuizAttemptOutOfStepException(e)
+            else -> e
+        }
     }
 
     /** Flattens the per-slot field maps into the flat name/value item list the wire expects. */

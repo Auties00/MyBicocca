@@ -67,6 +67,8 @@
     <string name="mensa_link_ended">Il collegamento con la mensa è terminato. Accedi di nuovo per aggiornare gli ordini e ordinare.</string>
     <string name="coffeecapp_link_ended">Il collegamento con CoffeecApp è terminato. Accedi di nuovo per aggiornare il saldo e ricaricare.</string>
     <string name="library_link_ended">Il collegamento con la biblioteca è scaduto: verifica di nuovo la tua email.</string>
+    <string name="service_unavailable">Il servizio non è disponibile al momento. Riprova più tardi.</string>
+    <string name="saved_data_updated">Aggiornato %1$s</string>
     <string name="link_unclear">Non riusciamo ad aggiornare i dati. Riprova più tardi o collega di nuovo l\'account.</string>
     <string name="link_again_action">Collega di nuovo</string>
     <string name="sign_in_again_title">Accedi di nuovo</string>
@@ -1745,6 +1747,18 @@
     <string name="elearning_quiz_confirm_submit_body">La consegna è definitiva: le risposte di questo tentativo non potranno più essere modificate.</string>
     <string name="elearning_quiz_confirm_close_title">Chiudere il quiz?</string>
     <string name="elearning_quiz_confirm_close_body">Il tentativo rimarrà in sospeso e potrai riprenderlo in seguito.</string>
+    <string name="elearning_quiz_unsaved">Alcune risposte non sono ancora salvate su E-Learning. L\'app riprova da sola.</string>
+    <string name="elearning_quiz_time_up">Tempo scaduto: consegno il tentativo…</string>
+    <string name="elearning_quiz_time_up_unsaved">Tempo scaduto. Alcune risposte non sono arrivate a E-Learning: restano su questo dispositivo e l\'app riprova da sola, ma E-Learning potrebbe non accettarle più.</string>
+    <string name="elearning_quiz_confirm_close_unsaved">Alcune risposte non sono ancora salvate su E-Learning: restano su questo dispositivo e le ritrovi quando riprendi il tentativo.</string>
+    <string name="elearning_quiz_attempt_closed">Il tentativo era già chiuso: controlla che le ultime risposte ci siano.</string>
+    <string name="elearning_quiz_time_up_submitted">Tempo scaduto: tentativo consegnato.</string>
+    <string name="elearning_quiz_submitted_late">La consegna è arrivata a tempo scaduto: controlla che le ultime risposte ci siano.</string>
+    <string name="elearning_quiz_answer_given_here">La tua risposta su questo dispositivo: %1$s</string>
+    <plurals name="elearning_quiz_answers_left_out">
+        <item quantity="one">E-Learning ha già un\'altra risposta alla domanda %1$s, forse data su un altro dispositivo: è rimasta quella.</item>
+        <item quantity="other">E-Learning ha già altre risposte alle domande %1$s, forse date su un altro dispositivo: sono rimaste quelle.</item>
+    </plurals>
     <string name="elearning_quiz_submit_attempt">Consegna</string>
     <string name="elearning_quiz_best_grade_label">VOTO MIGLIORE</string>
     <string name="elearning_quiz_attempts_label">TENTATIVI</string>

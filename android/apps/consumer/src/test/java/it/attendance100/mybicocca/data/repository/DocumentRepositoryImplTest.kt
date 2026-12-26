@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.repository
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.ktor.utils.io.ByteReadChannel
 import io.mockk.coEvery
@@ -13,6 +15,7 @@ import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
 import it.attendance100.mybicocca.data.local.document.StudentBadgeEntity
 import it.attendance100.mybicocca.data.local.document.TitleAttributeEntity
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3BadgeData
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PersonTitles
@@ -20,6 +23,7 @@ import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.document.BadgeBlobId
 import it.attendance100.mybicocca.domain.model.document.BadgeId
+import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -36,6 +40,11 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentRepositoryImplTest {
 
+    private val savedData = SavedDataRepositoryImpl(
+        MemoryDataStore(mutablePreferencesOf()),
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc"))),
+    )
+
     private val careerId: CareerId = RepositoryTestFixtures.careerId
     private val account: Account = RepositoryTestFixtures.account()
     private val personId: Long = account.academic.personId
@@ -47,7 +56,7 @@ class DocumentRepositoryImplTest {
     private fun newRepository(): DocumentRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
         coEvery { sessionManager.esse3() } returns esse3
-        return DocumentRepositoryImpl(sessionManager, dao)
+        return DocumentRepositoryImpl(sessionManager, dao, savedData)
     }
 
     private fun badgeRow() = StudentBadgeEntity(

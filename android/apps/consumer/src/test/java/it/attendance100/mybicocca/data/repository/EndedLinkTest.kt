@@ -22,7 +22,9 @@ import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LinkTrouble
+import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
 import it.attendance100.mybicocca.testing.Answer
 import it.attendance100.mybicocca.testing.Asked
@@ -219,7 +221,29 @@ class EndedLinkTest {
         assertThat(compass.hasEnded()).isTrue()
     }
 
+    @Test
+    fun `only the canteen's own 401 means a wrong password`() = runBlocking {
+        fun signIn(answer: Answer) = FakeService { answer }.use { service ->
+            runBlocking { runCatching { canteen(service).login("ada@example.invalid", "password") }.exceptionOrNull() }
+        }
+        assertThat(signIn(refused)).isInstanceOf(MensaInvalidCredentialsException::class.java)
+        listOf(Answer(200, """{"data":{}}"""), page(200), page(401), page(503), Answer(403, "{}")).forEach {
+            assertWithMessage("${it.status} ${it.type}").that(signIn(it)).isNotInstanceOf(MensaInvalidCredentialsException::class.java)
+        }
+    }
+
     // CoffeecApp
+
+    @Test
+    fun `only CoffeecApp's own refusal means a wrong password`() = runBlocking {
+        fun signIn(answer: Answer) = FakeService { answer }.use { service ->
+            runBlocking { runCatching { coffeecApp(service).login("+390000000000", "password") }.exceptionOrNull() }
+        }
+        assertThat(signIn(Answer(401, """{"code":"InvalidCredentials"}"""))).isInstanceOf(CoffeecAppInvalidCredentialsException::class.java)
+        listOf(page(400), page(401), page(503)).forEach {
+            assertWithMessage("${it.status}").that(signIn(it)).isNotInstanceOf(CoffeecAppInvalidCredentialsException::class.java)
+        }
+    }
 
     private val user = Answer(200, """{"wallet":{"totalBalance":2500,"subWallets":[]}}""")
 

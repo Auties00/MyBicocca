@@ -66,6 +66,8 @@
     <string name="mensa_link_ended">Your canteen link has ended. Sign in again to update your orders and place new ones.</string>
     <string name="coffeecapp_link_ended">Your CoffeecApp link has ended. Sign in again to update your balance and top up.</string>
     <string name="library_link_ended">Your library link has expired: verify your email again.</string>
+    <string name="service_unavailable">The service is unavailable right now. Try again later.</string>
+    <string name="saved_data_updated">Updated %1$s</string>
     <string name="link_unclear">We can\'t update your data. Try again later or link the account again.</string>
     <string name="link_again_action">Link again</string>
     <string name="sign_in_again_title">Sign in again</string>
@@ -1742,6 +1744,18 @@
     <string name="elearning_quiz_confirm_submit_body">Submission is final: the answers in this attempt can no longer be changed.</string>
     <string name="elearning_quiz_confirm_close_title">Close the quiz?</string>
     <string name="elearning_quiz_confirm_close_body">The attempt stays pending and you can resume it later.</string>
+    <string name="elearning_quiz_unsaved">Some answers aren\'t saved on E-Learning yet. The app keeps trying.</string>
+    <string name="elearning_quiz_time_up">Time\'s up: submitting the attempt…</string>
+    <string name="elearning_quiz_time_up_unsaved">Time\'s up. Some answers haven\'t reached E-Learning: they stay on this device and the app keeps trying, but E-Learning may no longer accept them.</string>
+    <string name="elearning_quiz_confirm_close_unsaved">Some answers aren\'t saved on E-Learning yet: they stay on this device and will be there when you resume the attempt.</string>
+    <string name="elearning_quiz_attempt_closed">The attempt was already closed: check that your last answers are there.</string>
+    <string name="elearning_quiz_time_up_submitted">Time\'s up: attempt submitted.</string>
+    <string name="elearning_quiz_submitted_late">Your submission arrived after time was up: check that your last answers are there.</string>
+    <string name="elearning_quiz_answer_given_here">Your answer on this device: %1$s</string>
+    <plurals name="elearning_quiz_answers_left_out">
+        <item quantity="one">E-Learning already has another answer to question %1$s, maybe given on another device: that one stays.</item>
+        <item quantity="other">E-Learning already has other answers to questions %1$s, maybe given on another device: those stay.</item>
+    </plurals>
     <string name="elearning_quiz_submit_attempt">Submit</string>
     <string name="elearning_quiz_best_grade_label">BEST GRADE</string>
     <string name="elearning_quiz_attempts_label">ATTEMPTS</string>

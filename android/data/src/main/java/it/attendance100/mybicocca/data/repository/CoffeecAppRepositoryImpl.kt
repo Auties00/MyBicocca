@@ -121,7 +121,7 @@ class CoffeecAppRepositoryImpl(
             api.oauth.signIn(normalizedPhone, password, verifier).code
                 ?: throw CoffeecAppException(200, null, "Missing authorization code", serverMessage = "Missing authorization code")
         } catch (error: CoffeecAppException) {
-            if (error.isInvalidCredentials) throw CoffeecAppInvalidCredentialsException(error)
+            if (error.isOwnRefusal) throw CoffeecAppInvalidCredentialsException(error)
             throw error
         }
         val auth = api.oauth.exchangeCode(verifier, code).toAuth()
@@ -845,7 +845,7 @@ class CoffeecAppRepositoryImpl(
             api.oauth.refreshToken(refreshToken).toAuth(auth)
         } catch (error: CoffeecAppException) {
             // Only CoffeecApp's own refusal ends the link; an error page or an outage is tried again later.
-            if (!error.endsLink) throw error
+            if (!error.isOwnRefusal) throw error
             // The active account may have changed while the request was in flight.
             if (store.snapshot().toAuth()?.uid == auth.uid) {
                 store.endLink(auth)
@@ -947,12 +947,9 @@ class CoffeecAppRepositoryImpl(
     private val CoffeecAppException.isUnauthorized: Boolean
         get() = statusCode == 401 || errorCode == CoffeecAppException.UNAUTHORIZED
 
-    /** CoffeecApp itself has turned the renewal down; an error page carries no code. */
-    private val CoffeecAppException.endsLink: Boolean
+    /** CoffeecApp itself has turned the sign-in or its renewal down; an error page carries no code. */
+    private val CoffeecAppException.isOwnRefusal: Boolean
         get() = errorCode != null && (statusCode == 400 || statusCode == 401)
-
-    private val CoffeecAppException.isInvalidCredentials: Boolean
-        get() = statusCode == 400 || statusCode == 401
 
     private fun CoffeecAppException.asDispenserError(
         fallback: String = "The vending machine rejected the request.",
