@@ -5,10 +5,13 @@
 import { layers } from '../../config/scenarios.ts';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
-import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
+import { boxes, DESKTOP, fits, named, PHONE, resize, type Box } from '../boxes.ts';
 import { layerFits, leftOut, openLayer } from '../layers.ts';
 import { apply, storeTheme } from '../settings.ts';
 import { axeFailures as axe, visit } from '../steps.ts';
+
+/** Wide enough for what stands beside the calendar in every view. */
+const WIDE: Box = [1440, 900];
 
 area((c) => {
 	const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
@@ -52,6 +55,21 @@ area((c) => {
 				if (fails.length) throw Error(fails.join(' | '));
 			});
 		}
+
+	// The calendar docks its panel beside the month from 1296 px and beside the week from 1440, wider than
+	// the sizes above: its handle had no value there, and only an iPad on its side showed it.
+	if (desktop)
+		for (const route of ['calendar?view=month', 'calendar?view=week'])
+			scenario(`axe wide ${route}`, async (t, c) => {
+				const d = c.device;
+				if (!fits(d, WIDE)) skip(`This browser's window cannot be ${named(WIDE)}`);
+				const got = await resize(d, WIDE);
+				if (got[0] < WIDE[0]) skip(`This screen has room for ${named(got)} only`);
+				await visit(d, c.site, route);
+				if (!(await d.call('exists', ['.resizer[role=separator]']))) throw Error('The calendar did not dock its panel');
+				const fails = await axe(d, t, named(WIDE));
+				if (fails.length) throw Error(fails.join(' | '));
+			});
 
 	for (const route of ['calendar?view=month', 'calendar?view=week', 'services', 'services/mensa', 'elearning/5101', 'settings/security', 'map'])
 		scenario(`axe dark ${route}`, async (t, c) => {
