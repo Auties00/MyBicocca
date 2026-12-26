@@ -2517,6 +2517,33 @@ for (const browserName of browsers)
 			assert.match(String(await call('aimed')), /^div/, 'the covering element, named');
 		});
 
+		test('a choice its label draws: the picture beside its control does not take the press, and the ring of an unseen control is none', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const style = document.createElement('style');
+				style.textContent =
+					'.pick{position:relative;isolation:isolate;display:block;width:200px;height:80px}' +
+					'.pick input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;outline:2px solid #06c}' +
+					'.pick .art{display:block;height:40px}#ringed:focus-within{outline:2px solid #06c}';
+				const pick = (id: string) => `<label class="pick" id="${id}"><input type="radio" name="pick" value="${id}"><span class="art"></span><span class="words">${id}</span></label>`;
+				document.body.prepend(style, ...[pick('ringed'), pick('bare')].map((html) => new DOMParser().parseFromString(html, 'text/html').body.firstElementChild!));
+			});
+			for (const css of ['#bare input', '#bare']) {
+				assert.equal(await call('seek', { css }), 'found', css);
+				assert.equal(await call('aimed'), null, css);
+			}
+			for (const css of ['#bare .art', '#bare .words']) {
+				assert.equal(await call('seek', { css }), 'found', css);
+				assert.match(String(await call('aimed')), /^input/, css);
+			}
+			const ring = async (id: string) => {
+				await browser.execute((id: string) => document.querySelector<HTMLElement>(`#${id} input`)!.focus(), id);
+				return (await call('focusState')).ring;
+			};
+			assert.equal((await ring('bare')).visible, false, 'its outline is as unseen as the control');
+			assert.match((await ring('ringed')).how, /on label/, 'the card draws it');
+		});
+
 		test('layers: depth, lowest, closer and where the dialog\u2019s parts are', async () => {
 			await open('checks');
 			assert.equal(await call('depth'), 0);
