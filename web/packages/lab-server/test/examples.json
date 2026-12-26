@@ -1,0 +1,115 @@
+{
+	"batch": {
+		"id": "7d0c2f0e-93a5-4a53-a1a8-5d6f0c1b2a3d",
+		"base": 0,
+		"edits": [
+			{
+				"op": "set",
+				"kind": "floor",
+				"id": "1",
+				"fields": { "level": 1, "bounds": [0, 0, 20, 10] }
+			},
+			{
+				"op": "set",
+				"kind": "line",
+				"id": "line-1",
+				"fields": { "floor": "1", "layer": "walls", "points": [0, 0, 20, 0] }
+			},
+			{
+				"op": "set",
+				"kind": "area",
+				"id": "area-1",
+				"fields": {
+					"floor": "1",
+					"use": "corridor",
+					"points": [0, 4, 20, 4, 20, 6, 0, 6],
+					"order": 1
+				}
+			},
+			{
+				"op": "set",
+				"kind": "room",
+				"id": "room-1",
+				"fields": { "floor": "1", "number": "1001", "use": "office", "x": 3, "y": 2 }
+			},
+			{
+				"op": "set",
+				"kind": "beacon",
+				"id": "beacon-1",
+				"fields": {
+					"label": "B1",
+					"code": "0001",
+					"broadcastId": "ed:00000000000000000000:000000000001",
+					"otherIds": ["ib:00000000-0000-0000-0000-000000000000:1:1"],
+					"mac": "00:00:5E:00:53:01",
+					"building": "U14",
+					"floor": "1",
+					"x": 5.25,
+					"y": 4.1,
+					"z": 1.6,
+					"wall": "north",
+					"place": "above the door",
+					"status": "mounted",
+					"txPower": 0,
+					"intervalMs": 1000,
+					"slots": ["UID", "IBEACON"],
+					"frames": ["ed_uid", "ibeacon"],
+					"batteryResetAtMs": 1790000000000,
+					"createdAtMs": 1790000000000
+				}
+			},
+			{
+				"op": "set",
+				"kind": "checkpoint",
+				"id": "checkpoint-1",
+				"fields": {
+					"name": "CP0",
+					"floor": "1",
+					"x": 5,
+					"y": 5,
+					"description": "corridor",
+					"temporary": false,
+					"measured": true
+				}
+			},
+			{
+				"op": "set",
+				"kind": "route",
+				"id": "route-1",
+				"fields": { "name": "R1", "checkpoints": ["checkpoint-1"] }
+			},
+			{
+				"op": "set",
+				"kind": "phone",
+				"id": "phone-1",
+				"fields": { "name": "A1", "model": "Example 9", "hasBaro": true }
+			}
+		]
+	},
+	"nextBatch": {
+		"id": "e2b6a7b4-0a64-4f0f-8c7b-6f1f5a0c9e11",
+		"base": 1,
+		"edits": [
+			{ "op": "set", "kind": "beacon", "id": "beacon-1", "fields": { "x": 6, "photo": null } },
+			{ "op": "delete", "kind": "phone", "id": "phone-1" }
+		]
+	},
+	"readings": [{ "beacon": "beacon-1", "battMv": 2950, "tempC": 21.5, "seenAtMs": 1790000000000 }],
+	"grid": {
+		"planRev": 1,
+		"grid": {
+			"floor": 1,
+			"x0": -0.5,
+			"y0": -0.5,
+			"cell": 0.1,
+			"width": 4,
+			"rows": ["4.", "1.2c1r"]
+		}
+	},
+	"recordingInfo": {
+		"name": "20260101-100000_A1_E5-example",
+		"venueRev": 2,
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+		"manifest": "{\"setup\":{\"test_id\":\"E5-example\"},\"phone\":{\"label\":\"A1\"},\"clock\":{\"wall_ms\":1790000000000}}"
+	}
+}

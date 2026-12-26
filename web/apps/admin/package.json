@@ -11,6 +11,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"@mybicocca/lab-server": "*",
 		"@mybicocca/styles": "*",
 		"@mybicocca/telemetry": "*"
 	},

@@ -1,0 +1,35 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "mybicocca-admin",
+	"main": "../../packages/lab-server/src/worker.ts",
+	"tsconfig": "../../packages/lab-server/tsconfig.json",
+	"compatibility_date": "2026-10-01",
+	// Both stay off: their addresses would skip the login in front of admin.mybicocca.it.
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [
+		{ "pattern": "admin.mybicocca.it", "custom_domain": true },
+		{ "pattern": "lab-api.mybicocca.it", "custom_domain": true }
+	],
+	"assets": {
+		"directory": "./build",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": true
+	},
+	"durable_objects": {
+		"bindings": [
+			{ "name": "BUILDINGS", "class_name": "LabBuilding" },
+			{ "name": "REGISTRY", "class_name": "LabRegistry" }
+		]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["LabBuilding", "LabRegistry"] }],
+	"r2_buckets": [{ "binding": "FILES", "bucket_name": "mybicocca-lab", "jurisdiction": "eu" }],
+	// ACCESS_TEAM_DOMAIN, ACCESS_AUD and LAB_EDITORS are secrets; without them nobody gets in.
+	"vars": {
+		"ADMIN_HOST": "admin.mybicocca.it",
+		"API_HOST": "lab-api.mybicocca.it",
+		"LAB_BUILDINGS": "U14",
+		"JURISDICTION": "eu"
+	}
+}
