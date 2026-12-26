@@ -58,6 +58,7 @@
 	"coffeecapp_no_cards": "No saved cards",
 	"coffeecapp_no_cards_body": "Add a card to top up in one tap.",
 	"coffeecapp_add_card": "Add card",
+	"coffeecapp_cards_paused": "CoffeecApp has paused adding cards. Try again later.",
 	"coffeecapp_card_added": "Card added.",
 	"coffeecapp_card_expiry": "Expires {date}",
 	"coffeecapp_remove_card": "Remove card",

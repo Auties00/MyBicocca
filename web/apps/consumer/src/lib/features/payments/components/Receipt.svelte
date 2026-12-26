@@ -54,7 +54,12 @@
 </script>
 
 <Paper tooth={16} ring={invoice.status === 'expired' ? 'danger' : 'default'}>
-	<article class="receipt" aria-label={m.payments_receipt_label({ id: invoice.id })}>
+	<article
+		class="receipt"
+		aria-label={invoice.status === 'paid'
+			? m.payments_receipt_label({ id: invoice.id })
+			: m.payments_invoice_number({ id: invoice.id })}
+	>
 		<header class="head">
 			<div class="issuer">
 				<span class="issuer-name">{m.payments_receipt_issuer()}</span>
