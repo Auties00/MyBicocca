@@ -17,6 +17,7 @@
 	import { BuildingData } from '../buildingData.svelte.ts';
 	import { buildings, findBuilding, type BuildingCategory } from '../catalog.ts';
 	import { CORNER_GAP, cornerFits } from '../cornerRoom.ts';
+	import { noteRoom } from '../noteRoom.ts';
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
@@ -100,11 +101,15 @@
 	let panelWidth = $state(0);
 	let cornerHeight = $state(0);
 	let noteHeight = $state(0);
+	let leastNote = $state(0);
 	let headHeight = $state(0);
 	let collapsed = $state(false);
 	let failure = $state<MapFailure>();
 	let canvas = $state<ReturnType<typeof MapCanvas>>();
 	const split = $derived(width >= SPLIT_WIDTH);
+	/* Where the note in place of the map stands: beside the panels, or above them (undefined). */
+	const beside = $derived(noteRoom({ width, panels: panelWidth, collapsed, least: leastNote }));
+	const noteAbove = $derived(!!failure && !compact.current && beside === undefined);
 
 	/*
 	 * The shell gives the map its height once told that it fills the window, and in a low window lets
@@ -328,17 +333,20 @@
 {/snippet}
 
 <div
-	class={['view', { compact: compact.current, collapsed, split }]}
+	class={['view', { compact: compact.current, collapsed, split, 'note-above': noteAbove }]}
 	data-map-view
 	bind:this={root}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 	style:--sheet-shown={`${shown}px`}
+	style:--note-room={beside === undefined ? undefined : `${beside}px`}
+	style:--note-height={`${noteHeight}px`}
 >
 	<span class="probe top" bind:offsetHeight={topInset}></span>
 	<span class="probe tab" bind:offsetHeight={tabZone}></span>
 	<span class="probe band" bind:offsetHeight={band}></span>
 	<span class="probe list" bind:offsetHeight={leastList}></span>
+	<span class="probe note" bind:offsetWidth={leastNote}></span>
 
 	{#if compact.current}
 		<MapSheet
@@ -495,18 +503,28 @@
 		block-size: 4.5rem;
 	}
 
+	/* The least width the note is read in. */
+	.probe.note {
+		inline-size: 12.5rem;
+	}
+
 	/* Over the top of the map: the camera frames the pins below it. */
 	.failed {
 		position: absolute;
 		inset: var(--top) var(--sp-4) auto auto;
 		z-index: 1;
-		max-inline-size: 360px;
+		max-inline-size: min(360px, var(--note-room, 100%));
 		padding: var(--sp-4);
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-2);
 		color: var(--text-muted);
 		font: var(--type-ui);
+	}
+
+	.note-above .failed {
+		inset-inline: var(--sp-4);
+		max-inline-size: none;
 	}
 
 	.compact .failed {
@@ -580,6 +598,12 @@
 		max-block-size: calc(100% - var(--top) - var(--sp-4));
 		pointer-events: none;
 		transition: transform var(--dur-slow) var(--ease-out);
+	}
+
+	.note-above .panels {
+		--top-above: calc(var(--top) + var(--note-height) + var(--sp-2));
+		inset-block-start: var(--top-above);
+		max-block-size: calc(100% - var(--top-above) - var(--sp-4));
 	}
 
 	.stack {

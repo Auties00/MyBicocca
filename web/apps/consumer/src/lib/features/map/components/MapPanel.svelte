@@ -39,10 +39,11 @@
 
 	/*
 	 * On a phone on its side larger text can fill the panel with the level's head alone, and leave
-	 * its list no room: the whole panel scrolls then, the head with it.
+	 * its list no room: the whole panel scrolls then, the head with it. So it does in a low window where
+	 * the note in place of the map stands above the panel (MapView.svelte `note-above`).
 	 */
 	@media (height < 600px) {
-		:global(html[data-large-text]) .panel {
+		:global(:is(html[data-large-text], .note-above)) .panel {
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			/* The bar with the title comes over the panel once its own title has scrolled away. */
@@ -50,12 +51,12 @@
 			scrollbar-width: thin;
 		}
 
-		:global(html[data-large-text]) .panel > :global(.level) {
+		:global(:is(html[data-large-text], .note-above)) .panel > :global(.level) {
 			flex: none;
 			block-size: auto;
 		}
 
-		:global(html[data-large-text]) .panel :global([data-level-body]) {
+		:global(:is(html[data-large-text], .note-above)) .panel :global([data-level-body]) {
 			flex: none;
 			overflow: visible;
 		}
