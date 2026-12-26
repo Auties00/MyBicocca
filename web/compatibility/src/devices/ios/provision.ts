@@ -37,11 +37,13 @@ import {
 	PINS,
 	PREVENT,
 	SAFARI,
+	SAFARI_IPAD_PREVENT,
 	barsPlan,
 	cameraSchemaOk,
 	defaultsEqual,
 	defaultsArgs,
 	firstLife,
+	isTablet,
 	runtimeId,
 	runtimeSource,
 	screenCommands,
@@ -398,12 +400,17 @@ export async function configure(udid: string, target: IosTarget, token?: Token) 
 	for (const bundle of new Set([SAFARI, app])) await s.revokePermission(bundle, 'location');
 	// Safari's database exists once Safari has loaded a page; the device writes it then (`cameraDenied`).
 	if (target.browser === 'safari') await cameraDenied(udid, false, token);
-	if (target.browser === 'firefox') {
-		const plist = await firefoxPlist(udid, token);
-		await writeDefaults(udid, plist, FIREFOX_PREVENT, token);
-		for (const [key, value] of Object.entries(FIREFOX_PREVENT)) {
-			const read = await readDefault(udid, plist, key, token);
-			if (!defaultsEqual(read, value)) throw Error(`Firefox's ${key} reads ${read ?? 'nothing'} after it was set to ${value}`);
+	const own =
+		target.browser === 'firefox'
+			? { name: 'Firefox', plist: await firefoxPlist(udid, token), values: FIREFOX_PREVENT }
+			: target.browser === 'safari' && isTablet(target)
+				? { name: 'Safari', plist: await safariPlist(udid, token), values: SAFARI_IPAD_PREVENT }
+				: undefined;
+	if (own) {
+		await writeDefaults(udid, own.plist, own.values, token);
+		for (const [key, value] of Object.entries(own.values)) {
+			const read = await readDefault(udid, own.plist, key, token);
+			if (!defaultsEqual(read, value)) throw Error(`${own.name}'s ${key} reads ${read ?? 'nothing'} after it was set to ${value}`);
 		}
 	}
 	for (const args of screenCommands(udid, target.screen)) await host(token, 'screen', () => xcrun(args));

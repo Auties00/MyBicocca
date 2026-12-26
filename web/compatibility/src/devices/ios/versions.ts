@@ -204,6 +204,13 @@ export function barsPlan(target: Pick<IosTarget, 'browser' | 'family' | 'device'
 export const FIREFOX_PREVENT: Record<string, boolean> = { 'profile.saveLogins': false };
 export const FIREFOX_GROUP = 'group.org.mozilla.ios.Fennec';
 
+/**
+ * Safari's sidebar (bookmarks, the reading list) stays shut on iPads. Safari 15.5 opened it by itself on a
+ * 12.9-inch iPad held sideways: its rows were taken for Safari's top bars, so that ios-15.5-tablet-2 never
+ * started, and the page got 1046 of the screen's 1366 points (rented Mac, 26 Dec 2026).
+ */
+export const SAFARI_IPAD_PREVENT: Record<string, boolean> = { ShowSidebar: false };
+
 /** The arguments `defaults write <domain>` takes for each value. */
 export function defaultsArgs(values: Record<string, number | boolean | string>): string[][] {
 	return Object.entries(values).map(([key, value]) =>
