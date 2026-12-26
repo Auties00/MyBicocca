@@ -38,6 +38,8 @@ interface Browser {
 	initial?: number;
 	/** How much larger the browser draws the text than its computed size says. */
 	drawn?: number;
+	/** How much more Firefox on Android enlarges long texts it is not told to leave, on a page fitted to the screen. */
+	inflates?: number;
 	/** Whether the body is there: not while the head's script first runs. */
 	parsed?: boolean;
 	/** How far the page is scrolled. */
@@ -85,6 +87,8 @@ function open(browser: Browser) {
 		if (own.endsWith('px')) return parseFloat(own);
 		return (state.initial * (parseFloat(own) || 100)) / 100;
 	};
+	/** By the last of the two names Firefox reads, in the text measured. */
+	let inflated = 1;
 	const element = (name: string) => {
 		let font = '';
 		const style = {
@@ -93,8 +97,10 @@ function open(browser: Browser) {
 				return '';
 			},
 			// As iOS does: a system font set before, written out and read again, is that size no more.
-			set cssText(_: string) {
+			set cssText(text: string) {
 				font = '';
+				const told = [...text.matchAll(/-(?:webkit|moz)-text-size-adjust:([^;]+)/g)].at(-1);
+				if (/all:initial/.test(text)) inflated = told?.[1] === 'none' ? 1 : (state.inflates ?? 1);
 			},
 			set font(value: string) {
 				font = value;
@@ -108,7 +114,7 @@ function open(browser: Browser) {
 			em: () => (font === '-apple-system-body' ? (state.body ?? 16) : rootSize()),
 			setAttribute: () => {},
 			appendChild: () => {},
-			getBoundingClientRect: () => ({ width: rootSize() * state.drawn * LETTERS }),
+			getBoundingClientRect: () => ({ width: rootSize() * state.drawn * inflated * LETTERS }),
 			getContext: () => ({ measureText: () => ({ width: 16 * LETTERS }) })
 		};
 	};
@@ -550,6 +556,14 @@ describe('text the browser enlarges itself', () => {
 			scale: '1.3',
 			marks: ['data-large-text']
 		});
+	});
+
+	/* Android 10, 276 px wide: 1.641 was measured where the page's own text was drawn at 1.159. */
+	it('is not found where Firefox enlarges only what the page does not have', () => {
+		const phone = { userAgent: FIREFOX_ANDROID, screen: [276, 492] as [number, number] };
+		const right = open(phone);
+		expect(right.scale).toBe('1.159');
+		expect(open({ ...phone, inflates: 1.416 })).toMatchObject({ scale: right.scale });
 	});
 
 	it("is not found in the letters' rounding, nor in smaller text, left as it is", () => {
