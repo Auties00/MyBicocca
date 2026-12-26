@@ -121,6 +121,16 @@ const withoutHash = (url: string) => url.split('#')[0];
 /** A page's origin and path, without its query and fragment. */
 const pathOf = (url: string) => url.split(/[?#]/)[0];
 
+/** How long a tab may be missing from the web inspector's list, which has its opener's page, before it is closed. */
+export const TAB_GONE_MS = 900;
+
+/**
+ * Since when the web inspector has listed other web views but not the tab a page opened, or undefined
+ * while it lists the tab, or nothing at all (Safari or the inspector starting again).
+ */
+export const tabMissing = (listed: WebContext[], tab: string | undefined, since: number | undefined, now: number) =>
+	!tab || !listed.length || listed.some((c) => c.id === tab) ? undefined : (since ?? now);
+
 /**
  * Whether Safari is only starting: the web inspector lists several pages, and none says its address yet.
  * iOS 15.5 did so for less than a second after the suite opened Safari anew, then listed the one page

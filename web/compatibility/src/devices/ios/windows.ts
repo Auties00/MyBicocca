@@ -174,6 +174,7 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	core.context = undefined;
 	core.expected = chosen.url;
 	await tab.toWeb(60000);
+	tab.tab = id;
 	await tab.ready();
 	return tab;
 }

@@ -61,7 +61,7 @@ import {
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
 import { ownLines, takeOwn } from './ownScripts.ts';
-import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, type WebContext } from './popups.ts';
+import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
@@ -341,6 +341,9 @@ export class IosDevice implements Device {
 	private readonly acted: string[] = [];
 	private calls = 0;
 	readonly core: Core;
+	/** The web view this device drives, where it is a tab the page opened (windows.ts): a tab may close itself. */
+	tab?: string;
+	private tabGoneSince?: number;
 	private readonly chooser: Chooser;
 	readonly token: Token;
 	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
@@ -438,7 +441,9 @@ export class IosDevice implements Device {
 
 	/** Another view of the same session, with its own lease. */
 	private view(token: Token) {
-		return new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose, this.through);
+		const view = new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose, this.through);
+		view.tab = this.tab;
+		return view;
 	}
 
 	/**
@@ -521,7 +526,10 @@ export class IosDevice implements Device {
 
 	/**
 	 * Switches to this device's web view, waiting for the inspector to list it (cold starts take
-	 * minutes). A browser that is not running, or a page that never comes back, is DeviceDied.
+	 * minutes). A browser that is not running, or a page that never comes back, is DeviceDied. A tab the
+	 * page opened that is listed no more while its opener is has closed, which is said within a second: the
+	 * sign-in's closes itself, on iOS 15.5 before the press in it was asked for its click, and was waited for
+	 * for ten minutes with Safari taken for dead (rented Mac, 26 Dec 2026, an iPhone and an iPad).
 	 */
 	async toWeb(timeout = WEBVIEW_TIMEOUT) {
 		const { core } = this;
@@ -531,6 +539,8 @@ export class IosDevice implements Device {
 		for (;;) {
 			const listed = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW'));
 			const own = listed.filter((c) => this.chooser(c));
+			this.tabGoneSince = tabMissing(listed, this.tab, this.tabGoneSince, Date.now());
+			if (this.tabGoneSince !== undefined && Date.now() - this.tabGoneSince >= TAB_GONE_MS) throw Error(`The tab's window closed: the web inspector lists ${this.tab} no more`);
 			if (starting(own)) {
 				if (nameless === undefined) console.log(`The web inspector lists ${own.length} pages without an address (${own.map((c) => c.id).join(', ')}): the browser is taken for only starting, for up to ${NAMELESS_MS / 1000} s`);
 				nameless ??= Date.now();

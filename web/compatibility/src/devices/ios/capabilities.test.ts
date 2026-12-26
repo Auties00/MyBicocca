@@ -8,7 +8,7 @@ import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
 import { crashSummary, siteOptions, tempFolder } from './provision.ts';
 import { iosTargets } from '../../config/ios.ts';
-import { POPUPS, PageError, buttons, died, lostContext, pickContext } from './popups.ts';
+import { POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
 import type { IosTarget } from './versions.ts';
@@ -222,6 +222,17 @@ test("the browser's page is the only one, or the one at the address opened; neve
 	assert.equal(pickContext([blank, other], 'http://127.0.0.1:4001/login'), other);
 	assert.throws(() => pickContext([blank, other]), /2 pages could be/);
 	assert.throws(() => pickContext([blank, other], 'http://127.0.0.1:4002/'), /0 of them/);
+});
+
+test('a tab that closed itself is missing from a list that has its opener, not from an empty one', () => {
+	const page = { id: 'WEBVIEW_7.1', url: 'http://127.0.0.1:4/login' };
+	const tab = { id: 'WEBVIEW_7.2', url: 'http://127.0.0.1:4/idp' };
+	assert.equal(tabMissing([page, tab], tab.id, undefined, 5), undefined);
+	assert.equal(tabMissing([page], tab.id, undefined, 5), 5);
+	assert.equal(tabMissing([page], tab.id, 5, 900), 5);
+	assert.equal(tabMissing([page, tab], tab.id, 5, 900), undefined);
+	assert.equal(tabMissing([], tab.id, 5, 900), undefined);
+	assert.equal(tabMissing([page], undefined, undefined, 5), undefined);
 });
 
 test('films are made small and turned upright when simctl kept the portrait shape', () => {
