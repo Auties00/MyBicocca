@@ -1,4 +1,5 @@
 import { v4 as randomUUID } from 'uuid';
+import { romeDate, romeInstant } from '#lib/format/rome.ts';
 import { days } from '../../dates.ts';
 import { DemoStudent } from '../../persona.ts';
 import { json, route, type DemoRequest } from '../../router.ts';
@@ -60,7 +61,9 @@ const HALF_HOUR_MS = 30 * 60_000;
  * its emailed confirmation, and two that the list leaves out (past, cancelled).
  */
 function initialReservations(): DemoReservation[] {
-	const started = new Date(Math.floor(Date.now() / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS);
+	const started = romeDate(Math.floor(Date.now() / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS);
+	/** The library's clock is Rome's, whatever the device's. */
+	const instant = (wall: Date) => new Date(romeInstant(wall)).toISOString();
 	const booking = (
 		id: number,
 		library: (typeof DemoLibraries)[keyof typeof DemoLibraries],
@@ -80,9 +83,9 @@ function initialReservations(): DemoReservation[] {
 		cancellation_token: `demo-cancel-${id}`,
 		person_count: 1,
 		note: DemoStudent.fullName,
-		reservation_start_datetime: start.toISOString(),
-		reservation_end_datetime: end.toISOString(),
-		request_datetime: days(-3, 18, 12).toISOString(),
+		reservation_start_datetime: instant(start),
+		reservation_end_datetime: instant(end),
+		request_datetime: instant(days(-3, 18, 12)),
 		state,
 		validated: state === 'PAST',
 		confirmation_mandatory: state === 'AWAITING_CONFIRMATION',
