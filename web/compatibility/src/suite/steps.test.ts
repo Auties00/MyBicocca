@@ -11,8 +11,9 @@ import { beforeEach, describe, it } from 'node:test';
 import type { Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
+import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, audit, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -430,5 +431,19 @@ describe('unlikeAnApp', () => {
 	it('fails a page without bars that does not know it is an app, and one no window shows (headless)', () => {
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }, bare, tab).join(), /not standalone/);
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }).join(), /not standalone/);
+	});
+});
+
+describe('the layout audit', () => {
+	const page = (lines: string[]) => ({ info: { platform: 'desktop' }, call: async () => lines }) as unknown as Device;
+	const thin = `${NARROW_STRIP}button.card "Analisi", 7 px wide`;
+
+	it('passes a page whose narrow controls are reached by their strips', async () => {
+		await audit(page([thin]), 'the week');
+	});
+
+	it('names the problems alone when it fails', async () => {
+		const wrong = 'Covered: button "Uno" by div.bar';
+		await assert.rejects(audit(page([thin, wrong]), 'the week', '.none'), { message: `the week: ${wrong}` });
 	});
 });

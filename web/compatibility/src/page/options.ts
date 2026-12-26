@@ -105,6 +105,12 @@ export interface ErrorReport {
  */
 export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 
+/**
+ * How a line of the layout audit starts that is no problem: a control narrower than a finger's part was
+ * partly covered and is reached by its free strip. The report names each, so that the rule cannot spread unseen.
+ */
+export const NARROW_STRIP = 'Narrow, reached by its free strip: ';
+
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 

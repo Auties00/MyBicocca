@@ -24,6 +24,7 @@ import {
 	visibleOffset,
 	type Control
 } from './dom.ts';
+import { NARROW_STRIP } from './options.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
 function view() {
@@ -128,10 +129,13 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 /**
  * Whether a part of the control that nothing found over it covers, at least MIN_PART on each side, can
  * be reached: the bands along its edges left free by those elements (the top of a card stepped under a
- * later one, its left edge) are each scrolled to the middle of the view and pressed there.
+ * later one, its left edge) are each scrolled to the middle of the view and pressed there. A control
+ * narrower than MIN_PART (a card of the calendar's week at 300 %, 7 px) must have its whole width free,
+ * MIN_PART high; the audit names it (NARROW_STRIP).
  */
 function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[]): boolean {
 	const found = blockers.filter((b): b is Element => !!b && !belongs(b, target)).map((b) => coverer(b, target));
+	const wide = Math.min(MIN_PART, r.width);
 	const covers = [...new Set(found.filter((b): b is Element => !!b))]
 		.map((b) => b.getBoundingClientRect())
 		.filter((c) => c.right > r.left && c.left < r.right && c.bottom > r.top && c.top < r.bottom);
@@ -145,7 +149,7 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 		{ x: 0, y: bottom - r.top, w: r.width, h: r.bottom - bottom },
 		{ x: 0, y: 0, w: left - r.left, h: r.height },
 		{ x: right - r.left, y: 0, w: r.right - right, h: r.height }
-	].filter((b) => b.w >= MIN_PART && b.h >= MIN_PART);
+	].filter((b) => b.w >= wide && b.h >= MIN_PART);
 	const holder = target as HTMLElement;
 	for (const band of bands) {
 		// A box over the band, inside the control, so the browser scrolls it into view as it would the
@@ -161,13 +165,15 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 		let square: number[][];
 		try {
 			reveal(probe, 'center', 'center');
-			// A MIN_PART square at the band's middle, in the view, every corner of it on the control.
+			// A MIN_PART square (no wider than the control) at the band's middle, in the view, every corner of
+			// it on the control.
 			const p = probe.getBoundingClientRect();
 			const v = view();
-			const half = MIN_PART / 2 - 1;
-			const x = Math.min(Math.max((p.left + p.right) / 2, v.left + half), v.left + v.width - half - 1),
+			const half = MIN_PART / 2 - 1,
+				across = wide / 2 - 1;
+			const x = Math.min(Math.max((p.left + p.right) / 2, v.left + across), v.left + v.width - across - 1),
 				y = Math.min(Math.max((p.top + p.bottom) / 2, v.top + half), v.top + v.height - half - 1);
-			square = squareAt(x, y, half);
+			square = squareAt(x, y, across, half);
 		} finally {
 			probe.remove();
 			if (!positioned) holder.style.position = before;
@@ -242,19 +248,22 @@ function look(
 		y = (top + bottom) / 2;
 	const hit = document.elementFromPoint(x, y);
 	if (belongs(hit, target) || belongs(hit, e)) return undefined;
-	// A larger control may hold smaller ones of its own: look for any spot that still works.
+	// A larger control may hold smaller ones of its own: look for any spot that still works. One free spot
+	// does not make a control narrower than MIN_PART reachable: it needs a free strip (below).
 	const spots = [0.08, 0.25, 0.75, 0.92].flatMap((f) => [
 		[left + (right - left) * f, y],
 		[x, top + (bottom - top) * f]
 	]);
-	if (spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return undefined;
+	if (r.width >= MIN_PART && spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
+		return undefined;
 	// Overlapping cards may be stacked by design, each a step lower: an earlier one shows only a strip.
 	const blockers = [hit, ...spots.map(([a, b]) => document.elementFromPoint(a, b))];
 	// A 24 px target's square (WCAG 2.5.8), or the whole of a smaller one.
 	const half = (from: number, to: number) => Math.min(11, (to - from) / 2 - 1);
 	const under: (Element | null)[] = [];
 	if (scrolledClear(target, squareAt(x, y, half(left, right), half(top, bottom)), under)) return undefined;
-	if (reachableStrip(target, r, [...blockers, ...under])) return undefined;
+	if (reachableStrip(target, r, [...blockers, ...under]))
+		return r.width < MIN_PART ? `${NARROW_STRIP}${describe(e)}, ${Math.round(r.width)} px wide` : undefined;
 	// Where it was and how far the page could go, the first time: what cannot be scrolled clear.
 	const where = !explain
 		? ''
@@ -631,7 +640,7 @@ export async function audit(scope?: string): Promise<string[]> {
 			await pause(150);
 			const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
 			if (found) problems.push(found);
-			else if (stillClear) {
+			if (stillClear) {
 				await frames(2);
 				await pause(150);
 				if (!stillClear()) problems.push('Covered again once the page has caught up: ' + describe(e));
