@@ -240,4 +240,15 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 280px) {
+		.actions {
+			flex-wrap: wrap;
+		}
+
+		.actions > :global(:first-child) {
+			flex: 1 1 auto;
+		}
+	}
 </style>

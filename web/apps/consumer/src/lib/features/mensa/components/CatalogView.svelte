@@ -476,4 +476,14 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
+
+	@media (width < 320px) {
+		.course-filter button {
+			flex-shrink: 1;
+			min-inline-size: 0;
+			max-inline-size: 100%;
+			border-radius: var(--r-md);
+			text-align: start;
+		}
+	}
 </style>

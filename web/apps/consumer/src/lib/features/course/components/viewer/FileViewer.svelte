@@ -626,6 +626,13 @@
 		padding: var(--sp-6);
 	}
 
+	/* A long word breaks rather than make the page wider than its window. */
+	.center > :global(*) {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		overflow-wrap: anywhere;
+	}
+
 	/* In a window this low a failure begins at the top, so that it says what it is without scrolling. */
 	:global(html[data-bars-unpinned]) .center:not([role]) {
 		padding-block: 0 var(--safe-bottom);

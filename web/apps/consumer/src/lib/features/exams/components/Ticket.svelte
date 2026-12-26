@@ -347,4 +347,17 @@
 			border-inline-start: 0;
 		}
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.top {
+			flex-wrap: wrap;
+		}
+	}
+
+	@media (width < 240px) {
+		.facts {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

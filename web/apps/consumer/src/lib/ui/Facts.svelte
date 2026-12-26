@@ -135,4 +135,30 @@
 		font-variant-numeric: tabular-nums slashed-zero;
 		letter-spacing: 0.02em;
 	}
+
+	/* On a zoomed page the words go under the icon. */
+	@container (width < 200px) {
+		.fact.with-icon {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'icon'
+				'label'
+				'value';
+			row-gap: 4px;
+		}
+	}
+
+	/* Safari 15 and Chrome 91 know no container queries: the same by the window. */
+	@supports not (container-type: inline-size) {
+		@media (width < 260px) {
+			.fact.with-icon {
+				grid-template-columns: minmax(0, 1fr);
+				grid-template-areas:
+					'icon'
+					'label'
+					'value';
+				row-gap: 4px;
+			}
+		}
+	}
 </style>

@@ -197,6 +197,14 @@
 		flex-wrap: wrap;
 	}
 
+	/* On a zoomed page too, where "Scadenza" stood a letter to a line beside the amount. */
+	@media (width < 320px) {
+		.top,
+		.bottom {
+			flex-wrap: wrap;
+		}
+	}
+
 	:global(html[data-large-text]) .amount {
 		font-size: min(2rem, 45px);
 	}

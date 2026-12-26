@@ -153,4 +153,11 @@
 		color: var(--accent-text);
 		font-weight: 600;
 	}
+
+	/* On a zoomed page the words go under the icon. */
+	@media (width < 280px) {
+		.topic {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

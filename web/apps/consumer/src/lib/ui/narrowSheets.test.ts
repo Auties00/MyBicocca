@@ -46,7 +46,7 @@ it.each(['ui/Dialog.svelte', 'ui/Overlay.svelte'])(
 );
 
 it('nothing on a button of a narrow page runs out of it', () => {
-	const narrow = css('ui/Button.svelte').split('@media (width < 260px)')[1];
+	const narrow = css('ui/Button.svelte').split('@media (width < 320px)')[1];
 	expect(narrow).toMatch(
 		/\.btn:not\(\.icon-only\) \{[^}]*max-inline-size: 100%;[^}]*white-space: normal;/
 	);

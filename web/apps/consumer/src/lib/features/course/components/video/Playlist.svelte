@@ -100,9 +100,10 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 12px;
+		gap: 0 12px;
 		padding-inline: 8px;
 	}
 

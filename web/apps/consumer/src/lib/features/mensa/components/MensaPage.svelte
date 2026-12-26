@@ -3067,6 +3067,7 @@
 		align-items: center;
 		gap: var(--sp-2);
 		flex: 0 0 auto;
+		max-inline-size: 100%;
 		padding: var(--sp-2) var(--sp-3);
 		border: 1px solid var(--hairline);
 		border-radius: 999px;

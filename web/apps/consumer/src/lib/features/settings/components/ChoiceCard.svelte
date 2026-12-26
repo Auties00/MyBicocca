@@ -152,8 +152,10 @@
 		transform: scale(1);
 	}
 
+	/* Zoomed pages and enlarged text let columns go to nothing (see base.css): "Sistema" keeps its line. */
 	.text {
 		display: grid;
+		grid-auto-columns: auto;
 		gap: 1px;
 		min-inline-size: 0;
 	}

@@ -318,4 +318,15 @@
 			text-underline-offset: 0.18em;
 		}
 	}
+
+	/* On a zoomed page the licence goes under the library's name. */
+	@media (width < 320px) {
+		.summary {
+			flex-wrap: wrap;
+		}
+
+		.titles {
+			flex-basis: 8rem;
+		}
+	}
 </style>

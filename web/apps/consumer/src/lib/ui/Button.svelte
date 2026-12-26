@@ -296,7 +296,7 @@
 	}
 
 	/* So does one in a page zoomed to 200% or 300%, where nothing may be wider than the window. */
-	@media (width < 260px) {
+	@media (width < 320px) {
 		.btn:not(.icon-only) {
 			max-inline-size: 100%;
 			padding: 8px 12px;

@@ -285,4 +285,24 @@
 	:global(html[data-large-text]) .total {
 		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 15cqi);
 	}
+
+	/* The same on a zoomed page, and an item's amount goes under its name. */
+	@media (width < 320px) {
+		.head,
+		.sum {
+			flex-wrap: wrap;
+		}
+
+		.total {
+			font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 15cqi);
+		}
+
+		.item {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.amount {
+			text-align: start;
+		}
+	}
 </style>

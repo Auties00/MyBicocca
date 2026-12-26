@@ -222,4 +222,13 @@
 		background: var(--warning-solid);
 		color: var(--on-warning-solid);
 	}
+
+	/* The mark goes under a gap that takes the whole line of a zoomed page. */
+	@media (width < 320px) {
+		.cloze :global(.marked) {
+			flex-wrap: wrap;
+			max-inline-size: 100%;
+			white-space: normal;
+		}
+	}
 </style>
