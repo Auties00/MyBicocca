@@ -695,8 +695,11 @@
 		font: var(--type-meta);
 	}
 
+	/* Over the controls' shade, which took the taps on the buttons' lower edge, but not over the scrub
+	   bar and its row. */
 	.center {
 		position: absolute;
+		z-index: 1;
 		inset-block-start: 50%;
 		inset-inline-start: 50%;
 		display: flex;
@@ -788,6 +791,20 @@
 	/* A phone on its side: the stage is wide but barely 210 px tall, and full-size buttons would overlap
 	   the scrub bar. The transport and the bar take their phone sizes. */
 	@media (max-height: 500px) {
+		/* No lower than play and the scrub bar need one above the other, and as tall as the words and the
+		   button of a failure: the page scrolls. Without the ratio, for which Safari 15.5 makes the stage as
+		   narrow as its height allows, and the row's end is cut off. */
+		.stage:not(.fullscreen) {
+			display: grid;
+			min-block-size: max(156px, min(56.25vw, 100dvh - 180px));
+			max-block-size: none;
+			aspect-ratio: auto;
+		}
+
+		.stage:not(.fullscreen) .error {
+			position: relative;
+		}
+
 		.stage:not(.fullscreen) .big {
 			inline-size: 56px;
 			block-size: 56px;
@@ -839,6 +856,12 @@
 
 	.stage:not(.shown) .controls {
 		pointer-events: none;
+	}
+
+	.scrub,
+	.row {
+		position: relative;
+		z-index: 2;
 	}
 
 	.row {
