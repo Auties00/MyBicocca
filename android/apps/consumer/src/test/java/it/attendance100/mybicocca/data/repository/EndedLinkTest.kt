@@ -34,6 +34,7 @@ import it.attendance100.mybicocca.testing.MemoryPrefs
 import it.attendance100.mybicocca.testing.NoNetwork
 import it.attendance100.mybicocca.testing.page
 import it.attendance100.mybicocca.testing.toFake
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -267,11 +269,126 @@ class EndedLinkTest {
                 repository.refresh()
 
                 val shown = repository.observeSession().first()
-                assertWithMessage(name).that(shown?.linkTrouble).isNull()
+                // A refusal that doesn't say why may stay one for good, so the student hears of it.
+                val trouble = if (answer.status == 400 || answer.status == 401) LinkTrouble.UNCLEAR else null
+                assertWithMessage(name).that(shown?.linkTrouble).isEqualTo(trouble)
                 assertWithMessage(name).that(shown?.wallet?.totalBalanceMilliEuros).isEqualTo(1_500)
                 assertWithMessage(name).that(repository.isLoggedIn()).isTrue()
             }
         }
+    }
+
+    @Test
+    fun `a refusal without a reason is forgotten once CoffeecApp works again`() = runBlocking {
+        coffeeSignIn(expiresIn = -1_000)
+        var works = false
+        FakeService { if (!works) Answer(401, "{}") else if (it.path.endsWith("/oauth/token")) renewal("refresh-2") else user }.use { service ->
+            val repository = coffeecApp(service)
+            until("stored session shown") { repository.observeSession().first() != null }
+            repository.refresh()
+            assertThat(repository.observeSession().first()?.linkTrouble).isEqualTo(LinkTrouble.UNCLEAR)
+
+            works = true
+            repository.refresh()
+            assertThat(repository.observeSession().first()?.linkTrouble).isNull()
+            assertThat(repository.observeSession().first()?.wallet?.totalBalanceMilliEuros).isEqualTo(2_500)
+        }
+    }
+
+    private fun renewal(refreshToken: String) = Answer(
+        200,
+        """{"access_token":"access-of-$refreshToken","refresh_token":"$refreshToken","uid":"uid-a","token_type":"Bearer","expires_in":3600}""",
+    )
+
+    /** A CoffeecApp that takes each refresh token once; [meanwhile] happens during the first renewal. */
+    private fun takesEachTokenOnce(meanwhile: () -> Unit): FakeService {
+        var valid = "refresh"
+        var renewals = 0
+        return FakeService {
+            when {
+                !it.path.endsWith("/oauth/token") -> user
+                "refresh_token=$valid&" !in "${it.body}&" -> Answer(400, """{"error":"invalid_grant"}""")
+                else -> {
+                    valid = "refresh-${++renewals}"
+                    if (renewals == 1) meanwhile()
+                    renewal(valid)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a renewal answered after a switch is kept for the account that asked`() = runBlocking {
+        coffeeSignIn(expiresIn = -1_000)
+        takesEachTokenOnce { runBlocking { activeAccount.set(AccountId("acc-b")) } }.use { service ->
+            val repository = coffeecApp(service)
+            repository.refresh()
+            assertThat(coffee.snapshot().toAuth()).isNull()
+
+            activeAccount.set(AccountId("acc-a"))
+            assertThat(coffee.snapshot().refreshToken).isEqualTo("refresh-1")
+            until("its session shown") { repository.observeSession().first()?.uid == "uid-a" }
+            repository.refresh()
+            assertThat(repository.observeSession().first()?.linkTrouble).isNull()
+            assertThat(coffee.snapshot().ended).isFalse()
+        }
+    }
+
+    @Test
+    fun `a renewal is kept although the student left the page`() = runBlocking {
+        coffeeSignIn(expiresIn = -1_000)
+        val asked = CompletableDeferred<Unit>()
+        val left = CompletableDeferred<Unit>()
+        takesEachTokenOnce { asked.complete(Unit); runBlocking { left.await() } }.use { service ->
+            val repository = coffeecApp(service)
+            val page = scope.launch { repository.refresh() }
+            asked.await()
+            page.cancel()
+            left.complete(Unit)
+
+            until("new key saved") { coffee.snapshot().refreshToken == "refresh-1" }
+        }
+    }
+
+    @Test
+    fun `CoffeecApp's refusal after a switch ends the link of the account that asked`() = runBlocking {
+        activeAccount.set(AccountId("acc-b"))
+        coffee.saveAuth(CoffeecAppAuth("access-b", "refresh-b", "uid-b", "Bearer", System.currentTimeMillis() + 3_600_000), "+391111111111")
+        activeAccount.set(AccountId("acc-a"))
+        coffeeSignIn(expiresIn = -1_000)
+        FakeService {
+            if (it.path.endsWith("/oauth/token")) {
+                runBlocking { activeAccount.set(AccountId("acc-b")) }
+                Answer(400, """{"error":"invalid_grant"}""")
+            } else user
+        }.use { service ->
+            val repository = coffeecApp(service)
+            repository.refresh()
+
+            until("the other account shown") { repository.observeSession().first()?.uid == "uid-b" }
+            assertThat(repository.observeSession().first()?.linkTrouble).isNull()
+            assertThat(coffee.snapshot().refreshToken).isEqualTo("refresh-b")
+            activeAccount.set(AccountId("acc-a"))
+            assertThat(coffee.snapshot().ended).isTrue()
+        }
+    }
+
+    @Test
+    fun `a new phone or tag confirmed after a switch doesn't end up with the other account`() = runBlocking {
+        coffeeSignIn()
+        suspend fun otherAccountAfter(change: suspend (CoffeecAppRepositoryImpl) -> Unit): CoffeecAppAccountStore.Snapshot {
+            activeAccount.set(AccountId("acc-a"))
+            FakeService {
+                runBlocking { activeAccount.set(AccountId("acc-b")) }
+                Answer(200, "{}")
+            }.use { service -> runCatching { change(coffeecApp(service)) } }
+            assertThat(activeAccount.activeAccountId.first()).isEqualTo(AccountId("acc-b"))
+            return coffee.snapshot()
+        }
+
+        assertThat(otherAccountAfter { it.changePhone("+390000000001", "captcha") }.accessToken).isNull()
+        assertThat(otherAccountAfter { it.linkTag("04A1B2C3", null, null) }.tagUidHex).isNull()
+        assertThat(coffee.snapshot().phone).isNull()
     }
 
     @Test

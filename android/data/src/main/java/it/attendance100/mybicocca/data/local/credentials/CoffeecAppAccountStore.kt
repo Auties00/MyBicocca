@@ -40,6 +40,8 @@ class CoffeecAppAccountStore @Inject constructor(
         val walletBalanceMilliEuros: Long,
         /** CoffeecApp has ended the link; what else is saved of it is still there. */
         val ended: Boolean = false,
+        /** Whose this is, for what is written after a request; null while nobody is signed in. */
+        val owner: ServiceSlot.Of? = null,
     ) {
         fun toAuth(): CoffeecAppAuth? {
             val token = accessToken?.takeIf { it.isNotBlank() } ?: return null
@@ -81,6 +83,7 @@ class CoffeecAppAccountStore @Inject constructor(
             tagSakHex = read(NAME_TAG_SAK),
             walletBalanceMilliEuros = read(NAME_WALLET)?.toLongOrNull() ?: 0L,
             ended = read(NAME_ENDED) != null,
+            owner = ServiceSlot.Of(AccountId(owner)),
         )
     }
 
@@ -100,13 +103,36 @@ class CoffeecAppAccountStore @Inject constructor(
         }
         prefs.get().edit {
             putString(keyOf(owner, NAME_PHONE), phone)
-            putString(keyOf(owner, NAME_ACCESS_TOKEN), auth.accessToken)
-            putString(keyOf(owner, NAME_REFRESH_TOKEN), auth.refreshToken)
-            putString(keyOf(owner, NAME_UID), auth.uid)
-            putString(keyOf(owner, NAME_TOKEN_TYPE), auth.tokenType)
-            putString(keyOf(owner, NAME_EXPIRE), auth.expireEpochMillis.toString())
+            putAuth(owner, auth)
             remove(keyOf(owner, NAME_ENDED))
         }
+    }
+
+    /**
+     * Puts [renewed] in the place of [auth] for [owner], whichever account is active by now. False
+     * when [owner] has signed out or linked an account anew meanwhile, and nothing is saved then.
+     */
+    suspend fun saveRenewed(auth: CoffeecAppAuth, renewed: CoffeecAppAuth, owner: ServiceSlot.Of): Boolean = withContext(Dispatchers.IO) {
+        val account = owner.accountId.value
+        if (!holds(account, auth)) return@withContext false
+        prefs.get().edit { putAuth(account, renewed) }
+        true
+    }
+
+    private fun SharedPreferences.Editor.putAuth(owner: String, auth: CoffeecAppAuth) {
+        putString(keyOf(owner, NAME_ACCESS_TOKEN), auth.accessToken)
+        putString(keyOf(owner, NAME_REFRESH_TOKEN), auth.refreshToken)
+        putString(keyOf(owner, NAME_UID), auth.uid)
+        putString(keyOf(owner, NAME_TOKEN_TYPE), auth.tokenType)
+        putString(keyOf(owner, NAME_EXPIRE), auth.expireEpochMillis.toString())
+    }
+
+    /** Whether [auth] is still what [owner] signs its requests with. */
+    private fun holds(owner: String, auth: CoffeecAppAuth) =
+        prefs.get().getString(keyOf(owner, NAME_ACCESS_TOKEN), null) == auth.accessToken
+
+    suspend fun savePhone(phone: String, owner: ServiceSlot.Of) = withContext(Dispatchers.IO) {
+        prefs.get().edit { putString(keyOf(owner.accountId.value, NAME_PHONE), phone) }
     }
 
     suspend fun saveWallet(totalBalanceMilliEuros: Long) = withContext(Dispatchers.IO) {
@@ -133,15 +159,14 @@ class CoffeecAppAccountStore @Inject constructor(
         }
     }
 
-    /** Drops only the keys of [ended], and only if a new sign-in hasn't replaced them meanwhile. */
-    suspend fun endLink(ended: CoffeecAppAuth) = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: return@withContext
-        val store = prefs.get()
-        if (store.getString(keyOf(owner, NAME_ACCESS_TOKEN), null) != ended.accessToken) return@withContext
-        store.edit {
-            remove(keyOf(owner, NAME_ACCESS_TOKEN))
-            remove(keyOf(owner, NAME_REFRESH_TOKEN))
-            putString(keyOf(owner, NAME_ENDED), "1")
+    /** Drops only the keys of [ended] from [owner], and only if a new sign-in hasn't replaced them meanwhile. */
+    suspend fun endLink(ended: CoffeecAppAuth, owner: ServiceSlot.Of) = withContext(Dispatchers.IO) {
+        val account = owner.accountId.value
+        if (!holds(account, ended)) return@withContext
+        prefs.get().edit {
+            remove(keyOf(account, NAME_ACCESS_TOKEN))
+            remove(keyOf(account, NAME_REFRESH_TOKEN))
+            putString(keyOf(account, NAME_ENDED), "1")
         }
     }
 

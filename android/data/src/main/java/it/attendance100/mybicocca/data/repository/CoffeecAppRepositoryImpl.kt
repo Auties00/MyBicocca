@@ -349,7 +349,8 @@ class CoffeecAppRepositoryImpl(
                 if (error.isUnauthorized) throw error
                 throw error.asAccountError("Could not update phone number.")
             }
-            store.saveAuth(auth, normalizedPhone)
+            // By now the student may be on another account, which has a phone of its own.
+            store.snapshot().takeIf { it.toAuth()?.uid == auth.uid }?.owner?.let { store.savePhone(normalizedPhone, it) }
             loadUser(auth, normalizedPhone)
         }
     }
@@ -608,17 +609,22 @@ class CoffeecAppRepositoryImpl(
                 }
                 throw error
             }
-            store.saveTag(tag.uidHex, tag.atqaHex, tag.sakHex)
-            updateSession { it.copy(tag = tag) }
+            // After a switch the tag shows when its account is loaded again.
+            if (store.snapshot().toAuth()?.uid == auth.uid) {
+                store.saveTag(tag.uidHex, tag.atqaHex, tag.sakHex)
+                updateSession { it.copy(tag = tag) }
+            }
             tag
         }
     }
 
     override suspend fun removeTag() {
-        val current = store.snapshot().tagUidHex
+        val saved = store.snapshot()
+        val current = saved.tagUidHex
         if (current != null) {
             withAuth { auth -> removeTagBestEffort(auth, current) }
         }
+        if (store.snapshot().owner != saved.owner) return
         store.saveTag(null)
         updateSession { it.copy(tag = null) }
     }
@@ -833,34 +839,43 @@ class CoffeecAppRepositoryImpl(
         if (!auth.needsRefresh()) return auth
         return refreshMutex.withLock {
             // Another refresh may have rotated the token while this one waited for the lock.
-            val latest = store.snapshot().toAuth() ?: return@withLock null
-            if (!latest.needsRefresh() || latest.refreshToken == null) latest else renew(latest)
+            val saved = store.snapshot()
+            val latest = saved.toAuth() ?: return@withLock null
+            if (!latest.needsRefresh() || latest.refreshToken == null) latest else renew(saved)
         }
     }
 
-    /** New tokens for [auth], or null when it has ended or belongs to an account no longer active. */
-    private suspend fun renew(auth: CoffeecAppAuth): CoffeecAppAuth? {
-        val refreshToken = auth.refreshToken ?: return null
+    /**
+     * New tokens in place of the [saved] ones, or null when the link has ended or its account is no
+     * longer the active one. CoffeecApp may accept the old refresh token only once, so the new one is
+     * kept for its account even when the student has switched to another or left the page.
+     */
+    private suspend fun renew(saved: CoffeecAppAccountStore.Snapshot): CoffeecAppAuth? = withContext(NonCancellable) {
+        val auth = saved.toAuth()
+        val owner = saved.owner
+        val refreshToken = auth?.refreshToken
+        if (auth == null || owner == null || refreshToken == null) return@withContext null
         val refreshed = try {
             api.oauth.refreshToken(refreshToken).toAuth(auth)
         } catch (error: CoffeecAppException) {
             // Only CoffeecApp's own refusal ends the link; an error page or an outage is tried again later.
-            if (!error.isOwnRefusal) throw error
-            // The active account may have changed while the request was in flight.
-            if (store.snapshot().toAuth()?.uid == auth.uid) {
-                store.endLink(auth)
-                sessionFlow.value = sessionFlow.value?.copy(linkTrouble = LinkTrouble.ENDED) ?: storedSession()
+            if (!error.isOwnRefusal) {
+                // It may be either of the two, and may never get better: the student hears of both ways.
+                if (error.statusCode == 400 || error.statusCode == 401) markUnclear(auth)
+                throw error
             }
-            return null
+            store.endLink(auth, owner)
+            if (isShown(owner)) sessionFlow.value = sessionFlow.value?.copy(linkTrouble = LinkTrouble.ENDED) ?: storedSession()
+            return@withContext null
         }
         val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: refreshToken)
-        val current = store.snapshot()
-        if (current.toAuth()?.uid != auth.uid) return null
-        store.saveAuth(merged, current.phone.orEmpty())
+        if (!store.saveRenewed(auth, merged, owner)) return@withContext null
         renewedAt = now()
         renewedToken = merged.accessToken
-        return merged
+        merged.takeIf { isShown(owner) }
     }
+
+    private suspend fun isShown(owner: ServiceSlot.Of) = store.activeOwnerId() == owner.accountId.value
 
     /** The token of the last renewal, and when: one turned down right after won't get better by another. */
     private var renewedToken: String? = null
@@ -891,13 +906,14 @@ class CoffeecAppRepositoryImpl(
 
     /** What to send instead of the refused [stale] token; null when a new one would be refused as well. */
     private suspend fun renewedAfterRefusal(stale: CoffeecAppAuth): CoffeecAppAuth? = refreshMutex.withLock {
-        val latest = store.snapshot().toAuth()?.takeIf { it.uid == stale.uid } ?: throw CoffeecAppNotLoggedInException()
+        val saved = store.snapshot()
+        val latest = saved.toAuth()?.takeIf { it.uid == stale.uid } ?: throw CoffeecAppNotLoggedInException()
         when {
             // Another request has renewed it while this one was on its way.
             latest.accessToken != stale.accessToken -> latest
             latest.refreshToken == null -> null
             latest.accessToken == renewedToken && now() - renewedAt < RENEWED_RECENTLY_MS -> null
-            else -> renew(latest) ?: throw CoffeecAppNotLoggedInException()
+            else -> renew(saved) ?: throw CoffeecAppNotLoggedInException()
         }
     }
 
