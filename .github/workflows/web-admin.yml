@@ -1,7 +1,7 @@
 name: Web Admin
 
 # Pull requests are checked by web-app.yml. There are no previews: they would skip the login in
-# front of the admin app. To deploy a branch, run this by hand on it.
+# front of the admin app.
 on:
   push:
     branches: [main]

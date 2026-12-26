@@ -4,8 +4,6 @@ The `mybicocca-admin` Worker serves the admin app on `admin.mybicocca.it`, behin
 and the same data to phones and labtools on `lab-api.mybicocca.it`, with a token each. Until the
 secrets below are set it refuses everyone, so nothing is exposed halfway through these steps.
 
-Everything happens in the Cloudflare dashboard and on GitHub.
-
 ## Once
 
 1. **Files.** R2 object storage → Overview → Create bucket. Name it `mybicocca-lab`, and under
@@ -18,8 +16,18 @@ Everything happens in the Cloudflare dashboard and on GitHub.
    - Policy: action _Allow_, include _Emails_, and list everyone who may see the data, editors and
      viewers alike.
    - Identity providers: only One-time PIN, with instant authentication on.
-4. **First deploy.** GitHub → Actions → Web Admin → Run workflow. It creates both hostnames and fails
-   if it can open either without a login.
+4. **First deploy**, from a computer with Node 22.19 or newer, in `web/`:
+
+   ```sh
+   npm run build:admin
+   cd apps/admin
+   npx wrangler login     # opens the browser, once per computer
+   npx wrangler deploy
+   ```
+
+   It creates both hostnames, which take a few minutes to answer. `https://admin.mybicocca.it` must
+   then ask for an email code, and `https://lab-api.mybicocca.it/lab/api/me` must answer 401.
+
 5. **Secrets.** Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, each of
    type _Secret_:
 
@@ -38,11 +46,11 @@ Everything happens in the Cloudflare dashboard and on GitHub.
    labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets> --send
    ```
 
-If the deploy says the API token lacks a permission, it needs _Workers Scripts: Edit_ and _Workers R2
-Storage: Edit_ on the account, and _Workers Routes: Edit_ on the zone.
-
 ## Later
 
+- **Deploying again** happens by itself when a change reaches `main` (`web-admin.yml`). If it says the API
+  token lacks a permission, that token needs _Workers Scripts: Edit_ and _Workers R2 Storage: Edit_ on
+  the account, and _Workers Routes: Edit_ on the zone.
 - **Letting someone in** takes the Access policy; letting them edit also takes `LAB_EDITORS`.
 - **Taking someone out:** remove them from the policy, then revoke their session under Zero Trust →
   Team & Resources → Users.
