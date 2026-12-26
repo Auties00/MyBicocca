@@ -5,6 +5,7 @@ import type { PageCore } from './contract.ts';
 import { audit } from './audit.ts';
 import { still, viewport } from './dom.ts';
 import { axe } from './axe.ts';
+import { decodesClip, playerFailed } from './video.ts';
 import { englishUi } from './english.ts';
 import {
 	controlled,
@@ -155,6 +156,8 @@ export const api = {
 	workerVersion,
 	playsVideo,
 	asksDesktop,
+	playerFailed,
+	decodesClip,
 	hasCamera,
 	canvasDrawn,
 	paintFailures,

@@ -634,6 +634,24 @@ for (const browserName of browsers)
 			assert.equal(await browser.execute(() => document.getElementById('lift-stuck')!.getBoundingClientRect().bottom), stuckBefore);
 		});
 
+		test('the bare clip of the lessons\' encoding decodes where the browser decodes H.264 and AAC, and no player is said to have given up', async () => {
+			await open('bars');
+			assert.equal(await call('playerFailed'), null);
+			const clip = await call('decodesClip');
+			assert.ok(clip.decoded && clip.code === null, JSON.stringify(clip));
+			// The player's error view, as Player.svelte draws it, with a media error of its own element.
+			const failed = await browser.execute(() => {
+				const box = document.createElement('div');
+				box.innerHTML = '<video></video><div class="overlay error" role="alert"><p>Impossibile caricare il video.</p><button>Riprova</button></div>';
+				document.body.append(box);
+				return true;
+			});
+			assert.ok(failed);
+			const shown = await call('playerFailed');
+			assert.equal(shown?.text, 'Impossibile caricare il video. Riprova');
+			assert.equal(shown?.code, null);
+		});
+
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
 			await open('stacked');
 			const problems = await call('audit');
