@@ -283,6 +283,8 @@
 	"quiz_review_unavailable_title": "Review not available.",
 	"quiz_error_out_of_sequence": "The attempt was changed in another window or on another device: retry to save your answers over it.",
 	"quiz_error_closed": "This attempt is already closed.",
+	"quiz_closed_check": "The attempt was already closed: check that your last answers are there.",
+	"quiz_late_check": "Your submission arrived after time was up: check that your last answers are there.",
 	"quiz_error_in_progress": "You already have an attempt in progress: resume it from the quiz page.",
 	"quiz_error_no_review": "The teacher doesn’t show this attempt’s review yet.",
 	"quiz_error_access": "The quiz needs access the app doesn’t handle, such as a password: open it on the e-learning site.",

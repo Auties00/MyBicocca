@@ -79,13 +79,18 @@ function fakeMoodle() {
 	return { calls, scope, hold };
 }
 
-function session(moodle: ReturnType<typeof fakeMoodle>, autoSavePeriod: number | null = 60) {
+function session(
+	moodle: ReturnType<typeof fakeMoodle>,
+	autoSavePeriod: number | null = 60,
+	deadline: () => number | null = () => null
+) {
 	return new AttemptSession({
 		scope: () => moodle.scope,
 		courseId: 5,
 		quizId: 7,
 		attemptId: 1,
-		autoSavePeriod: () => autoSavePeriod
+		autoSavePeriod: () => autoSavePeriod,
+		deadline
 	});
 }
 
@@ -130,6 +135,159 @@ describe('AttemptSession', () => {
 		await attempt.flush();
 		expect(names(moodle.calls.at(-1)?.data)).toMatchObject({ 'q9:1_answer': '0' });
 		expect(attempt.saveState).toBe('saved');
+	});
+
+	it('counts answers on their way as unsaved until Moodle has them', async () => {
+		const moodle = fakeMoodle();
+		const attempt = session(moodle);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '0');
+		const save = moodle.hold('saveAttempt');
+		const flushed = attempt.flush();
+		expect(attempt.dirty).toBe(true);
+		save.resolve({ status: true, warnings: [] });
+		await flushed;
+		expect(attempt.dirty).toBe(false);
+	});
+
+	it('counts a second save on its way as unsaved, also once the first has ended well', async () => {
+		const moodle = fakeMoodle();
+		const attempt = session(moodle);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '0');
+		const first = moodle.hold('saveAttempt');
+		const one = attempt.flush();
+		await vi.advanceTimersByTimeAsync(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		const second = moodle.hold('saveAttempt');
+		const two = attempt.flush();
+		first.resolve({ status: true, warnings: [] });
+		await one;
+		expect(attempt.dirty).toBe(true);
+		second.resolve({ status: true, warnings: [] });
+		await two;
+		expect(attempt.dirty).toBe(false);
+	});
+
+	it('keeps an answer unsaved when its save fails before a later one ends well', async () => {
+		const moodle = fakeMoodle();
+		const attempt = session(moodle);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '0');
+		const save = moodle.hold('saveAttempt');
+		const first = attempt.flush();
+		await vi.advanceTimersByTimeAsync(0);
+		attempt.toggleFlag(2);
+		const second = attempt.flush();
+		save.reject(new DataFailure({ kind: 'network' }));
+		await expect(first).rejects.toBeInstanceOf(DataFailure);
+		await second;
+		expect(attempt.dirty).toBe(true);
+		await attempt.flush();
+		expect(names(moodle.calls.at(-1)?.data)).toMatchObject({ 'q9:1_answer': '0' });
+		expect(attempt.dirty).toBe(false);
+	});
+
+	it('sends nothing but the submission once time is up, with the answers kept for it', async () => {
+		const moodle = fakeMoodle();
+		let end = Infinity;
+		const attempt = session(moodle, 60, () => end);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		end = Date.now();
+		// The autosave falls due, as it does when a phone wakes after the end.
+		await vi.advanceTimersByTimeAsync(60_000);
+		await attempt.flush();
+		expect(moodle.calls.map((call) => call.fn)).toEqual(['getAttemptData']);
+		expect(attempt.dirty).toBe(true);
+		expect(await attempt.submit(true)).toEqual({ ok: true, overdue: false });
+		expect(moodle.calls.map((call) => call.fn)).toEqual(['getAttemptData', 'processAttempt']);
+		expect(names(moodle.calls[1].data)).toMatchObject({ 'q9:1_answer': '1' });
+		expect(attempt.dirty).toBe(false);
+	});
+
+	it('drops a page asked for before the end when the save before it fails after the end', async () => {
+		const moodle = fakeMoodle();
+		const end = Date.now() + 5_000;
+		const attempt = session(moodle, 60, () => end);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		const save = moodle.hold('saveAttempt');
+		const loaded = attempt.load(1);
+		await vi.advanceTimersByTimeAsync(6_000);
+		const submitted = attempt.submit(true);
+		save.reject(new DataFailure({ kind: 'network' }));
+		await Promise.all([loaded, submitted]);
+		expect(moodle.calls.map((call) => call.fn)).toEqual([
+			'getAttemptData',
+			'saveAttempt',
+			'processAttempt'
+		]);
+		expect(attempt.loading).toBe(false);
+		expect(attempt.late).toBe(false);
+	});
+
+	it('keeps a save for the submission that waited for another until after the end', async () => {
+		const moodle = fakeMoodle();
+		const end = Date.now() + 1_000;
+		const attempt = session(moodle, 60, () => end);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '0');
+		const save = moodle.hold('saveAttempt');
+		void attempt.flush();
+		await vi.advanceTimersByTimeAsync(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		const second = attempt.flush();
+		await vi.advanceTimersByTimeAsync(2_000);
+		save.resolve({ status: true, warnings: [] });
+		await second;
+		expect(attempt.dirty).toBe(true);
+		await attempt.submit(true);
+		expect(moodle.calls.map((call) => call.fn)).toEqual([
+			'getAttemptData',
+			'saveAttempt',
+			'processAttempt'
+		]);
+		expect(names(moodle.calls[2].data)).toMatchObject({ 'q9:1_answer': '1' });
+	});
+
+	it('asks for no summary with answers unsaved after the end', async () => {
+		const moodle = fakeMoodle();
+		let end = Infinity;
+		const attempt = session(moodle, 60, () => end);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		end = Date.now();
+		await expect(attempt.check()).rejects.toBeInstanceOf(DataFailure);
+		await expect(attempt.resync()).rejects.toBeInstanceOf(DataFailure);
+		expect(moodle.calls.map((call) => call.fn)).toEqual(['getAttemptData']);
+	});
+
+	it('knows a submission as late that waited for a save until long after the end', async () => {
+		const moodle = fakeMoodle();
+		const end = Date.now() + 1_000;
+		const attempt = session(moodle, 60, () => end);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		const save = moodle.hold('saveAttempt');
+		void attempt.flush().catch(() => undefined);
+		await vi.advanceTimersByTimeAsync(1_000);
+		const submitted = attempt.submit(true);
+		await vi.advanceTimersByTimeAsync(65_000);
+		save.reject(new DataFailure({ kind: 'timeout' }));
+		expect(await submitted).toEqual({ ok: true, overdue: false });
+		expect(attempt.dirty).toBe(false);
+		expect(attempt.late).toBe(true);
+	});
+
+	it('keeps the answers of an attempt Moodle abandoned as unsaved', async () => {
+		const moodle = fakeMoodle();
+		const attempt = session(moodle);
+		await attempt.load(0);
+		attempt.answer(1, 'q9:1_answer', '1');
+		moodle.hold('processAttempt').resolve({ state: 'abandoned', warnings: [] });
+		expect((await attempt.submit(true)).ok).toBe(false);
+		expect(attempt.dirty).toBe(true);
 	});
 
 	it('tells an offline save apart from a failed one', async () => {

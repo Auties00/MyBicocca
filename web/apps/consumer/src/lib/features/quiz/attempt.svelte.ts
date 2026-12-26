@@ -23,6 +23,11 @@ import {
 const DEFAULT_AUTOSAVE_SECONDS = 60;
 /** A flag is a deliberate click: it is saved almost at once, as Moodle's own page does. */
 const FLAG_SAVE_MS = 1500;
+/**
+ * Moodle takes a submission's answers for a while after the end (a minute, unless the site says
+ * otherwise), then finishes the attempt without them. From this late on the student checks.
+ */
+const LATE_MS = 10_000;
 
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'offline';
 
@@ -56,6 +61,8 @@ interface Options {
 	attemptId: number;
 	/** Seconds between autosaves; 0 turns autosaving off, as a site may. */
 	autoSavePeriod: () => number | null;
+	/** When the attempt ends, in epoch milliseconds; null when nothing ends it. */
+	deadline: () => number | null;
 }
 
 /**
@@ -83,7 +90,10 @@ export class AttemptSession {
 	saveError = $state.raw<DataError>();
 	summary = $state.raw<MoodleAttemptSummaryResponse>();
 
-	#saving: Promise<void> | null = null;
+	/** The last submission's answers may have come too late for Moodle to take them. */
+	late = false;
+
+	#saving = $state.raw<Promise<void> | null>(null);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#due = 0;
 	#loadToken = 0;
@@ -109,8 +119,23 @@ export class AttemptSession {
 		return this.data?.attempt;
 	}
 
+	/** Some answers haven't reached Moodle; those on their way may still fail to. */
 	get dirty(): boolean {
-		return this.#dirty.size > 0;
+		return this.#dirty.size > 0 || this.#saving !== null;
+	}
+
+	/**
+	 * With time up, Moodle closes the attempt at whatever it is asked about it but to submit, without
+	 * the answers it doesn't have yet: until they are submitted, nothing else is sent. By the clock
+	 * itself, for a phone that wakes after the end.
+	 */
+	get onlySubmits(): boolean {
+		return this.dirty && this.#past(0);
+	}
+
+	#past(ms: number): boolean {
+		const deadline = this.#options.deadline();
+		return deadline !== null && Date.now() >= deadline + ms;
 	}
 
 	async load(page: number): Promise<void> {
@@ -119,6 +144,10 @@ export class AttemptSession {
 		this.loading = true;
 		this.loadError = undefined;
 		await this.flush().catch(() => undefined);
+		if (this.onlySubmits) {
+			if (token === this.#loadToken) this.loading = false;
+			return;
+		}
 		try {
 			const data = await this.#scope().api.moodle((moodle, auth) =>
 				moodle.quiz.getAttemptData(this.attemptId, page, auth, { preflightData: [] })
@@ -211,12 +240,13 @@ export class AttemptSession {
 
 	/**
 	 * Saves the changed answers now (Moodle's autosave, which adds no real step, so the sequence
-	 * checks stay valid). Resolves once saved; rejects with the failure, keeping the changes.
+	 * checks stay valid). Resolves once saved; rejects with the failure, keeping the changes. Once
+	 * time is up it keeps them for the submission.
 	 */
 	flush(): Promise<void> {
 		clearTimeout(this.#timer);
 		this.#timer = undefined;
-		if (this.#dirty.size === 0) return this.#saving ?? Promise.resolve();
+		if (this.#dirty.size === 0 || this.onlySubmits) return this.#saving ?? Promise.resolve();
 		const slots = [...this.#dirty];
 		const data = toKeyValues(this.#fields(slots));
 		this.#dirty.clear();
@@ -236,6 +266,12 @@ export class AttemptSession {
 		data: { name: string; value: string }[]
 	): Promise<void> {
 		await previous?.catch(() => undefined);
+		if (this.#past(0)) {
+			// The end came while it waited: only the submission can bring these now.
+			for (const slot of slots) this.#dirty.add(slot);
+			this.saveState = 'pending';
+			return;
+		}
 		try {
 			await this.#scope().api.moodle((moodle, auth) =>
 				moodle.quiz.saveAttempt(this.attemptId, data, auth, { preflightData: [] })
@@ -256,6 +292,15 @@ export class AttemptSession {
 
 	/** Every question's state and flag, for the navigator and the submit check. */
 	async summarize(): Promise<MoodleAttemptSummaryResponse> {
+		if (this.onlySubmits) {
+			throw new DataFailure({
+				kind: 'rejected',
+				service: 'moodle',
+				status: 200,
+				code: 'stateoverdue',
+				message: ''
+			});
+		}
 		const summary = await this.#scope().api.moodle((moodle, auth) =>
 			moodle.quiz.getAttemptSummary(this.attemptId, auth, { preflightData: [] })
 		);
@@ -317,8 +362,11 @@ export class AttemptSession {
 					preflightData: []
 				})
 			);
-			this.#dirty.clear();
-			this.saveState = 'saved';
+			// Moodle abandons an attempt without the answers sent.
+			if (result.state !== 'abandoned') {
+				this.#dirty.clear();
+				this.saveState = 'saved';
+			}
 			if (result.state === 'finished') return { ok: true, overdue: false };
 			if (result.state === 'overdue') return { ok: true, overdue: true };
 			const error: DataError = {
@@ -332,6 +380,7 @@ export class AttemptSession {
 		} catch (error) {
 			return { ok: false, error: toDataError(error) };
 		} finally {
+			this.late = slots.length > 0 && this.#past(LATE_MS);
 			if (scope !== undefined) invalidateAttempts(scope, courseId, quizId);
 		}
 	}
