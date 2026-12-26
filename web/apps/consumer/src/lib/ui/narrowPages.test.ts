@@ -316,3 +316,23 @@ it("a library's picture has no part in its card's height, which its box's shape 
 	for (const picture of ['img', '.placeholder'])
 		expect(at(picture)).toMatchObject({ position: 'absolute', inset: '0' });
 });
+
+it('in a page Firefox enlarged, a dialog has the room of one in a page as narrow', () => {
+	const source = readFileSync(new URL('./Dialog.svelte', import.meta.url), 'utf8');
+	const rules = css('ui/Dialog.svelte');
+	const page =
+		/@media \(width < (\d+)px\) \{ \.dialog:not\(:global\(\[data-zoomed\]\)\) \{ inline-size: min\(100% - (\d+)px, var\(--w\)\); \} \.head, \.body, \.foot \{ padding-inline: (\d+)px;/.exec(
+			rules
+		)!;
+	const [, least, margins, padding] = page.map(Number);
+	expect(source).toContain(`const NARROW = ${least};`);
+	const enlarged = rules.slice(rules.indexOf('.dialog:global([data-narrow]) {'));
+	expect(enlarged).toContain(`inline-size: min(var(--visible-width) - ${margins}px, var(--w));`);
+	expect(enlarged).toContain(`:is(.head, .body, .foot) { padding-inline: ${padding}px;`);
+	// After the rules it replaces, which weigh as much.
+	expect(rules.indexOf('.dialog:global([data-narrow]) {')).toBeGreaterThan(
+		rules.indexOf('.dialog:global([data-zoomed]) {')
+	);
+	// "Annulla" at 200% is 102 px of the 208 a Pixel 2 shows then; a button keeps 16 px beside its word.
+	expect(208 - margins! - 2 * padding! - 2 * 16).toBeGreaterThanOrEqual(102);
+});

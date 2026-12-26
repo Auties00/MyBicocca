@@ -54,6 +54,8 @@
 
 	/** Less than this above the keyboard has no room for a field and for actions that stay in place. */
 	const TINY = 140;
+	/** Narrower than this, words and actions need the room of the margins: as the styles say of a page. */
+	const NARROW = 260;
 
 	/*
 	 * Where the dialog sits follows the visible area through `viewport.ts` (`--vv-top`, `--vv-bottom`,
@@ -89,6 +91,7 @@
 			dialog.style.removeProperty('--visible-top');
 			dialog.style.removeProperty('--visible-height');
 			dialog.removeAttribute('data-zoomed');
+			dialog.removeAttribute('data-narrow');
 		};
 		const release = () => {
 			unfollow();
@@ -113,6 +116,8 @@
 				dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
 				dialog.style.setProperty('--visible-height', viewport.height + 'px');
 				dialog.setAttribute('data-zoomed', '');
+				// The page stays 320 px wide for the styles, whatever Firefox shows of it.
+				dialog.toggleAttribute('data-narrow', viewport.width < NARROW);
 			} else unfollow();
 			// Enlarged on a narrow phone, the title alone wraps over most of the height.
 			const zoom = left ? pinchScale() : 1;
@@ -419,5 +424,14 @@
 		.foot {
 			padding-inline: 12px;
 		}
+	}
+
+	/* So does as narrow a part of a page that Firefox enlarged: "Annulla" at 200% broke in two. */
+	.dialog:global([data-narrow]) {
+		inline-size: min(var(--visible-width) - 16px, var(--w));
+	}
+
+	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
+		padding-inline: 12px;
 	}
 </style>
