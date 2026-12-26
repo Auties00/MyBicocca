@@ -350,6 +350,39 @@ export const ownText = (e: Element) =>
 export const message = (error: unknown) =>
 	error instanceof Error ? error.name + ': ' + error.message : String(error);
 
+const unread = new Map<string, { at: string; more: number }>();
+
+/**
+ * What `read` finds, one after the other. Where it throws, what it had found stays, and `couldNotRead`
+ * says where it was: one element that cannot be read must not cost all the rest.
+ */
+export function collect(at: Element | string, read: () => Iterable<string | undefined>): string[] {
+	const found: string[] = [];
+	try {
+		for (const problem of read()) if (problem) found.push(problem);
+	} catch (error) {
+		notRead(at, error);
+	}
+	return found;
+}
+
+/** Keeps where something threw, once for each message: a page may hold hundreds of the same element. */
+export function notRead(at: Element | string, error: unknown) {
+	const why = message(error);
+	const before = unread.get(why);
+	if (before) before.more++;
+	else unread.set(why, { at: typeof at === 'string' ? at : describe(at), more: 0 });
+}
+
+/** What threw since it was last asked, as problems. */
+export function couldNotRead(): string[] {
+	const all = [...unread].map(
+		([why, { at, more }]) => `The audit could not read ${at}${more ? ` and ${more} more` : ''}: ${why}`
+	);
+	unread.clear();
+	return all;
+}
+
 /** The selectors of a list, split at commas outside parentheses. */
 export function selectors(list: string) {
 	const out: string[] = [];

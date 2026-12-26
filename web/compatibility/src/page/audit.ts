@@ -7,9 +7,12 @@
 // that a small calendar day answers a tap anywhere in its square.
 import {
 	belongs,
+	collect,
 	CONTROLS,
+	couldNotRead,
 	describe,
 	frames,
+	notRead,
 	overflow,
 	ownText,
 	pause,
@@ -269,14 +272,12 @@ function scroller(e: Element): Element | null {
  * uncut. In Safari 15 the calendar's cards were such boxes, by the styles' fallback for `clip`: an event's
  * name stood 125 px under its card's top.
  */
-function held(root: Element): string[] {
-	return [...root.querySelectorAll('*')]
-		.filter((e) => {
-			if (styleOf(e).position !== 'sticky' || !shown(e)) return false;
-			const box = scroller(e);
-			return !!box && styleOf(box).overflowX === 'hidden' && styleOf(box).overflowY === 'hidden';
-		})
-		.map((e) => 'Sticks to a box that does not scroll: ' + describe(e));
+function held(e: Element): string | undefined {
+	if (styleOf(e).position !== 'sticky' || !shown(e)) return undefined;
+	const box = scroller(e);
+	return box && styleOf(box).overflowX === 'hidden' && styleOf(box).overflowY === 'hidden'
+		? 'Sticks to a box that does not scroll: ' + describe(e)
+		: undefined;
 }
 
 /** Scrolls a control into view and says what keeps a finger from it, if anything. */
@@ -380,10 +381,9 @@ function stands(e: Element) {
  * "E-lear…" say less than an icon alone. They stand whole, all of them, or none is drawn; a tab
  * without its name on screen still has it for a screen reader; and no tab is pushed out of the bar.
  */
-function tabNames(): string[] {
+function* tabNames(): Generator<string> {
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
-	if (!bar) return [];
-	const problems: string[] = [];
+	if (!bar) return;
 	const room = bar.getBoundingClientRect();
 	const range = document.createRange();
 	const drawn: Element[] = [];
@@ -393,9 +393,9 @@ function tabNames(): string[] {
 		const read = !!name && shown(name);
 		const box = tab.getBoundingClientRect();
 		if (box.left < room.left - 1 || box.right > room.right + 1)
-			problems.push('A tab out of its bar: ' + describe(tab));
+			yield 'A tab out of its bar: ' + describe(tab);
 		if (!read && !tab.getAttribute('aria-label'))
-			problems.push('A tab without a name: ' + describe(tab));
+			yield 'A tab without a name: ' + describe(tab);
 		let seen = read;
 		for (let e: Element | null = name ?? null; e && e !== bar; e = e.parentElement)
 			if (Number(styleOf(e).opacity) === 0) seen = false;
@@ -412,11 +412,10 @@ function tabNames(): string[] {
 		range.selectNodeContents(name);
 		const over = range.getBoundingClientRect().width - holder.getBoundingClientRect().width;
 		if (over > 0.1 || holder.scrollWidth > holder.clientWidth + 1)
-			problems.push('A tab\u2019s name cut short: ' + describe(tab));
+			yield 'A tab\u2019s name cut short: ' + describe(tab);
 	}
 	if (drawn.length && missing.length)
-		problems.push('Tabs with a name beside tabs without: ' + missing.map(describe).join(', '));
-	return problems;
+		yield 'Tabs with a name beside tabs without: ' + missing.map(describe).join(', ');
 }
 
 /**
@@ -425,8 +424,7 @@ function tabNames(): string[] {
  * the calendars' list, page zoom 300 % on iOS 26.5). What stands in a row made to be swept aside, or is
  * cut by a box of its own inside, is that box's.
  */
-function offSheet(sheet: Element): string[] {
-	const problems: string[] = [];
+function* offSheet(sheet: Element): Generator<string> {
 	for (const box of [sheet, ...sheet.querySelectorAll('.content, .body')]) {
 		const sideways = (e: Element) => styleOf(e).overflowX !== 'visible';
 		if (!sideways(box) || !shown(box) || box.scrollWidth <= box.clientWidth + 1) continue;
@@ -440,13 +438,10 @@ function offSheet(sheet: Element): string[] {
 			while (within && within !== box && !sideways(within)) within = within.parentElement;
 			const r = target.getBoundingClientRect();
 			if (within === box && (r.right > left + box.clientWidth + 2 || r.left < left - 2))
-				problems.push(
-					`A button off the side of its sheet: ${describe(e)} (${Math.round(r.left - left)} to ${Math.round(r.right - left)} of ${box.clientWidth})`
-				);
+				yield `A button off the side of its sheet: ${describe(e)} (${Math.round(r.left - left)} to ${Math.round(r.right - left)} of ${box.clientWidth})`;
 		}
 		box.scrollLeft = at;
 	}
-	return problems;
 }
 
 /** Where the part of an element that its boxes let show ends: a list that scrolls in a box ends with it. */
@@ -514,12 +509,12 @@ function barOver(e: Element): Element | undefined {
  * holds has only the window to stay in: Firefox on Android scrolls as far as with its own bars shown, so
  * without them the page ends above the window's foot, and the bar stands under its end.
  */
-function endOutOfReach(): string[] {
+function* endOutOfReach(): Generator<string> {
 	const html = document.documentElement;
 	scrollWindow({ top: html.scrollHeight });
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
 	const main = document.querySelector('main');
-	if (!main) return [];
+	if (!main) return;
 	const texts = [...main.querySelectorAll('*')].filter(
 		(e) =>
 			shown(e) &&
@@ -529,7 +524,6 @@ function endOutOfReach(): string[] {
 			ownText(e) &&
 			!e.closest('dialog,[popover],.maplibregl-map')
 	);
-	const found: string[] = [];
 	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
 	const last = texts.filter((e) => !inBar(e)).pop();
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
@@ -542,9 +536,9 @@ function endOutOfReach(): string[] {
 		return left.width > 1 && left.height < 0.6 * Math.min(r.height, 16) ? 'is cut off by its box' : '';
 	};
 	const why = bar && last && html.scrollHeight > innerHeight + 1 ? atEnds(last, hidden) : '';
-	if (why) found.push(`The end of the page ${why}: ${describe(last!)}`);
+	if (why) yield `The end of the page ${why}: ${describe(last!)}`;
 	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
-	if (over) found.push(`The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`);
+	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
 	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
 	let lowest: Element | undefined;
 	let most = 1;
@@ -552,8 +546,7 @@ function endOutOfReach(): string[] {
 		const past = shownEnd(e, main) - (inBar(e) ? innerHeight : end);
 		if (past > most) [lowest, most] = [e, past];
 	}
-	if (lowest) found.push(`The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`);
-	return found;
+	if (lowest) yield `The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`;
 }
 
 /**
@@ -563,13 +556,13 @@ function endOutOfReach(): string[] {
  * a box fixed beside it must stand where one in the body does (it needs no page longer than the
  * window), and with the page scrolled to the middle it must not have moved along.
  */
-function adrift(): string[] {
+function* adrift(): Generator<string> {
 	const fixed = [...document.body.querySelectorAll('*')].filter((e) => {
 		const style = styleOf(e);
 		if (style.position !== 'fixed' || style.display === 'none' || style.visibility !== 'visible') return false;
 		return !e.closest('dialog,[popover],.maplibregl-map') && e.getClientRects().length > 0;
 	});
-	if (!fixed.length) return [];
+	if (!fixed.length) return;
 	const corner = (parent: Element) => {
 		const box = document.createElement('i');
 		box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;margin:0;visibility:hidden';
@@ -579,10 +572,10 @@ function adrift(): string[] {
 		return { left, top };
 	};
 	const free = corner(document.body);
-	const lost = new Set<Element>();
+	const lost = (e: Element) => 'Fixed to the page, not to the window: ' + describe(e);
 	for (const e of fixed) {
 		const at = corner(e.parentElement ?? document.body);
-		if (Math.abs(at.left - free.left) > 1.5 || Math.abs(at.top - free.top) > 1.5) lost.add(e);
+		if (Math.abs(at.left - free.left) > 1.5 || Math.abs(at.top - free.top) > 1.5) yield lost(e);
 	}
 	const html = document.documentElement;
 	const tops = () => fixed.map((e) => e.getBoundingClientRect().top);
@@ -591,8 +584,8 @@ function adrift(): string[] {
 	const before = tops();
 	scrollWindow({ top: (html.scrollHeight - innerHeight) / 2 });
 	const by = scrollY - from;
-	if (by > 50) tops().forEach((top, i) => Math.abs(before[i]! - top - by) < 2 && lost.add(fixed[i]!));
-	return [...lost].map((e) => 'Fixed to the page, not to the window: ' + describe(e));
+	if (by <= 50) return;
+	for (const [i, top] of tops().entries()) if (Math.abs(before[i]! - top - by) < 2) yield lost(fixed[i]!);
 }
 
 /** The highest fixed ancestor of an element, or itself; nothing for what scrolls with the page. */
@@ -616,8 +609,7 @@ function moves(e: Element, part: Element): boolean {
  * agenda, and the tab bar over half of the line that counts the day's events. Text that stands in a child of
  * the heading or of a line is not looked at, and what lies over it in a popover (a toast) goes by itself.
  */
-function covered(): string[] {
-	const problems: string[] = [];
+function* covered(): Generator<string> {
 	const range = document.createRange();
 	for (const heading of document.body.querySelectorAll('h1,h2,h3')) {
 		if (!shown(heading) || !ownText(heading) || heading.closest('dialog,[popover],.maplibregl-map')) continue;
@@ -645,10 +637,9 @@ function covered(): string[] {
 			}
 			if (!over || (e !== heading && !free)) continue;
 			const what = e === heading ? 'A heading' : 'Part of a line by a heading';
-			problems.push(`${what} that cannot be scrolled clear: ${describe(e)} under ${describe(over)}`);
+			yield `${what} that cannot be scrolled clear: ${describe(e)} under ${describe(over)}`;
 		}
 	}
-	return problems;
 }
 
 /**
@@ -672,11 +663,11 @@ function menusUnder(): string[] {
 
 /** What is covered now and still is once the bars that follow the scroll have caught up with the page. */
 async function headingsCovered(): Promise<string[]> {
-	const first = covered();
+	const first = collect('the fixed headings', covered);
 	if (!first.length) return [];
 	await frames(2);
 	await pause(150);
-	const still = covered();
+	const still = collect('the fixed headings', covered);
 	return first.filter((problem) => still.includes(problem));
 }
 
@@ -694,8 +685,7 @@ const widened = (e: Element) =>
  * The squares of a grid whose control leaves a part of them without effect. In Safari 15.5 and 17.5 a day
  * of the month was as high as its number, a third of the square a student sees.
  */
-function deadSquares(root: Element): string[] {
-	const dead: string[] = [];
+function* deadSquares(root: Element): Generator<string> {
 	for (const cell of root.querySelectorAll('[role="gridcell"]')) {
 		const controls = cell.querySelectorAll<HTMLElement>(CONTROLS);
 		const r = cell.getBoundingClientRect();
@@ -703,83 +693,95 @@ function deadSquares(root: Element): string[] {
 		if (widened(controls[0]!)) continue;
 		const c = controls[0]!.getBoundingClientRect();
 		if (c.width < r.width * 0.8 || c.height < r.height * 0.8)
-			dead.push(
-				`A day answers in a part of its square only: ${describe(controls[0]!)}, ${Math.round(c.width)}x${Math.round(c.height)} of ${Math.round(r.width)}x${Math.round(r.height)}`
-			);
+			yield `A day answers in a part of its square only: ${describe(controls[0]!)}, ${Math.round(c.width)}x${Math.round(c.height)} of ${Math.round(r.width)}x${Math.round(r.height)}`;
 	}
-	return dead;
 }
 
 /**
  * Every problem of the layout in the top layer, or in `scope`, or in the page when nothing is open.
- * Scrolls as it goes and scrolls back where it started.
+ * Scrolls as it goes and scrolls back where it started. What it cannot read is a problem of its own,
+ * beside all the others.
  */
 export async function audit(scope?: string): Promise<string[]> {
 	const problems: string[] = [];
 	const root = scope ? document.querySelector(scope) : (topLayer()?.element ?? document.body);
 	if (!root) return ['Missing ' + scope];
-	const wide = sideways();
-	if (wide) problems.push(wide);
-	const wider = widerThanShown();
-	if (wider) problems.push(wider);
-	problems.push(...held(root), ...menusUnder());
+	couldNotRead();
+	problems.push(
+		...collect('the width of the page', () => [sideways()]),
+		...collect('the width of the screen', () => [widerThanShown()]),
+		...[...root.querySelectorAll('*')].flatMap((e) => collect(e, () => [held(e)])),
+		...collect('the open menus', menusUnder)
+	);
 	const home = { left: scrollX, top: scrollY };
 	try {
-		const handle = [...root.querySelectorAll('button.handle[aria-expanded]')].find(shown);
+		let handle: Element | undefined;
+		try {
+			handle = [...root.querySelectorAll('button.handle[aria-expanded]')].find(shown);
+		} catch (error) {
+			notRead("the sheet's handle", error);
+		}
 		const sheet = handle?.closest('.sheet');
 		const expanded = handle?.getAttribute('aria-expanded') === 'true';
 		const later: [Control, Element][] = [];
 		for (const e of root.querySelectorAll<Control>(CONTROLS)) {
 			if (e.disabled || e.type === 'hidden') continue;
-			const popover = e.closest('[popover]');
-			if (popover && !popped(popover)) continue;
-			// The map pans: its pins pass under the panels, which is how a map works.
-			if (e.closest('.maplibregl-map, .pin-layer')) continue;
-			// For the keyboard only: it waits above the page until it has the focus.
-			if (e.matches('.skip')) continue;
-			// What a half-open sheet holds is reached by opening it, what it hides by closing it.
-			if (sheet && e !== handle && sheet.contains(e) !== expanded) continue;
-			// The fields a design draws itself are invisible: their label is what is pressed.
-			const target = pressedFor(e);
-			if (!shown(target)) continue;
-			const found = look(e, target);
-			if (found || stillClear) later.push([e, target]);
+			try {
+				const popover = e.closest('[popover]');
+				if (popover && !popped(popover)) continue;
+				// The map pans: its pins pass under the panels, which is how a map works.
+				if (e.closest('.maplibregl-map, .pin-layer')) continue;
+				// For the keyboard only: it waits above the page until it has the focus.
+				if (e.matches('.skip')) continue;
+				// What a half-open sheet holds is reached by opening it, what it hides by closing it.
+				if (sheet && e !== handle && sheet.contains(e) !== expanded) continue;
+				// The fields a design draws itself are invisible: their label is what is pressed.
+				const target = pressedFor(e);
+				if (!shown(target)) continue;
+				const found = look(e, target);
+				if (found || stillClear) later.push([e, target]);
+			} catch (error) {
+				notRead(e, error);
+			}
 		}
 		// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
 		// once the page has caught up covers it.
 		for (const [e, target] of later) {
-			const block = sticks(target) ? 'nearest' : 'center';
-			look(e, target, false, block);
-			await frames(2);
-			await pause(150);
-			const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
-			if (found) problems.push(found);
-			if (stillClear) {
+			try {
+				const block = sticks(target) ? 'nearest' : 'center';
+				look(e, target, false, block);
 				await frames(2);
 				await pause(150);
-				if (!stillClear()) problems.push('Covered again once the page has caught up: ' + describe(e));
+				const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
+				if (found) problems.push(found);
+				if (stillClear) {
+					await frames(2);
+					await pause(150);
+					if (!stillClear()) problems.push('Covered again once the page has caught up: ' + describe(e));
+				}
+			} catch (error) {
+				notRead(e, error);
 			}
 		}
 		const range = document.createRange();
-		for (const e of root.querySelectorAll('*')) {
-			if (!shown(e) || e.closest('svg, .maplibregl-map')) continue;
-			if (splits(e, range)) problems.push('A word split over lines: ' + describe(e));
-		}
+		const split = (e: Element) => shown(e) && !e.closest('svg, .maplibregl-map') && splits(e, range);
 		for (const e of root.querySelectorAll('*'))
-			if (cutOff(e)) problems.push('Cut off text: ' + describe(e));
-		problems.push(...lostColours(root));
-		if (root.matches('dialog')) problems.push(...offSheet(root));
+			problems.push(...collect(e, () => [split(e) ? 'A word split over lines: ' + describe(e) : undefined]));
+		for (const e of root.querySelectorAll('*'))
+			problems.push(...collect(e, () => [cutOff(e) ? 'Cut off text: ' + describe(e) : undefined]));
+		problems.push(...collect('the colours', () => lostColours(root)));
+		if (root.matches('dialog')) problems.push(...collect('the sides of the sheet', () => offSheet(root)));
 		if (root === document.body) {
 			problems.push(
-				...endOutOfReach(),
-				...tabNames(),
-				...adrift(),
+				...collect('the end of the page', endOutOfReach),
+				...collect('the tab bar', tabNames),
+				...collect('what is fixed', adrift),
 				...(await headingsCovered()),
-				...deadSquares(root)
+				...collect('the squares of a grid', () => deadSquares(root))
 			);
 		}
 	} finally {
 		scrollWindow(home);
 	}
-	return [...new Set(problems)];
+	return [...new Set([...problems, ...couldNotRead()])];
 }
