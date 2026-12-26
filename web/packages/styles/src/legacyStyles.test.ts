@@ -37,10 +37,10 @@ describe('legacyStyles', () => {
 		);
 	});
 
-	it('takes container units from the window, custom properties included', () => {
+	it('takes container units from the window or from what gives its own width, custom properties included', () => {
 		expect(build('.a { --w: clamp(360px, 36cqi + 40px, 420px) }')).toBe(
 			tidy(
-				'.a { --w: clamp(360px, 36cqi + 40px, 420px); @supports not (width: 1cqi) { --w: clamp(360px, min(36vw, 151.2px) + 40px, 420px) } }'
+				'.a { --w: clamp(360px, 36cqi + 40px, 420px); @supports not (width: 1cqi) { --w: clamp(360px, calc(36 * var(--cqi, min(1vw, 4.2px))) + 40px, 420px) } }'
 			)
 		);
 	});

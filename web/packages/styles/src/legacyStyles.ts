@@ -20,7 +20,7 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  *   min-content as well; written for browsers without container queries (Safari before 16, Chrome
  *   before 105), unless the rule sets its own `word-break`;
  * - `cqi`, `cqw` and `cqmin`: taken from the window, as if the container were no wider than a phone
- *   (`PHONE_CONTAINER_PX`);
+ *   (`PHONE_CONTAINER_PX`). What is much narrower gives its own width: `--cqi`, a hundredth of it;
  * - `@container … (width < N)` with N above a phone's width: such a container is narrower than N
  *   whatever it holds, so its rules apply where container queries are unknown. Otherwise those
  *   browsers keep the rules written outside any query, which are not the narrow layout when it is
@@ -503,9 +503,10 @@ function unrelated(value: string): string {
 /** Sizes in container units, taken from the window. */
 function uncontained(value: string): string {
 	return value.replaceAll(/([\d.]+)cq(i|w|min)\b/g, (_, size: string, unit: string) => {
-		const viewport = unit === 'min' ? 'vmin' : 'vw';
+		if (unit !== 'min')
+			return `calc(${size} * var(--cqi, min(1vw, ${PHONE_CONTAINER_PX / 100}px)))`;
 		const px = (Number(size) * PHONE_CONTAINER_PX) / 100;
-		return `min(${size}${viewport}, ${Number(px.toFixed(2))}px)`;
+		return `min(${size}vmin, ${Number(px.toFixed(2))}px)`;
 	});
 }
 
