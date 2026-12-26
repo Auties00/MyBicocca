@@ -20,7 +20,6 @@
 	import {
 		CompassFavoriteAction,
 		CompassError,
-		type CompassAllergen,
 		type CompassCfpCalculatedData,
 		type CompassDayMenu,
 		type CompassDishDetail,
@@ -72,6 +71,7 @@
 		canShowReservationBarcode,
 		cleanDishDescription,
 		cleanServerMessage,
+		dishAllergens,
 		dishAllergenSeverity,
 		dishAvailabilityAt,
 		formatDishName,
@@ -121,6 +121,7 @@
 	} from '../order.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
+	import AllergenWarnings from './AllergenWarnings.svelte';
 	import BarcodeCard from './BarcodeCard.svelte';
 	import CatalogView from './CatalogView.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
@@ -455,10 +456,8 @@
 		)
 	);
 	const hiddenMenuDishCount = $derived(totalMealDishCount - dishCount);
-	const featuredDish = $derived(
-		visibleCourseEntries.flatMap((entry) => entry.dishes)[0] ??
-			courses.flatMap((course) => course.dishes)[0]
-	);
+	/* None where every dish is hidden for its allergens: the picture would offer one of them. */
+	const featuredDish = $derived(visibleCourseEntries.flatMap((entry) => entry.dishes)[0]);
 	const onePerCourse = $derived(isOnePerCourse(menuId, currentMenu?.name));
 
 	const selectedItems = $derived(selectedCartDishes(currentMeal, cart));
@@ -592,6 +591,8 @@
 								}
 							: undefined)
 	);
+	/** By the menu and by the dish's own details, once they are there. */
+	const currentDishAllergens = $derived(dishAllergens(currentDish, selectedDetail));
 
 	$effect(() => {
 		if (!menus.data?.length) return;
@@ -859,8 +860,6 @@
 		const parsed = parseMensaDate(raw);
 		return parsed ? new Intl.DateTimeFormat(strings, { day: 'numeric' }).format(parsed) : '';
 	};
-	const allergenNames = (items: CompassAllergen[]) =>
-		items.map((item) => localizeAllergenLabel(item, getLocale())).join(', ');
 	const visibleAllergens = $derived((allergens.data ?? []).filter((item) => !isFrozenNotice(item)));
 	const allergyOptions = $derived(
 		visibleAllergens.filter((item) => allergenKind(item) === 'allergen')
@@ -1428,23 +1427,14 @@
 		{/if}
 		{@const detailDescription = cleanDishDescription(selectedDetail?.description)}
 		{#if detailDescription}<p>{detailDescription}</p>{/if}
-		{@const majorAllergens = currentDish.majorAllergens.filter((item) => !isFrozenNotice(item))}
-		{@const traceAllergens = currentDish.traceAllergens.filter((item) => !isFrozenNotice(item))}
-		{@const matchedMajor = majorAllergens.filter((item) => allergenIds.includes(item.id))}
-		{@const matchedTrace = traceAllergens.filter((item) => allergenIds.includes(item.id))}
-		{#if matchedMajor.length || matchedTrace.length}
-			<div class="detail-flags">
-				{#if matchedMajor.length}
-					<small class="warning-badge contains">
-						{m.mensa_allergen_contains({ list: allergenNames(matchedMajor) })}
-					</small>
-				{/if}
-				{#if matchedTrace.length}
-					<small class="warning-badge trace">
-						{m.mensa_allergen_traces({ list: allergenNames(matchedTrace) })}
-					</small>
-				{/if}
-			</div>
+		{@const majorAllergens = currentDishAllergens.majorAllergens.filter(
+			(item) => !isFrozenNotice(item)
+		)}
+		{@const traceAllergens = currentDishAllergens.traceAllergens.filter(
+			(item) => !isFrozenNotice(item)
+		)}
+		{#if dishAllergenSeverity(currentDishAllergens, allergenIds) !== 'none'}
+			<div class="detail-flags"><AllergenWarnings dish={currentDishAllergens} {allergenIds} /></div>
 		{/if}
 		{#if majorAllergens.length}
 			<div class="detail-allergens">
@@ -1529,7 +1519,7 @@
 	{#each selectedItems as dish (dish.id)}
 		{@const dishTitle = formatDishName(dish.name)}
 		<div class="cart-row">
-			<span>{dishTitle}</span>
+			<span>{dishTitle}<AllergenWarnings {dish} {allergenIds} /></span>
 			<div>
 				{#if onePerCourse}
 					<button
@@ -1970,12 +1960,6 @@
 													selectedPlaceOption
 												)}
 												{@const severity = dishAllergenSeverity(dish, allergenIds)}
-												{@const matchedMajor = dish.majorAllergens.filter(
-													(item) => !isFrozenNotice(item) && allergenIds.includes(item.id)
-												)}
-												{@const matchedTrace = dish.traceAllergens.filter(
-													(item) => !isFrozenNotice(item) && allergenIds.includes(item.id)
-												)}
 												{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
 												{@const thumbUrl = realDishImageUrl(dish.image, true)}
 												{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, course.id)}
@@ -2052,19 +2036,7 @@
 																>{m.mensa_dish_not_for_takeaway()}</small
 															>
 														{/if}
-														{#if matchedMajor.length}
-															<small class="warning-badge contains"
-																>{m.mensa_allergen_contains({
-																	list: allergenNames(matchedMajor)
-																})}</small
-															>
-														{:else if matchedTrace.length}
-															<small class="warning-badge trace"
-																>{m.mensa_allergen_traces({
-																	list: allergenNames(matchedTrace)
-																})}</small
-															>
-														{/if}
+														<AllergenWarnings {dish} {allergenIds} />
 														{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}<span
 																class="allergen-list"
 																><small>{m.mensa_allergens()}:</small><AllergenIcons
@@ -3457,22 +3429,6 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
-	.warning-badge {
-		inline-size: fit-content;
-		max-width: 100%;
-		padding: 2px var(--sp-2);
-		border-radius: var(--r-xs);
-		font: var(--type-meta);
-		font-weight: 650;
-	}
-	.warning-badge.contains {
-		background: var(--danger-container);
-		color: var(--on-danger-container);
-	}
-	.warning-badge.trace {
-		background: var(--warning-container);
-		color: var(--on-warning-container);
-	}
 	.dish-actions {
 		display: flex;
 		gap: 2px;
@@ -3627,6 +3583,9 @@
 		border-bottom: 1px solid var(--hairline);
 	}
 	.cart-row > span {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 3px;
 		min-width: 0;
 		flex: 1;
 	}
