@@ -10,7 +10,7 @@ import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
-import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, share } from './plan.ts';
+import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, RISKY, share } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
 import { MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
 import {
@@ -498,6 +498,18 @@ test('longest first, the shortest left every few, from measured durations', () =
 		ordered([jobs[1], jobs[2], jobs[0]], partial).map((t) => t.id),
 		[jobs[0].id, jobs[2].id, jobs[1].id]
 	);
+});
+
+test("the risky targets start first, each group's quick jobs still between them", () => {
+	// Every name in the pattern still names a target.
+	for (const id of ['android-33-phone-firefox-3-part1', 'android-34-foldable-chrome-3-part2', 'android-30-phone-opera-3-part1', 'ios-26.5-phone-3-part1', 'opera', 'vivaldi', 'chrome-141', 'windows-2025-firefox-125'])
+		assert.ok(RISKY.test(id) && targets.some((t) => t.id === id), id);
+	for (const id of ['android-33-phone-chrome-2-part1', 'ios-27.2-phone-firefox', 'chrome-140', 'windows-2025-firefox'])
+		assert.ok(!RISKY.test(id), id);
+	for (const { group, targets: own } of plan(targets, undefined)) {
+		const inTurn = own.filter((_, i) => (i + 1) % INTERLEAVE).map((t) => RISKY.test(t.id));
+		assert.ok(!inTurn.slice(inTurn.indexOf(false)).includes(true), group);
+	}
 });
 
 test('a durations file in another format fails, and none means estimates', () => {
