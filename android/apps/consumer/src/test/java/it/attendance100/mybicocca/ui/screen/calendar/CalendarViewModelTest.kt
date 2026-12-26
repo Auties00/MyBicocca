@@ -21,6 +21,7 @@ import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.domain.model.calendar.CalendarElearningException
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
@@ -339,6 +340,52 @@ class CalendarViewModelTest {
 
         coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now(AppClock.clock)), any(), true) }
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
+    }
+
+    @Test
+    fun `e-learning failing alone keeps the sync successful and is told once until it recovers`() = runTest {
+        every { observeActiveAccount() } returns flowOf(account)
+        every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeMonthHydrated(any(), any()) } returns flowOf(true)
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
+        coEvery { isMonthFresh(any(), any(), any()) } returns false
+        val refused = IOException("refused")
+        coEvery { refreshMonth(any(), any(), any(), any()) } throws CalendarElearningException(signInNeeded = false, refused)
+
+        val vm = CalendarViewModel(
+            savedState = SavedStateHandle(),
+            observeActiveAccount = observeActiveAccount,
+            observeMonthEvents = observeMonthEvents,
+            observeDayEvents = observeDayEvents,
+            observeMonthHydrated = observeMonthHydrated,
+            isMonthFresh = isMonthFresh,
+            refreshMonth = refreshMonth,
+            prefetchAdjacent = prefetchAdjacent,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
+            observeCalendarTree = observeCalendarTree,
+            updateCalendarSettings = updateCalendarSettings,
+        )
+        val told = CalendarOneShotEvent.ElearningRefreshFailed(refused)
+
+        vm.oneShotEvents.test {
+            assertThat(awaitItem()).isEqualTo(told)
+            assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
+
+            vm.shiftSelectedMonth(1)
+            coVerify(timeout = 1_000) { refreshMonth(accountId, YearMonth.now(AppClock.clock).plusMonths(1), any(), any()) }
+            expectNoEvents()
+
+            vm.pullToRefresh()
+            assertThat(awaitItem()).isEqualTo(told)
+
+            // An ended login has a window of its own.
+            coEvery { refreshMonth(any(), any(), any(), any()) } throws CalendarElearningException(signInNeeded = true, refused)
+            vm.pullToRefresh()
+            expectNoEvents()
+            assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
