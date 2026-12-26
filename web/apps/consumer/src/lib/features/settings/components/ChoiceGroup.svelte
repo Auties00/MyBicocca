@@ -20,7 +20,7 @@
 		<h2 class="title">{title}</h2>
 	</legend>
 	{#if description}<p class="description" id="{id}-description">{description}</p>{/if}
-	<div class="cards" style:--columns={columns}>
+	<div class={['cards', { three: columns === 3 }]} style:--columns={columns}>
 		{@render children()}
 	</div>
 </fieldset>
@@ -79,9 +79,22 @@
 
 	/*
 	 * Safari 15 and Chrome 91 know no container queries: the same by the window, 32 px wider than the page,
-	 * where the columns kept their widest name's width and the page grew with them.
+	 * where the columns kept their widest name's width and the page grew with them. And a card less than
+	 * 160 px wide inside has its name alone.
 	 */
 	@supports not (container-type: inline-size) {
+		@media (width < 552px) {
+			.three :global(.card .description) {
+				display: none;
+			}
+		}
+
+		@media (width < 372px) {
+			.cards :global(.card .description) {
+				display: none;
+			}
+		}
+
 		@media (width < 292px) {
 			.cards {
 				grid-template-columns: repeat(2, minmax(0, 1fr));

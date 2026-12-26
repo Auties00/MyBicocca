@@ -284,16 +284,41 @@ it('the choices of a zoomed page stand under each other, where container queries
 	expect(group).toContain(
 		`@container page (width < 260px) { ${two} } @container page (width < 236px) { ${under} }`
 	);
-	const unknown = '@supports not (container-type: inline-size) { @media (width < 292px) {';
-	expect(group).toContain(`${unknown} ${two} } @media (width < 268px) { ${under} } }`);
-	const card = css('features/settings/components/ChoiceCard.svelte').split(unknown)[1];
-	expect(card).toContain('.description { display: none; }');
-	expect(card).toContain(
-		':global(html[data-large-text]) .caption { flex-direction: column; gap: 4px; }'
+	expect(group).toContain(
+		`@media (width < 292px) { ${two} } @media (width < 268px) { ${under} } }`
 	);
+	const card = css('features/settings/components/ChoiceCard.svelte');
 	expect(card).toContain(
-		':global(html[data-large-text]) .label { font-size: min(0.875rem, 15vw, 18px); }'
+		'@media (width < 292px) { :global(html[data-large-text]) .label { font-size: min(0.875rem, 15vw, 18px); } }'
 	);
+});
+
+/* Three cards to a row of 320 px are 95 px wide: enlarged, "Sistema" ran into the card beside it. */
+it('an enlarged name stays on its card, where container queries are unknown too', () => {
+	const card = css('features/settings/components/ChoiceCard.svelte');
+	const large = ':global(html[data-large-text])';
+	const under = `${large} .caption { flex-direction: column; gap: 4px; } ${large} .label { font-size: min(0.875rem,`;
+	expect(card).toContain(`@container (width < 9rem) { ${under} 15cqi); }`);
+	expect(card).toContain(
+		`@supports not (container-type: inline-size) { @media (width < 600px) { ${under} calc(((100vw - 36px) / var(--columns) - 12px) * 0.15)); }`
+	);
+	// How many share a row comes from the group.
+	const group = readFileSync(
+		new URL('../features/settings/components/ChoiceGroup.svelte', import.meta.url),
+		'utf8'
+	);
+	expect(group).toContain('style:--columns={columns}');
+	// The second line goes where a card, 6 px in on each side, has less than 160 px for it.
+	const rules = css('features/settings/components/ChoiceGroup.svelte');
+	expect(card).toContain('@container (width < 160px) { .description { display: none; } }');
+	const alone = ':global(.card .description) { display: none; }';
+	expect(rules).toContain(
+		`@supports not (container-type: inline-size) { @media (width < 552px) { .three ${alone} } @media (width < 372px) { .cards ${alone} }`
+	);
+	const inside = (page: number, columns: number) =>
+		(page - 32 + 12 - 8 * (columns - 1)) / columns - 12;
+	expect(inside(552, 3)).toBeGreaterThanOrEqual(160);
+	expect(inside(372, 2)).toBeGreaterThanOrEqual(160);
 });
 
 it('"Programmazione" stands whole in a row between its icon, its grade and its arrow', () => {

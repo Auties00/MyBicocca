@@ -182,18 +182,23 @@
 		}
 	}
 
-	/* The same where container queries are unknown, in a window with two cards to a row or one. */
+	/*
+	 * The same where container queries are unknown: on a phone 15% of a card's width, less its padding, is
+	 * told from the window's, and a window under 292 px has two cards to a row or one.
+	 */
 	@supports not (container-type: inline-size) {
-		@media (width < 292px) {
-			.description {
-				display: none;
-			}
-
+		@media (width < 600px) {
 			:global(html[data-large-text]) .caption {
 				flex-direction: column;
 				gap: 4px;
 			}
 
+			:global(html[data-large-text]) .label {
+				font-size: min(0.875rem, calc(((100vw - 36px) / var(--columns) - 12px) * 0.15));
+			}
+		}
+
+		@media (width < 292px) {
 			:global(html[data-large-text]) .label {
 				font-size: min(0.875rem, 15vw, 18px);
 			}
