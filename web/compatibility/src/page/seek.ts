@@ -14,6 +14,8 @@ const COLUMNS = [0.5, 0.25, 0.75];
 const FIREFOX = /\bGecko\//.test(navigator.userAgent);
 /** The column `paint` chose, on the marked control, for `aimed`. */
 const COLUMN = 'data-ci-column';
+/** How far down the control `paint` drew its middle mark, where the press goes (`aimed`). */
+const DOWN = 'data-ci-down';
 /** The band of the window the screen showed (`paint`), on the marked control, for `aimed`. */
 const BAND = 'data-ci-band';
 
@@ -60,6 +62,31 @@ function clippers(e: Element): Element[] {
 }
 
 /**
+ * The least height of a tall control's free stretch its marks may go into: three marks of 12 px, at least 8 px
+ * apart (`markPoints`), so more than the suite's least target size of 24 px.
+ */
+const FREE_LEAST = 28;
+
+/**
+ * The longest stretch from `top` to `bottom` of the column at `x` in which the page's hit test meets the
+ * control, tried every 2 px; undefined where it meets it nowhere.
+ */
+function freeStretch(control: HTMLElement, x: number, top: number, bottom: number): [number, number] | undefined {
+	let best: [number, number] | undefined;
+	let start: number | undefined;
+	for (let y = top + 1; y <= bottom - 1; y += 2) {
+		const mine = belongs(hitAt(control.ownerDocument, x, y), control);
+		if (mine && start === undefined) start = y;
+		if ((!mine || y + 2 > bottom - 1) && start !== undefined) {
+			const end = mine ? y : y - 2;
+			if (!best || end - start > best[1] - best[0]) best = [start, end];
+			start = undefined;
+		}
+	}
+	return best;
+}
+
+/**
  * Where `paint` puts the three marks in `control` with its column `column` across: the window's points,
  * in its document's own coordinates. A tall control, or one partly hidden, is marked around the middle
  * of what of it shows; a mark on a cut edge is only half there.
@@ -84,6 +111,16 @@ function markPoints(control: HTMLElement, column: number, whole = false) {
 		seen = [Math.max(seen[0], top), Math.min(seen[1], bottom)];
 	}
 	const tall = !field && box.height > 88;
+	// A tall control part of which a fixed part of the page lies over (a lesson's card under the week's round
+	// button and its tab bar, 37.0-phone-customtabs-1, CI run 51884384110): its marks go in the longest stretch
+	// of its column that the page's hit test gives to it, where a finger presses it, if that stretch is at
+	// least FREE_LEAST high. A smaller one, or none, leaves the marks where they were: the screen then shows
+	// the control covered, and the press fails. Not with `whole` (iOS 15's keys): there the screen says.
+	if (tall && !whole) {
+		const x = box.left + box.width * column;
+		const free = freeStretch(control, x, seen[0], seen[1]);
+		if (free && free[1] - free[0] >= FREE_LEAST && (free[0] > seen[0] + 3 || free[1] < seen[1] - 3)) seen = free;
+	}
 	const partly = seen[0] > box.top + 0.5 || seen[1] < box.bottom - 0.5;
 	const middle = (seen[0] + seen[1]) / 2 - box.top;
 	const spread = Math.max(8, Math.min(22, (seen[1] - seen[0]) / 2 - 10));
@@ -182,7 +219,11 @@ export function aimed(): string | null {
 	const control = marked();
 	if (!control) return 'nothing marked';
 	const column = Number(control.getAttribute(COLUMN) ?? '0.5');
-	const [x, y] = markPoints(control, column).points[1];
+	// Where `paint` drew the middle mark, which the press goes to: not worked out afresh, so a bar that has come
+	// over that point since is met there.
+	const middle = markPoints(control, column).points[1];
+	const down = control.getAttribute(DOWN);
+	const [x, y] = down === null ? middle : [middle[0], control.getBoundingClientRect().top + Number(down)];
 	if (!inView(control, x, y)) return `nothing: the point is off the screen (${figures(control, x, y)})`;
 	const hit = hitAt(control.ownerDocument, x, y);
 	if (belongs(hit, control)) return null;
@@ -314,6 +355,7 @@ export function seek(what: { css: string; text?: string; within?: Within }): Sou
 		for (const old of doc.querySelectorAll('[' + TARGET + ']')) {
 			old.removeAttribute(TARGET);
 			old.removeAttribute(COLUMN);
+			old.removeAttribute(DOWN);
 			old.removeAttribute(BAND);
 		}
 	if (transitioning()) return 'busy';
@@ -440,6 +482,7 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
 	// tall parent is not the parent's middle.
 	const { box, tall, partly, offsets } = markPoints(control, column, whole === true);
+	control.setAttribute(DOWN, String(offsets[1]));
 	const around = holder.getBoundingClientRect();
 	const y = (offset: number) =>
 		field ? box.top - around.top - holder.clientTop + holder.scrollTop + offset + 'px' : null;

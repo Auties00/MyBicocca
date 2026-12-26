@@ -529,6 +529,49 @@ for (const browserName of browsers)
 			assert.equal(await browser.$('#field').getAttribute('style'), null, 'no style attribute left behind');
 		});
 
+		test('a tall control under a fixed part of the page is marked in its free stretch, if that is at least 28 px', async () => {
+			await open('controls');
+			const place = (free: number) =>
+				browser.execute((free: number) => {
+					document.getElementById('tall-card')?.remove();
+					document.getElementById('tall-cover')?.remove();
+					const card = Object.assign(document.createElement('button'), { id: 'tall-card', textContent: 'Basi di Dati' });
+					card.style.cssText = 'position:fixed;left:40px;top:40px;width:80px;height:200px;margin:0';
+					// A round button and a bar fixed over all of the card but its top `free` px.
+					const cover = Object.assign(document.createElement('div'), { id: 'tall-cover' });
+					cover.style.cssText = `position:fixed;left:20px;top:${40 + free}px;width:200px;height:${200 - free + 20}px;background:#800;z-index:5`;
+					document.body.append(card, cover);
+				}, free);
+			await place(60);
+			assert.equal(await call('seek', { css: '#tall-card' }), 'found');
+			const downs = await call('paint');
+			for (const down of downs) assert.ok(down >= 40 && down <= 100, `a mark at ${down} px, outside the free 40-100`);
+			assert.equal(await call('aimed'), null, 'the page agrees a press in the free stretch meets the card');
+			assert.ok(markersIn(await screenshot()).every((m) => m !== null), 'the screen shows the whole set');
+			await call('erase');
+			// A bar that comes over the point to be pressed after the marks were drawn is met there: the press goes
+			// where the middle mark was, not into a stretch that is free by then. With 140 px free, a bar over the
+			// middle leaves free stretches of more than 28 px on both sides of it.
+			await place(140);
+			assert.equal(await call('seek', { css: '#tall-card' }), 'found');
+			const wide = await call('paint');
+			await call('erase');
+			const middle = wide[1]!;
+			await browser.execute((y: number) => {
+				const bar = Object.assign(document.createElement('div'), { id: 'tall-bar' });
+				bar.style.cssText = `position:fixed;left:0;right:0;top:${y - 15}px;height:30px;background:#080;z-index:6`;
+				document.body.append(bar);
+			}, middle);
+			assert.ok((await call('aimed'))?.startsWith('div'), 'the bar over the drawn point takes the press');
+			await browser.execute(() => document.getElementById('tall-bar')?.remove());
+			// Free for 16 px only: less than a finger. The marks stay where they were, and the screen shows the card covered.
+			await place(16);
+			assert.equal(await call('seek', { css: '#tall-card' }), 'found');
+			await call('paint');
+			assert.ok(markersIn(await screenshot()).some((m) => m === null), 'a mark under the cover');
+			await call('erase');
+		});
+
 		test('paint marks a control in the band of the window the screen showed, and one covered there stays covered', async () => {
 			await open('band');
 			// The page shows from 0 to 140 px only (iOS 15's keys, whose part the page places wrong):
