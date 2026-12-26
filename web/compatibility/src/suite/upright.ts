@@ -7,7 +7,8 @@ import type { Device } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Screen, Target } from '../config/schema.ts';
 import { mayTurn } from '../config/android.ts';
-import { settled, until } from './steps.ts';
+import { fatal, settled, until } from './steps.ts';
+import { messageOf } from '../errors.ts';
 
 /** Whether the app keeps this screen upright: an Android phone, a closed foldable or an iPhone. */
 export function staysUpright(target: Target, screen?: Screen): boolean {
@@ -49,8 +50,10 @@ export async function messageShows(d: Device, what: string) {
 		(m) => !wrong(m),
 		`the message to turn the phone back (${what})`,
 		10_000
-	).catch(() => {
-		throw Error(`${what}: ${last ? `${wrong(last) ?? 'the message did not hold'} (${last.screen})` : 'the page could not be read'}`);
+	).catch((error: unknown) => {
+		// A browser that died is said as such, not as a page that could not be read.
+		if (fatal(error)) throw error;
+		throw Error(`${what}: ${last ? `${wrong(last) ?? 'the message did not hold'} (${last.screen})` : `the page could not be read (${messageOf(error)})`}`);
 	});
 	return last!;
 }
