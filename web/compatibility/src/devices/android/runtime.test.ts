@@ -255,7 +255,8 @@ test('flags left unread, for the suite\'s own check (not run at launch)', async 
 		kind: 'android', runner: 'ubuntu-24.04', id: 'android-test', browser: 'chrome', chrome: 'pinned', api: '35',
 		family: 'phone', image: 'playstore', device: 'pixel_5', screens: [{ text: 1, dark: false, turned: false }]
 	}) as AndroidTarget;
-	const all = chromiumFlags('chrome');
+	// A phone in Chrome has the made-up camera (config/camera.ts), and its flags are looked for too.
+	const all = chromiumFlags('chrome', true);
 	const device = (text: string) => ({ inspect: async () => text }) as unknown as Device;
 	assert.deepEqual(await unreadFlags(device(`Command Line ${all.join(' ')}`), target), []);
 	assert.deepEqual(await unreadFlags(device('Command Line --no-first-run'), target), all.filter((f) => f !== '--no-first-run'));

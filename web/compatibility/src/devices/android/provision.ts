@@ -19,6 +19,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { madeUpCamera } from '../../config/camera.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
 import {
@@ -28,7 +29,7 @@ import {
 	chromiumFlags,
 	commandLine,
 	driving,
-	FIREFOX_PREFS,
+	firefoxPrefs,
 	geckoConfig,
 	geckoConfigPath,
 	type AndroidTarget,
@@ -324,9 +325,9 @@ export async function installedVersion(emulator: Emulator, pkg: string): Promise
 }
 
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
-async function writeFlags(emulator: Emulator, app: BrowserApp) {
-	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(FIREFOX_PREFS));
-	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name)));
+async function writeFlags(emulator: Emulator, app: BrowserApp, camera: boolean) {
+	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera)));
+	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name, camera)));
 	else return;
 	await emulator.sh(['am', 'set-debug-app', '--persistent', app.package]);
 }
@@ -378,7 +379,14 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 		await emulator.sh(['pm', 'grant', app.package, 'android.permission.POST_NOTIFICATIONS']).catch((e: Error) =>
 			console.log(`::warning title=Popups::${app.package} was not granted notifications: ${e.message}`)
 		);
-	await writeFlags(emulator, app);
+	const camera = madeUpCamera(target);
+	// The made-up camera is the browser's own (no camera of the emulator's is there to be used); the
+	// system's question for it is answered beforehand, as the page's is by the browser's switch.
+	if (camera)
+		await emulator.sh(['pm', 'grant', app.package, 'android.permission.CAMERA']).catch((e: Error) =>
+			console.log(`::warning title=Popups::${app.package} was not granted the camera: ${e.message}`)
+		);
+	await writeFlags(emulator, app, camera);
 	if (app.name === 'chrome') {
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);

@@ -7,6 +7,7 @@
 // browser itself; here the file is written for every browser and the browser started through adb,
 // then chromedriver attaches to it through Appium's web context and the browser's DevTools socket.
 // Firefox reads its prefs from a YAML file, also only as the debug app.
+import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS, madeUpCamera } from '../../config/camera.ts';
 import type { TargetOf } from '../../config/schema.ts';
 import { imageChromeBelow } from '../../config/android.ts';
 import type { Device } from '../device.ts';
@@ -57,7 +58,10 @@ export const APPS: Record<AppName, BrowserApp> = {
 		engine: 'chromium',
 		// operachromiumdriver's own instructions: Opera reads `opera-browser-command-line`, and opens its
 		// DevTools socket only with `--enable-remote-debugging` there (no socket otherwise, so
-		// chromedriver had nothing to attach to). Its onboarding stays a reactive answer.
+		// chromedriver had nothing to attach to). Opera 105 on API 30 read none of the file's flags,
+		// that one included, and opened the socket all the same (chrome://version, probe run
+		// 51896403194): its first run, tips and translation offers are answered as they come, and it
+		// gets no made-up camera (config/camera.ts). Its onboarding stays a reactive answer.
 		flagsFile: 'opera-browser-command-line',
 		label: 'Opera'
 	},
@@ -118,7 +122,7 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
  * And for Chrome, what its users have on: the address bar at the bottom (`AndroidBottomToolbar`).
  * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`).
  */
-export function chromiumFlags(app: AppName | 'webview'): string[] {
+export function chromiumFlags(app: AppName | 'webview', camera = false): string[] {
 	const flags = [
 		'--disable-fre',
 		'--no-first-run',
@@ -136,6 +140,8 @@ export function chromiumFlags(app: AppName | 'webview'): string[] {
 	// says (CI run 50856409011): the name is found on the device (device.ts), and chromedriver attaches
 	// to it in a session of its own, since Appium lists only `<name>_devtools_remote`.
 	if (app === 'opera') flags.push('--enable-remote-debugging');
+	// A made-up camera, granted without asking, where the target has one (config/camera.ts).
+	if (camera) flags.push(...CHROMIUM_CAMERA_SWITCHES);
 	return flags;
 }
 
@@ -171,6 +177,11 @@ export const FIREFOX_PREFS: Record<string, string | number | boolean> = {
 	'browser.translations.panelShown': true
 };
 
+/** The Firefox prefs, with the made-up camera where the target has one (config/camera.ts). */
+export function firefoxPrefs(camera: boolean): Record<string, string | number | boolean> {
+	return { ...FIREFOX_PREFS, ...(camera && FIREFOX_CAMERA_PREFS) };
+}
+
 /** The GeckoView config file Firefox reads as the debug app. */
 export const geckoConfigPath = (pkg: string) => `/data/local/tmp/${pkg}-geckoview-config.yaml`;
 
@@ -200,5 +211,5 @@ export async function unreadFlags(device: Device, target: AndroidTarget): Promis
 	if (!app?.flagsFile) return [];
 	if (!device.inspect) throw Error(`${app.label} is not driven through chromedriver here: its chrome://version cannot be read`);
 	const version = await device.inspect('chrome://version');
-	return chromiumFlags(app.name).filter((flag) => !version.includes(flag.split('=')[0]));
+	return chromiumFlags(app.name, madeUpCamera(target)).filter((flag) => !version.includes(flag.split('=')[0]));
 }

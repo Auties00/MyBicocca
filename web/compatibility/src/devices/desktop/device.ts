@@ -75,6 +75,7 @@ import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { BrowserWindows, untilInteractive } from './windows.ts';
+import { madeUpCamera } from '../../config/camera.ts';
 
 export type DesktopTarget =
 	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
@@ -407,6 +408,7 @@ class Desktop implements DesktopDevice {
 			app: this.#app?.url,
 			// Firefox reads these at start: they hold even where BiDi overrides them later.
 			...(this.engine === 'firefox' && { prefSettings: s, timeZone: s.timeZone }),
+			camera: madeUpCamera(t),
 			system: process.platform as LaunchPlan['system']
 		};
 	}

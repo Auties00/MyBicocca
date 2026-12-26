@@ -10,7 +10,7 @@
 // browser whose DevTools socket Appium does not list (Opera's `com.opera.browser.devtools`): a
 // chromedriver session of its own, attached to that socket by name.
 import { usesBidi } from '../desktop/capabilities.ts';
-import { FIREFOX_EXTRAS, FIREFOX_PREFS, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
+import { FIREFOX_EXTRAS, firefoxPrefs, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
 
 /** Appium closes a session after this long without a command; longer than any job. */
 const QUIET_SECONDS = 4 * 60 * 60;
@@ -184,6 +184,8 @@ interface GeckoPlan {
 	package: string;
 	/** Firefox's major release: before 128 the session stays classic WebDriver (`usesBidi`). */
 	major: number;
+	/** A made-up camera, given without asking (config/camera.ts). */
+	camera?: boolean;
 }
 
 /** geckodriver's session for Firefox for Android (the prototype, then MYBICOCCA_DRIVERS=firefox). */
@@ -200,7 +202,7 @@ export function geckoCapabilities(plan: GeckoPlan): Record<string, unknown> {
 			androidDeviceSerial: plan.serial,
 			// From Firefox 153 the onboarding blocks automation unless the launch says otherwise.
 			androidIntentArguments: ['-a', 'android.intent.action.VIEW', '-d', 'about:blank', ...FIREFOX_EXTRAS],
-			prefs: FIREFOX_PREFS
+			prefs: firefoxPrefs(!!plan.camera)
 		}
 	};
 }

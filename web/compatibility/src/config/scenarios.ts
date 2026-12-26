@@ -717,8 +717,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// An online machine by the code under its QR, typed: with no camera (every browser the suite
-		// drives but one with a camera) the dialog opens on the code's field. The session opens, the
+		// An online machine by the code under its QR, typed: with no camera (the targets config/camera.ts
+		// gives none) the dialog opens on the code's field. The session opens, the
 		// machine vends and ends it (the demo's after three polls), and the vend is taken from the
 		// balance.
 		name: 'coffeecapp-dispenser',
@@ -727,7 +727,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		steps: [...coffeecApp, press('main #balance button', 'Usa un distributore'), ...dispense]
 	},
 	{
-		// The same where there is a camera: the dialog opens on the scanner, which gives way to the field.
+		// The same where there is a camera (a made-up one, config/camera.ts): the dialog opens on the
+		// scanner, which gives way to the field.
 		name: 'coffeecapp-dispenser-scanner',
 		route: 'services/coffeecapp',
 		needs: 'camera',
