@@ -1,4 +1,4 @@
-import { afterNavigate, goto, onNavigate } from '$app/navigation';
+import { afterNavigate, goto, onNavigate, type GotoOptions } from '$app/navigation';
 import type { ResolvedPathname } from '$app/types';
 
 /** Where a history entry keeps the address it was opened from. */
@@ -32,6 +32,29 @@ function keepLoaded(): void {
 	}
 }
 
+/** Keeps, for as long as the page is in the history, the address it was opened from. */
+export function keepOpener(): void {
+	keepLoaded();
+	afterNavigate(({ from, type }) => {
+		// Come back to, the entry still has it.
+		if (from === null || type === 'popstate') return;
+		keep(from.url.pathname + from.url.search);
+	});
+}
+
+/** Opens a page in place of this one, and keeps the address this one was opened from (`keepOpener`). */
+export async function replacePage(
+	href: ResolvedPathname,
+	options?: Pick<GotoOptions, 'reset'>
+): Promise<void> {
+	const openedFrom: unknown = history.state?.[OPENED_FROM];
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- the type asks for a resolved one
+	await goto(href, { ...options, replace: true });
+	if (typeof openedFrom === 'string' && location.pathname + location.search === href) {
+		keep(openedFrom);
+	}
+}
+
 /**
  * For a page that is left once its work is done: gives what leaves it for another. Back to that page
  * if this one was opened from it, or else to it in this one's place. In its place when it is also
@@ -39,25 +62,23 @@ function keepLoaded(): void {
  * Never from a page that took the place of the one it leaves for: the entry before would be another.
  * Settles once the other page is on screen, or once a guard has kept the student here.
  */
-export function pageLeaver(): (href: ResolvedPathname) => Promise<void> {
+export function pageLeaver(): (
+	href: ResolvedPathname,
+	options?: Pick<GotoOptions, 'reset'>
+) => Promise<void> {
 	let settle: (() => void) | undefined;
 
-	keepLoaded();
-	afterNavigate(({ from, type }) => {
-		// Come back to, the entry still has it.
-		if (from === null || type === 'popstate') return;
-		keep(from.url.pathname + from.url.search);
-	});
+	keepOpener();
 	onNavigate(({ complete }) => {
 		if (settle) void complete.then(settle, settle);
 	});
 
-	return (href) => {
+	return (href, options) => {
 		const openedFrom: unknown = history.state?.[OPENED_FROM];
 		const before =
 			typeof openedFrom === 'string' && (openedFrom === href || openedFrom.startsWith(`${href}?`));
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the type asks for a resolved one
-		if (!before) return goto(href, { replace: true });
+		if (!before) return goto(href, { ...options, replace: true });
 		return new Promise((resolve) => {
 			let popped = 0;
 			// A guard that cancels it goes forward again: a second one.

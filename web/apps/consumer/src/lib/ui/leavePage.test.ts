@@ -179,6 +179,16 @@ describe('leaving a page once its work is done', () => {
 		expect(tab.entries[tab.at].state).toEqual(own);
 	});
 
+	it('still knows the list after its items were opened one in place of the other', async () => {
+		open(HOME);
+		open(`${HOME}/1`);
+		await helper.replacePage(`${HOME}/2` as ResolvedPathname);
+		await helper.replacePage(`${HOME}/3` as ResolvedPathname);
+		expect(here()).toEqual(['/services', HOME, `${HOME}/3`]);
+		await leave(HOME);
+		expect(here()).toEqual(['/services', HOME]);
+	});
+
 	it('settles also when a guard keeps the student on the page', async () => {
 		open(HOME);
 		open(ACCOUNT);

@@ -10,6 +10,7 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import { pageLeaver } from '#lib/ui/leavePage.ts';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -238,12 +239,13 @@
 			? compilationKey(view.questionnaires.scope, activity, unit)
 			: undefined
 	);
+	const leave = pageLeaver();
 	$effect(() => {
 		if (key === undefined || scopeKey === undefined || scopeKey === key) return;
 		untrack(() => {
 			const lost = compilation?.open === true;
 			guard.release();
-			void goto(questionnairesHref(), { replace: true });
+			void leave(questionnairesHref());
 			if (lost) toast.show({ message: m.questionnaires_closed_on_switch(), tone: 'warning' });
 		});
 	});

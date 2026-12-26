@@ -32,6 +32,7 @@
 	import PostCard from './PostCard.svelte';
 	import ThreadHeader from './ThreadHeader.svelte';
 	import ThreadSkeleton from './ThreadSkeleton.svelte';
+	import { pageLeaver } from '#lib/ui/leavePage.ts';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 
@@ -252,6 +253,8 @@
 		confirmDelete = true;
 	}
 
+	const leave = pageLeaver();
+
 	async function remove() {
 		const scope = session.current;
 		const target = deleting;
@@ -268,7 +271,7 @@
 			forum.forget(discussionId);
 			toast.show({ message: m.forum_discussion_deleted(), tone: 'success' });
 			// The dialog's opener went with the thread: the list's count, one lower, takes the focus.
-			await goto(forumHref, { replace: true, reset: false });
+			await leave(forumHref, { reset: false });
 			document.getElementById(`forum-${forum.id}-count`)?.focus();
 			return;
 		}
