@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -291,6 +291,37 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.ok(comment.includes(`- [ ] **home** · 1 picture on 1 target`));
 		assert.ok(comment.includes(runMarker('9/2', 'head1234567', 1)));
 		assert.ok(Durations.safeParse(JSON.parse(readFileSync(join(root, 'durations.json'), 'utf8'))).success);
+	});
+
+	test('reading the artifacts itself, uploads and links the same files as with all of them unpacked', async () => {
+		const whole = withBaselines();
+		await publish({ root, env: env(root), store: whole.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		const comment = readFileSync(join(root, 'comment.md'), 'utf8');
+		const own = mkdtempSync(join(tmpdir(), 'publish-own-'));
+		try {
+			cpSync(join(fixtures, 'jobs.json'), join(own, 'jobs.json'));
+			const names = readdirSync(fixtures).filter((n) => n.startsWith('report-'));
+			const answers = github().fetcher;
+			const fetcher = (async (input: string | URL | Request) => {
+				const path = new URL(String(input)).pathname;
+				const id = /artifacts\/(\d+)\/zip$/.exec(path)?.[1];
+				if (id) return new Response(names[Number(id)]);
+				if (path.endsWith('/artifacts')) return Response.json({ artifacts: names.map((name, i) => ({ id: i, name })) });
+				return answers(input);
+			}) as typeof fetch;
+			const s3 = withBaselines();
+			await publish({
+				root: own, env: env(own), store: s3.store, fetcher, targets, today: TODAY, durationsFile: join(own, 'none.json'),
+				download: { unpack: async (archive, into) => cpSync(join(fixtures, readFileSync(archive, 'utf8')), into, { recursive: true }) }
+			});
+			const keys = (s: typeof s3) => s.sent.filter((c) => c.command === 'PutObjectCommand').map((c) => c.input.Key as string);
+			assert.deepEqual(keys(s3).sort(), keys(whole).sort());
+			assert.equal(keys(s3).at(-1), 'web-compatibility/runs/9/2/index.html');
+			assert.equal(readFileSync(join(own, 'comment.md'), 'utf8'), comment);
+			assert.ok(!existsSync(join(own, 'report-ubuntu-24.04-chrome/run/film.mp4')), 'films do not stay on disk');
+		} finally {
+			rmSync(own, { recursive: true, force: true });
+		}
 	});
 
 	test('carries over a tick from the bot’s comment while the page looks as approved', async () => {

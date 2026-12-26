@@ -153,7 +153,8 @@ export const failedScenarios = (c: Configuration) => c.scenarios.filter(isFailur
  * seconds before it started. `path` is relative to the reports folder.
  */
 export function filmOf(c: Configuration, s?: Scenario) {
-	const file = s?.extra.film ?? c.device?.film;
+	// A scenario with neither has no film: the configuration's own, if any, is of another moment.
+	const file = s?.extra.film ?? (s && s.extra.filmAt === undefined ? undefined : c.device?.film);
 	if (!file) return undefined;
 	const at = s?.extra.filmAt;
 	return {

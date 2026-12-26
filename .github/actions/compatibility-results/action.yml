@@ -22,12 +22,23 @@ runs:
         annotate: false
         pull-request: false
         exit-on-no-files: false
+    # Only the failed scenarios' films, and never a browser's profile (src/report/trim.ts).
+    - name: Keep what the report needs
+      if: always()
+      continue-on-error: true
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/cli/trim.ts results
     - name: Save the results
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: report-${{ inputs.id }}
-        path: web/compatibility/results/
+        # Should the step above not have run: no profile, and no recording left half made.
+        path: |
+          web/compatibility/results/
+          !web/compatibility/results/**/profiles-*/**
+          !web/compatibility/results/**/*.raw.*
         retention-days: 14
         if-no-files-found: ignore
         overwrite: true

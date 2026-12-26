@@ -12,7 +12,10 @@
 // - for approve.ts: a collaborator's permission, a workflow's runs and jobs, and re-running a job
 //   (`actions: write`);
 // - for posting: creating or updating the bot's comment (`pull-requests: write`).
-import { existsSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 import { z } from 'zod';
 import { messageOf } from '../errors.ts';
 
@@ -29,12 +32,14 @@ export const BOT = 'github-actions[bot]';
 export interface GitHub {
 	repository: string;
 	get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
+	/** Reads a file (an artifact's archive) into a file on disk, tried again like `get`. */
+	save(path: string, file: string): Promise<void>;
 	/** Sends a POST (or PATCH); returns the status and the answer's text. */
 	post(path: string, body?: unknown, method?: 'POST' | 'PATCH'): Promise<{ status: number; text: string }>;
 }
 
 /** Waits between tries of a read GitHub answered with 5xx or 429. */
-export const BACKOFF = [500, 1500, 4000];
+export const BACKOFF = [500, 1500, 4000, 15_000];
 
 /**
  * The API client, or undefined without a token and a repository. A read answered with 5xx or 429 is
@@ -46,18 +51,21 @@ export function gitHub(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch, ba
 	if (!token || !repository) return undefined;
 	const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 	const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+	/** A read's answer, given to `use`; tried again while GitHub's side fails. */
+	const read = async <T>(path: string, use: (answer: Response) => Promise<T>): Promise<T> => {
+		for (let attempt = 0; ; attempt++) {
+			const answer = await fetcher(`${api}${path}`, { headers });
+			if (answer.ok) return use(answer);
+			const passing = answer.status === 429 || answer.status >= 500;
+			if (!passing || attempt >= backoff.length) throw Error(`GitHub answered ${answer.status} to ${path}`);
+			const after = Number(answer.headers.get('retry-after'));
+			await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 30_000) : backoff[attempt]));
+		}
+	};
 	return {
 		repository,
-		async get(path, schema) {
-			for (let attempt = 0; ; attempt++) {
-				const answer = await fetcher(`${api}${path}`, { headers });
-				if (answer.ok) return schema.parse(await answer.json());
-				const passing = answer.status === 429 || answer.status >= 500;
-				if (!passing || attempt >= backoff.length) throw Error(`GitHub answered ${answer.status} to ${path}`);
-				const after = Number(answer.headers.get('retry-after'));
-				await new Promise((r) => setTimeout(r, Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 30_000) : backoff[attempt]));
-			}
-		},
+		get: (path, schema) => read(path, async (answer) => schema.parse(await answer.json())),
+		save: (path, file) => read(path, (answer) => pipeline(Readable.fromWeb(answer.body as ReadableStream), createWriteStream(file))),
 		async post(path, body, method = 'POST') {
 			const answer = await fetcher(`${api}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 			return { status: answer.status, text: await answer.text() };
@@ -143,14 +151,17 @@ export const Job = z.object({
 });
 export type Job = z.infer<typeof Job>;
 
+/** A page of the run's jobs: with 100 of them GitHub answered 502 for a run of 300 jobs, again and again. */
+const JOBS_PAGE = 30;
+
 /** The run's jobs (its latest attempt's). */
 export async function runJobs(gh: GitHub, runId: string) {
 	const Page = z.object({ jobs: z.array(Job) });
 	const jobs: Job[] = [];
 	for (let page = 1; page < 100; page++) {
-		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}/jobs?per_page=100&page=${page}`, Page);
+		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}/jobs?per_page=${JOBS_PAGE}&page=${page}`, Page);
 		jobs.push(...answer.jobs);
-		if (answer.jobs.length < 100) break;
+		if (answer.jobs.length < JOBS_PAGE) break;
 	}
 	return jobs;
 }
