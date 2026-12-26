@@ -162,7 +162,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'pin-create',
 		uses: ['settings/components/security/PinDialog'],
 		route: 'settings/security',
-		open: [press('[name=app-lock]:not(:checked) + .art')]
+		open: [press('[name=app-lock]:not(:checked)')]
 	},
 	{
 		name: 'account',
@@ -574,7 +574,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		name: 'app-lock-pin',
 		route: 'settings/security',
 		steps: [
-			press('[name=app-lock]:not(:checked) + .art'),
+			press('[name=app-lock]:not(:checked)'),
 			fill(DIALOG + ' input[data-autofocus]', '2468'),
 			primary,
 			// The second step: the dialog's title says so, the field is still just "PIN".
