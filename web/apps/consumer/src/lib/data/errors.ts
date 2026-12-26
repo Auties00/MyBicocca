@@ -15,6 +15,7 @@ import {
 	RelayError,
 	ServiceDownError
 } from '#lib/api/errors.ts';
+import { silent } from './silent.ts';
 
 export type Service =
 	| 'esse3'
@@ -57,8 +58,11 @@ export type DataError =
 	| { kind: 'no_file'; service: Service }
 	/** The answer didn't have the expected shape: the site likely changed. */
 	| { kind: 'decode'; detail: string }
-	/** A bug: anything else. */
-	| { kind: 'unknown'; detail: string };
+	/**
+	 * A bug: anything else. With `storageNotAnswering`, none: this browser's own storage gave no answer
+	 * (idb.ts), so nothing is known, neither of the data nor of what was being sent.
+	 */
+	| { kind: 'unknown'; detail: string; storageNotAnswering?: true };
 
 /** Carries a {@link DataError} where an `Error` must be thrown, such as from `mutate`. */
 export class DataFailure extends Error {
@@ -124,7 +128,8 @@ export function toDataError(error: unknown): DataError {
 	}
 	return {
 		kind: 'unknown',
-		detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+		detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+		...(silent(error) && { storageNotAnswering: true })
 	};
 }
 
