@@ -16,6 +16,7 @@
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import type { AccountModel } from './account.ts';
 	import AccountMenu from './AccountMenu.svelte';
+	import { drawnBar } from './drawnBar.ts';
 	import { fitTitle } from './fitTitle.ts';
 	import { activeDestination, shellHref } from './nav.ts';
 	import { shell } from './shell.svelte.ts';
@@ -119,6 +120,7 @@
 	]}
 	inert={!shown || aside}
 	data-shell-topbar
+	{@attach drawnBar}
 >
 	<!-- Back, the wordmark and the title share one cell, so Back arriving with the page moves nothing. -->
 	<div class={['lead', { back: header.back }]}>
