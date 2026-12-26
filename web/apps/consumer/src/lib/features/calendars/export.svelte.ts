@@ -3,6 +3,7 @@ import { clock } from '#lib/features/calendar/clock.svelte.ts';
 import type { YearMonth } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { canShareFiles, download, shareFiles } from '#lib/ui/files.ts';
+import { saveSheet } from '#lib/ui/saveSheet.svelte.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import {
 	icsFiles,
@@ -117,9 +118,12 @@ export class CalendarExport {
 	run = async (how: 'download' | 'share'): Promise<boolean> => {
 		if (!this.canExport || this.preparing) return false;
 		this.preparing = true;
+		const wanted = saveSheet.ask();
 		try {
 			const files = await this.#files();
 			if (!files) return false;
+			// The account has changed meanwhile: its share sheet is not for another's lessons.
+			if (how === 'share' && !wanted()) return false;
 			let shared = false;
 			if (how === 'share') {
 				try {
