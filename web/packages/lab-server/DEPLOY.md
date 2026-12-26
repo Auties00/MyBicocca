@@ -23,7 +23,8 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
      viewers alike.
    - Login methods: turn off _Accept all available identity providers_ and pick the ones from step 2.
      Instant authentication skips the choice between them, so leave it off unless there is only one.
-4. **First deploy**, from a computer with Node 22.19 or newer, in `web/`:
+4. **First deploy**, from a computer with Node 22.19 or newer, in the `web/` of the checkout that has
+   this file (without `apps/admin/wrangler.jsonc` it is the wrong one):
 
    ```sh
    npm run build:admin
