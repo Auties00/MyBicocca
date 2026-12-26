@@ -1,7 +1,8 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
 // is cut off without an ellipsis, that the end of the page is not under the tab bar, that what is
-// fixed stays in the window and that what is sticky follows a box that scrolls.
+// fixed stays in the window, that what is sticky follows a box that scrolls, and that nothing fixed
+// lies over the heading of another fixed part or cuts the lines by it.
 import {
 	belongs,
 	CONTROLS,
@@ -420,6 +421,72 @@ function adrift(): string[] {
 	return [...lost].map((e) => 'Fixed to the page, not to the window: ' + describe(e));
 }
 
+/** The highest fixed ancestor of an element, or itself; nothing for what scrolls with the page. */
+function fixedPart(e: Element): Element | undefined {
+	let part: Element | undefined;
+	for (let a: Element | null = e; a; a = a.parentElement) if (styleOf(a).position === 'fixed') part = a;
+	return part;
+}
+
+/** Whether a box between the element and its fixed part scrolls, so that a person can move it. */
+function moves(e: Element, part: Element): boolean {
+	for (let a: Element | null = e; a; a = a === part ? null : a.parentElement)
+		if (/auto|scroll/.test(styleOf(a).overflowY) && a.scrollHeight > a.clientHeight + 1) return true;
+	return false;
+}
+
+/**
+ * The text of a fixed part's heading, and of the lines right beside or under it, with another fixed part
+ * over it: no scrolling moves one clear of the other. The heading must stand whole; such a line whole, or
+ * out of sight altogether. On a low phone the month's button lay over the longest dates of the folded
+ * agenda, and the tab bar over half of the line that counts the day's events. Text that stands in a child of
+ * the heading or of a line is not looked at, and what lies over it in a popover (a toast) goes by itself.
+ */
+function covered(): string[] {
+	const problems: string[] = [];
+	const range = document.createRange();
+	for (const heading of document.body.querySelectorAll('h1,h2,h3')) {
+		if (!shown(heading) || !ownText(heading) || heading.closest('dialog,[popover],.maplibregl-map')) continue;
+		const part = fixedPart(heading);
+		if (!part || moves(heading, part)) continue;
+		const block = heading.parentElement!;
+		const lines = block === part ? [heading] : [...block.children, block.nextElementSibling];
+		for (const e of lines) {
+			if (!e || !part.contains(e) || !shown(e) || !ownText(e)) continue;
+			range.selectNodeContents(e);
+			let free = false;
+			let over: Element | undefined;
+			for (const rect of range.getClientRects()) {
+				const r = uncut(rect, e, part);
+				if (r.width < 3 || r.height < 5) continue;
+				// Read a few pixels apart along the line, both ends included, at its top, middle and foot.
+				const steps = Math.max(1, Math.ceil((r.width - 2) / 4));
+				for (const y of [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2])
+					for (let i = 0; i <= steps; i++) {
+						const hit = document.elementFromPoint(r.left + 1 + ((r.width - 2) * i) / steps, y);
+						if (!hit) continue;
+						if (hit === e) free = true;
+						else if (!part.contains(hit) && !hit.closest('[popover]')) over ??= fixedPart(hit);
+					}
+			}
+			if (!over || (e !== heading && !free)) continue;
+			const what = e === heading ? 'A heading' : 'Part of a line by a heading';
+			problems.push(`${what} that cannot be scrolled clear: ${describe(e)} under ${describe(over)}`);
+		}
+	}
+	return problems;
+}
+
+/** What is covered now and still is once the bars that follow the scroll have caught up with the page. */
+async function headingsCovered(): Promise<string[]> {
+	const first = covered();
+	if (!first.length) return [];
+	await frames(2);
+	await pause(150);
+	const still = covered();
+	return first.filter((problem) => still.includes(problem));
+}
+
 /**
  * Every problem of the layout in the top layer, or in `scope`, or in the page when nothing is open.
  * Scrolls as it goes and scrolls back where it started.
@@ -476,7 +543,11 @@ export async function audit(scope?: string): Promise<string[]> {
 		for (const e of root.querySelectorAll('*'))
 			if (cutOff(e)) problems.push('Cut off text: ' + describe(e));
 		if (root === document.body) {
-			problems.push(...endOutOfReach(), ...adrift());
+			problems.push(
+				...endOutOfReach(),
+				...adrift(),
+				...(await headingsCovered())
+			);
 		}
 	} finally {
 		scrollWindow(home);

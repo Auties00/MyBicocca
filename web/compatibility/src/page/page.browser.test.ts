@@ -698,6 +698,18 @@ for (const browserName of browsers)
 			assert.equal((await ends()).length, 1);
 		});
 
+		test('the audit finds a fixed heading and its lines that lie under another fixed part for good', async () => {
+			await open('headed');
+			const covered = async () => (await call('audit')).filter((p) => p.includes('that cannot be scrolled clear'));
+			assert.deepEqual(await covered(), [
+				'A heading that cannot be scrolled clear: h2 "Wednesday 30 September" under button.add "Add"',
+				'Part of a line by a heading that cannot be scrolled clear: p.count "2 appointments" under nav.tabs "Calendar"'
+			]);
+			await browser.execute(() => document.querySelector<HTMLElement>('.add')?.style.setProperty('width', '20px'));
+			await browser.execute(() => document.querySelector<HTMLElement>('.count')?.style.setProperty('visibility', 'hidden'));
+			assert.deepEqual(await covered(), []);
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();

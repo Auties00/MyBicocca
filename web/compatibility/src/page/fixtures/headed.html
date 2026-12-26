@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A fixed heading under other fixed parts</title>
+<!-- The bar's heading cannot be scrolled clear of the button; the panel's can, and the page's own too.
+     Of the lines under the bar's heading the tabs cut the first and hide the second whole. -->
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	h2 { margin: 0; font: inherit; line-height: 25px; white-space: nowrap; }
+	p { margin: 0; line-height: 20px; }
+	.bar { position: fixed; left: 0; right: 0; bottom: 0; height: 100px; background: #eee; }
+	.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: 65px; background: #ccc; }
+	.panel { position: fixed; left: 0; right: 0; top: 0; height: 60px; overflow-y: auto; background: #eee; }
+	.panel div { height: 200px; }
+	button { position: fixed; right: 0; width: calc(100vw - 60px); height: 48px; }
+	.add { bottom: 76px; height: 24px; }
+	.up { top: 0; }
+	.text { height: 300vh; padding-top: 60px; }
+</style>
+</head>
+<body>
+<main class="text"><h2>Appointments in the page</h2></main>
+<section class="bar">
+	<header><h2>Wednesday 30 September</h2><p class="count">2 appointments</p><p>1 exam</p></header>
+</section>
+<nav class="tabs">Calendar</nav>
+<section class="panel"><div><h2>Thursday 31 December</h2></div></section>
+<button class="add">Add</button>
+<button class="up">Up</button>
+</body>
+</html>
