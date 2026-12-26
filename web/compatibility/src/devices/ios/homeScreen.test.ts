@@ -27,3 +27,44 @@ test('the form that adds the web app is waited for, as it slides in, and its ico
 	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 440, height: 956 }) }, 'MyBicocca');
 	assert.deepEqual(done.filter((d) => !d.startsWith('mobile: ')), ['Share', 'Add to Home Screen', 'field: MyBicocca', 'Add', 'com.apple.springboard 10 s', 'MyBicocca', `auto ${IDLE_WAIT} s`]);
 });
+
+for (const late of [0, 2000])
+	test(`on an iPad the share sheet's folded list is opened, and swiped where the sheet hangs, ${late} ms after its button`, async () => {
+		const done: string[] = [];
+		let shared = Infinity;
+		let open = false;
+		let swipes = 0;
+		const there = () => Date.now() - shared >= late;
+		const browser = {
+			execute: async (command: string, args: { fromX: number }) => {
+				if (command !== 'mobile: dragFromToWithVelocity' || (open && swipes)) return;
+				assert.ok(there(), 'a swipe before the sheet is there meets the page and closes it');
+				// The sheet is 375 points wide at 426: a finger beside it closes it.
+				assert.ok(args.fromX > 426 && args.fromX < 801, `a swipe at ${args.fromX} is beside the sheet`);
+				swipes++;
+			},
+			updateSettings: async () => {},
+			findElements: async (_using: string, predicate: string) => {
+				if (predicate.includes('XCUIElementTypePopover')) return there() ? [{ ELEMENT: 'sheet' }] : [];
+				if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
+				if (predicate.includes('"Add to Home Screen"') && open && swipes) return [{ ELEMENT: 'Add to Home Screen' }];
+				if (predicate.includes('"View More"')) return there() && !open ? [{ ELEMENT: 'View More' }] : [];
+				if (predicate.includes('"Add to Home Screen"')) return [];
+				const found = ['Share', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
+				return found ? [{ ELEMENT: found }] : [];
+			},
+			isElementDisplayed: async () => true,
+			getElementRect: async (id: string) => (id === 'sheet' ? { x: 426, y: 100, width: 375, height: 1050 } : { x: 442, y: 805, width: 343, height: 64 }),
+			getElementAttribute: async () => 'MyBicocca',
+			elementClear: async () => {},
+			elementSendKeys: async () => {},
+			elementClick: async (id: string) => {
+				done.push(id);
+				if (id === 'Share') shared = Date.now();
+				if (id === 'View More') open = true;
+			}
+		} as unknown as WebdriverIO.Browser;
+		await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 820, height: 1180 }) }, 'MyBicocca');
+		assert.deepEqual(done, ['Share', 'View More', 'Add to Home Screen', 'Add', 'MyBicocca']);
+		assert.equal(swipes, 1);
+	});
