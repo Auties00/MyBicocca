@@ -11,6 +11,7 @@ import { singleFlight } from '#lib/data/locks.ts';
 import { invalidate, setQueryData } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { normalizeTagUid } from './model.ts';
+import { forgetPayments } from './payments.ts';
 import type { E164 } from './phone.ts';
 
 /** The CoffeecApp OAuth tokens and user id an account keeps. */
@@ -66,12 +67,14 @@ export async function signInCoffeecApp(
 	const tokens = await requestCoffeecAppTokens(scope.api.coffeecApp, phone, password);
 	const before = await currentTokens(scope);
 	await storeTokens(scope, tokens);
-	// Another CoffeecApp account's balance and cards aren't this one's.
-	if (before && before.uid !== tokens.uid)
+	// Another CoffeecApp account's balance, cards and payments aren't this one's.
+	if (before && before.uid !== tokens.uid) {
 		setQueryData<CoffeecAppAccount | null>(
 			accountKey(scope.account, 'coffeecapp', 'account'),
 			() => null
 		);
+		await forgetPayments(scope);
+	}
 	linkChanged(scope);
 }
 
@@ -89,6 +92,7 @@ export async function signOutCoffeecApp(scope: SessionScope): Promise<void> {
 /** Forgets the account's CoffeecApp session here, as after deleting the CoffeecApp account. */
 export async function forgetSession(scope: SessionScope): Promise<void> {
 	await storeTokens(scope, undefined);
+	await forgetPayments(scope);
 	linkChanged(scope);
 }
 
@@ -152,12 +156,15 @@ const linkUnclear = (error?: CoffeecAppError) =>
  * Runs `call` with the stored access token, and once more with a renewed one when the server refused
  * it as expired: a request that got no answer, or another one, is never sent again (it may be a payment).
  * Only a renewal CoffeecApp itself refuses ends the link, which keeps its tokens and what is shown.
+ * With `from`, nothing is sent once another CoffeecApp account than that one is linked.
  */
 export async function withCoffeecAppAuth<T>(
 	scope: SessionScope,
-	call: (uid: string, auth: CoffeecAppBearerAuth) => Promise<T>
+	call: (uid: string, auth: CoffeecAppBearerAuth) => Promise<T>,
+	from?: string
 ): Promise<T> {
 	const tokens = await usableTokens(scope);
+	if (from !== undefined && from !== tokens.uid) throw new NotLinkedError();
 	try {
 		return await call(tokens.uid, new CoffeecAppBearerAuth(tokens.accessToken));
 	} catch (error) {

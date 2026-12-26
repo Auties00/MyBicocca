@@ -4,7 +4,15 @@ import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { NetworkError } from '#lib/api/errors.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { PaymentUnclearError, confirmCardRecharge, linkTag, rechargeWithCard } from './api.ts';
+import {
+	PaymentUnclearError,
+	confirmCardRecharge,
+	linkTag,
+	openDispenser,
+	rechargeWithCard,
+	recordOfflineVend
+} from './api.ts';
+import type { OfflineDispenserQr } from './dispenser.ts';
 import { TAG_URL_PREFIX } from './model.ts';
 
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn() }));
@@ -93,7 +101,7 @@ describe('rechargeWithCard', () => {
 				url: 'https://bank.example/3ds'
 			})
 		);
-		await expect(rechargeWithCard(scope, 'card', 'wallet', 50_000)).resolves.toEqual({
+		await expect(rechargeWithCard(scope, 'u1', 'card', 'wallet', 50_000)).resolves.toEqual({
 			kind: 'verify',
 			uid: 'u1',
 			transactionId: 'tx-1',
@@ -108,7 +116,7 @@ describe('rechargeWithCard', () => {
 
 	it('is done when the bank asks nothing', async () => {
 		payments.rechargeWithCard.mockResolvedValue(response({}));
-		await expect(rechargeWithCard(scope, 'card', 'wallet', 5_000)).resolves.toEqual({
+		await expect(rechargeWithCard(scope, 'u1', 'card', 'wallet', 5_000)).resolves.toEqual({
 			kind: 'completed'
 		});
 	});
@@ -124,7 +132,7 @@ describe('a top-up answered with success', () => {
 				transactionId: 't1',
 				url: null
 			});
-			await expect(rechargeWithCard(scope, 'card', 'wallet', 5_000)).rejects.toBeInstanceOf(
+			await expect(rechargeWithCard(scope, 'u1', 'card', 'wallet', 5_000)).rejects.toBeInstanceOf(
 				PaymentUnclearError
 			);
 			expect(payments.rechargeWithCard).toHaveBeenCalledOnce();
@@ -134,15 +142,17 @@ describe('a top-up answered with success', () => {
 	it('counts as paid with a word nobody has seen, which is logged', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		payments.rechargeWithCard.mockResolvedValue({ status: 'settled' });
-		expect(await rechargeWithCard(scope, 'card', 'wallet', 5_000)).toEqual({ kind: 'completed' });
+		expect(await rechargeWithCard(scope, 'u1', 'card', 'wallet', 5_000)).toEqual({
+			kind: 'completed'
+		});
 		expect(warn).toHaveBeenCalledWith(expect.any(String), 'settled');
 	});
 });
 
 describe('a payment without a clear answer', () => {
 	const ways = [
-		['paying', () => rechargeWithCard(scope, 'card', 'wallet', 5_000), 'rechargeWithCard'],
-		['confirming', () => confirmCardRecharge(scope, 't1'), 'confirmCardRecharge']
+		['paying', () => rechargeWithCard(scope, 'u1', 'card', 'wallet', 5_000), 'rechargeWithCard'],
+		['confirming', () => confirmCardRecharge(scope, 'u1', 't1'), 'confirmCardRecharge']
 	] as const;
 	const unclear = [
 		['a timeout', new DOMException('', 'TimeoutError')],
@@ -180,5 +190,32 @@ describe('a payment without a clear answer', () => {
 		});
 		await expect(ways[0][1]()).rejects.not.toBeInstanceOf(PaymentUnclearError);
 		expect(payments.rechargeWithCard).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('another CoffeecApp account linked since', () => {
+	it.each([
+		['a top-up', () => rechargeWithCard(scope, 'u0', 'card', 'wallet', 5_000)],
+		["the bank's check", () => confirmCardRecharge(scope, 'u0', 't1')],
+		['an online machine', () => openDispenser(scope, 'u0', 'ABC', () => true)],
+		[
+			'an offline machine',
+			() =>
+				recordOfflineVend(scope, 'u0', {
+					machineId: 'VM-42',
+					machineName: 'U6',
+					amountMilliEuros: 500,
+					currency: 'EUR'
+				} as OfflineDispenserQr)
+		]
+	])('%s: nothing is sent', async (_, pay) => {
+		const sent = vi.fn();
+		Object.assign(scope.api.coffeecApp, {
+			dispensers: { getStickerInfo: sent, openTransaction: sent, recordOfflineTransaction: sent }
+		});
+		await expect(pay()).rejects.not.toBeInstanceOf(PaymentUnclearError);
+		for (const call of [sent, payments.rechargeWithCard, payments.confirmCardRecharge]) {
+			expect(call).not.toHaveBeenCalled();
+		}
 	});
 });

@@ -159,6 +159,7 @@
 			<DispenserDialog
 				bind:this={dispenser}
 				{scope}
+				{uid}
 				{locale}
 				lowBalance={isBelowDispenserMinimum(info.wallet)}
 				ontopup={() => void scrollToPanel('top-up')}

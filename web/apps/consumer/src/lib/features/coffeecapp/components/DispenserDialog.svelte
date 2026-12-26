@@ -12,6 +12,7 @@
 	import IconScan from '~icons/ph/scan';
 	import IconWarning from '~icons/ph/warning-circle-duotone';
 	import IconXCircle from '~icons/ph/x-circle-duotone';
+	import { atMost } from '#lib/data/accountWrites.ts';
 	import type { SessionScope } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import QrScanner from '#lib/qr/QrScanner.svelte';
@@ -29,13 +30,15 @@
 
 	interface Props {
 		scope: SessionScope;
+		/** The CoffeecApp account's id. */
+		uid: string;
 		locale: string;
 		/** Below a cent the machine refuses to open: send the student to top up instead. */
 		lowBalance: boolean;
 		ontopup: () => void;
 	}
 
-	let { scope, locale, lowBalance, ontopup }: Props = $props();
+	let { scope, uid, locale, lowBalance, ontopup }: Props = $props();
 
 	// The page re-creates this dialog per account, so the session's account never changes.
 	// svelte-ignore state_referenced_locally
@@ -53,6 +56,9 @@
 	// Leaving the page mid-session ends it too: the dialog's own close never runs.
 	$effect(() => () => session.end());
 
+	/** How long the camera waits for storage to say what was never answered. */
+	const RECALL_MS = 1_000;
+
 	/** Opens on a payment still under way, else on the camera when the browser has one, else on the code field. */
 	export async function show() {
 		if (session.resume()) {
@@ -63,9 +69,13 @@
 		code = '';
 		codeError = undefined;
 		open = true;
+		const recalled = session.recall();
 		canScan = await canScanQr();
-		// Dismissed while the camera was looked for: nothing opens over the page.
-		if (canScan && open) scanning = true;
+		await atMost(recalled, RECALL_MS);
+		// Dismissed, a code typed or a payment to tell of meanwhile: nothing opens over it.
+		if (canScan && open && session.view.kind === 'entry') scanning = true;
+		// Told late, it still comes before the next payment.
+		if (await recalled) scanning = false;
 	}
 
 	function submitCode(event: SubmitEvent) {
@@ -75,11 +85,11 @@
 			input?.focus();
 			return;
 		}
-		void session.submit(code, lowBalance);
+		void session.submit(code, lowBalance, uid);
 	}
 
 	async function again() {
-		session.end();
+		session.goOn();
 		await tick();
 		if (canScan) scanning = true;
 		else input?.focus();
@@ -134,7 +144,7 @@
 	size="sm"
 	dismissible={!session.busy}
 	onclosed={() => {
-		session.end();
+		session.goOn();
 		scanning = false;
 	}}
 >
@@ -240,7 +250,10 @@
 			{@const qr = view.qr}
 			{#if view.phase === null}
 				<Button variant="ghost" onclick={() => (open = false)}>{m.coffeecapp_cancel()}</Button>
-				<Button variant="solid" icon={IconBluetooth} onclick={() => void session.authorizeOffline()}
+				<Button
+					variant="solid"
+					icon={IconBluetooth}
+					onclick={() => void session.authorizeOffline(uid)}
 					>{m.coffeecapp_dispenser_offline_pay({
 						amount: formatMilliEuros(qr.amountMilliEuros, locale)
 					})}</Button
@@ -277,7 +290,7 @@
 		manualLabel={m.coffeecapp_dispenser_type_code()}
 		onscan={(raw) => {
 			scanning = false;
-			void session.submit(raw, lowBalance);
+			void session.submit(raw, lowBalance, uid);
 		}}
 		onclose={() => (scanning = false)}
 		onmanual={async () => {

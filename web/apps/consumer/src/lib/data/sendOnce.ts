@@ -79,7 +79,7 @@ export class SendOnce<D> {
 	readonly #name: string;
 	readonly #now: () => number;
 
-	constructor(name: string, now: () => number = Date.now) {
+	constructor(name: string, now: () => number = () => Date.now()) {
 		this.#name = name;
 		this.#now = now;
 	}

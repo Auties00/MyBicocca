@@ -113,13 +113,13 @@
 	const account = $derived(uid);
 	$effect(() => {
 		const shown = account;
-		return ended ? undefined : untrack(() => topUp.show(shown));
+		return ended ? undefined : untrack(() => topUp.show(scope, shown));
 	});
 	$effect(() => () => cancelReturn?.());
 
 	function payWithCard(cardId: string) {
 		if (walletId && amountMilli !== null)
-			void topUp.pay(scope, { cardId, walletId, amount: amountMilli, locale });
+			void topUp.pay(scope, { uid, cardId, walletId, amount: amountMilli, locale });
 	}
 
 	/**
@@ -137,7 +137,7 @@
 	}
 
 	function abandonPending() {
-		topUp.abandon();
+		topUp.abandon(scope);
 		cancelReturn?.();
 		cancelReturn = null;
 	}
@@ -183,7 +183,7 @@
 			tone="danger"
 			role="alert"
 			message={topUp.failure}
-			ondismiss={() => (topUp.failure = '')}
+			ondismiss={() => topUp.dismiss(scope)}
 		/>
 	{/if}
 
