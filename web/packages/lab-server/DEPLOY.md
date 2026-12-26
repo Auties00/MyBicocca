@@ -1,0 +1,51 @@
+# Putting the Lab server online
+
+The `mybicocca-admin` Worker serves the admin app on `admin.mybicocca.it`, behind Cloudflare Access,
+and the same data to phones and labtools on `lab-api.mybicocca.it`, with a token each. Until the
+secrets below are set it refuses everyone, so nothing is exposed halfway through these steps.
+
+Everything happens in the Cloudflare dashboard and on GitHub.
+
+## Once
+
+1. **Files.** R2 object storage → Overview → Create bucket. Name it `mybicocca-lab`, and under
+   Location choose _Specify jurisdiction_ → _European Union_. This can't be changed later.
+2. **Login by email code.** Zero Trust → Integrations → Identity providers → Add new identity
+   provider → One-time PIN.
+3. **Who gets in.** Zero Trust → Access controls → Applications → Create new application →
+   Self-hosted and private.
+   - Public hostname: subdomain `admin`, domain `mybicocca.it`, no path.
+   - Policy: action _Allow_, include _Emails_, and list everyone who may see the data, editors and
+     viewers alike.
+   - Identity providers: only One-time PIN, with instant authentication on.
+4. **First deploy.** GitHub → Actions → Web Admin → Run workflow. It creates both hostnames and fails
+   if it can open either without a login.
+5. **Secrets.** Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, each of
+   type _Secret_:
+
+   | Name                 | Value                                                                   |
+   | -------------------- | ----------------------------------------------------------------------- |
+   | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end       |
+   | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust         |
+   | `LAB_EDITORS`        | emails of those who may edit, separated by commas; the others only look |
+
+6. **Data.** Open <https://admin.mybicocca.it/lab>, sign in, and on Phones choose _Pair a phone_. Then,
+   with labtools:
+
+   ```sh
+   labtools pair <code>
+   labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets>          # shows what it would send
+   labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets> --send
+   ```
+
+If the deploy says the API token lacks a permission, it needs _Workers Scripts: Edit_ and _Workers R2
+Storage: Edit_ on the account, and _Workers Routes: Edit_ on the zone.
+
+## Later
+
+- **Letting someone in** takes the Access policy; letting them edit also takes `LAB_EDITORS`.
+- **Taking someone out:** remove them from the policy, then revoke their session under Zero Trust →
+  Team & Resources → Users.
+- **A lost phone:** Remove on the Phones page cuts it off at once.
+- **Backups** are written to the bucket every day something changed, under `backups/`. The last 30 days
+  can also be brought back by Cloudflare itself (Durable Objects point-in-time recovery).
