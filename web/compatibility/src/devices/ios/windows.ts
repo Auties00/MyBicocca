@@ -11,6 +11,7 @@ import { OPENED_URL } from './scripts.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
 import { SAFARI, parseVersion, windowFits, windowModes } from './versions.ts';
+import { sizeWindow, type Limits } from './windowSize.ts';
 
 /** What windows and tabs need of the device. */
 type View = Pick<
@@ -59,25 +60,49 @@ export async function setWindow(d: View, mode: WindowMode) {
 	await d.toWeb();
 }
 
-/** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for. */
+/** Where this run's windows stopped, upright and turned (windowSize.ts). */
+const limits = new WeakMap<object, Record<'portrait' | 'landscape', Limits>>();
+
+/** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for, or the system's limit. */
 export async function resize(d: View, width: number, height: number, ratio?: number) {
 	const { core } = d;
 	// A person makes the browser a window before resizing it: the scenarios that size the page ask for
 	// a size, not for the windowing (CI run 51320866412, ios-26.5-tablet-2: 12 of them failed here).
 	// `reset` puts the windowing back.
 	if (core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows');
-	let viewport = await d.viewport();
+	const viewport = await d.viewport();
 	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw new DeviceFault(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
-	for (let attempt = 0; attempt < 4 && (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1); attempt++) {
-		const { webView } = await d.screenPoints();
-		const pointsPerCss = webView ? webView.width / viewport.visual.width : 1;
-		await ui.resizeWindow(d.native, (width - viewport.innerWidth) * pointsPerCss, (height - viewport.innerHeight) * pointsPerCss);
+	const { screen, webView } = await d.screenPoints();
+	const found = limits.get(core) ?? { portrait: {}, landscape: {} };
+	limits.set(core, found);
+	const forget = () => {
 		core.mappings.clear();
 		core.context = undefined;
-		viewport = await d.viewport();
-	}
-	if (Math.abs(viewport.innerWidth - width) > 1 || Math.abs(viewport.innerHeight - height) > 1)
-		throw new DeviceFault(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
+	};
+	return sizeWindow(
+		{
+			page: async () => {
+				const v = await d.viewport();
+				return { width: v.innerWidth, height: v.innerHeight };
+			},
+			card: () => ui.windowCard(d.native),
+			drag: async (dx, dy) => {
+				const card = await ui.resizeWindow(d.native, dx, dy);
+				forget();
+				return card;
+			},
+			move: async (dx, dy) => {
+				const card = await ui.moveWindow(d.native, dx, dy);
+				forget();
+				return card;
+			},
+			wait: () => delay(250),
+			screen,
+			pointsPerCss: webView ? webView.width / viewport.visual.width : 1,
+			limits: found[core.state.orientation]
+		},
+		{ width, height }
+	);
 }
 
 /** How long a tab may take to be listed, where Safari is known to lose some, before it is reached without. */

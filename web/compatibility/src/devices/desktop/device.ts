@@ -237,7 +237,10 @@ class Desktop implements DesktopDevice {
 		const settings = this.#settings;
 		this.window = {
 			resize: (width, height, devicePixelRatio) =>
-				this.guard(() => settings.resize(this, { width, height, devicePixelRatio })),
+				this.guard(async () => {
+					await settings.resize(this, { width, height, devicePixelRatio });
+					return { width, height };
+				}),
 			get min() {
 				return settings.min;
 			},

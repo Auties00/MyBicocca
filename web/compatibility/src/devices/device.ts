@@ -237,8 +237,11 @@ export interface Device {
 
 	/** Desktop, and windows of tablets that can be resized: the page's viewport size. */
 	window?: {
-		/** Emulated (CDP, BiDi, Firefox's frame script) where the real window cannot get that small. */
-		resize(width: number, height: number, devicePixelRatio?: number): Promise<void>;
+		/**
+		 * Emulated (CDP, BiDi, Firefox's frame script) where the real window cannot get that small. An
+		 * iPad's window stops at the system's own limit, and the log says so. Gives the size the page got.
+		 */
+		resize(width: number, height: number, devicePixelRatio?: number): Promise<{ width: number; height: number }>;
 		/** The smallest viewport this browser can give. */
 		readonly min: { width: number; height: number };
 		/** Whether sizes are emulated rather than real windows. */

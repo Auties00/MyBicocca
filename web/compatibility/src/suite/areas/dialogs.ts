@@ -3,7 +3,7 @@
 // tablets used upright and turned. Its buttons must stay inside the window, uncovered; at the end a
 // press on Send is proven drawn and lands.
 import { area, scenario, skip } from '../context.ts';
-import { fits, PHONE, resize, type Box } from '../boxes.ts';
+import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
 import { messageShows, noMessage, staysUpright, turn } from '../upright.ts';
 import { inspect, settled, until } from '../steps.ts';
@@ -50,16 +50,19 @@ area(() => {
 		await openPin(d, c.site);
 		const problems: string[] = [];
 		const skipped: string[] = [];
+		const sizes = new SizesGot();
 		for (const box of USUAL) {
 			if (!fits(d, box)) {
 				skipped.push(box.join('x'));
 				continue;
 			}
-			await resize(d, box);
+			const got = await sizes.next(d, box);
+			if (!got) continue;
 			for (const target of [PIN.submit, PIN.cancel])
-				await inspect(d, target).catch((e: unknown) => problems.push(`${box.join('x')} ${messageOf(e)}`));
+				await inspect(d, target).catch((e: unknown) => problems.push(`${named(got)} ${messageOf(e)}`));
 		}
 		if (skipped.length) t.diagnostic(`Smaller than this browser's windows can be: ${skipped.join(', ')}`);
+		if (sizes.note) t.diagnostic(sizes.note);
 		await resize(d, fits(d, PHONE) ? PHONE : [d.window.min.width, Math.max(d.window.min.height, 600)]);
 		await settled(d);
 		await d.locate({ css: PIN.submit });

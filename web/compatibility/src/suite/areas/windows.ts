@@ -4,7 +4,7 @@
 // the dialog's buttons must stay within reach.
 import type { WindowMode } from '../../devices/device.ts';
 import { area, scenario, skip } from '../context.ts';
-import { fits, resize, type Box } from '../boxes.ts';
+import { fits, named, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN } from '../layers.ts';
 import { audit, inspect, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
@@ -38,6 +38,7 @@ area((c) => {
 		const widths = d.info.platform === 'desktop' ? [1280, 820] : [d.window.min.width < 700 ? 700 : d.window.min.width];
 		const problems: string[] = [];
 		const smaller: string[] = [];
+		const sizes = new SizesGot();
 		for (const width of widths)
 			for (const height of HEIGHTS) {
 				const box: Box = [width, height];
@@ -45,16 +46,18 @@ area((c) => {
 					smaller.push(box.join('x'));
 					continue;
 				}
-				await resize(d, box);
+				const got = await sizes.next(d, box);
+				if (!got) continue;
 				await visit(d, c.site, 'services');
-				await audit(d, `services at ${box.join('x')}`).catch((e: unknown) => problems.push(messageOf(e)));
+				await audit(d, `services at ${named(got)}`).catch((e: unknown) => problems.push(messageOf(e)));
 				await openPin(d, c.site);
 				for (const target of [PIN.field, PIN.submit, PIN.cancel]) {
 					await d.call('center', [target]);
-					await inspect(d, target).catch((e: unknown) => problems.push(`${box.join('x')} ${messageOf(e)}`));
+					await inspect(d, target).catch((e: unknown) => problems.push(`${named(got)} ${messageOf(e)}`));
 				}
 			}
 		if (smaller.length) t.diagnostic(`Smaller than this browser's windows can be: ${smaller.join(', ')}`);
+		if (sizes.note) t.diagnostic(sizes.note);
 		if (problems.length) throw Error(problems.join(' || '));
 	});
 });
