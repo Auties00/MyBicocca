@@ -471,6 +471,29 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 	});
 }
 
+/**
+ * Scrolls the marked control up, where the page or a box around it can still scroll, until its foot stands
+ * `edge` CSS px above the bottom of what shows: Android's gesture handle lies over the foot of an
+ * edge-to-edge page, as over a tablet's "Scollega tag" with 638 px of page left below it (CI run
+ * 51877078393). How far it went; 0 where it already stood clear or nothing around it could scroll.
+ */
+export function liftFromBottom(edge: number): number {
+	const control = marked();
+	if (!control) return 0;
+	const view = window.visualViewport;
+	const bottom = (view ? view.offsetTop + view.height : innerHeight) - edge;
+	const start = control.getBoundingClientRect().bottom;
+	for (let e = control.parentElement; e && control.getBoundingClientRect().bottom - bottom > 0.5; e = e.parentElement) {
+		if (e !== document.scrollingElement && !/(auto|scroll)/.test(styleOf(e).overflowY)) continue;
+		const before = e.scrollTop;
+		const foot = control.getBoundingClientRect().bottom;
+		e.scrollTo({ top: before + (foot - bottom), behavior: 'instant' });
+		// A box whose scroll does not carry the control (one fixed, or in the top layer) is put back.
+		if (Math.abs(control.getBoundingClientRect().bottom - foot) < 0.5) e.scrollTo({ top: before, behavior: 'instant' });
+	}
+	return Math.max(0, start - control.getBoundingClientRect().bottom);
+}
+
 /** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */
 export function erase(): void {
 	for (const doc of documents()) eraseIn(doc);

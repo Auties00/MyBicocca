@@ -25,7 +25,7 @@ import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, paint, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, liftFromBottom, paint, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -79,6 +79,7 @@ export const api = {
 	paint,
 	erase,
 	aimed,
+	liftFromBottom,
 	url,
 	// Why `seek` found nothing to press, for a failure's message.
 	unseen,
