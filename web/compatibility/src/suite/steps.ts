@@ -12,6 +12,7 @@ import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
+import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
@@ -559,15 +560,17 @@ export async function audit(d: Device, where: string, scope?: string) {
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
 	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412).
 	if (d.bars) await d.bars.fold(false);
+	let lines: string[] = [];
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {
-		problems = await d.call('audit', scope === undefined ? [] : [scope], { timeout: 60_000 });
-		if (!problems.length) return;
-		if (Date.now() > end) break;
+		lines = await d.call('audit', scope === undefined ? [] : [scope], { timeout: 60_000 });
+		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP));
+		if (!problems.length || Date.now() > end) break;
 		await delay(400);
 	}
-	throw Error(`${where}: ${problems.join(' | ')}`);
+	for (const line of lines) if (!problems.includes(line)) noteInReport(`${where}: ${line}`);
+	if (problems.length) throw Error(`${where}: ${problems.join(' | ')}`);
 }
 
 /** The control's state, once it stays right: what is still wrong after a while is wrong. */

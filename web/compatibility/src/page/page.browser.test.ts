@@ -26,6 +26,7 @@ import type { PageApi } from './index.ts';
 import {
 	AXE_PATH,
 	ERROR_PATH,
+	NARROW_STRIP,
 	PROBE_DOC_PARAM,
 	PROBE_PATH,
 	UI_STRINGS_PATH,
@@ -597,6 +598,12 @@ for (const browserName of browsers)
 			assert.equal(covered('Led'), false, problems.join(' | '));
 			assert.equal(covered('Hidden'), true, problems.join(' | '));
 			assert.equal(covered('Sliver'), true, problems.join(' | '));
+			// Narrower than a finger: its whole width must be free, and the line says that the rule was used.
+			const narrow = problems.filter((p) => p.startsWith(NARROW_STRIP));
+			assert.deepEqual(narrow, [`${NARROW_STRIP}button.card "Thin", 7 px wide`]);
+			assert.equal(covered('Thin'), false, problems.join(' | '));
+			assert.equal(covered('Thin sliver'), true, problems.join(' | '));
+			assert.equal(covered('Thin half'), true, problems.join(' | '));
 			assert.equal(await call('exists', '.card span'), false, 'no probe left in a card');
 		});
 
