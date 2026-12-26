@@ -731,6 +731,56 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('audit'), []);
 		});
 
+		test('the audit finds a word whose last letters stand on another line', async () => {
+			await open('clean');
+			/** The word in a box as wide as `share` of it, between two others. */
+			const problems = async (share: number, word = 'Programmazione') => {
+				await browser.execute((share: number, word: string) => {
+					document.querySelector('.told')?.remove();
+					const p = document.createElement('p');
+					p.className = 'told';
+					p.style.cssText = 'overflow-wrap:break-word;font:20px sans-serif;width:max-content';
+					p.textContent = word;
+					document.querySelector('main')!.append(p);
+					p.style.width = p.getBoundingClientRect().width * share + 'px';
+					p.textContent = `Linguaggi di ${word} 2`;
+				}, share, word);
+				return (await call('audit')).filter((p) => p.startsWith('A word split'));
+			};
+			assert.deepEqual(await problems(1.02), [], 'whole');
+			for (const share of [0.9, 0.5]) {
+				const found = await problems(share);
+				assert.equal(found.length, 1, `${share}: ${found.join(' | ')}`);
+				assert.match(found[0]!, /^A word split over lines: p\.told/);
+			}
+			assert.deepEqual(await problems(0.5, '________________'), [], 'a blank to fill in');
+			// Safari 15 (no `overflow: clip`) gives some whole words a box on the next line too.
+			await browser.execute(() => {
+				const w = window as unknown as Record<string, unknown>;
+				const { supports } = CSS;
+				const { getClientRects } = Range.prototype;
+				CSS.supports = (...a: string[]) => a[1] !== 'clip' && (supports as (...a: string[]) => boolean).apply(CSS, a);
+				Range.prototype.getClientRects = function () {
+					const boxes = [...getClientRects.call(this)];
+					const r = boxes[0];
+					const text = this.toString();
+					if (r && text.length > 1) boxes.push(new DOMRect(r.x, r.bottom + 2, 3, r.height));
+					// And its first and its last letter one on the line before, the last letter's an empty one.
+					const width = { P: 3, e: 0 }[text];
+					if (r && width !== undefined) boxes.unshift(new DOMRect(r.x + 90, r.top - r.height - 2, width, r.height));
+					return boxes as unknown as DOMRectList;
+				};
+				w.asItWas = () => {
+					CSS.supports = supports;
+					Range.prototype.getClientRects = getClientRects;
+				};
+			});
+			assert.deepEqual(await problems(1.02), [], 'whole, with a box too many');
+			assert.equal((await problems(0.9)).length, 1, 'its last letters below');
+			await browser.execute(() => (window as unknown as { asItWas(): void }).asItWas());
+			await browser.execute(() => document.querySelector('.told')?.remove());
+		});
+
 		test('a control at the foot of the page is lifted clear of the bottom edge where the page scrolls, not where it cannot', async () => {
 			await open('bars');
 			const placed = await browser.execute(() => {
@@ -1686,6 +1736,11 @@ for (const browserName of browsers)
 			assert.ok([498, 499].includes(broken.bad[broken.bad.length - 1][0]), JSON.stringify(broken.bad));
 			const sound = await call('sweep', { route: '/fixtures/clean.html', from: 320, to: 400 });
 			assert.deepEqual(sound, { bad: [], widths: 81 });
+			const rows = await call('sweep', { route: '/fixtures/rows.html', from: 320, to: 400 });
+			assert.ok('bad' in rows, JSON.stringify(rows));
+			// A row's name beside a word of state: every fourth width, until there is room for it.
+			assert.deepEqual(rows.bad[0], [320, 'a word of "Programming" split over lines']);
+			assert.ok(rows.bad.every(([width]) => width < 372), JSON.stringify(rows.bad));
 		});
 
 		test('the width sweep sees a column nothing stands in, and no hole in a bar or a set of cards', async () => {

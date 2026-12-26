@@ -279,6 +279,25 @@ export function viewport(): Viewport {
 	};
 }
 
+/** Safari 15, the only browser here without `overflow: clip`, gives some whole words a box too many. */
+const extraBoxes = () => !CSS.supports('overflow', 'clip');
+
+/**
+ * Whether the end of a word lies on another line than its first letter: "Programmazio/ne" has one box
+ * holding most of it too. Both letters count by all their boxes, for the one too many is never the only
+ * place.
+ */
+function leavesLetters(text: Text, at: number, length: number, range: Range): boolean {
+	const boxes = (i: number) => {
+		range.setStart(text, at + i);
+		range.setEnd(text, at + i + 1);
+		return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 2);
+	};
+	const first = boxes(0);
+	const last = boxes(length - 1);
+	return first.length > 0 && last.length > 0 && last.every((b) => first.every((a) => b.top >= a.bottom - 1));
+}
+
 /**
  * Whether a word of the element's own text is split over lines. A box narrower than one of its words
  * splits it, a letter a line at worst. Long tokens (addresses, file names) may break; ordinary words
@@ -303,6 +322,8 @@ export function splits(e: Element, range: Range) {
 		if (node.nodeType !== Node.TEXT_NODE) continue;
 		for (const word of (node as Text).data.matchAll(/[^\s\u00a0/\u2010-\u2015-]+/g)) {
 			if (word[0].length < 2 || word[0].length > 16) continue;
+			// A blank to fill in, drawn as a line of underscores, may go on in the next line.
+			if (!/[\p{L}\p{N}]/u.test(word[0])) continue;
 			const at = word.index ?? 0;
 			range.setStart(node, at);
 			range.setEnd(node, at + word[0].length);
@@ -311,10 +332,11 @@ export function splits(e: Element, range: Range) {
 			const boxes = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
 			const split = boxes.some((a) => boxes.some((b) => b.top >= a.bottom - 1));
 			// Safari 15 adds a box on the next line to some whole words: one box holding most of the
-			// word means it lies on one line.
+			// word means it lies on one line there, unless its last letters have no place but below.
 			const widest = Math.max(0, ...boxes.map((r) => r.width));
 			const whole = boxes.reduce((sum, r) => sum + r.width, 0);
-			if (split && widest < whole * 0.8) return true;
+			if (split && (!extraBoxes() || widest < whole * 0.8 || leavesLetters(node as Text, at, word[0].length, range)))
+				return true;
 		}
 	}
 	return false;
