@@ -2,7 +2,7 @@
  * When the canteen's token counts as ended (link.ts, by the rule of refusal.ts), and what becomes of an
  * order (order.ts). The canteen's answers are made up.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompassError } from '@mybicocca/data-api/compass';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { NetworkError } from '#lib/api/errors.ts';
@@ -40,6 +40,8 @@ const getUserProfile = vi.fn();
 const getMenusFrontend = vi.fn();
 const submitTakeawayOrder = vi.fn();
 const loginBasic = vi.fn();
+
+afterEach(() => void vi.mocked(Date.now).mockRestore?.());
 
 beforeEach(() => {
 	vi.useRealTimers();
@@ -234,32 +236,42 @@ describe('an order', () => {
 		expect(await read(7, 8, 9, 10)).toEqual([]);
 	});
 
-	it('that got no answer is forgotten with its canteen account, not with a new link to the same', async () => {
-		const showing = (email: string) =>
-			vi.mocked(setQueryData).mockImplementation(((
-				key: unknown,
-				update: (old: unknown) => unknown
-			) => {
-				if (JSON.stringify(key).includes('account"')) update({ email });
-			}) as never);
-		const unanswered = async () => (await orders.unanswered('a')).length;
-		loginBasic.mockResolvedValue({ token: 'made-up-new' });
-		submitTakeawayOrder.mockRejectedValue(new NetworkError('made up'));
-		await placeOrder(scope, order, summary);
-		showing('student@example.org');
-		await signInMensa(scope, 'student', 'made-up');
-		expect(await unanswered()).toBe(1);
-		showing('other@example.org');
-		await signInMensa(scope, 'student', 'made-up');
-		expect(await unanswered()).toBe(0);
-		await placeOrder(scope, order, summary);
-		expect(await unanswered()).toBe(1);
-		vi.mocked(setQueryData).mockClear();
-		await signOutMensa(scope);
-		expect(await unanswered()).toBe(0);
-		// What it showed goes, too: the account, the orders and the services.
-		expect(setQueryData).toHaveBeenCalledTimes(3);
-	});
+	it.each([
+		['', undefined],
+		[', all in one millisecond', () => 0],
+		[', the clock being set back', (looks: number) => -looks]
+	])(
+		'that got no answer is forgotten with its canteen account, not with a new link to the same%s',
+		async (_, moved) => {
+			const start = Date.now();
+			let looks = 0;
+			if (moved) vi.spyOn(Date, 'now').mockImplementation(() => start + moved(++looks));
+			const showing = (email: string) =>
+				vi.mocked(setQueryData).mockImplementation(((
+					key: unknown,
+					update: (old: unknown) => unknown
+				) => {
+					if (JSON.stringify(key).includes('account"')) update({ email });
+				}) as never);
+			const unanswered = async () => (await orders.unanswered('a')).length;
+			loginBasic.mockResolvedValue({ token: 'made-up-new' });
+			submitTakeawayOrder.mockRejectedValue(new NetworkError('made up'));
+			await placeOrder(scope, order, summary);
+			showing('student@example.org');
+			await signInMensa(scope, 'student', 'made-up');
+			expect(await unanswered()).toBe(1);
+			showing('other@example.org');
+			await signInMensa(scope, 'student', 'made-up');
+			expect(await unanswered()).toBe(0);
+			await placeOrder(scope, order, summary);
+			expect(await unanswered()).toBe(1);
+			vi.mocked(setQueryData).mockClear();
+			await signOutMensa(scope);
+			expect(await unanswered()).toBe(0);
+			// What it showed goes, too: the account, the orders and the services.
+			expect(setQueryData).toHaveBeenCalledTimes(3);
+		}
+	);
 
 	it('of the next canteen account is not forgotten with one that slow storage tells of late', async () => {
 		submitTakeawayOrder.mockRejectedValue(new NetworkError('made up'));

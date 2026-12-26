@@ -104,6 +104,22 @@ describe('adding a card', () => {
 		);
 	});
 
+	it('renews a link refused with "null" for a reason, and opens the form', async () => {
+		vi.spyOn(accountStore, 'updateSecrets').mockResolvedValue(undefined);
+		const refreshToken = vi.fn(async () => ({
+			uid: 'u1',
+			accessToken: 'renewed',
+			refreshToken: 'refresh'
+		}));
+		Object.assign(scope.api.coffeecApp, { oauth: { refreshToken } });
+		const form = 'https://cards.example/';
+		const init = vi
+			.fn(async (): Promise<unknown> => ({ formUri: form }))
+			.mockImplementationOnce(refused(403, CoffeecAppError.Unauthorized, 'null'));
+		expect(await said(init)).toBe(form);
+		expect(refreshToken).toHaveBeenCalledOnce();
+	});
+
 	it.each([
 		['no form', async () => ({ formUri: null })],
 		['"null" for a form', async () => ({ formUri: 'null' })],

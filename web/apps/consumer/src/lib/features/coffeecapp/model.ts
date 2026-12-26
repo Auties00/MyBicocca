@@ -121,7 +121,8 @@ export function saysCardsPaused(error: unknown): boolean {
 	if (!(error instanceof CoffeecAppError)) return false;
 	const { serverMessage, code, status } = error;
 	// The link is refused, or it is asked again too soon or too late: these say so by themselves.
-	if ([401, 408, 429].includes(status) || !isLeftOut(serverMessage)) return false;
+	if ([401, 408, 429].includes(status) || code === CoffeecAppError.Unauthorized) return false;
+	if (!isLeftOut(serverMessage)) return false;
 	return !!serverMessage?.trim() || (status < 500 && isLeftOut(code));
 }
 

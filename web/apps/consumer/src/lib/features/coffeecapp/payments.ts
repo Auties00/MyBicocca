@@ -26,8 +26,7 @@ export async function unansweredNow<D>(
 	once: SendOnce<D>,
 	{ account }: SessionScope
 ): Promise<readonly Sent<D>[]> {
-	const now = Date.now();
-	return (await once.unanswered(account.id).catch(() => [])).filter(({ at }) => at <= now);
+	return once.unansweredSoFar(account.id).catch(() => []);
 }
 
 /**
@@ -54,10 +53,8 @@ export async function toldOf<D>(told: Promise<readonly Sent<D>[]>): Promise<read
 const FORGET_MS = 2_000;
 
 /** Speaks no longer of those sent so far: the CoffeecApp account they were for is signed out. */
-export async function forgetPayments(scope: SessionScope): Promise<void> {
-	const forget = async <D>(once: SendOnce<D>) => {
-		for (const one of await unansweredNow(once, scope)) await once.settle(scope.account.id, one);
-	};
+export async function forgetPayments({ account }: SessionScope): Promise<void> {
+	const forgetting = Promise.allSettled([topUps.forget(account.id), vends.forget(account.id)]);
 	// Slow storage, or one under way, isn't waited for longer: it goes on by itself.
-	await atMost(Promise.all([forget(topUps), forget(vends)]), FORGET_MS).catch(() => undefined);
+	await atMost(forgetting, FORGET_MS);
 }
