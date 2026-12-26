@@ -97,7 +97,6 @@
 			var(--sp-6);
 		-webkit-tap-highlight-color: transparent;
 		interpolate-size: allow-keywords;
-		hanging-punctuation: first allow-end last;
 		/* What a finger may do by itself where the app has a sideways swipe, and where it has a grip. */
 		--touch-swipe: pan-y;
 		--touch-grip: none;
