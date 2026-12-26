@@ -59,7 +59,8 @@ const PRINT = 'setTimeout(function () { window.print(); }, 0); 1';
 function settled(folder: string, before: Set<string>, sizes: Map<string, number>): string | undefined {
 	for (const name of readdirSync(folder)) {
 		if (before.has(name) || !name.endsWith('.pdf')) continue;
-		const size = statSync(join(folder, name)).size;
+		// A file just listed can be gone again (Edge 104 on its way to the saved one): not there yet.
+		const size = statSync(join(folder, name), { throwIfNoEntry: false })?.size ?? 0;
 		if (size > 0 && sizes.get(name) === size) return name;
 		sizes.set(name, size);
 	}
