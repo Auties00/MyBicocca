@@ -632,6 +632,23 @@ for (const browserName of browsers)
 			assert.equal(await call('exists', 'body i'), false, 'no probe left');
 		});
 
+		test('the audit finds what sticks to a box that does not scroll, and not where only paint is contained', async () => {
+			await open('held');
+			const names = () =>
+				browser.execute(() =>
+					['.hidden .name', '.cured .name', '.cured'].map((css) =>
+						Math.round(document.querySelector(css)!.getBoundingClientRect().top)
+					)
+				);
+			// The card starts at 100: its name is due 6 px under that, then under the days at 106.
+			assert.deepEqual(await names(), [206, 106, 100]);
+			await browser.execute(() => scrollTo(0, 150));
+			assert.deepEqual(await names(), [56, 106, -50]);
+			const stuck = (await call('audit')).filter((p) => p.startsWith('Sticks to a box'));
+			assert.equal(stuck.length, 1, stuck.join(' | '));
+			assert.match(stuck[0]!, /span\.name "Algorithms"/);
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();

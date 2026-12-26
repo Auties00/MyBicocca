@@ -1,7 +1,7 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
-// is cut off without an ellipsis, that the end of the page is not under the tab bar, and that what is
-// fixed stays in the window.
+// is cut off without an ellipsis, that the end of the page is not under the tab bar, that what is
+// fixed stays in the window and that what is sticky follows a box that scrolls.
 import {
 	belongs,
 	CONTROLS,
@@ -187,6 +187,29 @@ function sticks(e: Element) {
 	return false;
 }
 
+/** The box `e` scrolls in or, `position: sticky`, sticks to; none where that is the window. */
+function scroller(e: Element): Element | null {
+	let box = e.parentElement;
+	while (box && box !== document.body && /^(visible|clip)$/.test(styleOf(box).overflowY)) box = box.parentElement;
+	return box === document.body ? null : box;
+}
+
+/**
+ * What is `position: sticky` in a box that hides what is too much and never scrolls (`overflow: hidden`):
+ * it follows nothing, and stands as far from that box's edge as it should from the window's, whole and
+ * uncut. In Safari 15 the calendar's cards were such boxes, by the styles' fallback for `clip`: an event's
+ * name stood 125 px under its card's top.
+ */
+function held(root: Element): string[] {
+	return [...root.querySelectorAll('*')]
+		.filter((e) => {
+			if (styleOf(e).position !== 'sticky' || !shown(e)) return false;
+			const box = scroller(e);
+			return !!box && styleOf(box).overflowX === 'hidden' && styleOf(box).overflowY === 'hidden';
+		})
+		.map((e) => 'Sticks to a box that does not scroll: ' + describe(e));
+}
+
 /** Scrolls a control into view and says what keeps a finger from it, if anything. */
 function look(
 	e: Control,
@@ -351,6 +374,7 @@ export async function audit(scope?: string): Promise<string[]> {
 	if (!root) return ['Missing ' + scope];
 	const wide = sideways();
 	if (wide) problems.push(wide);
+	problems.push(...held(root));
 	const home = { left: scrollX, top: scrollY };
 	try {
 		const handle = [...root.querySelectorAll('button.handle[aria-expanded]')].find(shown);
