@@ -25,6 +25,7 @@ import {
 	visibleOffset,
 	type Control
 } from './dom.ts';
+import { lostColours } from './colours.ts';
 import { NARROW_STRIP } from './options.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
@@ -673,6 +674,7 @@ export async function audit(scope?: string): Promise<string[]> {
 		}
 		for (const e of root.querySelectorAll('*'))
 			if (cutOff(e)) problems.push('Cut off text: ' + describe(e));
+		problems.push(...lostColours(root));
 		if (root.matches('dialog')) problems.push(...offSheet(root));
 		if (root === document.body) {
 			problems.push(

@@ -1009,6 +1009,28 @@ for (const browserName of browsers)
 			assert.deepEqual(await dead(), []);
 		});
 
+		test('the audit finds a colour the browser threw away', async () => {
+			await open('lost-colours');
+			const lost = async () => (await call('audit')).filter((p) => p.startsWith('A colour'));
+			assert.deepEqual(await lost(), [
+				'A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"',
+				'A colour the browser threw away: background-color: tint(90% 20) on ::before of p.mark "Mark"',
+				'A colour the browser threw away: box-shadow: 0 0 4px tint(40% 20) on p.shade "Shade"'
+			]);
+			// The page is left as it was, and nothing on it moves.
+			const after = await browser.execute(() => ({
+				styled: document.querySelectorAll('[style]:not([style=""])').length,
+				sheets: document.querySelectorAll('style').length,
+				moving: document.getAnimations().length,
+				shadow: getComputedStyle(document.querySelector('.shade')!).boxShadow
+			}));
+			assert.deepEqual(after, { styled: 0, sheets: 1, moving: 0, shadow: 'none' });
+			await browser.execute(() => {
+				for (const e of document.querySelectorAll('.fill, .mark, .shade')) e.remove();
+			});
+			assert.deepEqual(await lost(), []);
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();
