@@ -5,6 +5,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
+import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import java.util.Base64
@@ -54,6 +55,7 @@ class Esse3ApiFactory @Inject constructor(
         }
         install(HttpMetrics) { service = Service.ESSE3 }
         observeRateLimit(budget)
+        sendChangesOnce()
     }
 
     private companion object {

@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.data.auth
 
 import io.ktor.client.plugins.HttpTimeout
+import it.attendance100.mybicocca.data.network.isMoodleRead
+import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.elearning.ElearningApi
 import it.attendance100.mybicocca.data.observability.elearningService
@@ -27,6 +29,7 @@ class ElearningApiFactory @Inject constructor() {
                 requestTimeoutMillis = HTTP_TIMEOUT_MS
             }
             install(HttpMetrics) { serviceOf = ::elearningService }
+            sendChangesOnce(isRead = ::isMoodleRead)
         }
 
     /**

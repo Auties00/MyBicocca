@@ -4,6 +4,8 @@ import it.attendance100.mybicocca.core.observability.Journey
 import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.data.local.credentials.CompassAccountStore
 import it.attendance100.mybicocca.data.mapper.mensa.toDomain
+import it.attendance100.mybicocca.data.network.changesOnceEngine
+import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.compass.dto.CompassBearerAuthAuth
 import it.attendance100.mybicocca.data.remote.compass.dto.CompassFavoriteAction
@@ -25,6 +27,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import kotlinx.coroutines.CancellationException
@@ -33,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,7 +78,7 @@ class MensaRepositoryImpl constructor(
         api: CompassApi,
         accountStore: CompassAccountStore,
         @ApplicationScope appScope: CoroutineScope,
-    ) : this(api, accountStore, appScope, { CompassPasswordResetClient() })
+    ) : this(api, accountStore, appScope, { CompassPasswordResetClient(changesOnceEngine()) })
 
     private val sessionFlow = MutableStateFlow<MensaSession?>(null)
     private val reservationsFlow = MutableStateFlow<List<MensaReservation>>(emptyList())
@@ -300,26 +305,43 @@ class MensaRepositoryImpl constructor(
         dishesQty: Map<Int, Int>,
         userNote: String?,
     ): Pair<Int?, String?> = Telemetry.trace(Journey.MENSA_ORDER) {
+        val filtered = dishesQty.filterValues { it > 0 }
+        require(filtered.isNotEmpty()) { "At least one dish is required" }
+        // Read right before, so that a lost answer can be told from the orders alone.
+        val before = readTakeawayReservations()?.map { it.id }?.toSet()
         withBearerAuth { auth ->
-            val filtered = dishesQty.filterValues { it > 0 }
-            require(filtered.isNotEmpty()) { "At least one dish is required" }
-            val result = api.takeaway.submitTakeawayOrder(
-                turnId = turnId,
-                reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                menuId = menuId,
-                dishesQtyJson = encodeDishQtyMap(filtered),
-                mealTypeId = mealTypeId,
-                serviceId = serviceId,
-                placeId = placeId,
-                userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
-                auth = auth,
-            )
+            val result = try {
+                api.takeaway.submitTakeawayOrder(
+                    turnId = turnId,
+                    reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                    menuId = menuId,
+                    dishesQtyJson = encodeDishQtyMap(filtered),
+                    mealTypeId = mealTypeId,
+                    serviceId = serviceId,
+                    placeId = placeId,
+                    userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
+                    auth = auth,
+                )
+            } catch (cause: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (!cause.leavesOutcomeOpen()) throw cause
+                val placed = before?.let { known ->
+                    readTakeawayReservations()?.singleOrNull { it.id !in known && it.date == date }
+                } ?: throw MensaOrderUnclearException(cause)
+                return@withBearerAuth placed.id to placed.code
+            }
             if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
                 error(result.messaggio ?: "Order submission failed (${result.status})")
             }
             result.reservationId to result.reservationCode
         }
     }.also { runCatching { getTakeawayReservations() } }
+
+    /** The orders the service lists now, or null when it doesn't tell. */
+    private suspend fun readTakeawayReservations(): List<MensaReservation>? =
+        runCatching { getTakeawayReservations() }
+            .also { currentCoroutineContext().ensureActive() }
+            .getOrNull()
 
     override suspend fun getTakeawayReservations(): List<MensaReservation> = withBearerAuth { auth ->
         api.takeaway.getTakeawayHistory(auth).reservations.map { it.toDomain() }

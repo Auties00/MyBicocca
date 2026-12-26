@@ -93,10 +93,12 @@ interface CoffeecAppRepository {
     /**
      * Recharges the primary wallet with a saved card (`POST /payments/ccards/users/{uid}/wallets/recharge`).
      * Returns [CoffeecAppRechargeResult.RequiresVerification] when 3DS verification is needed.
+     * When the answer is lost the balance is read first; [CoffeecAppPaymentUnclearException] if it
+     * hasn't grown by the amount.
      */
     suspend fun rechargeWithCard(cardId: String, amountMilliEuros: Long): CoffeecAppRechargeResult
 
-    /** Confirms a card recharge after the 3DS WebView completes. */
+    /** Confirms a card recharge after the 3DS WebView completes; a lost answer as for [rechargeWithCard]. */
     suspend fun confirmCardRecharge(transactionId: String)
 
     /** Lists external wallet top-up providers (PayPal, Satispay, Google Pay, etc.). */
@@ -120,7 +122,10 @@ interface CoffeecAppRepository {
 
     suspend fun closeDispenser(transactionId: String)
 
-    /** Records an offline transaction on the server and authorises the machine over BLE. */
+    /**
+     * Records an offline transaction on the server and authorises the machine over BLE.
+     * [CoffeecAppPaymentUnclearException] when it failed after the payment may have been recorded.
+     */
     suspend fun offlineDispense(
         qr: OfflineDispenserQr,
         onPhase: (OfflineDispensePhase) -> Unit = {},
@@ -152,6 +157,13 @@ class CoffeecAppPaymentException(
         const val CARD_REGISTRATION_UNAVAILABLE = "CardRegistrationUnavailable"
     }
 }
+
+/**
+ * A top-up or a payment at a machine went out, but nothing tells whether it was recorded: not the
+ * answer, and not the balance read afterwards. Neither a payment nor a failure to try again.
+ */
+class CoffeecAppPaymentUnclearException(cause: Throwable) :
+    Exception("CoffeecApp did not say whether the payment was recorded", cause)
 
 /** The machine is not a sticker, is disabled, or another machine-level rejection. */
 class CoffeecAppDispenserException(

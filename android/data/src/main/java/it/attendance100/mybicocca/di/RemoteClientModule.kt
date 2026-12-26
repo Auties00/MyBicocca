@@ -8,7 +8,7 @@ import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.courseselection.PublicEsse3
 import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
-import it.attendance100.mybicocca.data.library.sendBookingsOnce
+import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
@@ -73,6 +73,7 @@ object RemoteClientModule {
             requestTimeoutMillis = HTTP_TIMEOUT_MS
         }
         install(HttpMetrics) { service = Service.PLANNING }
+        sendChangesOnce()
     }
 
     /** The browser-like User-Agent the Affluences API requires is set inside [AffluencesApi] itself. */
@@ -80,7 +81,7 @@ object RemoteClientModule {
     @Singleton
     fun provideAffluencesApi(): AffluencesApi = AffluencesApi {
         install(HttpMetrics) { service = Service.AFFLUENCES }
-        sendBookingsOnce()
+        sendChangesOnce()
     }
 
     /** Fresh & Natural / RistoCloud API client for Bicocca canteens. */
@@ -88,12 +89,13 @@ object RemoteClientModule {
     @Singleton
     fun provideCompassApi(): CompassApi = CompassApi {
         install(HttpMetrics) { service = Service.COMPASS }
+        sendChangesOnce()
     }
 
     /** CoffeecApp: OAuth + vending machines, independent of the university backends. */
     @Provides
     @Singleton
-    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi()
+    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi { sendChangesOnce() }
 
     /**
      * The GitHub Releases client behind the app-update check. Unauthenticated;

@@ -1,0 +1,266 @@
+package it.attendance100.mybicocca.data.repository
+
+import android.content.SharedPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dagger.Lazy
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.HttpTimeout
+import io.mockk.coEvery
+import io.mockk.mockk
+import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppAuth
+import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
+import it.attendance100.mybicocca.data.local.credentials.CoffeecAppAccountStore
+import it.attendance100.mybicocca.data.local.credentials.CompassAccountStore
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.data.network.sendChangesOnce
+import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
+import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppRechargeResult
+import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
+import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailableException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentUnclearException
+import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
+import it.attendance100.mybicocca.testing.Answer
+import it.attendance100.mybicocca.testing.FakeService
+import it.attendance100.mybicocca.testing.MemoryDataStore
+import it.attendance100.mybicocca.testing.MemoryPrefs
+import it.attendance100.mybicocca.testing.NoNetwork
+import it.attendance100.mybicocca.testing.page
+import it.attendance100.mybicocca.testing.toFake
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.time.LocalDate
+
+/**
+ * What the app makes of a canteen order, a top-up and a payment at a machine whose answer gets
+ * lost, against a made-up service on this machine.
+ */
+class LostAnswerTest {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs = MemoryPrefs()
+    private val lazyPrefs = Lazy<SharedPreferences> { prefs }
+    private val activeAccount =
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc-a")))
+    private val compass = CompassAccountStore(lazyPrefs, activeAccount)
+    private val coffee = CoffeecAppAccountStore(lazyPrefs, activeAccount)
+    private val ble = mockk<CoffeecAppBleDispenser>()
+    private val day: LocalDate = LocalDate.of(2026, 12, 28)
+
+    @Before
+    fun setUp() = NoNetwork.install()
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private val lost = mapOf(
+        "hang up" to Answer(hangUp = true),
+        "408" to Answer(408, ""),
+        "503 with Retry-After 0" to Answer(503, "", headers = mapOf("Retry-After" to "0")),
+        "500" to page(500),
+        "maintenance page" to page(200),
+        "too late" to Answer(waitMs = 3_000),
+    )
+
+    private fun HttpClientConfig<*>.toService(service: FakeService) {
+        toFake(service)
+        install(HttpTimeout) {
+            connectTimeoutMillis = 1_500
+            socketTimeoutMillis = 1_500
+            requestTimeoutMillis = 1_500
+        }
+        sendChangesOnce()
+    }
+
+    // The canteen
+
+    private fun orders(vararg orders: Pair<Int, LocalDate>) = Answer(
+        200,
+        orders.joinToString(",", """{"data":{"Reservations":[""", "]}}") { (id, date) ->
+            """{"ID":$id,"Code":"C-$id","Date":"$date"}"""
+        },
+    )
+
+    /** Orders for [day]; the service lists [before] until the order arrives and [after] from then on. */
+    private fun order(answer: Answer, before: Answer, after: Answer): Pair<Result<Pair<Int?, String?>>, Int> {
+        var ordered = false
+        return FakeService {
+            when {
+                "/history" in it.path -> if (ordered) after else before
+                "/invio_prenotazione" in it.path -> answer.also { ordered = true }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                val result = runCatching { repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null) }
+                result to service.count("POST", "/invio_prenotazione")
+            }
+        }
+    }
+
+    @Test
+    fun `an order whose answer is lost is found among the orders`() {
+        lost.forEach { (name, answer) ->
+            val (result, sent) = order(answer, before = orders(7 to day), after = orders(7 to day, 8 to day))
+            assertWithMessage(name).that(result.getOrNull()).isEqualTo(8 to "C-8")
+            assertWithMessage(name).that(sent).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `an order that is not among the orders is unclear, never sent again`() {
+        lost.forEach { (name, answer) ->
+            val (result, sent) = order(answer, before = orders(7 to day), after = orders(7 to day))
+            assertWithMessage(name).that(result.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+            assertWithMessage(name).that(sent).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `only a new order for the same day counts as this one`() {
+        val hangUp = Answer(hangUp = true)
+        val otherDay = order(hangUp, before = orders(), after = orders(8 to day.plusDays(1))).first
+        val unknownBefore = order(hangUp, before = page(500), after = orders(8 to day)).first
+
+        assertThat(otherDay.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+        assertThat(unknownBefore.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+    }
+
+    @Test
+    fun `a refused order stays a refusal`() {
+        val refused = Answer(422, """{"message":"Turno al completo"}""")
+        val (result, sent) = order(refused, before = orders(), after = orders())
+
+        assertThat(result.exceptionOrNull()).isNotNull()
+        assertThat(result.exceptionOrNull()).isNotInstanceOf(MensaOrderUnclearException::class.java)
+        assertThat(sent).isEqualTo(1)
+    }
+
+    // CoffeecApp
+
+    private fun balance(milliEuros: Long) =
+        Answer(200, """{"wallet":{"totalBalance":$milliEuros,"subWallets":[{"id":"w1","type":"x","balance":$milliEuros}]}}""")
+
+    private fun <T> withCoffeecApp(
+        payment: (sentBefore: Int) -> Answer,
+        before: Answer,
+        after: Answer,
+        block: suspend CoffeecAppRepositoryImpl.() -> T,
+    ): Pair<Result<T>, FakeService> {
+        var sent = 0
+        val service = FakeService {
+            when {
+                it.path.endsWith("/info") -> if (sent > 0) after else before
+                it.method == "POST" -> payment(sent++)
+                else -> Answer(200, "[]")
+            }
+        }
+        return service.use {
+            runBlocking {
+                coffee.saveAuth(
+                    CoffeecAppAuth("access", "refresh", "uid-a", "Bearer", System.currentTimeMillis() + 3_600_000),
+                    "+390000000000",
+                )
+                val repository = CoffeecAppRepositoryImpl(CoffeecAppApi { toService(service) }, coffee, ble, scope)
+                runCatching { repository.block() } to service
+            }
+        }
+    }
+
+    @Test
+    fun `a top-up whose answer is lost is done when the balance grew by it`() {
+        lost.forEach { (name, answer) ->
+            val (result, service) = withCoffeecApp({ answer }, balance(1_000), balance(6_000)) { rechargeWithCard("card", 5_000) }
+            assertWithMessage(name).that(result.getOrNull()).isEqualTo(CoffeecAppRechargeResult.Completed)
+            assertWithMessage(name).that(service.count("POST", "/wallets/recharge")).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a top-up the balance doesn't show is unclear, never sent again`() {
+        val balances = mapOf("same" to balance(1_000), "less" to balance(500), "unknown" to page(503))
+        lost.forEach { (name, answer) ->
+            balances.forEach { (after, balance) ->
+                val (result, service) = withCoffeecApp({ answer }, balance(1_000), balance) { rechargeWithCard("card", 5_000) }
+                assertWithMessage("$name, balance $after").that(result.exceptionOrNull())
+                    .isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+                assertWithMessage("$name, balance $after").that(service.count("POST", "/wallets/recharge")).isEqualTo(1)
+            }
+        }
+    }
+
+    @Test
+    fun `a refused top-up stays a refusal`() {
+        val refused = Answer(402, """{"code":"CardDeclined"}""")
+        val (result, _) = withCoffeecApp({ refused }, balance(1_000), balance(1_000)) { rechargeWithCard("card", 5_000) }
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentException::class.java)
+    }
+
+    @Test
+    fun `the confirmation after the bank's page is looked up the same way`() {
+        val toVerify = Answer(200, """{"status":"not_verified","nextOperation":"retry","transactionId":"tx","url":"https://bank.invalid"}""")
+        fun confirm(after: Answer) = withCoffeecApp(
+            { sentBefore -> if (sentBefore == 0) toVerify else Answer(hangUp = true) }, balance(1_000), after,
+        ) {
+            val asked = rechargeWithCard("card", 5_000) as CoffeecAppRechargeResult.RequiresVerification
+            confirmCardRecharge(asked.transactionId)
+        }
+
+        assertThat(confirm(balance(6_000)).first.isSuccess).isTrue()
+        val (unclear, service) = confirm(balance(1_000))
+        assertThat(unclear.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+        assertThat(service.count("POST", "/wallets/recharge")).isEqualTo(2)
+    }
+
+    private val qr = OfflineDispenserQr(1, "M-1", "tx", "Macchina", 50, "EUR", 0)
+
+    private fun payAtMachine(answer: Answer, machineFails: Boolean = false): Pair<Result<Any>, Int> {
+        coEvery { ble.authorize(any(), any()) } coAnswers {
+            secondArg<suspend () -> Unit>()()
+            if (machineFails) throw CoffeecAppBluetoothUnavailableException("The machine went out of reach.")
+        }
+        val (result, service) = withCoffeecApp({ answer }, balance(1_000), balance(1_000)) { offlineDispense(qr) {} }
+        return result to service.count("POST", "/offline")
+    }
+
+    @Test
+    fun `a payment at a machine whose answer is lost is unclear, never sent again`() {
+        lost.forEach { (name, answer) ->
+            val (result, sent) = payAtMachine(answer)
+            assertWithMessage(name).that(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+            assertWithMessage(name).that(sent).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a recorded payment the machine never heard of is unclear, not failed`() {
+        val (result, _) = payAtMachine(Answer(200, """{"transactionId":"tx"}"""), machineFails = true)
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+    }
+
+    @Test
+    fun `a payment that was refused, or never sent, stays a failure`() {
+        val (refused, _) = payAtMachine(Answer(402, """{"code":"LowBalance"}"""))
+        assertThat(refused.exceptionOrNull()).isInstanceOf(CoffeecAppDispenserException::class.java)
+
+        coEvery { ble.authorize(any(), any()) } throws CoffeecAppBluetoothUnavailableException("Not found.")
+        val (neverSent, service) = withCoffeecApp({ Answer() }, balance(1_000), balance(1_000)) { offlineDispense(qr) {} }
+        assertThat(neverSent.exceptionOrNull()).isInstanceOf(CoffeecAppBluetoothUnavailableException::class.java)
+        assertThat(service.count("POST", "/offline")).isEqualTo(0)
+    }
+}

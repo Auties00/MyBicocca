@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import it.attendance100.mybicocca.domain.repository.MensaAllergenPreferencesRepository
 import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
 import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
@@ -1199,7 +1200,7 @@ class MensaViewModel @Inject constructor(
                 },
                 onFailure = {
                     _submittingOrder.value = false
-                    _events.send(MensaEvent.OrderFailed(it))
+                    _events.send(if (it is MensaOrderUnclearException) MensaEvent.OrderUnclear else MensaEvent.OrderFailed(it))
                 },
             )
         }

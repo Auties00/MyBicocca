@@ -12,6 +12,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.elearning.ElearningApi
+import it.attendance100.mybicocca.data.network.sendChangesOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.elearning.api.MoodleApi
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
@@ -58,6 +59,7 @@ class ElearningAuthenticator @Inject constructor() {
                         requestTimeoutMillis = TIMEOUT_MS
                     }
                     install(HttpMetrics) { service = Service.MOODLE }
+                    sendChangesOnce()
                 },
             ).use { moodle ->
                 try {

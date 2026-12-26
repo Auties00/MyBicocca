@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.data.coffeecapp.newCoffeecAppPkceVerifier
 import it.attendance100.mybicocca.data.coffeecapp.toAuth
 import it.attendance100.mybicocca.data.local.credentials.CoffeecAppAccountStore
+import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.coffeecapp.dto.CoffeecAppAddTagRequest
 import it.attendance100.mybicocca.data.remote.coffeecapp.dto.CoffeecAppCardRechargeRequest
@@ -52,10 +53,13 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentUnclearException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -404,7 +408,10 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         val walletId = currentSession.wallet.primaryWalletId
             ?: loadUser(auth, store.snapshot().phone.orEmpty()).wallet.primaryWalletId
             ?: ""
-        val response = try {
+        // Read right before, so that a lost answer can be told from the balance alone.
+        val before = readBalance(auth)
+        val topUp = before?.let { PendingTopUp(auth.uid, balanceAfter = it + amountMilliEuros) }
+        val response = topUpOrLookItUp(auth, topUp, "Could not recharge wallet.") {
             api.payments.rechargeWithCard(
                 uid = auth.uid,
                 body = CoffeecAppCardRechargeRequest(
@@ -414,10 +421,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                 ),
                 auth = auth.toBearerAuth(),
             )
-        } catch (error: CoffeecAppException) {
-            if (error.isUnauthorized) throw error
-            throw error.asPaymentError("Could not recharge wallet.")
-        }
+        } ?: return@withAuth CoffeecAppRechargeResult.Completed
         val txId = response.transactionId
         val url = response.url
         if (
@@ -426,6 +430,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             !txId.isNullOrBlank() &&
             !url.isNullOrBlank()
         ) {
+            topUpToConfirm = topUp?.copy(transactionId = txId)
             CoffeecAppRechargeResult.RequiresVerification(transactionId = txId, url = url)
         } else {
             runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
@@ -434,19 +439,58 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     }
 
     override suspend fun confirmCardRecharge(transactionId: String) = withAuth { auth ->
-        try {
+        val topUp = topUpToConfirm?.takeIf { it.uid == auth.uid && it.transactionId == transactionId }
+        val confirmed = topUpOrLookItUp(auth, topUp, "Could not confirm card top-up.") {
             api.payments.confirmCardRecharge(
                 uid = auth.uid,
                 body = CoffeecAppConfirmCardRechargeRequest(transactionId = transactionId),
                 auth = auth.toBearerAuth(),
             )
-        } catch (error: CoffeecAppException) {
-            if (error.isUnauthorized) throw error
-            throw error.asPaymentError("Could not confirm card top-up.")
         }
-        runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
+        if (confirmed != null) runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
         Unit
     }
+
+    /**
+     * The answer to [send], or null when it was lost but the balance shows the money of [topUp]
+     * arrived. The balance is read again in any case, so the student is told to check a fresh one.
+     */
+    private suspend fun <T : Any> topUpOrLookItUp(
+        auth: CoffeecAppAuth,
+        topUp: PendingTopUp?,
+        fallback: String,
+        send: suspend () -> T,
+    ): T? = try {
+        send()
+    } catch (error: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (!error.leavesOutcomeOpen()) {
+            if (error !is CoffeecAppException || error.isUnauthorized) throw error
+            throw error.asPaymentError(fallback)
+        }
+        val balance = runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
+            .also { currentCoroutineContext().ensureActive() }
+            .getOrNull()?.wallet?.totalBalanceMilliEuros
+        if (topUp == null || balance != topUp.balanceAfter) throw CoffeecAppPaymentUnclearException(error)
+        null
+    }
+
+    /** The balance CoffeecApp reports now, or null when it doesn't tell. */
+    private suspend fun readBalance(auth: CoffeecAppAuth): Long? = try {
+        api.users.getUserInfo(auth.uid, auth.toBearerAuth()).wallet?.totalBalance
+    } catch (error: CoffeecAppException) {
+        if (error.isUnauthorized) throw error
+        null
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        null
+    }
+
+    private data class PendingTopUp(val uid: String, val balanceAfter: Long, val transactionId: String? = null)
+
+    /** The last top-up the bank wanted confirmed: its answer can get lost as well. */
+    @Volatile
+    private var topUpToConfirm: PendingTopUp? = null
 
     override suspend fun paymentSystems(
         locale: String,
@@ -620,31 +664,44 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     ): OfflineDispenseResult {
         if (validAuthOrNull() == null) throw CoffeecAppNotLoggedInException()
         var transactionId: String? = null
+        // From when the payment goes out until it is known to be refused.
+        var maybeRecorded = false
         onPhase(OfflineDispensePhase.SCANNING)
         try {
             onPhase(OfflineDispensePhase.CONNECTING)
             ble.authorize(qr) {
                 onPhase(OfflineDispensePhase.RECORDING_TRANSACTION)
                 val response = withAuth { current ->
-                    api.dispensers.recordOfflineTransaction(
-                        uid = current.uid,
-                        body = CoffeecAppOfflineTransactionRequest(
-                            sticker = qr.machineId,
-                            vends = listOf(
-                                CoffeecAppVendRequest(
-                                    amount = qr.amountMilliEuros,
-                                    currency = qr.currency,
+                    maybeRecorded = true
+                    try {
+                        api.dispensers.recordOfflineTransaction(
+                            uid = current.uid,
+                            body = CoffeecAppOfflineTransactionRequest(
+                                sticker = qr.machineId,
+                                vends = listOf(
+                                    CoffeecAppVendRequest(
+                                        amount = qr.amountMilliEuros,
+                                        currency = qr.currency,
+                                    ),
                                 ),
                             ),
-                        ),
-                        auth = current.toBearerAuth(),
-                    )
+                            auth = current.toBearerAuth(),
+                        )
+                    } catch (error: Exception) {
+                        maybeRecorded = error.leavesOutcomeOpen()
+                        throw error
+                    }
                 }
                 transactionId = response.transactionId
                 onPhase(OfflineDispensePhase.AUTHORIZING)
             }
-        } catch (error: CoffeecAppException) {
-            throw error.asDispenserError()
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (maybeRecorded) {
+                refresh()
+                throw CoffeecAppPaymentUnclearException(error)
+            }
+            throw if (error is CoffeecAppException) error.asDispenserError() else error
         }
         onPhase(OfflineDispensePhase.DONE)
         return OfflineDispenseResult(transactionId = transactionId, machineId = qr.machineId)

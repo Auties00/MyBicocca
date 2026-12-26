@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
 import it.attendance100.mybicocca.domain.repository.MensaAllergenPreferencesRepository
 import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
+import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
@@ -48,6 +49,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 import java.time.LocalDate
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavourite
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavouriteSettings
@@ -797,6 +799,28 @@ class MensaViewModelTest {
         assertThat(vm.cartDishes.value).isEmpty()
         assertThat(vm.submittingOrder.value).isFalse()
         assertThat(vm.backStack.value).containsExactly(MensaSubPage.Home, MensaSubPage.ReservationDetail(1201989)).inOrder()
+    }
+
+    @Test
+    fun `an order that may have been sent is no failure to send again, and keeps the cart`() = runTest {
+        sessionFlow.value = MensaSession("student@campus.unimib.it", "Mario Rossi", "U-1", 5.0)
+        coEvery {
+            repository.submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any())
+        } throws MensaOrderUnclearException(IOException("unexpected end of stream"))
+        val vm = createViewModel(loggedIn = true)
+        advanceUntilIdle()
+        vm.addDishToCart(sampleDish)
+        vm.openTakeawayOrder()
+        advanceUntilIdle()
+
+        vm.events.test {
+            vm.submitTakeawayOrder()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OrderUnclear)
+        }
+        assertThat(vm.submittingOrder.value).isFalse()
+        assertThat(vm.cartDishes.value).isNotEmpty()
+        coVerify(exactly = 1) { repository.submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

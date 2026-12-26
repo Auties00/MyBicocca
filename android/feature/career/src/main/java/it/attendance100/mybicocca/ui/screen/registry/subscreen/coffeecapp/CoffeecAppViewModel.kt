@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailab
 import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentUnclearException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.isSatispayInstalled
@@ -149,6 +150,9 @@ enum class CoffeecAppDispenserError {
     LowBalance,
     MachineRejected,
     OfflineFailed,
+
+    /** The payment went out, but whether it was recorded is unknown, also from the balance. */
+    PaymentUnclear,
     BluetoothPermission,
     BluetoothOff,
     Generic,
@@ -1093,6 +1097,13 @@ class CoffeecAppViewModel @Inject constructor(
                         paymentError = error.message ?: context.getString(R.string.coffeecapp_topup_failed),
                     )
                 }
+            } catch (_: CoffeecAppPaymentUnclearException) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = context.getString(R.string.coffeecapp_topup_unclear),
+                    )
+                }
             } catch (_: Throwable) {
                 _state.update {
                     it.copy(
@@ -1141,6 +1152,13 @@ class CoffeecAppViewModel @Inject constructor(
                             it.copy(
                                 paymentBusy = false,
                                 paymentError = error.message ?: context.getString(R.string.coffeecapp_topup_failed),
+                            )
+                        }
+                    } catch (_: CoffeecAppPaymentUnclearException) {
+                        _state.update {
+                            it.copy(
+                                paymentBusy = false,
+                                paymentError = context.getString(R.string.coffeecapp_topup_unclear),
                             )
                         }
                     } catch (_: Throwable) {
@@ -1521,6 +1539,15 @@ class CoffeecAppViewModel @Inject constructor(
                 }
                 _state.update {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(kind, error.message))
+                }
+            } catch (_: CoffeecAppPaymentUnclearException) {
+                _state.update {
+                    it.copy(
+                        dispenser = CoffeecAppDispenserState.Error(
+                            CoffeecAppDispenserError.PaymentUnclear,
+                            context.getString(R.string.coffeecapp_dispenser_payment_unclear_body),
+                        ),
+                    )
                 }
             } catch (error: CoffeecAppDispenserException) {
                 _state.update {

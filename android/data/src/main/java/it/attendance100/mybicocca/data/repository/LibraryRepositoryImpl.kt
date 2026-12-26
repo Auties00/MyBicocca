@@ -15,6 +15,8 @@ import it.attendance100.mybicocca.data.mapper.library.toSeat
 import it.attendance100.mybicocca.data.mapper.library.toService
 import it.attendance100.mybicocca.data.mapper.library.toWeekHours
 import it.attendance100.mybicocca.data.mapper.library.toZone
+import it.attendance100.mybicocca.data.network.isRefusal
+import it.attendance100.mybicocca.data.network.neverReachedServer
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesAccountAuth
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesCheckin
@@ -63,9 +65,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.UnknownHostException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -73,8 +72,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLPeerUnverifiedException
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import kotlinx.coroutines.flow.first
@@ -667,17 +664,6 @@ class LibraryRepositoryImpl @Inject constructor(
                 errorCode == AffluencesException.MISSING_AUTH_TOKEN ||
                 errorCode == AffluencesException.INVALID_TOKEN
             )
-
-    /** Affluences read the request and turned it down; a 408 or a 5xx leaves open what it did. */
-    private fun AffluencesException.isRefusal(): Boolean = statusCode in 400..499 && statusCode != 408
-
-    /** No connection was ever made, so the request cannot have been acted on. */
-    private fun Throwable.neverReachedServer(): Boolean =
-        this is UnknownHostException ||
-            this is ConnectException ||
-            this is NoRouteToHostException ||
-            this is SSLHandshakeException ||
-            this is SSLPeerUnverifiedException
 
     /** A reservation that no longer exists server-side. */
     private fun Throwable.isReservationGone(): Boolean =

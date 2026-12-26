@@ -2625,6 +2625,8 @@
     <string name="mensa_takeaway_submitted_body_no_code">Booking registered.</string>
     <string name="mensa_takeaway_submitted_body">Booking registered: %1$s</string>
     <string name="mensa_takeaway_failed">Order submission failed</string>
+    <string name="mensa_takeaway_unclear_title">Your order may already have been sent</string>
+    <string name="mensa_takeaway_unclear_body">The canteen didn\'t answer. Before you send it again, check whether it\'s among your orders.</string>
     <string name="mensa_orders_title">My orders</string>
     <string name="mensa_orders_subtitle">Active and past bookings</string>
     <string name="mensa_orders_tab_active">To pick up</string>
@@ -2940,6 +2942,8 @@
     <string name="coffeecapp_dispenser_low_balance">The balance is below €0.01. Top up your balance to continue.</string>
     <string name="coffeecapp_dispenser_close">Close connection</string>
     <string name="coffeecapp_dispenser_open_failed">Could not connect to the dispenser.</string>
+    <string name="coffeecapp_dispenser_payment_unclear">Check your payment</string>
+    <string name="coffeecapp_dispenser_payment_unclear_body">We don\'t know whether the payment was recorded. Check your balance before trying again.</string>
     <string name="coffeecapp_dispenser_offline_scanning">Looking for the machine…</string>
     <string name="coffeecapp_dispenser_offline_connecting">Connecting to the machine…</string>
     <string name="coffeecapp_dispenser_offline_recording">Recording the transaction…</string>
@@ -3169,6 +3173,7 @@
     <string name="coffeecapp_topup_confirm_action">Top up %1$s</string>
     <string name="coffeecapp_topup_success">Top-up completed!</string>
     <string name="coffeecapp_topup_failed">Top-up failed. Try again.</string>
+    <string name="coffeecapp_topup_unclear">We don\'t know whether the top-up went through. Check your balance before trying again.</string>
     <string name="coffeecapp_topup_3ds_title">Payment verification (3D Secure)</string>
     <string name="coffeecapp_topup_other_methods">Other top-up methods</string>
     <string name="coffeecapp_topup_other_methods_empty">No other payment methods available right now.</string>
