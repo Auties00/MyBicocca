@@ -33,7 +33,12 @@ return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: dev
     : { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1 },
   scrollX: scrollX, scrollY: scrollY };`;
 /** What the page sees of the settings, to prove them. */
-export const SEES = `return { dark: matchMedia('(prefers-color-scheme: dark)').matches,
+export const SEES = `var text = document.createElement('span');
+text.style.font = '-apple-system-body';
+document.documentElement.appendChild(text);
+var bodyText = parseFloat(getComputedStyle(text).fontSize);
+document.documentElement.removeChild(text);
+return { bodyText: bodyText, dark: matchMedia('(prefers-color-scheme: dark)').matches,
   reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };`;
 /**
@@ -80,4 +85,4 @@ export type Answer = { missing?: true; pending?: true; gone?: true; done?: true;
 /** What DOC gives back. */
 export type Doc = { url: string; token: string; ready: string };
 /** What SEES gives back. */
-export type Sees = { dark: boolean; reducedMotion: boolean; timeZone: string };
+export type Sees = { bodyText: number; dark: boolean; reducedMotion: boolean; timeZone: string };

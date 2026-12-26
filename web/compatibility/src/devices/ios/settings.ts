@@ -2,7 +2,6 @@
 // simulator's defaults, the host Mac's own zone for the time zone, Safari's own menu for Page Zoom and the desktop
 // site) and then proven in the page: what the page does not see as asked for throws. `reset` puts
 // back only what a scenario changed (State), per-site settings on their site.
-import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, DeviceFault, Unsupported, type Settings } from '../device.ts';
 import { place } from './bars.ts';
 import type { IosDevice } from './device.ts';
@@ -11,7 +10,7 @@ import { USER_AGENT, type Sees } from './scripts.ts';
 import { run, until } from './shell.ts';
 import { Env } from '../../config/env.ts';
 import * as ui from './ui.ts';
-import { contentSize } from './versions.ts';
+import { bodySize, contentSize } from './versions.ts';
 
 /** What settings need of the device: its session's state, simctl, the page's scripts and documents. */
 type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
@@ -47,10 +46,7 @@ export async function change(d: View, settings: Partial<Settings>) {
 	if (settings.textScale !== undefined && settings.textScale !== core.state.textScale) {
 		const changed = contentSize(settings.textScale) !== contentSize(core.state.textScale);
 		core.state.textScale = settings.textScale;
-		if (changed) {
-			await d.sim().setContentSize(contentSize(settings.textScale));
-			await delay(1000);
-		}
+		if (changed) await d.sim().setContentSize(contentSize(settings.textScale));
 	}
 	if (settings.reducedMotion !== undefined && settings.reducedMotion !== core.state.reducedMotion) {
 		core.state.reducedMotion = settings.reducedMotion;
@@ -139,8 +135,11 @@ async function proveDesktopSite(d: View, desktop: boolean) {
 
 /** What the page sees must be what was set: theme, motion, time zone. */
 async function proveSettings(d: View, settings: Partial<Settings>) {
-	const wanted = settings.colorScheme !== undefined || settings.reducedMotion !== undefined || settings.timeZone !== undefined;
+	const wanted = settings.colorScheme !== undefined || settings.reducedMotion !== undefined || settings.timeZone !== undefined || settings.textScale !== undefined;
 	if (!wanted) return;
+	// How large the page's own system text is: with three simulators at work a page opened 1.3 s after the
+	// size was set still had the old one (iPhone SE, iOS 15.5, 26 Dec 2026).
+	const text = settings.textScale === undefined ? undefined : bodySize(settings.textScale);
 	let seen: Sees | undefined;
 	try {
 		await until('the page to see the settings', 10000, async () => {
@@ -148,7 +147,8 @@ async function proveSettings(d: View, settings: Partial<Settings>) {
 			return (
 				(settings.colorScheme === undefined || seen.dark === (settings.colorScheme === 'dark')) &&
 				(settings.reducedMotion === undefined || seen.reducedMotion === settings.reducedMotion) &&
-				(settings.timeZone === undefined || seen.timeZone === settings.timeZone)
+				(settings.timeZone === undefined || seen.timeZone === settings.timeZone) &&
+				(text === undefined || Math.abs(seen.bodyText - text) < 0.5)
 			);
 		});
 	} catch (error) {
