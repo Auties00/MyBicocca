@@ -10,6 +10,7 @@ import {
 	type QueryStatus
 } from './queryCache.ts';
 import { idbPersistence } from './queryStore.ts';
+import { reloadOnceStorageAnswers } from './storageReload.ts';
 
 export type { QueryKey, QueryPolicy, QueryStatus } from './queryCache.ts';
 
@@ -42,11 +43,16 @@ function hasIndexedDb(): boolean {
 	}
 }
 
+const reloadAfterStorage = reloadOnceStorageAnswers((key) => cache.refresh(key));
+
 /** The app's query cache; `query`, `mutate` and the helpers below are what components use. */
 export const cache = new QueryCache({
 	toError: toDataError,
 	persistence: hasIndexedDb() ? idbPersistence : undefined,
-	onSettle: onQuerySettle
+	onSettle: (key, settle) => {
+		onQuerySettle(key, settle);
+		reloadAfterStorage(key, settle);
+	}
 });
 
 if (typeof document !== 'undefined') {
