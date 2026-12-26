@@ -176,4 +176,31 @@
 	:global(html[data-large-text]) .when {
 		white-space: normal;
 	}
+
+	/* Nor on a phone less than 390 px wide: the room of an exam lost its letters beside the time. */
+	@media (width < 390px) {
+		.main {
+			flex-wrap: wrap;
+		}
+
+		.text {
+			flex-basis: 7rem;
+		}
+
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.when {
+			flex: 0 1 auto;
+		}
+
+		.subtitle,
+		.place span,
+		.when {
+			white-space: normal;
+		}
+	}
 </style>

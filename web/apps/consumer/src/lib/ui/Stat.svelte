@@ -222,4 +222,16 @@
 	:global(html[data-large-text]) .line .caption {
 		white-space: normal;
 	}
+
+	/* Nor is a caption cut on a phone less than 390 px wide. */
+	@media (width < 390px) {
+		.line {
+			block-size: auto;
+			min-block-size: 20px;
+		}
+
+		.line .caption {
+			white-space: normal;
+		}
+	}
 </style>
