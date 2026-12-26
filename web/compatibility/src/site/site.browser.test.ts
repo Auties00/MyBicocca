@@ -218,6 +218,34 @@ for (const { name, capabilities } of BROWSERS)
 			assert[firefox ? 'deepEqual' : 'notDeepEqual'](second[0], first[0], 'the part shown moved and the dialog with it');
 			assert.equal(/--visible-/.test(String(first[1][0])), !firefox, 'where that part is, left out of the style');
 			assert.notDeepEqual((await at(72, 20))[0], first[0], 'the dialog moved within it');
+			// A dialog that doesn't follow the zoom, between `--vv-top` and `--vv-bottom` in whole pixels.
+			const between = async (top: number, more = 0, follows = false) =>
+				JSON.parse(
+					await b.execute(
+						(top: number, more: number, follows: boolean) => {
+							const parts = { width: 200, height: 300, offsetLeft: 70, offsetTop: top };
+							for (const [key, value] of Object.entries(parts))
+								Object.defineProperty(window.visualViewport!, key, { configurable: true, value });
+							const [above, under] = [top, innerHeight - top - 300].map(Math.round);
+							document.documentElement.style.setProperty('--vv-top', above + 'px');
+							document.documentElement.style.setProperty('--vv-bottom', under + 'px');
+							const dialog = document.querySelector('dialog')!;
+							dialog.toggleAttribute('data-zoomed', follows);
+							dialog.setAttribute(
+								'style',
+								`position: fixed; inset: auto; top: ${400 + (above - under) / 2 + more}px; left: 86px; margin: 0`
+							);
+							return window.__ci!.dialogPlaces();
+						},
+						top,
+						more,
+						follows
+					)
+				) as [unknown[], unknown[], boolean];
+			const [told, after] = [await between(101.6), await between(40.47)];
+			assert[firefox ? 'deepEqual' : 'notDeepEqual'](after[0], told[0], 'told in whole pixels, it stands where it stood');
+			assert.notDeepEqual((await between(40.47, 0.5))[0], told[0], 'half a pixel of its own counts');
+			assert.notDeepEqual((await between(40.47, 0, true))[0], told[0], 'one that follows knows the fraction');
 			const whole = await b.execute(() => document.documentElement.clientWidth);
 			const [here, there] = [await at(198, 16, whole), await at(72, 16, whole)];
 			assert.equal(here[2], false, 'a page not enlarged');
