@@ -25,6 +25,11 @@ let pressing = false;
 /* What moved last: a pointer, or the keyboard (a key, or a press it made, as Enter on a button). */
 let pointer = false;
 
+/** Whether a pointer (a finger, a mouse) was used last, not the keyboard. */
+export function usedPointerLast(): boolean {
+	return pointer;
+}
+
 /** Listens for presses on `page`; returns the function that stops it. */
 export function installOpenerTracking(page: Document = document): () => void {
 	const pointerdown = () => {
