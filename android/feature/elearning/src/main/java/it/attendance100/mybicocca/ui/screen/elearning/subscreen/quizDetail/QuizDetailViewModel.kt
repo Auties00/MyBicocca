@@ -205,6 +205,7 @@ class QuizDetailViewModel @AssistedInject constructor(
      * One that E-Learning keeps open only to be submitted is submitted.
      */
     fun resumeAttempt(id: AttemptId) {
+        if (_attemptUi.value == AttemptUiState.Idle) _attemptUi.value = AttemptUiState.Resuming
         viewModelScope.launch { reopen(activeAccountId.filterNotNull().first(), id) }
     }
 
