@@ -64,6 +64,11 @@ function listen() {
 	window.addEventListener('click', click, true);
 }
 
+/** Whether the press that ends now is a tap beside an open menu: for what answers to `pointerup`, before the click. */
+export function tapsBeside(): boolean {
+	return began !== undefined;
+}
+
 /** Until the returned function is called, `surface` is open, and a tap beside it only closes it. */
 export function tapOnlyCloses(surface: HTMLElement): () => void {
 	listen();

@@ -5,6 +5,7 @@ type Listener = (event: unknown) => void;
 let listeners: Map<string, Listener>;
 let page: Document;
 let tapOnlyCloses: (surface: HTMLElement) => () => void;
+let tapsBeside: () => boolean;
 const get = (id: string) => page.getElementById(id) as unknown as HTMLElement;
 
 beforeEach(async () => {
@@ -26,7 +27,7 @@ beforeEach(async () => {
 		}
 	});
 	vi.resetModules();
-	({ tapOnlyCloses } = await import('./tapBeside.ts'));
+	({ tapOnlyCloses, tapsBeside } = await import('./tapBeside.ts'));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -118,6 +119,26 @@ describe('a tap beside an open menu', () => {
 		expect(heard()).toBe(false);
 		down('row');
 		expect(heard()).toBe(true);
+	});
+
+	it('says so to what answers to the press before the click, a video for one', () => {
+		const up = (timeStamp = 1080) => {
+			send('pointerup', { isPrimary: true, timeStamp });
+			return tapsBeside();
+		};
+		down('row');
+		expect(up(), 'no menu open').toBe(false);
+		const closed = tapOnlyCloses(get('menu'));
+		down('row');
+		closed();
+		expect(up(), 'beside a menu, closed by the press').toBe(true);
+		send('click', { isTrusted: true, preventDefault() {}, stopImmediatePropagation() {} });
+		expect(tapsBeside(), 'once it has been clicked').toBe(false);
+		tapOnlyCloses(get('menu'));
+		down('item');
+		expect(up(), 'in the menu').toBe(false);
+		down('row');
+		expect(up(1700), 'held').toBe(false);
 	});
 
 	it('looks at the surface opened last, and at the one beneath once that has closed', () => {
