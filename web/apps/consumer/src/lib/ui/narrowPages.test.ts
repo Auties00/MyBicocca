@@ -264,6 +264,11 @@ it('a long word widens no page: a release keeps its name whole, a building break
 	expect(css('features/library/components/LibraryCard.svelte')).toMatch(
 		/\.place > span \{ min-inline-size: 0; overflow-wrap: anywhere;/
 	);
+	// Its name and its building share a column, at every width: an upright iPad's cards are 310 px.
+	expect(styles('features/library/components/LibraryCard.svelte', '.text', 810)).toMatchObject({
+		display: 'grid',
+		'grid-template-columns': 'minmax(0, 1fr)'
+	});
 	// "Sistema", "Chiaro" and "Scuro" stand three to a row.
 	expect(styles('features/settings/components/ChoiceCard.svelte', '.text', 319)).toMatchObject({
 		'grid-auto-columns': 'auto'
