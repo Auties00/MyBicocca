@@ -109,20 +109,7 @@ internal fun CoffeecAppTopUpPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
-        state.paymentError?.let { error ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = scheme.errorContainer,
-                contentColor = scheme.onErrorContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-        }
+        state.paymentError?.let { CoffeecAppPaymentErrorBanner(it) }
 
         // Current balance hero card
         Surface(
@@ -251,7 +238,7 @@ internal fun CoffeecAppTopUpPage(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                val meta = listOfNotNull(selectedCard.brand, selectedCard.expiration).joinToString(" · ")
+                                val meta = listOfNotNull(selectedCard.brand, selectedCard.expiryLabel()).joinToString(" · ")
                                 if (meta.isNotBlank()) {
                                     Text(
                                         text = meta,

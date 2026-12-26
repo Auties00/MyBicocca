@@ -3152,6 +3152,8 @@
     <string name="coffeecapp_payments_remove_card_body">Card %1$s will be removed from your account.</string>
     <string name="coffeecapp_payments_card_removed">Card removed.</string>
     <string name="coffeecapp_payments_card_added">Payment cards refreshed.</string>
+    <string name="coffeecapp_payments_add_card_unavailable">CoffeecApp has paused adding cards. Try again later.</string>
+    <string name="coffeecapp_payments_card_expires">Expires %1$s</string>
     <string name="coffeecapp_payments_card_failed">Card operation failed. Try again.</string>
     <string name="coffeecapp_topup_title">Top up balance</string>
     <string name="coffeecapp_topup_card_section">Top up with saved card</string>

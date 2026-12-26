@@ -37,12 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,6 +49,7 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import it.attendance100.mybicocca.ui.component.button.RetryButton
@@ -71,24 +67,45 @@ import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
-import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.TaxInvoiceCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.CareerInvoices
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.InvoiceSplit
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.groupByFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.taxFilter
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.subscreen.taxDetail.TaxDetailOverlay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalContext
+import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
+import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
+import it.attendance100.mybicocca.ui.component.modal.SheetPager
+import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.InvoiceTicket
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.invoiceTicketHero
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxEvent
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.subscreen.taxDetail.TaxDetailPage
+
+private data class OpenedInvoice(val careerId: CareerId?, val invoice: TaxInvoice)
+
+private sealed interface TaxesSheetPage {
+    data object Overview : TaxesSheetPage
+    data class Detail(val opened: OpenedInvoice) : TaxesSheetPage
+    data class Result(val opened: OpenedInvoice, val outcome: SheetOutcome) : TaxesSheetPage
+}
+
+/** The career whose list a ticket sits in, part of its shared-element identity. */
+private val LocalTaxesCareer = compositionLocalOf<CareerId?> { null }
 
 /**
  * Tasse, in the same modal language as the other career-dependent sheets: the career in view's
  * invoices, then the account's, split into Da pagare / Pagate pages picked by swiping or with the
- * drop-down in the header, with the career switch at the foot. A tapped fattura row expands into
- * the full-screen hero detail ([TaxDetailOverlay]), growing from the row's on-screen bounds. A
- * closed career is read only: no pagoPA payment, and its closed state in place of an empty list.
+ * drop-down in the header, with the career switch at the foot. A tapped fattura's ticket unrolls
+ * into its detail ([TaxDetailPage]) as a page of this sheet, so the move follows the back gesture;
+ * pagoPA action outcomes are a result page on top of it. A closed career is read only: no pagoPA
+ * payment, and its closed state in place of an empty list.
  *
  * Reads the hoisted, shell-scoped [TaxesViewModel], so a re-open shows the cached snapshot
  * instantly while a background refresh runs.
@@ -113,10 +130,32 @@ fun TaxesPage(
     val own = remember(invoices) { invoices?.own?.groupByFilter() }
     val accountWide = remember(invoices) { invoices?.accountWide?.groupByFilter() }
     val closed = view?.isClosed == true
+    val allInvoices by viewModel.invoices.collectAsStateWithLifecycle()
+    val actionInProgress by viewModel.actionInProgress.collectAsStateWithLifecycle()
 
     var section by remember { mutableStateOf(TaxFilter.ToPay) }
     var requestedSection by remember { mutableStateOf<TaxFilter?>(null) }
-    var expanded by remember { mutableStateOf<Pair<TaxInvoice, Rect>?>(null) }
+    var opened by remember { mutableStateOf<OpenedInvoice?>(null) }
+    var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
+    // A reply that lands after its invoice was left must not open over another one.
+    var askedFor by remember { mutableStateOf<InvoiceId?>(null) }
+    fun report(result: SheetOutcome) {
+        if (opened?.invoice?.id == askedFor) outcome = result
+    }
+    // The list leaves composition under the detail; its scroll and tab must survive for the way back.
+    val listState = rememberSaveableStateHolder()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is TaxEvent.OpenUrl -> openExternalUrl(context, event.url)
+                is TaxEvent.OpenPdf -> runCatching { openPdfDocument(context, event.bytes, event.fileName) }
+                    .onFailure { report(SheetOutcome.Error("Impossibile aprire il documento")) }
+                is TaxEvent.ShowMessage -> report(SheetOutcome.Info(event.message.asString(context)))
+            }
+        }
+    }
 
     LaunchedEffect(pendingInvoice, split, view) {
         val pending = pendingInvoice ?: return@LaunchedEffect
@@ -129,7 +168,7 @@ fun TaxesPage(
                 return@LaunchedEffect
             }
             requestedSection = target.taxFilter()
-            expanded = target to Rect.Zero
+            opened = OpenedInvoice(view?.id, target)
         } else {
             requestedSection = if (pending.isPaid) TaxFilter.Paid else TaxFilter.ToPay
         }
@@ -137,8 +176,10 @@ fun TaxesPage(
     }
 
     val count = { filter: TaxFilter -> own?.get(filter).orEmpty().size + accountWide?.get(filter).orEmpty().size }
-    SheetPage(
-        header = SheetHeaderSpec(
+    val page = opened?.let { current ->
+        outcome?.let { TaxesSheetPage.Result(current, it) } ?: TaxesSheetPage.Detail(current)
+    } ?: TaxesSheetPage.Overview
+    val listHeader = SheetHeaderSpec(
             title = stringResource(R.string.registry_fees),
             subtitle = when {
                 invoices == null -> null
@@ -161,30 +202,75 @@ fun TaxesPage(
             } else {
                 null
             },
-        ),
-    ) {
-        TaxesBody(
-            split = split,
-            syncStatus = syncStatus,
-            onRetry = viewModel::refresh,
-            onOpenDetail = { invoice, rect -> expanded = invoice to rect },
-            onSectionChange = { section = it },
-            requestedSection = requestedSection,
-            onSectionRequestHandled = { requestedSection = null },
-            view = view,
-            todo = todo,
-            onShowCareer = viewModel::showCareer,
         )
-    }
 
-    expanded?.let { (invoice, rect) ->
-        TaxDetailOverlay(
-            invoice = invoice,
-            origin = rect,
-            viewModel = viewModel,
-            paymentsEnabled = !closed,
-            onClose = { expanded = null },
-        )
+    SheetPager(
+        page = page,
+        depth = {
+            when (it) {
+                TaxesSheetPage.Overview -> 0
+                is TaxesSheetPage.Detail -> 1
+                is TaxesSheetPage.Result -> 2
+            }
+        },
+        backTo = when (page) {
+            TaxesSheetPage.Overview -> null
+            is TaxesSheetPage.Detail -> TaxesSheetPage.Overview
+            is TaxesSheetPage.Result -> TaxesSheetPage.Detail(page.opened)
+        },
+        onBack = { if (outcome != null) outcome = null else opened = null },
+        // Keyed by identity, so a refreshed invoice updates its open page in place.
+        key = {
+            when (it) {
+                TaxesSheetPage.Overview -> "list"
+                is TaxesSheetPage.Detail -> "detail:${it.opened.invoice.id.value}"
+                is TaxesSheetPage.Result -> "result:${it.opened.invoice.id.value}"
+            }
+        },
+        slide = SheetPageSlide.HeroExpand,
+        header = {
+            when (it) {
+                TaxesSheetPage.Overview -> listHeader
+                // The ticket carries the number, so the header only says where back leads.
+                else -> SheetHeaderSpec(title = stringResource(R.string.registry_fees), subtitle = null)
+            }
+        },
+    ) { shown ->
+        when (shown) {
+            TaxesSheetPage.Overview -> listState.SaveableStateProvider("list") {
+                TaxesBody(
+                    split = split,
+                    syncStatus = syncStatus,
+                    onRetry = viewModel::refresh,
+                    onOpenDetail = { careerId, invoice -> opened = OpenedInvoice(careerId, invoice) },
+                    onSectionChange = { section = it },
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = { requestedSection = null },
+                    view = view,
+                    todo = todo,
+                    onShowCareer = viewModel::showCareer,
+                )
+            }
+
+            is TaxesSheetPage.Detail -> {
+                val id = shown.opened.invoice.id
+                val live = allInvoices.valueOrNull()?.firstOrNull { it.id == id } ?: shown.opened.invoice
+                TaxDetailPage(
+                    invoice = live,
+                    careerId = shown.opened.careerId,
+                    actionInProgress = actionInProgress,
+                    paymentsEnabled = !closed,
+                    onPay = { askedFor = id; viewModel.payInvoice(id) },
+                    onPrintNotice = { askedFor = id; viewModel.printNotice(id) },
+                    onPrintReceipt = { askedFor = id; viewModel.printReceipt(id) },
+                    onCheckStatus = { askedFor = id; viewModel.checkPaymentStatus(id) },
+                )
+            }
+
+            is TaxesSheetPage.Result -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                SheetResultPage(outcome = shown.outcome, onDismiss = { outcome = null })
+            }
+        }
     }
 }
 
@@ -196,7 +282,7 @@ private fun TaxesBody(
     split: Loadable<InvoiceSplit>,
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
@@ -260,7 +346,7 @@ private fun CareerTaxes(
     invoices: CareerInvoices?,
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
@@ -274,65 +360,67 @@ private fun CareerTaxes(
     val own = remember(invoices) { invoices?.own?.groupByFilter() }
     val accountWide = remember(invoices) { invoices?.accountWide?.groupByFilter() }
 
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when {
-            failure != null && invoices == null -> Box(modifier = Modifier.testTag(TaxesTestTags.STATE_ERROR)) {
-                val haptic = rememberHapticManager()
-                SheetMessage(
-                    icon = Icons.Outlined.CloudOff,
-                    title = stringResource(R.string.common_load_failed),
-                    body = stringResource(failure.cause.taxFriendlyMessage()),
-                    action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
-                )
-            }
-
-            invoices == null || own == null || accountWide == null || !settled ->
-                Box(modifier = Modifier.testTag(TaxesTestTags.STATE_LOADING)) {
-                    SheetLoadingIndicator(label = stringResource(R.string.taxes_loading))
+    CompositionLocalProvider(LocalTaxesCareer provides view?.id) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            when {
+                failure != null && invoices == null -> Box(modifier = Modifier.testTag(TaxesTestTags.STATE_ERROR)) {
+                    val haptic = rememberHapticManager()
+                    SheetMessage(
+                        icon = Icons.Outlined.CloudOff,
+                        title = stringResource(R.string.common_load_failed),
+                        body = stringResource(failure.cause.taxFriendlyMessage()),
+                        action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
+                    )
                 }
 
-            invoices.all.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
-                view = view,
-                icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                body = stringResource(R.string.taxes_closed),
-                modifier = Modifier.testTag(TaxesTestTags.STATE_EMPTY),
-            )
+                invoices == null || own == null || accountWide == null || !settled ->
+                    Box(modifier = Modifier.testTag(TaxesTestTags.STATE_LOADING)) {
+                        SheetLoadingIndicator(label = stringResource(R.string.taxes_loading))
+                    }
 
-            invoices.all.isEmpty() -> Box(
-                modifier = Modifier
-                    .testTag(TaxesTestTags.STATE_EMPTY)
-                    .fillMaxSize()
-                    .padding(bottom = 16.dp),
-            ) {
-                EmptyState(
+                invoices.all.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                    view = view,
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                    title = stringResource(R.string.taxes_empty_title),
-                    body = stringResource(R.string.taxes_empty_body),
+                    body = stringResource(R.string.taxes_closed),
+                    modifier = Modifier.testTag(TaxesTestTags.STATE_EMPTY),
                 )
-            }
 
-            else -> if (view?.several == true) {
-                TaxesMenuFeed(
-                    own = own,
-                    accountWide = accountWide,
-                    onOpenDetail = onOpenDetail,
-                    onSectionChange = onSectionChange,
-                    requestedSection = requestedSection,
-                    onSectionRequestHandled = onSectionRequestHandled,
-                    closedView = view.takeIf { it.isClosed },
-                    inView = inView,
-                )
-            } else {
-                TaxesSingleCareerPager(
-                    own = own,
-                    accountWide = accountWide,
-                    onOpenDetail = onOpenDetail,
-                    onSectionChange = onSectionChange,
-                    requestedSection = requestedSection,
-                    onSectionRequestHandled = onSectionRequestHandled,
-                    closedView = view?.takeIf { it.isClosed },
-                    inView = inView,
-                )
+                invoices.all.isEmpty() -> Box(
+                    modifier = Modifier
+                        .testTag(TaxesTestTags.STATE_EMPTY)
+                        .fillMaxSize()
+                        .padding(bottom = 16.dp),
+                ) {
+                    EmptyState(
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                        title = stringResource(R.string.taxes_empty_title),
+                        body = stringResource(R.string.taxes_empty_body),
+                    )
+                }
+
+                else -> if (view?.several == true) {
+                    TaxesMenuFeed(
+                        own = own,
+                        accountWide = accountWide,
+                        onOpenDetail = onOpenDetail,
+                        onSectionChange = onSectionChange,
+                        requestedSection = requestedSection,
+                        onSectionRequestHandled = onSectionRequestHandled,
+                        closedView = view.takeIf { it.isClosed },
+                        inView = inView,
+                    )
+                } else {
+                    TaxesSingleCareerPager(
+                        own = own,
+                        accountWide = accountWide,
+                        onOpenDetail = onOpenDetail,
+                        onSectionChange = onSectionChange,
+                        requestedSection = requestedSection,
+                        onSectionRequestHandled = onSectionRequestHandled,
+                        closedView = view?.takeIf { it.isClosed },
+                        inView = inView,
+                    )
+                }
             }
         }
     }
@@ -346,7 +434,7 @@ private fun CareerTaxes(
 private fun TaxesMenuFeed(
     own: Map<TaxFilter, List<TaxInvoice>>,
     accountWide: Map<TaxFilter, List<TaxInvoice>>,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
@@ -399,7 +487,7 @@ private fun TaxesMenuFeed(
 private fun TaxesSingleCareerPager(
     own: Map<TaxFilter, List<TaxInvoice>>,
     accountWide: Map<TaxFilter, List<TaxInvoice>>,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
@@ -475,7 +563,7 @@ private fun TaxesFilterList(
     filter: TaxFilter,
     mine: List<TaxInvoice>,
     account: List<TaxInvoice>,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
     closedView: CareerInView?,
 ) {
     if (mine.isEmpty() && account.isEmpty()) {
@@ -517,35 +605,18 @@ private fun TaxesFilterList(
     }
 }
 
-/**
- * Tracks its own row bounds so a tap can hand the hero its exact starting rectangle, in
- * absolute SCREEN coordinates: the hero lives in a separate full-screen Dialog window, so
- * window-relative bounds would be off by the sheet window's own offset.
- */
 @Composable
 private fun HeroInvoiceCard(
     invoice: TaxInvoice,
-    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
 ) {
-    val view = LocalView.current
-    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    TaxInvoiceCard(
+    val careerId = LocalTaxesCareer.current
+    InvoiceTicket(
         invoice = invoice,
-        onClick = {
-            val c = coords
-            if (c != null && c.isAttached) {
-                val b = c.boundsInWindow()
-                val loc = IntArray(2)
-                view.getLocationOnScreen(loc)
-                onOpenDetail(
-                    invoice,
-                    Rect(b.left + loc[0], b.top + loc[1], b.right + loc[0], b.bottom + loc[1]),
-                )
-            }
-        },
+        onClick = { onOpenDetail(careerId, invoice) },
         modifier = Modifier
             .testTag(TaxesTestTags.invoiceCard(invoice.id.value))
-            .onGloballyPositioned { coords = it },
+            .invoiceTicketHero(careerId, invoice.id, detail = false),
     )
 }
 

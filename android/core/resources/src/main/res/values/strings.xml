@@ -3157,6 +3157,8 @@
     <string name="coffeecapp_payments_remove_card_body">La carta %1$s non sarà più salvata sul tuo account.</string>
     <string name="coffeecapp_payments_card_removed">Carta rimossa.</string>
     <string name="coffeecapp_payments_card_added">Elenco carte aggiornato.</string>
+    <string name="coffeecapp_payments_add_card_unavailable">CoffeecApp ha sospeso l\'aggiunta di carte. Riprova più tardi.</string>
+    <string name="coffeecapp_payments_card_expires">Scadenza %1$s</string>
     <string name="coffeecapp_payments_card_failed">Operazione sulla carta non riuscita. Riprova.</string>
     <string name="coffeecapp_topup_title">Ricarica credito</string>
     <string name="coffeecapp_topup_card_section">Ricarica con carta salvata</string>

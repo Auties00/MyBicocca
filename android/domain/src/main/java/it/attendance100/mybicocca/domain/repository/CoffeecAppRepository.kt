@@ -147,7 +147,11 @@ class CoffeecAppPaymentException(
     val subCode: String? = null,
     message: String,
     cause: Throwable? = null,
-) : Exception(message, cause)
+) : Exception(message, cause) {
+    companion object {
+        const val CARD_REGISTRATION_UNAVAILABLE = "CardRegistrationUnavailable"
+    }
+}
 
 /** The machine is not a sticker, is disabled, or another machine-level rejection. */
 class CoffeecAppDispenserException(

@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
@@ -110,6 +111,7 @@ fun CoffeecAppAdbSetupSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        height = SheetHeight.WrapContent,
         controller = controller,
         confirmDismiss = { !busy },
     ) {

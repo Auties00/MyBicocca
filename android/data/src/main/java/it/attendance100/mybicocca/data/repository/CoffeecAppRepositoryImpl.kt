@@ -376,9 +376,11 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         try {
             api.payments.initAddCard(auth.uid, auth.toBearerAuth()).formUri
                 ?.takeIf { it.isNotBlank() }
-                ?: throw CoffeecAppPaymentException(message = "Missing card registration form URI.")
+                ?: throw cardRegistrationUnavailable()
         } catch (error: CoffeecAppException) {
             if (error.isUnauthorized) throw error
+            // BitX answers with no reason, or the text "null", when it has switched registration off
+            if (error.reason == null) throw cardRegistrationUnavailable(error)
             throw error.asPaymentError("Could not start card registration.")
         }
     }
@@ -887,7 +889,16 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         CoffeecAppPaymentException(
             code = errorCode,
             subCode = errorCode,
-            message = serverMessage ?: fallback,
+            message = reason ?: fallback,
             cause = this,
         )
+
+    private val CoffeecAppException.reason: String?
+        get() = serverMessage?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }
+
+    private fun cardRegistrationUnavailable(cause: Throwable? = null) = CoffeecAppPaymentException(
+        code = CoffeecAppPaymentException.CARD_REGISTRATION_UNAVAILABLE,
+        message = "Card registration is unavailable.",
+        cause = cause,
+    )
 }
