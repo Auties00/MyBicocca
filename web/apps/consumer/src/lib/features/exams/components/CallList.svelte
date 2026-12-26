@@ -6,7 +6,6 @@
 	import DateBadge from '#lib/ui/DateBadge.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { callKindLabel, callState } from '../format.ts';
 	import { bookingHref } from '../links.ts';
 	import {
@@ -73,12 +72,6 @@
 	<span class="sr-only">{title},</span>
 {/snippet}
 
-{#snippet closing()}
-	<span class="closing">
-		<StatusChip status="warning" label={m.exams_status_closing()} size="sm" />
-	</span>
-{/snippet}
-
 {#snippet bookedMark()}
 	<span class="booked"><IconCheckCircle aria-hidden="true" /></span>
 {/snippet}
@@ -97,14 +90,19 @@
 			{#each rows as row (row.id)}
 				{#if row.type === 'call'}
 					{@const call = row.call}
+					<!-- What is so of a call leads its line, as "Booked" does; the arrow keeps the row's end. -->
+					{#snippet line()}
+						{#if callState(call, now).status === 'warning'}
+							<span class="closing">{m.exams_status_closing()}</span> ·
+						{/if}
+						{description(call, twins)}
+					{/snippet}
 					<ListRow
 						title={callKindLabel(call.kind, call.callType)}
-						description={description(call, twins)}
+						description={line}
 						href={href(call)}
 						selected={call.slug === selected}
 						lines={3}
-						trailing={callState(call, now).status === 'warning' ? closing : undefined}
-						chevron
 					>
 						{#snippet leading()}
 							{@render course(name)}
@@ -155,10 +153,8 @@
 		block-size: 20px;
 	}
 
-	/* The description already says by when: the chip is a highlight a narrow row can spare. */
-	@container (width < 300px) {
-		.closing {
-			display: none;
-		}
+	.closing {
+		color: var(--warning);
+		font-weight: 600;
 	}
 </style>
