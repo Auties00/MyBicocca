@@ -14,7 +14,7 @@ export const TO = 3840;
 
 /** The PIN dialog: its buttons must stay inside the frame at every width. */
 export const PIN_DIALOG: Press = {
-	open: '[name="app-lock"]:not(:checked) + .art',
+	open: '[name="app-lock"]:not(:checked)',
 	layer: PIN.field,
 	controls: [PIN.cancel, PIN.confirm]
 };
