@@ -1,4 +1,5 @@
-// The app's own limit on the text size it takes from iOS (app.html), and what a setting must do to its text.
+// The app's own limit on the text size it takes from iOS, or gives a page fitted to a narrow screen
+// (app.html), and what a setting must do to its text.
 
 /** At most this many times the normal size: 320 pixels hold no more. textLimit.test.ts reads app.html's. */
 export const TEXT_LIMIT = 2;
@@ -27,5 +28,42 @@ export function shortOfLimit(from: number, to: number, grown: number | undefined
 	if (grown === undefined) return 'no text of the page takes one line both times, to measure its letters';
 	const wanted = limit / from;
 	if (Math.abs(grown / wanted - 1) > TOLERANCE) return `its letters are drawn ${grown.toFixed(3)} times as large, ${wanted.toFixed(3)} expected (1rem ${from} px to ${to} px)`;
+	return undefined;
+}
+
+/** A page's text at one setting. */
+export interface Text {
+	/** 1rem, in CSS px. */
+	root: number;
+	/** How wide each text on one line is drawn, in the screen's px (page `lineWidths`). */
+	widths: Record<string, number>;
+	/** The middle height of its lines, in the screen's px (page `textSize`). */
+	high: number;
+	/** The screen's px in a CSS px, before the page is zoomed (devicePixelRatio) and as it is. */
+	ratio: number;
+	scale: number;
+	/** The window's width, in CSS px. */
+	wide: number;
+}
+
+/** How wide the app lays out a page that would be narrower, for the browser to fit it to the screen. */
+const FITTED = 320;
+
+/**
+ * What is wrong with an Android page whose text a larger setting did not make larger on the screen. It
+ * may stay so only at the app's limit, exactly, by its 1rem and by its letters, no smaller than it was, on
+ * a page fitted to its screen; and the setting must be there: Firefox makes the CSS px larger with the
+ * text, by `least` times at least here, or the text stayed because nothing was set.
+ * The letters are compared in the page's own px: Firefox zooms a page out to a quarter at most, so text
+ * asked to be 400% leaves one a little wider than its screen, larger than before by as much.
+ */
+export function notHeldAtLimit(before: Text, after: Text, least: number): string | undefined {
+	if (after.ratio < before.ratio * least) return `the setting did not reach the page: ${after.ratio} screen px in a CSS px, ${before.ratio} before`;
+	// Not to the px: one that cannot be zoomed out as far shows 288 of its 320.
+	if (Math.abs(after.wide - FITTED) > 35) return `the page is ${after.wide} px wide, not one of ${FITTED} px fitted to its screen`;
+	const grown = widthGrowth(before.widths, after.widths);
+	const wrong = shortOfLimit(before.root, after.root, grown && (grown * before.scale) / after.scale);
+	if (wrong) return wrong;
+	if (after.high < before.high * 0.98) return `its lines are ${after.high.toFixed(1)} screen px high, less than the ${before.high.toFixed(1)} before`;
 	return undefined;
 }
