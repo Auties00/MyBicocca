@@ -30,6 +30,7 @@ import it.attendance100.mybicocca.data.remote.coffeecapp.dto.CoffeecAppVerifyPho
 import it.attendance100.mybicocca.data.remote.coffeecapp.exception.CoffeecAppException
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.LinkTrouble
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppPaymentSystem
@@ -78,14 +79,25 @@ import javax.inject.Singleton
 /**
  * CoffeecApp state for the active MyBicocca account. Tokens are refreshed before they expire and
  * once more on a 401, so a long-lived session survives token rotation without the tile noticing.
+ * When CoffeecApp turns the renewal itself down the link has ended: only the tokens go, and the
+ * phone, the tag and the last balance stay ([LinkTrouble]).
  */
 @Singleton
-class CoffeecAppRepositoryImpl @Inject constructor(
+class CoffeecAppRepositoryImpl(
     private val api: CoffeecAppApi,
     private val store: CoffeecAppAccountStore,
     private val ble: CoffeecAppBleDispenser,
-    @ApplicationScope private val appScope: CoroutineScope,
+    private val appScope: CoroutineScope,
+    private val now: () -> Long,
 ) : CoffeecAppRepository {
+
+    @Inject
+    constructor(
+        api: CoffeecAppApi,
+        store: CoffeecAppAccountStore,
+        ble: CoffeecAppBleDispenser,
+        @ApplicationScope appScope: CoroutineScope,
+    ) : this(api, store, ble, appScope, System::currentTimeMillis)
 
     private val sessionFlow = MutableStateFlow<CoffeecAppSession?>(null)
     private val refreshMutex = Mutex()
@@ -248,8 +260,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     override suspend fun refresh(): CoffeecAppSession? {
         return try {
             if (validAuthOrNull() == null) {
-                sessionFlow.value = null
-                return null
+                return storedSession().also { sessionFlow.value = it }
             }
             withAuth { refreshed -> loadUser(refreshed, store.snapshot().phone.orEmpty()) }
         } catch (error: CancellationException) {
@@ -796,12 +807,13 @@ class CoffeecAppRepositoryImpl @Inject constructor(
 
     private suspend fun storedSession(): CoffeecAppSession? {
         val snapshot = store.snapshot()
-        val auth = snapshot.toAuth() ?: return null
+        val uid = snapshot.toAuth()?.uid ?: snapshot.uid?.takeIf { snapshot.ended } ?: return null
         return CoffeecAppSession(
             phone = snapshot.phone.orEmpty(),
-            uid = auth.uid,
+            uid = uid,
             wallet = CoffeecAppWallet(snapshot.walletBalanceMilliEuros),
             tag = snapshot.toDomainTag(),
+            linkTrouble = LinkTrouble.ENDED.takeIf { snapshot.ended },
         )
     }
 
@@ -817,38 +829,42 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     }
 
     private suspend fun validAuthOrNull(): CoffeecAppAuth? {
-        val snapshot = store.snapshot()
-        val auth = snapshot.toAuth() ?: return null
+        val auth = store.snapshot().toAuth() ?: return null
         if (!auth.needsRefresh()) return auth
-        return try {
-            refreshMutex.withLock {
-                val latest = store.snapshot().toAuth() ?: return@withLock null
-                if (!latest.needsRefresh()) return@withLock latest
-                // Another refresh may have rotated the token while this one waited for the lock.
-                val latestRefreshToken = latest.refreshToken ?: return@withLock latest
-                val refreshed = api.oauth.refreshToken(latestRefreshToken).toAuth(latest)
-                val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: latestRefreshToken)
-                val current = store.snapshot()
-                if (current.toAuth()?.uid != latest.uid) return@withLock null
-                store.saveAuth(merged, current.phone.orEmpty())
-                merged
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: CoffeecAppException) {
-            // Only a rejected refresh token ends the session. A network failure is retried later.
-            if (error.isUnauthorized || error.statusCode == 400) {
-                // The active account may have changed while the request was in flight.
-                if (store.snapshot().toAuth()?.uid == auth.uid) {
-                    store.clearSession()
-                    sessionFlow.value = null
-                }
-                null
-            } else {
-                throw error
-            }
+        return refreshMutex.withLock {
+            // Another refresh may have rotated the token while this one waited for the lock.
+            val latest = store.snapshot().toAuth() ?: return@withLock null
+            if (!latest.needsRefresh() || latest.refreshToken == null) latest else renew(latest)
         }
     }
+
+    /** New tokens for [auth], or null when it has ended or belongs to an account no longer active. */
+    private suspend fun renew(auth: CoffeecAppAuth): CoffeecAppAuth? {
+        val refreshToken = auth.refreshToken ?: return null
+        val refreshed = try {
+            api.oauth.refreshToken(refreshToken).toAuth(auth)
+        } catch (error: CoffeecAppException) {
+            // Only CoffeecApp's own refusal ends the link; an error page or an outage is tried again later.
+            if (!error.endsLink) throw error
+            // The active account may have changed while the request was in flight.
+            if (store.snapshot().toAuth()?.uid == auth.uid) {
+                store.endLink(auth)
+                sessionFlow.value = sessionFlow.value?.copy(linkTrouble = LinkTrouble.ENDED) ?: storedSession()
+            }
+            return null
+        }
+        val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: refreshToken)
+        val current = store.snapshot()
+        if (current.toAuth()?.uid != auth.uid) return null
+        store.saveAuth(merged, current.phone.orEmpty())
+        renewedAt = now()
+        renewedToken = merged.accessToken
+        return merged
+    }
+
+    /** The token of the last renewal, and when: one turned down right after won't get better by another. */
+    private var renewedToken: String? = null
+    private var renewedAt = 0L
 
     private suspend fun requireAuth(): CoffeecAppAuth =
         validAuthOrNull() ?: throw CoffeecAppNotLoggedInException()
@@ -859,38 +875,34 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             block(auth)
         } catch (error: CoffeecAppException) {
             if (!error.isUnauthorized) throw error
-            val refreshed = forceRefresh(auth) ?: throw CoffeecAppNotLoggedInException()
-            block(refreshed)
+            val refreshed = renewedAfterRefusal(auth)
+            if (refreshed == null) {
+                markUnclear(auth)
+                throw error
+            }
+            try {
+                block(refreshed)
+            } catch (again: CoffeecAppException) {
+                if (again.isUnauthorized) markUnclear(refreshed)
+                throw again
+            }
         }
     }
 
-    private suspend fun forceRefresh(stale: CoffeecAppAuth): CoffeecAppAuth? {
-        return try {
-            refreshMutex.withLock {
-                // Re-read inside the lock: a concurrent refresh may already have rotated the token.
-                val latest = store.snapshot().toAuth()
-                if (latest != null && latest.uid != stale.uid) return@withLock null
-                val current = latest ?: stale
-                val refreshToken = current.refreshToken ?: return@withLock null
-                val refreshed = api.oauth.refreshToken(refreshToken).toAuth(current)
-                val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: refreshToken)
-                if (store.snapshot().toAuth()?.uid != stale.uid) return@withLock null
-                store.saveAuth(merged, store.snapshot().phone.orEmpty())
-                merged
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: CoffeecAppException) {
-            if (error.isUnauthorized || error.statusCode == 400) {
-                if (store.snapshot().toAuth()?.uid == stale.uid) {
-                    store.clearSession()
-                    sessionFlow.value = null
-                }
-                null
-            } else {
-                throw error
-            }
+    /** What to send instead of the refused [stale] token; null when a new one would be refused as well. */
+    private suspend fun renewedAfterRefusal(stale: CoffeecAppAuth): CoffeecAppAuth? = refreshMutex.withLock {
+        val latest = store.snapshot().toAuth()?.takeIf { it.uid == stale.uid } ?: throw CoffeecAppNotLoggedInException()
+        when {
+            // Another request has renewed it while this one was on its way.
+            latest.accessToken != stale.accessToken -> latest
+            latest.refreshToken == null -> null
+            latest.accessToken == renewedToken && now() - renewedAt < RENEWED_RECENTLY_MS -> null
+            else -> renew(latest) ?: throw CoffeecAppNotLoggedInException()
         }
+    }
+
+    private suspend fun markUnclear(auth: CoffeecAppAuth) {
+        if (store.snapshot().toAuth()?.uid == auth.uid) updateSession { it.copy(linkTrouble = LinkTrouble.UNCLEAR) }
     }
 
     private fun updateSession(transform: (CoffeecAppSession) -> CoffeecAppSession) {
@@ -934,6 +946,10 @@ class CoffeecAppRepositoryImpl @Inject constructor(
 
     private val CoffeecAppException.isUnauthorized: Boolean
         get() = statusCode == 401 || errorCode == CoffeecAppException.UNAUTHORIZED
+
+    /** CoffeecApp itself has turned the renewal down; an error page carries no code. */
+    private val CoffeecAppException.endsLink: Boolean
+        get() = errorCode != null && (statusCode == 400 || statusCode == 401)
 
     private val CoffeecAppException.isInvalidCredentials: Boolean
         get() = statusCode == 400 || statusCode == 401
@@ -987,4 +1003,8 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         message = "Card registration is unavailable.",
         cause = cause,
     )
+
+    private companion object {
+        const val RENEWED_RECENTLY_MS = 60_000L
+    }
 }

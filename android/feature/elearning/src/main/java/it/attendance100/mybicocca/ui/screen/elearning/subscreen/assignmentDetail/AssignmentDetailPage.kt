@@ -45,6 +45,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.assignment.SubmissionForm
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
@@ -53,6 +54,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
@@ -111,6 +113,8 @@ fun AssignmentDetailPage(
     val draftSavedMessage = stringResource(R.string.elearning_assign_draft_saved)
     val submissionSentMessage = stringResource(R.string.elearning_assign_submission_sent)
     val submissionRemovedMessage = stringResource(R.string.elearning_assign_submission_removed)
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = backStack.last() != AssignmentPage.Detail) { viewModel.pullToRefresh() }
+
     LaunchedEffect(Unit) {
         viewModel.oneShotEvents.collect { event ->
             when (event) {

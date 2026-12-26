@@ -16,6 +16,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteCard
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteService
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteStatus
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesTimeSlot
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
@@ -36,21 +37,21 @@ class LibraryMappersTest {
 
     @Test
     fun `reservation maps every wire state to its domain counterpart`() {
-        assertThat(reservation(AffluencesReservationState.Upcoming).toEntity().state)
+        assertThat(reservation(AffluencesReservationState.Upcoming).toEntity(AccountId("acc")).state)
             .isEqualTo(LibraryReservationState.Upcoming.name)
-        assertThat(reservation(AffluencesReservationState.AwaitingConfirmation).toEntity().state)
+        assertThat(reservation(AffluencesReservationState.AwaitingConfirmation).toEntity(AccountId("acc")).state)
             .isEqualTo(LibraryReservationState.AwaitingConfirmation.name)
-        assertThat(reservation(AffluencesReservationState.Ongoing).toEntity().state)
+        assertThat(reservation(AffluencesReservationState.Ongoing).toEntity(AccountId("acc")).state)
             .isEqualTo(LibraryReservationState.Ongoing.name)
-        assertThat(reservation(AffluencesReservationState.Past).toEntity().state)
+        assertThat(reservation(AffluencesReservationState.Past).toEntity(AccountId("acc")).state)
             .isEqualTo(LibraryReservationState.Past.name)
-        assertThat(reservation(AffluencesReservationState.Unknown("RESCHEDULED")).toEntity().state)
+        assertThat(reservation(AffluencesReservationState.Unknown("RESCHEDULED")).toEntity(AccountId("acc")).state)
             .isEqualTo(LibraryReservationState.Other.name)
     }
 
     @Test
     fun `cancelled reservation is mapped to its own state not dropped`() {
-        val entity = reservation(AffluencesReservationState.Cancelled).toEntity()
+        val entity = reservation(AffluencesReservationState.Cancelled).toEntity(AccountId("acc"))
         assertThat(entity.state).isEqualTo(LibraryReservationState.Cancelled.name)
         assertThat(entity.toDomain().state).isEqualTo(LibraryReservationState.Cancelled)
     }
@@ -61,7 +62,7 @@ class LibraryMappersTest {
             AffluencesReservationState.Upcoming,
             reservationToken = "ABCD",
             cancellationToken = "cancel-uuid",
-        ).toEntity()
+        ).toEntity(AccountId("acc"))
         assertThat(entity.reservationCode).isEqualTo("ABCD")
         assertThat(entity.cancellationToken).isEqualTo("cancel-uuid")
     }
@@ -72,7 +73,7 @@ class LibraryMappersTest {
             AffluencesReservationState.Upcoming,
             reservationToken = "   ",
             siteSecondaryName = "  ",
-        ).toEntity()
+        ).toEntity(AccountId("acc"))
         assertThat(entity.reservationCode).isNull()
         assertThat(entity.librarySecondaryName).isNull()
     }
@@ -83,7 +84,7 @@ class LibraryMappersTest {
             AffluencesReservationState.Upcoming,
             startDateTime = "not-a-date",
             endDateTime = null,
-        ).toEntity()
+        ).toEntity(AccountId("acc"))
         assertThat(entity.startEpochSeconds).isEqualTo(0L)
         assertThat(entity.endEpochSeconds).isEqualTo(0L)
     }
@@ -94,13 +95,14 @@ class LibraryMappersTest {
         val entity = reservation(
             AffluencesReservationState.Upcoming,
             startDateTime = "2024-06-15T08:00:00Z",
-        ).toEntity()
+        ).toEntity(AccountId("acc"))
         assertThat(entity.startEpochSeconds).isEqualTo(expected)
     }
 
     @Test
     fun `cached row renders the stored epoch in the Europe Rome site zone`() {
         val entity = LibraryReservationEntity(
+            accountId = "acc",
             reservationId = 1,
             libraryName = "Biblioteca",
             librarySecondaryName = null,
@@ -120,6 +122,7 @@ class LibraryMappersTest {
     @Test
     fun `cached row with unrecognized state degrades to Other`() {
         val entity = LibraryReservationEntity(
+            accountId = "acc",
             reservationId = 1,
             libraryName = "Biblioteca",
             librarySecondaryName = null,

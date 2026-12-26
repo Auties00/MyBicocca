@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.domain.model.coffeecapp
 
+import it.attendance100.mybicocca.domain.model.account.LinkTrouble
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -129,6 +130,8 @@ data class CoffeecAppSession(
     val birthDate: LocalDate? = null,
     val sex: CoffeecAppSex? = null,
     val cards: List<CoffeecAppCard> = emptyList(),
+    /** Why this is only what was saved of the account, null while it updates. */
+    val linkTrouble: LinkTrouble? = null,
 )
 
 enum class CoffeecAppSex(val apiValue: String) {

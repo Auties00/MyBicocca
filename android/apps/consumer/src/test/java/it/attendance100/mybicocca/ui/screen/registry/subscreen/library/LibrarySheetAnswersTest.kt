@@ -42,6 +42,7 @@ import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateU
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryZonesUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetPreferredLibraryCampusUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryCrowdingHistoryUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkEndedUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryReservationsUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObservePendingLibraryActionUseCase
@@ -137,6 +138,18 @@ class LibrarySheetAnswersTest {
         ),
     )
 
+    @Test
+    fun an_ended_link_says_so_and_leads_to_verifying_the_email_again() {
+        val vm = viewModel(linkedEmail = email, linkEnded = true)
+        show(vm)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(context.getString(R.string.library_link_ended)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.link_again_action)).performClick()
+        compose.waitForIdle()
+        assertThat(vm.backStack.value.last()).isInstanceOf(LibraryPage.Login::class.java)
+    }
+
     private fun sentBooking(linked: Boolean) = LibrarySentBooking(
         libraryName = "Biblioteca Centrale",
         zoneName = "Sala lettura",
@@ -148,11 +161,16 @@ class LibrarySheetAnswersTest {
         linked = linked,
     )
 
-    private fun viewModel(linkedEmail: String?, stored: LibrarySentBooking? = null): LibraryViewModel {
+    private fun viewModel(
+        linkedEmail: String?,
+        stored: LibrarySentBooking? = null,
+        linkEnded: Boolean = false,
+    ): LibraryViewModel {
         coEvery { getLibraries() } returns listOf(library())
         coEvery { getLiveStatus(any()) } throws IOException("offline")
         val observeReservations: ObserveLibraryReservationsUseCase = mockk { every { this@mockk() } returns flowOf(emptyList()) }
         val observeLinkedEmail: ObserveLibraryLinkedEmailUseCase = mockk { every { this@mockk() } returns flowOf(linkedEmail) }
+        val observeLinkEnded: ObserveLibraryLinkEndedUseCase = mockk { every { this@mockk() } returns flowOf(linkEnded) }
         val observeAccount: ObserveActiveAccountUseCase = mockk { every { this@mockk() } returns flowOf(null) }
         val observeAction: ObservePendingLibraryActionUseCase = mockk { every { this@mockk() } returns flowOf(null) }
         val pendingState: GetLibraryPendingStateUseCase = mockk {
@@ -165,7 +183,7 @@ class LibrarySheetAnswersTest {
         return LibraryViewModel(
             getLibraries, mockk(relaxed = true), mockk(relaxed = true), getLiveStatus, mockk(relaxed = true), getZones,
             getAgreements, getConstraints, getAvailableSeats, bookSeat, observeReservations,
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), observeLinkedEmail,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), observeLinkedEmail, observeLinkEnded,
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             observeAccount, observeAction, mockk(relaxed = true),
             pendingState, mockk(relaxed = true), mockk(relaxed = true), preferredCampus,

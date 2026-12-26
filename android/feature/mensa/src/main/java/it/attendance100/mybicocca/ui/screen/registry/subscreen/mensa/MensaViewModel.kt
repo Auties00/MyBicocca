@@ -233,7 +233,7 @@ class MensaViewModel @Inject constructor(
                     menu.mealName != null && r.mealTypeName.equals(menu.mealName, ignoreCase = true)
             }
             when {
-                order.session == null -> MensaOrderAvailability.SignedOut
+                order.session?.linkEnded != false -> MensaOrderAvailability.SignedOut
                 order.services !is Loadable.Loaded -> MensaOrderAvailability.Checking
                 booked != null -> MensaOrderAvailability.AlreadyBooked(booked)
                 else -> orderableService(order.services.value, order.place, menu.menuId, menu.date, menu.mealId)
@@ -636,7 +636,7 @@ class MensaViewModel @Inject constructor(
         _pager.value = null
         pendingReservationId = null
         _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
-        if (session.value == null) {
+        if (!canOrder()) {
             _backStack.value = listOf(MensaSubPage.Home)
             openLoginThen(MensaSubPage.Reservations)
             return
@@ -649,7 +649,7 @@ class MensaViewModel @Inject constructor(
     fun openReservationById(reservationId: Int) {
         _pager.value = null
         _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
-        if (session.value == null) {
+        if (!canOrder()) {
             pendingReservationId = reservationId
             _backStack.value = listOf(MensaSubPage.Home)
             openLoginThen(MensaSubPage.Reservations)
@@ -844,7 +844,12 @@ class MensaViewModel @Inject constructor(
         requestDishDetail(dishId)
     }
 
+    /** Signed in, and the canteen hasn't ended the link. */
+    private fun canOrder(): Boolean = session.value?.linkEnded == false
+
     fun openLogin() {
+        // An ended link starts from the address it had.
+        session.value?.email?.let { _loginPrefillEmail.value = it }
         push(MensaSubPage.Login)
     }
 
@@ -1048,7 +1053,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun openTakeawayOrder() {
-        if (session.value == null) {
+        if (!canOrder()) {
             openLoginThen(MensaSubPage.TakeawayOrder)
             return
         }
@@ -1138,7 +1143,7 @@ class MensaViewModel @Inject constructor(
             _cartPricingError.value = null
             return
         }
-        if (session.value == null) return
+        if (!canOrder()) return
         pricingJob?.cancel()
         pricingJob = viewModelScope.launch {
             runCatching {
@@ -1220,7 +1225,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun openReservations() {
-        if (session.value == null) {
+        if (!canOrder()) {
             openLoginThen(MensaSubPage.Reservations)
             return
         }

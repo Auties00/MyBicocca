@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -60,6 +61,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emblemShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyBodyRes
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyTitleRes
@@ -87,6 +89,7 @@ fun TitlesListPage(
     LaunchedEffect(viewModel) {
         if (viewModel.titles.value is Loadable.Loaded) viewModel.refresh()
     }
+    LoadAfterSignIn(AccountService.ESSE3) { viewModel.refresh() }
 
     TitlesListBody(
         titles = titlesLoadable.valueOrNull(),

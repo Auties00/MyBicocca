@@ -132,6 +132,7 @@ fun LibraryPage(
         val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
         val cancellingId by viewModel.cancellingId.collectAsStateWithLifecycle()
         val linkedEmail by viewModel.linkedEmail.collectAsStateWithLifecycle()
+        val linkEnded by viewModel.linkEnded.collectAsStateWithLifecycle()
         val institutionalEmail by viewModel.institutionalEmail.collectAsStateWithLifecycle()
         val bookingEmail by viewModel.bookingEmail.collectAsStateWithLifecycle()
         val loginEmail by viewModel.loginEmail.collectAsStateWithLifecycle()
@@ -512,6 +513,8 @@ fun LibraryPage(
                             when (val page = shown.page) {
                                 LibraryPage.Home -> HomePage(
                                     linkedEmail = linkedEmail,
+                                    linkEnded = linkEnded,
+                                    onLinkAgain = { viewModel.openLogin(fromBooking = false) },
                                     nextReservation = nextReservation,
                                     libraries = libraries,
                                     reservations = reservations,
@@ -645,7 +648,7 @@ fun LibraryPage(
                                             startTime = start,
                                             durationMinutes = duration,
                                             email = bookingEmail.orEmpty(),
-                                            loggedIn = linkedEmail != null,
+                                            loggedIn = linkedEmail != null && !linkEnded,
                                             note = note,
                                             onNoteChange = viewModel::setNote,
                                             phone = phone,

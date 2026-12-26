@@ -64,6 +64,11 @@
     <string name="auth_error_no_connection">Impossibile raggiungere il server. Controlla la connessione o riprova più tardi.</string>
     <string name="auth_error_already_signed_in">Questo account è già presente sul dispositivo.</string>
     <string name="auth_error_elearning_incomplete">E-Learning non ha dato a MyBicocca tutto ciò che serve per restare collegato. Non abbiamo salvato niente: prova ad accedere di nuovo.</string>
+    <string name="mensa_link_ended">Il collegamento con la mensa è terminato. Accedi di nuovo per aggiornare gli ordini e ordinare.</string>
+    <string name="coffeecapp_link_ended">Il collegamento con CoffeecApp è terminato. Accedi di nuovo per aggiornare il saldo e ricaricare.</string>
+    <string name="library_link_ended">Il collegamento con la biblioteca è scaduto: verifica di nuovo la tua email.</string>
+    <string name="link_unclear">Non riusciamo ad aggiornare i dati. Riprova più tardi o collega di nuovo l\'account.</string>
+    <string name="link_again_action">Collega di nuovo</string>
     <string name="sign_in_again_title">Accedi di nuovo</string>
     <string name="sign_in_again_step">Passaggio %1$d di %2$d</string>
     <string name="sign_in_again_esse3_body">Esse3 non accetta più la password salvata. Se l\'hai cambiata, inserisci quella nuova.</string>

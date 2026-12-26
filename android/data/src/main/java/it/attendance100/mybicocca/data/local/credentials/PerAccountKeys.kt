@@ -33,14 +33,31 @@ internal class PerAccountKeys(
     val activeAccountId: Flow<AccountId?>
         get() = activeAccountStore.activeAccountId.distinctUntilChanged()
 
-    /** Null for [ServiceSlot.Active] while nobody is signed in: there is no account to keep it under. */
-    suspend fun key(slot: ServiceSlot, name: String): String? {
-        val owner = when (slot) {
-            ServiceSlot.Staged -> STAGED_OWNER
-            ServiceSlot.Active -> activeAccountStore.activeAccountId.first()?.value ?: return null
+    /**
+     * The slot with the active account named, so that what is written after a request goes to the
+     * account it started with. Null for [ServiceSlot.Active] while nobody is signed in: there is no
+     * account to keep anything under.
+     */
+    suspend fun pinned(slot: ServiceSlot): ServiceSlot? = when (slot) {
+        ServiceSlot.Staged, is ServiceSlot.Of -> slot
+        ServiceSlot.Active -> activeAccountStore.activeAccountId.first()?.let {
+            migrateLegacy(it.value)
+            ServiceSlot.Of(it)
         }
-        if (slot == ServiceSlot.Active) migrateLegacy(owner)
-        return keyOf(owner, name)
+    }
+
+    /** Whether [slot] is what the screens show now. */
+    suspend fun isShown(slot: ServiceSlot): Boolean = when (slot) {
+        ServiceSlot.Active -> true
+        ServiceSlot.Staged -> false
+        is ServiceSlot.Of -> activeAccountStore.activeAccountId.first() == slot.accountId
+    }
+
+    /** Null when [pinned] is. */
+    suspend fun key(slot: ServiceSlot, name: String): String? = when (val pinned = pinned(slot)) {
+        null, ServiceSlot.Active -> null
+        ServiceSlot.Staged -> keyOf(STAGED_OWNER, name)
+        is ServiceSlot.Of -> keyOf(pinned.accountId.value, name)
     }
 
     /** The key of [accountId]'s own value, whichever account is active. */

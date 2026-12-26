@@ -505,6 +505,23 @@ class MensaViewModelTest {
     }
 
     @Test
+    fun `an ended link still shows its account, and ordering starts with signing in to it again`() = runTest {
+        val vm = createViewModel(loggedIn = false)
+        sessionFlow.value = MensaSession("a@b.it", "A", "U-1", null, linkEnded = true)
+        advanceUntilIdle()
+        assertThat(vm.session.value?.barcode).isEqualTo("U-1")
+        vm.preselectPlace(MensaPlace.CANTEEN_U12)
+        advanceUntilIdle()
+        assertThat(vm.orderAvailability.value).isEqualTo(MensaOrderAvailability.SignedOut)
+
+        vm.openTakeawayOrder()
+        advanceUntilIdle()
+
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.Login)
+        assertThat(vm.loginPrefillEmail.value).isEqualTo("a@b.it")
+    }
+
+    @Test
     fun `a day and meal already booked is not offered again`() = runTest {
         val vm = createViewModel(loggedIn = true)
         sessionFlow.value = MensaSession("a@b.it", "A", "U-1", 0.0)

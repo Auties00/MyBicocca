@@ -56,7 +56,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.domain.model.account.LinkTrouble
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.ui.component.feedback.LinkAgainCard
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.shape.TopLeftCutRoundedCornerShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
@@ -79,6 +81,7 @@ internal fun CoffeecAppHomePage(
     onTopUp: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
+    onLinkAgain: () -> Unit = {},
 ) {
     val tagLinked = state.session?.tag != null
     Column(
@@ -90,6 +93,9 @@ internal fun CoffeecAppHomePage(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        state.session?.linkTrouble?.let {
+            LinkAgainCard(if (it == LinkTrouble.ENDED) R.string.coffeecapp_link_ended else R.string.link_unclear, onLinkAgain)
+        }
         state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         if (state.lowBalance) LowBalanceBanner()
 

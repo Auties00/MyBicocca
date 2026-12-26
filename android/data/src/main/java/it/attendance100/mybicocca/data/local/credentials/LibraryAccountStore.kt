@@ -36,7 +36,7 @@ class LibraryAccountStore @Inject constructor(
 ) {
     private val keys = PerAccountKeys(
         service = "affluences",
-        names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT, NAME_SENT_BOOKING),
+        names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT, NAME_SENT_BOOKING, NAME_ENDED),
         prefs = prefs,
         activeAccountStore = activeAccountStore,
     )
@@ -48,6 +48,10 @@ class LibraryAccountStore @Inject constructor(
     suspend fun clearStaged() = keys.clearStaged()
 
     suspend fun clearAccount(accountId: AccountId) = keys.clearAccount(accountId)
+
+    suspend fun pinned(slot: ServiceSlot): ServiceSlot? = keys.pinned(slot)
+
+    suspend fun isShown(slot: ServiceSlot): Boolean = keys.isShown(slot)
 
     private suspend fun read(slot: ServiceSlot, name: String): String? {
         val key = keys.key(slot, name) ?: return null
@@ -108,11 +112,23 @@ class LibraryAccountStore @Inject constructor(
     suspend fun setSession(email: String, authToken: String, slot: ServiceSlot = ServiceSlot.Active) {
         write(slot, NAME_EMAIL, email)
         write(slot, NAME_AUTH_TOKEN, authToken)
+        write(slot, NAME_ENDED, null)
+    }
+
+    /** Whether Affluences has ended the link; the e-mail and the bookings are still there. */
+    suspend fun hasEnded(slot: ServiceSlot = ServiceSlot.Active): Boolean = read(slot, NAME_ENDED) != null
+
+    /** Drops only [authToken], and only if it hasn't been replaced by a new link meanwhile. */
+    suspend fun endLink(authToken: String, slot: ServiceSlot) {
+        if (authToken(slot) != authToken) return
+        write(slot, NAME_AUTH_TOKEN, null)
+        write(slot, NAME_ENDED, "1")
     }
 
     suspend fun clearSession(slot: ServiceSlot = ServiceSlot.Active) {
         write(slot, NAME_EMAIL, null)
         write(slot, NAME_AUTH_TOKEN, null)
+        write(slot, NAME_ENDED, null)
     }
 
     suspend fun pendingValidation(slot: ServiceSlot = ServiceSlot.Active): LibraryPendingValidation? {
@@ -178,7 +194,7 @@ class LibraryAccountStore @Inject constructor(
         write(ServiceSlot.Active, NAME_BOOKING_DRAFT, encoded)
     }
 
-    suspend fun clearBookingDraft() = write(ServiceSlot.Active, NAME_BOOKING_DRAFT, null)
+    suspend fun clearBookingDraft(slot: ServiceSlot = ServiceSlot.Active) = write(slot, NAME_BOOKING_DRAFT, null)
 
     suspend fun sentBooking(accountId: AccountId): LibrarySentBooking? {
         val raw = withContext(Dispatchers.IO) {
@@ -269,6 +285,7 @@ class LibraryAccountStore @Inject constructor(
         const val NAME_PENDING_VALIDATION = "pending_validation"
         const val NAME_BOOKING_DRAFT = "booking_draft"
         const val NAME_SENT_BOOKING = "sent_booking"
+        const val NAME_ENDED = "ended"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

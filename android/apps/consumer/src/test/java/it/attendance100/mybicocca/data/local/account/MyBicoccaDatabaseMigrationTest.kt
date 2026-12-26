@@ -123,6 +123,22 @@ class MyBicoccaDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 10 gives the library's bookings to the account they were shown for`() = runBlocking {
+        create(10) { db ->
+            db.execSQL(
+                "INSERT INTO library_reservation (reservation_id, library_name, seat_name, start_epoch_seconds, " +
+                    "end_epoch_seconds, state) VALUES (7, 'Biblioteca', 'Posto 7', 100, 200, 'CONFIRMED')",
+            )
+        }
+        open { db ->
+            val dao = db.libraryReservationDao()
+            assertThat(dao.observe("acc").first()).isEmpty()
+            dao.claimUnowned("acc")
+            assertThat(dao.observe("acc").first().single().seatName).isEqualTo("Posto 7")
+        }
+    }
+
     /** The new tables work and hang off the account row like the rest. */
     private suspend fun checkFolders(db: MyBicoccaDatabase) {
         val dao = db.externalCalendarDao()

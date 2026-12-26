@@ -55,6 +55,20 @@ class SignInAgainViewModelTest {
     )
 
     @Test
+    fun `only a sign-in that worked makes the open page load again`() = runTest {
+        ended.value = ada to EndedAccess(setOf(ESSE3))
+        val vm = viewModel()
+        vm.setPassword("nuova")
+        coEvery { signInAgain.toEsse3(any(), any()) } returns SignInAgainResult.Failed(SignInFailure.Unknown)
+        vm.signIn()
+        assertThat(vm.signIns.value).isEmpty()
+
+        coEvery { signInAgain.toEsse3(any(), any()) } returns SignInAgainResult.Done
+        vm.signIn()
+        assertThat(vm.signIns.value).containsExactly(ESSE3, 1)
+    }
+
+    @Test
     fun `the window shows only while something has ended`() {
         val vm = viewModel()
         assertThat(vm.state.value.windowOpen).isFalse()

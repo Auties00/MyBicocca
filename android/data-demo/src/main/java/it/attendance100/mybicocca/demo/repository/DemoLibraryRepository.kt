@@ -42,6 +42,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The two real Bicocca libraries (Centrale and Medicina) with null photos so the demo makes no
@@ -285,6 +286,8 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
     }
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()
+
+    override fun observeLinkEnded(): Flow<Boolean> = flowOf(false)
 
     override suspend fun isLoggedIn(): Boolean = linkedEmail.value != null
 

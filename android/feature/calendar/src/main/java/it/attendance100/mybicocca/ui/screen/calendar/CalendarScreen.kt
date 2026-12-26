@@ -1,5 +1,6 @@
 ﻿package it.attendance100.mybicocca.ui.screen.calendar
 
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
 import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
 import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
@@ -66,6 +67,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsFab
@@ -178,6 +180,8 @@ fun CalendarScreen(
             cached = true,
         )
     }
+
+    LoadAfterSignIn(AccountService.ESSE3, AccountService.ELEARNING) { viewModel.pullToRefresh() }
 
     LaunchedEffect(Unit) {
         viewModel.oneShotEvents.collect { event ->

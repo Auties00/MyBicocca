@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -87,6 +88,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
@@ -157,6 +159,7 @@ fun QuestionnairesPage(
     val activity = selectedActivity
 
     var compileRequest by remember { mutableStateOf<QuestionnaireCompilationRequest?>(null) }
+    LoadAfterSignIn(AccountService.ESSE3, unsent = compileRequest != null) { viewModel.refresh() }
     var pendingConfirm by remember { mutableStateOf<ConfirmIntent?>(null) }
     var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
 

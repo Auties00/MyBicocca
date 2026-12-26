@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteCard
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteDetails
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteService
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -82,7 +83,7 @@ import java.time.ZoneOffset
 /**
  * Affluences-backed library repository policy: catalog booking-flag filtering, the
  * email-validation handshake (pending vs. confirmed), the "my reservations" sync that drops
- * cancelled bookings and logs out on an expired token, and the error-key sniffers that map
+ * cancelled bookings and ends the link when its token is turned down for good, and the error-key sniffers that map
  * a gone reservation / invalid presence code to graceful outcomes.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,11 +95,17 @@ class LibraryRepositoryImplTest {
     private val preferencesStore: LibraryPreferencesStore = mockk(relaxed = true)
     private val appScope: CoroutineScope = CoroutineScope(UnconfinedTestDispatcher())
 
+    private val owner = ServiceSlot.Of(AccountId("acc"))
+
     private lateinit var repository: LibraryRepositoryImpl
 
     @Before
     fun setUp() {
         AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:00:00Z"), ZoneOffset.UTC)
+        every { accountStore.activeAccountId } returns flowOf(AccountId("acc"))
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns owner
+        coEvery { accountStore.isShown(any()) } returns true
+        coEvery { accountStore.hasEnded(any()) } returns false
         coEvery { accountStore.email() } returns null
         // No key yet and a check-in just now, so the daily check-in stays out of tests that don't
         // stub these themselves (the relaxed store would answer "" and run it before their stubs).
@@ -132,7 +139,7 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `isLoggedIn is true only when both token and email are stored`() = runTest {
-        coEvery { accountStore.authToken() } returns "tok"
+        coEvery { accountStore.authToken(any()) } returns "tok"
         coEvery { accountStore.email() } returns "mario@campus.unimib.it"
 
         assertThat(repository.isLoggedIn()).isTrue()
@@ -140,7 +147,7 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `isLoggedIn is false without a token`() = runTest {
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         coEvery { accountStore.email() } returns "mario@campus.unimib.it"
 
         assertThat(repository.isLoggedIn()).isFalse()
@@ -231,17 +238,17 @@ class LibraryRepositoryImplTest {
     fun `confirmEmailValidation stores the session and syncs on success`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
         coEvery { api.account.pollEmailValidation("req", AffluencesDeviceAuth("key")) } returns AffluencesEmailValidation(authToken = "auth")
-        coEvery { accountStore.setSession("m@x.it", "auth") } just Runs
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.setSession("m@x.it", "auth", any()) } just Runs
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { api.account.getMyReservations(AffluencesAccountAuth("key", "auth")) } returns AffluencesMyReservations(results = emptyList())
-        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+        coEvery { reservationDao.syncWithServer(any(), any(), any(), any()) } just Runs
 
         val confirmed = repository.confirmEmailValidation("m@x.it", "req")
 
         assertThat(confirmed).isTrue()
-        coVerify(exactly = 1) { accountStore.setSession("m@x.it", "auth") }
-        coVerify(exactly = 1) { accountStore.clearPendingValidation() }
-        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any()) }
+        coVerify(exactly = 1) { accountStore.setSession("m@x.it", "auth", any()) }
+        coVerify(exactly = 1) { accountStore.clearPendingValidation(any()) }
+        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any(), any()) }
     }
 
     @Test
@@ -256,7 +263,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `refreshReservations caches the server list dropping cancelled bookings`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         val upcoming = myReservation(1, AffluencesReservationState.Upcoming)
         val cancelled = myReservation(2, AffluencesReservationState.Cancelled)
         coEvery { api.account.getMyReservations(AffluencesAccountAuth("key", "auth")) } returns
@@ -264,7 +271,7 @@ class LibraryRepositoryImplTest {
         val written = slot<List<LibraryReservationEntity>>()
         val cancelledIds = slot<List<Int>>()
         coEvery {
-            reservationDao.syncWithServer(capture(written), capture(cancelledIds), any())
+            reservationDao.syncWithServer(any(), capture(written), capture(cancelledIds), any())
         } just Runs
 
         repository.refreshReservations()
@@ -275,36 +282,34 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `refreshReservations logs out and throws on an expired token`() = runTest {
+    fun `refreshReservations ends the link and throws on an expired token`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { api.account.getMyReservations(AffluencesAccountAuth("key", "auth")) } throws AffluencesException(401, "missing_auth_token", "Unauthorized")
-        coEvery { accountStore.clearSession() } just Runs
-        coEvery { reservationDao.clear() } just Runs
 
         assertThrows(LibraryNotLoggedInException::class.java) {
             runBlocking { repository.refreshReservations() }
         }
 
-        coVerify(exactly = 1) { accountStore.clearSession() }
-        coVerify(exactly = 1) { reservationDao.clear() }
+        coVerify(exactly = 1) { accountStore.endLink("auth", owner) }
+        coVerify(exactly = 0) { accountStore.clearSession(any()) }
+        coVerify(exactly = 0) { reservationDao.clear(any()) }
     }
 
     @Test
-    fun `refreshReservations logs out and throws on HTTP 400 invalid_token`() = runTest {
+    fun `refreshReservations ends the link and throws on HTTP 400 invalid_token`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "revoked-token"
+        coEvery { accountStore.authToken(any()) } returns "revoked-token"
         coEvery { api.account.getMyReservations(AffluencesAccountAuth("key", "revoked-token")) } throws
             AffluencesException(400, AffluencesException.INVALID_TOKEN, "No user found for this token.")
-        coEvery { accountStore.clearSession() } just Runs
-        coEvery { reservationDao.clear() } just Runs
 
         assertThrows(LibraryNotLoggedInException::class.java) {
             runBlocking { repository.refreshReservations() }
         }
 
-        coVerify(exactly = 1) { accountStore.clearSession() }
-        coVerify(exactly = 1) { reservationDao.clear() }
+        coVerify(exactly = 1) { accountStore.endLink("revoked-token", owner) }
+        coVerify(exactly = 0) { accountStore.clearSession(any()) }
+        coVerify(exactly = 0) { reservationDao.clear(any()) }
     }
 
     @Test
@@ -437,7 +442,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `bookSeat recovers from error_invalid_version with one fallback check-in without replacing api key`() = runTest {
         coEvery { accountStore.apiKey() } returns "stored-key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { accountStore.deviceId() } returns "dev-1"
         coEvery { accountStore.appVersion() } returns "202512010"
         coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
@@ -492,7 +497,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `refreshReservations recovers from error_invalid_version with one retry without replacing api key`() = runTest {
         coEvery { accountStore.apiKey() } returns "stored-key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { accountStore.deviceId() } returns "dev-1"
         coEvery { accountStore.appVersion() } returns "202512010"
         coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
@@ -506,7 +511,7 @@ class LibraryRepositoryImplTest {
             latestBuild = "20251217",
             buildOutdated = false,
         )
-        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+        coEvery { reservationDao.syncWithServer(any(), any(), any(), any()) } just Runs
 
         repository.refreshReservations()
 
@@ -516,8 +521,8 @@ class LibraryRepositoryImplTest {
         coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
         coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
         coVerify(exactly = 0) { accountStore.setApiKey(any()) }
-        coVerify(exactly = 0) { accountStore.clearSession() }
-        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any()) }
+        coVerify(exactly = 0) { accountStore.clearSession(any()) }
+        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any(), any()) }
     }
 
     @Test
@@ -535,11 +540,11 @@ class LibraryRepositoryImplTest {
             latestBuild = "20251217",
             buildOutdated = false,
         )
-        coEvery { accountStore.setSession("m@x.it", "auth") } just Runs
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.setSession("m@x.it", "auth", any()) } just Runs
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { api.account.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) } returns
             AffluencesMyReservations(results = emptyList())
-        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+        coEvery { reservationDao.syncWithServer(any(), any(), any(), any()) } just Runs
 
         val confirmed = repository.confirmEmailValidation("m@x.it", "req")
 
@@ -553,23 +558,23 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `logout clears the session, pending validation, draft and cache`() = runTest {
-        coEvery { accountStore.clearSession() } just Runs
-        coEvery { accountStore.clearPendingValidation() } just Runs
-        coEvery { accountStore.clearBookingDraft() } just Runs
-        coEvery { reservationDao.clear() } just Runs
+        coEvery { accountStore.clearSession(any()) } just Runs
+        coEvery { accountStore.clearPendingValidation(any()) } just Runs
+        coEvery { accountStore.clearBookingDraft(any()) } just Runs
+        coEvery { reservationDao.clear("acc") } just Runs
 
         repository.logout()
 
-        coVerify(exactly = 1) { accountStore.clearSession() }
-        coVerify(exactly = 1) { accountStore.clearPendingValidation() }
-        coVerify(exactly = 1) { accountStore.clearBookingDraft() }
-        coVerify(exactly = 1) { reservationDao.clear() }
+        coVerify(exactly = 1) { accountStore.clearSession(any()) }
+        coVerify(exactly = 1) { accountStore.clearPendingValidation(any()) }
+        coVerify(exactly = 1) { accountStore.clearBookingDraft(any()) }
+        coVerify(exactly = 1) { reservationDao.clear("acc") }
     }
 
     @Test
     fun `bookSeat calls API anonymously when unauthenticated and returns AwaitingEmailConfirmation`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         val capturedRequest = slot<AffluencesReservationRequest>()
         coEvery {
             api.reservations.createReservation(
@@ -611,7 +616,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `bookSeat returns Confirmed with tokens when authenticated`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery {
             api.reservations.createReservation(10, any(), AffluencesAccountAuth("key", "auth"))
         } returns AffluencesReservationResult(
@@ -646,7 +651,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `an answer that does not say what happened is unclear, never booked`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         listOf(
             AffluencesReservationResult(),
             AffluencesReservationResult(userValidation = false),
@@ -659,7 +664,7 @@ class LibraryRepositoryImplTest {
             assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = false)))
         }
 
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
         coEvery { api.reservations.createReservation(10, any(), AffluencesAccountAuth("key", "auth")) } returns
             AffluencesReservationResult(userValidation = false) andThen
@@ -674,7 +679,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `an answer lost after the request went out is unclear and not sent again`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         listOf(
             SocketTimeoutException("timeout"),
             IOException("unexpected end of stream"),
@@ -699,7 +704,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `a booking turned down or never sent is a failure`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         listOf(
             AffluencesException(400, "resource_already_booked", "Already booked"),
             AffluencesException(409, null, "Conflict"),
@@ -715,7 +720,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `bookSeat maps phone_required and email_requirements_do_not_match to domain exceptions`() = runTest {
         coEvery { accountStore.apiKey() } returns null
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         coEvery { api.reservations.createReservation(10, any(), null) } throws
             AffluencesException(400, AffluencesException.PHONE_REQUIRED, "The telephone field is not filled in.")
 
@@ -779,8 +784,8 @@ class LibraryRepositoryImplTest {
         repository.clearPendingValidation()
 
         coVerify(exactly = 1) { accountStore.setBookingDraft(draft) }
-        coVerify(exactly = 1) { accountStore.clearBookingDraft() }
-        coVerify(exactly = 1) { accountStore.clearPendingValidation() }
+        coVerify(exactly = 1) { accountStore.clearBookingDraft(any()) }
+        coVerify(exactly = 1) { accountStore.clearPendingValidation(any()) }
     }
 
     @Test
@@ -905,7 +910,7 @@ class LibraryRepositoryImplTest {
     @Test
     fun `bookSeat persists lastUsedLibraryId on success`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { api.reservations.createReservation(any(), any(), any()) } returns AffluencesReservationResult(reservationId = 42)
         coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
 
@@ -976,31 +981,33 @@ class LibraryRepositoryImplTest {
     @Test
     fun `an accepted booking stays accepted when its session cannot be saved`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
-        coEvery { accountStore.setSession(any(), any()) } throws SecurityException("Could not encrypt value")
+        coEvery { accountStore.authToken(any()) } returns null
+        coEvery { accountStore.setSession(any(), any(), any()) } throws SecurityException("Could not encrypt value")
         coEvery { api.reservations.createReservation(10, any(), null) } returns
             AffluencesReservationResult(success = "reservation_confirm_request_send", authToken = "new")
 
         assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
-        coVerify(exactly = 1) { accountStore.setSession(any(), any()) }
+        coVerify(exactly = 1) { accountStore.setSession(any(), any(), any()) }
     }
 
     @Test
     fun `an accepted booking stays accepted when the account cannot be read after it`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null andThenThrows SecurityException("Could not decrypt value")
+        coEvery { accountStore.authToken(any()) } returns null andThenThrows SecurityException("Could not decrypt value")
         coEvery { api.reservations.createReservation(10, any(), null) } returns
             AffluencesReservationResult(success = "reservation_confirm_request_send")
 
         assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
-        coVerify(exactly = 2) { accountStore.authToken() }
+        coVerify(exactly = 2) { accountStore.authToken(any()) }
     }
 
     @Test
-    fun `an expired session is still told when it cannot be cleared`() = runTest {
+    fun `an ended link is still told when that cannot be saved`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
-        coEvery { accountStore.clearSession() } throws SecurityException("Could not decrypt value")
+        coEvery { accountStore.authToken(any()) } returns "auth"
+        coEvery { accountStore.endLink(any(), any()) } throws SecurityException("Could not decrypt value")
+        coEvery { api.account.getMyReservations(any()) } throws
+            AffluencesException(401, AffluencesException.INVALID_TOKEN, "Expired")
         coEvery { api.reservations.createReservation(10, any(), any()) } throws
             AffluencesException(401, AffluencesException.INVALID_TOKEN, "Expired")
 
@@ -1011,7 +1018,7 @@ class LibraryRepositoryImplTest {
     fun `a refused app version stays a refusal when the last build cannot be read`() = runTest {
         val refusal = AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         coEvery { accountStore.lastSeenLatestBuild() } throws SecurityException("Could not decrypt value")
         coEvery { api.reservations.createReservation(10, any(), null) } throws refusal
 
@@ -1022,8 +1029,9 @@ class LibraryRepositoryImplTest {
     fun `a booking is remembered before it goes out and forgotten once answered`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         coEvery { api.reservations.createReservation(10, any(), null) } returns
             AffluencesReservationResult(success = "reservation_confirm_request_send") andThenThrows
             AffluencesException(400, "resource_already_booked", "Already booked") andThenThrows
@@ -1044,8 +1052,9 @@ class LibraryRepositoryImplTest {
     fun `a booking stays remembered while its answer is missing, lost or unknown`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
 
         coEvery { api.reservations.createReservation(10, any(), null) } throws SocketTimeoutException("timeout")
         book()
@@ -1070,8 +1079,9 @@ class LibraryRepositoryImplTest {
     fun `a remembered booking is forgotten once its seat is in the list of bookings`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.authToken(any()) } returns "auth"
         coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true)
         // Ten o'clock in Milan.
         val seat = myReservation(1, AffluencesReservationState.Upcoming).copy(
@@ -1095,9 +1105,9 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `a booking still goes out when it cannot be remembered`() = runTest {
-        every { accountStore.activeAccountId } returns flowOf(AccountId("acc-1"))
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(AccountId("acc-1"))
         coEvery { accountStore.apiKey() } returns "key"
-        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.authToken(any()) } returns null
         coEvery { accountStore.setSentBooking(any(), any()) } throws SecurityException("Could not encrypt value")
         coEvery { api.reservations.createReservation(10, any(), null) } returns
             AffluencesReservationResult(success = "reservation_confirm_request_send")

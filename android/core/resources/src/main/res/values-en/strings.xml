@@ -63,6 +63,11 @@
     <string name="auth_error_no_connection">Unable to reach the server. Check your connection or try again later.</string>
     <string name="auth_error_already_signed_in">This account is already on this device.</string>
     <string name="auth_error_elearning_incomplete">E-Learning didn\'t give MyBicocca everything it needs to stay connected. Nothing was saved: try signing in again.</string>
+    <string name="mensa_link_ended">Your canteen link has ended. Sign in again to update your orders and place new ones.</string>
+    <string name="coffeecapp_link_ended">Your CoffeecApp link has ended. Sign in again to update your balance and top up.</string>
+    <string name="library_link_ended">Your library link has expired: verify your email again.</string>
+    <string name="link_unclear">We can\'t update your data. Try again later or link the account again.</string>
+    <string name="link_again_action">Link again</string>
     <string name="sign_in_again_title">Sign in again</string>
     <string name="sign_in_again_step">Step %1$d of %2$d</string>
     <string name="sign_in_again_esse3_body">Esse3 no longer accepts your saved password. If you changed it, enter the new one.</string>

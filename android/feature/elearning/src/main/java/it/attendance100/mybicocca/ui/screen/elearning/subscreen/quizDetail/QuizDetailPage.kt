@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -77,6 +78,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
@@ -142,6 +144,7 @@ fun QuizDetailPage(
     val attemptsLoadable by viewModel.attempts.collectAsStateWithLifecycle()
     val bestGradeLoadable by viewModel.bestGrade.collectAsStateWithLifecycle()
     val attemptUi by viewModel.attemptUi.collectAsStateWithLifecycle()
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = attemptUi != AttemptUiState.Idle) { viewModel.pullToRefresh() }
 
     CourseDetailTheme(courseId = remember(courseId) { CourseId(courseId) }) {
         val quiz = quizLoadable.valueOrNull()

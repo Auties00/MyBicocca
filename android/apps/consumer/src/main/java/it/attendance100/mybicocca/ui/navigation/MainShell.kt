@@ -88,6 +88,7 @@ import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarHost
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.feedback.rememberAppSnackbarController
 import it.attendance100.mybicocca.ui.component.file.FileKind
+import it.attendance100.mybicocca.ui.component.screen.LocalSignIns
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.AppTitle
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
@@ -103,6 +104,7 @@ import it.attendance100.mybicocca.ui.navigation.transitions.defaultEnterTransiti
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultExitTransition
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopEnterTransition
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopExitTransition
+import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainViewModel
 import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainWindow
 import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainBar
 import it.attendance100.mybicocca.ui.screen.account.AccountViewModel
@@ -785,7 +787,10 @@ fun MainShell(
         }
     }
 
+    val signIns by hiltViewModel<SignInAgainViewModel>().signIns.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
+        LocalSignIns provides signIns,
         LocalAppSnackbarController provides snackbarController,
         LocalAppNavigator provides navigator,
         LocalSearchFocusCoordinator provides searchFocusCoordinator,

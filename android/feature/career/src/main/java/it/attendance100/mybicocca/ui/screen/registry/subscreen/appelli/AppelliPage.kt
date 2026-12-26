@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -75,6 +76,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.component.BookedExamCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.displayTitle
@@ -199,6 +201,11 @@ fun AppelliPage(
 
     LaunchedEffect(pendingFocus, closed) { if (pendingFocus != null && !closed) booking = true }
     LaunchedEffect(booking) { if (booking) bookableViewModel.refresh() }
+    // An exam picked to book, maybe with a note.
+    LoadAfterSignIn(AccountService.ESSE3, unsent = target != null) {
+        viewModel.refresh()
+        bookableViewModel.refresh()
+    }
 
     LaunchedEffect(pendingBookingKey, bookingsData, bookingsByCareer, statusByCareer, view) {
         val targetKey = pendingBookingKey ?: return@LaunchedEffect

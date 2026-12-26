@@ -1,8 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.elearning
 
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
 import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
 import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import android.content.res.Configuration
@@ -147,6 +149,8 @@ fun ElearningScreen(
             cached = true,
         )
     }
+
+    LoadAfterSignIn(AccountService.ELEARNING) { viewModel.pullToRefresh() }
 
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->

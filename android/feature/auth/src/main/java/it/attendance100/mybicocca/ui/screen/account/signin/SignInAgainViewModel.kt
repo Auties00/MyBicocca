@@ -73,6 +73,11 @@ class SignInAgainViewModel @Inject constructor(
     private val _state = MutableStateFlow(SignInAgainUiState())
     val state: StateFlow<SignInAgainUiState> = _state.asStateFlow()
 
+    private val _signIns = MutableStateFlow<Map<AccountService, Int>>(emptyMap())
+
+    /** Counts the sign-ins that worked, so that the open page knows when to load again. */
+    val signIns: StateFlow<Map<AccountService, Int>> = _signIns.asStateFlow()
+
     /** Opens the E-Learning sign-in in the browser. */
     data class OpenBrowser(val url: String, val private: Boolean)
 
@@ -165,7 +170,10 @@ class SignInAgainViewModel @Inject constructor(
         viewModelScope.launch {
             val error = try {
                 when (val result = signIn()) {
-                    SignInAgainResult.Done -> null
+                    SignInAgainResult.Done -> {
+                        _signIns.update { it + (service to (it[service] ?: 0) + 1) }
+                        null
+                    }
                     is SignInAgainResult.Failed -> SignInAgainError.Failed(service, result.reason)
                     is SignInAgainResult.OtherAccount ->
                         if (service == AccountService.ESSE3) SignInAgainError.Failed(service, SignInFailure.Unknown)

@@ -55,6 +55,8 @@ import javax.inject.Singleton
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Generated-SDK-backed implementation of [MensaRepository] talking to `unibicocca.compasscloud.it`.
@@ -68,6 +70,7 @@ class MensaRepositoryImpl constructor(
     private val api: CompassApi,
     private val accountStore: CompassAccountStore,
     appScope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
     private val resetClientFactory: () -> CompassPasswordResetClient,
 ) : MensaRepository {
 
@@ -80,7 +83,7 @@ class MensaRepositoryImpl constructor(
         api: CompassApi,
         accountStore: CompassAccountStore,
         @ApplicationScope appScope: CoroutineScope,
-    ) : this(api, accountStore, appScope, { CompassPasswordResetClient(changesOnceEngine()) })
+    ) : this(api, accountStore, appScope, resetClientFactory = { CompassPasswordResetClient(changesOnceEngine()) })
 
     /** Orders without an answer that weren't in the list, by the canteen account that sent them. */
     private val openOrders = OpenChanges<OpenOrder>()
@@ -98,19 +101,23 @@ class MensaRepositoryImpl constructor(
     init {
         // Each account has its own sign-in, so switching accounts swaps the session.
         appScope.launch {
-            accountStore.activeAccountId.collect { sessionFlow.value = storedSession() }
+            accountStore.activeAccountId.collect {
+                reservationsFlow.value = emptyList()
+                sessionFlow.value = storedSession()
+            }
         }
     }
 
     private suspend fun storedSession(): MensaSession? {
         val email = accountStore.email()
-        val token = accountStore.authToken()
-        if (email.isNullOrBlank() || token.isNullOrBlank()) return null
+        val linkEnded = accountStore.authToken().isNullOrBlank()
+        if (email.isNullOrBlank() || (linkEnded && !accountStore.hasEnded())) return null
         return MensaSession(
             email = email,
             userName = accountStore.userName(),
             barcode = accountStore.barcode(),
             walletBalance = null,
+            linkEnded = linkEnded,
         )
     }
 
@@ -127,6 +134,7 @@ class MensaRepositoryImpl constructor(
         !accountStore.authToken().isNullOrBlank() && !accountStore.email().isNullOrBlank()
 
     override suspend fun login(email: String, password: String, slot: ServiceSlot): MensaSession {
+        val owner = accountStore.pinned(slot) ?: throw MensaNotLoggedInException()
         val trimmedEmail = email.trim()
         val result = api.account.loginBasic(username = trimmedEmail, password = password)
         val token = result.token?.takeIf { it.isNotBlank() }
@@ -144,14 +152,14 @@ class MensaRepositoryImpl constructor(
             authToken = token,
             userName = displayName,
             barcode = barcode,
-            slot = slot,
+            slot = owner,
         )
         return MensaSession(
             email = resolvedEmail,
             userName = displayName,
             barcode = barcode,
             walletBalance = balance,
-        ).also { if (slot == ServiceSlot.Active) sessionFlow.value = it }
+        ).also { if (accountStore.isShown(owner)) sessionFlow.value = it }
     }
 
     override fun consumePendingPasswordReset(email: String): Boolean {
@@ -182,8 +190,10 @@ class MensaRepositoryImpl constructor(
         reservationsFlow.value = emptyList()
     }
 
-    override suspend fun refreshAccountInfo(): MensaSession = withBearerAuth { auth ->
-        val storedEmail = accountStore.email().orEmpty()
+    override suspend fun refreshAccountInfo(): MensaSession = withBearerAuth { auth -> loadAccount(auth, owner) }
+
+    private suspend fun loadAccount(auth: CompassBearerAuthAuth, owner: ServiceSlot): MensaSession {
+        val storedEmail = accountStore.email(owner).orEmpty()
         val profile = api.account.getUserProfile(auth)
         val balance = runCatching { api.wallet.getWalletBalance(auth).saldo }.getOrNull()
             ?: profile.canteen?.wallet?.balance
@@ -191,14 +201,14 @@ class MensaRepositoryImpl constructor(
         val barcode = profile.barcode?.trim()?.takeIf { it.isNotEmpty() }
             ?: profile.id?.let { "U-$it" }
         val resolvedEmail = profile.email?.trim()?.takeIf { it.isNotEmpty() } ?: storedEmail
-        accountStore.updateProfile(displayName, barcode)
-        MensaSession(
+        accountStore.updateProfile(displayName, barcode, owner)
+        return MensaSession(
             email = resolvedEmail,
             userName = displayName,
             barcode = barcode,
             walletBalance = balance,
             phone = profile.phoneNumber.toUsablePhone(),
-        ).also { sessionFlow.value = it }
+        ).also { if (accountStore.isShown(owner)) sessionFlow.value = it }
     }
 
     override suspend fun updateProfile(name: String, phone: String?): MensaSession = withBearerAuth { auth ->
@@ -207,14 +217,14 @@ class MensaRepositoryImpl constructor(
             phoneNumber = phone?.trim()?.takeIf { it.isNotEmpty() },
             auth = auth,
         )
-        refreshAccountInfo()
+        loadAccount(auth, owner)
     }
 
     override suspend fun changeEmail(newEmail: String): MensaSession = withBearerAuth { auth ->
         val email = newEmail.trim()
         api.account.updateEmail(email = email, auth = auth)
-        accountStore.updateEmail(email)
-        refreshAccountInfo()
+        accountStore.updateEmail(email, owner)
+        loadAccount(auth, owner)
     }
 
     override suspend fun changePassword(oldPassword: String, newPassword: String, slot: ServiceSlot) {
@@ -369,7 +379,8 @@ class MensaRepositoryImpl constructor(
 
     override suspend fun getTakeawayReservations(): List<MensaReservation> = withBearerAuth { auth ->
         api.takeaway.getTakeawayHistory(auth).reservations.map { it.toDomain() }
-    }.also { reservationsFlow.value = it }
+            .also { if (accountStore.isShown(owner)) reservationsFlow.value = it }
+    }
 
     override fun observeTakeawayReservations(): Flow<List<MensaReservation>> = reservationsFlow.asStateFlow()
 
@@ -389,24 +400,49 @@ class MensaRepositoryImpl constructor(
         runCatching { getTakeawayReservations() }
     }
 
+    /** The account a request started with: its answer belongs there, also when it comes after a switch. */
+    private class Link(val owner: ServiceSlot)
+
     private suspend inline fun <T> withBearerAuth(
         slot: ServiceSlot = ServiceSlot.Active,
-        block: (CompassBearerAuthAuth) -> T,
+        block: Link.(CompassBearerAuthAuth) -> T,
     ): T {
-        val token = accountStore.authToken(slot)?.takeIf { it.isNotBlank() }
+        val owner = accountStore.pinned(slot) ?: throw MensaNotLoggedInException()
+        val token = accountStore.authToken(owner)?.takeIf { it.isNotBlank() }
             ?: throw MensaNotLoggedInException()
         return try {
-            block(CompassBearerAuthAuth(token))
+            Link(owner).block(CompassBearerAuthAuth(token))
         } catch (cause: CompassException) {
+            if (cause.statusCode == 401 && linkHasEnded(owner, token)) throw MensaNotLoggedInException()
             val reason = cause.serverMessage?.trim()?.takeIf { it.isNotEmpty() }
-            // The booking endpoint answers 401 with a message when a dish is no longer on the menu,
-            // which is not about the session: only a bare 401 or 403 means it has expired.
-            if ((cause.statusCode == 401 || cause.statusCode == 403) && reason == null) {
-                if (slot == ServiceSlot.Active) logout() else accountStore.clearSession(slot)
-                throw MensaNotLoggedInException()
-            }
             throw if (reason != null) MensaServerMessageException(reason, cause) else cause
         }
+    }
+
+    private class LinkCheck(val token: String, val at: Long, val ended: Boolean)
+
+    private val linkChecks = Mutex()
+    private var lastLinkCheck: LinkCheck? = null
+
+    /**
+     * Whether a 401 means that the canteen has ended the link. The booking endpoints answer with one
+     * for other reasons too, such as a dish that is no longer on the menu, and so does a service in
+     * trouble: only the profile counts, and only while the public menus answer. One check serves
+     * everyone who asks within a minute.
+     */
+    private suspend fun linkHasEnded(owner: ServiceSlot, token: String): Boolean = linkChecks.withLock {
+        lastLinkCheck?.takeIf { it.token == token && now() - it.at < LINK_CHECK_MS }?.let { return@withLock it.ended }
+        val refusal = runCatching { api.account.getUserProfile(CompassBearerAuthAuth(token)) }.exceptionOrNull()
+        val ended = (refusal as? CompassException)?.statusCode == 401 &&
+            runCatching { api.menu.getMenusFrontend() }.isSuccess
+        currentCoroutineContext().ensureActive()
+        lastLinkCheck = LinkCheck(token, now(), ended)
+        if (ended) {
+            // Whether or not that can be saved, the student has to link the account again.
+            runCatching { if (owner == ServiceSlot.Staged) accountStore.clearSession(owner) else accountStore.endLink(token, owner) }
+            if (accountStore.isShown(owner)) sessionFlow.value = sessionFlow.value?.copy(linkEnded = true)
+        }
+        ended
     }
 
     private fun String?.toUsablePhone(): String? =
@@ -415,6 +451,10 @@ class MensaRepositoryImpl constructor(
     private fun encodeDishQtyMap(dishesQty: Map<Int, Int>): String = buildJsonObject {
         dishesQty.forEach { (id, qty) -> put(id.toString(), qty) }
     }.toString()
+
+    private companion object {
+        const val LINK_CHECK_MS = 60_000L
+    }
 }
 
 fun CompassPasswordResetReply.toDomain(): MensaPasswordResetResult = when (this) {

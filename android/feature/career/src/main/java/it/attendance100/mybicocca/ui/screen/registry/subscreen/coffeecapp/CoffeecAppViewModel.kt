@@ -43,6 +43,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.isSatispayInstalled
 import java.util.Locale
 import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.LinkTrouble
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
@@ -249,6 +250,10 @@ data class CoffeecAppUiState(
 ) {
     val page: CoffeecAppPage get() = pages.last()
 
+    /** Signed in, and CoffeecApp hasn't ended the link. */
+    val linked: Boolean
+        get() = session != null && session.linkTrouble != LinkTrouble.ENDED
+
     val message: CoffeecAppHomeMessage? get() = homeMessage ?: session?.let { unclearByUser[it.uid] }
 
     val lowBalance: Boolean
@@ -316,11 +321,20 @@ class CoffeecAppViewModel @Inject constructor(
                         current.page == CoffeecAppPage.ForgotPassword
                     val pages = when {
                         session == null && !onAuthPage -> listOf(CoffeecAppPage.Login)
-                        session != null && onAuthPage && !current.loginSubmitting && !current.signUpSubmitting ->
+                        session != null && session.linkTrouble != LinkTrouble.ENDED && onAuthPage && !current.loginSubmitting && !current.signUpSubmitting ->
                             listOf(CoffeecAppPage.Home)
                         else -> current.pages
                     }
-                    current.copy(session = session, sessionLoading = false, pages = pages)
+                    current.copy(
+                        session = session,
+                        sessionLoading = false,
+                        // Opened with an ended link: what was saved of it, not an empty sign-in.
+                        pages = if (current.sessionLoading && session != null && pages == listOf(CoffeecAppPage.Login)) {
+                            listOf(CoffeecAppPage.Home)
+                        } else {
+                            pages
+                        },
+                    )
                 }
             }
         }
@@ -391,7 +405,7 @@ class CoffeecAppViewModel @Inject constructor(
 
     /** The home's QR card: the dispenser page, with the camera already open. */
     fun openDispenserScanner() {
-        if (_state.value.session == null) {
+        if (!_state.value.linked) {
             navigateToLogin()
             return
         }
@@ -443,10 +457,12 @@ class CoffeecAppViewModel @Inject constructor(
         navigateFromSearch(CoffeecAppPage.PaymentMethods)
     }
 
-    private fun navigateToLogin() {
+    /** From an ended link the sign-in starts from its phone number, and goes back to what was saved. */
+    fun navigateToLogin() {
         _state.update {
             it.copy(
-                pages = listOf(CoffeecAppPage.Login),
+                pages = listOfNotNull(CoffeecAppPage.Home.takeIf { _ -> it.session != null }, CoffeecAppPage.Login),
+                phone = it.session?.phone ?: it.phone,
                 scanOnOpen = false,
                 homeMessage = null,
                 accountActionError = null,
@@ -458,7 +474,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     private fun navigateFromSearch(page: CoffeecAppPage) {
-        if (_state.value.session == null) {
+        if (!_state.value.linked && page !in SAVED_PAGES) {
             navigateToLogin()
             return
         }
@@ -533,6 +549,8 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun navigate(page: CoffeecAppPage) {
+        val current = _state.value
+        if (current.session != null && !current.linked && page !in SAVED_PAGES) return navigateToLogin()
         _state.update {
             if (it.page == page) {
                 it
@@ -1651,6 +1669,15 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     private companion object {
+        /** What an ended link still leads to: what was saved, and the way to link it again. */
+        val SAVED_PAGES = setOf(
+            CoffeecAppPage.Home,
+            CoffeecAppPage.Account,
+            CoffeecAppPage.Tag,
+            CoffeecAppPage.Login,
+            CoffeecAppPage.SignUp,
+            CoffeecAppPage.ForgotPassword,
+        )
         const val EMULATION_PREFS = "coffeecapp_emulation"
         const val UNSUPPORTED_BUILD = "unsupported_build"
         const val EMULATION_TIMEOUT_MILLIS = 120_000L

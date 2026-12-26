@@ -74,7 +74,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 
 private const val RESERVATION_CONFIRMED_SUCCESS = "reservation_confirmed_send"
 private const val RESERVATION_PENDING_SUCCESS = "reservation_confirm_request_send"
@@ -103,6 +106,7 @@ class LibraryRepositoryImpl @Inject constructor(
 
     private val defaultAppVersion: String = api.appVersion.takeIf { it.isNotBlank() } ?: DEFAULT_APP_VERSION
     private val linkedEmail = MutableStateFlow<String?>(null)
+    private val linkEnded = MutableStateFlow(false)
     private val checkInMutex = Mutex()
     @Volatile
     private var activeAppVersion: String = defaultAppVersion
@@ -114,11 +118,9 @@ class LibraryRepositoryImpl @Inject constructor(
         appScope.launch {
             var previous: AccountId? = null
             accountStore.activeAccountId.collect { active ->
-                linkedEmail.value = accountStore.email()
-                if (previous != null && active != previous) {
-                    reservationDao.clear()
-                    if (isLoggedIn()) runCatching { refreshReservations() }
-                }
+                if (active != null) reservationDao.claimUnowned(active.value)
+                showLink()
+                if (previous != null && active != previous && isLoggedIn()) runCatching { refreshReservations() }
                 previous = active
             }
         }
@@ -201,10 +203,11 @@ class LibraryRepositoryImpl @Inject constructor(
         note: String?,
         phone: String?,
     ): LibraryBookingOutcome {
-        val auth = accountAuth()
+        val owner = accountStore.pinned(ServiceSlot.Active)
+        val auth = owner?.let { accountAuth(it) }
         val endTime = LocalDateTime.of(date, startTime).plusMinutes(durationMinutes.toLong()).toLocalTime()
         val trimmedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
-        val accountId = runCatching { accountStore.activeAccountId.firstOrNull() }.getOrNull()
+        val accountId = (owner as? ServiceSlot.Of)?.accountId
         val booking = LibrarySentBooking(
             libraryName = library.name,
             zoneName = zone.name,
@@ -246,10 +249,8 @@ class LibraryRepositoryImpl @Inject constructor(
                 refusal?.errorCode == AffluencesException.PHONE_REQUIRED -> throw LibraryPhoneRequiredException()
                 refusal?.errorCode == AffluencesException.EMAIL_REQUIREMENTS_DO_NOT_MATCH ->
                     throw LibraryEmailNotAllowedException(email, refusal.serverMessage)
-                auth != null && refusal != null && refusal.isSessionExpired() -> {
-                    runCatching { logout() }
+                auth != null && refusal != null && refusal.isSessionExpired() && linkHasEnded(owner, auth) ->
                     throw LibraryNotLoggedInException()
-                }
                 else -> throw cause
             }
         }
@@ -262,9 +263,9 @@ class LibraryRepositoryImpl @Inject constructor(
         val returnedAuthToken = result.authToken?.trim()?.takeIf { it.isNotEmpty() }
         if (auth == null && returnedAuthToken != null) {
             runCatching {
-                if (accountStore.apiKey() != null) {
-                    accountStore.setSession(email, returnedAuthToken)
-                    linkedEmail.value = email
+                if (owner != null && accountStore.apiKey() != null) {
+                    accountStore.setSession(email, returnedAuthToken, owner)
+                    showLink()
                 }
             }
         }
@@ -320,6 +321,14 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()
 
+    override fun observeLinkEnded(): Flow<Boolean> = linkEnded.asStateFlow()
+
+    /** Shows the active account's link, or that it has none or an ended one. */
+    private suspend fun showLink() {
+        linkEnded.value = accountStore.hasEnded()
+        linkedEmail.value = accountStore.email()
+    }
+
     override suspend fun isLoggedIn(): Boolean =
         accountStore.authToken() != null && accountStore.email() != null
 
@@ -351,6 +360,7 @@ class LibraryRepositoryImpl @Inject constructor(
      * stored and the reservation cache syncs.
      */
     override suspend fun confirmEmailValidation(email: String, requestUuid: String, slot: ServiceSlot): Boolean {
+        val owner = accountStore.pinned(slot) ?: throw LibraryNotLoggedInException()
         val apiKey = ensureApiKey()
         val token = try {
             withAppVersionRetry {
@@ -364,10 +374,10 @@ class LibraryRepositoryImpl @Inject constructor(
             }
         }
         if (token.isNullOrBlank()) return false
-        accountStore.setSession(email, token, slot)
-        accountStore.clearPendingValidation(slot)
-        if (slot == ServiceSlot.Active) {
-            linkedEmail.value = email
+        accountStore.setSession(email, token, owner)
+        accountStore.clearPendingValidation(owner)
+        if (accountStore.isShown(owner)) {
+            showLink()
             refreshReservations()
         }
         return true
@@ -376,7 +386,7 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun adoptStagedSignIn(accountId: AccountId) {
         accountStore.adoptStaged(accountId)
         if (accountStore.activeAccountId.first() == accountId) {
-            linkedEmail.value = accountStore.email()
+            showLink()
             if (isLoggedIn()) runCatching { refreshReservations() }
         }
     }
@@ -384,11 +394,12 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun discardStagedSignIn() = accountStore.clearStaged()
 
     override suspend fun logout() {
-        accountStore.clearSession()
-        accountStore.clearPendingValidation()
-        accountStore.clearBookingDraft()
-        linkedEmail.value = null
-        reservationDao.clear()
+        val owner = accountStore.pinned(ServiceSlot.Active) as? ServiceSlot.Of ?: return
+        accountStore.clearSession(owner)
+        accountStore.clearPendingValidation(owner)
+        accountStore.clearBookingDraft(owner)
+        reservationDao.clear(owner.accountId.value)
+        showLink()
     }
 
     override suspend fun pendingValidation(slot: ServiceSlot): LibraryPendingValidation? =
@@ -402,37 +413,58 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun clearBookingDraft() = accountStore.clearBookingDraft()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeReservations(): Flow<List<LibraryReservation>> =
-        reservationDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+        accountStore.activeAccountId.flatMapLatest { id ->
+            if (id == null) flowOf(emptyList())
+            else reservationDao.observe(id.value).map { entities -> entities.map { it.toDomain() } }
+        }
 
     /**
      * Mirrors the server's "my reservations" list into the Room cache, leaving cancelled
      * bookings out so they are neither cached nor shown. A [sentBooking] found in it is
-     * forgotten. An expired or rejected token drops the
-     * whole session — so the UI prompts a fresh login — and surfaces as
-     * [LibraryNotLoggedInException].
+     * forgotten. A token that Affluences turns down for good ends the link and surfaces as
+     * [LibraryNotLoggedInException]; the e-mail, the bookings and the draft stay.
      */
     override suspend fun refreshReservations() {
-        val accountId = runCatching { accountStore.activeAccountId.firstOrNull() }.getOrNull()
-        val auth = accountAuth() ?: throw LibraryNotLoggedInException()
+        val owner = accountStore.pinned(ServiceSlot.Active) as? ServiceSlot.Of ?: throw LibraryNotLoggedInException()
+        val auth = accountAuth(owner) ?: throw LibraryNotLoggedInException()
         val list = try {
             withAppVersionRetry { api.account.getMyReservations(auth) }
         } catch (cause: Exception) {
-            if (cause.isSessionExpired()) {
-                logout()
-                throw LibraryNotLoggedInException()
-            }
+            if (cause.isSessionExpired() && linkHasEnded(owner, auth)) throw LibraryNotLoggedInException()
             throw cause
         }
         val (cancelled, kept) = list.results
             .partition { it.state == AffluencesReservationState.Cancelled }
-        val reservations = kept.map { it.toEntity() }
+        val reservations = kept.map { it.toEntity(owner.accountId) }
         reservationDao.syncWithServer(
+            accountId = owner.accountId.value,
             reservations = reservations,
             cancelledIds = cancelled.map { it.reservationId },
             nowEpochSeconds = Instant.now(AppClock.clock).epochSecond,
         )
-        if (accountId != null) forgetSentBookingIfListed(accountId, reservations.map { it.toDomain() })
+        forgetSentBookingIfListed(owner.accountId, reservations.map { it.toDomain() })
+    }
+
+    /**
+     * Whether Affluences has ended the link of [owner]: its public pages answer, and it turns [auth]
+     * down once more. Anything else is trouble on its side and leaves the link as it is.
+     */
+    private suspend fun linkHasEnded(owner: ServiceSlot, auth: AffluencesAccountAuth): Boolean {
+        val publicSideAnswers = runCatching { getLibraries() }.isSuccess
+        currentCoroutineContext().ensureActive()
+        if (!publicSideAnswers) return false
+        val refusal = runCatching { withAppVersionRetry { api.account.getMyReservations(auth) } }.exceptionOrNull()
+        currentCoroutineContext().ensureActive()
+        if (refusal?.isSessionExpired() != true) return false
+        // Whether or not that can be saved, the student has to link the e-mail again.
+        runCatching {
+            accountStore.endLink(auth.authToken, owner)
+            if (accountStore.isShown(owner)) showLink()
+        }
+        currentCoroutineContext().ensureActive()
+        return true
     }
 
     /** A seat found in the list was kept after all, so its booking is not unclear any more. */
@@ -646,10 +678,10 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     /** The account credentials, once the e-mail validation has stored a session token. */
-    private suspend fun accountAuth(): AffluencesAccountAuth? {
+    private suspend fun accountAuth(owner: ServiceSlot): AffluencesAccountAuth? {
         syncAppVersion()
         val apiKey = accountStore.apiKey() ?: return null
-        val token = accountStore.authToken() ?: return null
+        val token = accountStore.authToken(owner) ?: return null
         return AffluencesAccountAuth(apiKey = apiKey, authToken = token)
     }
 

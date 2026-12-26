@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -65,6 +66,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.component.AttendanceCourseCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.ext.label
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.state.AttendanceEvent
@@ -116,6 +118,7 @@ fun AttendancePage(
     var showScanner by remember { mutableStateOf(false) }
     var lastOutcome by remember { mutableStateOf<PresenceMarkOutcome?>(null) }
     var lastOutcomeAt by remember { mutableStateOf<LocalTime?>(null) }
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = enteringCode) { viewModel.refresh() }
 
     LaunchedEffect(markState) {
         (markState as? MarkUiState.Done)?.let {

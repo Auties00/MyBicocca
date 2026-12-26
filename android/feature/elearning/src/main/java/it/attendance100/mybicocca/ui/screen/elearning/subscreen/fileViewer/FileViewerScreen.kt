@@ -36,11 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.component.CodeViewerContent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.component.HtmlViewerContent
@@ -92,6 +94,8 @@ fun FileViewerScreen(
     val shareFailedMessage = stringResource(R.string.elearning_file_share_failed)
     val fileSavedMessage = stringResource(R.string.elearning_file_saved)
     val storageDeniedMessage = stringResource(R.string.elearning_file_storage_denied)
+
+    LoadAfterSignIn(AccountService.ELEARNING) { if (downloadStatus is SyncStatus.Failed) viewModel.retry() }
 
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->

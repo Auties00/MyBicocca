@@ -616,6 +616,7 @@ fun MensaPage(
             is MensaDisplay.Page -> when (val page = shown.host ?: shown.page) {
                 MensaSubPage.Home -> MensaHubPage(
                     session = session,
+                    onLinkAgain = viewModel::openLogin,
                     allergenPreferences = allergenPreferences,
                     favouriteCount = favourites.size,
                     upcomingBooking = upcomingBooking,
@@ -690,7 +691,7 @@ fun MensaPage(
                 MensaSubPage.OrderSummary -> MensaOrderSummaryPage(
                     cartDishes = cartDishes,
                     cartPricing = cartPricing,
-                    signedIn = session != null,
+                    signedIn = session?.linkEnded == false,
                     pricingError = cartPricingError,
                     onIncrement = viewModel::incrementCartDish,
                     onDecrement = viewModel::decrementCartDish,
