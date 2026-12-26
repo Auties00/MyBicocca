@@ -678,6 +678,37 @@ for (const browserName of browsers)
 			);
 		});
 
+		test('the audit finds a button off the side of its sheet, though it can be scrolled to', async () => {
+			await open('clean');
+			const problems = async (columns: string, row = '') => {
+				await browser.execute(
+					(columns: string, row: string) => {
+						document.querySelector('dialog')?.remove();
+						const dialog = document.createElement('dialog');
+						dialog.style.cssText = 'box-sizing:border-box;width:200px;padding:0;border:0;overflow:hidden';
+						// Beside a row that is swept, something else too wide: else the sheet is not looked at.
+						dialog.innerHTML =
+							'<div class="body" style="overflow:auto;max-height:200px">' +
+							(row && '<i style="display:block;width:230px;height:1px"></i>') +
+							`<div style="${row}">` +
+							`<div style="display:grid;grid-template-columns:${columns}"><button style="justify-self:start;min-width:0;width:44px;height:44px">Vai</button>` +
+							'<button style="min-width:0;width:44px;height:44px">Menu</button></div></div></div>';
+						document.body.append(dialog);
+						dialog.showModal();
+					},
+					columns,
+					row
+				);
+				return (await call('audit')).filter((p) => /sheet/.test(p));
+			};
+			assert.deepEqual(await problems('1fr auto'), [], 'inside');
+			const off = await problems('190px auto');
+			assert.equal(off.length, 1, off.join(' | '));
+			assert.match(off[0]!, /^A button off the side of its sheet: button "Menu" \(190 to 234 of /);
+			assert.deepEqual(await problems('190px auto', 'overflow-x:auto'), [], 'in a row that is swept aside');
+			await browser.execute(() => document.querySelector('dialog')?.remove());
+		});
+
 		test('the audit finds what sticks to a box that does not scroll, and not where only paint is contained', async () => {
 			await open('held');
 			const names = () =>

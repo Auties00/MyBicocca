@@ -1,9 +1,10 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
-// is cut off without an ellipsis, that the tab bar's names stand whole, all four or none, that the end
-// of the page is not under the tab bar, that what is fixed stays in the window, that what is sticky
-// follows a box that scrolls, that nothing fixed lies over the heading of another fixed part or cuts
-// the lines by it, and that a small calendar day answers a tap anywhere in its square.
+// is cut off without an ellipsis, that the tab bar's names stand whole, all four or none, that no
+// button is off the side of its sheet, that the end of the page is not under the tab bar, that what is
+// fixed stays in the window, that what is sticky follows a box that scrolls, that nothing fixed lies
+// over the heading of another fixed part or cuts the lines by it, and that a small calendar day
+// answers a tap anywhere in its square.
 import {
 	belongs,
 	CONTROLS,
@@ -345,6 +346,36 @@ function tabNames(): string[] {
 	return problems;
 }
 
+/**
+ * The controls a sheet or dialog leaves off its side. It scrolls down, and nothing says that it moves
+ * sideways too: `look` brings such a button into view, a person does not know it is there (the menus of
+ * the calendars' list, page zoom 300 % on iOS 26.5). What stands in a row made to be swept aside, or is
+ * cut by a box of its own inside, is that box's.
+ */
+function offSheet(sheet: Element): string[] {
+	const problems: string[] = [];
+	for (const box of [sheet, ...sheet.querySelectorAll('.content, .body')]) {
+		const sideways = (e: Element) => styleOf(e).overflowX !== 'visible';
+		if (!sideways(box) || !shown(box) || box.scrollWidth <= box.clientWidth + 1) continue;
+		const at = box.scrollLeft;
+		box.scrollLeft = 0;
+		const left = box.getBoundingClientRect().left + box.clientLeft;
+		for (const e of box.querySelectorAll<Control>(CONTROLS)) {
+			const target = pressedFor(e);
+			if (e.type === 'hidden' || !shown(target)) continue;
+			let within = target.parentElement;
+			while (within && within !== box && !sideways(within)) within = within.parentElement;
+			const r = target.getBoundingClientRect();
+			if (within === box && (r.right > left + box.clientWidth + 2 || r.left < left - 2))
+				problems.push(
+					`A button off the side of its sheet: ${describe(e)} (${Math.round(r.left - left)} to ${Math.round(r.right - left)} of ${box.clientWidth})`
+				);
+		}
+		box.scrollLeft = at;
+	}
+	return problems;
+}
+
 /** Where the part of an element that its boxes let show ends: a list that scrolls in a box ends with it. */
 function shownEnd(e: Element, main: Element) {
 	let end = e.getBoundingClientRect().bottom;
@@ -613,6 +644,7 @@ export async function audit(scope?: string): Promise<string[]> {
 		}
 		for (const e of root.querySelectorAll('*'))
 			if (cutOff(e)) problems.push('Cut off text: ' + describe(e));
+		if (root.matches('dialog')) problems.push(...offSheet(root));
 		if (root === document.body) {
 			problems.push(
 				...endOutOfReach(),
