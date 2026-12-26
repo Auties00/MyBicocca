@@ -1,15 +1,9 @@
 <script lang="ts" module>
-	export interface Booked {
+	import type { BookedSeat } from '../bookings.ts';
+
+	export interface Booked extends BookedSeat {
 		/** Affluences' id for it, when it gave one. */
 		id: number | null;
-		library: string;
-		place: string | null;
-		zone: string;
-		seat: string;
-		/** On the library's wall clock. */
-		start: Date;
-		end: Date;
-		duration: number;
 	}
 </script>
 

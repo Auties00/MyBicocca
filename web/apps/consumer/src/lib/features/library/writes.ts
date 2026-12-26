@@ -1,4 +1,8 @@
-import { AffluencesError, type AffluencesReservationResult } from '@mybicocca/data-api/affluences';
+import {
+	AffluencesError,
+	type AffluencesDeviceAuth,
+	type AffluencesReservationResult
+} from '@mybicocca/data-api/affluences';
 import { LocalDate, LocalTime } from '@mybicocca/data-api/runtime';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
@@ -41,7 +45,8 @@ export type BookingOutcome =
 /**
  * What Affluences made of a booking. No live answer to a booking without a token has been seen yet,
  * so without a link only the result that says so in words counts as booked. A flag alone or a code
- * to enter with does not. With a link the booking's id is enough. Anything else tells nothing.
+ * to enter with does not. With a link the booking's id is enough where there is no such word; one
+ * that isn't known tells nothing, whatever comes with it.
  */
 export function bookingOutcome(
 	result: AffluencesReservationResult,
@@ -53,7 +58,7 @@ export function bookingOutcome(
 		return { state: 'awaiting', email: writtenTo, linked };
 	}
 	return result.success === 'reservation_confirmed_send' ||
-		(linked && result.reservationId !== null)
+		(linked && result.success === null && result.reservationId !== null)
 		? { state: 'booked', id: result.reservationId }
 		: { state: 'unclear', email: writtenTo, linked };
 }
@@ -62,7 +67,7 @@ export function bookingOutcome(
  * Whether Affluences surely did not book: it answered, and said no. Without an answer, or with one
  * that broke on the way, the seat may be booked all the same.
  */
-function refusedBooking(error: DataError): boolean {
+export function refusedBooking(error: DataError): boolean {
 	return (
 		(error.kind === 'rejected' && error.status !== 408) ||
 		error.kind === 'not_found' ||
@@ -115,6 +120,10 @@ export async function bookSeat(
 	try {
 		return bookingOutcome(await sent, email, linked);
 	} catch (error) {
+		// Refused with the link's token: the booking was not looked at, and the link may be over.
+		if (auth && toDataError(error).kind === 'auth') {
+			throw await libraryLinks.refused(scope.account, scope.api.affluences, auth, error);
+		}
 		if (refusedBooking(toDataError(error))) throw error;
 		return { state: 'unclear', email, linked };
 	}
@@ -236,10 +245,15 @@ export function linkFailure(
  * @throws DataFailure When Affluences refuses or can't be reached.
  */
 export async function requestLink(scope: SessionScope, email: string): Promise<string> {
-	const auth = await libraryLinks.deviceAuth(scope.api.affluences);
-	const answer = await mutate(() =>
-		scope.api.affluences.account.requestEmailValidation({ email }, auth)
-	);
+	const { affluences } = scope.api;
+	const ask = async (auth: AffluencesDeviceAuth) =>
+		mutate(() => affluences.account.requestEmailValidation({ email }, auth));
+	const device = await libraryLinks.deviceAuth(affluences);
+	const answer = await ask(device).catch(async (error: unknown) => {
+		// This browser's key doesn't count any more; the student never sees it, so it is renewed, once.
+		if (toDataError(error).kind !== 'auth') throw error;
+		return ask(await libraryLinks.renewDevice(affluences));
+	});
 	if (!answer.requestUuid) {
 		throw new DataFailure({ kind: 'decode', detail: 'Affluences sent no request uuid' });
 	}

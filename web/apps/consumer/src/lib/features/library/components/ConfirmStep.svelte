@@ -28,8 +28,9 @@
 	import { loginHref } from '../links.ts';
 	import type { Seat, Zone } from '../model.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import type { Booked } from './BookedPanel.svelte';
-	import { asksPhone, bookSeat, bookingFailure, type BookingOutcome } from '../writes.ts';
+	import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
+	import { bookOnce, type BookedSeat } from '../bookings.ts';
+	import { asksPhone, bookingFailure, type BookingOutcome } from '../writes.ts';
 
 	interface Props {
 		siteId: string;
@@ -46,7 +47,11 @@
 		/** The seat step, to pick another seat for the same time. */
 		seatsHref: ResolvedPathname;
 		/** The booking was sent and not refused; `what` is as it was when sent. */
-		onbooked: (outcome: BookingOutcome, what: Omit<Booked, 'id'>) => void;
+		onbooked: (outcome: BookingOutcome, what: BookedSeat) => void;
+		/** The bookings that got no answer which the student was told of. */
+		told: readonly Sent<BookedSeat>[];
+		/** Nothing was sent: one is under way elsewhere, or another got no answer. */
+		onalready: (already: SentAlreadyError) => void;
 		/** The booking failed: the free seats may have changed. */
 		onfailed: () => void;
 	}
@@ -64,6 +69,8 @@
 		agreements,
 		seatsHref,
 		onbooked,
+		told,
+		onalready,
 		onfailed
 	}: Props = $props();
 
@@ -163,28 +170,42 @@
 		booking = true;
 		/* The page may load the seats again meanwhile, and this step be gone with them. */
 		const booked = onbooked;
-		const what = {
+		const already = onalready;
+		const what: BookedSeat = {
 			library: library.name,
 			place: library.place,
 			zone: zone.name ?? m.library_zone_fallback(),
 			seat: seat.short,
 			start: startDate,
 			end: endDate,
-			duration
+			duration,
+			email,
+			linked: link.auth !== undefined
 		};
 		let outcome: BookingOutcome;
 		try {
-			outcome = await bookSeat(scope, link, {
-				siteId,
-				seatId: seat.id,
-				day,
-				start,
-				duration,
-				note: asksNote ? note.trim() || null : null,
-				phone: phoneNeeded ? phone.trim() || null : null
-			});
+			outcome = await bookOnce(
+				scope,
+				link,
+				{
+					siteId,
+					seatId: seat.id,
+					day,
+					start,
+					duration,
+					note: asksNote ? note.trim() || null : null,
+					phone: phoneNeeded ? phone.trim() || null : null
+				},
+				what,
+				told
+			);
 			sent = true;
 		} catch (error) {
+			if (session.current?.account.id !== scope.account.id) return;
+			if (error instanceof SentAlreadyError) {
+				already(error);
+				return;
+			}
 			// Told in place, above the recap, once the dialog has closed; the free seats reload.
 			failure = bookingFailure(error, email);
 			mustVerify = !link.auth && toDataError(error).kind === 'auth';
@@ -198,7 +219,8 @@
 		} finally {
 			booking = false;
 		}
-		booked(outcome, what);
+		// Another account's page by now: this one's own pages tell of it.
+		if (session.current?.account.id === scope.account.id) booked(outcome, what);
 	}
 
 	beforeNavigate((navigation) => {

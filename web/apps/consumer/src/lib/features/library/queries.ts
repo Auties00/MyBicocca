@@ -12,7 +12,7 @@ import type {
 	AffluencesWeekTimetable
 } from '@mybicocca/data-api/affluences';
 import { LocalDate } from '@mybicocca/data-api/runtime';
-import { toDataError } from '#lib/data/errors.ts';
+import { DataFailure } from '#lib/data/errors.ts';
 import { publicKey } from '#lib/data/keys.ts';
 import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
@@ -160,10 +160,7 @@ export function reservationToCancelQuery(
 	};
 }
 
-/**
- * The bookings of the account's linked email. A refused token marks the link expired: the email is
- * kept, so verifying it again is one step.
- */
+/** The bookings of the account's linked email. A token refused is checked before the link counts as ended. */
 export function myReservationsQuery(
 	scope: SessionScope,
 	link: LibraryLink
@@ -176,9 +173,21 @@ export function myReservationsQuery(
 			try {
 				return (await scope.api.affluences.account.getMyReservations(auth)).results;
 			} catch (error) {
-				if (toDataError(error).kind === 'auth') await libraryLinks.expire(scope.account);
-				throw error;
+				throw await libraryLinks.refused(scope.account, scope.api.affluences, auth, error);
 			}
+		},
+		policy: policies.live
+	};
+}
+
+/** The bookings last read, while the link is over: they stay in view, and nothing is asked. */
+export function keptReservationsQuery(
+	scope: SessionScope
+): QueryOptions<AffluencesMyReservation[]> {
+	return {
+		key: myReservationsKey(scope.account),
+		load: () => {
+			throw new DataFailure({ kind: 'auth', service: 'affluences', reason: 'reauth_required' });
 		},
 		policy: policies.live
 	};

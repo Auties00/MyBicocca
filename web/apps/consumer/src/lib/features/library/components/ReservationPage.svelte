@@ -228,7 +228,7 @@
 		</Outcome>
 	{:else if link === undefined && own.unanswered}
 		<LinkUnanswered />
-	{:else if link && !link.auth}
+	{:else if link && !link.auth && !reservations.data}
 		<EmptyState
 			size="page"
 			icon={IconCalendarX}
