@@ -72,6 +72,8 @@
 	"common_save_failed": "Salvataggio non riuscito",
 	"common_error_storage_not_answering": "MyBicocca non riesce a leggere i dati salvati in questo browser. Chiudi le altre schede di MyBicocca e riprova. Se non basta, chiudi e riapri il browser.",
 	"common_error_unavailable": "Il servizio non è disponibile al momento. Riprova più tardi.",
+	"common_link_unclear": "Non riusciamo ad aggiornare i dati. Riprova più tardi o collega di nuovo l’account.",
+	"common_link_again": "Collega di nuovo",
 	"common_error_session_expired": "La sessione è scaduta. Effettua di nuovo l’accesso.",
 	"common_error_forbidden": "Non hai accesso a questo contenuto.",
 	"common_error_not_found": "Contenuto non trovato.",

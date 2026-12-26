@@ -8,6 +8,7 @@ import {
 import { moodleAutologin } from './auth/moodleAutologin.ts';
 import { CookieJar } from './cookies.ts';
 import { NetworkError, RelayError } from './errors.ts';
+import { askHealth, type CheckedService, type HealthReport } from './health.ts';
 import { RateBudget } from './rateBudget.ts';
 import { routeOf } from './routes.ts';
 
@@ -52,11 +53,14 @@ export interface Transport {
 	fetch(options?: TransportOptions): typeof fetch;
 	/** Mints a fresh `MoodleSession` from the mobile tokens; throws `MoodleSessionRenewalError` on refusal. */
 	autologin(request: AutologinRequest): Promise<string>;
+	/** Whether `service` is up, asked anew; for `serviceHealth` (data/serviceHealth.ts), which shares it. */
+	health(service: CheckedService): Promise<HealthReport>;
 }
 
 export const liveTransport: Transport = {
 	fetch: (options) => createFetch(options),
-	autologin: (request) => moodleAutologin(request)
+	autologin: (request) => moodleAutologin(request),
+	health: askHealth
 };
 
 const MAX_REDIRECTS = 10;

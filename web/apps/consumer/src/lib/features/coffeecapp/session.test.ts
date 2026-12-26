@@ -22,7 +22,6 @@ beforeEach(() => {
 	vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...secrets }));
 	vi.spyOn(accountStore, 'updateSecrets').mockImplementation(async (_id, update) => {
 		secrets = update(secrets);
-		return secrets;
 	});
 	refreshToken = vi.fn(async () => fresh);
 	scope = {

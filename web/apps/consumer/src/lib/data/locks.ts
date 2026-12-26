@@ -5,6 +5,9 @@ export const LOCK_WAIT_MS = 8_000;
 /** And for renewing a token, a few requests long: then it goes on `without` the lock, at worst renewed twice. */
 export const RENEWAL_WAIT = { waitMs: 60_000, without: true };
 
+/** Whether what runs still has its lock: not once the page was left, nor where it started `without`. */
+export type Holds = () => boolean;
+
 const flights = new Map<string, Promise<unknown>>();
 
 /**
@@ -12,10 +15,14 @@ const flights = new Map<string, Promise<unknown>>();
  * tabs wait for it (Web Locks), so two tabs never log in or burn Moodle's six-minute autologin
  * window at once. A run must re-read the vault first: another tab may have renewed meanwhile.
  */
-export function singleFlight<T>(name: string, run: () => Promise<T>): Promise<T> {
+export function singleFlight<T>(
+	name: string,
+	run: (holds: Holds) => Promise<T>,
+	wait = RENEWAL_WAIT
+): Promise<T> {
 	const existing = flights.get(name);
 	if (existing !== undefined) return existing as Promise<T>;
-	const flight = withLock(name, run, RENEWAL_WAIT).finally(() => flights.delete(name));
+	const flight = withLock(name, run, wait).finally(() => flights.delete(name));
 	flights.set(name, flight);
 	return flight;
 }
@@ -32,18 +39,20 @@ export function singleFlight<T>(name: string, run: () => Promise<T>): Promise<T>
  */
 export async function withLock<T>(
 	name: string,
-	run: () => Promise<T>,
+	run: (holds: Holds) => Promise<T>,
 	{ waitMs = LOCK_WAIT_MS, without = false }: { waitMs?: number; without?: boolean } = {}
 ): Promise<T> {
-	if (typeof navigator === 'undefined' || navigator.locks === undefined) return run();
+	if (typeof navigator === 'undefined' || navigator.locks === undefined) return run(() => true);
 	for (;;) {
 		await inView();
 		const wait = new AbortController();
 		let running: Promise<T> | undefined;
 		let late = false;
+		let gone = false;
 		let letGo!: () => void;
 		const left = new Promise<void>((resolve) => (letGo = resolve));
 		const stop = onLeave(() => {
+			gone = true;
 			letGo();
 			if (!running) wait.abort();
 		});
@@ -54,11 +63,11 @@ export async function withLock<T>(
 		try {
 			await navigator.locks.request(`mybicocca:${name}`, { signal: wait.signal }, () => {
 				clearTimeout(timer);
-				running = run();
+				running = run(() => !gone);
 				return Promise.race([running.catch(() => undefined), left]);
 			});
 		} catch (error) {
-			if (late && without) return run();
+			if (late && without) return run(() => false);
 			if (late) throw new StorageNotAnswering();
 			if (!wait.signal.aborted) throw error;
 		} finally {

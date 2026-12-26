@@ -571,7 +571,7 @@
 			try {
 				const secrets = await accountStore.secrets(accountId);
 				// Something else was chosen meanwhile, and is being kept: that is what counts.
-				if (at === changes) take(secrets);
+				if (at === changes) take(secrets ?? {});
 			} catch (error) {
 				if (live && silent(error)) void storageAnswered().then(() => (live ? read() : undefined));
 			}

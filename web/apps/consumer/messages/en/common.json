@@ -72,6 +72,8 @@
 	"common_save_failed": "Saving failed",
 	"common_error_storage_not_answering": "MyBicocca can't read the data it saved in this browser. Close MyBicocca's other tabs and try again. If that doesn't help, close and reopen the browser.",
 	"common_error_unavailable": "The service is unavailable right now. Try again later.",
+	"common_link_unclear": "We can’t update your data. Try again later or link the account again.",
+	"common_link_again": "Link again",
 	"common_error_session_expired": "Your session has expired. Please sign in again.",
 	"common_error_forbidden": "You don’t have access to this content.",
 	"common_error_not_found": "Not found.",

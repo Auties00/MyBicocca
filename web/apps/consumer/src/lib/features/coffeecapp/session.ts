@@ -179,7 +179,7 @@ async function refresh(
 }
 
 async function currentTokens(scope: SessionScope): Promise<CoffeecAppTokens | undefined> {
-	return (await accountStore.secrets(scope.account.id)).coffeecApp;
+	return (await accountStore.secrets(scope.account.id))?.coffeecApp;
 }
 
 async function storeTokens(

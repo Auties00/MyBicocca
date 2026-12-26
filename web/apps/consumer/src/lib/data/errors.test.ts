@@ -5,7 +5,13 @@ import { createEsse3Api, Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure, ScrapeError } from '@mybicocca/data-api/runtime';
 import { describe, expect, it } from 'vitest';
 import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
-import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
+import {
+	LoginError,
+	NetworkError,
+	ReauthRequiredError,
+	RelayError,
+	ServiceDownError
+} from '#lib/api/errors.ts';
 import { DataFailure, serverMessage, toDataError } from './errors.ts';
 
 /** A failure as the SDK builds it: the server's message, else its code, else the status. */
@@ -104,6 +110,14 @@ describe('toDataError', () => {
 		expect(toDataError(new AffluencesError(failure(400, 'missing_auth_token')))).toMatchObject({
 			kind: 'auth',
 			service: 'affluences'
+		});
+	});
+
+	it('maps a service that is down, or a refusal not settled yet, to unavailable', () => {
+		expect(toDataError(new ServiceDownError('esse3', 'x'))).toEqual({
+			kind: 'unavailable',
+			service: 'esse3',
+			status: 0
 		});
 	});
 
