@@ -5,7 +5,7 @@
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
-import { layoutShift } from '../shift.ts';
+import { layoutShift, needsLayoutShifts } from '../shift.ts';
 import { visit } from '../steps.ts';
 
 /** Pages laid out differently on a phone from the start: a sheet over the map, one column. */
@@ -15,6 +15,7 @@ area(() => {
 	for (const route of pages)
 		scenario(`layout shift ${route}`, async (t, c) => {
 			const d = c.device;
+			await needsLayoutShifts(d, c.site);
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			await visit(d, c.site, route);
 			const value = await layoutShift(d, route, 0);
@@ -24,6 +25,7 @@ area(() => {
 		scenario(`layout shift ${route} at a phone's size`, async (t, c) => {
 			const d = c.device;
 			if (!d.window?.emulated) skip('Phones have their own screen, and real windows no smaller one');
+			await needsLayoutShifts(d, c.site);
 			await resize(d, PHONE);
 			await visit(d, c.site, route);
 			const value = await layoutShift(d, route, 0);
