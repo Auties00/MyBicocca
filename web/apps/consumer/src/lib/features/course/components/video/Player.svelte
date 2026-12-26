@@ -24,6 +24,7 @@
 	import { isTypingTarget } from '#lib/ui/platform.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { tapsBeside } from '#lib/ui/tapBeside.ts';
 	import { formatClock, formatClockLong } from '../../format.ts';
 	import { kalturaEntryQuery } from '../../queries.ts';
 	import { markWatched } from '../../video/completion.ts';
@@ -295,7 +296,7 @@
 	/* Taps: one shows or hides the controls; two on a side skip 10 s. Clicks play and pause. */
 	let lastTap = 0;
 	function pointerup(event: PointerEvent) {
-		if (event.target !== event.currentTarget) return;
+		if (event.target !== event.currentTarget || tapsBeside()) return;
 		if (event.pointerType === 'mouse') {
 			toggle();
 			wake();
