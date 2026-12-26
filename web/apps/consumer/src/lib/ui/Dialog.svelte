@@ -3,7 +3,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
-	import { actionsFill, headingFills } from './lowDialog.ts';
+	import { actionsFill, headingFills, textCutShort } from './lowDialog.ts';
 	import { modal } from './modal.svelte.ts';
 	import { noticeInSight } from './noticeInSight.ts';
 	import { scrollStop } from './scrollStop.ts';
@@ -20,6 +20,11 @@
 		size?: 'sm' | 'md' | 'lg';
 		/** false while something must not be interrupted: no Escape, no outside click, no close button. */
 		dismissible?: boolean;
+		/**
+		 * Its text must be read before its actions (an order with its allergens): where they would leave
+		 * it only a few lines, they come after it and the whole dialog scrolls.
+		 */
+		readFirst?: boolean;
 		/** alertdialog for confirmations that interrupt the user. */
 		role?: 'dialog' | 'alertdialog';
 		/** The user dismissed it (close button, Escape, outside click); not called when `open` is set to false. */
@@ -43,6 +48,7 @@
 		footer,
 		size = 'md',
 		dismissible = true,
+		readFirst = false,
 		role = 'dialog',
 		onclose,
 		onclosed,
@@ -100,6 +106,14 @@
 			dialog.removeAttribute('data-head-scrolls');
 			dialog.removeAttribute('data-tiny');
 		};
+		const typing = () =>
+			document.activeElement?.matches('input, textarea, [contenteditable]') === true &&
+			dialog.contains(document.activeElement);
+		let typed = false;
+		let cutShort = false;
+		const textScale = () =>
+			parseFloat(getComputedStyle(dialog).getPropertyValue('--text-scale')) || 1;
+		const head = dialog.querySelector<HTMLElement>('.head');
 		const heading = dialog.querySelector<HTMLElement>('.heading');
 		const foot = () => dialog.querySelector<HTMLElement>(':scope > .foot');
 		let followed: number | undefined;
@@ -138,13 +152,25 @@
 			// At the same size it only comes: its scrollbar can put the close button under the title, which
 			// is wider and shorter then, and would take it away again, for ever.
 			const now = `${width} ${height}`;
-			const kept = now === size && dialog.hasAttribute('data-head-scrolls');
+			const same = now === size;
+			const kept = same && dialog.hasAttribute('data-head-scrolls');
 			size = now;
 			dialog.toggleAttribute(
 				'data-head-scrolls',
 				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
 			);
-			dialog.toggleAttribute('data-tiny', height < TINY || actionsFill(height, actions));
+			// Only ends while a field is typed in, and at that size after it: the press on an action takes the
+			// focus, the keyboard goes a moment later, and the action must not move from under the finger.
+			typed = typing() || (same && typed);
+			cutShort =
+				readFirst &&
+				((same && cutShort) ||
+					((cutShort || !typed) &&
+						textCutShort(height, head?.offsetHeight ?? 0, actions, textScale())));
+			dialog.toggleAttribute(
+				'data-tiny',
+				height < TINY || actionsFill(height, actions) || cutShort
+			);
 			revealField();
 		};
 		update();

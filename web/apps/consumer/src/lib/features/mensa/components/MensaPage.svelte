@@ -2548,6 +2548,7 @@
 		bind:open={orderOpen}
 		title={m.mensa_review_order()}
 		size="md"
+		readFirst
 		dismissible={!placingOrder}
 		onclose={() => (orderOpen = false)}
 	>

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { actionsFill, headingFills } from './lowDialog.ts';
+import { actionsFill, headingFills, textCutShort } from './lowDialog.ts';
 
 const css = (component: string) => {
 	const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8');
@@ -31,6 +31,21 @@ it('a title and text that leave the form no room scroll with it, others stay in 
 		/\[data-head-scrolls\]\) \.content \{ display: flex; flex-direction: column;[^}]* overflow: auto; \}/
 	);
 	expect(rules).toMatch(/\[data-head-scrolls\]\) \.body \{ overflow: visible; \}/);
+});
+
+it('what must be read before the actions has six lines above them, or stands before them', () => {
+	// The canteen's order in Chromium: its title with the close button, and its two actions.
+	expect(textCutShort(568, 176, 144, 2)).toBe(true); // 320 by 568 px, text at 200%
+	expect(textCutShort(640, 128, 144, 2)).toBe(false); // 360 by 640 px, text at 200%
+	expect(textCutShort(568, 102, 120, 1.5)).toBe(false);
+	expect(textCutShort(568, 58, 68, 1)).toBe(false);
+	// Smaller text asks for no less.
+	expect(textCutShort(300, 58, 68, 0.8)).toBe(true);
+	const page = readFileSync(
+		new URL('../features/mensa/components/MensaPage.svelte', import.meta.url),
+		'utf8'
+	);
+	expect(page).toMatch(/title=\{m\.mensa_review_order\(\)\}[^>]*\sreadFirst\s/);
 });
 
 it.each(['ui/Dialog.svelte', 'ui/Overlay.svelte'])(

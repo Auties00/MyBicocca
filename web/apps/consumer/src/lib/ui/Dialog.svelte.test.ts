@@ -1,5 +1,5 @@
 import { parseHTML } from 'linkedom';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { phoneTurned } from './turnedPhone.svelte.ts';
 
@@ -78,6 +78,7 @@ beforeAll(async () => {
 		Comment: dom.Comment,
 		MutationObserver: Observer,
 		ResizeObserver: Observer,
+		getComputedStyle: () => ({ getPropertyValue: () => '' }),
 		customElements: { get: () => undefined },
 		/* Firefox draws none while the keyboard opens. */
 		requestAnimationFrame: () => 1,
@@ -89,11 +90,18 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
+const show = (props: Partial<ComponentProps<typeof Dialog>> = {}) => {
+	shown = mount(Dialog, {
+		target: page.body,
+		props: { open: true, title: 'Scegli un PIN', ...props }
+	});
+	flushSync();
+};
+
 beforeEach(() => {
 	active = null;
 	Object.assign(viewport, { scale: 0.45, width: 320, height: 575, offsetLeft: 0, offsetTop: 0 });
-	shown = mount(Dialog, { target: page.body, props: { open: true, title: 'Scegli un PIN' } });
-	flushSync();
+	show();
 });
 afterEach(async () => {
 	turn(false);
@@ -155,4 +163,31 @@ it('leaves a zoom made with two fingers alone', () => {
 	turn(true);
 	turn(false);
 	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+});
+
+it('keeps the actions under the finger that leaves a field for them', async () => {
+	await unmount(shown);
+	show({ title: 'Riepilogo ordine', readFirst: true });
+	const field = page.createElement('textarea');
+	const send = page.createElement('button');
+	dialog().append(field, send);
+	Object.defineProperty(page.querySelector('.head'), 'offsetHeight', { value: 180 });
+	const last = () => dialog().hasAttribute('data-tiny');
+	active = field;
+	sees({ height: 300 });
+	expect(last()).toBe(false);
+	/* The press takes the focus, and the keyboard is still there. */
+	active = send;
+	sees({});
+	expect(last()).toBe(false);
+	sees({ height: 575 });
+	expect(last()).toBe(false);
+	/* As low with no field typed in: the actions come after the text, and stay there for a field. */
+	sees({ height: 300 });
+	expect(last()).toBe(true);
+	active = field;
+	sees({});
+	expect(last()).toBe(true);
+	sees({ height: 575 });
+	expect(last()).toBe(false);
 });
