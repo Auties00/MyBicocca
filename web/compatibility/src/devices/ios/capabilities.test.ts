@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIREFOX_ARGUMENTS, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, slotPorts } from './capabilities.ts';
+import { FIREFOX_ARGUMENTS, IDLE_WAIT, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, slotPorts } from './capabilities.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { encodeArgs, needsTurn, videoSize } from './film.ts';
 import { Abandoned } from '../device.ts';
@@ -49,6 +49,13 @@ test("Safari's console is kept from iOS 17 to 26, with nothing of the system log
 test('no other iOS session streams the simulator\'s system log', () => {
 	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
 		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
+});
+
+test('no touch waits 10 s for an app that never says its animations are over', () => {
+	assert.equal(IDLE_WAIT, 1);
+	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
+		for (const version of ['15.5', '17.5', '26.5'])
+			assert.equal(capabilities(target(browser), { ...inputs, version })['appium:waitForIdleTimeout'], IDLE_WAIT, `${browser} ${version}`);
 });
 
 test("Safari is driven through Appium's web context with a long connect timeout", () => {

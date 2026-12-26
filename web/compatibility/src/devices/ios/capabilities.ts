@@ -57,6 +57,9 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
 	return { 'appium:wdaLocalPort': 8200 + slot, 'appium:mjpegServerPort': 9200 + slot };
 }
 
+/** How long a touch waits for the browser's animations to end, in seconds (XCTest's own wait is 10). */
+export const IDLE_WAIT = 1;
+
 /**
  * Whether Safari's console is kept, for the errors its own scripts throw in the page (ownScripts.ts): iOS
  * 17 and later. Not on iOS 27, whose simulator pays for the log session with half a core (see
@@ -92,6 +95,13 @@ export function capabilities(
 		'appium:wdaLaunchTimeout': 300000,
 		'appium:wdaStartupRetries': 1,
 		'appium:showXcodeLog': true,
+		// XCTest waits before and after each touch until the app draws no animation, by default up to 10 s.
+		// Safari of iOS 26.5 now and then never says so again, from a tap in a sign-in form on until it is
+		// started afresh: every touch then took 20 s more, for 26 to 52 minutes of a pass (4 times in 69
+		// typed passwords, 25 and 26 Dec 2026). A Safari that comes to rest within a second is waited for as
+		// before, and that a control stands still the suite sees to itself: its box must be the same before
+		// and after its markers (device.ts, mark). Other apps keep XCTest's 10 s (ui.ts, turnTo).
+		'appium:waitForIdleTimeout': IDLE_WAIT,
 		// No stream of the simulator's system log for the session: nothing reads it (the evidence asks
 		// `log show` and the crash reports themselves, provision.ts), and on iOS 27.2 the stream and the
 		// log daemon serving it took 59% of a core of the host's 3 on average (CI run 51343538369).
