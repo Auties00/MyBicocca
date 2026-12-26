@@ -412,6 +412,14 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		open: [press('main button', 'Vedi calendari')]
 	},
 	{
+		// A menu opened inside a sheet: under it, out of sight, in browsers without popovers of their own.
+		name: 'calendar-menu',
+		uses: ['calendar/components/CalendarList'],
+		route: 'calendar?view=week',
+		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label="Altre azioni per Lezioni"]')],
+		shows: see('[popover] [role=menu]')
+	},
+	{
 		name: 'calendar-import',
 		uses: ['calendar/components/CalendarsSheet', 'calendar/components/CalendarLinkForm'],
 		route: 'calendar?view=week',
@@ -546,6 +554,19 @@ export const calendarFlows: readonly Flow[] = listOf(Flow, 'Calendar flows').par
 ]);
 
 export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
+	{
+		// A tap beside a menu opened inside a sheet closes the menu, and the sheet stays.
+		name: 'calendar-menu-beside',
+		route: 'calendar?view=week',
+		steps: [
+			press('main button', 'Vedi calendari'),
+			press(DIALOG + ' button[aria-label="Altre azioni per Lezioni"]'),
+			see('[popover] [role=menu]'),
+			press(DIALOG + ' h2'),
+			gone('[popover] [role=menu]'),
+			see(DIALOG + ' h2')
+		]
+	},
 	{
 		// The PIN is asked one field at a time, so that no browser takes the dialog for a new account's
 		// password and covers it with a strong password offer (Safari did, with PIN and confirmation

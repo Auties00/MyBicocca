@@ -111,9 +111,9 @@ async function calendarsBeside(d: Device, site: Site) {
 async function calendarMenu(d: Device, site: Site) {
 	await openLayer(d, site, layerNamed('calendars'));
 	await runSteps(d, [{ do: 'press', css: 'dialog[open] button[aria-label="Altre azioni per Lezioni"]' }]);
-	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind === 'popover', "a calendar's menu to open");
+	await untilSaying(d, () => d.call('depth', [], { again: true }), (depth) => depth > 1, "a calendar's menu to open");
 	await settled(d);
-	const out = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('Cannot be scrolled'));
+	const out = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => /^(Cannot be scrolled|An open menu under)/.test(problem));
 	if (out.length) throw Error(`a calendar's menu: ${out.join(' || ')}`);
 }
 

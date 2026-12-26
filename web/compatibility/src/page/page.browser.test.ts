@@ -852,6 +852,46 @@ for (const browserName of browsers)
 			);
 		});
 
+		test('the audit finds an open menu that lies under the sheet it was opened in', async () => {
+			await open('clean');
+			/** The menu stands inside the sheet or at the end of the page, as the app put it; what is opened last lies on top. */
+			const under = async (menuIn: 'dialog' | 'body', openerIn: 'dialog' | 'body', last: 'menu' | 'sheet') => {
+				await browser.execute(
+					(menuIn: string, openerIn: string, last: string) => {
+						document.querySelectorAll('dialog, .menu-test').forEach((e) => e.remove());
+						const dialog = document.createElement('dialog');
+						dialog.style.cssText = 'width:300px;height:300px';
+						document.body.append(dialog);
+						const menu = document.createElement('div');
+						menu.className = 'menu-test';
+						menu.id = 'menu-test';
+						menu.popover = 'manual';
+						menu.innerHTML = '<button style="width:100px;height:60px">Rinomina</button>';
+						document.querySelector(menuIn)!.append(menu);
+						const button = document.createElement('button');
+						button.className = 'menu-test';
+						button.setAttribute('aria-controls', menu.id);
+						button.textContent = 'Menu';
+						document.querySelector(openerIn)!.append(button);
+						if (last === 'sheet') menu.showPopover();
+						dialog.showModal();
+						if (last === 'menu') menu.showPopover();
+					},
+					menuIn,
+					openerIn,
+					last
+				);
+				return (await call('audit')).filter((p) => p.startsWith('An open menu'));
+			};
+			assert.deepEqual(await under('dialog', 'dialog', 'menu'), [], 'on top');
+			assert.match(
+				(await under('body', 'dialog', 'sheet')).join(' | '),
+				/^An open menu under something else: div\.menu-test "Rinomina" under dialog "Menu"$/
+			);
+			assert.deepEqual(await under('body', 'body', 'sheet'), [], 'the menu the sheet was opened from');
+			await browser.execute(() => document.querySelectorAll('dialog, .menu-test').forEach((e) => e.remove()));
+		});
+
 		test('the audit finds a button off the side of its sheet, though it can be scrolled to', async () => {
 			await open('clean');
 			const problems = async (columns: string, row = '') => {
