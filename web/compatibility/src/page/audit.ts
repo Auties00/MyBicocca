@@ -51,6 +51,27 @@ function sideways(): string | undefined {
 }
 
 /**
+ * The page laid out wider than the screen shows it, at the scale the page asked for: its right part is
+ * then a pan away, closers and footer buttons included. A page zoomed by the person or by the browser
+ * (Firefox zooms to a field) shows part of itself by nature, so only a scale within 0.02 of the
+ * viewport's own initial-scale counts (31-phone-firefox-1 and 29-phone-chrome-1 in CI: "width=569,
+ * initial-scale=0.975" with 450 pixels shown, and every press there found no marker).
+ */
+function widerThanShown(): string | undefined {
+	const vv = window.visualViewport;
+	if (!vv) return undefined;
+	const content = document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '';
+	const asked = Number(/initial-scale=([\d.]+)/.exec(content)?.[1] ?? 1);
+	if (Math.abs(vv.scale - asked) > 0.02) return undefined;
+	// What the screen shows, in the page's pixels at the scale the page asked for: within the 0.02 above,
+	// the scale may still differ a little from it (the app accepts that after a field is left).
+	const laid = document.documentElement.clientWidth;
+	const shown = (vv.width * vv.scale) / asked;
+	if (laid - shown <= 2) return undefined;
+	return `The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
+}
+
+/**
  * The smallest visible part of a control that still counts as reachable: about a line of small text,
  * which a finger aims at on purpose (a stacked card's title row). A sliver a few pixels wide is not
  * pressed on purpose, so a control showing only that stays covered.
@@ -629,6 +650,8 @@ export async function audit(scope?: string): Promise<string[]> {
 	if (!root) return ['Missing ' + scope];
 	const wide = sideways();
 	if (wide) problems.push(wide);
+	const wider = widerThanShown();
+	if (wider) problems.push(wider);
 	problems.push(...held(root), ...menusUnder());
 	const home = { left: scrollX, top: scrollY };
 	try {

@@ -728,6 +728,48 @@ for (const browserName of browsers)
 			assert.equal(shown?.code, null);
 		});
 
+		test('the audit says a page laid out wider than the screen shows at the scale it asked, not one a little zoomed', async () => {
+			await open('clean');
+			// The visible part as a phone reports it: a stand-in, the window's own being the whole window.
+			const fake = (scale: number, asked: number, short: number) =>
+				browser.execute(
+					(scale, asked, short) => {
+						let meta = document.querySelector('meta[name="viewport"]');
+						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
+						meta.setAttribute('content', `width=device-width, initial-scale=${asked}`);
+						const laid = document.documentElement.clientWidth;
+						const width = ((laid - short) * asked) / scale;
+						const real = window.visualViewport!;
+						Object.defineProperty(window, 'visualViewport', {
+							configurable: true,
+							value: {
+								width,
+								height: real.height,
+								scale,
+								offsetLeft: 0,
+								offsetTop: 0,
+								pageLeft: scrollX,
+								pageTop: scrollY,
+								addEventListener: () => {},
+								removeEventListener: () => {}
+							}
+						});
+					},
+					scale,
+					asked,
+					short
+				);
+			const wider = async () => (await call('audit')).filter((p) => p.startsWith('The page is laid out'));
+			await fake(0.975, 0.975, 76);
+			assert.match((await wider()).join(' | '), /^The page is laid out 76 px wider than the screen shows: \d+ px at scale 0\.975, \d+ shown at the scale asked \(0\.975\)$/);
+			await fake(1.015, 1, 0);
+			assert.deepEqual(await wider(), [], 'zoomed a little past the scale asked, all of it shown');
+			await fake(0.862, 0.843, 0);
+			assert.deepEqual(await wider(), [], 'Firefox a little off the scale asked, all of it shown');
+			await fake(1.5, 1, 300);
+			assert.deepEqual(await wider(), [], 'a page the person zoomed');
+		});
+
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
 			await open('stacked');
 			const problems = await call('audit');
