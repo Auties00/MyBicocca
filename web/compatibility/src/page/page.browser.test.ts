@@ -1346,6 +1346,47 @@ for (const browserName of browsers)
 			assert.ok(why.length <= 300, why);
 		});
 
+		test('axe takes nothing outside a modal sheet for covering its button, and a finding of the sheet\'s own stays', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				// The fixture's pinned row (fixed at the foot) is taken away: the sheet's foot is the sheet's alone.
+				document.getElementById('pinned-row')?.remove();
+				const sheet = document.createElement('dialog');
+				sheet.id = 'covered-sheet';
+				sheet.style.cssText = 'position:fixed;inset:auto 0 0;width:auto;max-width:none;margin:0;border:0;padding:0';
+				// A small button of the sheet 2 px above a link of the sheet: too small and too close, the sheet's own
+				// finding, which stays. Last, at the foot, a full-width "Apri corso" with the sheet's own "Maps" 2 px
+				// above it, as in the app's lesson sheet.
+				sheet.innerHTML =
+					'<div style="position:relative;height:66px"><button id="neighbour" style="position:absolute;left:0;top:0;width:20px;height:12px;margin:0;padding:0;font-size:8px">n</button>' +
+					'<a id="below-neighbour" href="#d" style="position:absolute;left:0;right:0;top:14px;display:block;height:52px">Mappa</a></div>' +
+					'<a id="maps" href="#m" style="display:block;height:52px;margin-bottom:2px">Maps</a>' +
+					'<a id="over-bar" href="#c" style="display:block;height:52px">Apri corso</a>';
+				document.body.append(sheet);
+				sheet.showModal();
+				// A bar from outside the sheet drawn over the foot of "Apri corso": shown after the sheet, it stands over
+				// it in the top layer, inert as all outside a modal dialog is, so a press there meets the button, as
+				// Safari 15.5 lets the tab bar behind a sheet count as over its button ("axe layer event").
+				const over = document.getElementById('over-bar')!.getBoundingClientRect();
+				const bar = Object.assign(document.createElement('div'), { id: 'outside-bar' });
+				bar.innerHTML = '<a href="#t" style="display:block;height:100%">Tab</a>';
+				bar.setAttribute('popover', 'manual');
+				bar.style.cssText = `position:fixed;margin:0;inset:auto;left:0;right:0;top:${over.top + 12}px;height:40px;background:#eee`;
+				document.body.append(bar);
+				(bar as HTMLElement & { showPopover(): void }).showPopover();
+			});
+			const reached = await browser.execute(() => {
+				const box = document.getElementById('over-bar')!.getBoundingClientRect();
+				return document.getElementById('over-bar')!.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 8));
+			});
+			assert.ok(reached, 'a press on the bar over the button meets the button: the bar is inert');
+			const sized = (await call('axe', '#covered-sheet')).violations.find((v) => v.rule === 'target-size');
+			const targets = sized?.nodes.map((n) => n.target) ?? [];
+			assert.ok(!targets.includes('#over-bar'), 'the bar from outside covers nothing, and Maps above is far enough from the whole button: ' + JSON.stringify(sized));
+			assert.ok(!targets.includes('#maps'), 'Maps itself stands: ' + JSON.stringify(sized));
+			assert.ok(targets.includes('#neighbour'), "the sheet's own small button next to its link stays: " + JSON.stringify(sized));
+		});
+
 		test('axe says why, the dialog on top first, also with long selectors and a browser that cannot tell :modal', async () => {
 			await open('bars');
 			await browser.execute(() => {
