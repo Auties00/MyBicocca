@@ -222,16 +222,24 @@ function openPopover(e: Element) {
 }
 
 /**
+ * The least a box measures to count as one: a pixel, less what laying it out rounds away. Chrome lays a
+ * page out in 64ths of a screen pixel, so at a pixel ratio of 2.4 a 1 px box is 153 of them and
+ * measures 0.9961 px: the phones' visually hidden page title was "missing" on every phone page at 384
+ * dpi (android-29-phone-chrome-1, 33 and 37.0-phone-chrome-1 in CI; measured on the API 34 emulator at
+ * 720x1280 and 384 dpi, Chrome 159, 25 Dec 2026), and found at 300 and 320 dpi. The rounding takes
+ * less than a 64th of a screen pixel, at a pixel ratio of 1 or more less than a 64th of a CSS pixel.
+ */
+const LEAST_BOX = 1 - 1 / 32;
+
+/**
  * What keeps a person from pressing this element, or nothing when it (or the label of a field the
  * design draws itself) can be seen and reached.
  */
 function unpressable(e: Control): string | undefined {
 	const target = pressedFor(e);
 	const box = target.getBoundingClientRect();
-	if (e !== document.documentElement && (box.width < 1 || box.height < 1))
-		// To three decimals, with where it lies and the page's pixel ratio and zoom: a 1 px box at a
-		// fraction of a pixel may measure a little less (13 phone pages' visually hidden h1 "missing" on
-		// android-29-phone-chrome-1, CI run 51769718450, at 384 dpi, a ratio of 2.4; not measured yet).
+	if (e !== document.documentElement && (box.width < LEAST_BOX || box.height < LEAST_BOX))
+		// To three decimals, with where it lies and the page's pixel ratio and zoom.
 		return `no box (${+box.width.toFixed(3)}x${+box.height.toFixed(3)} at ${+box.left.toFixed(3)},${+box.top.toFixed(3)}; devicePixelRatio ${devicePixelRatio}, scale ${+(window.visualViewport?.scale ?? 1).toFixed(3)}, ${innerWidth} wide laid out, ${+(window.visualViewport?.width ?? innerWidth).toFixed(1)} shown)`;
 	const visibility = styleOf(target).visibility;
 	if (visibility !== 'visible') return 'visibility ' + visibility;
