@@ -100,7 +100,7 @@
 			{back.label}
 		</a>
 	{/if}
-	<div class="row">
+	<div class={['row', { unsettled: skeleton !== undefined }]}>
 		<div class="titles">
 			{#if eyebrow}
 				<p class={['eyebrow', { code: eyebrowCode }]} translate={eyebrowCode ? 'no' : undefined}>
@@ -319,6 +319,23 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	/*
+	 * Beside the title or under it: the texts still to come decide. Shown before, the actions would jump
+	 * across the page as those arrive. After 2 s they show all the same: a text may be slow, or never
+	 * come. Phones hide the texts, and from 1024px the actions have a column.
+	 */
+	@media (600px <= width < 1024px) {
+		.unsettled .actions {
+			animation: wait 1ms 2s backwards;
+		}
+	}
+
+	@keyframes wait {
+		from {
+			visibility: hidden;
+		}
 	}
 
 	/* Svelte's anchors are text nodes, so :empty never matches: no element child means empty. */
