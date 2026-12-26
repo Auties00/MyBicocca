@@ -25,6 +25,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, paint, seek, target, toastOver, unseen } from './seek.ts';
+import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
@@ -72,6 +73,7 @@ export const api = {
 	seek,
 	pressArm,
 	pressSeen,
+	historyMoves,
 	target,
 	paint,
 	erase,

@@ -40,12 +40,16 @@ test('a device whose own tab or web context is gone is not alive, so the suite r
  * A tab whose document and address follow a script of [after ms, document, address]: the latest step
  * reached is the tab's state. `next` resolves once the document differs, as the channels do.
  */
-function tab(script: [number, string, string][]): PageChannel {
+function tab(script: [number, string, string, { outside: number; own: number }?][]): PageChannel {
 	const start = Date.now();
 	const now = () => script.filter(([at]) => Date.now() - start >= at).at(-1)!;
 	return {
 		kind: 'probe',
-		call: async () => now()[2],
+		// The address, and the page's history moves as the latest step that names them says.
+		call: async (name: string) =>
+			name === 'historyMoves'
+				? (script.filter(([at, , , moves]) => Date.now() - start >= at && moves).at(-1)?.[3] ?? { outside: 0, own: 0 })
+				: now()[2],
 		document: async () => now()[1],
 		next: async (after, timeout = 1000) => {
 			const end = Date.now() + timeout;
@@ -81,6 +85,31 @@ test('Back that changes nothing fails, saying where the tab still is', async () 
 	await assert.rejects(
 		traversed(tab([[0, 'doc-1', '/calendar?view=week']]), 'doc-1', '/calendar?view=week', 'Back', { timeout: 600 }),
 		/Back: no new document and no new address in this tab within 600 ms \(still at \/calendar\?view=week\)/
+	);
+});
+
+test('Back to another entry of the same address is done once the page holds still there, and said', async () => {
+	// After a sign-out put the library's page in place of the account page: Back lands on the library again.
+	const page = tab([
+		[0, 'doc-1', '/services/library', { outside: 0, own: 0 }],
+		[150, 'doc-1', '/services/library', { outside: 1, own: 0 }]
+	]);
+	assert.equal(await traversed(page, 'doc-1', '/services/library', 'Back', { timeout: 3000, settle: 200, movesBefore: 0 }), 'same-address');
+	assert.equal(
+		await traversed(tab([[0, 'doc-1', '/a'], [100, 'doc-1', '/b']]), 'doc-1', '/a', 'Back', { timeout: 3000, settle: 200, movesBefore: 0 }),
+		'moved'
+	);
+});
+
+test("the app's own history.back is not taken for Back, which then fails as one that did nothing", async () => {
+	// A dialog closing by Back on its own: a popstate of the page's, at the same address.
+	const page = tab([
+		[0, 'doc-1', '/services', { outside: 0, own: 0 }],
+		[100, 'doc-1', '/services', { outside: 0, own: 1 }]
+	]);
+	await assert.rejects(
+		traversed(page, 'doc-1', '/services', 'Back', { timeout: 800, settle: 200, movesBefore: 0 }),
+		/Back: no new document and no new address in this tab within 800 ms \(still at \/services\)/
 	);
 });
 

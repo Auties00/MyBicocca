@@ -290,6 +290,25 @@ for (const browserName of browsers)
 			assert.match(after?.click ?? '', /Save/, `the click counted on the page ${restored ? 'restored' : 'loaded again'}`);
 		});
 
+		test('historyMoves tells the app\u2019s own history.back from a Back of the browser\u2019s', async () => {
+			await open('controls');
+			await browser.execute(() => {
+				history.pushState({}, '', '#one');
+				history.pushState({}, '', '#two');
+			});
+			const before = await call('historyMoves');
+			// The app going back itself, as a dialog closing by Back does.
+			await browser.execute(() => history.back());
+			await browser.waitUntil(async () => (await call('historyMoves')).own > before.own, { timeout: 5000 });
+			assert.equal((await call('historyMoves')).outside, before.outside, 'not the browser\u2019s Back');
+			// A popstate with no call of the app's before it, as the browser's Back gives (geckodriver's own
+			// back() waits for a load that a same-document entry never makes: the event is given instead).
+			await new Promise((resolve) => setTimeout(resolve, 1100));
+			await browser.execute(() => dispatchEvent(new PopStateEvent('popstate', { state: null })));
+			assert.equal((await call('historyMoves')).outside, before.outside + 1);
+			assert.equal((await call('historyMoves')).own, before.own + 1);
+		});
+
 		test('seek finds a title a fixed dialog\u2019s own scrolling took above the window, and scrolls it back', async () => {
 			await open('fixed-scroll');
 			assert.equal(await call('seek', { css: '#sheet-title', text: 'Confirm the PIN' }), 'found');

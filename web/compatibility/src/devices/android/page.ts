@@ -342,6 +342,17 @@ export function openedDocument(live: { id: string; connectedAt: number }[], clai
 	return fresh[0]?.id;
 }
 
+/** The page's history moves (page `historyMoves`), or undefined where it cannot be asked. */
+export function historyMovesOf(page: PageChannel): Promise<{ outside: number; own: number } | undefined> {
+	return page.call('historyMoves', [], { again: true, timeout: 5000 }).then(
+		(moves) => moves as { outside: number; own: number },
+		(error: unknown) => {
+			if (isDead(error)) throw error;
+			return undefined;
+		}
+	);
+}
+
 /** The page's address now, or undefined when no document answers; a dead browser throws. */
 export function addressOf(page: PageChannel): Promise<string | undefined> {
 	return page.call('url', [], { again: true, timeout: 5000 }).then(
@@ -361,14 +372,20 @@ export function addressOf(page: PageChannel): Promise<string | undefined> {
  * the same. A same-document move counts once it has settled: the same address `settle` ms apart and
  * no new document meanwhile (a route that redirects, or a page that is replaced, is waited out).
  * Whether it reached the right entry is for the step after it, which checks the address it wants.
+ * An entry of the same address (the app put one in place of another, as a sign-out does) changes
+ * neither: then only a popstate from outside the page tells it (page `historyMoves`, counted before
+ * the key as `movesBefore`; the app's own history.back is not counted), and it counts once the page has
+ * held still `settle` ms. That one is given back as `same-address`, to be said: another entry of the same
+ * address, or a Back the app undid itself (a guard that cancels the navigation goes back with its own
+ * history.go), or a dialog it closed; the step after it checks what it wants.
  */
 export async function traversed(
 	page: PageChannel,
 	before: string,
 	from: string | undefined,
 	what: string,
-	{ timeout = 30_000, settle = 500 } = {}
-): Promise<void> {
+	{ timeout = 30_000, settle = 500, movesBefore }: { timeout?: number; settle?: number; movesBefore?: number } = {}
+): Promise<'moved' | 'same-address'> {
 	const end = Date.now() + timeout;
 	const moved = async (ms: number) =>
 		page.next(before, ms).then(
@@ -378,18 +395,27 @@ export async function traversed(
 				return false;
 			}
 		);
+	const outside = async () => {
+		if (movesBefore === undefined) return false;
+		const moves = await historyMovesOf(page);
+		return moves !== undefined && moves.outside > movesBefore;
+	};
 	let seen: string | undefined;
 	for (;;) {
-		if (await moved(Math.min(1000, Math.max(100, end - Date.now())))) return;
+		if (await moved(Math.min(1000, Math.max(100, end - Date.now())))) return 'moved';
 		const now = await addressOf(page);
 		if (now !== undefined && from !== undefined && now !== from) {
 			// Moved within the document: once more after `settle`, still there and no new document.
-			if (now === seen) return;
+			if (now === seen) return 'moved';
 			seen = now;
-			if (await moved(settle)) return;
+			if (await moved(settle)) return 'moved';
 			const again = await addressOf(page);
-			if (again === now) return;
+			if (again === now) return 'moved';
 			seen = again;
+		} else if (now !== undefined && now === from && (await outside())) {
+			// Another entry of the same address: counted once the page holds still there.
+			if (await moved(settle)) return 'moved';
+			if ((await addressOf(page)) === from) return 'same-address';
 		}
 		if (Date.now() > end)
 			throw Error(`${what}: no new document and no new address in this tab within ${timeout} ms (still at ${now ?? 'an address no document says'})`);

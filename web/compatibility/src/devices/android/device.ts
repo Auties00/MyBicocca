@@ -64,7 +64,7 @@ import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { addressOf, afterRebuild, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { setTimeZone } from './provision.ts';
@@ -1192,8 +1192,12 @@ export class AndroidDevice implements Device {
 		const page = this.#channel();
 		const before = await page.document();
 		const from = await addressOf(page);
+		const movesBefore = (await historyMovesOf(page))?.outside;
 		await this.#e.keyevent(BACK);
-		await traversed(page, before, from, 'Back');
+		const how = await traversed(page, before, from, 'Back', { movesBefore });
+		// For a student, a Back that seems to do nothing: said wherever it happens.
+		if (how === 'same-address')
+			console.log(`Back changed neither the document nor the address (${from}): another entry of it, or the app undid it`);
 		checkLease('Going back');
 	}
 
@@ -1206,8 +1210,11 @@ export class AndroidDevice implements Device {
 		}
 		const before = await page.document();
 		const from = await addressOf(page);
+		const movesBefore = (await historyMovesOf(page))?.outside;
 		await menu(this.#ui, '(?i)^(forward|avanti)$');
-		await traversed(page, before, from, 'Forward');
+		const how = await traversed(page, before, from, 'Forward', { movesBefore });
+		if (how === 'same-address')
+			console.log(`Forward changed neither the document nor the address (${from}): another entry of it, or the app undid it`);
 		checkLease('Going forward');
 	}
 
