@@ -274,3 +274,17 @@ it('a long word widens no page: a release keeps its name whole, a building break
 		'grid-auto-columns': 'auto'
 	});
 });
+
+it('"Programmazione" stands whole in a row between its icon, its grade and its arrow', () => {
+	const row = css('ui/ListRow.svelte');
+	const narrow = '.inner { column-gap: 8px; }';
+	expect(row).toContain(`@container (width < 288px) { ${narrow} }`);
+	// Where a browser knows no container queries the window decides, scrollbar and all.
+	expect(row).toMatch(
+		/@supports not \(container-type: inline-size\) \{ @media \(width < 336px\) \{ \.inner \{ column-gap: 8px; \} \}/
+	);
+	// A 320 px window's row beside a scrollbar is 273 px: five columns, one or two of them empty.
+	const name = (gap: number) => 273 - 2 * 16 - 44 - 27 - 18 + 4 - 4 * gap;
+	expect(name(12)).toBeLessThan(121);
+	expect(name(8)).toBeGreaterThanOrEqual(121);
+});
