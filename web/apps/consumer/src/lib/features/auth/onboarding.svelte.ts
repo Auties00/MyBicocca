@@ -1,7 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the courses map is replaced whole; the others are bookkeeping nothing renders */
 import { SvelteSet } from 'svelte/reactivity';
 import { v4 as randomUUID } from 'uuid';
-import { holdOnboarding } from '#lib/data/orphans.ts';
+import { ACCOUNTS_LOCK, holdOnboarding } from '#lib/data/orphans.ts';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import type { CoffeecAppApi } from '@mybicocca/data-api/coffeecapp';
@@ -11,6 +11,8 @@ import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
 import { isOpenCareer, orderedCareers } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
+import { accountStore } from '#lib/data/accountStore.ts';
+import { withLock } from '#lib/data/locks.ts';
 import { accountPrefix } from '#lib/data/keys.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import {
@@ -166,6 +168,19 @@ function pageFill(pages: readonly number[], shown: number | undefined): number {
 /** How the services are reached before the account exists: the demo's fixtures in the demo. */
 async function deviceTransport(): Promise<Transport> {
 	return __DEMO__ ? (await import('#lib/demo/transport.ts')).demoTransport : liveTransport;
+}
+
+/**
+ * Forgets what a staged account left in the cache, unless an account of that id has been committed
+ * meanwhile: the same setup finished in another tab, whose account's pages these are now. Read and
+ * removed under the lock commits take, so no commit lands between the two. Storage that fails or gives
+ * no answer, or a lock not had, keeps them; what no account owns goes at a later start (orphans.ts).
+ */
+async function forgetStaged(accountId: string): Promise<void> {
+	await withLock(ACCOUNTS_LOCK, async () => {
+		if ((await accountStore.accounts()).some(({ id }) => id === accountId)) return;
+		await cache.remove(accountPrefix(accountId));
+	}).catch(() => undefined);
 }
 
 export class OnboardingController {
@@ -644,7 +659,7 @@ export class OnboardingController {
 	 * not while this tab is at the sign-in itself, which comes back to both.
 	 */
 	dispose(): void {
-		if (!this.#committed && !this.moodle.leaving) void cache.remove(accountPrefix(this.#accountId));
+		if (!this.#committed && !this.moodle.leaving) void forgetStaged(this.#accountId);
 		this.#releaseStaged();
 		this.moodle.finished();
 	}
@@ -673,7 +688,7 @@ export class OnboardingController {
 
 		// Clear downstream sessions if the student went back and signed in with a different identity.
 		if (previousUsername && previousUsername !== result.session.username) {
-			void cache.remove(accountPrefix(this.#accountId));
+			void forgetStaged(this.#accountId);
 			this.#stage(randomUUID());
 			this.moodle.finished();
 			this.#scopes.clear();
