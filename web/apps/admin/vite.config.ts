@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url';
 import { labServer } from '@mybicocca/lab-server/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import Icons from 'unplugin-icons/vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [
@@ -17,6 +18,7 @@ export default defineConfig({
 				assets: 'build',
 				fallback: 'index.html'
 			})
-		})
+		}),
+		Icons({ compiler: 'svelte' })
 	]
 });

@@ -31,9 +31,8 @@ export function labServer(persistTo: string): Plugin {
 						BUILDINGS: { className: 'LabBuilding', useSQLite: true },
 						REGISTRY: { className: 'LabRegistry', useSQLite: true }
 					},
-					durableObjectsPersist: `${persistTo}/objects`,
 					r2Buckets: ['FILES'],
-					r2Persist: `${persistTo}/files`,
+					resourcePersistencePath: persistTo,
 					bindings: {
 						LAB_BUILDINGS: 'U14',
 						LAB_EDITORS: DEV_USER,

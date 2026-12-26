@@ -1,13 +1,21 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { EVENTS, JOURNEYS, VITALS } from '@mybicocca/telemetry';
 
 	interface AdminSection {
 		title: string;
 		description: string;
 		stat: string;
+		href?: '/lab';
 	}
 
 	const sections: readonly AdminSection[] = [
+		{
+			title: 'Indoor navigation Lab',
+			description: 'Floor plans, beacons, checkpoints and recordings of the mapped buildings.',
+			stat: 'Shared live with the Lab phones',
+			href: '/lab'
+		},
 		{
 			title: 'Telemetry & Metrics',
 			description: 'Journey timings, web vitals, and error rates ingested by the Cloudflare relay.',
@@ -38,7 +46,10 @@
 	<section class="grid" aria-label="Admin modules">
 		{#each sections as section (section.title)}
 			<article class="card">
-				<h2>{section.title}</h2>
+				<h2>
+					{#if section.href}<a href={resolve(section.href)}>{section.title}</a>
+					{:else}{section.title}{/if}
+				</h2>
 				<p>{section.description}</p>
 				<p class="stat">{section.stat}</p>
 			</article>
