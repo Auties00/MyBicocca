@@ -137,11 +137,10 @@
 		if (byHand) keepInside(surface, room);
 	}
 
-	/* The classes at once, for what is measured next. */
+	/* In the DOM at once, for what is measured next. */
 	function setSide(box: HTMLElement, value: boolean) {
-		const before = side;
 		turned = value;
-		box.classList.replace(before, side);
+		box.dataset.side = side;
 	}
 
 	function setByHand(box: HTMLElement, value: boolean) {
@@ -258,12 +257,17 @@
 
 {@render trigger(triggerProps)}
 
-<!-- The wrapper stays where Svelte put it when the surface moves. -->
+<!--
+	The wrapper stays where Svelte put it when the surface moves. No class of the surface may be part of
+	a value that changes: Svelte then writes them all, without the one the polyfill keeps it open by.
+-->
 <div class="place">
 	<div
 		bind:this={surface}
 		{id}
-		class={['popover', side, { manual: byHand }]}
+		class="popover"
+		class:manual={byHand}
+		data-side={side}
 		popover="auto"
 		role={kind === 'menu' ? 'presentation' : 'dialog'}
 		aria-label={kind === 'menu' ? undefined : label}
@@ -346,32 +350,32 @@
 		}
 	}
 
-	.bottom-start {
+	[data-side='bottom-start'] {
 		position-area: block-end span-inline-end;
 	}
 
-	.bottom-end {
+	[data-side='bottom-end'] {
 		position-area: block-end span-inline-start;
 		--origin: top right;
 	}
 
-	.top-start {
+	[data-side='top-start'] {
 		position-area: block-start span-inline-end;
 		--origin: bottom left;
 		--from-y: 4px;
 	}
 
-	.top-end {
+	[data-side='top-end'] {
 		position-area: block-start span-inline-start;
 		--origin: bottom right;
 		--from-y: 4px;
 	}
 
-	.right-start {
+	[data-side='right-start'] {
 		position-area: inline-end span-block-end;
 	}
 
-	.right-end {
+	[data-side='right-end'] {
 		position-area: inline-end span-block-start;
 		--origin: bottom left;
 		--from-y: 4px;
@@ -386,18 +390,18 @@
 		inset: var(--y) auto auto var(--x);
 	}
 
-	.manual.bottom-end,
-	.manual.top-end {
+	.manual[data-side='bottom-end'],
+	.manual[data-side='top-end'] {
 		translate: -100% 0;
 	}
 
-	.manual.top-start,
-	.manual.top-end,
-	.manual.right-end {
+	.manual[data-side='top-start'],
+	.manual[data-side='top-end'],
+	.manual[data-side='right-end'] {
 		translate: var(--tx, 0) -100%;
 	}
 
-	.manual.top-end {
+	.manual[data-side='top-end'] {
 		--tx: -100%;
 	}
 </style>
