@@ -74,8 +74,8 @@ import {
 import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
-import { BrowserWindows, untilInteractive } from './windows.ts';
 import { madeUpCamera } from '../../config/camera.ts';
+import { BrowserWindows, TabStrips, untilInteractive } from './windows.ts';
 
 export type DesktopTarget =
 	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
@@ -123,13 +123,6 @@ type Session = WebdriverIO.Browser;
 /** Browsers that tell their pages a made-up screen by default (Desktop.#screenMetrics). */
 const MADE_UP_SCREEN = new Set<DesktopName>(['brave']);
 
-/**
- * Tabs' contents of the browser's own that are no tabs (Desktop.surfaces): Opera's Speed Dial, kept
- * loaded once its tab is closed (#ownTab), the start page it preloads, and its address bar dropdown,
- * of type `page` once it has been shown.
- */
-const OWN_PAGE = /^chrome:\/\/(?:startpage|startpageshared|address-bar-dropdown)\//;
-
 /** A screen as DevTools' Emulation.getScreenInfos gives it, in CSS pixels as the page's `screen`. */
 interface ScreenInfo {
 	left: number;
@@ -176,6 +169,7 @@ class Desktop implements DesktopDevice {
 	readonly #calls: PageCalls;
 	readonly #settings: BrowserSettings;
 	readonly #windows: BrowserWindows<Desktop>;
+	readonly #tabStrips = new TabStrips();
 	#session?: Session;
 	#driver?: Driver;
 	#current = '';
@@ -1097,19 +1091,23 @@ class Desktop implements DesktopDevice {
 	}
 
 	/**
-	 * The handles among these whose DevTools target is the browser's own interface: of type `other`
-	 * (Opera's address bar dropdown, in no window), or Opera's shared start page, a tab's Speed Dial
-	 * kept loaded beside the window's tabs once the first one leaves it, of type `page` but in no tab
-	 * strip, and loaded again under a new handle as soon as it is closed.
+	 * The handles among these whose DevTools target is the browser's own interface: of type `other`,
+	 * or a page in no window's tab strip, as `Browser.getWindowForTarget` tells (TabStrips): the footer
+	 * of Chrome's new tab page (Chrome 141), Vivaldi's whole window, Opera's address bar dropdown once
+	 * shown and its Speed Dial, kept loaded beside the tabs. Closed, they come back under a new handle.
 	 */
 	async surfaces(handles: string[]): Promise<Set<string>> {
 		if (this.engine !== 'chromium') return new Set();
-		const targets = await CdpTarget.targets(this.#debuggerAddress(this.live()));
-		const own = new Set(
-			targets
-				.filter((t) => t.type === 'other' || (t.type === 'page' && OWN_PAGE.test(t.url)))
-				.map((t) => t.id)
-		);
+		const address = this.#debuggerAddress(this.live());
+		const targets = (await CdpTarget.targets(address)).filter((t) => handles.some((h) => targetIdOf(h) === t.id));
+		const own = await this.#owner.#tabStrips.without(targets, targetIdOf(this.#handle), async (through, ask) => {
+			const page = await CdpTarget.connect(address, through);
+			try {
+				await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
+			} finally {
+				page.close();
+			}
+		});
 		return new Set(handles.filter((h) => own.has(targetIdOf(h))));
 	}
 

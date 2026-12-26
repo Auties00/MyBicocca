@@ -3,6 +3,7 @@
 // which is a popup to name and close. Handles that are the browser's own interface are no windows.
 import { setTimeout as delay } from 'node:timers/promises';
 import { pickOpened, type NewTab } from '../opened.ts';
+import { firstLine } from '../../errors.ts';
 import { isDead } from './errors.ts';
 import { checkpoint } from './lease.ts';
 import { PLACE } from './scripts.ts';
@@ -23,10 +24,10 @@ interface PageWindow {
 	dismissDialog(): Promise<string | undefined>;
 	/**
 	 * Which of these handles are the browser's own interface rather than windows: chromedriver lists
-	 * DevTools targets of type `other` among the windows, and Opera's address bar dropdown and its
-	 * preloaded start page are such targets, there all along. Not ours to close: closing the dropdown
-	 * takes chromedriver 20 s and leaves it there, and the start page comes back under a new handle
-	 * (Opera 142, three times a scenario).
+	 * every DevTools page target among the windows, and Opera's address bar dropdown and its preloaded
+	 * start page are such targets, there all along, as is the footer of Chrome 141's new tab page. Not
+	 * ours to close: closing the dropdown takes chromedriver 20 s and leaves it there, and the others
+	 * come back under a new handle (three times a scenario in Opera 142; a minute each in Chrome 141).
 	 */
 	surfaces(handles: string[]): Promise<Set<string>>;
 }
@@ -37,6 +38,58 @@ interface OwnedWindow {
 	/** Whether it is a window of the page's browser, rather than a browser of its own. */
 	readonly isWindowOfOwner: boolean;
 	close(): Promise<void>;
+}
+
+/** Asks DevTools for the window a target's tab is in: refused with "Browser window not found" where it is in none. */
+type AskWindow = (targetId: string) => Promise<unknown>;
+
+/**
+ * Opera's Speed Dial, kept loaded once its tab is closed (#ownTab), and the start page it preloads:
+ * the only pages of a browser's own that go by name. They are in no tab strip either, but Opera 142
+ * still tells a window for them, and loads them again under a new handle each time they are closed,
+ * which took a minute per scenario (CI run 51937616590).
+ */
+const KEPT_BY_OPERA = /^chrome:\/\/startpage(?:shared)?\//;
+
+/**
+ * Which of a Chromium's DevTools targets are in no window's tab strip: the browser's own interface,
+ * whatever its address.
+ */
+export class TabStrips {
+	readonly #inOne = new Set<string>();
+	readonly #named = new Set<string>();
+
+	/**
+	 * The ids of those in none. `asking` opens a connection for the questions, only when there are any,
+	 * `through` the device's own page where it is listed: another can be a popup just closing.
+	 * A target found in one is not asked about again; the others are, as a tab that is only just
+	 * opening may not be in its window yet.
+	 */
+	async without(
+		targets: { id: string; type: string; url: string }[],
+		pageId: string,
+		asking: (through: string, work: (ask: AskWindow) => Promise<void>) => Promise<void>
+	): Promise<Set<string>> {
+		const own = new Set(targets.filter((t) => t.type === 'other' || KEPT_BY_OPERA.test(t.url)).map((t) => t.id));
+		const unknown = targets.filter((t) => !own.has(t.id) && !this.#inOne.has(t.id));
+		if (!unknown.length) return own;
+		const through = targets.some((t) => t.id === pageId) ? pageId : targets[0].id;
+		await asking(through, async (ask) => {
+			for (const { id, url } of unknown) {
+				try {
+					await ask(id);
+					this.#inOne.add(id);
+				} catch (error) {
+					// Any other answer (it closed meanwhile, or none came) does not make it the browser's own.
+					if (!/browser window not found/i.test(firstLine(error))) continue;
+					own.add(id);
+					if (!this.#named.has(id)) console.log(`In no tab strip, so the browser's own and no window: ${url}`);
+					this.#named.add(id);
+				}
+			}
+		});
+		return own;
+	}
 }
 
 /** The windows of one browser, as its page's device sees them. */
