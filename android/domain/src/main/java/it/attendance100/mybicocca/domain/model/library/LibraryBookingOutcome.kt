@@ -22,14 +22,11 @@ sealed interface LibraryBookingOutcome {
     ) : LibraryBookingOutcome
 
     /**
-     * @property email The address a confirmation link would have gone to.
-     * @property linked Whether the request was made for a linked account, whose bookings show up
-     * in "My bookings" without a confirmation link.
+     * @property booking What was sent.
      * @property cause What the answer was lost to; null when an answer came but said nothing.
      */
     data class Unclear(
-        val email: String,
-        val linked: Boolean,
+        val booking: LibrarySentBooking,
         val cause: Throwable? = null,
     ) : LibraryBookingOutcome
 }

@@ -61,7 +61,7 @@ fun LibraryLiveStatus.holdsAt(now: LocalDateTime): Boolean {
  * Whether a library is open at [now], or null when nothing proves it either way. The [status]
  * answers while it holds; after that the timetable does, if [now]'s own day is in [hours] (or the
  * evening before runs on into it) and the answer has not shown it wrong the same day (an unusual
- * closing).
+ * closing). An evening before that is not in [hours] and may run on proves nothing.
  */
 fun libraryOpenAt(status: LibraryLiveStatus?, hours: LibraryWeekHours?, now: LocalDateTime): Boolean? {
     if (status != null) {
@@ -74,7 +74,8 @@ fun libraryOpenAt(status: LibraryLiveStatus?, hours: LibraryWeekHours?, now: Loc
         }
     }
     if (hours?.openRangeAt(now) != null) return true
-    return if (hours?.on(now.toLocalDate()) == null) null else false
+    if (hours?.on(now.toLocalDate()) == null || hours.mayRunOnFromUnknownEvening(now)) return null
+    return false
 }
 
 /** The opening range [now] falls in: one of its own day, or one of the evening before past midnight. */
@@ -84,6 +85,14 @@ fun LibraryWeekHours.openRangeAt(now: LocalDateTime): LibraryOpeningRange? {
         !time.isBefore(it.open) && (time.isBefore(it.close) || it.endsNextDay())
     } ?: on(now.toLocalDate().minusDays(1))?.ranges?.firstOrNull { it.endsNextDay() && time.isBefore(it.close) }
 }
+
+/**
+ * Whether the evening before [now] is missing from these hours and may still be running: the library
+ * has an evening past midnight, and [now] is before the latest of their closing times.
+ */
+private fun LibraryWeekHours.mayRunOnFromUnknownEvening(now: LocalDateTime): Boolean =
+    on(now.toLocalDate().minusDays(1)) == null &&
+        days.any { day -> day.ranges.any { it.endsNextDay() && now.toLocalTime().isBefore(it.close) } }
 
 private fun LibraryWeekHours.on(date: LocalDate): LibraryDayHours? = days.firstOrNull { it.day == date }
 

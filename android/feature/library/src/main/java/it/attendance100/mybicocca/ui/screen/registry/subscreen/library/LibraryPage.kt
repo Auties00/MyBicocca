@@ -437,8 +437,7 @@ fun LibraryPage(
                                     ?: stringResource(R.string.library_choose_datetime)
                                 LibraryPage.Done, is LibraryPage.BookingEmailConfirm -> shownLibrary?.name
                                     ?: stringResource(R.string.library_booked)
-                                is LibraryPage.BookingUnclear -> shownLibrary?.name
-                                    ?: stringResource(R.string.library_title)
+                                is LibraryPage.BookingUnclear -> page.booking.libraryName
                             }
                         },
                         showBack = when (target) {
@@ -684,16 +683,9 @@ fun LibraryPage(
                                 )
 
                                 is LibraryPage.BookingUnclear -> BookingUnclearPage(
-                                    email = page.email,
-                                    linked = page.linked,
-                                    libraryName = shownLibrary?.name.orEmpty(),
-                                    zoneName = shownZone?.name.orEmpty(),
-                                    seatName = selectedSeat?.shortName.orEmpty(),
-                                    date = selectedDate,
-                                    startTime = selectedStartTime,
-                                    durationMinutes = selectedDuration,
+                                    booking = page.booking,
                                     onGoToBookings = viewModel::checkBookings,
-                                    onLinkBookings = { viewModel.startPostBookingLink(page.email) },
+                                    onLinkBookings = { viewModel.startPostBookingLink(page.booking.email) },
                                     onDone = viewModel::finishBooking,
                                 )
                             }

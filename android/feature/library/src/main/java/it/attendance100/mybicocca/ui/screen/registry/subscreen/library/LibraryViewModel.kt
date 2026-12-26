@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryReservationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ClearLibraryBookingDraftUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ClearLibrarySentBookingUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConsumeLibraryActionUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetAvailableSeatsUseCase
@@ -68,6 +69,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.isBookingResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -135,6 +137,7 @@ class LibraryViewModel @Inject constructor(
     private val getPreferredCampus: GetPreferredLibraryCampusUseCase,
     private val recordLastUsedLibrary: RecordLastUsedLibraryUseCase,
     private val observeCrowdingHistory: ObserveLibraryCrowdingHistoryUseCase,
+    private val clearSentBooking: ClearLibrarySentBookingUseCase,
 ) : ViewModel() {
 
     private val _backStack = MutableStateFlow<List<LibraryPage>>(listOf(LibraryPage.Home))
@@ -347,6 +350,7 @@ class LibraryViewModel @Inject constructor(
     private val _consentAccepted = MutableStateFlow(false)
     val consentAccepted: StateFlow<Boolean> = _consentAccepted.asStateFlow()
 
+    /** Whether a booking request is out. Only [submit] changes it, whatever becomes of the sheet. */
     private val _submitting = MutableStateFlow(false)
     val submitting: StateFlow<Boolean> = _submitting.asStateFlow()
 
@@ -409,13 +413,32 @@ class LibraryViewModel @Inject constructor(
     /**
      * Entry point invoked each time the Biblioteca sheet opens: refreshes preferred campus,
      * fetches libraries together with live status for every library (reused across armchairs and
-     * detail pages), syncs reservations when linked, and restores any interrupted booking flow.
+     * detail pages), syncs reservations when linked, tells of a booking whose answer never
+     * came, and restores any interrupted booking flow.
      */
     fun onSheetOpened() {
         if (_backStack.value.size == 1) viewModelScope.launch { refreshPreferredCampus() }
         fetchLibraries(fetchLiveStatuses = true)
         syncReservationsOnOpen()
-        restorePendingBooking()
+        viewModelScope.launch { if (!showSentBooking()) restorePendingBooking() }
+    }
+
+    /**
+     * Opens the unclear page for a booking the app was closed on before its answer came, or whose
+     * unclear answer was not seen. Returns whether it did.
+     */
+    private suspend fun showSentBooking(): Boolean {
+        val booking = runCatching { getPendingState.sentBooking() }.getOrNull() ?: return false
+        // A booking still under way, or one already told about, has its own page open.
+        if (_backStack.value.any { it == LibraryPage.Confirm || it.isBookingResult }) return false
+        push(LibraryPage.BookingUnclear(booking))
+        return true
+    }
+
+    /** The student has been told about the unclear booking and leaves its page. */
+    private fun forgetSentBookingIfShown() {
+        if (_backStack.value.none { it is LibraryPage.BookingUnclear }) return
+        viewModelScope.launch { runCatching { clearSentBooking() } }
     }
 
     /** Called when the sheet opens: syncs reservations when linked without erroring if signed out. */
@@ -457,7 +480,13 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Back to Home with nothing chosen. A booking under way keeps its page and its choices, for the
+     * sheet to show when it opens again and for the answer to belong to.
+     */
     fun resetNavigation() {
+        if (_submitting.value) return
+        forgetSentBookingIfShown()
         silentCheckJob?.cancel()
         silentCheckJob = null
         saveDraftJob?.cancel()
@@ -522,6 +551,7 @@ class LibraryViewModel @Inject constructor(
 
     /** Opens [LibraryPage.LibraryDetail] directly from a global search result. */
     fun openLibraryFromSearch(libraryId: String) {
+        if (_submitting.value) return
         _addressChooser.value = null
         _showScanner.value = false
         _detailLibraryId.value = libraryId
@@ -532,6 +562,7 @@ class LibraryViewModel @Inject constructor(
 
     /** Opens [LibraryPage.ReservationDetail] directly from a global search result. */
     fun openReservationFromSearch(reservationId: String) {
+        if (_submitting.value) return
         val id = reservationId.toIntOrNull() ?: return
         _addressChooser.value = null
         _showScanner.value = false
@@ -551,6 +582,7 @@ class LibraryViewModel @Inject constructor(
 
     /** Opens the QR check-in presence scanner directly from a global search action. */
     fun openQrCheckInFromSearch() {
+        if (_submitting.value) return
         _addressChooser.value = null
         _backStack.value = listOf(LibraryPage.Home)
         _showScanner.value = true
@@ -731,6 +763,7 @@ class LibraryViewModel @Inject constructor(
         if (feedback == LibraryLoginFeedback.LoggedIn) {
             _postBookingLinkEmail.value = null
             if (loginPage.afterFirstBooking) {
+                forgetSentBookingIfShown()
                 clearBookingSession()
                 _backStack.value = listOf(LibraryPage.Home, LibraryPage.Bookings)
                 viewModelScope.launch { runCatching { clearBookingDraft() } }
@@ -883,7 +916,8 @@ class LibraryViewModel @Inject constructor(
     }
 
     private suspend fun failRestore() {
-        clearBookingSession()
+        // The student may have started another booking while this one was being rebuilt.
+        if (_backStack.value == listOf(LibraryPage.Home)) clearBookingSession()
         runCatching { clearBookingDraft() }
     }
 
@@ -1100,6 +1134,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun startBooking(library: Library) {
+        if (_submitting.value) return
         clearBookingSession()
         _bookingLibrary.value = library
         push(LibraryPage.Zones)
@@ -1245,49 +1280,53 @@ class LibraryViewModel @Inject constructor(
 
         _submitting.value = true
         viewModelScope.launch {
-            runCatching {
-                bookSeat(
-                    library = library,
-                    zone = zone,
-                    seat = seat,
-                    date = date,
-                    startTime = startTime,
-                    durationMinutes = duration,
-                    email = email,
-                    note = _note.value.trim().takeIf { it.isNotBlank() },
-                    phone = _phone.value.trim().takeIf { it.isNotBlank() },
+            try {
+                runCatching {
+                    bookSeat(
+                        library = library,
+                        zone = zone,
+                        seat = seat,
+                        date = date,
+                        startTime = startTime,
+                        durationMinutes = duration,
+                        email = email,
+                        note = _note.value.trim().takeIf { it.isNotBlank() },
+                        phone = _phone.value.trim().takeIf { it.isNotBlank() },
+                    )
+                }.fold(
+                    onSuccess = { outcome ->
+                        runCatching { clearBookingDraft() }
+                        rememberLastUsed(library.id)
+                        when (outcome) {
+                            is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
+                            is LibraryBookingOutcome.AwaitingEmailConfirmation ->
+                                push(LibraryPage.BookingEmailConfirm(outcome.email))
+                            is LibraryBookingOutcome.Unclear -> {
+                                outcome.cause?.let { Telemetry.handled(it) }
+                                push(LibraryPage.BookingUnclear(outcome.booking))
+                            }
+                        }
+                    },
+                    onFailure = { cause ->
+                        if (cause is CancellationException) throw cause
+                        when (cause) {
+                            is LibraryNotLoggedInException ->
+                                saveDraftAndOpenLogin(library, zone, seat, date, startTime, duration)
+                            is LibraryPhoneRequiredException -> {
+                                _phoneRequiredByServer.value = true
+                                _events.send(LibraryEvent.BookingFailed(cause))
+                            }
+                            is LibraryEmailNotAllowedException ->
+                                _events.send(LibraryEvent.BookingFailed(cause))
+                            // Affluences was not reached, so it cannot say which seats are free either.
+                            is IOException -> _events.send(LibraryEvent.BookingFailed(cause))
+                            else -> if (!recheckSelectedSeat()) _events.send(LibraryEvent.BookingFailed(cause))
+                        }
+                    },
                 )
-            }.fold(
-                onSuccess = { outcome ->
-                    runCatching { clearBookingDraft() }
-                    rememberLastUsed(library.id)
-                    when (outcome) {
-                        is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
-                        is LibraryBookingOutcome.AwaitingEmailConfirmation ->
-                            push(LibraryPage.BookingEmailConfirm(outcome.email))
-                        is LibraryBookingOutcome.Unclear -> {
-                            outcome.cause?.let { Telemetry.handled(it) }
-                            push(LibraryPage.BookingUnclear(outcome.email, outcome.linked))
-                        }
-                    }
-                },
-                onFailure = { cause ->
-                    when (cause) {
-                        is LibraryNotLoggedInException ->
-                            saveDraftAndOpenLogin(library, zone, seat, date, startTime, duration)
-                        is LibraryPhoneRequiredException -> {
-                            _phoneRequiredByServer.value = true
-                            _events.send(LibraryEvent.BookingFailed(cause))
-                        }
-                        is LibraryEmailNotAllowedException ->
-                            _events.send(LibraryEvent.BookingFailed(cause))
-                        // Affluences was not reached, so it cannot say which seats are free either.
-                        is IOException -> _events.send(LibraryEvent.BookingFailed(cause))
-                        else -> if (!recheckSelectedSeat()) _events.send(LibraryEvent.BookingFailed(cause))
-                    }
-                },
-            )
-            _submitting.value = false
+            } finally {
+                _submitting.value = false
+            }
         }
     }
 
@@ -1349,6 +1388,5 @@ class LibraryViewModel @Inject constructor(
         _phone.value = ""
         _phoneRequiredByServer.value = false
         _consentAccepted.value = false
-        _submitting.value = false
     }
 }

@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryReservationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ClearLibraryBookingDraftUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ClearLibrarySentBookingUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConsumeLibraryActionUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetAvailableSeatsUseCase
@@ -109,6 +110,7 @@ class LibraryPageTest {
     private val getPreferredCampus: GetPreferredLibraryCampusUseCase = mockk()
     private val recordLastUsedLibrary: RecordLastUsedLibraryUseCase = mockk(relaxed = true)
     private val observeCrowdingHistory: ObserveLibraryCrowdingHistoryUseCase = mockk()
+    private val clearSentBooking: ClearLibrarySentBookingUseCase = mockk(relaxed = true)
 
     private val reservationsFlow = MutableStateFlow<List<LibraryReservation>>(emptyList())
 
@@ -212,6 +214,7 @@ class LibraryPageTest {
         every { observePendingLibraryAction() } returns MutableStateFlow(null)
         coEvery { getPendingState.pendingValidation() } returns null
         coEvery { getPendingState.bookingDraft() } returns null
+        coEvery { getPendingState.sentBooking() } returns null
         coEvery { getPreferredCampus() } returns null
         every { observeCrowdingHistory(any()) } returns flowOf(emptyMap())
         return LibraryViewModel(
@@ -221,7 +224,7 @@ class LibraryPageTest {
             requestEmailValidation, confirmEmailValidation, logout, cancelBookingByToken,
             observeActiveAccount, observePendingLibraryAction, consumeLibraryAction,
             getPendingState, saveBookingDraft, clearBookingDraft, getPreferredCampus,
-            recordLastUsedLibrary, observeCrowdingHistory,
+            recordLastUsedLibrary, observeCrowdingHistory, clearSentBooking,
         )
     }
 

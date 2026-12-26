@@ -109,7 +109,8 @@ internal fun BookingEmailConfirmPage(
 /**
  * Where a booking still depends on the student: the booking's recap, what to do about it, and one
  * main button. [byEmail] tells whether that goes through the inbox, which offers the email app and
- * then linking "My bookings"; otherwise the button opens "My bookings" itself.
+ * then linking "My bookings"; otherwise the button opens "My bookings" itself. The envelope is
+ * drawn with a check mark, so an [unclear] booking gets a warning instead.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -127,6 +128,7 @@ internal fun BookingFollowUpPage(
     onPrimary: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    unclear: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -143,7 +145,7 @@ internal fun BookingFollowUpPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(8.dp))
-            if (byEmail) {
+            if (!unclear) {
                 Image(
                     painter = painterResource(R.drawable.library_art_verify_mail),
                     contentDescription = null,

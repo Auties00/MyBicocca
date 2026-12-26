@@ -741,7 +741,7 @@
     <string name="library_slot_gone">This time can no longer be booked</string>
     <string name="library_slot_gone_body">Pick the day and time again.</string>
     <string name="library_booking_unclear_title">Your seat may not be booked</string>
-    <string name="library_booking_unclear_body">Affluences didn\'t tell us whether it kept the seat. Before you book again, check the inbox of %1$s: if you find a confirmation link, open it within 2 hours. If nothing arrives, assume the seat isn\'t booked.</string>
+    <string name="library_booking_unclear_body">Affluences didn\'t tell us whether it kept the seat. Before you book again, check the inbox of %1$s: if you find a confirmation link, open it within 2 hours.</string>
     <string name="library_booking_unclear_linked_body">Affluences didn\'t tell us whether it kept the seat. Before you book again, check whether you find it in \"My bookings\".</string>
     <string name="library_go_to_bookings">Go to bookings</string>
     <string name="library_opening_hours">Opening hours</string>

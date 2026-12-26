@@ -107,4 +107,32 @@ class LibraryLiveStatusTest {
         val untilMidnight = hours(thursday to listOf(LocalTime.of(9, 0) to LocalTime.MIDNIGHT), friday to nineToTen)
         assertThat(libraryOpenAt(null, untilMidnight, friday.atTime(0, 0))).isFalse()
     }
+
+    @Test
+    fun `after midnight a library with late evenings is unknown while the evening before is missing`() {
+        val oneAtNight = listOf(LocalTime.of(9, 0) to LocalTime.of(1, 0))
+        val twoAtNight = listOf(LocalTime.of(9, 0) to LocalTime.of(2, 0))
+        val fromToday = hours(
+            thursday to nineToTen,
+            thursday.plusDays(1) to twoAtNight,
+            thursday.plusDays(2) to oneAtNight,
+        )
+
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(0, 30))).isNull()
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(1, 59))).isNull()
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(2, 0))).isFalse()
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(22, 0))).isFalse()
+
+        val withEveningBefore = LibraryWeekHours(hours(thursday.minusDays(1) to nineToTen).days + fromToday.days)
+        assertThat(libraryOpenAt(null, withEveningBefore, thursday.atTime(0, 30))).isFalse()
+    }
+
+    @Test
+    fun `after midnight a library without late evenings is closed even if the evening before is missing`() {
+        val untilMidnight = listOf(LocalTime.of(9, 0) to LocalTime.MIDNIGHT)
+        val fromToday = hours(thursday to nineToTen, thursday.plusDays(1) to untilMidnight)
+
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(0, 0))).isFalse()
+        assertThat(libraryOpenAt(null, fromToday, thursday.atTime(0, 30))).isFalse()
+    }
 }

@@ -8,6 +8,7 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -25,7 +26,7 @@ import javax.inject.Singleton
 /**
  * Stores the Affluences "my reservations" account state: the per-install device id and api key
  * minted via check-in and, for each account, the session token and e-mail it validated, its
- * pending validation and booking draft. The token grants access to the user's bookings, so
+ * pending validation, booking draft and sent booking. The token grants access to the user's bookings, so
  * everything lives in the encrypted preferences shared with the credential store.
  */
 @Singleton
@@ -35,7 +36,7 @@ class LibraryAccountStore @Inject constructor(
 ) {
     private val keys = PerAccountKeys(
         service = "affluences",
-        names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT),
+        names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT, NAME_SENT_BOOKING),
         prefs = prefs,
         activeAccountStore = activeAccountStore,
     )
@@ -179,6 +180,51 @@ class LibraryAccountStore @Inject constructor(
 
     suspend fun clearBookingDraft() = write(ServiceSlot.Active, NAME_BOOKING_DRAFT, null)
 
+    suspend fun sentBooking(accountId: AccountId): LibrarySentBooking? {
+        val raw = withContext(Dispatchers.IO) {
+            prefs.get().getString(keys.key(accountId, NAME_SENT_BOOKING), null)
+        } ?: return null
+        return runCatching {
+            val stored = json.decodeFromString<StoredSentBooking>(raw)
+            LibrarySentBooking(
+                libraryName = stored.libraryName,
+                zoneName = stored.zoneName,
+                seatName = stored.seatName,
+                date = LocalDate.parse(stored.date),
+                startTime = LocalTime.parse(stored.startTime),
+                durationMinutes = stored.durationMinutes,
+                email = stored.email,
+                linked = stored.linked,
+            )
+        }.getOrNull()
+    }
+
+    suspend fun setSentBooking(accountId: AccountId, value: LibrarySentBooking) = writeSentBooking(
+        accountId,
+        json.encodeToString(
+            StoredSentBooking(
+                libraryName = value.libraryName,
+                zoneName = value.zoneName,
+                seatName = value.seatName,
+                date = value.date.toString(),
+                startTime = value.startTime.toString(),
+                durationMinutes = value.durationMinutes,
+                email = value.email,
+                linked = value.linked,
+            ),
+        ),
+    )
+
+    suspend fun clearSentBooking(accountId: AccountId) = writeSentBooking(accountId, null)
+
+    /** On disk before it returns: what it is kept for is the app being killed right after. */
+    private suspend fun writeSentBooking(accountId: AccountId, value: String?) {
+        val key = keys.key(accountId, NAME_SENT_BOOKING)
+        withContext(Dispatchers.IO) {
+            prefs.get().edit(commit = true) { if (value != null) putString(key, value) else remove(key) }
+        }
+    }
+
     @Serializable
     private data class StoredPendingValidation(
         val email: String,
@@ -200,6 +246,18 @@ class LibraryAccountStore @Inject constructor(
         val phone: String = "",
     )
 
+    @Serializable
+    private data class StoredSentBooking(
+        val libraryName: String,
+        val zoneName: String,
+        val seatName: String,
+        val date: String,
+        val startTime: String,
+        val durationMinutes: Int,
+        val email: String,
+        val linked: Boolean,
+    )
+
     private companion object {
         const val KEY_DEVICE_ID = "affluences:device_id"
         const val KEY_API_KEY = "affluences:api_key"
@@ -210,6 +268,7 @@ class LibraryAccountStore @Inject constructor(
         const val NAME_EMAIL = "email"
         const val NAME_PENDING_VALIDATION = "pending_validation"
         const val NAME_BOOKING_DRAFT = "booking_draft"
+        const val NAME_SENT_BOOKING = "sent_booking"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

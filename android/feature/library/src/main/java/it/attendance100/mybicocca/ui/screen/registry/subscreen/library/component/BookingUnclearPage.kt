@@ -3,34 +3,27 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.componen
 import android.content.res.Configuration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EventSeat
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
-import java.time.LocalDate
 import java.time.LocalTime
 
 /**
  * Final booking step when Affluences did not tell whether it kept the seat: sends the student to
- * "My bookings" when [linked], or to the inbox of [email] otherwise, before booking again.
+ * "My bookings" for a linked account, or to the inbox otherwise, before booking again.
  */
 @Composable
 internal fun BookingUnclearPage(
-    email: String,
-    linked: Boolean,
-    libraryName: String,
-    zoneName: String,
-    seatName: String,
-    date: LocalDate?,
-    startTime: LocalTime?,
-    durationMinutes: Int?,
+    booking: LibrarySentBooking,
     onGoToBookings: () -> Unit,
     onLinkBookings: () -> Unit,
     onDone: () -> Unit,
@@ -38,22 +31,23 @@ internal fun BookingUnclearPage(
 ) {
     BookingFollowUpPage(
         title = stringResource(R.string.library_booking_unclear_title),
-        body = if (linked) {
+        body = if (booking.linked) {
             stringResource(R.string.library_booking_unclear_linked_body)
         } else {
-            stringResource(R.string.library_booking_unclear_body, email)
+            stringResource(R.string.library_booking_unclear_body, booking.email)
         },
-        bodyIcon = if (linked) Icons.Outlined.EventSeat else Icons.Outlined.WarningAmber,
-        libraryName = libraryName,
-        zoneName = zoneName,
-        seatName = seatName,
-        date = date,
-        startTime = startTime,
-        durationMinutes = durationMinutes,
-        byEmail = !linked,
-        onPrimary = if (linked) onGoToBookings else onLinkBookings,
+        bodyIcon = if (booking.linked) Icons.Outlined.EventSeat else Icons.Outlined.MailOutline,
+        libraryName = booking.libraryName,
+        zoneName = booking.zoneName,
+        seatName = booking.seatName,
+        date = booking.date,
+        startTime = booking.startTime,
+        durationMinutes = booking.durationMinutes,
+        byEmail = !booking.linked,
+        onPrimary = if (booking.linked) onGoToBookings else onLinkBookings,
         onDone = onDone,
         modifier = modifier.testTag(LibraryTestTags.BOOKING_UNCLEAR_PAGE),
+        unclear = true,
     )
 }
 
@@ -61,14 +55,16 @@ internal fun BookingUnclearPage(
 private fun BookingUnclearPreview(dark: Boolean, linked: Boolean) {
     LibraryPreview(dark = dark) {
         BookingUnclearPage(
-            email = LibraryPreviewDefaults.Email,
-            linked = linked,
-            libraryName = LibraryPreviewDefaults.Libraries.first().name,
-            zoneName = LibraryPreviewDefaults.Zones.first().name,
-            seatName = LibraryPreviewDefaults.Seats.first().shortName,
-            date = LibraryPreviewDefaults.Today,
-            startTime = LocalTime.of(14, 0),
-            durationMinutes = 120,
+            booking = LibrarySentBooking(
+                libraryName = LibraryPreviewDefaults.Libraries.first().name,
+                zoneName = LibraryPreviewDefaults.Zones.first().name,
+                seatName = LibraryPreviewDefaults.Seats.first().shortName,
+                date = LibraryPreviewDefaults.Today,
+                startTime = LocalTime.of(14, 0),
+                durationMinutes = 120,
+                email = LibraryPreviewDefaults.Email,
+                linked = linked,
+            ),
             onGoToBookings = {},
             onLinkBookings = {},
             onDone = {},

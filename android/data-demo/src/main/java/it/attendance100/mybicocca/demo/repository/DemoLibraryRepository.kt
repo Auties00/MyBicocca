@@ -18,6 +18,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibrarySlot
@@ -336,6 +337,11 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
     override suspend fun clearBookingDraft() {
         storedBookingDraft = null
     }
+
+    /** Demo bookings are always answered. */
+    override suspend fun sentBooking(): LibrarySentBooking? = null
+
+    override suspend fun clearSentBooking() = Unit
 
     override fun observeReservations(): Flow<List<LibraryReservation>> = reservations
 

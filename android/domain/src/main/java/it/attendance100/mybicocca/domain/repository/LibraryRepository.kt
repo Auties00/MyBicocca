@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
@@ -160,6 +161,15 @@ interface LibraryRepository {
 
     /** Clears any persisted booking wizard draft. */
     suspend fun clearBookingDraft()
+
+    /**
+     * The active account's last booking request, while it is not known what became of it: its answer
+     * was unclear, or the app was closed before one came.
+     */
+    suspend fun sentBooking(): LibrarySentBooking?
+
+    /** Forgets the active account's [sentBooking]. */
+    suspend fun clearSentBooking()
 
     /** Streams the cached reservation list — the last server sync, kept in Room. */
     fun observeReservations(): Flow<List<LibraryReservation>>

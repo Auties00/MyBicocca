@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -35,6 +36,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSite
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteCard
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteDetails
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteService
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -43,6 +45,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
@@ -51,8 +54,12 @@ import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsExcepti
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.repository.LibraryServiceException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -638,7 +645,6 @@ class LibraryRepositoryImplTest {
 
     @Test
     fun `an answer that does not say what happened is unclear, never booked`() = runTest {
-        val email = "student@campus.unimib.it"
         coEvery { accountStore.apiKey() } returns "key"
         coEvery { accountStore.authToken() } returns null
         listOf(
@@ -646,18 +652,23 @@ class LibraryRepositoryImplTest {
             AffluencesReservationResult(userValidation = false),
             AffluencesReservationResult(reservationId = 5, reservationToken = "CODE5"),
             AffluencesReservationResult(success = "something_new"),
+            AffluencesReservationResult(success = "something_new", userValidation = true),
         ).forEach { answer ->
             coEvery { api.reservations.createReservation(10, any(), null) } returns answer
 
-            assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(email = email, linked = false))
+            assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = false)))
         }
 
         coEvery { accountStore.authToken() } returns "auth"
         coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
         coEvery { api.reservations.createReservation(10, any(), AffluencesAccountAuth("key", "auth")) } returns
-            AffluencesReservationResult(userValidation = false)
+            AffluencesReservationResult(userValidation = false) andThen
+            AffluencesReservationResult(reservationId = 5, success = "reservation_waiting_list") andThen
+            AffluencesReservationResult(reservationId = 6)
 
-        assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(email = email, linked = true))
+        assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
+        assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
+        assertThat(book()).isEqualTo(LibraryBookingOutcome.Confirmed(reservationId = "6"))
     }
 
     @Test
@@ -679,7 +690,7 @@ class LibraryRepositoryImplTest {
             }
 
             assertThat(book()).isEqualTo(
-                LibraryBookingOutcome.Unclear(email = "student@campus.unimib.it", linked = false, cause = cause),
+                LibraryBookingOutcome.Unclear(sentBooking(linked = false), cause = cause),
             )
             assertThat(requests).isEqualTo(1)
         }
@@ -960,6 +971,149 @@ class LibraryRepositoryImplTest {
         websiteUrl = null,
         bookable = true,
         liveStatus = null,
+    )
+
+    @Test
+    fun `an accepted booking stays accepted when its session cannot be saved`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.setSession(any(), any()) } throws SecurityException("Could not encrypt value")
+        coEvery { api.reservations.createReservation(10, any(), null) } returns
+            AffluencesReservationResult(success = "reservation_confirm_request_send", authToken = "new")
+
+        assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
+        coVerify(exactly = 1) { accountStore.setSession(any(), any()) }
+    }
+
+    @Test
+    fun `an accepted booking stays accepted when the account cannot be read after it`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null andThenThrows SecurityException("Could not decrypt value")
+        coEvery { api.reservations.createReservation(10, any(), null) } returns
+            AffluencesReservationResult(success = "reservation_confirm_request_send")
+
+        assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
+        coVerify(exactly = 2) { accountStore.authToken() }
+    }
+
+    @Test
+    fun `an expired session is still told when it cannot be cleared`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.clearSession() } throws SecurityException("Could not decrypt value")
+        coEvery { api.reservations.createReservation(10, any(), any()) } throws
+            AffluencesException(401, AffluencesException.INVALID_TOKEN, "Expired")
+
+        assertThat(runCatching { book() }.exceptionOrNull()).isInstanceOf(LibraryNotLoggedInException::class.java)
+    }
+
+    @Test
+    fun `a refused app version stays a refusal when the last build cannot be read`() = runTest {
+        val refusal = AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.lastSeenLatestBuild() } throws SecurityException("Could not decrypt value")
+        coEvery { api.reservations.createReservation(10, any(), null) } throws refusal
+
+        assertThat(runCatching { book() }.exceptionOrNull()).isSameInstanceAs(refusal)
+    }
+
+    @Test
+    fun `a booking is remembered before it goes out and forgotten once answered`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { api.reservations.createReservation(10, any(), null) } returns
+            AffluencesReservationResult(success = "reservation_confirm_request_send") andThenThrows
+            AffluencesException(400, "resource_already_booked", "Already booked") andThenThrows
+            UnknownHostException("reservation.affluences.com")
+
+        repeat(3) { runCatching { book() } }
+
+        coVerifyOrder {
+            repeat(3) {
+                accountStore.setSentBooking(account, sentBooking(linked = false))
+                api.reservations.createReservation(10, any(), null)
+                accountStore.clearSentBooking(account)
+            }
+        }
+    }
+
+    @Test
+    fun `a booking stays remembered while its answer is missing, lost or unknown`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+
+        coEvery { api.reservations.createReservation(10, any(), null) } throws SocketTimeoutException("timeout")
+        book()
+        coEvery { api.reservations.createReservation(10, any(), null) } returns AffluencesReservationResult()
+        book()
+        // The student leaves the app while the request is out.
+        val out = CompletableDeferred<Unit>()
+        coEvery { api.reservations.createReservation(10, any(), null) } coAnswers {
+            out.complete(Unit)
+            awaitCancellation()
+        }
+        val job = launch { book() }
+        out.await()
+        job.cancel()
+        job.join()
+
+        coVerify(exactly = 3) { accountStore.setSentBooking(account, sentBooking(linked = false)) }
+        coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
+    }
+
+    @Test
+    fun `a remembered booking is forgotten once its seat is in the list of bookings`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true)
+        // Ten o'clock in Milan.
+        val seat = myReservation(1, AffluencesReservationState.Upcoming).copy(
+            resourceName = "10 - Posto con presa elettrica",
+            startDateTime = "2026-06-16T08:00:00Z",
+            endDateTime = "2026-06-16T09:00:00Z",
+        )
+        coEvery { api.account.getMyReservations(any()) } returnsMany listOf(
+            emptyList(),
+            listOf(seat.copy(state = AffluencesReservationState.Cancelled)),
+            listOf(seat.copy(resourceName = "11"), seat.copy(startDateTime = "2026-06-16T09:00:00Z")),
+        ).map { AffluencesMyReservations(results = it) }
+
+        repeat(3) { repository.refreshReservations() }
+        coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
+
+        coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = listOf(seat))
+        repository.refreshReservations()
+        coVerify(exactly = 1) { accountStore.clearSentBooking(account) }
+    }
+
+    @Test
+    fun `a booking still goes out when it cannot be remembered`() = runTest {
+        every { accountStore.activeAccountId } returns flowOf(AccountId("acc-1"))
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.setSentBooking(any(), any()) } throws SecurityException("Could not encrypt value")
+        coEvery { api.reservations.createReservation(10, any(), null) } returns
+            AffluencesReservationResult(success = "reservation_confirm_request_send")
+
+        assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
+    }
+
+    private fun sentBooking(linked: Boolean) = LibrarySentBooking(
+        libraryName = "Biblioteca",
+        zoneName = "Sala lettura",
+        seatName = "10",
+        date = LocalDate.of(2026, 6, 16),
+        startTime = LocalTime.of(10, 0),
+        durationMinutes = 60,
+        email = "student@campus.unimib.it",
+        linked = linked,
     )
 
     private suspend fun book(): LibraryBookingOutcome = repository.bookSeat(

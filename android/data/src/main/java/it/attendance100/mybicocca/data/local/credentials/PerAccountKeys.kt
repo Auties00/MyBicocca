@@ -43,6 +43,9 @@ internal class PerAccountKeys(
         return keyOf(owner, name)
     }
 
+    /** The key of [accountId]'s own value, whichever account is active. */
+    fun key(accountId: AccountId, name: String): String = keyOf(accountId.value, name)
+
     /**
      * Moves the staged values under [accountId], replacing what it had. With nothing staged the
      * account keeps its own: a student added again keeps the links they already had.
