@@ -461,6 +461,13 @@
 		}
 	}
 
+	/* A 320 px window with a scrollbar: at the usual gaps "Programmazione" was 2 to 12 px short of room. */
+	@container (width < 288px) {
+		.inner {
+			column-gap: 8px;
+		}
+	}
+
 	/*
 	 * A phone less than 390 px wide has two short lines for "Laboratorio di Programmazione Web", and one for
 	 * a time and its room: names stay whole there, and what stands under them has three lines.
@@ -544,6 +551,12 @@
 
 	/* Safari 15 and Chrome 91 know no container queries: the same by the window, 32 px wider than a row. */
 	@supports not (container-type: inline-size) {
+		@media (width < 336px) {
+			.inner {
+				column-gap: 8px;
+			}
+		}
+
 		@media (width < 280px) {
 			.title,
 			.description {
