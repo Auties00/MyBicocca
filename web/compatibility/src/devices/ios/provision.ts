@@ -25,6 +25,7 @@ import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
 import { run, simctl, until, xcrun } from './shell.ts';
+import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
 	CAMERA_DENIED_SQL,
@@ -47,6 +48,7 @@ import {
 	runtimeId,
 	runtimeSource,
 	screenCommands,
+	parseVersion,
 	type IosTarget
 } from './versions.ts';
 
@@ -363,12 +365,31 @@ async function createSimulator(target: IosTarget): Promise<string> {
 }
 
 /** Boots and waits until SpringBoard accepts app launches (before XCTest starts). */
-export async function boot(udid: string, target: IosTarget, token?: Token) {
+export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 3 * 60_000) {
 	const s = sim(udid, token);
+	const ios27 = parseVersion(target.version).major >= 27;
+	// iOS 27 on the xcode-27 image: no other simulator left and the machine settled before the boot.
+	const before = ios27 ? await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs) : undefined;
+	if (before) console.log(before);
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	await s.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
+	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
+	// the first page (loadOff.ts).
+	if (ios27) {
+		const lines = await takeLoadOff(
+			async () => (await s.spawnProcess(['launchctl', 'list'])).stdout,
+			(label) => s.spawnProcess(['launchctl', 'remove', label]),
+			() => settle(undefined, settleMs)
+		);
+		for (const line of lines) console.log(line);
+		try {
+			writeLoadOff(target.id, before ? [before, ...lines] : lines);
+		} catch (error) {
+			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
+		}
+	}
 	await s.launchApp(SAFARI, 10);
 	await delay(firstLife(target.version));
 	await s.terminateApp(SAFARI).catch(() => {});
@@ -382,7 +403,9 @@ export async function reboot(udid: string, target: IosTarget, token?: Token) {
 		const device = Object.values(await s.getDevices()).flat().find((d) => d.udid === udid);
 		return !device || /shutdown/i.test(device.state);
 	});
-	await boot(udid, target, token);
+	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 10 of them:
+	// the waits before and after the boot share 2, not 3 and 8.
+	await boot(udid, target, token, 60_000, 60_000);
 	await configure(udid, target, token);
 }
 
@@ -487,19 +510,49 @@ async function safariPlist(udid: string, token?: Token) {
 	return join(container.trim(), 'Library/Preferences/com.apple.mobilesafari.plist');
 }
 
-/** Firefox's app group defaults; the group's container exists once Firefox has started. */
+/** A path simctl gives, as a plain path: `appinfo` gives its containers as file URLs. */
+const plainPath = (path: string) => (path.startsWith('file://') ? decodeURIComponent(new URL(path).pathname) : path).replace(/\/+$/, '');
+
+/**
+ * Where Firefox keeps its app group's defaults (FIREFOX_GROUP), from what simctl says of the installed
+ * app (`appinfo`, its GroupContainers) and its data container: the group's own container where there is
+ * one; else the app's data container, where an app whose build has no app group entitlement (the job's
+ * own simulator build, signed ad hoc) keeps the defaults of a group it names. Undefined: neither is there.
+ */
+export function firefoxDefaults(info: { GroupContainers?: Record<string, unknown> } | undefined, data: string): { plist: string; from: string } | undefined {
+	const group = info?.GroupContainers?.[FIREFOX_GROUP];
+	const file = `Library/Preferences/${FIREFOX_GROUP}.plist`;
+	if (typeof group === 'string' && group) return { plist: join(plainPath(group), file), from: 'its app group container, from simctl appinfo' };
+	if (data) return { plist: join(plainPath(data), file), from: "its data container: the build has no container for the app group" };
+	return undefined;
+}
+
+/**
+ * Firefox's app group defaults: the group's container, which exists once Firefox has started, asked of
+ * get_app_container; else as `firefoxDefaults` finds them. Its first answer on Xcode 27 was simctl's
+ * usage text for the group (ios-27.2-phone-firefox in CI run 51976516744, the first run where Firefox
+ * was installed at all). Fails saying what simctl knows of the app.
+ */
 async function firefoxPlist(udid: string, token?: Token) {
 	const s = sim(udid, token);
-	let container = await s.getAppContainer(FENNEC, FIREFOX_GROUP).catch((error: unknown) => {
+	const quiet = <T>(fallback: T) => (error: unknown): T => {
 		if (error instanceof Abandoned) throw error;
-		return '';
-	});
-	if (!container.trim()) {
+		return fallback;
+	};
+	const group = () => s.getAppContainer(FENNEC, FIREFOX_GROUP).then((c) => c.trim(), quiet(''));
+	let container = await group();
+	if (!container) {
 		await s.launchApp(FENNEC, 5);
 		await s.terminateApp(FENNEC).catch(() => {});
-		container = await s.getAppContainer(FENNEC, FIREFOX_GROUP);
+		container = await group();
 	}
-	return join(container.trim(), `Library/Preferences/${FIREFOX_GROUP}.plist`);
+	if (container) return join(container, `Library/Preferences/${FIREFOX_GROUP}.plist`);
+	const info = await s.appInfo(FENNEC).catch(quiet(undefined));
+	const data = await s.getAppContainer(FENNEC, 'data').then((c) => c.trim(), quiet(''));
+	const found = firefoxDefaults(info as { GroupContainers?: Record<string, unknown> } | undefined, data);
+	if (!found) throw Error(`Firefox for iOS has no container for its app group ${FIREFOX_GROUP}, nor a data container; simctl appinfo says: ${info ? JSON.stringify(info).slice(0, 600) : 'nothing (not installed?)'}`);
+	console.log(`Firefox's app group defaults: ${found.from} (${found.plist})`);
+	return found.plist;
 }
 
 /**

@@ -7,10 +7,11 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Abandoned, type DeviceInfo } from '../device.ts';
+import { Abandoned, DeviceDied, DeviceFault, SimulatorStill, type DeviceInfo } from '../device.ts';
 import { Mappings, internals, offsetAlone } from './device.ts';
 import { desktopAgent, zoomed } from './settings.ts';
 import { Token } from './lease.ts';
+import { TOUCH_LIMIT_MS } from './touchBound.ts';
 import { SAFARI_TAB_FILES, cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -72,7 +73,7 @@ test("an abandoned lease cannot end the next scenario's film", async () => {
 	core.film = film;
 	const copy = device.lease();
 	copy.abandon();
-	await assert.rejects(copy.film.stop(), Abandoned);
+	await assert.rejects(copy.film!.stop(), Abandoned);
 	assert.deepEqual(sent, []);
 	assert.equal(core.film, film);
 });
@@ -303,4 +304,19 @@ test('a calibration is kept for its shape only while nothing moves the page on t
 
 test("Safari's tabs are cleared from both of its databases: before Safari 15, and from it", () => {
 	for (const db of ['BrowserState.db', 'SafariTabs.db']) for (const end of ['', '-wal', '-shm']) assert.ok(SAFARI_TAB_FILES.includes(db + end), db + end);
+});
+
+test("the device's own touches are bounded, and the simulator itself is asked, not the browser's driver", { timeout: 60_000 }, async (t) => {
+	const { core, device } = setup();
+	Object.assign(core.browser, { execute: () => new Promise(() => {}) });
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const touch = device.native.browser.execute('mobile: tap', { x: 1, y: 1 }).then(
+		() => undefined,
+		(error: unknown) => error
+	);
+	t.mock.timers.tick(TOUCH_LIMIT_MS);
+	// No simulator by this id, or no simctl at all: nothing told of it, so no stall (a stall runs the scenario again).
+	const error = await touch;
+	assert.ok(error instanceof DeviceDied && error.cause instanceof DeviceFault && !(error.cause instanceof SimulatorStill), String(error));
+	assert.match(error.message, /could not be told/);
 });

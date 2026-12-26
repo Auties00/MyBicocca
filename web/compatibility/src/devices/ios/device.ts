@@ -43,6 +43,7 @@ import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
+import { readLoadOff } from './loadOff.ts';
 import {
 	crop,
 	estimate,
@@ -61,6 +62,8 @@ import {
 	type Mapping
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
+import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
+import { within } from '../../time.ts';
 import { ownLines, takeOwn } from './ownScripts.ts';
 import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import {
@@ -76,7 +79,7 @@ import {
 } from './provision.ts';
 import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
-import { retry, simctl, until, xcrun } from './shell.ts';
+import { retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
 import {
 	APPS,
@@ -336,7 +339,7 @@ export class IosDevice implements Device {
 	readonly keyboard: NonNullable<Device['keyboard']>;
 	readonly bars: NonNullable<Device['bars']>;
 	readonly popups: NonNullable<Device['popups']>;
-	readonly film: NonNullable<Device['film']>;
+	readonly film?: NonNullable<Device['film']>;
 	readonly apply: NonNullable<Device['apply']>;
 	readonly windowing?: Device['windowing'];
 	readonly window?: Device['window'];
@@ -371,7 +374,10 @@ export class IosDevice implements Device {
 		this.token = token;
 		this.app = app;
 		this.onClose = onClose;
-		this.driver = guarded(() => core.browser, token);
+		// Each touch given up after a minute without an answer, the simulator's own screenshot then telling
+		// whether the simulator stood still (touchBound.ts); kept in the results as the last one asked for.
+		const stillShot = () => run('xcrun', ['simctl', 'io', core.sim.udid, 'screenshot', join(core.results, 'still-check.png')], { timeout: STILL_ASK_MS + 5000 });
+		this.driver = touchBounded(guarded(() => core.browser, token), () => askStill(stillShot));
 		const driver = this.driver;
 		this.native = {
 			get browser() {
@@ -413,10 +419,13 @@ export class IosDevice implements Device {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows())
 		};
-		this.film = {
-			start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
-			stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
-		};
+		// No film on iOS 27: recording the screen is load a hosted Mac on the xcode-27 image does not have
+		// to spare (loadOff.ts). The pictures at a failure stay.
+		if (parseVersion(core.sim.version).major < 27)
+			this.film = {
+				start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
+				stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
+			};
 		this.apply = (settings) => this.guard('apply', () => change(this, settings));
 		const major = parseVersion(core.sim.version).major;
 		if (isTablet(core.target)) {
@@ -1036,6 +1045,15 @@ return true;`,
 		return this.guard('locate', async () => (await this.mark(what)).at);
 	}
 
+	/** Said with the start: on iOS 27, that it is not filmed and what was taken off the machine (loadOff.ts). */
+	startNotes() {
+		if (parseVersion(this.core.sim.version).major < 27) return [];
+		return [
+			'No film on iOS 27: recording the screen is load a hosted Mac of the xcode-27 image cannot spare; the pictures at a failure stay',
+			...readLoadOff(this.core.target.id)
+		];
+	}
+
 	actionNotes() {
 		return this.acted.splice(0);
 	}
@@ -1458,19 +1476,38 @@ return true;`,
 	restart() {
 		return this.guard('restart', async () => {
 			const { core } = this;
-			await collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since, this.token).catch((error: Error) => {
-				if (error instanceof Abandoned) throw error;
-			});
+			// Nothing before the reboot waits on a simulator that stands still: each step has a time of its
+			// own, and what it took is said (a restart after a touch that hung took longer than 1200 s,
+			// ios-27.2-phone-2-part3 in CI run 51976516744).
+			const took: string[] = [];
+			const step = async (what: string, ms: number, work: () => Promise<unknown>) => {
+				const begun = Date.now();
+				await within(work, ms, what).catch((error: Error) => {
+					if (error instanceof Abandoned) throw error;
+					took.push(`${what} given up (${messageOf(error)})`);
+				});
+				took.push(`${what} ${((Date.now() - begun) / 1000).toFixed(1)} s`);
+			};
+			await step('crash evidence', 150_000, () => collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since, this.token));
 			core.since = new Date();
-			await filmStop(this).catch((error: Error) => {
-				if (error instanceof Abandoned) throw error;
-			});
-			await Promise.race([this.driver.deleteSession().catch(() => {}), delay(15000)]);
+			await step('film', 90_000, () => filmStop(this));
+			await step('session', 15_000, () => this.driver.deleteSession());
 			this.token.check('restart');
 			// A server whose old session still holds it refuses the next ("Maximum occupation time is
 			// exceeded in queue 1", CI run 51154186076, after a map page hung WebDriverAgent on iOS 18.6):
 			// the next session starts on a server of its own.
 			await core.appium.stop();
+			// Its WebDriverAgent outlives it, still in the touch it was given: ended, not waited for.
+			const wda = wdaProcesses(await run('ps', ['-axo', 'pid=,command=']).catch(() => ''), core.sim.udid);
+			for (const pid of wda) {
+				try {
+					process.kill(pid, 'SIGKILL');
+				} catch {
+					// Ended meanwhile.
+				}
+			}
+			took.push(wda.length ? `WebDriverAgent ended (${wda.length} processes)` : 'no WebDriverAgent left');
+			console.log(`Restart: ${took.join(', ')}`);
 			core.installed = undefined;
 			core.scale = undefined;
 			await reboot(core.sim.udid, core.configured, this.token);

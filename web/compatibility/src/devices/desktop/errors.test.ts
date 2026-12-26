@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isDead, isUnloaded, isUnsupported } from './errors.ts';
+import { closedItself, isDead, isUnloaded, isUnsupported } from './errors.ts';
 
 describe('driver errors', () => {
 	it('knows a dead browser in every driver’s words', () => {
@@ -39,5 +39,23 @@ describe('driver errors', () => {
 		assert.ok(isUnsupported(Error('unknown command: emulation.setTimezoneOverride')));
 		assert.ok(isUnsupported(Error('UnsupportedOperationError: not implemented')));
 		assert.ok(!isUnsupported(Error('element click intercepted')));
+	});
+});
+
+describe('a tab that closed itself', () => {
+	const gone = Error('CDP connection closed: no tab T1 at localhost:9222');
+	it('is a tab DevTools lists no more, its browser still answering', async () => {
+		assert.ok(await closedItself(gone, 'T1', async () => [{ id: 'T0' }]));
+		const pending = Error('CDP connection closed: the tab or its browser is gone');
+		assert.ok(await closedItself(pending, 'T1', async () => []));
+	});
+	it('is no browser that died, nor a tab still listed, nor another dead browser’s words', async () => {
+		assert.equal(await closedItself(gone, 'T1', () => Promise.reject(Error('fetch failed'))), false, 'no list: the browser went');
+		assert.equal(await closedItself(gone, 'T1', async () => [{ id: 'T0' }, { id: 'T1' }]), false, 'listed: the tab died');
+		assert.equal(await closedItself(Error('chrome not reachable'), 'T1', async () => []), false);
+	});
+	it('reads as a window that closed, not as a dead browser', () => {
+		const said = Error(`The tab's window closed: DevTools lists it no more, its browser still answering`, { cause: gone });
+		assert.equal(isDead(said), false);
 	});
 });

@@ -45,7 +45,7 @@ import {
 import { CdpTarget, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
-import { isDead } from './errors.ts';
+import { closedItself, isDead } from './errors.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { ABANDON, checkpoint, lease } from './lease.ts';
@@ -75,7 +75,7 @@ import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { madeUpCamera } from '../../config/camera.ts';
-import { BrowserWindows, TabStrips, untilInteractive } from './windows.ts';
+import { BrowserWindows, tabAtStart, TabStrips, untilInteractive, type StartWindow } from './windows.ts';
 
 export type DesktopTarget =
 	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
@@ -369,15 +369,27 @@ class Desktop implements DesktopDevice {
 		await o.on();
 	}
 
-	/** Runs a member's work: a browser or driver that stopped answering becomes DeviceDied. */
+	/**
+	 * Runs a member's work: a browser or driver that stopped answering becomes DeviceDied. A tab the
+	 * page opened that closed itself is no browser gone (closedItself): its window closed, as the
+	 * driver says of it, or the iOS device of a tab its inspector lists no more.
+	 */
 	async guard<T>(work: () => Promise<T>): Promise<T> {
 		try {
 			return await work();
 		} catch (error) {
 			if (error instanceof DeviceDied) throw error;
-			if (isDead(error)) throw new DeviceDied(firstLine(error), { cause: error });
-			throw error;
+			if (!isDead(error)) throw error;
+			if (await this.#closedItself(error))
+				throw Error(`The tab's window closed: DevTools lists it no more, its browser still answering`, { cause: error });
+			throw new DeviceDied(firstLine(error), { cause: error });
 		}
+	}
+
+	#closedItself(error: unknown): Promise<boolean> {
+		const s = this.#owner.#session;
+		if (!this.#tab || this.engine !== 'chromium' || !s) return Promise.resolve(false);
+		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(this.#debuggerAddress(s), 3000));
 	}
 
 	plan(): LaunchPlan {
@@ -495,7 +507,7 @@ class Desktop implements DesktopDevice {
 		}
 		this.#launches++;
 		const s = this.live();
-		this.#handle = await s.getWindowHandle();
+		this.#handle = await this.#firstTab(s);
 		this.#current = this.#handle;
 		if (!this.info.browserVersion)
 			this.info.browserVersion = String(s.capabilities.browserVersion ?? '');
@@ -676,6 +688,44 @@ class Desktop implements DesktopDevice {
 		] ?? {}) as { debuggerAddress?: string };
 		if (!options.debuggerAddress) throw Error('The driver gave no DevTools address');
 		return options.debuggerAddress;
+	}
+
+	/**
+	 * The window the page takes at start (tabAtStart): in a Chromium, one in a window's tab strip,
+	 * made the session's current one where the driver's first window is in none.
+	 */
+	async #firstTab(s: Session): Promise<string> {
+		const first = await s.getWindowHandle();
+		if (this.engine !== 'chromium' || this.#app) return first;
+		const address = this.#debuggerAddress(s);
+		let shown: StartWindow[] = [];
+		const look = async () => {
+			const handles = await s.getWindowHandles();
+			const targets = (await CdpTarget.targets(address)).filter((t) => handles.some((h) => targetIdOf(h) === t.id));
+			const inOne = await this.#owner.#tabStrips.inOne(targets, this.#askWindows(address));
+			return (shown = handles.map((handle) => {
+				const id = targetIdOf(handle);
+				return { handle, url: targets.find((t) => t.id === id)?.url ?? '', inStrip: inOne.has(id) };
+			}));
+		};
+		const tab = await tabAtStart(first, look);
+		if (tab === first) return first;
+		await s.switchToWindow(tab);
+		const at = (handle: string) => shown.find((w) => w.handle === handle)?.url || '(no address yet)';
+		console.log(`${this.target.browser}'s driver started on ${at(first)}, in no tab strip: the page takes the tab on ${at(tab)}`);
+		return tab;
+	}
+
+	/** Questions about targets' windows, through one target's DevTools connection (TabStrips). */
+	#askWindows(address: string) {
+		return async (through: string, ask: (ask: (targetId: string) => Promise<unknown>) => Promise<void>) => {
+			const page = await CdpTarget.connect(address, through);
+			try {
+				await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
+			} finally {
+				page.close();
+			}
+		};
 	}
 
 	/**
@@ -1125,14 +1175,7 @@ class Desktop implements DesktopDevice {
 		if (this.engine !== 'chromium') return new Set();
 		const address = this.#debuggerAddress(this.live());
 		const targets = (await CdpTarget.targets(address)).filter((t) => handles.some((h) => targetIdOf(h) === t.id));
-		const own = await this.#owner.#tabStrips.without(targets, targetIdOf(this.#handle), async (through, ask) => {
-			const page = await CdpTarget.connect(address, through);
-			try {
-				await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
-			} finally {
-				page.close();
-			}
-		});
+		const own = await this.#owner.#tabStrips.without(targets, targetIdOf(this.#handle), this.#askWindows(address));
 		return new Set(handles.filter((h) => own.has(targetIdOf(h))));
 	}
 

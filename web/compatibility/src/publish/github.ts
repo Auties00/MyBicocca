@@ -147,7 +147,8 @@ export const Job = z.object({
 	started_at: z.string().nullable().optional(),
 	completed_at: z.string().nullable().optional(),
 	/** Empty for a job no runner ever took. */
-	runner_name: z.string().nullable().optional()
+	runner_name: z.string().nullable().optional(),
+	steps: z.array(z.object({ name: z.string(), conclusion: z.string().nullable().optional() })).optional()
 });
 export type Job = z.infer<typeof Job>;
 

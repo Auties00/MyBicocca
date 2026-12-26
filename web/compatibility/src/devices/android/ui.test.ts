@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { swipeArea } from './browserUi.ts';
+import { ownSelectors, swipeArea } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -27,6 +27,7 @@ import {
 	pageView,
 	addressBarEditing,
 	parseHierarchy,
+	ownedBy,
 	reachable,
 	scrollables,
 	severalDisplays,
@@ -431,8 +432,9 @@ test("an item under Firefox's pinned menu row is not reachable until scrolled cl
 	assert.equal(reachable(under, /^print$/i, 'org.mozilla.firefox')[0]?.desc, 'Print');
 	const end = parseHierarchy(captured('firefox-136-menu-end.xml'));
 	assert.equal(reachable(end, settings, 'org.mozilla.firefox')[0]?.desc, 'Settings');
-	// Another app's control is not the browser's to cover its items.
-	assert.equal(reachable(under, settings, 'com.android.chrome').length, 2);
+	// Another app's control is not the browser's to cover its items, nor are another app's items its own.
+	assert.deepEqual(named(under, settings).map((n) => coveredBy(under, n.bounds, 'com.android.chrome')), [undefined, undefined]);
+	assert.deepEqual(reachable(under, settings, 'com.android.chrome'), []);
 });
 
 test('the system\'s "keeps stopping" dialog: another app\'s closed, the browser\'s own left as its failure', () => {
@@ -646,4 +648,28 @@ test("Android's full-screen hint and its one button, only from the system", () =
 	assert.equal(fullScreenHint(parseHierarchy(flat)), null);
 	const unpressable = hint('com.android.systemui', 'Visualizzazione a schermo intero', 'Ok').replace('clickable="true" ', '');
 	assert.equal(fullScreenHint(parseHierarchy(unpressable)), null);
+});
+
+test("on an unfolded foldable, the launcher's taskbar icon of the same name is never the browser's item (the leg's screen)", () => {
+	// android-34-foldable-firefox-2 in CI run 51976516744: Firefox's menu item "Impostazioni" was looked for, and the
+	// tap went to the taskbar's icon, which opened Android's settings, the screen this dump kept.
+	const nodes = parseHierarchy(captured('android-34-foldable-taskbar-settings.xml'));
+	const settings = /^(settings|impostazioni)$/i;
+	const icon = named(nodes, settings).find((n) => n.pkg === 'com.google.android.apps.nexuslauncher')!;
+	assert.deepEqual(icon.bounds, { left: 1400, top: 2065, right: 1527, bottom: 2192 }, 'the icon tapped at 1464,2129');
+	assert.deepEqual(reachable(nodes, settings, 'org.mozilla.firefox'), [], 'nothing of Firefox is named so here');
+	assert.deepEqual(reachable(nodes, settings, 'com.android.chrome'), []);
+	// A step that means a system window names its package, and finds its own there.
+	assert.deepEqual(reachable(nodes, settings, 'com.android.settings').map((n) => n.id), ['com.android.settings:id/homepage_title']);
+	assert.equal(ownedBy(icon, 'org.mozilla.firefox'), false);
+	assert.equal(ownedBy(icon, 'com.google.android.apps.nexuslauncher'), true);
+});
+
+test("UiAutomator's own search looks in the browser's windows alone", () => {
+	assert.deepEqual(ownSelectors('(?i)^(settings|impostazioni)$', 'org.mozilla.firefox'), [
+		'new UiSelector().packageName("org.mozilla.firefox").textMatches("(?i)^(settings|impostazioni)$")',
+		'new UiSelector().packageName("org.mozilla.firefox").descriptionMatches("(?i)^(settings|impostazioni)$")'
+	]);
+	// Quotes and backslashes of the pattern stay Java's own.
+	assert.deepEqual(ownSelectors('a "b" \\d', 'p')[0], 'new UiSelector().packageName("p").textMatches("a \\"b\\" \\\\d")');
 });

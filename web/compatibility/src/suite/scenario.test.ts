@@ -27,8 +27,10 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 	// Run as a test file of its own, not as a child of the runner running this file.
 	delete process.env.NODE_TEST_CONTEXT;
 	const results: Result[] = [];
+	const notes: string[] = [];
 	try {
 		for await (const event of run({ files: [FIXTURE], isolation: 'process', concurrency: false })) {
+			if (event.type === 'test:diagnostic') notes.push((event.data as { message: string }).message);
 			if (event.type !== 'test:pass' && event.type !== 'test:fail') continue;
 			const data = event.data as { name: string; skip?: string | boolean; details: { error?: { cause?: unknown; message?: string } } };
 			if (event.type === 'test:pass')
@@ -50,7 +52,7 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 			return undefined;
 		}
 	})();
-	return { results, lines, left, by: (name: string) => results.find((r) => r.name === name) };
+	return { results, lines, left, notes, by: (name: string) => results.find((r) => r.name === name) };
 }
 
 test('a dead browser fails its scenario, is restarted once, and the next scenario waits for it', async () => {
@@ -213,4 +215,55 @@ test('MYBICOCCA_ONLY keeps the scenarios it matches, and the start', async () =>
 		results.map((r) => r.name),
 		['the browser starts', 'page alpha', 'page beta']
 	);
+});
+
+// A scenario whose iOS simulator stood still gave no verdict: once more after the restart, within limits.
+// Everything on the other side of that border stays a failure.
+const ios = { MYBICOCCA_FIXTURE_KIND: 'ios' };
+const begun = (lines: string[], name: string) => lines.filter((l) => l.startsWith(`${name}: attempt`));
+
+test('a scenario whose simulator stood still runs once more after the restart, and says so', async () => {
+	const { by, lines, notes } = await runCase('still', ios);
+	assert.equal(by('stands still once')?.status, 'pass');
+	assert.deepEqual(begun(lines, 'stands still once'), ['stands still once: attempt 1 after 0 restarts', 'stands still once: attempt 2 after 1 restarts']);
+	assert.ok(lines.some((l) => l.startsWith('hook failed stands still once: mobile: dragFromToWithVelocity: XCTest gave no answer in 60 s')), "the first attempt's evidence is taken");
+	assert.ok(notes.some((n) => /^ran again: the simulator stood still for 80 s \(mobile: dragFromToWithVelocity: XCTest gave no answer in 60 s/.test(n)));
+	assert.equal(by('after')?.status, 'pass');
+});
+
+test('a second stall in the same scenario fails it, named, without a third attempt', async () => {
+	const { by, lines } = await runCase('still-twice', ios);
+	assert.equal(by('stands still twice')?.status, 'fail');
+	assert.match(by('stands still twice')!.error!, /^The simulator stood still again in the scenario run once more for it: not run again: mobile: dragFromToWithVelocity/);
+	assert.equal(begun(lines, 'stands still twice').length, 2);
+});
+
+test('only three scenarios of a job run once more: a fourth stall fails, named', async () => {
+	const { by, lines } = await runCase('still-budget', { ...ios, MYBICOCCA_FIXTURE_RESTARTS: '10' });
+	for (const n of [1, 2, 3]) assert.equal(by(`stands still ${n}`)?.status, 'pass', `stands still ${n}`);
+	assert.equal(by('stands still 4')?.status, 'fail');
+	assert.match(by('stands still 4')!.error!, /^The simulator stood still in a fourth scenario of this job: only 3 run once more/);
+	assert.equal(begun(lines, 'stands still 4').length, 1);
+});
+
+test('a red second run is red, with its own failure', async () => {
+	const { by } = await runCase('still-red', ios);
+	assert.equal(by('red the second time')?.status, 'fail');
+	assert.match(by('red the second time')!.error!, /^Horizontal page overflow/);
+});
+
+test('on the other side of the border it stays a failure: the browser hung, it could not be told, a page over its time, words alone, not iOS', async () => {
+	for (const [which, name, error, env] of [
+		['still-browser', 'the browser hung', /the simulator's own screenshot came in 0\.4 s: the browser or WebDriverAgent hung, not the simulator/, ios],
+		['still-unclear', 'could not be told', /whether the simulator stood still could not be told \(simctl: no such device\): taken as the browser's/, ios],
+		['still-slow', 'a page that hangs', /The scenario took longer than 0 minutes: it was given up/, ios],
+		['still-words', 'says it stood still', /^ran again: the simulator stood still/, ios],
+		['still', 'stands still once', /XCTest gave no answer in 60 s, nor the simulator's own screenshot/, { MYBICOCCA_FIXTURE_KIND: 'android' }]
+	] as const) {
+		const { by, lines, notes } = await runCase(which, env);
+		assert.equal(by(name)?.status, 'fail', which);
+		assert.match(by(name)!.error!, error, which);
+		assert.equal(begun(lines, name).length, 1, `${which}: begun once`);
+		assert.ok(!notes.some((n) => n.startsWith('ran again')), `${which}: no rerun noted`);
+	}
 });

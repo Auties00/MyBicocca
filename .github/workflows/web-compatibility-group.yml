@@ -114,7 +114,9 @@ jobs:
           disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
           emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
           working-directory: web/compatibility
-          script: node src/cli/run.ts ${{ matrix.id }}
+          # One line: the runner stops at a script line that fails. The emulator is ended after a red suite
+          # too, and the suite's exit code is the step's (src/devices/android/end-emulator.sh).
+          script: node src/cli/run.ts ${{ matrix.id }}; status=$?; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
 
       # iOS.
       - name: Cache Appium

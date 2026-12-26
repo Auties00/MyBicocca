@@ -68,12 +68,29 @@ export class TabStrips {
 	async without(
 		targets: { id: string; type: string; url: string }[],
 		pageId: string,
-		asking: (through: string, work: (ask: AskWindow) => Promise<void>) => Promise<void>
+		asking: Asking
 	): Promise<Set<string>> {
 		const own = new Set(targets.filter((t) => t.type === 'other' || KEPT_BY_OPERA.test(t.url)).map((t) => t.id));
-		const unknown = targets.filter((t) => !own.has(t.id) && !this.#inOne.has(t.id));
-		if (!unknown.length) return own;
-		const through = targets.some((t) => t.id === pageId) ? pageId : targets[0].id;
+		const through = targets.some((t) => t.id === pageId) ? pageId : targets[0]?.id;
+		for (const id of await this.#ask(targets.filter((t) => !own.has(t.id)), through, asking)) own.add(id);
+		return own;
+	}
+
+	/**
+	 * The ids of those in a window's tab strip, by that question alone: at start, before the page has
+	 * a tab, the one to give it (`tabAtStart`). Opera's Speed Dial counts here while its tab is open.
+	 */
+	async inOne(targets: { id: string; type: string; url: string }[], asking: Asking): Promise<Set<string>> {
+		const pages = targets.filter((t) => t.type !== 'other');
+		await this.#ask(pages, pages[0]?.id, asking);
+		return new Set(pages.filter((t) => this.#inOne.has(t.id)).map((t) => t.id));
+	}
+
+	/** Asks about those not known to be in a window yet; returns the ids of those in none. */
+	async #ask(targets: { id: string; url: string }[], through: string | undefined, asking: Asking): Promise<Set<string>> {
+		const none = new Set<string>();
+		const unknown = targets.filter((t) => !this.#inOne.has(t.id));
+		if (!unknown.length || through === undefined) return none;
 		await asking(through, async (ask) => {
 			for (const { id, url } of unknown) {
 				try {
@@ -82,14 +99,58 @@ export class TabStrips {
 				} catch (error) {
 					// Any other answer (it closed meanwhile, or none came) does not make it the browser's own.
 					if (!/browser window not found/i.test(firstLine(error))) continue;
-					own.add(id);
+					none.add(id);
 					if (!this.#named.has(id)) console.log(`In no tab strip, so the browser's own and no window: ${url}`);
 					this.#named.add(id);
 				}
 			}
 		});
-		return own;
+		return none;
 	}
+}
+
+/** Opens a connection through one target for questions about others' windows (TabStrips). */
+type Asking = (through: string, work: (ask: AskWindow) => Promise<void>) => Promise<void>;
+
+/** A window of the browser at start, and whether DevTools tells a tab strip for it. */
+export interface StartWindow {
+	readonly handle: string;
+	readonly url: string;
+	readonly inStrip: boolean;
+}
+
+/**
+ * The window the page takes at start: the driver's first, unless that one is in no tab strip, then
+ * one that is. chromedriver gives as its first window whichever page target it finds first, and that
+ * can be the footer of Chrome 140 to 142's new tab page, a page of the browser's own. Given the page,
+ * the footer went on about:blank, and the windows closed as others at start were the only tab, which
+ * ended the browser ("invalid session id": chrome-141 in CI run 51976516744 after 424 scenarios and
+ * again at its restart; chrome-140 and chrome-142 at their first start in CI run 51320866412). A tab
+ * only just opening is waited for, `ms` at most.
+ */
+export async function tabAtStart(
+	first: string,
+	look: () => Promise<StartWindow[]>,
+	ms = 10_000,
+	step = 250
+): Promise<string> {
+	let shown: StartWindow[] = [];
+	let failed = '';
+	for (const until = Date.now() + ms; ; await delay(step)) {
+		// A look that fails (a target gone between the list and the question) is tried again in the time left.
+		try {
+			shown = await look();
+			failed = '';
+		} catch (error) {
+			failed = firstLine(error);
+		}
+		const tabs = shown.filter((w) => w.inStrip);
+		if (!failed && tabs.some((w) => w.handle === first)) return first;
+		if (!failed && tabs.length) return tabs[0].handle;
+		if (Date.now() >= until) break;
+	}
+	const urls = shown.map((w) => w.url || '(no address yet)');
+	throw Error(`The browser showed no tab in a window's tab strip in ${ms / 1000} s, only ${urls.join(', ') || 'no window'}${failed ? `; the last look failed: ${failed}` : ''}`);
 }
 
 /** The windows of one browser, as its page's device sees them. */
@@ -125,8 +186,11 @@ export class BrowserWindows<W extends OwnedWindow> {
 
 	/** Every window of this session other than the page's and its app windows, by title and address. */
 	async others(): Promise<{ handle: string; name: string }[]> {
+		return this.#othersOf(await this.#handles());
+	}
+
+	async #othersOf(handles: string[]): Promise<{ handle: string; name: string }[]> {
 		const s = this.#page.live();
-		const handles = await this.#handles();
 		const mine = new Set([this.#page.handle, ...this.appHandles()]);
 		const found: { handle: string; name: string }[] = [];
 		try {
@@ -163,7 +227,13 @@ export class BrowserWindows<W extends OwnedWindow> {
 
 	async #close() {
 		const s = this.#page.live();
-		const others = await this.others();
+		const handles = await this.#handles();
+		const others = await this.#othersOf(handles);
+		// Closing every tab there is would end the browser: the page's own window is in no tab strip.
+		if (others.length && others.length === handles.length)
+			throw Error(
+				`Closing ${others.map((w) => w.name).join(', ')} would close the browser's last tab and end it: the page's window is in no tab strip`
+			);
 		for (const other of others) {
 			await this.#page.select(other.handle);
 			await s.closeWindow().catch(() => {});

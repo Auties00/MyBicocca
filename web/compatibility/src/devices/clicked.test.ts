@@ -73,6 +73,9 @@ test('a tab that closed itself at its press ends the press, also with the page m
 	const closed = Error("The tab's window closed: the web inspector lists WEBVIEW_7.2 no more");
 	const moving = { ...up, stillFor: 20 };
 	for (const answers of [[closed], [up, closed], [moving, closed]]) assert.equal(await clicked(device(answers), what, 'a'), undefined);
+	// What a desktop Chromium says of one DevTools lists no more, its browser still answering (desktop/device.ts, `guard`).
+	const gone = Error("The tab's window closed: DevTools lists it no more, its browser still answering");
+	assert.equal(await clicked(device([up, gone]), what, 'a'), undefined);
 });
 
 test('a press the browser cancelled, or whose click never came, fails at that step', async () => {
@@ -83,6 +86,8 @@ test('a press the browser cancelled, or whose click never came, fails at that st
 
 test('a device that died is not taken for a page that went', async () => {
 	await assert.rejects(clicked(device([new DeviceDied('gone')]), what, 'a'), DeviceDied);
+	// A DevTools connection that closed with the browser: no press made (desktop/device.ts tells the tab that closed itself).
+	await assert.rejects(clicked(device([new DeviceDied('CDP connection closed: the tab or its browser is gone')]), what, 'a'), DeviceDied);
 	await assert.rejects(armClick({ call: (async () => Promise.reject(new DeviceDied('gone'))) as never }), DeviceDied);
 	assert.equal(await armClick({ call: (async () => Promise.reject(Error('not now'))) as never }), null);
 });

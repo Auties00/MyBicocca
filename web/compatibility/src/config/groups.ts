@@ -51,10 +51,21 @@ export function targetOfJob(name: string): string | undefined {
 
 /** What of a job these functions read: its name, how it ended, and the runner that took it. */
 interface Attempt {
+	/** GitHub's id: a later wave's job has a higher one. */
+	id?: number;
 	name: string;
 	conclusion?: string | null;
 	runner_name?: string | null;
+	/** Whether GitHub lost the runner under it (`LOST_RUNNER`), where that was asked (waves.ts). */
+	lost?: boolean;
 }
+
+/**
+ * GitHub's words on a job whose hosted runner it lost: the job ends as failed, its log and its results
+ * are gone (BlobNotFound), and nothing of the app was judged. 8 of the 13 jobs on the xcode-27 image in
+ * CI runs 51320866412 and 51976516744 ended so, none of the 21 on macos-26 and macos-15.
+ */
+export const LOST_RUNNER = /hosted runner lost communication with the server/i;
 
 /**
  * Whether GitHub cancelled the job before any runner took it ("The job was not acquired by Runner of
@@ -67,15 +78,18 @@ export const neverRan = (job: Attempt) =>
 
 /**
  * Each target's job: a macOS target can have one per wave (web-app.yml), all named alike. The one a
- * runner took stands for the target; while none did, the last one.
+ * runner took and kept stands for the target, then one whose runner was lost, then one no runner
+ * took; among alike, the later wave's (the higher id), or the one listed last.
  */
 export function jobsByTarget<J extends Attempt>(jobs: readonly J[]): Map<string, J> {
+	const rank = (job: J) => (!job.runner_name ? 0 : job.lost ? 1 : 2);
 	const chosen = new Map<string, J>();
 	for (const job of jobs) {
 		const id = targetOfJob(job.name);
 		if (!id) continue;
 		const before = chosen.get(id);
-		if (!before || job.runner_name || !before.runner_name) chosen.set(id, job);
+		const later = before?.id === undefined || job.id === undefined || job.id > before.id;
+		if (!before || rank(job) > rank(before) || (rank(job) === rank(before) && later)) chosen.set(id, job);
 	}
 	return chosen;
 }

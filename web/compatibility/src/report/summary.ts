@@ -7,6 +7,8 @@
 //   it;
 // - one warning counting the presses made once more because their click reached something else while the
 //   page was still moving (devices/clicked.ts), naming their scenarios;
+// - one warning naming the scenarios run once more because the iOS simulator stood still (suite/context.ts
+//   `ranAgainFor`);
 // - first of all, the failure of the browser's side that ended the rest of the run, if one did.
 //
 // The job summary comes from ctrf-io/github-test-reporter (.github/actions/compatibility-results),
@@ -40,6 +42,11 @@ export function github(report: CTRFReport) {
 		core.warning(shorten(`${again.length} press${again.length === 1 ? '' : 'es'} made once more, their click having reached something else while the page still moved: ${again.join('; ')}`, 1000), {
 			title: `${where}: presses made once more`
 		});
+	const still = ranAgain(report);
+	if (still.length)
+		core.warning(shorten(`${still.length} scenario${still.length === 1 ? '' : 's'} ran again, the simulator having stood still: ${still.join('; ')}`, 1000), {
+			title: `${where}: ran again, the simulator stood still`
+		});
 	if (d?.unprevented.length)
 		core.warning(`Answered over the page although setup should have prevented them: ${d.unprevented.join(', ')}`, {
 			title: `${where}: popups not prevented`
@@ -51,5 +58,17 @@ export function pressedAgain(report: CTRFReport): string[] {
 	return report.results.tests.flatMap((t) => {
 		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
 		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map(() => t.name) : [];
+	});
+}
+
+/** The scenarios whose notes say they ran again because the simulator stood still (suite/context.ts `ranAgainFor`), with how long. */
+export function ranAgain(report: CTRFReport): string[] {
+	return report.results.tests.flatMap((t) => {
+		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
+		if (!Array.isArray(notes)) return [];
+		return notes
+			.map((n) => (typeof n === 'string' ? /^ran again: the simulator stood still for (\d+) s/.exec(n) : null))
+			.filter((m) => m !== null)
+			.map((m) => `${t.name} (${m[1]} s, ${t.status})`);
 	});
 }

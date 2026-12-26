@@ -1,0 +1,44 @@
+name: Checks of one state
+# The app's and the suite's checks for this commit, as web-app.yml runs them, side by side. Experiment branch only.
+on:
+  push:
+    branches: [ci/ios-inspector-experiment]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: app-lint, dir: web, run: npm run lint }
+          - { name: app-types, dir: web, run: npm run check && npm run typecheck }
+          - { name: app-tests, dir: web, run: npm test }
+          - { name: suite-types, dir: web/compatibility, run: npm run typecheck }
+          - { name: suite-tests, dir: web/compatibility, run: npm test }
+          - { name: page-tests, dir: web/compatibility, run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && npm run test:browsers }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: The check
+        shell: bash
+        working-directory: ${{ matrix.dir }}
+        run: |
+          set -o pipefail
+          { ${{ matrix.run }}; } 2>&1 | tee "$RUNNER_TEMP/${{ matrix.name }}.log"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.log
+          retention-days: 1
