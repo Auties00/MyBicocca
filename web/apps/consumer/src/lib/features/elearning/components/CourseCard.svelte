@@ -576,4 +576,30 @@
 			grid-column: 2;
 		}
 	}
+
+	/* The same on a phone less than 390 px wide. */
+	@media (width < 390px) {
+		.link,
+		.name {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.code {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* On a zoomed page the name has a line of its own: between mark and star it stood a letter to a line. */
+	@media (width < 320px) {
+		.titles {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.star {
+			grid-column: 3;
+		}
+	}
 </style>

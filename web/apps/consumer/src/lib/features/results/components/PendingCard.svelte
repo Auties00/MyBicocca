@@ -112,6 +112,21 @@
 		text-wrap: pretty;
 	}
 
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .title {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
 	.taken {
 		color: var(--text-muted);
 		font: var(--type-meta);

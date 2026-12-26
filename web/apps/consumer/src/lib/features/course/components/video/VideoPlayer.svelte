@@ -358,4 +358,15 @@
 			box-shadow: var(--elev-1);
 		}
 	}
+
+	/* The course is named only here: the bar grows. The recording's whole name is the page's heading. */
+	:global(html[data-large-text]) .course-title {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.course-title {
+			white-space: normal;
+		}
+	}
 </style>
