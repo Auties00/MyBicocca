@@ -8,13 +8,15 @@ import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { NetworkError } from '#lib/api/errors.ts';
 import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
 import { toDataError } from '#lib/data/errors.ts';
+import { storageAnswered, StorageNotAnswering } from '#lib/data/idb.ts';
 import { invalidate, setQueryData } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { memoryLocks, resetMemoryStorage } from '#lib/testing/memoryStorage.ts';
+import { memoryLocks, memoryStorage, resetMemoryStorage } from '#lib/testing/memoryStorage.ts';
 import { signInMensa, signOutMensa } from './api.ts';
 import { isLinkEnded, withMensaAuth } from './link.ts';
 import {
 	fatesOf,
+	forgetOrders,
 	orders,
 	placeOrder,
 	settleOrders,
@@ -25,7 +27,8 @@ import {
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn(), setQueryData: vi.fn() }));
 vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
-	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
+	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb(),
+	storageAnswered: vi.fn(() => new Promise<void>(() => undefined))
 }));
 
 const refusal = (status: number, message?: string) =>
@@ -256,6 +259,22 @@ describe('an order', () => {
 		expect(await unanswered()).toBe(0);
 		// What it showed goes, too: the account, the orders and the services.
 		expect(setQueryData).toHaveBeenCalledTimes(3);
+	});
+
+	it('of the next canteen account is not forgotten with one that slow storage tells of late', async () => {
+		submitTakeawayOrder.mockRejectedValue(new NetworkError('made up'));
+		await placeOrder(scope, order, summary);
+		let answers!: () => void;
+		vi.mocked(storageAnswered).mockReturnValueOnce(new Promise((done) => (answers = done)));
+		memoryStorage().fail = { 'get:vault': () => new StorageNotAnswering() };
+		await forgetOrders('a');
+		memoryStorage().fail = {};
+		const next = { ...summary, place: 'Bar U6' };
+		await placeOrder(scope, order, next, await orders.unanswered('a'));
+		answers();
+		await vi.waitFor(async () =>
+			expect((await orders.unanswered('a')).map(({ what }) => what.place)).toEqual(['Bar U6'])
+		);
 	});
 
 	it.each([

@@ -1,5 +1,5 @@
 import { atMost } from './accountWrites.ts';
-import { StorageNotAnswering } from './idb.ts';
+import { storageAnswered, StorageNotAnswering } from './idb.ts';
 import { withLock, type Holds } from './locks.ts';
 import { vault } from './vault.ts';
 
@@ -20,6 +20,12 @@ interface Kept<D> {
 	last?: Sent<D> & { answered: number };
 }
 
+/** What is known of those sent (`#known`). */
+interface Known<D> extends Kept<D> {
+	reading: Promise<Kept<D> | undefined>;
+	late?: Promise<Sent<D>[] | undefined>;
+}
+
 /** Not sent: one of its kind is under way, or was sent and never answered. */
 export class SentAlreadyError extends Error {
 	override readonly name = 'SentAlreadyError';
@@ -36,6 +42,8 @@ export class SentAlreadyError extends Error {
 
 /** How long storage that gives no answer may keep the student waiting, each time it is asked. */
 const STORAGE_MS = 2_000;
+/** And before something is sent: rather a longer wait than one sent twice with nobody told. */
+const CHECK_MS = 6_000;
 /** And another tab's lock: longer than one that only looks can hold it. */
 const LOCK_MS = 5_000;
 /** Longer than any request waits for its answer. */
@@ -65,7 +73,7 @@ export function forgetSent(accountId: string): void {
  * tell the student that it may have gone through. Another is sent then only by a student who was told.
  *
  * Where storage is blocked or full it is sent all the same: only this tab knows of it then. So is it where
- * storage is too slow to say within two seconds what was sent before, and then nobody is told of that.
+ * storage is too slow to say within six seconds what was sent before, and then nobody is told of that.
  */
 export class SendOnce<D> {
 	readonly #name: string;
@@ -104,8 +112,7 @@ export class SendOnce<D> {
 		let mine = false;
 		const run = async (holds: Holds) => {
 			mine = true;
-			const reading = vault.get<Kept<D>>(key);
-			const { open, last } = await this.#known(key, reading);
+			const { open, last, reading } = await this.#known(key, CHECK_MS);
 			// Asked for before the last one's answer was known: a second press of the same. A clock set back
 			// since says nothing.
 			if (last && mark.at < last.answered && last.answered <= this.#now()) {
@@ -162,18 +169,28 @@ export class SendOnce<D> {
 		}
 	}
 
-	/** What was sent and never answered; one still under way is waited for. */
-	unanswered(accountId: string): Promise<Sent<D>[]> {
+	/**
+	 * What was sent and never answered; one still under way is waited for. So is storage that is slow to
+	 * say, unless this tab knows of one itself: a page busy drawing hears of it late, and must not take
+	 * that for none.
+	 */
+	async unanswered(accountId: string): Promise<Sent<D>[]> {
 		const key = this.#key(accountId);
-		return this.#locked(
-			accountId,
-			async () => {
-				const { open } = await this.#known(key);
-				await atMost(this.#tidy(key), STORAGE_MS);
-				return open;
-			},
-			{ waitMs: ANSWER_MS, without: true }
-		);
+		for (;;) {
+			const { open, late } = await this.#locked(
+				accountId,
+				async () => {
+					const known = await this.#known(key);
+					await atMost(this.#tidy(key), STORAGE_MS);
+					return known;
+				},
+				{ waitMs: ANSWER_MS, without: true }
+			);
+			if (!late || open.length > 0) return open;
+			// Without the lock: whoever sends meanwhile waits for it only so long.
+			const said = await late;
+			if (said) return said;
+		}
 	}
 
 	/** Forgets `sent`: what became of it is known. The others stay. */
@@ -186,19 +203,42 @@ export class SendOnce<D> {
 		});
 	}
 
-	/** Those never answered whose time isn't over, and the last that went through. */
-	async #known(key: string, reading = vault.get<Kept<D>>(key)): Promise<Kept<D>> {
-		const read = await atMost(
-			reading.catch(() => undefined),
-			STORAGE_MS
-		);
-		const kept = read.ended ? read.value : undefined;
+	/**
+	 * Those never answered whose time isn't over, and the last that went through, with the `reading` they
+	 * are from; only what this tab knows where storage doesn't say within `waitMs`. Then `late` are those it
+	 * tells of in the end, or nothing if it is to be asked again, now that it answers.
+	 */
+	async #known(key: string, waitMs = STORAGE_MS): Promise<Known<D>> {
 		const here = this.#here(key);
-		const open = [...(kept?.open ?? [])];
-		for (const mark of here.open as Sent<D>[]) {
-			if (!open.some(({ at }) => at === mark.at)) open.push(mark);
+		const openOf = (kept?: Kept<D>) => {
+			const open = [...(kept?.open ?? [])];
+			for (const mark of here.open as Sent<D>[]) {
+				if (!open.some(({ at }) => at === mark.at)) open.push(mark);
+			}
+			return open.filter((mark) => this.#isOpen(mark, here));
+		};
+		const end = Date.now() + waitMs;
+		for (;;) {
+			const reading = vault.get<Kept<D>>(key);
+			const reads = reading.then(
+				(kept) => ({ kept }),
+				(error) => (error instanceof StorageNotAnswering ? undefined : { kept: undefined })
+			);
+			const late = reads.then(async (said) => {
+				if (said) return openOf(said.kept);
+				await storageAnswered();
+				return undefined;
+			});
+			const read = await atMost(reads, end - Date.now());
+			if (read.ended && read.value) {
+				const { kept } = read.value;
+				return { open: openOf(kept), last: kept?.last, reading };
+			}
+			// Given up on: asked again if it answers in time.
+			if (!read.ended || !(await atMost(late, end - Date.now())).ended) {
+				return { open: openOf(), reading, late };
+			}
 		}
-		return { open: open.filter((mark) => this.#isOpen(mark, here)), last: kept?.last };
 	}
 
 	#isOpen({ at, until }: Sent<unknown>, here: Here): boolean {
