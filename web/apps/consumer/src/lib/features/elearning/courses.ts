@@ -169,18 +169,11 @@ export function latestEdition(group: CourseGroup): EnrolledCourse {
 }
 
 /**
- * Whether two courses that share a code or a name may join, given what each is filed under (null for
- * nothing). A course filed under nothing joins one that is; on Android it stays apart: `a === b`.
- */
-function mayJoin(a: string | null, b: string | null): boolean {
-	return a === null || b === null || a === b;
-}
-
-/**
  * Groups editions of one teaching: two courses join when they share the parsed code, the exact
  * trimmed full name or the course `joinKey` files them under, transitively (Esse3 reissues codes
  * across years and rewords names; a shared course's empty space of its own joins its host's).
- * Courses `joinKey` files under different courses never join, however alike their names.
+ * Courses `joinKey` files under different courses never join, however alike their names, nor does one
+ * it files under none join one it files, as on Android.
  * Groups keep Moodle's order of first appearance; editions go latest academic year first (none
  * last), then the ones `first` ranks lower, the base course before its streams.
  */
@@ -201,15 +194,10 @@ export function groupEditions(
 		}
 		return root;
 	};
-	/* The course each group is filed under: two courses filed apart never join by name or code. */
+	/* The course each is filed under, or null: the same for all of a group. */
 	const keys = courses.map((course) => joinKey(course));
-	const filed = [...keys];
 	const union = (a: number, b: number) => {
-		const [from, to] = [find(a), find(b)];
-		if (from === to) return;
-		if (!mayJoin(filed[from], filed[to])) return;
-		parent[from] = to;
-		filed[to] ??= filed[from];
+		if (keys[a] === keys[b]) parent[find(a)] = find(b);
 	};
 	const sharing = new Map<string, number[]>();
 	const join = (key: string, index: number) => {
@@ -239,7 +227,7 @@ export function groupEditions(
 		return {
 			/* Not the code alone: one course can host two of a plan, a group each. */
 			key:
-				filed[root] ?? (latest.code.code === null ? `id:${latest.id}` : `code:${latest.code.code}`),
+				keys[root] ?? (latest.code.code === null ? `id:${latest.id}` : `code:${latest.code.code}`),
 			editions
 		};
 	});

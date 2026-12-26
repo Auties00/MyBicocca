@@ -222,7 +222,28 @@ describe('groupEditions', () => {
 			],
 			(item) => filed.get(item.id) ?? null
 		);
-		expect(ids(groups)).toEqual([[1, 3], [2]]);
+		expect(ids(groups)).toEqual([[1], [2], [3]]);
+	});
+
+	it('keeps a course filed under nothing apart from one filed that shares its code or name', () => {
+		const filed = new Map([
+			[2, 'career:1:E3101Q107'],
+			[4, 'career:1:E3101Q107']
+		]);
+		const groups = groupEditions(
+			[
+				course(1, '2223-2-E3101Q107', 'Basi di Dati'),
+				course(2, '2526-2-E3101Q107', 'Basi di Dati'),
+				course(3, null, 'Basi di Dati'),
+				course(4, '2425-2-E3101Q107', 'Basi di Dati')
+			],
+			(item) => filed.get(item.id) ?? null
+		);
+		expect(ids(groups)).toEqual([
+			[1, 3],
+			[2, 4]
+		]);
+		expect(groups.map((group) => group.key)).toEqual(['code:E3101Q107', 'career:1:E3101Q107']);
 	});
 
 	it('leaves blank names and codes alone', () => {
@@ -381,6 +402,41 @@ describe('filterCourses', () => {
 		expect(
 			filterCourses(courses, { kind: 'calendar', calendarId: 'gone' }, shelves, none).filter
 		).toEqual({ kind: 'all' });
+	});
+});
+
+describe('a course of no career that shares its name with one of a career', () => {
+	const courses = [
+		course(1, null, 'Algoritmi'),
+		course(2, '2526-2-E3101Q105', 'Algoritmi'),
+		course(3, '2425-2-E3101Q105', 'Algoritmi')
+	];
+	const shelves: CourseShelves = {
+		owners: courseOwners(courses, index),
+		careers: [BACHELOR],
+		calendars: [],
+		lead: BACHELOR
+	};
+	const shown = (filter: string, starred: number[] = []) =>
+		ids(
+			filterCourses(courses, parseFilter(filter)!, shelves, ({ id }) => starred.includes(id)).groups
+		);
+
+	it('is a card of its own under All, and each is under its own chip alone', () => {
+		expect(shown('all')).toEqual([[2, 3], [1]]);
+		expect(shown(`year:${BACHELOR}:2`)).toEqual([[2, 3]]);
+		expect(shown('other')).toEqual([[1]]);
+	});
+
+	it('is among the favourites only when it is starred itself', () => {
+		expect(shown('favourites', [2, 3])).toEqual([[2, 3]]);
+		expect(shown('favourites', [1])).toEqual([[1]]);
+		expect(shown('favourites', [1, 2, 3])).toEqual([[1], [2, 3]]);
+	});
+
+	it('is found by a search beside a course, each once', () => {
+		expect(ids(coursesBeside(courses, 1, shelves, 'algoritmi'))).toEqual([[2, 3], [1]]);
+		expect(ids(coursesBeside(courses, 1, shelves, 'e3101q105'))).toEqual([[2, 3]]);
 	});
 });
 
