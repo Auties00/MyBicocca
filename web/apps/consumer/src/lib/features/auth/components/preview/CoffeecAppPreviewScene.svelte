@@ -88,12 +88,10 @@
 				<aside class="column">
 					<section class="panel">
 						<div class="panel-heading">
-							<div>
-								<p class="eyebrow">{m.coffeecapp_account()}</p>
-								<h2>{PREVIEW_STUDENT.name}</h2>
-							</div>
+							<p class="eyebrow">{m.coffeecapp_account()}</p>
 							<IconButton icon={IconSignOut} label={m.coffeecapp_sign_out()} onclick={() => {}} />
 						</div>
+						<h2>{PREVIEW_STUDENT.name}</h2>
 						<dl class="facts">
 							<div>
 								<dt>{m.coffeecapp_phone()}</dt>
@@ -159,7 +157,7 @@
 
 	.panel-heading {
 		display: flex;
-		align-items: start;
+		align-items: center;
 		justify-content: space-between;
 		gap: var(--sp-3);
 	}
@@ -167,6 +165,10 @@
 	.panel-heading > div {
 		display: grid;
 		gap: var(--sp-1);
+	}
+
+	.panel-heading > :global(button) {
+		margin-block: calc(var(--control-h) / -2);
 	}
 
 	.eyebrow {

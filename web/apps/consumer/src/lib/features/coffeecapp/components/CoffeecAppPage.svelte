@@ -184,15 +184,13 @@
 			updatedAt={account.data && account.updatedAt ? new Date(account.updatedAt) : undefined}
 			onretry={() => account.refresh()}
 			retrying={account.refreshing}
-		>
-			{#snippet action()}
-				{#if !offline}
-					<Button variant="ghost" size={variant === 'stale' ? 'sm' : 'md'} onclick={linkAgain}>
-						{m.common_link_again()}
-					</Button>
-				{/if}
-			{/snippet}
-		</ErrorState>
+			action={offline ? undefined : again}
+		/>
+		{#snippet again()}
+			<Button variant="ghost" size={variant === 'stale' ? 'sm' : 'md'} onclick={linkAgain}>
+				{m.common_link_again()}
+			</Button>
+		{/snippet}
 	{/if}
 {/snippet}
 

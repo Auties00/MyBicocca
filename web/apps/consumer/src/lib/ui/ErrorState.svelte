@@ -17,7 +17,7 @@
 		/** Shows a Retry button. */
 		onretry?: () => void;
 		retrying?: boolean;
-		/** Another way on, after Retry. */
+		/** Another way on, after Retry. Left out where there is none: two share a row of their own. */
 		action?: Snippet;
 		/**
 		 * page: nothing to show, the error replaces the content.
@@ -45,7 +45,14 @@
 	const updated = $derived(
 		updatedAt ? m.ui_updated_ago({ time: formatRelative(updatedAt) }) : undefined
 	);
+	const two = $derived(!!onretry && !!action);
 </script>
+
+{#snippet staleRetry()}
+	<Button variant="ghost" size="sm" icon={IconArrowClockwise} loading={retrying} onclick={onretry}>
+		{m.common_retry()}
+	</Button>
+{/snippet}
 
 {#if variant === 'stale'}
 	{#if !network.online}
@@ -56,24 +63,21 @@
 			</p>
 		{/if}
 	{:else}
-		<div class="stale" role="status">
+		<div class={['stale', { two }]} role="status">
 			<IconWarning class="stale-glyph" aria-hidden="true" />
 			<p class="stale-text">
 				{message}
 				{#if updated}<span class="updated">{updated}</span>{/if}
 			</p>
-			{#if onretry}
-				<Button
-					variant="ghost"
-					size="sm"
-					icon={IconArrowClockwise}
-					loading={retrying}
-					onclick={onretry}
-				>
-					{m.common_retry()}
-				</Button>
+			{#if two}
+				<div class="ways">
+					{@render staleRetry()}
+					{@render action?.()}
+				</div>
+			{:else}
+				{#if onretry}{@render staleRetry()}{/if}
+				{@render action?.()}
 			{/if}
-			{@render action?.()}
 		</div>
 	{/if}
 {:else}
@@ -171,6 +175,21 @@
 
 	.stale > :global(button) {
 		margin-inline-start: auto;
+	}
+
+	/* Two ways on stand under the text, and start at its edge. */
+	.two {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.ways {
+		display: flex;
+		flex-wrap: wrap;
+		grid-column: 2;
+		gap: 0 var(--sp-2);
+		/* The padding of a button without a fill. */
+		margin-inline-start: -12px;
 	}
 
 	.stale-text .updated {
