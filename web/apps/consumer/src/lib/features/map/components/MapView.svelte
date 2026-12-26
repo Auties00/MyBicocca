@@ -193,7 +193,12 @@
 			const row = root?.querySelector<HTMLElement>(selector);
 			if (!row) continue;
 			row.focus({ preventScroll: true });
-			const body = row.closest<HTMLElement>(whole ? '[data-level]' : '[data-level-body]');
+			/* The level scrolls instead of its body in a phone's low sheet and in a low window's panel. */
+			const inner = row.closest<HTMLElement>('[data-level-body]');
+			const body =
+				inner && getComputedStyle(inner).overflowY === 'visible'
+					? inner.closest<HTMLElement>('[data-level]')
+					: inner;
 			if (!body) return;
 			const box = row.getBoundingClientRect();
 			const area = body.getBoundingClientRect();
