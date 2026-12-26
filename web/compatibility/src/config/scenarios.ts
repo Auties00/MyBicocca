@@ -942,6 +942,21 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// A tap beside an open menu closes it and does nothing else: the second closes the section, which
+		// the first did before in every browser, old and new (25 Dec 2026).
+		name: 'menu-tap-beside',
+		route: 'elearning/5101/content',
+		steps: [
+			press('main button.toggle[aria-expanded=false]'),
+			press('main button[aria-label^="Altre azioni"]'),
+			see('[popover] [role=menu]'),
+			press('main button.toggle[aria-expanded=true]'),
+			gone('[popover] [role=menu]'),
+			press('main button.toggle[aria-expanded=true]'),
+			gone('main button[aria-label^="Altre azioni"]')
+		]
+	},
+	{
 		name: 'library-seat',
 		route: LIBRARY + '/book',
 		// A strip of days, or the month where there is room for it.
