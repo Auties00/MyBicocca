@@ -158,14 +158,16 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 	}
 	const own = styleOf(active);
 	const width = parseFloat(own.outlineWidth) || 0;
-	if (own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
+	// A ring is drawn with its element: a field the design draws itself, faded out over its card, shows none.
+	const unseen = drawnElsewhere(active);
+	if (!unseen && own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
 		return found(`outline ${own.outlineWidth} ${own.outlineStyle} ${own.outlineColor} on ${describe(active)}`);
-	const candidates: Element[] = [active];
+	const candidates: Element[] = unseen ? [] : [active];
 	for (let p = active.parentElement, i = 0; p && i < 3 && p !== document.body; p = p.parentElement, i++) {
 		candidates.push(p);
 		if (p === layer) break;
 	}
-	if (drawnElsewhere(active)) {
+	if (unseen) {
 		const field = active as HTMLInputElement;
 		candidates.push(...(field.labels ? [...field.labels] : []));
 		if (active.nextElementSibling) candidates.push(active.nextElementSibling);
