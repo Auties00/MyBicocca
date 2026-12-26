@@ -253,7 +253,7 @@
 	"course_open_question": "View it here or download it?",
 	"course_view_here": "View here",
 	"course_remember_choice": "Remember for {kind}",
-	"course_remember_hint": "Change it in Settings › Files, or for one file with “Open with…” in its menu.",
+	"course_remember_hint": "Change it in Settings › Opening files, or for one file with “Open with…” in its menu.",
 	"course_office_word": "Word document",
 	"course_office_excel": "Excel spreadsheet",
 	"course_office_powerpoint": "PowerPoint presentation",

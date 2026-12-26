@@ -441,9 +441,9 @@
 					void flow.sendAffluencesLink(affluencesEmailDraft);
 				}}
 			>
-				<p class="muted-copy">{m.library_will_send_link()}</p>
+				<p class="muted-copy">{m.onboarding_affluences_will_send_link()}</p>
 				<TextField
-					label={m.onboarding_mensa_email_label()}
+					label={m.onboarding_affluences_email_label()}
 					icon={IconAt}
 					type="email"
 					autocomplete="email"
