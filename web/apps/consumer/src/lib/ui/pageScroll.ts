@@ -11,6 +11,13 @@ const settling = 1000;
 const after = [60, 260, 520, 900];
 
 /**
+ * No further than the page scrolls now, wherever it stood: past its end, Safari on iOS 15.5 draws the
+ * page at one place and takes a finger at another, and a dialog's buttons no longer answer (an iPad,
+ * turned upright: 45 on a page that all fits). The end is told in whole pixels, a place is not.
+ */
+const within = (place: number, end: number) => (place > end + 1 ? Math.max(0, end) : place);
+
+/**
  * Remembers the page's scroll while a dialog is open and puts it back after each change of the
  * window's size, and once more as the dialog closes if a change came while it was open. A scroll of
  * the person's (through the backdrop) is remembered in its place. Returns what stops it.
@@ -24,8 +31,15 @@ export function keepPageScroll(win: Window = window): () => void {
 	const restore = () => {
 		/* A navigation since it opened (a link in the dialog): the new page's scroll is its own. */
 		if (win.location.href !== href) return;
-		if (win.scrollX !== at.x || win.scrollY !== at.y)
-			win.scrollTo({ left: at.x, top: at.y, behavior: 'instant' });
+		const page = win.document.documentElement;
+		/* Over the keyboard Safari counts the scroll from the top of the part in sight (visibleTop.ts): further. */
+		const seen = win.visualViewport;
+		const width = Math.min(page.clientWidth, seen?.width ?? page.clientWidth);
+		const height = Math.min(page.clientHeight, seen?.height ?? page.clientHeight);
+		const left = within(at.x, page.scrollWidth - width);
+		const top = within(at.y, page.scrollHeight - height);
+		if (win.scrollX !== left || win.scrollY !== top)
+			win.scrollTo({ left, top, behavior: 'instant' });
 	};
 	const scroll = () => {
 		if (win.performance.now() - resizedAt > settling) at = { x: win.scrollX, y: win.scrollY };
