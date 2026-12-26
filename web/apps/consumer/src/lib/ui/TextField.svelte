@@ -115,6 +115,22 @@
 		outline: none;
 	}
 
+	/*
+	 * On iPhones and iPads a date looks like a button: its value centred, and on iOS 18 in the accent
+	 * colour, too dark to read in the dark theme. Here it reads like the fields around it. Only there:
+	 * elsewhere the native look may hold the sign that a calendar opens.
+	 */
+	@supports (-webkit-touch-callout: none) {
+		input[type='date'] {
+			-webkit-appearance: none;
+			appearance: none;
+		}
+
+		input::-webkit-date-and-time-value {
+			text-align: start;
+		}
+	}
+
 	@media (pointer: fine) {
 		input {
 			font-size: 0.9375rem;
