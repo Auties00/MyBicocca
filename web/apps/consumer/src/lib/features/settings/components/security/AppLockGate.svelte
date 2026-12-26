@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
-	import { keepBehindLock } from '../../lock/behindLock.svelte.ts';
+	import { hidePage, keepBehindLock, neverOpen, onceClosed } from '../../lock/behindLock.svelte.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
@@ -22,9 +22,18 @@
 	$effect(() => letGo);
 	keepBehindLock();
 
+	const guard = neverOpen(() => !!dialog?.open, open);
+
+	function open() {
+		if (!appLock.locked || !dialog?.isConnected || dialog.open) return;
+		returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		show();
+	}
+
 	function show() {
 		if (!dialog) return;
 		dialog.showModal();
+		hidePage(false);
 		releaseTab ??= keepTabInside(dialog);
 		releasePage ??= markModal();
 		dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
@@ -34,10 +43,10 @@
 	$effect(() => {
 		if (!dialog) return;
 		if (appLock.locked && !dialog.open) {
-			returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-			show();
-		} else if (!appLock.locked && dialog.open) {
-			dialog.close();
+			void onceClosed(open);
+		} else if (!appLock.locked) {
+			hidePage(false);
+			if (dialog.open) dialog.close();
 		}
 	});
 
@@ -47,6 +56,7 @@
 	 */
 	function closed() {
 		if (appLock.locked) {
+			guard();
 			show();
 			return;
 		}

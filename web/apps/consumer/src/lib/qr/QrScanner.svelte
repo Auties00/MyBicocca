@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import IconCameraSlash from '~icons/ph/camera-slash';
 	import IconKeyboard from '~icons/ph/keyboard';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { curtain } from '#lib/ui/curtain.svelte.ts';
 	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
@@ -120,6 +121,12 @@
 	function present(dialog: HTMLDialogElement) {
 		dialogElement = dialog;
 		untrack(() => {
+			// Its code came only after the app was locked: not over the lock, and no camera behind it.
+			if (curtain.down) {
+				open = false;
+				void tick().then(onclose);
+				return;
+			}
 			opener = openerFor(dialog);
 			dialog.showModal();
 			releaseTab = keepTabInside(dialog);
@@ -146,6 +153,19 @@
 		if (focused instanceof HTMLElement && dialogElement?.contains(focused)) focused.blur();
 		dialogElement?.close();
 	}
+
+	/*
+	 * The app is locked: the camera reads nothing on behind the lock. The focus goes back at once, not
+	 * as `closed` runs: the lock takes it next, and returns it there after the PIN.
+	 */
+	$effect(() => {
+		if (!curtain.down) return;
+		untrack(() => {
+			if (!open) return;
+			leave();
+			focusBackIfFallen(opener);
+		});
+	});
 
 	function manual() {
 		leave(onmanual);
