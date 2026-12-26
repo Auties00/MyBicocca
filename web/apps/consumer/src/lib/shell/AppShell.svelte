@@ -385,26 +385,16 @@
 	/*
 	 * Beside a section's own navigation pane (Services, a course's list) the pane already says
 	 * where the page is and leads back: the top bar never slides in, and nothing keeps room for it.
+	 * The page chrome says so: not every browser supported can find it out with :has().
 	 */
 	.immersive,
 	.fill-viewport:not(.tabs),
-	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) {
+	.pane-navigation:not(.tabs) {
 		--shell-inset-top: var(--safe-top);
 	}
 
-	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) :global(.topbar) {
+	.pane-navigation:not(.tabs) :global(.topbar) {
 		display: none;
-	}
-
-	/* Chrome before 105 and Firefox before 121 have no :has(): the page chrome says so instead. */
-	@supports not selector(:has(*)) {
-		.pane-navigation:not(.tabs) {
-			--shell-inset-top: var(--safe-top);
-		}
-
-		.pane-navigation:not(.tabs) :global(.topbar) {
-			display: none;
-		}
 	}
 
 	.immersive {

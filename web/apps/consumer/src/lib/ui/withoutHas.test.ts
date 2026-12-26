@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseHTML } from 'linkedom';
 import { compile, parse } from 'svelte/compiler';
@@ -111,6 +111,18 @@ describe('in a browser without :has()', () => {
 		expect(says(preview, page, 'min-block-size')).toBe('0');
 	});
 
+	it('takes a header’s empty group of buttons and, on phones, an empty header out of the page', () => {
+		const header = 'ui/PageHeader.svelte';
+		expect(says(header, '.actions.none', 'display')).toBe('none');
+		expect(says(header, '.bare', 'position')).toBe('absolute');
+		expect(says(header, '.row.icons', 'flex-wrap')).toBe('nowrap');
+	});
+
+	it('keeps a sheet without actions of its own clear of the home indicator', () => {
+		const end = says('ui/Overlay.svelte', '.footless .body', 'padding-block-end');
+		expect(end).toContain('--sheet-safe-bottom');
+	});
+
 	it('runs the map under the bars of a phone', () => {
 		const map = ".fill-viewport .main [data-page-fill='viewport']";
 		expect(says('shell/AppShell.svelte', map, 'block-size')).toBe('100dvh');
@@ -136,4 +148,22 @@ describe('in a browser without :has()', () => {
 		document.querySelector('div')?.setAttribute('data-bar-unpinned', '');
 		expect([room('input'), room('.notices')]).toEqual(['0', '0']);
 	});
+});
+
+/*
+ * Safari 15.5 draws by a :has() rule again when what it asks for comes later, but not by one that asks
+ * for something not to be there: the library's buttons stayed away, as if their group were still empty
+ * (iPad and iPhone, measured 26 Dec 2026). The component says it with a class instead.
+ */
+it('asks no style with :has() for what is not there', () => {
+	const root = fileURLToPath(new URL('../../../../../', import.meta.url));
+	const files = globSync(['apps/consumer/src/**/*.{svelte,css}', 'packages/styles/src/**/*.css'], {
+		cwd: root
+	});
+	expect(files.length).toBeGreaterThan(100);
+	const asking = files.filter((file) => {
+		const css = readFileSync(`${root}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+		return /:not\(\s*[^(){}]*:has\(/.test(css);
+	});
+	expect(asking).toEqual([]);
 });

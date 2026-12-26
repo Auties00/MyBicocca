@@ -14,6 +14,7 @@
 	import type { Snippet } from 'svelte';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
+	import { followHeld, type Held } from './heldActions.ts';
 	import { compact } from './media.ts';
 	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
@@ -91,16 +92,33 @@
 		back,
 		inBar: compact.current
 	}));
+
+	/* The actions given may hold nothing yet, or nothing at all. */
+	let held = $state<Held>('nothing');
+	const acts = $derived(actions ? held : 'nothing');
+	/* On phones only this, the actions and the meta row stay of the header. */
+	const warned = $derived(!!subtitle && subtitleTone !== 'muted');
+	const bareRow = $derived(acts === 'nothing' && !warned);
 </script>
 
-<header class={['header', { display, sans }]}>
+<header class={['header', { display, sans, bare: bareRow && !(meta && !pinMeta) }]}>
 	{#if back && backHref}
 		<a class="back" href={backHref}>
 			<IconArrowLeft aria-hidden="true" />
 			{back.label}
 		</a>
 	{/if}
-	<div class={['row', { unsettled: skeleton !== undefined }]}>
+	<div
+		class={[
+			'row',
+			{
+				unsettled: skeleton !== undefined,
+				eyebrowed: eyebrow || skeleton?.eyebrow,
+				icons: acts === 'icons',
+				bare: bareRow
+			}
+		]}
+	>
 		<div class="titles">
 			{#if eyebrow}
 				<p class={['eyebrow', { code: eyebrowCode }]} translate={eyebrowCode ? 'no' : undefined}>
@@ -141,7 +159,14 @@
 				</p>
 			{/if}
 		</div>
-		{#if actions}<div class="actions">{@render actions()}</div>{/if}
+		{#if actions}
+			<div
+				class={['actions', { none: acts === 'nothing' }]}
+				{@attach (group) => followHeld(group, (now) => (held = now))}
+			>
+				{@render actions()}
+			</div>
+		{/if}
 	</div>
 	{#if meta && !pinMeta}<div class="meta">{@render meta()}</div>{/if}
 </header>
@@ -217,18 +242,13 @@
 		flex: 1 1 auto;
 	}
 
-	/* Icon buttons alone (and their menus) never take a row of their own. :has() can't nest. */
-	.row:has(> .actions > :global(.icon-only)):not(
-			:has(> .actions > :not(:global(.icon-only), :global([popover])))
-		) {
+	/* Icon buttons alone (and their menus) never take a row of their own. */
+	.row.icons {
 		flex-wrap: nowrap;
 		gap: 16px;
 	}
 
-	.row:has(> .actions > :global(.icon-only)):not(
-			:has(> .actions > :not(:global(.icon-only), :global([popover])))
-		)
-		.titles {
+	.row.icons .titles {
 		min-inline-size: 0;
 	}
 
@@ -258,7 +278,7 @@
 			grid-row: 1;
 		}
 
-		.row:has(.eyebrow) .actions {
+		.eyebrowed .actions {
 			grid-row: 2;
 		}
 	}
@@ -338,8 +358,7 @@
 		}
 	}
 
-	/* Svelte's anchors are text nodes, so :empty never matches: no element child means empty. */
-	.actions:not(:has(> *)) {
+	.actions.none {
 		display: none;
 	}
 
@@ -365,8 +384,7 @@
 		.eyebrow,
 		.title,
 		.subtitle:not(.warning, .danger),
-		.row:not(:has(.actions > *, .subtitle.warning, .subtitle.danger)),
-		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) {
+		.bare {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -392,7 +410,7 @@
 			border-block-end: 1px solid var(--hairline);
 		}
 
-		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) + .pinned {
+		.header.bare + .pinned {
 			margin-block-start: calc(-1 * var(--page-padding-top));
 		}
 	}
@@ -402,7 +420,7 @@
 		max-inline-size: 100%;
 	}
 
-	:global(html[data-large-text]) .row,
+	:global(html[data-large-text]) .row:not(.icons),
 	:global(html[data-large-text]) .actions {
 		flex-wrap: wrap;
 	}
