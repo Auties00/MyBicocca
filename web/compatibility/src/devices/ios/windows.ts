@@ -7,6 +7,7 @@ import type { IosDevice } from './device.ts';
 import { pickOpened } from '../opened.ts';
 import type { WebContext } from './popups.ts';
 import { removeWebClips } from './provision.ts';
+import { OPENED_URL } from './scripts.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
 import { SAFARI, parseVersion, windowFits, windowModes } from './versions.ts';
@@ -14,7 +15,7 @@ import { SAFARI, parseVersion, windowFits, windowModes } from './versions.ts';
 /** What windows and tabs need of the device. */
 type View = Pick<
 	IosDevice,
-	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling'
+	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'script' | 'throughOpener' | 'losesTabs'
 >;
 
 export async function setWindow(d: View, mode: WindowMode) {
@@ -79,10 +80,14 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 		throw new DeviceFault(`iPadOS gave the window a ${viewport.innerWidth}x${viewport.innerHeight} viewport, not ${width}x${height}`);
 }
 
+/** How long a tab may take to be listed, where Safari is known to lose some, before it is reached without. */
+const LISTED_MS = 10_000;
+
 /**
  * The tab the last press or navigation opened: the browser's page that was not there before it
  * (by its address when several are new), once its document is interactive. Same lease; closed by
- * `reset`; it is in front, so native input reaches it.
+ * `reset`; it is in front, so native input reaches it. Where Safari does not list it (`losesTabs`),
+ * it is worked through the page that opened it.
  */
 export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	const { core } = d;
@@ -94,13 +99,20 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	if (!before) throw Error('No press or navigation came before: nothing can have opened a tab');
 	let chosen: WebContext | undefined;
 	let handedOver = false;
+	/** The tab's address, as the page that opened it has it. */
+	let unlisted: string | null = null;
+	const asked = Date.now();
 	try {
 		await until('the page the last action opened', 30000, async () => {
 			const fresh = (await d.contexts()).filter((c) => c.id.startsWith('WEBVIEW') && !before.has(c.id));
 			// SFSafariViewController has no tabs: a window it hands to Safari is Safari's page.
 			handedOver = core.target.browser === 'sfsafariviewcontroller' && fresh.some((c) => c.bundleId === SAFARI);
 			chosen = pickOpened(fresh.filter(core.page), expect);
-			return !!chosen;
+			if (!chosen && d.losesTabs && Date.now() - asked > LISTED_MS) {
+				const url = await d.script<string | null>(OPENED_URL, true);
+				if (url && /^https?:/.test(url) && (!expect || expect.test(new URL(url).pathname))) unlisted = url;
+			}
+			return !!chosen || !!unlisted;
 		});
 	} catch (error) {
 		if (error instanceof Abandoned || error instanceof DeviceDied || !/Timed out/.test(String(error))) throw error;
@@ -112,7 +124,19 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 			`No new page in the web inspector 30 s after the last action (${core.target.browser}): the window did not open, opened in the same view, or is not inspectable`
 		);
 	}
-	const id = chosen!.id;
+	if (!chosen) {
+		console.log(`The web inspector does not list the tab the page opened (${unlisted}): it is worked through that page`);
+		// Not seen by `closeTabs` either.
+		core.unseenTab = true;
+		const tab = d.throughOpener(async () => {
+			await tab.script('window.close(); return true', false).catch((error: Error) => {
+				if (error instanceof Abandoned) throw error;
+			});
+		});
+		await tab.ready();
+		return tab;
+	}
+	const id = chosen.id;
 	core.extra.add(id);
 	const tab: IosDevice = d.sibling({ ...d.info }, (c) => c.id === id, d.app, async () => {
 		// A window the page opened may close itself; its opener's page is found again.
@@ -123,7 +147,7 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 		core.context = undefined;
 	});
 	core.context = undefined;
-	core.expected = chosen!.url;
+	core.expected = chosen.url;
 	await tab.toWeb(60000);
 	await tab.ready();
 	return tab;

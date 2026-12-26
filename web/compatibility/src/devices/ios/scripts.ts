@@ -56,6 +56,24 @@ while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentD
 if (e && e.blur && e !== e.ownerDocument.body) e.blur();
 return null;`;
 export const USER_AGENT = 'return navigator.userAgent';
+/**
+ * Keeps the window the page opens next, as `window.open` gives it, passed on untouched to the page:
+ * how its tab is reached where the web inspector does not list it (windows.ts `openedTab`).
+ */
+export const KEEP_OPENED = `window.__ciTab = null;
+if (!window.__ciOpen) {
+  window.__ciOpen = window.open;
+  window.open = function () { return window.__ciTab = window.__ciOpen.apply(window, arguments); };
+}
+return true;`;
+/** The address of the window kept last; null for none, a closed one, or one of another origin. */
+export const OPENED_URL = `try { return window.__ciTab && !window.__ciTab.closed ? window.__ciTab.location.href : null; } catch (e) { return null; }`;
+/** A script run in the window kept last, from the page that opened it: its names are that window's. */
+export const inOpened = (source: string) => `var __ciOpened = window.__ciTab;
+if (!__ciOpened || __ciOpened.closed) throw Error('The tab the page opened is closed');
+with (__ciOpened) { return (function () {
+${source}
+}).apply(__ciOpened, arguments); }`;
 
 /** What START and POLL give back. */
 export type Answer = { missing?: true; pending?: true; gone?: true; done?: true; value?: unknown; error?: string };
