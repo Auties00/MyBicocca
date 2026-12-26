@@ -3918,6 +3918,14 @@
 		place-items: center;
 		color: var(--text-muted);
 	}
+	/* One column: what stands under the menu waits out of sight, or the menu would push it down as it arrives. */
+	@container page (width < 740px) {
+		.menu-column > .loading {
+			place-items: start center;
+			min-block-size: 100vh;
+			padding-block-start: 96px;
+		}
+	}
 	.mobile-cart-bar {
 		position: fixed;
 		inset-inline: calc(var(--sp-4) + var(--safe-left)) calc(var(--sp-4) + var(--safe-right));

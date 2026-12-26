@@ -32,13 +32,12 @@
 		retrying={info.refreshing}
 	/>
 {:else if !zones}
+	<!-- The bars take their room before they are seen: enlarged text makes them taller than the row. -->
 	<ul class="zones" aria-busy="true">
 		{#each { length: 4 }, index (index)}
-			<li class="zone placeholder">
-				{#if gate.visible}
-					<Skeleton variant="block" width="40px" height="40px" radius="12px" />
-					<span class="text"><Skeleton width="70%" /><Skeleton width="45%" /></span>
-				{/if}
+			<li class={['zone', 'placeholder', { early: !gate.visible }]}>
+				<Skeleton variant="block" width="40px" height="40px" radius="12px" />
+				<span class="text"><Skeleton width="70%" /><Skeleton width="45%" /></span>
 			</li>
 		{/each}
 	</ul>
@@ -96,6 +95,10 @@
 
 	.placeholder {
 		background: var(--surface);
+	}
+
+	.early > :global(*) {
+		visibility: hidden;
 	}
 
 	@media (hover: hover) {
