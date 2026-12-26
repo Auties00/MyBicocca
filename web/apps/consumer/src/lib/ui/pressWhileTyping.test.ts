@@ -58,6 +58,14 @@ describe('installPressWhileTyping', () => {
 		expect(get('send').focus).toHaveBeenCalledWith({ preventScroll: true });
 	});
 
+	it.each([
+		['a pen', 'pen'],
+		['a press that does not say what made it', '']
+	])('does so for %s', (_, pointerType) => {
+		expect(press('send', pointerType)).toBe(false);
+		expect(focused).toBe(get('send'));
+	});
+
 	it('leaves alone a mouse, a press on plain text and a press when nobody types', () => {
 		expect(press('send', 'mouse')).toBe(true);
 		expect(press('text')).toBe(true);
