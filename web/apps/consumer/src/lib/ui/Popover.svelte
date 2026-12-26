@@ -17,6 +17,7 @@
 	import { flushSync, type Snippet } from 'svelte';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
+	import { tapOnlyCloses } from './tapBeside.ts';
 	import { closeOnEscape, roomIn, topHolder, type Room } from './topHolder.ts';
 	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
@@ -236,6 +237,10 @@
 			if (built) showFrom(opener);
 			else built = true;
 		} else if (!open && shown) surface.hidePopover();
+	});
+
+	$effect(() => {
+		if (open && surface) return tapOnlyCloses(surface);
 	});
 
 	const triggerProps: PopoverTriggerProps = $derived({
