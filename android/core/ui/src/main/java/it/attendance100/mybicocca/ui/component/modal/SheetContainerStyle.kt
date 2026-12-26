@@ -56,8 +56,8 @@ sealed interface SheetHeight {
  * account switcher's large corners, inline handle and wrap-content height). Unset values keep the
  * app's standard sheet.
  *
- * @param dragToDismiss false for a sheet that a swipe down must not close (a long flow, where
- * scrolling up through a page too eagerly would drop it); back and the scrim still close it.
+ * @param dragToDismiss false for a sheet that not even its handle and title can drag closed (its
+ * content never does); back and the scrim still close it.
  * @param firmDrag a swipe down closes the sheet only when it is clearly meant to: a longer pull or
  * a quick fling; a short or slow one springs back.
  * @param height sizing behaviour of the modal sheet (defaulting to [SheetHeight.Fixed]).

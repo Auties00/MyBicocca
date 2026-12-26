@@ -35,13 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Velocity
 import it.attendance100.mybicocca.ui.component.feedback.SnackbarScope
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
@@ -113,6 +108,9 @@ class ModalSheetController {
  * slides it out on commit. This replaces Material's own predictive scale, which shrinks the sheet
  * in place. Deeper pages are handled by the [SheetPager] inside, whose handler is registered later
  * and therefore wins while it is enabled.
+ *
+ * Only the drag handle and the header of a [SheetPager] drag the sheet: scrolling or dragging its
+ * content never moves it (see [holdSheetFromContent]).
  *
  * Dismissal can be vetoed via [confirmDismiss]. The veto runs before the hide settles: a refused
  * swipe or scrim dismissal springs the sheet straight back (and the content can morph into a
@@ -326,7 +324,7 @@ fun PredictiveModalBottomSheet(
                 latestOnDismiss()
             }
         }
-        val bodyScroll = remember { SheetBodyScrollConnection() }
+        val contentArea = remember { SheetContentArea() }
         val backProgress = remember(sheetController) { { sheetController.backProgress.value } }
         val bottomInsetDp = with(density) { contentWindowInsets().getBottom(density).toDp() }
         val targetHeightPx = fixedSheetBodyHeight(
@@ -338,13 +336,14 @@ fun PredictiveModalBottomSheet(
         val fixedHeight = targetHeightPx != null
         Box(
             Modifier
-                .nestedScroll(bodyScroll)
+                .holdSheetFromContent(holdDrags = !contentArea.hasPager)
                 .backSlide(sheetController, backProgress)
                 .then(if (targetHeightPx != null) Modifier.fixedSheetHeight(targetHeightPx) else Modifier),
         ) {
             CompositionLocalProvider(
                 LocalSheetBackProgress provides backProgress,
                 LocalFixedHeightSheet provides fixedHeight,
+                LocalSheetContentArea provides contentArea,
             ) {
                 // The sheet is its own window, whose Compose root provides the system's resources
                 // again: re-apply the in-app Light/Dark choice for -night drawables.
@@ -401,31 +400,5 @@ fun SheetDragHandle(gesturesEnabled: Boolean) {
         BottomSheetDefaults.DragHandle()
     } else {
         BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
-    }
-}
-
-/**
- * Sits between the sheet's scrollable content and Material's sheet nested-scroll handling, so a
- * list in a sheet behaves like on stock Android:
- * - scroll leftovers pass through unchanged, so pulling down at the top of a list drags the sheet
- *   (and a long or fast enough pull dismisses it);
- * - leftover fling velocity reaches the sheet only when this gesture actually dragged the sheet.
- *   Material's sheet otherwise runs its settle animation on every fling the list hands up — an
- *   over-scroll at the end of a list then kept the stretch stuck until that animation finished,
- *   and a fling reaching the top of a list could move or even dismiss a sheet nobody dragged.
- */
-private class SheetBodyScrollConnection : NestedScrollConnection {
-    private var draggedSheet = false
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        // A downward drag left over by the content (it is at its top) moves the sheet.
-        if (source == NestedScrollSource.UserInput && available.y > 0f) draggedSheet = true
-        return Offset.Zero
-    }
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        val handOver = draggedSheet
-        draggedSheet = false
-        return if (handOver) Velocity.Zero else available
     }
 }
