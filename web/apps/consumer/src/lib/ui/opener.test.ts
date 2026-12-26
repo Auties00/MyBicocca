@@ -5,6 +5,7 @@ import {
 	focusBackIfFallen,
 	focusFell,
 	installOpenerTracking,
+	leaveFieldIn,
 	openerFor
 } from './opener.ts';
 
@@ -186,6 +187,24 @@ describe('focusBack', () => {
 		send('field', 'keydown');
 		focusBack(get('open'));
 		expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+	});
+});
+
+describe('leaveFieldIn', () => {
+	const left = (id: string) => {
+		const blur = vi.fn();
+		get(id).blur = blur;
+		focused = get(id);
+		leaveFieldIn(get('layer'), page);
+		return blur.mock.calls.length > 0;
+	};
+
+	it('takes the focus out of a field in the layer that closes, and out of nothing else', () => {
+		get('layer').append(page.createElement('textarea'));
+		get('layer').lastElementChild!.id = 'typed';
+		expect(left('typed')).toBe(true);
+		expect(left('inside'), 'a button brings up no keyboard').toBe(false);
+		expect(left('field'), 'a field elsewhere, as in a sheet that took its place').toBe(false);
 	});
 });
 
