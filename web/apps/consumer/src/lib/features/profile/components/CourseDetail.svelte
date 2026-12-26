@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconCalculator from '~icons/ph/calculator';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
@@ -28,7 +27,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { expanded } from '#lib/ui/media.ts';
+	import { UprightQuery, expanded } from '#lib/ui/media.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -87,7 +86,7 @@
 	 * container queries are known, which split the Profile's list and detail (ListDetail): without
 	 * them (Chrome before 105) its list stays alone, and the course would not open beside it.
 	 */
-	const roomBeside = new MediaQuery('(min-width: 1280px)', false);
+	const roomBeside = new UprightQuery('(min-width: 1280px)', false);
 	const panesSplit = typeof CSS !== 'undefined' && CSS.supports('container-type: inline-size');
 	$effect(() => {
 		if (frame.docked || !valid || !panesSplit || !roomBeside.current || !profileIsPage()) return;
