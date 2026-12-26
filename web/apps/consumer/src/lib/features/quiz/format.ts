@@ -150,6 +150,11 @@ export const verdictCountLabels: Record<Verdict, (inputs: { count: number }) => 
 	pending: m.quiz_count_pending
 };
 
+/** Moodle refused the answers as the attempt moved on elsewhere; a save and a hand-in each say so. */
+export function isOutOfSequence(error: DataError | undefined): boolean {
+	return errorCode(error)?.startsWith('submissionoutofsequence') ?? false;
+}
+
 /**
  * What to tell the student about a failed quiz call: Moodle's quiz errors in words of their own,
  * anything else as the data layer says it.
@@ -158,6 +163,7 @@ export function quizErrorMessage(error: DataError): string {
 	const code = error.kind === 'rejected' || error.kind === 'forbidden' ? error.code : undefined;
 	switch (code) {
 		case 'submissionoutofsequence':
+		case 'submissionoutofsequencefriendlymessage':
 			return m.quiz_error_out_of_sequence();
 		case 'attemptalreadyclosed':
 			return m.quiz_error_closed();

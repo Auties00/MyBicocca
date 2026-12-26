@@ -51,6 +51,8 @@ interface DemoAttempt {
 	state: AttemptState;
 	timeStart: number;
 	timeFinish: number;
+	/** Its last step, by E-Learning's clock. */
+	timeModified: number;
 	currentPage: number;
 	/** By slot - 1. */
 	responses: DemoResponse[];
@@ -61,7 +63,22 @@ interface DemoAttempt {
 	manual: Map<number, ManualGrade>;
 }
 
-const now = () => epochSeconds(new Date());
+/**
+ * Set in `sessionStorage`, by how many seconds E-Learning's clock is ahead of the device's: a
+ * device whose own is slow, or fast when negative.
+ */
+const CLOCK_KEY = 'mybicocca:demo-moodle-clock';
+
+function now(): number {
+	let ahead = 0;
+	try {
+		ahead = Number(sessionStorage.getItem(CLOCK_KEY)) || 0;
+	} catch {
+		// Without storage, the device's clock.
+	}
+	return epochSeconds(new Date()) + ahead;
+}
+
 const quizIdOf = (course: DemoCourse) => DemoElearning.quizId(course);
 const usageOf = (attempt: DemoAttempt) => 7000 + attempt.id;
 const prefixOf = (attempt: DemoAttempt, slot: number) => `q${usageOf(attempt)}:${slot}_`;
@@ -84,6 +101,7 @@ function attempt(
 		state,
 		timeStart,
 		timeFinish: state === 'finished' ? timeStart + minutes * 60 : 0,
+		timeModified: timeStart + minutes * 60,
 		currentPage: 0,
 		responses: bank.map((_, index) => ({ ...responses[index] })),
 		flagged: new Set(),
@@ -98,7 +116,7 @@ function initialAttempts(): DemoAttempt[] {
 		databases,
 		1,
 		'inprogress',
-		new Date(Date.now() - (TIME_LIMIT - 8 * 60) * 1000),
+		new Date((now() - (TIME_LIMIT - 8 * 60)) * 1000),
 		0,
 		[{ answer: '1' }, { choice0: '1', choice1: '0', choice2: '1' }]
 	);
@@ -262,6 +280,7 @@ function complete(item: DemoAttempt): void {
 function finish(item: DemoAttempt, at = now()): void {
 	item.state = 'finished';
 	item.timeFinish = at;
+	item.timeModified = now();
 	item.sequence = item.sequence.map((value) => value + 1);
 	complete(item);
 }
@@ -306,7 +325,7 @@ function wireAttempt(item: DemoAttempt) {
 		state: item.state,
 		timestart: item.timeStart,
 		timefinish: item.timeFinish,
-		timemodified: item.timeFinish || item.timeStart,
+		timemodified: item.timeModified,
 		timemodifiedoffline: 0,
 		timecheckstate: open
 			? deadlineOf(item) + (item.state === 'overdue' ? OVERDUE_SECONDS : 0)
@@ -494,7 +513,7 @@ function applyData(item: DemoAttempt, form: URLSearchParams, steps: boolean): Re
 		const check = values.get(':sequencecheck');
 		if (check !== undefined && Number(check) !== item.sequence[slot - 1]) {
 			return moodleError(
-				'submissionoutofsequence',
+				steps ? 'submissionoutofsequencefriendlymessage' : 'submissionoutofsequence',
 				'Accesso a un tentativo non nella sequenza attesa'
 			);
 		}
@@ -691,12 +710,13 @@ export const routes = [
 		if (item.state !== 'inprogress' && item.state !== 'overdue') return closed();
 		const form = await request.form();
 		// Too late, it finishes the attempt all the same, without the answers sent.
-		const taken = item.state === 'inprogress' && now() <= deadlineOf(item) + GRACE_SECONDS;
+		const end = deadlineOf(item);
+		const taken = item.state === 'inprogress' && now() <= end + GRACE_SECONDS;
 		const refused = taken ? applyData(item, form, true) : null;
 		if (refused) return refused;
-		if (form.get('finishattempt') === '1') {
-			finish(item, form.get('timeup') === '1' ? Math.min(now(), deadlineOf(item)) : now());
-		}
+		item.timeModified = now();
+		// Its own clock says whether time is up, not the app's: from two seconds before the end.
+		if (form.get('finishattempt') === '1' || now() > end - 2) finish(item, Math.min(now(), end));
 		persist();
 		return json({ state: item.state, warnings: [] });
 	}),

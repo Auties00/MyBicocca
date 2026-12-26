@@ -25,7 +25,7 @@
 	import { AttemptSession, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
 	import { AttemptEnding } from '../ending.svelte.ts';
-	import { errorCode, quizErrorMessage } from '../format.ts';
+	import { errorCode, isOutOfSequence, quizErrorMessage } from '../format.ts';
 	import { moodleAttemptUrl, quizPath } from '../links.ts';
 	import {
 		asksCheck,
@@ -76,7 +76,9 @@
 		...ids,
 		scope: () => session.current,
 		autoSavePeriod: () => quiz?.autoSavePeriod ?? null,
-		deadline: () => deadline
+		deadline: () => deadline,
+		renewDeadline: () => access.refresh(),
+		onover: (result) => ending.settle(result)
 	});
 	$effect(() => () => attempt.dispose());
 
@@ -108,8 +110,10 @@
 		return { ...options, load };
 	}
 
-	const ending = new AttemptEnding({
-		submit: (timeUp) => attempt.submit(timeUp),
+	const ending: AttemptEnding = new AttemptEnding({
+		submit: () => attempt.submit(),
+		handIn: () => attempt.handIn(),
+		goesOn: () => clock.again(),
 		interrupt: () => {
 			guard.open = false;
 			submitCheck.close();
@@ -143,6 +147,7 @@
 
 	const loadCode = $derived(errorCode(attempt.loadError));
 	const saveCode = $derived(errorCode(attempt.saveError));
+	const outOfSequence = $derived(isOutOfSequence(attempt.saveError));
 	const closed = $derived(
 		loadCode === 'attemptalreadyclosed' || saveCode === 'attemptalreadyclosed'
 	);
@@ -176,14 +181,23 @@
 
 	/* The timer: Moodle's end time, a warning at five minutes and one, a submit when time's up. */
 	const deadline = $derived(record ? attemptDeadline(record, access.data) : null);
-	const clock = new AttemptClock({
+	const clock: AttemptClock = new AttemptClock({
 		deadline: () => deadline,
+		time: () => attempt.now(),
 		timeLimit: () => quiz?.timeLimit ?? null,
 		running: () => quiz !== undefined && !ending.finished && !over,
 		onphase
 	});
 
+	/* The countdown goes by Moodle's clock: asked for as the page opens, and again until it is known. */
+	$effect(() => {
+		if (deadline === null || attempt.data === undefined || attempt.ahead !== undefined) return;
+		if (!over && !ending.finished) untrack(() => void ending.check());
+	});
+
 	function onphase(phase: TimerPhase) {
+		// While Moodle is asked whether time is up, the time left is a guess.
+		if (ending.timeUp && phase !== 'expired') return;
 		if (phase === 'warning') {
 			toast.show({ message: m.quiz_time_warning(), tone: 'warning', duration: WARNING_MS });
 		} else if (phase === 'danger') {
@@ -294,7 +308,7 @@
 	async function retrySave() {
 		retrying = true;
 		try {
-			if (saveCode === 'submissionoutofsequence') await attempt.resync();
+			if (outOfSequence) await attempt.resync();
 			else await attempt.flush();
 		} catch {
 			// The failure shows where the save status does.
@@ -443,7 +457,7 @@
 						retrying={attempt.loading}
 					/>
 				{/if}
-				{#if saveCode === 'submissionoutofsequence'}
+				{#if outOfSequence}
 					<ErrorState
 						variant="stale"
 						message={m.quiz_error_out_of_sequence()}
