@@ -9,6 +9,16 @@ interface Box {
 	bottom: number;
 }
 
+/**
+ * What the window's upper and lower edge keep for the system: Android's gesture handle, an iPhone's
+ * notch and home bar. Nothing that is pressed may lie there.
+ */
+export function systemEdges(): { top: number; bottom: number } {
+	const root = getComputedStyle(document.documentElement);
+	const px = (name: string) => parseFloat(root.getPropertyValue(name)) || 0;
+	return { top: px('--safe-top'), bottom: px('--safe-bottom') };
+}
+
 /** An element's box in the window without its own transform: where it stands once it has opened. */
 export function untransformed(element: HTMLElement): Box {
 	const { left, top } = element.getBoundingClientRect();
