@@ -37,7 +37,7 @@ import {
 	type WindowMode
 } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
-import { explainMarkers, findMarkers, holdsStill, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
+import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
@@ -865,7 +865,8 @@ return true;`,
 	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
 	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
 		const name = describeControl(what);
-		let again = false;
+		let again = false,
+			lifted = false;
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const sought = await this.call('seek', [what]);
 			if (sought !== 'found') {
@@ -912,6 +913,18 @@ return true;`,
 			if (attempt < 3 && 'missing' in result && (await this.keyboardShown())) {
 				await this.hideKeyboard();
 				continue;
+			}
+			// At the foot of the screen, under an iPad's home indicator, which no page knows of: a person
+			// scrolls it up where the page or a box around it has room, and looks again, as on Android under
+			// the gesture handle. Where nothing can scroll it still fails.
+			if (attempt < 3 && !lifted && 'covered' in result) {
+				const by = await this.call('liftFromBottom', [LIFT_EDGE]).catch(() => 0);
+				if (by > 0) {
+					lifted = true;
+					console.log(`${name}: partly covered at the screen's foot; lifted ${Math.round(by)} px and looked at again`);
+					await delay(400);
+					continue;
+				}
 			}
 			// One of the browser's own sheets came over the page during the scenario: Safari asks to save
 			// the password after a sign-in on iOS 18.6 and 26.0 whatever provisioning set (the AutoFill

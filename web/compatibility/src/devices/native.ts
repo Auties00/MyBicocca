@@ -67,6 +67,9 @@ export const viewText = (v: Viewport) => `${Math.round(v.innerHeight)} high, vis
 /** Where a control stands, and in which page, for an error. */
 export const standing = (at: Placed) => `${Math.round(at.rect.x)},${Math.round(at.rect.y)} in a page scrolled ${Math.round(at.viewport.scrollY)}`;
 
+/** How far above the bottom of what shows a control is scrolled before a second look (`liftFromBottom`). */
+export const LIFT_EDGE = 48;
+
 /** The time between two looks at a control that moved or was half covered, to see it hold still. */
 const SETTLE = 600;
 /** How long a control that moved or was half covered may take to hold still before it fails. */

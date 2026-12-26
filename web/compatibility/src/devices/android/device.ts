@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -138,9 +138,6 @@ interface AndroidSetup {
 
 /** The page, not the control in it, moved between the seek and the press, at a second look too. */
 class Moved extends Error {}
-
-/** How far above the bottom of what shows a control is scrolled before a second look (`liftFromBottom`). */
-const LIFT_EDGE = 48;
 
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
