@@ -7,6 +7,7 @@ import { CheckedTarget, type Screen, type Target } from '../config/schema.ts';
 import { lowest } from '../config/support.ts';
 import { below } from '../config/ios.ts';
 import { imageChromeBelow } from '../config/android.ts';
+import { whole } from '../config/parts.ts';
 
 /** Targets the process tests add (MYBICOCCA_TEST_TARGETS), checked as the matrix's are. */
 function testTargets(): Target[] {
@@ -14,9 +15,13 @@ function testTargets(): Target[] {
 	return json ? (JSON.parse(json) as unknown[]).map((t) => CheckedTarget.parse(t)) : [];
 }
 
+/** A target by its id: one of its jobs where it runs in parts (`<id>-part1`), or all of it by its own name. */
 export function findTarget(id: string | undefined): Target {
 	if (!id) throw Error('Name a target: node src/cli/run.ts <target-id> (the ids are in src/config/matrix.ts, ios.ts and android.ts)');
-	const target = [...targets, ...testTargets()].find((t) => t.id === id);
+	const all = [...targets, ...testTargets()];
+	const target = all.find((t) => t.id === id);
+	const part = target ? undefined : all.find((t) => whole(t) === id);
+	if (part) return { ...part, id, part: undefined };
 	if (!target) {
 		const near = targets.filter((t) => t.id.includes(id) || id.includes(t.id)).map((t) => t.id);
 		throw Error(`No target is named ${id}${near.length ? `; did you mean ${near.slice(0, 8).join(', ')}?` : ''}`);

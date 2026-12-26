@@ -1,10 +1,10 @@
 # One group of the compatibility matrix (web/compatibility/src/config/groups.ts), called by Web App:
 # GitHub lists its jobs folded under the group's name.
 #
-# One job per target. Each runs `node src/cli/run.ts <target>`, which provisions the machine and runs
-# the target's screen configuration (an Android emulator's configurations are targets of their own,
-# `<emulator>-1` to `-3`, as an iOS release's devices are); the same command reproduces a target on a
-# laptop.
+# One job per target, or per part of it (web/compatibility/src/config/parts.ts). Each runs
+# `node src/cli/run.ts <target>`, which provisions the machine and runs the target's screen
+# configuration (an Android emulator's configurations are targets of their own, `<emulator>-1` to `-3`,
+# as an iOS release's devices are); the same command reproduces a target on a laptop.
 name: Web Compatibility Group
 
 on:

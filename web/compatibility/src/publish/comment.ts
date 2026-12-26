@@ -22,7 +22,7 @@ import { pageAnchor, pageMarker, restMarker, runMarker } from './approvals.ts';
 import { day } from './gate.ts';
 import { GITHUB_LIMIT, MARKER } from './github.ts';
 import { type History, checkKey, stats } from './history.ts';
-import { KIND_ORDER, ORDER, type Problem, blocks, deviceLabel, jobBrowser, jobLabel, platform, problems, tags } from './jobs.ts';
+import { KIND_ORDER, ORDER, type Problem, blocks, deviceLabel, jobBrowser, jobLabel, platform, problems, tags, tally } from './jobs.ts';
 import { type Configuration, type JobResult, type Scenario, type Status, checks, failedScenarios, filmOf } from './load.ts';
 
 /** The comment's size in bytes, before the pages to approve, which only GITHUB_LIMIT bounds. */
@@ -119,27 +119,26 @@ export function renderComment(input: CommentInput): string {
 	const today = input.today ?? day(new Date());
 	const limit = input.limit ?? COMMENT_LIMIT;
 	const found = problems(jobs);
-	const notPassing = jobs.filter((j) => j.status === 'failed' || j.status === 'broken');
-	const unfinished = jobs.filter((j) => j.status === 'cancelled' || j.status === 'not run');
+	const targets = tally(jobs);
 	const blocking = jobs.filter((j) => blocks(j, today));
 	const unapproved = (input.appearance?.pages ?? []).filter((p) => !input.approved?.has(p.page));
-	const finished = jobs.length - unfinished.length;
+	const finished = targets.all - targets.unfinished;
 	const configurations = jobs.reduce((n, j) => n + j.configurations.length, 0);
 	const holding = blocking.length > 0 || unapproved.length > 0;
-	const title = notPassing.length
-		? `## ${blocking.length ? '❌' : '⚠️'} ${plural(found.length, 'problem')} on ${notPassing.length} of ${plural(finished, 'finished job')}` +
+	const title = targets.failed
+		? `## ${blocking.length ? '❌' : '⚠️'} ${plural(found.length, 'problem')} on ${targets.failed} of ${plural(finished, 'finished target')}` +
 			(blocking.length ? '' : ' (all quarantined or report only)')
-		: unfinished.length
-			? `## ${holding ? '⏳' : '✅'} ${finished} of ${plural(jobs.length, 'job')} finished, all passing`
+		: targets.unfinished
+			? `## ${holding ? '⏳' : '✅'} ${finished} of ${plural(targets.all, 'target')} finished, all passing`
 			: unapproved.length
-				? `## 👀 All ${plural(jobs.length, 'job')} pass; ${plural(unapproved.length, 'changed page')} to approve`
-				: `## ✅ All ${plural(jobs.length, 'job')} pass`;
+				? `## 👀 All ${plural(targets.all, 'target')} pass; ${plural(unapproved.length, 'changed page')} to approve`
+				: `## ✅ All ${plural(targets.all, 'target')} pass`;
 	const facts = [
 		`Commit \`${input.sha.slice(0, 7) || 'unknown'}\``,
 		`${plural(checks(jobs), 'check')} on ${plural(configurations, 'configuration')}`,
 		...(links.run ? [`[job summaries](${links.run})`] : []),
 		...(links.report ? [`[full report](${links.report})`] : []),
-		...(unfinished.length ? [`${plural(unfinished.length, 'job')} did not finish`] : [])
+		...(targets.unfinished ? [`${plural(targets.unfinished, 'target')} did not finish`] : [])
 	];
 	const popups = new Map<string, number>();
 	for (const j of jobs) for (const c of j.configurations) for (const name of c.device?.unprevented ?? []) popups.set(name, (popups.get(name) ?? 0) + 1);
@@ -226,10 +225,8 @@ function renderPlatforms(jobs: JobResult[], tables: Tables, links: Links, today:
 	if (tables === 'platforms') {
 		const out = ['### Platforms', '', '| Platform | Passed | Not passing | Did not finish |', '| --- | ---: | ---: | ---: |'];
 		for (const name of names) {
-			const own = byPlatform.get(name)!;
-			const bad = own.filter((j) => j.status === 'failed' || j.status === 'broken').length;
-			const open = own.filter((j) => j.status === 'cancelled' || j.status === 'not run').length;
-			out.push(`| ${bad ? '❌' : open ? '⏳' : '✅'} ${name} | ${own.length - bad - open} | ${bad || ''} | ${open || ''} |`);
+			const own = tally(byPlatform.get(name)!);
+			out.push(`| ${own.failed ? '❌' : own.unfinished ? '⏳' : '✅'} ${name} | ${own.passed} | ${own.failed || ''} | ${own.unfinished || ''} |`);
 		}
 		return [...out, ''];
 	}
@@ -237,10 +234,11 @@ function renderPlatforms(jobs: JobResult[], tables: Tables, links: Links, today:
 	for (const name of names) {
 		const own = byPlatform.get(name)!;
 		const bad = own.filter((j) => j.status !== 'passed');
+		const targets = tally(own);
 		const rows = own.reduce((n, j) => n + Math.max(1, j.configurations.length), 0);
 		const perJob = tables === 'jobs' || tables === 'failing-jobs' || (tables === 'mixed' && rows > MIXED_ROWS);
 		out.push(
-			`<details${bad.length ? ' open' : ''}><summary>${bad.length ? (bad.some((j) => blocks(j, today)) ? '❌' : '⚠️') : '✅'} <b>${name}</b>: ${plural(own.length, 'job')}${bad.length ? `, ${bad.length} not passing` : ''}</summary>`,
+			`<details${bad.length ? ' open' : ''}><summary>${bad.length ? (bad.some((j) => blocks(j, today)) ? '❌' : '⚠️') : '✅'} <b>${name}</b>: ${plural(targets.all, 'target')}${bad.length ? `, ${targets.all - targets.passed} not passing` : ''}</summary>`,
 			''
 		);
 		if (perJob) {

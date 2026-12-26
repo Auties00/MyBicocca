@@ -16,7 +16,7 @@ export const INTERLEAVE = 4;
  * Minutes of a whole iOS target by its release's major, from CI run 51320866412: its passing scenarios
  * took twice as long on 17.5 as on 15.5, 1.3 to 1.8 times on 18.6 and 26, and 3.5 times on 27.
  */
-const IOS_MINUTES: Readonly<Record<string, number>> = { '15': 170, '17': 300, '18': 310, '26': 300, '27': 530 };
+const IOS_MINUTES: Readonly<Record<string, number>> = { '15': 210, '17': 300, '18': 310, '26': 300, '27': 530 };
 
 /** The in-app views run fewer scenarios than Safari: their share of its minutes. */
 const IN_APP: Readonly<Record<string, number>> = { sfsafariviewcontroller: 0.55, wkwebview: 0.75 };
@@ -30,10 +30,11 @@ export function estimate(target: Target): number {
 			return ((IOS_MINUTES[target.version.split('.')[0]] ?? 300) * (IN_APP[target.browser] ?? 1)) / (target.part?.of ?? 1) + (target.part ? 15 : 0);
 		case 'android':
 			// The image's own Chrome, older than the app's oldest, gets only its notice checked. The others
-			// took 160 to 310 minutes (CI runs 51320866412 and 51918258875).
-			return (imageChromeBelow(target) ? 10 : target.api === '28' ? 270 : 220) * target.screens.length;
+			// took 160 to 310 minutes (CI runs 51320866412 and 51918258875), about 5 of them to start.
+			return (imageChromeBelow(target) ? 10 : target.api === '28' ? 270 : 220) * target.screens.length / (target.part?.of ?? 1) + (target.part ? 5 : 0);
 		case 'desktop':
-			return 75;
+			// In parts: Firefox on Windows for ARM (matrix.ts).
+			return target.part ? 240 / target.part.of + 5 : 75;
 		case 'sweep':
 			return 60;
 		case 'old':

@@ -26,6 +26,23 @@ describe('the check history', () => {
 		assert.deepEqual(record(h, jobs, { run: '1', sha: 'a', at: 0 }), h, 'a run is recorded once');
 	});
 
+	test('keeps one result a run of a check that every part of its target runs, the failed one', () => {
+		const chrome = jobs.find((j) => j.id === 'ubuntu-24.04-chrome')!;
+		const configuration = chrome.configurations[0];
+		const part = (n: number, status: 'passed' | 'failed') => {
+			const scenario = { ...configuration.scenarios[0], test: { ...configuration.scenarios[0].test, status } };
+			return { ...chrome, id: `${chrome.id}-part${n}`, configurations: [{ ...configuration, scenarios: [scenario] }] };
+		};
+		let h = empty();
+		for (const [run, first, second] of [['1', 'failed', 'passed'], ['2', 'passed', 'failed'], ['3', 'passed', 'passed']] as const)
+			h = record(h, [part(1, first), part(2, second)], { run, sha: 'a', at: 0 });
+		const [[key, entries], ...others] = Object.entries(h.checks);
+		assert.deepEqual(others, []);
+		assert.ok(key.startsWith('ubuntu-24.04-chrome › '), key);
+		assert.deepEqual(entries.map(([run, result]) => [run, result]), [['1', 'failed'], ['2', 'failed'], ['3', 'passed']]);
+		assert.deepEqual(Object.keys(h.targets), ['ubuntu-24.04-chrome-part1', 'ubuntu-24.04-chrome-part2'], 'each job has its own minutes');
+	});
+
 	test('keeps the last runs only, and forgets checks that stopped running', () => {
 		let h = empty();
 		h.checks['gone › - › old'] = [['0', 'passed', 1]];

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { whole } from './parts.ts';
 import { Quarantine, type Target } from './schema.ts';
 
 /**
@@ -19,7 +20,7 @@ export function expired(entry: Quarantine, today: string = todayUtc()): boolean 
 }
 
 /**
- * The targets with their quarantine entries set. Throws when an entry names no target or links
+ * The targets with their quarantine entries set, a target's in all its parts. Throws when an entry names no target or links
  * something other than a GitHub issue.
  */
 export function quarantined(
@@ -28,11 +29,11 @@ export function quarantined(
 ): Target[] {
 	const out = list.map((t) => ({ ...t }));
 	for (const [id, entry] of Object.entries(entries)) {
-		const target = out.find((t) => t.id === id);
-		if (!target) throw Error(`Quarantine names no target: ${id}`);
+		const jobs = out.filter((t) => whole(t) === id);
+		if (!jobs.length) throw Error(`Quarantine names no target: ${id}`);
 		if (!/^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/\d+$/.test(entry.issue))
 			throw Error(`Quarantine of ${id} links no GitHub issue: ${entry.issue}`);
-		target.quarantine = Quarantine.parse(entry);
+		for (const job of jobs) job.quarantine = Quarantine.parse(entry);
 	}
 	return out;
 }

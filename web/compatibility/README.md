@@ -55,12 +55,22 @@ meanwhile takes longer, and on main a release with it.
 For `all` on an open pull request add `-f pr=<number>`. The bot's comment says that a run was one wave
 only, and the full report and the gate's summary name every target left out.
 
+## Targets in two jobs
+
+A job starts scenarios for 295 minutes, and what is left then fails as "Not run". One of GitHub's slower
+machines needs more than that for the whole suite on Android, where another takes 160. So every Android
+target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 as
+three, iOS 15.4 and what only gets the "too old" notice as one), and each does every second scenario
+(`src/config/parts.ts`). They are one target: in the same wave, counted once, and passed only when every
+part has passed.
+
 ## Running a target
 
 ```bash
 npm ci
 node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION: one wave)
 node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop targets run locally as is)
+node src/cli/run.ts <target-id>-part2   # one of its jobs, where it runs in parts
 MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches
 ```
 

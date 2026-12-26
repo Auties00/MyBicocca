@@ -1,6 +1,7 @@
 // The Android targets: every level's phones, tablets and foldables in one to three screen configurations,
 // the browsers on the images they run on, and the in-app views.
 import type { z } from 'zod';
+import { inParts } from './parts.ts';
 import { MOVABLE_BARS, topBarOnly, type Screen, type Target } from './schema.ts';
 import { seed } from './runners.ts';
 import { lowest, snapshot } from './support.ts';
@@ -142,15 +143,27 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 }
 
 /**
- * One target, and so one job, per screen configuration, as on iOS: `<id>-1`, `-2`, `-3`. A job running
- * all three took 102 to 272 minutes a configuration (CI run 50965071702), past the 340-minute job limit
- * and GitHub's six hours. The screens are still chosen together, from the id without the number, so
+ * The jobs of a target that runs the whole suite, each half of the scenarios (`-part1`, `-part2`). All of
+ * them, whatever they were measured at: the machine decides. Most took 130 to 290 minutes for all, but
+ * on slow machines of GitHub's two tablets had done 353 of 830 and 451 of 812 when the 295 minutes a job
+ * has were over (CI runs 51918258875 and 51769718450): by what the same scenarios took others, all of
+ * them would have taken 350 to 440. A second job costs about 5 minutes of starting, and the halves of the
+ * runs measured differ by at most 7.
+ */
+const ANDROID_PARTS = 2;
+
+/**
+ * One target per screen configuration, as on iOS: `<id>-1`, `-2`, `-3`. A job running all three took
+ * 102 to 272 minutes a configuration (CI run 50965071702), past the 340-minute job limit and GitHub's
+ * six hours. The screens are still chosen together, from the id without the number, so
  * the three differ as they did in one job and every pair of values still meets across jobs.
  */
 function android(target: Omit<AndroidInput, 'runner' | 'id' | 'screens' | 'device'>, name: string) {
 	const id = `android-${target.api}-${target.family}-${name}`;
 	const t = { ...target, device: DEVICE[target.family] };
-	androidScreens(id, t).forEach((screen, i) => raw.push({ ...t, runner: 'ubuntu-24.04', id: `${id}-${i + 1}`, screens: [screen] }));
+	// The image's own Chrome has its notice checked, and no more.
+	const parts = imageChromeBelow(target) ? 1 : ANDROID_PARTS;
+	androidScreens(id, t).forEach((screen, i) => raw.push(...inParts({ ...t, runner: 'ubuntu-24.04' as const, id: `${id}-${i + 1}`, screens: [screen] }, parts)));
 }
 const families = (level: string) =>
 	api(level) >= FOLDABLE_FROM

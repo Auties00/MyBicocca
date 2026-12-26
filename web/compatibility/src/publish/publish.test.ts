@@ -97,8 +97,8 @@ describe('the comment', () => {
 
 	test('stays small and starts with the verdict', () => {
 		assert.ok(Buffer.byteLength(comment) <= COMMENT_LIMIT, `${Buffer.byteLength(comment)} bytes`);
-		assert.ok(comment.startsWith(MARKER + '\n## ❌ 2 problems on 5 of 5 finished jobs\n'));
-		assert.match(comment, /Commit `0123456` · 10 checks on 4 configurations · \[job summaries\]\(https:\/\/github.com\/o\/r\/actions\/runs\/9\) · \[full report\]\(https:\/\/r2.example\/run\/index.html\) · 2 jobs did not finish/);
+		assert.ok(comment.startsWith(MARKER + '\n## ❌ 2 problems on 5 of 5 finished targets\n'));
+		assert.match(comment, /Commit `0123456` · 10 checks on 4 configurations · \[job summaries\]\(https:\/\/github.com\/o\/r\/actions\/runs\/9\) · \[full report\]\(https:\/\/r2.example\/run\/index.html\) · 2 targets did not finish/);
 	});
 
 	test('groups the same failure across devices, with films at the moment it failed', () => {
@@ -202,7 +202,7 @@ describe('the comment', () => {
 		for (const c of passing[0].configurations) for (const s of c.scenarios) s.test.status = 'passed';
 		passing[0].status = 'passed';
 		const text = renderComment({ jobs: passing, sha: 'abc', links: noLinks, today: TODAY });
-		assert.match(text, /^.*\n## ✅ All 1 job pass\n/);
+		assert.match(text, /^.*\n## ✅ All 1 target pass\n/);
 		assert.doesNotMatch(text, /\]\(/);
 	});
 });

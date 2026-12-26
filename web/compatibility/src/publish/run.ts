@@ -37,6 +37,7 @@ import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
 import { jobsByTarget } from '../config/groups.ts';
+import { wholes } from '../config/parts.ts';
 import { Durations, type Target } from '../config/schema.ts';
 import { leftOut, select, selectionOf } from '../config/selection.ts';
 import { firstLine, messageOf } from '../errors.ts';
@@ -345,7 +346,7 @@ async function uploadReport(input: {
 	const uploaded = new Set(input.early);
 	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
 	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
-	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${input.left.map((t) => t.id).join(', ')}.`] : [])], today: input.today, has: available }));
+	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${wholes(input.left).join(', ')}.`] : [])], today: input.today, has: available }));
 	let report: string | undefined;
 	if (store) {
 		const index = await uploadAll(store, [{ key: `${prefix}/index.html`, file: join(root, 'index.html') }]);
@@ -382,7 +383,7 @@ async function recordReference(input: {
 		return !job || job.status !== 'completed' || !job.conclusion || job.conclusion === 'cancelled';
 	});
 	if (!jobList) notes.push('No baselines stored: the run’s jobs were not given.');
-	else if (unfinished.length) notes.push(`No baselines stored: ${unfinished.length} targets did not finish (${unfinished.slice(0, 5).map((t) => t.id).join(', ')}).`);
+	else if (unfinished.length) notes.push(`No baselines stored: ${wholes(unfinished).length} targets did not finish (${wholes(unfinished).slice(0, 5).join(', ')}).`);
 	else {
 		try {
 			const isAfter = gh ? (earlier: string, later: string) => after(gh, earlier, later) : undefined;

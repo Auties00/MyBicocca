@@ -2,6 +2,7 @@
 // and the in-app views, and the release below the oldest supported Safari.
 import type { z } from 'zod';
 import { ipadWithoutLayouts, type Screen, type Target } from './schema.ts';
+import { inParts } from './parts.ts';
 import { type Runner, seed } from './runners.ts';
 import { lowest } from './support.ts';
 
@@ -45,11 +46,11 @@ export const IOS_DRAWS_MAP = false;
  * full run took 2.8 hours (about 8.7 hours here, CI runs 51411820906 and 51320866412). iOS 27.0, which
  * never got through, is taken to be as slow. iOS 18.6, 26.0 and 26.5 took 260 to 344 minutes with most
  * scenarios failing early (CI run 51320866412), and on 17.5 the ones that passed took twice as long as
- * on 15.5. Each part starts the simulator and the browser again: about 12
- * minutes of a Mac more, 30 on 27.2's first boot. To come down once the savings of the suite's own
- * time are proven (owner's decision: 27.2 in 2 parts then).
+ * on 15.5, where the iPad's 764 scenarios took 192 minutes (the suite has 830 by now). Each part starts
+ * the simulator and the browser again: about 12 minutes of a Mac more, 30 on 27.2's first boot. To
+ * come down once the savings of the suite's own time are proven (owner's decision: 27.2 in 2 parts then).
  */
-export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2 };
+export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 };
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
@@ -82,12 +83,6 @@ function ios(
 ) {
 	const id = `ios-${target.version}-${target.family}-${name}`;
 	raw.push(...inParts({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
-}
-
-/** A target as the jobs of its parts: the same screen in each, the target's own (seeded by its id). */
-export function inParts<T extends { id: string }>(target: T, parts: number): (T & { part?: { index: number; of: number } })[] {
-	if (parts < 2) return [target];
-	return Array.from({ length: parts }, (_, i) => ({ ...target, id: `${target.id}-part${i + 1}`, part: { index: i + 1, of: parts } }));
 }
 
 /**
