@@ -35,33 +35,44 @@ fun Modifier.holdSheetFromContent(holdDrags: Boolean = true): Modifier = this
     .draggable(state = AbsorbDrag, orientation = Orientation.Vertical, enabled = holdDrags)
 
 /**
- * Whether a sheet area (the sheet's body, or a pager's page) contains a [SheetPager]. The innermost
- * pager holds its own pages below its header, so the areas around it must let the header drag.
+ * For the content under a title that a page pins itself, without a [SheetPager]: the title then
+ * drags the sheet, and only what has this modifier holds it.
+ */
+@Composable
+fun Modifier.holdSheetBelowTitle(): Modifier {
+    RegisterTitleInSheetArea()
+    return holdSheetFromContent()
+}
+
+/**
+ * Whether a sheet area (the sheet's body, or a pager's page) contains a [SheetPager] or another
+ * pinned title. The innermost one holds its own content below the title, so the areas around it must
+ * let the title drag.
  */
 @Stable
 internal class SheetContentArea {
-    private var pagers by mutableIntStateOf(0)
-    val hasPager: Boolean get() = pagers > 0
+    private var titles by mutableIntStateOf(0)
+    val hasTitle: Boolean get() = titles > 0
 
-    fun addPager() {
-        pagers++
+    fun addTitle() {
+        titles++
     }
 
-    fun removePager() {
-        pagers--
+    fun removeTitle() {
+        titles--
     }
 }
 
 /** The closest [SheetContentArea] around the current content, or null outside a sheet. */
 internal val LocalSheetContentArea = staticCompositionLocalOf<SheetContentArea?> { null }
 
-/** Tells the surrounding area that a pager in it holds its own content. */
+/** Tells the surrounding area that it has a title, whose content below holds itself. */
 @Composable
-internal fun RegisterPagerInSheetArea() {
+internal fun RegisterTitleInSheetArea() {
     val area = LocalSheetContentArea.current ?: return
     DisposableEffect(area) {
-        area.addPager()
-        onDispose { area.removePager() }
+        area.addTitle()
+        onDispose { area.removeTitle() }
     }
 }
 

@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
+import it.attendance100.mybicocca.ui.component.modal.holdSheetBelowTitle
 import it.attendance100.mybicocca.ui.navigation.AppNavigator
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.destinationEntryProvider
@@ -114,6 +115,14 @@ class SheetDragToDismissTest {
         assertMoves(rule.onNodeWithTag(HANDLE, useUnmergedTree = true))
     }
 
+    @Test
+    fun `a title the page pins itself moves the sheet, its content does not`() {
+        open(SheetRoute.Titles)
+        assertHeld(rule.onNodeWithTag(LIST))
+        assertHeld(rule.onNodeWithTag(STATIC))
+        assertMoves(rule.onNodeWithText(TITLE))
+    }
+
     private fun assertHeld(node: SemanticsNodeInteraction) = assertThat(node.sheetTravel()).isEqualTo(0f)
 
     private fun assertMoves(node: SemanticsNodeInteraction) = assertThat(node.sheetTravel()).isGreaterThan(50f)
@@ -192,6 +201,12 @@ class SheetDragToDismissTest {
                         ),
                     ),
                 ) { SheetPage(header = header) { Body() } }
+                entry<SheetRoute.Titles>(metadata = sheetHeaderInPage()) {
+                    Column {
+                        Text(TITLE, Modifier.fillMaxWidth().height(48.dp))
+                        Box(Modifier.holdSheetBelowTitle()) { Body() }
+                    }
+                }
                 entry<SheetRoute.AccountSwitcher>(
                     metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(inlineDragHandle = true)),
                 ) { Body() }

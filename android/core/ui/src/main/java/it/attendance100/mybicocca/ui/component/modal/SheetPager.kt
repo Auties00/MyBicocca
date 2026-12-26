@@ -298,7 +298,7 @@ internal fun <P : Any> SheetPagerImpl(
         }
     }
 
-    RegisterPagerInSheetArea()
+    RegisterTitleInSheetArea()
     val contentArea = remember { SheetContentArea() }
 
     Column(
@@ -367,7 +367,7 @@ internal fun <P : Any> SheetPagerImpl(
         )
         SharedTransitionLayout(
             modifier = (if (fixedHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
-                .holdSheetFromContent(holdDrags = !contentArea.hasPager),
+                .holdSheetFromContent(holdDrags = !contentArea.hasTitle),
         ) {
             BoxWithConstraints(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
                 val maxPageHeight = maxHeight.takeIf { it != Dp.Infinity }

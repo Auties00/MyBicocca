@@ -109,8 +109,8 @@ class ModalSheetController {
  * in place. Deeper pages are handled by the [SheetPager] inside, whose handler is registered later
  * and therefore wins while it is enabled.
  *
- * Only the drag handle and the header of a [SheetPager] drag the sheet: scrolling or dragging its
- * content never moves it (see [holdSheetFromContent]).
+ * Only the drag handle and the title drag the sheet: scrolling or dragging its content never moves
+ * it. [SheetPager] sets this up; a page that pins a title itself uses [holdSheetBelowTitle].
  *
  * Dismissal can be vetoed via [confirmDismiss]. The veto runs before the hide settles: a refused
  * swipe or scrim dismissal springs the sheet straight back (and the content can morph into a
@@ -336,7 +336,7 @@ fun PredictiveModalBottomSheet(
         val fixedHeight = targetHeightPx != null
         Box(
             Modifier
-                .holdSheetFromContent(holdDrags = !contentArea.hasPager)
+                .holdSheetFromContent(holdDrags = !contentArea.hasTitle)
                 .backSlide(sheetController, backProgress)
                 .then(if (targetHeightPx != null) Modifier.fixedSheetHeight(targetHeightPx) else Modifier),
         ) {
