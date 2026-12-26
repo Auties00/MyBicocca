@@ -60,6 +60,8 @@ import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { within } from '../time.ts';
 import { callerLocation, remember } from './locations.ts';
 import { pageErrors } from './pageErrors.ts';
+import { askedSite, siteNote } from './siteAsked.ts';
+import { imageChromeBelow } from '../config/android.ts';
 import type { Site } from '../site/contract.ts';
 
 export const MAX_RESTARTS = 3;
@@ -463,11 +465,15 @@ export function scenario(
 			c.site.reset();
 			await lease.reset();
 			for (const note of lease.resetNotes?.() ?? []) t.diagnostic(note);
+			// The site the page was asked for, with every scenario on Android (suite/siteAsked.ts), where a page
+			// can be asked: not the API 28 image's Chrome 69, whose screen alone is read.
+			const site = c.target.kind === 'android' && !imageChromeBelow(c.target) ? await askedSite(lease) : undefined;
 			await begun();
 			try {
 				await run(t, view(c, lease, () => live));
 			} finally {
 				for (const note of lease.actionNotes?.() ?? []) t.diagnostic(note);
+				if (site !== undefined && live) t.diagnostic(siteNote(site, await askedSite(lease)));
 			}
 			// On iOS what of the browser's own a scenario leaves over the page (a sheet, an alert, a menu)
 			// is its finding: closed only by the next reset, it would otherwise pass unseen.

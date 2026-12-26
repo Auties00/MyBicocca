@@ -202,6 +202,15 @@ export class AndroidDevice implements Device {
 	#keptOf = new Map<string, number>();
 	/** What the device is set to now, so a reset only changes what a scenario changed. */
 	#state: Settings;
+	/**
+	 * Whether the browser asks for the desktop site on its own, as its first page found (`boot`): Firefox
+	 * 152 does on a tablet's and an unfolded foldable's screen (android-36-tablet-firefox-1, CI runs
+	 * 51860219095 and 51889561023: "X11; Linux x86_64" before any switch). That is what a student gets,
+	 * so it is the target's default, which every reset puts back. Read on the screen as configured: a
+	 * closed foldable's browser asks as a phone's does. False where no page can be asked (driving
+	 * 'native', the API 28 image's Chrome 69), which no scenario switches.
+	 */
+	#desktopDefault = false;
 	#turned: boolean;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
@@ -327,7 +336,7 @@ export class AndroidDevice implements Device {
 			textScale: this.#setup.screen.text,
 			zoom: 100,
 			pointer: 'coarse',
-			desktopSite: false,
+			desktopSite: this.#desktopDefault,
 			fontSize: 16,
 			minimumFontSize: 0
 		};
@@ -474,8 +483,13 @@ export class AndroidDevice implements Device {
 	async boot(): Promise<void> {
 		this.#imageLine ??= await this.#readImage();
 		await this.#systemRestarted();
-		await this.#start(this.#blank());
+		// Folded first (`#start`): the browser's first tab asks for the site as the configured screen has it.
+		await this.#start(this.#blank(), true);
 		await this.#configure();
+		if (this.#setup.driving !== 'native') {
+			this.#desktopDefault = await this.call('asksDesktop', [], { again: true });
+			this.#state.desktopSite = this.#desktopDefault;
+		}
 	}
 
 	#blank() {
@@ -500,12 +514,17 @@ export class AndroidDevice implements Device {
 		return `The image: ${fingerprint}; the emulator: ${emulator}`;
 	}
 
+	/** The posture the screen configuration says, before the browser starts (`#start` at boot, after a reboot). */
+	async #foldAsConfigured() {
+		if (this.posture) await this.#fold(this.#setup.screen.posture ?? 'open');
+	}
+
 	/** Orientation, posture and bar position as the screen configuration says. */
 	async #configure() {
 		const { screen } = this.#setup;
-		// The posture first, as reset() does: a fold turned and then closed shows its outer panel at the
-		// inner one's rotation, which stands it upright on a turned configuration.
-		if (this.posture) await this.#fold(screen.posture ?? 'open');
+		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
+		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
+		// which stands it upright on a turned configuration.
 		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
@@ -538,8 +557,12 @@ export class AndroidDevice implements Device {
 		if (answer.trim()) console.warn(`Firefox's saved tabs were not deleted, so it restores them beside the page: ${answer.trim()}`);
 	}
 
-	/** Starts the browser at an address and connects the page channel to it. */
-	async #start(url: string): Promise<void> {
+	/**
+	 * Starts the browser at an address and connects the page channel to it. `fold`: first folded as the
+	 * screen configuration says, once the guest answers and has settled (`fold` gives up after 15 s), at
+	 * the first start and after a reboot only, never under a scenario's posture.
+	 */
+	async #start(url: string, fold = false): Promise<void> {
 		const { driving, site } = this.#setup;
 		// A browser started (first, again, reopened) has made no swipe yet: every swipe, the device's own
 		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).
@@ -569,6 +592,8 @@ export class AndroidDevice implements Device {
 				this.#startNotes.push(`The home screen was not drawn within 60 s (${firstLine(error)}): the browser was started anyway`);
 			});
 		}
+		// After the waits above where the browser was not running: the guest answers and has settled.
+		if (fold) await this.#foldAsConfigured();
 		if (driving === 'geckodriver') {
 			// geckodriver starts Firefox itself, with the prefs in its config file.
 			const major = Number.parseInt(this.info.browserVersion, 10);
@@ -1598,8 +1623,12 @@ export class AndroidDevice implements Device {
 			s.textScale = settings.textScale;
 			await this.#followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
 		}
-		if (settings.desktopSite !== undefined && settings.desktopSite !== s.desktopSite) {
-			await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
+		// Asked of the page, not of the state kept: a browser started again opens a new tab, and Firefox's
+		// switch is the tab's own, so the new one asks for the site as the browser does by default. Where no
+		// page can be asked (driving 'native'), the state kept: nothing there switches it.
+		if (settings.desktopSite !== undefined) {
+			const now = this.#setup.driving === 'native' ? s.desktopSite : await this.call('asksDesktop', [], { again: true });
+			if (now !== settings.desktopSite) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
 			s.desktopSite = settings.desktopSite;
 		}
 	};
@@ -1792,7 +1821,7 @@ export class AndroidDevice implements Device {
 			this.#window = 'full';
 			this.#state = this.#defaults();
 			this.#schemeRead = false;
-			await this.#start(this.#blank());
+			await this.#start(this.#blank(), true);
 			await this.#configure();
 		}
 		await this.#film.resume();
