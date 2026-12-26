@@ -36,7 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked } from '../clicked.ts';
+import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { explainMarkers, findMarkers, holdsStill, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -337,6 +337,8 @@ export class IosDevice implements Device {
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
 	readonly ownErrors: Device['ownErrors'];
+	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
+	private readonly acted: string[] = [];
 	private calls = 0;
 	readonly core: Core;
 	private readonly chooser: Chooser;
@@ -985,17 +987,36 @@ return true;`,
 		return this.guard('locate', async () => (await this.mark(what)).at);
 	}
 
+	actionNotes() {
+		return this.acted.splice(0);
+	}
+
 	press(what: { css: string; text?: string }) {
 		return this.guard('press', async () => {
-			const { at, scale } = await this.mark(what);
-			await this.snapshot();
-			if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
-			const p = toPoints(at, scale);
-			const armed = await armClick(this);
-			await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
-			// Ended by its click (devices/clicked.ts): nothing may scroll before it.
-			const note = await clicked(this, what, armed);
-			if (note) console.log(`${describeControl(what)}: ${note}`);
+			for (let attempt = 0; ; attempt++) {
+				const { at, scale } = await this.mark(what);
+				await this.snapshot();
+				// Before the arm: nothing runs between the arm and the tap.
+				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
+				const p = toPoints(at, scale);
+				const armed = await armClick(this);
+				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
+				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
+				// something else is no press made: once more, marked anew, and said with the scenario.
+				const note = await clicked(this, what, armed).catch((error: unknown) => {
+					if (attempt > 0 || !(error instanceof ClickedElsewhere)) throw error;
+					return error;
+				});
+				if (note instanceof ClickedElsewhere) {
+					const line = `${note.message}: pressed once more, marked anew`;
+					console.log(line);
+					this.acted.push(line);
+					await delay(1000);
+					continue;
+				}
+				if (note) console.log(`${describeControl(what)}: ${note}`);
+				break;
+			}
 			await delay(300);
 			// The markers were erased before the press: none may be left over the screen after it.
 			const { png } = await this.frame();

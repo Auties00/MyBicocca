@@ -5,6 +5,8 @@
 // - a warning per browser restart;
 // - one warning naming every popup still answered over the page although setup should have prevented
 //   it;
+// - one warning counting the presses made once more because their click reached something else while the
+//   page was still moving (devices/clicked.ts), naming their scenarios;
 // - first of all, the failure of the browser's side that ended the rest of the run, if one did.
 //
 // The job summary comes from ctrf-io/github-test-reporter (.github/actions/compatibility-results),
@@ -33,8 +35,21 @@ export function github(report: CTRFReport) {
 	for (const t of failed.slice(0, shown)) core.error(shorten(readable(t.message) || 'failed', 1000), { title: shorten(`${where}: ${t.name}`, 250) });
 	if (failed.length > shown) core.error(`${failed.length - shown} more scenarios failed: see the job summary.`, { title: where });
 	for (const why of d?.died ?? []) core.warning(shorten(why, 1000), { title: `${where}: the browser was restarted` });
+	const again = pressedAgain(report);
+	if (again.length)
+		core.warning(shorten(`${again.length} press${again.length === 1 ? '' : 'es'} made once more, their click having reached something else while the page still moved: ${again.join('; ')}`, 1000), {
+			title: `${where}: presses made once more`
+		});
 	if (d?.unprevented.length)
 		core.warning(`Answered over the page although setup should have prevented them: ${d.unprevented.join(', ')}`, {
 			title: `${where}: popups not prevented`
 		});
+}
+
+/** The scenarios whose notes say a press was made once more (devices/clicked.ts `ClickedElsewhere`), one per such note. */
+export function pressedAgain(report: CTRFReport): string[] {
+	return report.results.tests.flatMap((t) => {
+		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
+		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map(() => t.name) : [];
+	});
 }

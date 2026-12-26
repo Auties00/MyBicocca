@@ -19,6 +19,19 @@ const LEFT = /unload|navigat|no such window|window (already )?closed|target wind
 
 type Calls = Pick<Device, 'call'>;
 
+/** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
+export const STILL_BEFORE = 500;
+
+/**
+ * A press whose click reached something other than its control while the page was still moving when the press
+ * was ordered: the suite pressed too soon. Not a press made: the device presses once more when the page holds
+ * still, and says so. Where the page had stood still for longer and moved only as the finger came down, a
+ * student's first tap misses too: that fails, with those words (Firefox 122 stood still for 1.6 s, scrolled
+ * back to its top 6 ms before the touch, and the click went to a paragraph; the step was taken as done and the
+ * scenario failed two steps on, android-32-phone-firefox-1 in CI run 51915312630).
+ */
+export class ClickedElsewhere extends Error {}
+
 const deviceGone = (error: unknown) => error instanceof DeviceDied || error instanceof Abandoned;
 
 /** Arms the page's count; the document's id, or null where the page cannot be asked (said by the wait). */
@@ -78,6 +91,14 @@ export async function clicked(
 		const idle = seen ? seen.held <= BUSY_HELD : true;
 		if (!idle) busy = true;
 		if (!seen || seen.doc !== armed) return waitedOn() ? `the press left the page ${after()}, the page busy meanwhile` : undefined;
+		if (seen.click && seen.away) {
+			const two = seen.twoPlaces ? `; the page stood at two places before the press: scrolled ${seen.twoPlaces.scrollY} px, its visible part at ${seen.twoPlaces.pageTop} px` : '';
+			const words = `${describeControl(what)}: its click reached ${seen.away}, not the control (finger down on ${seen.down ?? 'nothing'}, up on ${seen.up ?? 'nothing'})${two}`;
+			if (seen.stillFor < STILL_BEFORE) throw new ClickedElsewhere(`${words}; the page had moved ${seen.stillFor} ms before the press`);
+			if (seen.movedAfter !== null)
+				throw Error(`${words}: the page had not scrolled for ${seen.stillFor} ms and scrolled at the touch, ${seen.movedAfter} ms after the press was ordered`);
+			throw Error(`${words}, the page not having scrolled for ${seen.stillFor} ms`);
+		}
 		if (seen.click) return waitedOn() ? `its click came ${after()}, the page busy meanwhile` : undefined;
 		if (seen.prevented) return `the page kept the click from coming itself (finger up on ${seen.up ?? 'nothing'})`;
 		const where = `finger down on ${seen.down ?? 'nothing'}, up on ${seen.up ?? 'nothing'}`;

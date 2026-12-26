@@ -228,13 +228,97 @@ for (const browserName of browsers)
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
 		});
 
+		test('pressArm says where a click went that is not the marked control: the page moved under the finger', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			// On the control: nothing to say.
+			await call('pressArm');
+			await browser.execute(() => document.querySelector<HTMLElement>('#save')!.click());
+			assert.equal((await call('pressSeen'))?.away, null);
+			// On a paragraph where the control stood a moment before (Firefox 122, CI run 51915312630).
+			await call('pressArm');
+			await browser.execute(() => {
+				const text = Object.assign(document.createElement('p'), { id: 'moved-under', textContent: 'Accedi direttamente su UniMiB' });
+				document.body.append(text);
+				text.click();
+			});
+			const seen = await call('pressSeen');
+			assert.match(seen?.away ?? '', /^p "Accedi direttamente su UniMiB"/, JSON.stringify(seen));
+			assert.match(seen?.click ?? '', /^p /);
+			// How long the page had stood still when the press was armed, and a scroll after it: moved under the finger.
+			await browser.execute(() => {
+				document.body.style.minHeight = '300vh';
+				scrollTo(0, 40);
+			});
+			await browser.pause(700);
+			await call('pressArm');
+			await browser.execute(() => scrollTo(0, 0));
+			await browser.pause(200);
+			const moved = await call('pressSeen');
+			assert.ok((moved?.stillFor ?? 0) >= 500, 'still for the pause before the press: ' + JSON.stringify(moved));
+			assert.ok(moved?.movedAfter !== null && (moved?.movedAfter ?? -1) >= 0, 'the scroll after it is seen: ' + JSON.stringify(moved));
+			await browser.execute(() => {
+				document.body.style.minHeight = '';
+				scrollTo(0, 0);
+			});
+			// The app's own clicks inside a good press: a button that clicks a hidden file input, judged by the first.
+			await browser.execute(() => {
+				const box = Object.assign(document.createElement('div'), { id: 'own-clicks' });
+				box.innerHTML =
+					'<button id="attach" style="height:40px">Allega</button><input id="file" type="file" hidden>' +
+					'<label id="agree" style="display:block;height:40px"><input id="agree-box" type="checkbox"> Accetto</label>' +
+					'<div id="press-card" style="padding:30px;background:#eee"><button id="in-card" style="height:40px">Apri</button></div>';
+				document.body.append(box);
+				document.getElementById('attach')!.addEventListener('click', () => (document.getElementById('file') as HTMLInputElement).click());
+			});
+			assert.equal(await call('seek', { css: '#attach' }), 'found');
+			await call('pressArm');
+			await browser.execute(() => document.getElementById('attach')!.click());
+			assert.equal((await call('pressSeen'))?.away, null, 'the file input the button clicks is the app\'s, not the finger\'s');
+			// A label that is the control: the browser clicks its box after it.
+			assert.equal(await call('seek', { css: '#agree' }), 'found');
+			await call('pressArm');
+			await browser.execute(() => document.getElementById('agree')!.click());
+			assert.equal((await call('pressSeen'))?.away, null, 'the label pressed, its box clicked by the browser');
+			// A finger on the card that holds the button, beside the button: the page moved to a gap. And on main.
+			assert.equal(await call('seek', { css: '#in-card' }), 'found');
+			for (const css of ['#press-card', 'main, body']) {
+				await call('pressArm');
+				await browser.execute((sel: string) => {
+					const around = document.querySelector(sel)!;
+					const button = document.getElementById('in-card')!.getBoundingClientRect();
+					around.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: button.left + 2, clientY: button.top - 10 }));
+				}, css);
+				const beside = await call('pressSeen');
+				assert.match(beside?.away ?? '', css === '#press-card' ? /^div/ : /^(main|body)/, `a click on ${css} beside the button: ${JSON.stringify(beside)}`);
+			}
+			// The same box, clicked where the button is drawn: the button's.
+			await call('pressArm');
+			await browser.execute(() => {
+				const button = document.getElementById('in-card')!.getBoundingClientRect();
+				document.getElementById('press-card')!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: button.left + 5, clientY: button.top + 5 }));
+			});
+			assert.equal((await call('pressSeen'))?.away, null, 'the card clicked at a point of the button');
+			// Armed before the seek, as the desktop once did: the control marked after the arm is the one judged.
+			assert.equal(await call('seek', { css: '#attach' }), 'found');
+			await call('pressArm');
+			assert.equal(await call('seek', { css: '#in-card' }), 'found');
+			await browser.execute(() => document.getElementById('in-card')!.click());
+			assert.equal((await call('pressSeen'))?.away, null, 'the control marked when the click came');
+			// No control marked any more: nothing to judge by.
+			await call('seek', { css: '#nothing-like-this' });
+			await call('pressArm');
+			await browser.execute(() => document.getElementById('moved-under')!.click());
+			assert.equal((await call('pressSeen'))?.away, null);
+		});
+
 		test('pressArm counts what a press brings, a click that comes late too, a frame\u2019s as well', async () => {
 			await open('controls');
 			const doc = await call('pressArm');
 			const armed = await call('pressSeen');
 			assert.deepEqual(
-				{ ...armed, held: 0 },
-				{ doc, down: null, up: null, cancelled: false, click: null, prevented: false, held: 0 }
+				{ ...armed, held: 0, stillFor: 0 },
+				{ doc, down: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, held: 0 }
 			);
 			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
 			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.
