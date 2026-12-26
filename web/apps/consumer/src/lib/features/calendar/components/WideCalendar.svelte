@@ -9,6 +9,7 @@
 	import type { CalendarController } from '../controller.svelte.ts';
 	import { displayTitle, fullDate } from '../format.ts';
 	import { ZOOM_MAX, ZOOM_MIN } from '../layout.ts';
+	import { drawnPane, type PaneBounds } from '../paneWidth.ts';
 	import { weekendWeights } from '../weekColumns.ts';
 	import AgendaList from './AgendaList.svelte';
 	import CalendarChips from './CalendarChips.svelte';
@@ -162,14 +163,22 @@
 		}
 	}
 
-	function paneBounds(): { min: number; max: number } {
+	function paneBounds(): PaneBounds {
 		const min = frame ? parseFloat(getComputedStyle(frame).getPropertyValue('--pane-min')) : 340;
 		return { min, max: Math.max(min, Math.floor(window.innerWidth / 3)) };
 	}
 
+	/** The frame's width: with it the panel's least and greatest change. */
+	let frameWidth = $state(0);
+	/** What the handle says of the panel: its width as drawn, also before anyone has moved it. */
+	const pane = $derived.by(() => {
+		void frameWidth;
+		const bounds = paneBounds();
+		return { ...bounds, now: drawnPane(paneWidth, bounds) };
+	});
+
 	function setPane(width: number) {
-		const { min, max } = paneBounds();
-		paneWidth = Math.round(Math.min(max, Math.max(min, width)));
+		paneWidth = Math.round(drawnPane(width, paneBounds()));
 	}
 
 	function startResize(event: PointerEvent) {
@@ -263,6 +272,7 @@
 				{ docked, sided: view !== 'month', large: ctl.size === 'large', resizing }
 			]}
 			bind:this={frame}
+			bind:clientWidth={frameWidth}
 			style:--pane-user={paneUser}
 		>
 			<!-- Always there: in month its column folds away and it fades, rather than vanishing. -->
@@ -365,7 +375,9 @@
 					role="separator"
 					aria-orientation="vertical"
 					aria-label={m.calendar_pane_resize()}
-					aria-valuenow={paneWidth ?? undefined}
+					aria-valuenow={pane.now}
+					aria-valuemin={pane.min}
+					aria-valuemax={pane.max}
 					tabindex="0"
 					onpointerdown={startResize}
 					onpointermove={resize}
