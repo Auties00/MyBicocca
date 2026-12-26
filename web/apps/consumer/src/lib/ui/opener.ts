@@ -124,6 +124,17 @@ export function isGivenBack(): boolean {
 	return givingBack;
 }
 
+/**
+ * As a layer closes: the focus out of a field in it. Safari 15 leaves it there, and the keyboard with it,
+ * over the next page and for as long as nobody touches that ("Vai" in the sheet of Esse3). A field
+ * elsewhere, as in a layer that opened in its place, keeps both.
+ */
+export function leaveFieldIn(layer: Element, page: Document = document): void {
+	const active = page.activeElement;
+	if (!(active instanceof HTMLElement) || !layer.contains(active)) return;
+	if (active.matches('input, textarea, [contenteditable]')) active.blur();
+}
+
 /** Once a layer has closed: the focus back to what opened it, if that is still shown and the focus fell. */
 export function focusBackIfFallen(opener: HTMLElement | null, page: Document = document): void {
 	if (!opener?.isConnected || opener.getClientRects().length === 0) return;

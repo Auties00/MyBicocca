@@ -1,6 +1,6 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
-import { focusBackIfFallen, openerFor } from './opener.ts';
+import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
 import { markModal } from './modalMark.ts';
 import { hideMenusUnder } from './menusUnderModal.ts';
@@ -195,6 +195,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		};
 		const close = () => {
 			letGo();
+			leaveFieldIn(dialog);
 			if (options.open()) options.close();
 			const back = opener;
 			opener = null;
@@ -229,6 +230,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			dialog.removeEventListener('cancel', cancel);
 			dialog.removeEventListener('close', close);
 			letGo();
+			leaveFieldIn(dialog);
 			if (dialog.open) dialog.close();
 		};
 	};
