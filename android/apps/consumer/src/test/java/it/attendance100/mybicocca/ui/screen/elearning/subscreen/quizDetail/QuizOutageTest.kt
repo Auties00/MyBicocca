@@ -539,6 +539,7 @@ class QuizOutageTest {
             val moodle = Moodle().apply { takesMs = 1_000 }
             val vm = moodle.open()
             vm.resumeAttempt(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Loading)
             vm.resumeAttempt(id)
             wait(moodle, 2)
             vm.type("one")

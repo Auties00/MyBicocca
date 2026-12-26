@@ -23,7 +23,8 @@ import org.jsoup.nodes.TextNode
  */
 fun AttemptQuestion.parseQuestion(): ParsedQuestion {
     val doc = Jsoup.parseBodyFragment(html)
-    doc.select(".accesshide, .sr-only").remove()
+    // For screen readers of the web page; the last one is what Moodle 5 calls it.
+    doc.select(".accesshide, .sr-only, .visually-hidden").remove()
     val formulation = doc.selectFirst("div.formulation")
     val rightAnswer = doc.selectFirst("div.rightanswer")?.html()?.takeIf { it.isNotBlank() }
     val feedback = listOfNotNull(

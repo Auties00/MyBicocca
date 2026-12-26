@@ -22,7 +22,7 @@ class QuestionWithGapsTest {
                 <span class="subquestion"><label class="subq accesshide" for="a">Answer 1</label>
                 <input type="text" name="q7:3_sub1_answer" value="$field" id="a" size="1"></span>
                 and it lies on the
-                <span class="subquestion"><label class="subq accesshide" for="b">Answer 2</label>
+                <span class="subquestion"><label class="subq visually-hidden" for="b">Answer 2</label>
                 <select id="b" class="select menuq7:3_sub2_answer" name="q7:3_sub2_answer">
                   <option value="">&nbsp;</option>
                   <option value="0"${if (menu == "0") " selected" else ""}>Seine</option>
@@ -48,6 +48,7 @@ class QuestionWithGapsTest {
         assertThat(field.fieldName).isEqualTo("q7:3_sub1_answer")
         assertThat(field.initialValue).isEqualTo("Paris")
         assertThat((segments[2] as ClozeSegment.TextChunk).html).contains("and it lies on the")
+        assertThat((segments[2] as ClozeSegment.TextChunk).html).doesNotContain("Answer 2")
         val menu = segments[3] as ClozeSegment.MenuGap
         assertThat(menu.fieldName).isEqualTo("q7:3_sub2_answer")
         assertThat(menu.options.map { it.label }).containsExactly("", "Seine", "Rh\u00f4ne").inOrder()
