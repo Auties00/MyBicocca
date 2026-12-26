@@ -29,6 +29,7 @@
 
 	let host = $state<HTMLElement>();
 	let expanded = $state(false);
+	let pointed = false;
 	let pageHidden = $state(false);
 	let heights = $state<Record<number, number>>({});
 	let swipe = $state<{ id: number; dx: number }>();
@@ -107,6 +108,22 @@
 		};
 	}
 
+	/** On mouseleave too: Firefox 115 sends no pointerleave when the toast under the mouse has gone. */
+	function away() {
+		expanded = pointed = false;
+	}
+
+	/**
+	 * Closes the stack once a toast has gone with what kept it open: Firefox 115 does not tell of a focus
+	 * that goes with its button, and the toasts left, or the next one, would stay for good.
+	 */
+	function settle() {
+		requestAnimationFrame(() => {
+			if (toast.items.length && (pointed || host?.contains(document.activeElement))) return;
+			expanded = false;
+		});
+	}
+
 	function act(item: Toast, run: () => void) {
 		run();
 		toast.dismiss(item.id);
@@ -123,8 +140,9 @@
 	class="toaster"
 	popover="manual"
 	aria-label={m.ui_notifications()}
-	onpointerenter={() => (expanded = true)}
-	onpointerleave={() => (expanded = false)}
+	onpointerenter={() => (expanded = pointed = true)}
+	onpointerleave={away}
+	onmouseleave={away}
 	onfocusin={() => (expanded = true)}
 	onfocusout={(e) => {
 		if (!host?.contains(e.relatedTarget as Node | null)) expanded = false;
@@ -146,6 +164,7 @@
 				bind:offsetHeight={heights[item.id]}
 				inert={index >= visible}
 				out:leave={item.id}
+				onoutroend={settle}
 				onpointerdown={(e) => swipeStart(e, item.id)}
 				onpointermove={swipeMove}
 				onpointerup={swipeEnd}
