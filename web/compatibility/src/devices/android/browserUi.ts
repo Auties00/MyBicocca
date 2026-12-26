@@ -290,11 +290,13 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 			await ui.e.keyevent(BACK);
 			return undefined;
 		}
-		const state = checkedState(nodes, item);
+		// Where the menu says nothing of its switch (Firefox 162), the page says how it was asked for.
+		const told = checkedState(nodes, item);
+		const state = told ?? ((await page.call('asksDesktop', [], { again: true }).catch(() => null)) as boolean | null);
 		if (state === null) {
 			const unclear = await shown(ui, 'desktop-site');
 			await ui.e.keyevent(BACK);
-			throw Error(`${ui.browser}'s menu does not say whether the desktop site is on${unclear}`);
+			throw Error(`${ui.browser}'s menu does not say whether the desktop site is on, nor does the page${unclear}`);
 		}
 		if (state === on) {
 			await ui.e.keyevent(BACK);
@@ -306,6 +308,9 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 		await page.next(before, 30_000).catch(() => {
 			throw Error(`Asking for the ${on ? 'desktop' : 'mobile'} site did not load the page again`);
 		});
+		// Read from the page where the menu could not say it: the page loaded again must be asked for so.
+		if (told === null && (await page.call('asksDesktop', [], { again: true })) !== on)
+			throw Error(`Asking for the ${on ? 'desktop' : 'mobile'} site loaded the page again, still asked for as ${on ? 'a phone or tablet' : 'a desktop'}`);
 		return true;
 	});
 	if (!done) throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);

@@ -111,6 +111,14 @@ export async function workerState() {
 	return { controlled: !!navigator.serviceWorker.controller, states, error, cached };
 }
 
+/**
+ * Whether the browser asked for this page as a desktop does: its user agent names no phone or tablet system
+ * (Chrome's and Firefox's desktop site send a Linux desktop's). The page's own word where the browser's menu
+ * says nothing: Firefox 162 draws its desktop site switch with no state a screen reader could read
+ * (37.0-foldable-firefox-1, CI run 51842647471).
+ */
+export const asksDesktop = () => !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
+
 /** Whether this browser can play the lessons (HLS, or H.264 and AAC through MSE). */
 export const playsVideo = () =>
 	!!document.createElement('video').canPlayType('application/vnd.apple.mpegurl') ||
