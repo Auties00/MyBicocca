@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 /** How often a saved Esse3 password leaves the phone, against a made-up Esse3 on this machine. */
 class SavedPasswordTest {
@@ -49,7 +50,7 @@ class SavedPasswordTest {
     private val session = Answer(200, """{"user":{"userId":"rec-acc-a","persId":1,"nome":"Ada","cognome":"Prova"},"jwt":"j"}""")
 
     private val Asked.isHealthCheck get() = "/offerta-service-v1/offerte" in path
-    private val Asked.isSignIn get() = "/login" in path
+    private val Asked.isSignIn get() = path.endsWith("/login")
 
     /** An Esse3 that is up and accepts only [accepted]. */
     private fun esse3(vararg accepted: String): (Asked) -> Answer = {
@@ -333,6 +334,92 @@ class SavedPasswordTest {
         clockMs += 5 * 60_000 + 1
         repeat(6) { sessions.readCareers() }
         assertThat(service.sent(ADA_PASSWORD)).isEqualTo(3)
+    }
+
+    @Test
+    fun `a password is settled although Esse3 closes its connections without a word`() {
+        fun Answer.closing() = Answer(status, body, type, headers, thenClose = true)
+        withRig({ (if ("/libretti" in it.path) refused else esse3(ADA_PASSWORD)(it)).closing() }) { service ->
+            val sessions = start()
+            repeat(3) {
+                delay(200)
+                val error = runCatching { sessions.esse3().transcript.getCareerSegments() }.exceptionOrNull()
+                assertThat((error as Esse3Exception).statusCode).isEqualTo(401)
+                delay(200)
+                assertThat(sessions.readCareers().isSuccess).isTrue()
+            }
+            assertThat(sessions.ended()).isEmpty()
+        }
+    }
+
+    /**
+     * How often a password is refused that changes while four requests are on their way, just after
+     * Esse3 has accepted the sign-in that settles another address's refusal. The four hear the
+     * refusal after [fourTakeMs], the sign-in is answered after 300.
+     */
+    private fun refusedWhenChangedWhileSettling(fourTakeMs: Long): Int {
+        val timesRefused = AtomicInteger()
+        var underWay = false
+        var changed = false
+        fun refusedAfter(ms: Long) = Answer(401, "{}", waitMs = ms).also { timesRefused.incrementAndGet() }
+        withRig({
+            when {
+                it.isHealthCheck -> Answer(200, "[]")
+                changed -> refusedAfter(400)
+                "/libretti" in it.path -> refused
+                !underWay -> esse3(ADA_PASSWORD)(it)
+                it.isSignIn -> {
+                    changed = true
+                    Answer(200, session.body, waitMs = 300)
+                }
+                else -> refusedAfter(fourTakeMs)
+            }
+        }) {
+            val sessions = start()
+            assertThat(sessions.readCareers().isSuccess).isTrue()
+            delay(300)
+            underWay = true
+            coroutineScope {
+                repeat(4) { launch(Dispatchers.Default) { sessions.readCareers() } }
+                delay(50)
+                launch(Dispatchers.Default) { runCatching { sessions.esse3().transcript.getCareerSegments() } }
+                delay(50)
+                repeat(20) { launch(Dispatchers.Default) { sessions.readCareers() } }
+            }
+            sessions.readCareers()
+            assertThat(sessions.ended()).containsExactly(AccountService.ESSE3)
+        }
+        return timesRefused.get()
+    }
+
+    @Test
+    fun `a password changed while a refusal is being settled doesn't leave with every request`() {
+        // Refused before the sign-in is answered, and after it.
+        assertThat(refusedWhenChangedWhileSettling(fourTakeMs = 200)).isAtMost(5 + 1)
+        assertThat(refusedWhenChangedWhileSettling(fourTakeMs = 600)).isAtMost(5 + 1)
+    }
+
+    @Test
+    fun `one that goes first counts those still on their way`() {
+        var changed = false
+        withRig({
+            if (!changed || it.isHealthCheck) esse3(ADA_PASSWORD)(it) else Answer(401, "{}", waitMs = 500)
+        }) { service ->
+            val sessions = start()
+            assertThat(sessions.readCareers().isSuccess).isTrue()
+            delay(300)
+            val before = service.sent(ADA_PASSWORD)
+            changed = true
+            coroutineScope {
+                repeat(5) { launch(Dispatchers.Default) { sessions.readCareers() } }
+                delay(150)
+                // Over a minute since Esse3 last accepted the password.
+                clockMs += 61_000
+                repeat(10) { launch(Dispatchers.Default) { sessions.readCareers() } }
+            }
+            assertThat(service.sent(ADA_PASSWORD) - before).isAtMost(5 + 1)
+            assertThat(sessions.ended()).containsExactly(AccountService.ESSE3)
+        }
     }
 
     @Test

@@ -20,11 +20,18 @@ import it.attendance100.mybicocca.di.RemoteClientModule
 import it.attendance100.mybicocca.testing.Answer
 import it.attendance100.mybicocca.testing.FakeService
 import it.attendance100.mybicocca.testing.NoNetwork
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.net.ConnectException
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketAddress
+import javax.net.SocketFactory
 
 /**
  * Coverage for [sendChangesOnce] against a made-up service that takes a request without answering
@@ -97,6 +104,63 @@ class ChangesOnceTest {
                 .that(timesSent(answer, HttpMethod.Get, "/login", body = null) { sendChangesOnce(isSignIn = { it.url.encodedPath == "/login" }) })
                 .isEqualTo(1)
         }
+    }
+
+    @Test
+    fun `a sign-in arrives although the service has closed the waiting connection`() {
+        FakeService { Answer(thenClose = true) }.use { service ->
+            HttpClient(OkHttp) { sendChangesOnce(isSignIn = { it.url.encodedPath == "/login" }) }.use { client ->
+                runBlocking {
+                    val address = "http://127.0.0.1:${service.port}"
+                    client.get("$address/careers").bodyAsText()
+                    repeat(4) {
+                        delay(300)
+                        client.get("$address/login").bodyAsText()
+                        assertThat(service.count(path = "/login")).isEqualTo(it + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a sign-in that is sent elsewhere doesn't follow`() {
+        listOf(301, 302, 303, 307, 308).forEach { status ->
+            val elsewhere = Answer(status, "", headers = mapOf("Location" to "/login"))
+            FakeService { elsewhere }.use { service ->
+                HttpClient(OkHttp) { sendChangesOnce(isSignIn = { it.url.encodedPath == "/login" }) }.use { client ->
+                    val error = runBlocking { runCatching { client.get("http://127.0.0.1:${service.port}/login") }.exceptionOrNull() }
+                    assertWithMessage("$status").that(error).isInstanceOf(IOException::class.java)
+                    assertWithMessage("$status").that(error).isNotInstanceOf(ConnectException::class.java)
+                }
+                assertWithMessage("$status").that(service.count(path = "/login")).isEqualTo(1)
+            }
+        }
+    }
+
+    @Test
+    fun `a sign-in tells whether it left the phone`() {
+        fun failure(port: Int, configure: OkHttpClient.Builder.() -> Unit = {}) =
+            HttpClient(OkHttp) {
+                engine { config(configure) }
+                sendChangesOnce(isSignIn = { true })
+            }.use { client -> runBlocking { runCatching { client.get("http://127.0.0.1:$port/login") }.exceptionOrNull()!! } }
+
+        FakeService { Answer(hangUp = true) }.use { service ->
+            assertThat(failure(service.port)).isNotInstanceOf(ConnectException::class.java)
+        }
+        assertThat(failure(1) { socketFactory(BrokenSockets) }).isInstanceOf(ConnectException::class.java)
+    }
+
+    /** A network that breaks off while the connection is being made, with an error of no special kind. */
+    private object BrokenSockets : SocketFactory() {
+        override fun createSocket() = object : Socket() {
+            override fun connect(endpoint: SocketAddress?, timeout: Int) = throw IOException("Broken off")
+        }
+        override fun createSocket(host: String?, port: Int) = createSocket()
+        override fun createSocket(host: InetAddress?, port: Int) = createSocket()
+        override fun createSocket(host: String?, port: Int, local: InetAddress?, localPort: Int) = createSocket()
+        override fun createSocket(host: InetAddress?, port: Int, local: InetAddress?, localPort: Int) = createSocket()
     }
 
     @Test

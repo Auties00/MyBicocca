@@ -5,6 +5,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.engine.okhttp.OkHttpConfig
 import it.attendance100.mybicocca.data.remote.runtime.ApiException
+import okhttp3.ConnectionPool
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.Request
@@ -27,32 +28,61 @@ import javax.net.ssl.SSLPeerUnverifiedException
  * twice. Reads keep that recovery.
  *
  * @param isRead Tells the reads among the requests that aren't a GET, for services that read with a POST.
- * @param isSignIn Tells the sign-ins among the GETs. They go out once as well: a refused password
- *   that is sent again counts as another try.
+ * @param isSignIn Tells the sign-ins among the GETs, for services that take a password with one.
+ *   They go out once as well: a refused password that is sent again counts as another try.
  */
 fun HttpClientConfig<*>.sendChangesOnce(
     isRead: (Request) -> Boolean = { false },
-    isSignIn: (Request) -> Boolean = { false },
+    isSignIn: ((Request) -> Boolean)? = null,
 ) {
     @Suppress("UNCHECKED_CAST")
     (this as HttpClientConfig<OkHttpConfig>).engine {
         addInterceptor(ChangesOnceInterceptor(isRead))
-        addInterceptor { chain ->
-            val request = chain.request()
-            chain.proceed(if (isSignIn(request)) request.newBuilder().tag(Once::class.java, Once()).build() else request)
+        if (isSignIn != null) sendSignInsOnce(isSignIn)
+    }
+}
+
+private fun OkHttpConfig.sendSignInsOnce(isSignIn: (Request) -> Boolean) {
+    val connections = ConnectionPool()
+    config { connectionPool(connections) }
+    addInterceptor { chain ->
+        val request = chain.request()
+        if (!isSignIn(request)) return@addInterceptor chain.proceed(request)
+        // The service may have closed a waiting connection without a word. Only sending on it would
+        // tell, and that would use up the one time: a sign-in gets a connection of its own.
+        connections.evictAll()
+        val once = Once()
+        val response = try {
+            chain.proceed(request.newBuilder().tag(Once::class.java, once).build())
+        } catch (cause: IOException) {
+            throw if (once.isSent || cause.neverReachedServer()) cause else NotSentException(cause)
         }
-        addNetworkInterceptor { chain ->
-            // Without a body OkHttp can't be told to send a GET once, but it gives up at this exception.
-            if (chain.request().tag(Once::class.java)?.goesOutAgain() == true) throw ProtocolException("No answer to the sign-in")
-            chain.proceed(chain.request())
+        if (response.isRedirect) {
+            response.close()
+            // Ktor would follow it with the password, up to twenty times.
+            throw ProtocolException("The sign-in was sent elsewhere")
         }
+        response
+    }
+    addNetworkInterceptor { chain ->
+        // Without a body OkHttp can't be told to send a GET once, but it gives up at this exception.
+        if (chain.request().tag(Once::class.java)?.goesOutAgain() == true) throw ProtocolException("No answer to the sign-in")
+        chain.proceed(chain.request())
     }
 }
 
 /** Marks a request that OkHttp must not send again by itself. */
 private class Once {
     private val sent = AtomicBoolean()
+    val isSent get() = sent.get()
     fun goesOutAgain() = sent.getAndSet(true)
+}
+
+/** A sign-in that failed before there was a connection to send it on. */
+private class NotSentException(cause: IOException) : ConnectException(cause.message) {
+    init {
+        initCause(cause)
+    }
 }
 
 /** The engine for clients that take one instead of a configuration; see [sendChangesOnce]. */

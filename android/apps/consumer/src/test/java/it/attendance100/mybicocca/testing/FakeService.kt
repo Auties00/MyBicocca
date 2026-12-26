@@ -41,6 +41,8 @@ class Answer(
     /** Reads the whole request, then hangs up without an answer. */
     val hangUp: Boolean = false,
     val waitMs: Long = 0,
+    /** Closes the connection after the answer, without announcing it. */
+    val thenClose: Boolean = false,
 )
 
 private const val MAINTENANCE = "<!doctype html><html><head><title>Manutenzione</title></head><body><h1>Servizio in manutenzione</h1></body></html>"
@@ -109,6 +111,7 @@ class FakeService(@Volatile var answer: (Asked) -> Answer = { Answer() }) : Auto
                 append("\r\n")
             }
             s.getOutputStream().apply { write(head.toByteArray()); write(bytes); flush() }
+            if (a.thenClose) return
         }
     }
 

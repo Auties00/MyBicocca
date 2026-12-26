@@ -128,9 +128,9 @@ class SavedPassword(
         val sentAt = now()
         val call = proceed()
         val refused = call.refusesPassword()
-        if (!refused) noteAnswer(call, sentAt, refusalsThen)
-        // Before the next one takes the turn.
-        else if (settled == settledThen) distrust()
+        // Before the next one takes the turn. A sign-in accepted in the meantime doesn't outweigh
+        // the refusal: nobody can tell which of the two Esse3 answered last.
+        if (refused) distrust() else noteAnswer(call, sentAt, refusalsThen)
         return Sent(call, settledThen, refused)
     }
 
@@ -142,14 +142,9 @@ class SavedPassword(
             outage?.takeIf { it.at > askedAt }?.let { throw if (isChange) it.cause.asHeldBack() else it.cause }
             if (acceptedWithin(TRUSTED_FOR_MS)) return null
             try {
-                if (store.refusals(accountId) == 0 && !inDoubt) {
-                    val refusalsThen = refusals
-                    val sentAt = now()
-                    val call = proceed()
-                    if (!call.refusesPassword()) {
-                        noteAnswer(call, sentAt, refusalsThen)
-                        return call
-                    }
+                if (store.refusals(accountId) == 0) {
+                    // Those that left while the password was trusted may still be on their way.
+                    onTheirWay.withPermit { if (inDoubt) null else sendFirst(proceed) }?.let { return it }
                 }
                 settleBefore(isChange)
             } catch (cause: Throwable) {
@@ -160,6 +155,16 @@ class SavedPassword(
         return null
     }
 
+    /** The answer, or null when it refuses the password. */
+    private suspend fun sendFirst(proceed: suspend () -> HttpClientCall): HttpClientCall? {
+        val refusalsThen = refusals
+        val sentAt = now()
+        val call = proceed()
+        if (call.refusesPassword()) return null
+        noteAnswer(call, sentAt, refusalsThen)
+        return call
+    }
+
     private suspend fun settleBefore(isChange: Boolean) = try {
         settle()
     } catch (cause: CancellationException) {
@@ -168,9 +173,13 @@ class SavedPassword(
         throw if (isChange) cause.asHeldBack() else cause
     }
 
-    /** Returns when Esse3 accepts the password after all; throws when it doesn't, or can't be asked. */
+    /**
+     * Returns when Esse3 accepts the password after all; throws when it doesn't, or can't be asked.
+     * A refusal that arrives in the meantime keeps the password in doubt, for the next one to settle.
+     */
     private suspend fun settle() {
         distrust()
+        val refusalsThen = refusals
         val refusedAt = now()
         if (store.refusals(accountId) == 0) store.setRefusals(accountId, credentials, 1)
         if (store.refusals(accountId) >= CredentialsStore.FINAL_REFUSALS) throw refused()
@@ -192,8 +201,10 @@ class SavedPassword(
         store.setRefusals(accountId, credentials, 0)
         synchronized(this) {
             settled++
-            inDoubt = false
-            acceptedAt = now()
+            if (refusals == refusalsThen) {
+                inDoubt = false
+                acceptedAt = now()
+            }
         }
     }
 
