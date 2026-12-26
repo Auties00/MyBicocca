@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, keptOffline, noAlerts, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
-import { landing, noneWentBack, passedNote, type Landing } from '../backLanding.ts';
+import { landing, leftHow, noneWentBack, passedNote, type Landing, type Left } from '../backLanding.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -192,7 +192,26 @@ area(() => {
 		await d.call('go', [page]);
 		await until(() => d.call('url', [], { again: true }), (u) => u === away, `the page to leave ${after} ms after its start`, 30_000);
 		c.site.leave = undefined;
-		return { before, page, away };
+		return { before, page, away, after };
+	};
+
+	// The same as a person makes it: the page before is pressed to come to the page, and that one is
+	// pressed as soon as it takes one. Each link is pressed by its address: only a page loaded anew has
+	// the one away.
+	const leaveTo = (to: string) => ({ css: `a[data-ci-leave][href="${to}"]` });
+	const pressAway = async (c: Running, n: number) => {
+		const d = c.device;
+		const [before, page, away] = ['services?before', 'services?left', '__ci/blank?left'].map((at) => c.site.url('demo', `${at}=press${n}`));
+		c.site.leave = { to: page };
+		await d.open(before);
+		c.site.leave = { to: away };
+		await d.press(leaveTo(page));
+		await until(() => d.call('url', [], { again: true }), (u) => u === page, 'the page pressed for', 30_000);
+		const came = Date.now();
+		await d.press(leaveTo(away));
+		await until(() => d.call('url', [], { again: true }), (u) => u === away, 'the page to be left by its press', 30_000);
+		c.site.leave = undefined;
+		return { before, page, away, after: Date.now() - came };
 	};
 
 	scenario('the app opened again after it was left at once', async (_t, c) => {
@@ -212,23 +231,27 @@ area(() => {
 	scenario('back to a page that was left at once', async (t, c) => {
 		const d = c.device;
 		await visit(d, c.site, 'services');
-		const tries: { after: number; landing: Landing }[] = [];
+		const tries: (Left & { landing: Landing })[] = [];
 		let back = 0;
-		for (const after of [60, 120, 250, 500, 1000, 1500]) {
-			const { before, page, away } = await leave(c, after);
+		// The first moments of a start only the page itself can leave in. Not on Android: its Back passes
+		// over such a page, into earlier scenarios' or out of the browser (backLanding.ts).
+		const alone = d.info.platform === 'android' ? [] : [60, 120];
+		for (const after of [...alone, undefined, undefined, undefined, undefined]) {
+			const { before, page, away, after: took } = await (after === undefined ? pressAway(c, tries.length) : leave(c, after));
+			const left: Left = { by: after === undefined ? 'press' : 'itself', after: took };
 			await d.back();
 			const at = await until(() => d.call('url', [], { again: true }), (now) => now !== away, 'the page before the one gone to', 15_000);
 			const landed = landing(at, page, before);
-			tries.push({ after, landing: landed });
-			if (landed === 'passed') t.diagnostic(passedNote(after, at));
+			tries.push({ ...left, landing: landed });
+			if (landed === 'passed') t.diagnostic(passedNote(left, at));
 			if (landed !== 'page') continue;
-			await shown(d, `the page left at ${after} ms, gone back to`, 30_000);
+			await shown(d, `the page ${leftHow(left)}, gone back to`, 30_000);
 			// Its storage answers too: the next page reads from it.
 			await d.call('click', [LINK]);
 			await until(() => path(d), (now) => now.startsWith('/elearning'), 'E-Learning', 15_000);
 			await shown(d, 'E-Learning, from the page gone back to', 30_000);
-			await noAlerts(d, `the page left at ${after} ms, gone back to`);
-			if (++back === 2) return;
+			await noAlerts(d, `the page ${leftHow(left)}, gone back to`);
+			if (left.by === 'press' && ++back === 2) return;
 		}
 		const none = noneWentBack(tries);
 		if (none) throw Error(none);

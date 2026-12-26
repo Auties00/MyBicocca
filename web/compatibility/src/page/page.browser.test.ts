@@ -460,6 +460,18 @@ for (const browserName of browsers)
 			assert.match(await browser.execute(() => String(window.open)), /\[native code\]/);
 		});
 
+		test('setup lays a link over the page for a press that leaves it, and the press takes it away', async () => {
+			await open('clean', { leave: { to: '#left' } });
+			const middle = () => browser.execute(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.matches('a[data-ci-leave]') ?? false);
+			assert.equal(await middle(), true, 'over the page');
+			assert.equal(await browser.$('a[data-ci-leave]').getAttribute('rel'), 'external', "not the app's router's to follow");
+			await browser.$('a[data-ci-leave]').click();
+			assert.equal(await browser.execute(() => location.hash), '#left');
+			await delay(100);
+			assert.equal(await browser.execute(() => document.querySelector('a[data-ci-leave]')), null);
+			assert.deepEqual(site.errors, []);
+		});
+
 		test('setup lets every beforeunload listener run, and none ask', async () => {
 			// Each way a page can ask before it is left, on a beforeunload as the browser gives it.
 			const ways = {

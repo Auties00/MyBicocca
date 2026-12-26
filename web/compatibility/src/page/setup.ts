@@ -552,15 +552,31 @@ function silence() {
 	};
 }
 
-/** Follows a link away from the page, itself: no driver is quick enough for the first moments of one. */
+/**
+ * Follows a link away from the page, itself: no driver is quick enough for the first moments of one. Or
+ * only lays the link over the page's middle, from its first moment on, for a press: a browser's Back
+ * passes over an entry nobody touched.
+ */
 function leave({ after, to }: NonNullable<SetupOptions['leave']>) {
 	if (location.pathname.startsWith('/__ci/')) return;
-	setTimeout(() => {
-		const link = document.createElement('a');
-		link.href = to;
-		document.documentElement.append(link);
-		link.click();
-	}, after);
+	const link = document.createElement('a');
+	link.href = to;
+	if (after !== undefined) {
+		setTimeout(() => {
+			document.documentElement.append(link);
+			link.click();
+		}, after);
+		return;
+	}
+	link.dataset.ciLeave = '';
+	// SvelteKit's router leaves such a link to the browser. Any other it would follow in the same document,
+	// which leaves nothing and lays no link anew.
+	link.rel = 'external';
+	link.textContent = 'Leave';
+	link.style.cssText = 'position:fixed;top:30%;left:10%;width:80%;height:40%;z-index:2147483647;background:#fff';
+	// Gone with its press: a page the browser kept is the app's own again when Back comes to it.
+	link.addEventListener('click', () => setTimeout(() => link.remove()));
+	document.documentElement.append(link);
 }
 
 function setup(options: Partial<SetupOptions>) {

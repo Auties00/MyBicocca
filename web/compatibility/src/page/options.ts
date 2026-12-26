@@ -35,8 +35,11 @@ export interface SetupOptions {
 	 * a page the browser keeps holds the database (older Safari).
 	 */
 	silentStorage?: boolean;
-	/** The page follows a link to `to` this many ms after its start, as a student who leaves it at once. */
-	leave?: { after: number; to: string };
+	/**
+	 * The page is left at once for `to`: it follows a link there by itself this many ms after its start,
+	 * or, without `after`, lays that link over itself (`a[data-ci-leave]`) for a real press.
+	 */
+	leave?: { after?: number; to: string };
 	/** Storage throws as in a browser that blocks it (localStorage, sessionStorage, IndexedDB, caches). */
 	blockStorage: boolean;
 	/**

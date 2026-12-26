@@ -59,8 +59,8 @@ export interface Site {
 	loseStorage?: number;
 	/** IndexedDB opens and then answers nothing (options.ts). Off unless a scenario sets it. */
 	silentStorage?: boolean;
-	/** The app's next pages leave by themselves (options.ts), until it is unset; `reset` unsets it. */
-	leave?: { after: number; to: string };
+	/** The app's next pages leave by themselves, or by a press (options.ts), until it is unset; `reset` unsets it. */
+	leave?: { after?: number; to: string };
 	/** Makes storage throw, as a browser that blocks it does. */
 	blockStorage: boolean;
 	noWebGL: boolean;
