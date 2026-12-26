@@ -57,11 +57,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import it.attendance100.mybicocca.domain.model.phone.DialRegions
@@ -294,6 +296,7 @@ class CoffeecAppViewModel @Inject constructor(
      */
     @Volatile
     private var paying = false
+    private val scanLock = Any()
     private var pendingBrowserFlow: PendingBrowserFlow? = null
 
     init {
@@ -1483,13 +1486,18 @@ class CoffeecAppViewModel @Inject constructor(
         }
     }
 
+    /** Ends a scan before it pays; false when its payment is on its way. */
+    private fun endScan(): Boolean = synchronized(scanLock) {
+        if (!paying) dispatchJob?.cancel()
+        !paying
+    }
+
     fun closeDispenser() {
-        if (paying) return
+        if (!endScan()) return
         openJob?.cancel()
         openJob = null
         pollJob?.cancel()
         pollJob = null
-        dispatchJob?.cancel()
         dispatchJob = null
         val current = _state.value.dispenser
         if (current is CoffeecAppDispenserState.Online) {
@@ -1521,11 +1529,11 @@ class CoffeecAppViewModel @Inject constructor(
     fun isBluetoothEnabled(): Boolean = ble.isBluetoothEnabled()
 
     private fun openOfflineDispenser(qr: OfflineDispenserQr) {
+        if (!endScan()) return
         openJob?.cancel()
         openJob = null
         pollJob?.cancel()
         pollJob = null
-        dispatchJob?.cancel()
         dispatchJob = null
         if (!ble.hasPermissions()) {
             reportBluetoothPermissionNeeded()
@@ -1542,12 +1550,22 @@ class CoffeecAppViewModel @Inject constructor(
         val payer = _state.value.session?.uid
         // Not the view model's scope: a payment on its way outlives the app's window as well.
         dispatchJob = appScope.launch {
+            val scan = coroutineContext.job
+            // An earlier scan can take its time to end, and must not pass for this one's payment.
+            var mine = false
             _state.update {
                 it.copy(dispenser = CoffeecAppDispenserState.Offline(qr, OfflineDispensePhase.SCANNING))
             }
             try {
                 repository.offlineDispense(qr) { phase ->
-                    if (phase == OfflineDispensePhase.RECORDING_TRANSACTION) paying = true
+                    if (phase == OfflineDispensePhase.RECORDING_TRANSACTION) {
+                        synchronized(scanLock) {
+                            // Left in this very moment: nothing goes out.
+                            scan.ensureActive()
+                            paying = true
+                            mine = true
+                        }
+                    }
                     _state.update {
                         val dispenser = it.dispenser
                         if (dispenser is CoffeecAppDispenserState.Offline) {
@@ -1589,10 +1607,12 @@ class CoffeecAppViewModel @Inject constructor(
                     it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.OfflineFailed))
                 }
             } finally {
-                paying = false
-                // Nobody is on the machine's page: its next visit starts afresh.
-                _state.update {
-                    if (it.page == CoffeecAppPage.Dispenser) it else it.copy(dispenser = CoffeecAppDispenserState.Idle)
+                if (mine) {
+                    paying = false
+                    // Nobody is on the machine's page: its next visit starts afresh.
+                    _state.update {
+                        if (it.page == CoffeecAppPage.Dispenser) it else it.copy(dispenser = CoffeecAppDispenserState.Idle)
+                    }
                 }
             }
         }
@@ -1620,7 +1640,7 @@ class CoffeecAppViewModel @Inject constructor(
         unwatchNfcState()
         pollJob?.cancel()
         openJob?.cancel()
-        if (!paying) dispatchJob?.cancel()
+        endScan()
         if (_state.value.emulation.active || _state.value.emulation.starting) {
             // viewModelScope is cancelled by now; the hardware must still be released.
             appScope.launch { emulator.stop() }

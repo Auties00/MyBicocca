@@ -467,7 +467,11 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         send: suspend () -> T,
     ): T? = withContext(NonCancellable) {
         try {
-            send()
+            send().also {
+                // A confirmation settles its own top-up; of any other nothing is known from here on.
+                if (topUp?.transactionId != null) openTopUps.settle(auth.uid) { it == topUp }
+                openTopUps.blur(auth.uid)
+            }
         } catch (error: Exception) {
             if (!error.leavesOutcomeOpen()) {
                 if (error !is CoffeecAppException || error.isUnauthorized) throw error
@@ -496,6 +500,9 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         currentCoroutineContext().ensureActive()
         null
     }
+
+    /** Held while a payment to a machine is on its way: there is never a second one. */
+    private val payment = Mutex()
 
     private data class PendingTopUp(val uid: String, val balanceAfter: Long, val transactionId: String? = null)
 
@@ -680,6 +687,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         var transactionId: String? = null
         // From when the payment goes out until it is known to be refused.
         var maybeRecorded = false
+        var mine = false
         onPhase(OfflineDispensePhase.SCANNING)
         try {
             onPhase(OfflineDispensePhase.CONNECTING)
@@ -688,6 +696,9 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                 val response = withAuth { current ->
                     // Reaching the machine takes a while; the account may have been switched since.
                     if (current.uid != payer.uid) throw CoffeecAppNotLoggedInException()
+                    // One of an earlier window may still be on its way.
+                    mine = mine || payment.tryLock()
+                    check(mine) { "Another payment is on its way" }
                     maybeRecorded = true
                     try {
                         api.dispensers.recordOfflineTransaction(
@@ -718,6 +729,8 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                 throw CoffeecAppPaymentUnclearException(error)
             }
             throw if (error is CoffeecAppException) error.asDispenserError() else error
+        } finally {
+            if (mine) payment.unlock()
         }
         onPhase(OfflineDispensePhase.DONE)
         return OfflineDispenseResult(transactionId = transactionId, machineId = qr.machineId)

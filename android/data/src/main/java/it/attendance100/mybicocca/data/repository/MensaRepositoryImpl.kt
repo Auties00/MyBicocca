@@ -318,14 +318,16 @@ class MensaRepositoryImpl constructor(
     ): Pair<Int?, String?> = Telemetry.trace(Journey.MENSA_ORDER) {
         val filtered = dishesQty.filterValues { it > 0 }
         require(filtered.isNotEmpty()) { "At least one dish is required" }
+        val account = accountStore.email().orEmpty()
         // Read right before, so that a lost answer can be told from the orders alone.
         val before = readTakeawayReservations()
         val order = before?.let { listed -> OpenOrder(listed.map { it.id }.toSet(), date) }
-        val owner = accountStore.email().orEmpty()
-        if (before != null) openOrders.settle(owner) { it.isIn(before) }
+        if (before != null) openOrders.settle(account) { it.isIn(before) }
         // Seen through once it goes out, also when the app's window is closed meanwhile.
         withContext(NonCancellable) {
             withBearerAuth { auth ->
+                // Reading takes a while; the account may have been switched since.
+                if (accountStore.email().orEmpty() != account) throw MensaNotLoggedInException()
                 val result = try {
                     api.takeaway.submitTakeawayOrder(
                         turnId = turnId,
@@ -342,10 +344,10 @@ class MensaRepositoryImpl constructor(
                     if (!cause.leavesOutcomeOpen()) throw cause
                     val listed = readTakeawayReservations().orEmpty()
                         // Another account's orders prove nothing about this one.
-                        .takeIf { accountStore.email().orEmpty() == owner }.orEmpty()
-                    val placed = order?.takeUnless { openOrders.any(owner) }?.matching(listed)?.singleOrNull()
+                        .takeIf { accountStore.email().orEmpty() == account }.orEmpty()
+                    val placed = order?.takeUnless { openOrders.any(account) }?.matching(listed)?.singleOrNull()
                     if (placed == null) {
-                        openOrders.add(owner, order)
+                        openOrders.add(account, order)
                         throw MensaOrderUnclearException(cause)
                     }
                     return@withBearerAuth placed.id to placed.code
@@ -353,6 +355,7 @@ class MensaRepositoryImpl constructor(
                 if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
                     error(result.messaggio ?: "Order submission failed (${result.status})")
                 }
+                openOrders.blur(account)
                 result.reservationId to result.reservationCode
             }
         }

@@ -74,6 +74,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** What the canteen and CoffeecApp sheets show when nobody knows whether an order or a payment arrived. */
 @RunWith(RobolectricTestRunner::class)
@@ -371,6 +374,52 @@ class UnclearAnswerPagesTest {
         assertThat(vm.state.value.dispenser).isEqualTo(CoffeecAppDispenserState.Idle)
         onUi { sessions.value = ada }
         assertThat(vm.state.value.message).isEqualTo(CoffeecAppHomeMessage.PaymentUnclear)
+    }
+
+    @Test
+    fun a_scan_that_ends_late_neither_ends_the_next_payment_nor_hides_it() {
+        val slowEnd = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        var scans = 0
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                if (scans++ == 0) {
+                    try { awaitCancellation() } finally { withContext(NonCancellable) { slowEnd.await() } }
+                }
+                secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
+                answer.await()
+                throw CoffeecAppPaymentUnclearException(noAnswer)
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        repeat(2) {
+            onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+            onUi { vm.openDispenserCode(machine) }
+            if (it == 0) onUi { vm.back() }
+        }
+        onUi { slowEnd.complete(Unit) }
+        onUi { vm.back() }
+        onUi { answer.complete(Unit) }
+
+        assertThat(vm.state.value.message).isEqualTo(CoffeecAppHomeMessage.PaymentUnclear)
+    }
+
+    @Test
+    fun a_scan_left_as_it_is_about_to_pay_doesnt_pay() {
+        lateinit var pay: () -> Unit
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                val phase = secondArg<(OfflineDispensePhase) -> Unit>()
+                pay = { phase(OfflineDispensePhase.RECORDING_TRANSACTION) }
+                awaitCancellation()
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi { vm.openDispenserCode(machine) }
+        onUi { vm.back() }
+
+        assertThat(runCatching { pay() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
     }
 
     @Test

@@ -24,6 +24,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailab
 import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentUnclearException
+import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.testing.Answer
 import it.attendance100.mybicocca.testing.FakeService
@@ -32,18 +33,20 @@ import it.attendance100.mybicocca.testing.MemoryPrefs
 import it.attendance100.mybicocca.testing.NoNetwork
 import it.attendance100.mybicocca.testing.page
 import it.attendance100.mybicocca.testing.toFake
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import java.time.LocalDate
 
 /**
  * What the app makes of a canteen order, a top-up and a payment at a machine whose answer gets
@@ -223,6 +226,50 @@ class LostAnswerTest {
     }
 
     @Test
+    fun `an order that was answered isn't taken for an older one without an answer`() {
+        var sent = 0
+        FakeService {
+            when {
+                // The second is order 8; the first arrives as 9 only while the third goes out.
+                "/history" in it.path -> listOf(orders(), orders(), orders(8 to day), orders(8 to day, 9 to day))[sent]
+                "/invio_prenotazione" in it.path -> {
+                    sent++
+                    if (sent == 2) Answer(200, """{"status":"success","reservation_id":8,"code":"C-8"}""") else Answer(hangUp = true)
+                }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                val results = List(3) { runCatching { repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null) } }
+                assertThat(results.map { it.isSuccess }).containsExactly(false, true, false).inOrder()
+                assertThat(results.last().exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+            }
+        }
+    }
+
+    @Test
+    fun `an order never goes out on the account switched to meanwhile`() {
+        val service = FakeService { Answer() }
+        service.answer = {
+            if ("/history" in it.path) runBlocking { compass.setSession("bob@example.invalid", "token-b", "Bob", "U-B") }
+            if ("/history" in it.path) orders() else Answer(hangUp = true)
+        }
+        service.use {
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val repository = MensaRepositoryImpl(CompassApi { toService(service) }, compass, scope) { mockk(relaxed = true) }
+                val result = runCatching { repository.submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null) }
+                assertThat(result.exceptionOrNull()).isInstanceOf(MensaNotLoggedInException::class.java)
+                assertThat(service.count("POST", "/invio_prenotazione")).isEqualTo(0)
+                // Bob stays signed in.
+                assertThat(compass.authToken()).isEqualTo("token-b")
+            }
+        }
+    }
+
+    @Test
     fun `a refused order stays a refusal`() {
         val refused = Answer(422, """{"message":"Turno al completo"}""")
         val (result, sent) = order(refused, before = orders(), after = orders())
@@ -285,14 +332,15 @@ class LostAnswerTest {
         }
     }
 
-    /** Tops up by 5 euros without an answer, as often as there are [balances]: before and after each. */
-    private fun topUps(vararg balances: Pair<Long, Long>): List<Boolean> {
+    /** Tops up by 5 euros without an answer, but for the one [answered], as often as there are [balances]: before and after each. */
+    private fun topUps(vararg balances: Pair<Long, Long>, answered: Int? = null): List<Boolean> {
         var sent = 0
         var asked = 0
         return FakeService {
             when {
                 it.path.endsWith("/info") -> balance(if (asked < sent) balances[sent - 1].second else balances[asked].first)
-                it.method == "POST" -> Answer(hangUp = true).also { sent++ }
+                it.method == "POST" ->
+                    if (sent++ == answered) Answer(200, """{"status":"succeeded","transactionId":"tx"}""") else Answer(hangUp = true)
                 else -> Answer(200, "[]")
             }
         }.use { service ->
@@ -320,6 +368,13 @@ class LostAnswerTest {
     @Test
     fun `once the older top-up is in the balance the next one is recognised again`() {
         assertThat(topUps(1_000L to 1_000L, 6_000L to 11_000L)).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `a top-up that was answered isn't taken for an older one without an answer`() {
+        // The second brings the balance the first would have brought; the first arrives during the third.
+        assertThat(topUps(1_000L to 1_000L, 1_000L to 6_000L, 6_000L to 11_000L, answered = 1))
+            .containsExactly(false, true, false).inOrder()
     }
 
     @Test
@@ -371,6 +426,22 @@ class LostAnswerTest {
         val (result, _) = payAtMachine(Answer(200, """{"transactionId":"tx"}"""), machineFails = true)
 
         assertThat(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+    }
+
+    @Test
+    fun `a second payment doesn't go out while one is on its way`() {
+        coEvery { ble.authorize(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() }
+        val (results, service) = withCoffeecApp({ Answer(200, """{"transactionId":"tx"}""", waitMs = 600) }, balance(1_000), balance(1_000)) {
+            coroutineScope {
+                val first = async(Dispatchers.Default) { runCatching { offlineDispense(qr) {} } }
+                delay(200)
+                val second = runCatching { offlineDispense(qr) {} }
+                val later = first.await().let { runCatching { offlineDispense(qr) {} } }
+                listOf(first.await(), second, later).map { it.isSuccess }
+            }
+        }
+        assertThat(results.getOrThrow()).containsExactly(true, false, true).inOrder()
+        assertThat(service.count("POST", "/offline")).isEqualTo(2)
     }
 
     @Test

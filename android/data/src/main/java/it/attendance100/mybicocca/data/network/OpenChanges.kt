@@ -25,5 +25,13 @@ internal class OpenChanges<T : Any> {
         }
     }
 
+    /**
+     * For when another change of [owner] got its answer: what the service shows from then on may be
+     * that one's, so nothing tells any more whether an open one arrived.
+     */
+    fun blur(owner: String) {
+        open.computeIfPresent(owner) { _, _ -> listOf(null) }
+    }
+
     fun any(owner: String): Boolean = open.containsKey(owner)
 }
