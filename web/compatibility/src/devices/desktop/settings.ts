@@ -388,7 +388,42 @@ export class BrowserSettings {
 
 	/** The browser's bars again, from the page at the window's own size (Chromium, no viewport emulated). */
 	async #measureBars(w: SettingsWindow, s: Session) {
-		this.#barsNow(w, barsOf(await s.getWindowRect(), await metrics(s)));
+		const { bars } = await this.#steady(w, async () => {
+			const rect = await s.getWindowRect();
+			const page = await metrics(s);
+			return { rect, height: page.height, bars: barsOf(rect, page) };
+		});
+		this.#barsNow(w, bars);
+	}
+
+	/**
+	 * Reads the window and its page. A page can answer with a height that is not yet its window's (the
+	 * first window after a start: bars of 810 pixels, then 20, then the 87 there were all along): bars
+	 * that seem to have moved are read until they have held still `STEADY_MS`. Bars where they were
+	 * cost the one reading.
+	 */
+	async #steady<T extends { rect: { height: number }; height: number; bars: Bars }>(
+		w: SettingsWindow,
+		read: () => Promise<T>
+	): Promise<T> {
+		const was = w.viewportOffset;
+		const moved = ({ bars }: T) =>
+			Math.abs(bars.top - was.top) >= BAR_PX || Math.abs(bars.left - was.left) >= BAR_PX;
+		let seen = await read();
+		const tops = [seen.bars.top];
+		const start = Date.now();
+		for (let still = start; moved(seen) && Date.now() - still < STEADY_MS; ) {
+			if (Date.now() - start >= BAR_LIMIT_MS)
+				throw Error(
+					`The browser's bars over the page never held still for ${STEADY_MS} ms in ${BAR_LIMIT_MS / 1000} s: ${was.top} CSS pixels at the top when last measured, then ${tops.join(', ')}`
+				);
+			await delay(100);
+			const next = await read();
+			if (next.rect.height !== seen.rect.height || next.height !== seen.height) still = Date.now();
+			if (next.bars.top !== seen.bars.top) tops.push(next.bars.top);
+			seen = next;
+		}
+		return seen;
 	}
 
 	/** New bars for the window, named in the log where they moved since the last reading. */
@@ -461,9 +496,11 @@ export class BrowserSettings {
 	async #shownWhole(w: SettingsWindow, s: Session, z: Required<Viewport>, deviceScaleFactor: number) {
 		for (let again = true; ; again = false) {
 			await w.cdp('Emulation.setDeviceMetricsOverride', { width: z.width, height: 0, deviceScaleFactor, mobile: false });
-			const rect = await s.getWindowRect();
-			const { height } = await metrics(s);
-			const bars = barsOf(rect, { height }, w.viewportOffset.left);
+			const { rect, height, bars } = await this.#steady(w, async () => {
+				const rect = await s.getWindowRect();
+				const { height } = await metrics(s);
+				return { rect, height, bars: barsOf(rect, { height }, w.viewportOffset.left) };
+			});
 			const moved = Math.abs(bars.top - w.viewportOffset.top) >= 1;
 			if (moved) this.#barsNow(w, bars);
 			if (moved && again) {
