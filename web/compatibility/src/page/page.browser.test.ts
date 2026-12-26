@@ -634,6 +634,36 @@ for (const browserName of browsers)
 			assert.equal(await browser.execute(() => document.getElementById('lift-stuck')!.getBoundingClientRect().bottom), stuckBefore);
 		});
 
+		test('a control in the full-screen element is marked on itself, not clipped by the page behind it', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				// The page behind: a box that clips, 80 px high at the top, holding the player.
+				const behind = Object.assign(document.createElement('div'), { id: 'fs-behind' });
+				behind.style.cssText = 'position:relative;height:80px;overflow:hidden';
+				const stage = Object.assign(document.createElement('div'), { id: 'fs-stage' });
+				stage.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;overflow:hidden;background:#123;z-index:9';
+				stage.innerHTML = '<button id="fs-exit" style="position:absolute;right:12px;bottom:8px;width:40px;height:40px;margin:0">x</button>';
+				behind.append(stage);
+				document.body.append(behind);
+				// What the browser says while the stage is shown in full screen (a real one needs a person's gesture).
+				Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => document.getElementById('fs-stage') });
+			});
+			try {
+				assert.equal(await call('seek', { css: '#fs-exit' }), 'found');
+				const downs = await call('paint');
+				const box = await browser.execute(() => document.getElementById('fs-exit')!.getBoundingClientRect().toJSON() as DOMRect);
+				for (const down of downs) assert.ok(down >= box.top && down <= box.bottom, `a mark at ${down} px, off the button at ${box.top}-${box.bottom}`);
+				assert.ok(markersIn(await screenshot()).every((m) => m !== null), 'all three marks on screen');
+				await call('erase');
+				assert.equal(await call('aimed'), null, 'the page agrees a press there meets the button');
+			} finally {
+				await browser.execute(() => {
+					delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+					document.getElementById('fs-behind')?.remove();
+				});
+			}
+		});
+
 		test('the bare clip of the lessons\' encoding decodes where the browser decodes H.264 and AAC, and no player is said to have given up', async () => {
 			await open('bars');
 			assert.equal(await call('playerFailed'), null);
