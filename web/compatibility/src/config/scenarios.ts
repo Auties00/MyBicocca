@@ -73,7 +73,7 @@ const toEsse3Signed: readonly Step[] = [
 	...toEsse3,
 	fill(DIALOG + ' input[name=username]', USERNAME),
 	fill(DIALOG + ' input[name=password]', PASSWORD),
-	press(DIALOG + ' form button[type=submit]'),
+	press(DIALOG + ' button[type=submit]'),
 	...toElearning
 ];
 /** After E-Learning: its courses, then friends' calendars left for later, up to the canteen. */
@@ -106,7 +106,7 @@ const tourToEsse3 = [next('Continua'), title('Scegli la luminosità'), next('Con
  */
 const tourAfterElearning = [
 	...tourToEsse3,
-	press(DIALOG + ' form button[type=submit]'),
+	press(DIALOG + ' button[type=submit]'),
 	...toElearning,
 	next('Accedi con UniMiB')
 ];
@@ -595,7 +595,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			...toEsse3,
 			fill(DIALOG + ' input[name=username]', USERNAME),
 			fill(DIALOG + ' input[name=password]', 'sbagliata'),
-			press(DIALOG + ' form button[type=submit]'),
+			press(DIALOG + ' button[type=submit]'),
 			see(DIALOG + ' input[name=password][aria-invalid=true]'),
 			see(DIALOG + ' input[name=username]'),
 			at('^/login')
@@ -611,7 +611,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			...toEsse3,
 			fill(DIALOG + ' input[name=username]', USERNAME),
 			fill(DIALOG + ' input[name=password]', PASSWORD),
-			press(DIALOG + ' form button[type=submit]'),
+			press(DIALOG + ' button[type=submit]'),
 			...toElearning,
 			next('Accedi con UniMiB'),
 			toSignIn,
@@ -657,7 +657,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			next('Continua'),
 			title('Collega Esse3'),
 			next('Accedi a Esse3'),
-			press(DIALOG + ' form button[type=submit]'),
+			press(DIALOG + ' button[type=submit]'),
 			...toElearning,
 			next('Accedi con UniMiB'),
 			...toProtection,

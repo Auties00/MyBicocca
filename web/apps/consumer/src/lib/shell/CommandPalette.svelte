@@ -859,9 +859,13 @@
 
 	/* The field scrolls away with the results: any of them can then be brought whole above the keyboard. */
 	.palette[open]:global([data-tiny]) {
-		display: block;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+
+	/* A flex column still, its parts at their full height: why, in Overlay. */
+	.palette:global([data-tiny]) > :global(*) {
+		flex: none;
 	}
 
 	.palette:global([data-tiny]) .results {
