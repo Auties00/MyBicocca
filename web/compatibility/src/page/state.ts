@@ -374,18 +374,26 @@ export function fakeKeyboard(shape: { height: number; offsetTop: number } | null
 
 /**
  * Where the open dialog's parts are, to the hundredth of a pixel, how it fits the window and where
- * everything is scrolled: equal before and after turning when the dialog came back as it was.
+ * everything is scrolled: equal before and after turning when the dialog came back as it was. Where
+ * Firefox enlarged the page and shows only a part of it, the places are those within that part, and the
+ * third entry says so: Firefox moves the part as it likes, the dialog follows it (`--visible-left`,
+ * `--visible-top`), and on the screen it stands where it stood.
  */
 export function dialogPlaces(): string {
 	const dialog = document.querySelector('dialog[open]');
+	const seen = window.visualViewport;
+	const enlarged =
+		'mozInnerScreenX' in window && !!seen && seen.width < document.documentElement.clientWidth - 1;
+	const from = enlarged ? { x: seen.offsetLeft, y: seen.offsetTop } : { x: 0, y: 0 };
+	const style = dialog?.getAttribute('style') ?? null;
 	const parts = [
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
 	].map((e) => {
 		const r = e.getBoundingClientRect();
-		return [r.x, r.y, r.width, r.height].map((n) => n.toFixed(2));
+		return [r.x - from.x, r.y - from.y, r.width, r.height].map((n) => n.toFixed(2));
 	});
 	const state = [
-		dialog?.getAttribute('style') ?? null,
+		enlarged && style ? style.replace(/--visible-(left|top): [^;]*;\s*/g, '') : style,
 		dialog?.hasAttribute('data-compact') ?? false,
 		dialog?.hasAttribute('data-head-scrolls') ?? false,
 		dialog?.hasAttribute('data-tiny') ?? false,
@@ -393,7 +401,7 @@ export function dialogPlaces(): string {
 		scrollY,
 		...[...(dialog?.querySelectorAll('*') ?? [])].map((e) => e.scrollTop)
 	];
-	return JSON.stringify([parts, state]);
+	return JSON.stringify([parts, state, enlarged]);
 }
 
 /** Whether a canvas (a PDF's page) has been given a size to draw in. */

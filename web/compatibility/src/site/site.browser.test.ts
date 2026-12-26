@@ -181,6 +181,49 @@ for (const { name, capabilities } of BROWSERS)
 			assert.equal(await probe.call('url', []), second);
 		});
 
+		it('places a dialog within the part Firefox shows of a page it enlarged, in the page elsewhere', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			await b.url(site.url('demo', '__ci/blank'));
+			await b.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.innerHTML = '<h2>Scegli un PIN</h2><label>PIN <input></label><button>Annulla</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			/** The page enlarged, the part of it shown at `top`, and the dialog `below` px under that, as the app puts it. */
+			const at = async (top: number, below = 16, width = 200) =>
+				JSON.parse(
+					await b.execute(
+						(top: number, below: number, width: number) => {
+							for (const [key, value] of Object.entries({ width, offsetLeft: 70, offsetTop: top }))
+								Object.defineProperty(window.visualViewport!, key, { configurable: true, value });
+							document
+								.querySelector('dialog')!
+								.setAttribute(
+									'style',
+									`--visible-left: 70px; --visible-top: ${top}px; position: fixed; inset: auto; top: ${top + below}px; left: 86px; margin: 0`
+								);
+							return window.__ci!.dialogPlaces();
+						},
+						top,
+						below,
+						width
+					)
+				) as [unknown[], unknown[], boolean];
+			const firefox = name === 'Firefox';
+			const [first, second] = [await at(198), await at(72)];
+			assert.equal(first[0].length, 5, 'the dialog, its heading, label, field and button');
+			assert.equal(first[2], firefox);
+			assert[firefox ? 'deepEqual' : 'notDeepEqual'](second[0], first[0], 'the part shown moved and the dialog with it');
+			assert.equal(/--visible-/.test(String(first[1][0])), !firefox, 'where that part is, left out of the style');
+			assert.notDeepEqual((await at(72, 20))[0], first[0], 'the dialog moved within it');
+			const whole = await b.execute(() => document.documentElement.clientWidth);
+			const [here, there] = [await at(198, 16, whole), await at(72, 16, whole)];
+			assert.equal(here[2], false, 'a page not enlarged');
+			assert.notDeepEqual(there[0], here[0], 'counts where it is in the page');
+		});
+
 		it('connects the probe from the top document only, not from its frames', async (t) => {
 			const b = edge(t, true);
 			if (!b) return;
