@@ -31,6 +31,57 @@ const BAR_PX = 8;
 const STEADY_MS = 300;
 export type Viewport = { width: number; height: number; devicePixelRatio?: number };
 
+/** How long Firefox's own answer to a new viewport is waited for before the page is asked for its size. */
+const VIEWPORT_ANSWER_MS = 1000;
+/** How long the page's size must hold still where its own size or ratio, which is not known, comes back. */
+const VIEWPORT_STILL_MS = 1000;
+/** How long a viewport may take in all. */
+const VIEWPORT_LIMIT_MS = 30_000;
+
+/**
+ * Sets a Firefox window's viewport through BiDi; `null` gives the window's own back. Firefox sets it
+ * at once but answers only when the page measures exactly what was asked, which it never does where
+ * a side is no whole number of the screen's pixels (390 px at 125 %: 487.5; Firefox 162). Without an
+ * answer the page is asked itself: it is there with the size and the ratio asked for, and where one of
+ * them is the window's own (`null`), once what the page measures has held still for a second.
+ */
+export async function setViewport(
+	s: Session,
+	context: string,
+	viewport: { width: number; height: number } | null,
+	devicePixelRatio: number | null
+) {
+	let answer: { error?: unknown } | undefined;
+	const asked = s.browsingContextSetViewport({ context, viewport, devicePixelRatio }).then(
+		() => (answer = {}),
+		(error: unknown) => (answer = { error })
+	);
+	const until = Date.now() + VIEWPORT_LIMIT_MS;
+	let wait = VIEWPORT_ANSWER_MS;
+	let last = '';
+	let since = 0;
+	for (;;) {
+		const waited = new AbortController();
+		await Promise.race([asked, delay(wait, undefined, { signal: waited.signal }).catch(() => {})]);
+		waited.abort();
+		if (answer) {
+			if (answer.error !== undefined) throw answer.error;
+			return;
+		}
+		const { width, height, ratio } = await metrics(s);
+		const now = `${width}×${height} at ${ratio}`;
+		if (now !== last) since = Date.now();
+		const asIs =
+			(!viewport || (width === viewport.width && height === viewport.height)) &&
+			(devicePixelRatio === null || Math.abs(ratio - devicePixelRatio) < 0.01);
+		if (asIs && ((viewport && devicePixelRatio !== null) || Date.now() - since >= VIEWPORT_STILL_MS)) return;
+		if (Date.now() > until)
+			throw Error(`Firefox did not take the viewport ${viewport ? `${viewport.width}×${viewport.height}` : 'of its window'} in ${VIEWPORT_LIMIT_MS / 1000} s: the page is ${now}`);
+		last = now;
+		wait = 250;
+	}
+}
+
 /** What a scenario starts from when the configuration says nothing. */
 export const DEFAULT_SETTINGS: Settings = {
 	colorScheme: 'light',
@@ -336,12 +387,8 @@ export class BrowserSettings {
 		}
 		if (s.isBidi) {
 			await this.fit(w, s, z);
-			await s.browsingContextSetViewport({
-				context: w.handle,
-				viewport: z ? { width: z.width, height: z.height } : null,
-				devicePixelRatio:
-					z && (asked?.devicePixelRatio !== undefined || zoom !== 100) ? z.devicePixelRatio : null
-			});
+			const ratio = z && (asked?.devicePixelRatio !== undefined || zoom !== 100) ? z.devicePixelRatio : null;
+			await setViewport(s, w.handle, z ? { width: z.width, height: z.height } : null, ratio);
 			return;
 		}
 		// Firefox before 128: a window larger than the frame, so that the frame alone sizes the page

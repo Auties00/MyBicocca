@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { clipped } from './input.ts';
 import { Unsupported } from '../device.ts';
-import { BrowserSettings, forcedColorsNotApplied } from './settings.ts';
+import { BrowserSettings, forcedColorsNotApplied, setViewport } from './settings.ts';
 
 /**
  * A window of a browser as settings.ts drives it: every command it gets, in order. `bars` are the
@@ -136,6 +136,47 @@ describe('a window on a screen', () => {
 			await settings.resize(window, { width: 390, height: 844 });
 			assert.deepEqual(commands, ['Emulation.setDeviceMetricsOverride 390×844']);
 		}
+	});
+});
+
+describe('a Firefox viewport', () => {
+	/** A session whose page takes the size after some readings, and whose answer is `answer`. */
+	const session = (answer: () => Promise<unknown>, sizes: [number, number, number][]) => {
+		let reads = 0;
+		return {
+			browsingContextSetViewport: answer,
+			executeScript: async () => [...sizes[Math.min(reads++, sizes.length - 1)], 0, 0, 0, 0, 0, 0],
+			reads: () => reads
+		};
+	};
+	const never = () => new Promise(() => {});
+	const as = (s: object) => s as unknown as WebdriverIO.Browser;
+
+	it('is there once the page measures it, though Firefox never answers', async () => {
+		const s = session(never, [[1280, 715, 1.25], [390, 844, 1.25]]);
+		await setViewport(as(s), 'page', { width: 390, height: 844 }, null);
+		assert.ok(s.reads() >= 5, `${s.reads()} readings`);
+		const scaled = session(never, [[390, 844, 1.25], [390, 844, 2]]);
+		await setViewport(as(scaled), 'page', { width: 390, height: 844 }, 2);
+		assert.equal(scaled.reads(), 2);
+		// The same size with the window's own ratio again, whatever that is: held still for a second
+		// from the last change, which is the fourth reading here.
+		const back = session(never, [[390, 844, 2], [390, 844, 2], [390, 844, 2], [390, 844, 1.25]]);
+		await setViewport(as(back), 'page', { width: 390, height: 844 }, null);
+		assert.ok(back.reads() >= 7, `${back.reads()} readings`);
+	});
+
+	it('given back to the window is there once the size holds still', async () => {
+		const s = session(never, [[390, 844, 1.25], [1280, 715, 1.25], [1280, 715, 1.25]]);
+		await setViewport(as(s), 'page', null, null);
+		assert.ok(s.reads() >= 5, `${s.reads()} readings`);
+	});
+
+	it('is taken at Firefox’s word where it answers, and its refusal passed on', async () => {
+		const s = session(async () => ({}), [[1, 1, 1]]);
+		await setViewport(as(s), 'page', { width: 390, height: 844 }, null);
+		assert.equal(s.reads(), 0);
+		await assert.rejects(setViewport(as(session(() => Promise.reject(Error('no such frame')), [])), 'page', null, null), /no such frame/);
 	});
 });
 
