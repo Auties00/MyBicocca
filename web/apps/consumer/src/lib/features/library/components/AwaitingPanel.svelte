@@ -13,14 +13,16 @@
 	import { bookingsHref, homeHref, loginHref } from '../links.ts';
 	import { keepSentLink } from '../sentLink.ts';
 	import { linkFailure, requestLink, type BookingOutcome } from '../writes.ts';
-	import type { Booked } from './BookedPanel.svelte';
+	import type { BookedSeat } from '../bookings.ts';
 
 	interface Props {
-		booked: Booked;
+		booked: BookedSeat;
 		outcome: Exclude<BookingOutcome, { state: 'booked' }>;
+		/** The student read this, and books all the same. */
+		onanyway?: () => void;
 	}
 
-	let { booked, outcome }: Props = $props();
+	let { booked, outcome, onanyway }: Props = $props();
 
 	/* Where Affluences sent the link that confirms the seat. */
 	const email = $derived(outcome.email);
@@ -85,7 +87,11 @@
 				{m.library_link_my_bookings()}
 			</Button>
 		{/if}
-		<Button variant="ghost" href={homeHref()}>{m.library_done()}</Button>
+		{#if onanyway}
+			<Button variant="ghost" onclick={onanyway}>{m.library_book_anyway()}</Button>
+		{:else}
+			<Button variant="ghost" href={homeHref()}>{m.library_done()}</Button>
+		{/if}
 	{/snippet}
 </Outcome>
 

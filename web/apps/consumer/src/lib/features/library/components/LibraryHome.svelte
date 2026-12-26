@@ -33,7 +33,7 @@
 		loginHref,
 		servicesHref
 	} from '../links.ts';
-	import { linkedReservations, refreshWhileVisible } from '../live.svelte.ts';
+	import { linkedReservations, refreshWhileVisible, unclearBookings } from '../live.svelte.ts';
 	import { activeReservations, bookableLibraries } from '../model.ts';
 	import { librariesQuery } from '../queries.ts';
 	import CancelLinkMenu from './CancelLinkMenu.svelte';
@@ -42,9 +42,11 @@
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import NextBooking from './NextBooking.svelte';
 	import SectionNote from './SectionNote.svelte';
+	import UnclearBookings from './UnclearBookings.svelte';
 
 	const clock = new Clock(30_000);
 	const own = linkedReservations();
+	const unclear = unclearBookings(own);
 	const reservations = own.reservations;
 	const libraries = query(() => session.current && librariesQuery(session.current));
 	/* Wide pages show how busy the libraries are, not only their names. */
@@ -54,7 +56,9 @@
 	const link = $derived(own.link);
 	const linked = $derived(link?.auth !== undefined);
 	const active = $derived(
-		linked && reservations.data ? activeReservations(reservations.data, clock.now) : undefined
+		(linked || link?.expired) && reservations.data
+			? activeReservations(reservations.data, clock.now)
+			: undefined
 	);
 	/* Read once: the libraries never change places under the student. */
 	const campus = untrack(() => session.current && preferredCampus(session.current.account));
@@ -239,6 +243,7 @@
 		<!-- The link is read from this browser in a moment: until then nothing is drawn that it would move. -->
 		<LinkUnanswered />
 		<div class={['content', { unread: link === undefined }]} hidden={own.unanswered !== undefined}>
+			<UnclearBookings sent={unclear.sent} lead />
 			{#if link?.expired && !linked}
 				<Banner tone="warning" message={m.library_session_expired()} />
 			{/if}

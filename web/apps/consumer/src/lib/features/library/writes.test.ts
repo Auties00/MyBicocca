@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NetworkError, RelayError } from '#lib/api/errors.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import type { LibraryLink } from './account.svelte.ts';
+import { libraryLinks, type LibraryLink } from './account.svelte.ts';
 import { asksPhone, bookSeat, bookingFailure, bookingOutcome, linkFailure } from './writes.ts';
 
 vi.mock('#lib/data/query.svelte.ts', async (original) => ({
@@ -88,6 +88,8 @@ describe('bookingOutcome', () => {
 		for (const unknown of [
 			answer({ reservationId: null }),
 			answer({ reservationId: null, success: 'something_new' }),
+			answer({ success: 'something_new' }),
+			answer({ success: 'reservation_refused', reservationToken: 'A7K2' }),
 			answer({ reservationId: null, userValidation: false, reservationToken: 'A7K2' })
 		]) {
 			expect(bookingOutcome(unknown, EMAIL, true)).toEqual({
@@ -216,6 +218,17 @@ describe('bookSeat', () => {
 			}
 		});
 
+		it('fails for now, not booked, when the link’s token is refused and nobody can tell why', async () => {
+			for (const check of [
+				() => Promise.resolve('unclear' as const),
+				() => Promise.reject(new Error('storage'))
+			]) {
+				vi.spyOn(libraryLinks, 'checkToken').mockImplementation(check);
+				const refusal = book(links.linked, json({ error: 'unauthorized' }, 401)).catch(toDataError);
+				expect(await refusal).toMatchObject({ kind: 'unavailable', status: 401 });
+			}
+		});
+
 		it('fails when Affluences says no', async () => {
 			for (const link of Object.values(links)) {
 				for (const [status, error, kind] of [
@@ -224,6 +237,7 @@ describe('bookSeat', () => {
 					[401, 'unauthorized', 'auth'],
 					[403, 'forbidden', 'forbidden']
 				] as const) {
+					vi.spyOn(libraryLinks, 'checkToken').mockResolvedValue('ended');
 					const refusal = await book(link, json({ error }, status)).catch(toDataError);
 					expect(refusal).toMatchObject({ kind });
 				}

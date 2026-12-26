@@ -22,7 +22,7 @@
 	import Sections from '#lib/ui/Sections.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
 	import { bookingsHref, homeHref, librariesHref, loginHref } from '../links.ts';
-	import { linkedReservations } from '../live.svelte.ts';
+	import { linkedReservations, unclearBookings } from '../live.svelte.ts';
 	import {
 		activeReservations,
 		checkInPhase,
@@ -34,9 +34,11 @@
 	import CheckInCard from './CheckInCard.svelte';
 	import CheckInDialog from './CheckInDialog.svelte';
 	import LinkUnanswered from './LinkUnanswered.svelte';
+	import UnclearBookings from './UnclearBookings.svelte';
 
 	const clock = new Clock(30_000);
 	const own = linkedReservations();
+	const unclear = unclearBookings(own);
 	const reservations = own.reservations;
 	const link = $derived(own.link);
 	const unanswered = $derived(own.unanswered);
@@ -174,10 +176,20 @@
 			{/snippet}
 		</PageHeader>
 
-		{#if signedOut}
-			{#if link?.expired}
-				<Banner tone="warning" message={m.library_session_expired()} />
-			{/if}
+		<UnclearBookings sent={unclear.sent} />
+
+		{#if link?.expired}
+			<Banner tone="warning" message={m.library_session_expired()}>
+				{#snippet actions()}
+					{#if active}
+						<Button size="sm" variant="solid" href={loginHref(bookingsHref())}>
+							{m.library_verify()}
+						</Button>
+					{/if}
+				{/snippet}
+			</Banner>
+		{/if}
+		{#if signedOut && !(link?.expired && active)}
 			<EmptyState
 				size="page"
 				icon={IconEnvelope}
@@ -204,7 +216,7 @@
 				{/each}
 			</ul>
 		{:else}
-			{#if reservations.error}
+			{#if reservations.error && !signedOut}
 				<ErrorState
 					variant="stale"
 					message={errorMessage(reservations.error)}

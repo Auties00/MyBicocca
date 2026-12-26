@@ -211,6 +211,7 @@
 	"library_phone_placeholder": "+39 333 1234567",
 	"library_booking_confirm_email_title": "Check your email",
 	"library_booking_confirm_email_body": "Affluences sent an email to {email}. Confirm your seat from the link within 2 hours, or the booking will be cancelled.",
+	"library_book_anyway": "Book anyway",
 	"library_booking_unclear_title": "Your seat may not be booked",
 	"library_booking_unclear_body": "Affluences didn’t tell us whether it kept the seat. Before you book again, check the inbox of {email}: if you find a confirmation link, open it within 2 hours. If nothing arrives, assume the seat isn’t booked.",
 	"library_booking_unclear_linked_body": "Affluences didn’t tell us whether it kept the seat. Before you book again, check whether you find it in “My bookings”.",

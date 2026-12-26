@@ -211,6 +211,7 @@
 	"library_phone_placeholder": "+39 333 1234567",
 	"library_booking_confirm_email_title": "Controlla la tua email",
 	"library_booking_confirm_email_body": "Affluences ha inviato un’email a {email}. Conferma il posto dal link entro 2 ore, altrimenti la prenotazione verrà annullata.",
+	"library_book_anyway": "Prenota comunque",
 	"library_booking_unclear_title": "Il posto potrebbe non essere prenotato",
 	"library_booking_unclear_body": "Affluences non ci ha detto se ha tenuto il posto. Prima di prenotare di nuovo, controlla l’email di {email}: se trovi un link di conferma, aprilo entro 2 ore. Se non arriva nulla, considera il posto non prenotato.",
 	"library_booking_unclear_linked_body": "Affluences non ci ha detto se ha tenuto il posto. Prima di prenotare di nuovo, controlla se lo trovi in «Le mie prenotazioni».",
