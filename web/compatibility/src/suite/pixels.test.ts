@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { restored } from './pixels.ts';
+import { movedAside, restored } from './pixels.ts';
 
 const png = (width: number, height: number, mark = 0) => {
 	const p = new PNG({ width, height });
@@ -51,5 +51,28 @@ describe('restored after turning (pixelmatch)', () => {
 		const gone = restored(before, lost, { redrawn: true });
 		assert.equal(gone.same, false);
 		assert.equal(gone.share, restored(before, lost).share, 'not a pixel of the gone icon left out');
+	});
+
+	test('iOS 15: a dialog drawn one CSS pixel (2 px) aside, whatever its parts and way, is one move', () => {
+		const before = squares([40, 40, 20], [10, 10, 6]);
+		assert.deepEqual(movedAside(before, squares([40, 38, 20], [10, 8, 6]), 2), { dx: 0, dy: -2 });
+		assert.deepEqual(movedAside(before, squares([42, 40, 20], [12, 10, 6]), 2), { dx: 2, dy: 0 });
+		assert.deepEqual(movedAside(before, squares([40, 41, 20], [10, 11, 6]), 2), { dx: 0, dy: 1 });
+		assert.deepEqual(movedAside(before, squares([40, 38, 20], [10, 10, 6]), 2), { dx: 0, dy: -2 }, 'the dialog alone, the page beneath in place');
+	});
+
+	test('iOS 15: further, aslant, two ways, or anything gone, come or grown is no such move', () => {
+		const before = squares([40, 40, 20], [10, 10, 6]);
+		for (const [what, after] of Object.entries({
+			further: squares([40, 37, 20], [10, 7, 6]),
+			aslant: squares([42, 42, 20], [12, 12, 6]),
+			'two ways': squares([40, 38, 20], [12, 10, 6]),
+			gone: squares([40, 38, 20]),
+			come: squares([40, 38, 20], [10, 8, 6], [80, 80, 3]),
+			grown: squares([40, 38, 22], [10, 8, 6]),
+			'a thin line gone': squares([40, 38, 20], [10, 8, 5])
+		}))
+			assert.equal(movedAside(before, after, 2), undefined, what);
+		assert.equal(movedAside(before, png(90, 100), 2), undefined, 'another size');
 	});
 });

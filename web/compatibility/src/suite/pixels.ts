@@ -50,6 +50,40 @@ export function restored(
 	return { same: share < (options.noticeable ?? NOTICEABLE), share, otherSize: false, picture: PNG.sync.write(out) };
 }
 
+/** The share of pixels one move of a part may leave unexplained: what it uncovers at its rounded edge. */
+const UNCOVERED = 0.0005;
+
+/**
+ * The one move, along one axis and of `most` of the picture's pixels at most, that makes `after` out of
+ * `before`, or undefined. Every pixel that changed must show what stood the move away before, and what it
+ * showed must stand the move away now: a part that went, came or changed is no move, nor are two moves.
+ */
+export function movedAside(before: Buffer, after: Buffer, most: number): { dx: number; dy: number } | undefined {
+	const a = PNG.sync.read(before);
+	const b = PNG.sync.read(after);
+	if (a.width !== b.width || a.height !== b.height) return undefined;
+	const other = (from: PNG, i: number, to: PNG, x: number, y: number) =>
+		x < 0 || y < 0 || x >= to.width || y >= to.height || delta(from.data, i, to.data, 4 * (y * to.width + x)) > MAX_DELTA * 0.01;
+	const changed: [number, number][] = [];
+	for (let y = 0; y < a.height; y++)
+		for (let x = 0; x < a.width; x++) if (other(a, 4 * (y * a.width + x), b, x, y)) changed.push([x, y]);
+	const allowed = UNCOVERED * a.width * a.height;
+	for (let by = 1; by <= most; by++)
+		for (const [dx, dy] of [
+			[0, -by],
+			[0, by],
+			[-by, 0],
+			[by, 0]
+		]) {
+			const left = changed.filter(([x, y]) => {
+				const i = 4 * (y * a.width + x);
+				return other(b, i, a, x - dx, y - dy) || other(a, i, b, x + dx, y + dy);
+			});
+			if (left.length < allowed) return { dx, dy };
+		}
+	return undefined;
+}
+
 const DIFF: [number, number, number] = [214, 20, 48];
 /** pixelmatch's largest colour difference (YIQ): its threshold is a share of it, squared. */
 const MAX_DELTA = 35215;
