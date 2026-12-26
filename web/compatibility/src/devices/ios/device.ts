@@ -405,7 +405,7 @@ export class IosDevice implements Device {
 			if (major >= 26)
 				this.window = {
 					resize: (width, height, ratio) => this.guard('window', () => resize(this, width, height, ratio)),
-					// Not documented: a size iPadOS will not give fails `resize`, which measures what it got.
+					// What is asked for: where the system stops is measured, and logged (windowSize.ts).
 					min: { width: 320, height: 320 },
 					emulated: false
 				};

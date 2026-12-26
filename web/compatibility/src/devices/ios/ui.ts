@@ -653,8 +653,9 @@ export async function stageManager(ui: Native, on: boolean, model: string, versi
  * iPadOS 26.5 showed it at 202,175: a corner taken from that frame was a point of the page, where holding
  * and dragging a link made a second window of it (24 Dec 2026, "Presenze"). A drag that
  * changes how many windows the browser has fails here, loudly: it met the page, not the corner.
+ * Gives the window it left.
  */
-export async function resizeWindow(ui: Native, dx: number, dy: number) {
+export async function resizeWindow(ui: Native, dx: number, dy: number): Promise<Rect> {
 	await ui.native();
 	await turnTo(ui, 'com.apple.springboard');
 	try {
@@ -669,9 +670,37 @@ export async function resizeWindow(ui: Native, dx: number, dy: number) {
 		const after = await windowCards(ui);
 		if (after.length !== before.length)
 			throw new DeviceFault(`Resizing the window changed the browser's windows from ${before.length} to ${after.length}: the drag met the page, not the window's corner`);
+		return await rectOf(ui, after[0]!);
 	} finally {
 		await turnTo(ui, 'auto');
 	}
+}
+
+/** The browser's window on the screen (iPadOS 26 and later), where XCUITest's own frame has it at 0,0. */
+export async function windowCard(ui: Native): Promise<Rect> {
+	await ui.native();
+	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	try {
+		const [card] = await windowCards(ui);
+		if (!card) throw new DeviceFault('SpringBoard lists no window of the browser');
+		return await rectOf(ui, card);
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+	}
+}
+
+/** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
+export async function moveWindow(ui: Native, dx: number, dy: number): Promise<Rect> {
+	const r = await windowCard(ui);
+	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	try {
+		const from = { x: r.x + r.width / 2, y: r.y + 4 };
+		await hold(ui, from, { x: from.x + dx, y: from.y + dy }, 0.6);
+		await delay(1200);
+	} finally {
+		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+	}
+	return windowCard(ui);
 }
 
 /** The browser's windows as SpringBoard lists them, one card each (iPadOS 26 and later). */
