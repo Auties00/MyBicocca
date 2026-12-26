@@ -1,0 +1,262 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepScrollPlaces } from './scrollPlaces.ts';
+
+/** Something that scrolls: as far as its content is higher than what it shows, as in a browser. */
+class Area {
+	isConnected = true;
+	scrollLeft = 0;
+	#top = 0;
+	constructor(
+		public height: number,
+		readonly content: number
+	) {}
+	get scrollTop() {
+		return this.#top;
+	}
+	set scrollTop(top: number) {
+		const now = Math.max(0, Math.min(top, this.content - this.height));
+		if (now === this.#top) return;
+		this.#top = now;
+		/* The browser tells of it with the next frame. */
+		setTimeout(() => tell('scroll', this), 16);
+	}
+	scrollTo({ top }: { top: number }) {
+		this.scrollTop = top;
+	}
+	show(height: number) {
+		this.height = height;
+		this.scrollTop = Math.min(this.#top, this.content - height);
+	}
+	contains(other: unknown) {
+		return other === field && field.area === this;
+	}
+	getBoundingClientRect() {
+		return { top: 0, bottom: this.height };
+	}
+}
+
+/** A field `at` px down in its area's content, 44 px high. */
+class Field {
+	isContentEditable = true;
+	constructor(
+		readonly area: Area,
+		readonly at: number
+	) {}
+	getBoundingClientRect() {
+		const top = this.at - this.area.scrollTop;
+		return { top, bottom: top + 44 };
+	}
+}
+
+let field: Field;
+let heard: Map<string, Set<(event: unknown) => void>>;
+const tell = (type: string, target?: unknown) => {
+	for (const listener of heard.get(type) ?? []) listener({ target });
+};
+const pass = (ms: number) => vi.advanceTimersByTime(ms);
+
+describe('where the page stood, after the phone was turned', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		heard = new Map();
+		const listen = {
+			addEventListener: (type: string, listener: () => void) => {
+				if (!heard.has(type)) heard.set(type, new Set());
+				heard.get(type)?.add(listener);
+			},
+			removeEventListener: (type: string, listener: () => void) => heard.get(type)?.delete(listener)
+		};
+		vi.stubGlobal('window', listen);
+		vi.stubGlobal('Element', Area);
+		vi.stubGlobal('HTMLElement', Field);
+		vi.stubGlobal('location', { href: '/' });
+		vi.stubGlobal('document', { ...listen, activeElement: null, scrollingElement: null });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	/* A dialog 251 px high over the keyboard with a field at its foot, 400 without the keyboard. */
+	const KEYBOARD = 251;
+	const WHOLE = 400;
+	const dialog = () => {
+		const area = new Area(KEYBOARD, 290);
+		field = new Field(area, 240);
+		vi.stubGlobal('document', { ...document, activeElement: field });
+		return area;
+	};
+	const reveal = (area: Area) => {
+		const { bottom } = field.getBoundingClientRect();
+		if (bottom > area.height) area.scrollTop += bottom - area.height + 4;
+	};
+	const inSight = (area: Area) => field.getBoundingClientRect().bottom <= area.height;
+
+	it.each([40, 200, 400, 600, 700, 731, 760, 860, 890, 950])(
+		'leaves the field in sight where the keyboard comes back %i ms after the page',
+		(late) => {
+			const area = dialog();
+			let holding = false;
+			const places = keepScrollPlaces(() => holding);
+			reveal(area);
+			pass(500);
+			expect(inSight(area)).toBe(true);
+			for (let turn = 0; turn < 3; turn++) {
+				/* The keyboard goes as the screen turns, the window follows 0.2 s later. */
+				area.show(WHOLE);
+				pass(225);
+				holding = true;
+				pass(1500);
+				holding = false;
+				places.restore();
+				pass(late);
+				area.show(KEYBOARD);
+				reveal(area);
+				pass(2000);
+				expect(inSight(area)).toBe(true);
+			}
+			places.stop();
+		}
+	);
+
+	it('puts a list back where it was, cut down once more as the page came back', () => {
+		const list = new Area(500, 3000);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		list.scrollTop = 2400;
+		pass(500);
+		holding = true;
+		list.show(2900);
+		pass(1500);
+		expect(list.scrollTop).toBe(100);
+		holding = false;
+		places.restore();
+		pass(200);
+		list.show(500);
+		pass(2000);
+		expect(list.scrollTop).toBe(2400);
+		places.stop();
+	});
+
+	it.each([0, 120, 300])('puts a list back that was scrolled on from its field at %i px', (at) => {
+		const list = new Area(500, 3000);
+		field = new Field(list, at);
+		vi.stubGlobal('document', { ...document, activeElement: field });
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		list.scrollTop = 1200;
+		pass(500);
+		for (let turn = 0; turn < 2; turn++) {
+			holding = true;
+			list.show(2900);
+			pass(1500);
+			list.show(500);
+			holding = false;
+			places.restore();
+			pass(2000);
+			expect(list.scrollTop).toBe(1200);
+		}
+		places.stop();
+	});
+
+	it('leaves a field of the page itself above the keyboard', () => {
+		const page = new Area(700, 2000);
+		field = new Field(page, 600);
+		const viewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
+		vi.stubGlobal('document', { ...document, activeElement: field, scrollingElement: page });
+		vi.stubGlobal('window', {
+			...window,
+			innerHeight: 700,
+			scrollY: 0,
+			visualViewport: viewport
+		});
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		page.scrollTop = 20;
+		pass(500);
+		holding = true;
+		pass(1500);
+		holding = false;
+		places.restore();
+		pass(780);
+		/* As iOS does: the keyboard comes, and the page scrolls to the field. */
+		viewport.height = 350;
+		page.scrollTop = 320;
+		pass(2000);
+		expect(page.scrollTop).toBe(320);
+		places.stop();
+	});
+
+	it('knows a field in sight where Safari has moved the page for the keyboard', () => {
+		const page = new Area(700, 2000);
+		field = new Field(page, 600);
+		const viewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
+		const view = { ...window, innerHeight: 700, scrollY: 0, visualViewport: viewport };
+		vi.stubGlobal('document', { ...document, activeElement: field, scrollingElement: page });
+		vi.stubGlobal('window', view);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		page.scrollTop = 20;
+		pass(500);
+		holding = true;
+		pass(1500);
+		holding = false;
+		places.restore();
+		pass(780);
+		/* The rects count from the top of the visible part, and `offsetTop` says 135 (visibleTop.ts). */
+		Object.assign(viewport, { height: 350, offsetTop: 135, pageTop: 500 });
+		view.scrollY = 500;
+		page.scrollTop = 500;
+		pass(2000);
+		expect(page.scrollTop).toBe(500);
+		places.stop();
+	});
+
+	it.each([50, 300, 600, 880])('still knows the place, turned again after %i ms', (soon) => {
+		const list = new Area(500, 3000);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		list.scrollTop = 2400;
+		pass(500);
+		for (let turn = 0; turn < 4; turn++) {
+			holding = true;
+			list.show(2900);
+			pass(1500);
+			holding = false;
+			places.restore();
+			list.show(2700);
+			pass(soon);
+		}
+		list.show(500);
+		pass(2500);
+		expect(list.scrollTop).toBe(2400);
+		places.stop();
+	});
+
+	it('keeps where the person goes while the places are put back', () => {
+		const list = new Area(500, 3000);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		list.scrollTop = 1200;
+		pass(500);
+		const turn = () => {
+			holding = true;
+			list.show(2900);
+			pass(1500);
+			list.show(500);
+			holding = false;
+			places.restore();
+		};
+		turn();
+		pass(100);
+		expect(list.scrollTop).toBe(1200);
+		tell('touchstart');
+		list.scrollTop = 300;
+		pass(2000);
+		expect(list.scrollTop).toBe(300);
+		turn();
+		pass(2000);
+		expect(list.scrollTop).toBe(300);
+		places.stop();
+	});
+});
