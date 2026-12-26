@@ -7,11 +7,12 @@ use crate::display::{DisplayConfig, DisplaySmoother};
 use crate::event::SensorEvent;
 use crate::filter::{Estimate, FilterConfig, ParticleFilter};
 use crate::floors::{FloorDetector, FloorDetectorConfig};
-use crate::signal::{BeaconAggregator, StepDetector, YawTracker};
+use crate::signal::{BeaconAggregator, StepConfig, StepDetector, YawTracker};
 use crate::venue::Venue;
 
 #[derive(Clone, Debug, Default)]
 pub struct EngineConfig {
+    pub steps: StepConfig,
     pub filter: FilterConfig,
     pub floors: FloorDetectorConfig,
     pub display: DisplayConfig,
@@ -48,7 +49,7 @@ impl Engine {
         Engine {
             venue,
             yaw: YawTracker::new(),
-            steps: StepDetector::new(),
+            steps: StepDetector::new(config.steps),
             beacons: BeaconAggregator::new(),
             floors: FloorDetector::new(config.floors),
             last_ns: 0,

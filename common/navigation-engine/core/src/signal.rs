@@ -204,8 +204,33 @@ impl Biquad {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct StepConfig {
+    /// The least a peak must rise above the mean acceleration, m/s².
+    pub min_peak: f64,
+    /// A higher peak is the phone being shaken or knocked, not a step, m/s².
+    pub max_peak: f64,
+    /// Steps in a row before a walk counts; they are then all reported at once.
+    pub confirm: usize,
+}
+
+impl Default for StepConfig {
+    fn default() -> Self {
+        // Of 5400 steps recorded in U14, 99.9% peak under 11.5; shakes reach 20 to 40.
+        StepConfig {
+            min_peak: 0.6,
+            max_peak: 15.0,
+            confirm: 3,
+        }
+    }
+}
+
+/// Longest gap between two steps of one walk.
+const MAX_STEP_GAP_NS: i64 = 1_500_000_000;
+
 /// Peak detector on the band-limited acceleration magnitude.
 pub struct StepDetector {
+    cfg: StepConfig,
     fs: Option<f64>,
     warmup: Vec<i64>,
     lp: Option<Biquad>,
@@ -217,15 +242,16 @@ pub struct StepDetector {
     pending: Option<(i64, f64, f64)>,
     pending_min: f64,
     last_step_ns: Option<i64>,
-    /// First step after a pause, held until a second one confirms walking.
-    held: Option<(i64, f64)>,
+    /// The first steps after a pause, until there are enough to call it walking.
+    held: Vec<Step>,
+    walking: bool,
     yaw_hist: VecDeque<(i64, f64)>,
-    pub min_threshold: f64,
 }
 
 impl StepDetector {
-    pub fn new() -> Self {
+    pub fn new(cfg: StepConfig) -> Self {
         StepDetector {
+            cfg,
             fs: None,
             warmup: Vec::new(),
             lp: None,
@@ -236,9 +262,9 @@ impl StepDetector {
             pending: None,
             pending_min: f64::INFINITY,
             last_step_ns: None,
-            held: None,
+            held: Vec::new(),
+            walking: false,
             yaw_hist: VecDeque::new(),
-            min_threshold: 0.6,
         }
     }
 
@@ -313,9 +339,13 @@ impl StepDetector {
                     .sum::<f64>()
                     / n,
             );
-            let thr = self.min_threshold.max(0.5 * sd);
+            let thr = self.cfg.min_peak.max(0.5 * sd);
             let gap_ok = self.last_step_ns.is_none_or(|ls| t1 - ls >= 300_000_000);
-            if v1 > thr && gap_ok {
+            if v1 > self.cfg.max_peak {
+                self.held.clear();
+                self.walking = false;
+                self.last_step_ns = None;
+            } else if v1 > thr && gap_ok {
                 self.pending = Some((t1, v1, thr));
                 self.pending_min = f;
             }
@@ -340,40 +370,31 @@ impl StepDetector {
     }
 
     fn accept(&mut self, t: i64, amplitude: f64) -> Vec<Step> {
-        let prev = self.last_step_ns;
-        self.last_step_ns = Some(t);
-        let from = prev
-            .filter(|p| t - p < 1_500_000_000)
-            .unwrap_or(t - 600_000_000);
-        let step = Step {
+        let prev = self
+            .last_step_ns
+            .replace(t)
+            .filter(|p| t - p <= MAX_STEP_GAP_NS);
+        if prev.is_none() {
+            self.held.clear();
+            self.walking = false;
+        }
+        self.held.push(Step {
             t_ns: t,
-            yaw: self.mean_yaw(from, t),
+            yaw: self.mean_yaw(prev.unwrap_or(t - 600_000_000), t),
             amplitude,
-        };
-        match prev {
-            Some(p) if t - p <= 1_500_000_000 => {
-                let mut v = Vec::new();
-                if let Some((ht, ha)) = self.held.take() {
-                    v.push(Step {
-                        t_ns: ht,
-                        yaw: self.mean_yaw(ht - 600_000_000, ht),
-                        amplitude: ha,
-                    });
-                }
-                v.push(step);
-                v
-            }
-            _ => {
-                self.held = Some((t, amplitude));
-                vec![]
-            }
+        });
+        self.walking |= self.held.len() >= self.cfg.confirm;
+        if self.walking {
+            core::mem::take(&mut self.held)
+        } else {
+            vec![]
         }
     }
 }
 
 impl Default for StepDetector {
     fn default() -> Self {
-        Self::new()
+        Self::new(StepConfig::default())
     }
 }
 
@@ -446,7 +467,7 @@ mod tests {
     /// 100 Hz walking-like signal: 2 steps/s of 2 m/s² bumps on gravity.
     #[test]
     fn counts_synthetic_steps() {
-        let mut d = StepDetector::new();
+        let mut d = StepDetector::default();
         let mut steps = 0;
         for i in 0..2000 {
             let t = i as i64 * 10_000_000;
@@ -456,6 +477,39 @@ mod tests {
         }
         // 20 s at 2 Hz = 40 steps, minus the warm-up and the held first step.
         assert!((35..=41).contains(&steps), "steps = {steps}");
+    }
+
+    /// Steps found in `seconds` of a 2 Hz bounce of `amplitude` m/s², at 100 Hz after 3 s at rest.
+    fn steps_in(d: &mut StepDetector, from_s: i64, seconds: f64, amplitude: f64) -> Vec<Step> {
+        let mut out = Vec::new();
+        for i in 0..1000 {
+            let s = i as f64 / 100.0 - 3.0;
+            let bounce = if (0.0..seconds).contains(&s) {
+                amplitude * libm::sin(core::f64::consts::TAU * 2.0 * s)
+            } else {
+                0.0
+            };
+            let t = from_s * 1_000_000_000 + i as i64 * 10_000_000;
+            out.extend(d.on_accel(t, [0.0, 0.0, 9.81 + bounce], 0.0));
+        }
+        out
+    }
+
+    #[test]
+    fn two_bumps_are_not_a_walk_but_a_few_strides_all_count() {
+        let mut d = StepDetector::default();
+        assert!(steps_in(&mut d, 0, 1.0, 2.5).is_empty());
+        let n = steps_in(&mut d, 10, 3.0, 2.5).len();
+        assert!((5..=6).contains(&n), "steps = {n}");
+    }
+
+    #[test]
+    fn shaking_the_phone_is_not_walking() {
+        let mut d = StepDetector::default();
+        let n = steps_in(&mut d, 0, 4.0, 40.0).len();
+        assert!(n <= 1, "steps = {n}");
+        let n = steps_in(&mut d, 10, 4.0, 2.5).len();
+        assert!((7..=8).contains(&n), "steps = {n}");
     }
 
     #[test]

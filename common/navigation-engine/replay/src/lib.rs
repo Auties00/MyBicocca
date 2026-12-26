@@ -369,6 +369,8 @@ pub struct Args {
     pub fade: f64,
     pub still_fade: f64,
     pub floor_hold: f64,
+    pub confirm_steps: usize,
+    pub max_peak: f64,
 }
 
 pub fn parse_args(argv: &[String]) -> Res<Args> {
@@ -435,6 +437,8 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
             "floor-hold",
             EngineConfig::default().display.floor_hold_s,
         )?,
+        confirm_steps: num(&m, "confirm-steps", EngineConfig::default().steps.confirm)?,
+        max_peak: num(&m, "max-peak", EngineConfig::default().steps.max_peak)?,
     };
     if a.keep_every == 0 {
         return Err("--keep-every must be at least 1".into());
@@ -521,6 +525,8 @@ fn replay_one(a: &Args, venue: &Venue, dir: &Path, name: &str) -> Res<Option<Out
     config.display.fade_s = a.fade;
     config.display.still_fade_s = a.still_fade;
     config.display.floor_hold_s = a.floor_hold;
+    config.steps.confirm = a.confirm_steps;
+    config.steps.max_peak = a.max_peak;
     let out = replay(venue.clone(), &events, config, a.seed);
     write_estimates(
         &Path::new(&a.out).join(name).join("est.csv"),
