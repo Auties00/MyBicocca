@@ -200,6 +200,22 @@ pub fn read_beacons(venue_dir: &Path, layout: &str, p1m: f64, n: f64) -> Res<Vec
 }
 
 /// Keeps beacons whose index in label order (`B1..B18`, by number) satisfies `i % k == 0`.
+/// Keeps one packet in `k` from each beacon id, counting from its first.
+pub fn thin_packets(events: Vec<SensorEvent>, k: usize) -> Vec<SensorEvent> {
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    events
+        .into_iter()
+        .filter(|e| match e {
+            SensorEvent::Beacon { id, .. } => {
+                let n = seen.entry(id.clone()).or_insert(0);
+                *n += 1;
+                (*n - 1) % k == 0
+            }
+            _ => true,
+        })
+        .collect()
+}
+
 pub fn keep_every(mut beacons: Vec<Beacon>, k: usize) -> Vec<Beacon> {
     let num = |b: &Beacon| {
         b.label
@@ -272,17 +288,29 @@ pub struct Outcome {
     pub floors_seen: Vec<(i64, i32)>,
     pub floors_taken: u32,
     pub estimates: Vec<Estimate>,
+    /// What the map would draw, every [`TRACK_STEP_NS`]: the raw position and the eased one.
+    pub track: Vec<(Estimate, Estimate, u64)>,
 }
+
+pub const TRACK_STEP_NS: i64 = 100_000_000;
 
 pub fn replay(venue: Venue, events: &[SensorEvent], config: EngineConfig, seed: u64) -> Outcome {
     let mut engine = Engine::new(venue, config, seed);
     let mut floors_seen = vec![];
     let mut estimates = vec![];
+    let mut track = vec![];
+    let mut next_ns = i64::MIN;
     for e in events {
         let seen = engine.floor_changes_seen();
         estimates.extend(engine.push(e));
         if engine.floor_changes_seen() > seen {
             floors_seen.extend(engine.last_floor_change());
+        }
+        if e.t_ns() >= next_ns {
+            if let (Some(raw), Some(shown)) = (engine.current(), engine.display()) {
+                track.push((raw, shown, engine.steps_taken()));
+            }
+            next_ns = e.t_ns() - e.t_ns().rem_euclid(TRACK_STEP_NS) + TRACK_STEP_NS;
         }
     }
     Outcome {
@@ -291,7 +319,20 @@ pub fn replay(venue: Venue, events: &[SensorEvent], config: EngineConfig, seed: 
         floors_seen,
         floors_taken: engine.floor_changes(),
         estimates,
+        track,
     }
+}
+
+pub fn write_track(path: &Path, track: &[(Estimate, Estimate, u64)]) -> Res<()> {
+    let mut s = String::from("t_ns,x,y,floor,heading,radius68,raw_x,raw_y,raw_floor,steps\n");
+    for (raw, e, steps) in track {
+        let h = e.heading.map(|h| format!("{h:.3}")).unwrap_or_default();
+        s += &format!(
+            "{},{:.3},{:.3},{},{},{:.3},{:.3},{:.3},{},{}\n",
+            e.t_ns, e.x, e.y, e.floor, h, e.radius68, raw.x, raw.y, raw.floor, steps
+        );
+    }
+    fs::write(path, s).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 pub fn write_estimates(path: &Path, est: &[Estimate]) -> Res<()> {
@@ -319,10 +360,15 @@ pub struct Args {
     pub out: String,
     pub seed: u64,
     pub keep_every: usize,
+    /// Keep one packet in this many from each beacon, as if they advertised that much less often.
+    pub keep_packets: usize,
     pub filter: String,
     pub p1m: f64,
     pub n: f64,
     pub storey: f64,
+    pub fade: f64,
+    pub still_fade: f64,
+    pub floor_hold: f64,
 }
 
 pub fn parse_args(argv: &[String]) -> Res<Args> {
@@ -373,10 +419,22 @@ pub fn parse_args(argv: &[String]) -> Res<Args> {
         out: req("out")?,
         seed: num(&m, "seed", 1)?,
         keep_every: num(&m, "keep-every", 1)?,
+        keep_packets: num(&m, "keep-packets", 1)?,
         filter: m.get("filter").cloned().unwrap_or_else(|| "E5".into()),
         p1m: num(&m, "p1m", -60.0)?,
         n: num(&m, "n", 2.0)?,
         storey: num(&m, "storey", EngineConfig::default().floors.storey_m)?,
+        fade: num(&m, "fade", EngineConfig::default().display.fade_s)?,
+        still_fade: num(
+            &m,
+            "still-fade",
+            EngineConfig::default().display.still_fade_s,
+        )?,
+        floor_hold: num(
+            &m,
+            "floor-hold",
+            EngineConfig::default().display.floor_hold_s,
+        )?,
     };
     if a.keep_every == 0 {
         return Err("--keep-every must be at least 1".into());
@@ -456,14 +514,18 @@ fn replay_one(a: &Args, venue: &Venue, dir: &Path, name: &str) -> Res<Option<Out
     if !read_test_id(dir)?.starts_with(&a.filter) {
         return Ok(None);
     }
-    let events = read_session(dir)?;
+    let events = thin_packets(read_session(dir)?, a.keep_packets.max(1));
     let mut config = EngineConfig::default();
     config.floors.storey_m = a.storey;
     config.filter.storey_m = a.storey;
+    config.display.fade_s = a.fade;
+    config.display.still_fade_s = a.still_fade;
+    config.display.floor_hold_s = a.floor_hold;
     let out = replay(venue.clone(), &events, config, a.seed);
     write_estimates(
         &Path::new(&a.out).join(name).join("est.csv"),
         &out.estimates,
     )?;
+    write_track(&Path::new(&a.out).join(name).join("track.csv"), &out.track)?;
     Ok(Some(out))
 }

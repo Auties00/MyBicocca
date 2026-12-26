@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
 
+use crate::display::{DisplayConfig, DisplaySmoother};
 use crate::event::SensorEvent;
 use crate::filter::{Estimate, FilterConfig, ParticleFilter};
 use crate::floors::{FloorDetector, FloorDetectorConfig};
@@ -13,6 +14,7 @@ use crate::venue::Venue;
 pub struct EngineConfig {
     pub filter: FilterConfig,
     pub floors: FloorDetectorConfig,
+    pub display: DisplayConfig,
 }
 
 /// How far from the stairs or lift a particle may be when the change is reported at once, metres.
@@ -38,6 +40,7 @@ pub struct Engine {
     floor_changes_seen: u32,
     /// The floor of each recent estimate, to know where a climb reported late began.
     recent_floors: VecDeque<(i64, i32)>,
+    display: DisplaySmoother,
 }
 
 impl Engine {
@@ -54,6 +57,7 @@ impl Engine {
             last_floor_change: None,
             floor_changes_seen: 0,
             recent_floors: VecDeque::new(),
+            display: DisplaySmoother::new(config.display),
         }
     }
 
@@ -85,12 +89,22 @@ impl Engine {
         self.pf.estimate(&self.venue, self.last_ns)
     }
 
+    /// The position to draw now: [`Engine::current`] through the [`DisplaySmoother`].
+    pub fn display(&mut self) -> Option<Estimate> {
+        let e = self.current()?;
+        Some(self.display.show(e))
+    }
+
     /// Returns the estimates of the beacon windows this event closed (usually none, at most a few).
     pub fn push(&mut self, ev: &SensorEvent) -> Vec<Estimate> {
         let mut out = Vec::new();
         self.last_ns = self.last_ns.max(ev.t_ns());
         for w in self.beacons.advance(ev.t_ns()) {
+            let before = self.pf.estimate(&self.venue, w.t_ns);
             if let Some(e) = self.pf.on_window(&self.venue, &w) {
+                if let Some(b) = before {
+                    self.display.on_correction(&b, &e);
+                }
                 self.recent_floors.push_back((e.t_ns, e.floor));
                 while self
                     .recent_floors
@@ -109,6 +123,7 @@ impl Engine {
                 for st in self.steps.on_accel(*t_ns, a, self.yaw.yaw) {
                     self.yaw.note_step(st.t_ns);
                     self.steps_taken += 1;
+                    self.display.on_step(st.t_ns);
                     self.floors.on_step();
                     self.pf.on_step(&self.venue, &st);
                 }
@@ -141,6 +156,7 @@ impl Engine {
                         .or(self.recent_floors.front())
                         .map(|f| f.1);
                     self.pf.on_floor_change(&self.venue, from, delta, reach);
+                    self.display.on_floor_change();
                 }
             }
         }

@@ -4,6 +4,7 @@
 //! Determinism: maths goes through `libm`, randomness through one seeded ChaCha generator, and
 //! every map is ordered, so a recording replays identically on every platform.
 
+pub mod display;
 pub mod engine;
 pub mod event;
 pub mod filter;
@@ -13,6 +14,7 @@ pub mod maths;
 pub mod signal;
 pub mod venue;
 
+pub use display::{DisplayConfig, DisplaySmoother};
 pub use engine::{Engine, EngineConfig};
 pub use event::SensorEvent;
 pub use filter::Estimate;
