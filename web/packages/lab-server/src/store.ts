@@ -199,8 +199,9 @@ export class BuildingStore {
 		);
 		const changes: Change[] = [];
 		const clashes: Clash[] = [];
+		const floors = new Set<string>();
 		for (const [i, edit] of batch.edits.entries()) {
-			const change = this.#edit(edit, batch.base, rev, by, i, clashes, atMs);
+			const change = this.#edit(edit, batch.base, rev, by, i, clashes, floors, atMs);
 			if (!change) continue;
 			this.#sql.exec(
 				'INSERT INTO changes (rev, n, kind, id, before, after) VALUES (?, ?, ?, ?, ?, ?)',
@@ -213,10 +214,18 @@ export class BuildingStore {
 			);
 			changes.push({ rev, atMs, by: by.name, kind: edit.kind, id: edit.id, ...change });
 		}
+		for (const floor of floors) {
+			this.#sql.exec(
+				`INSERT INTO plan_revs (floor, rev) VALUES (?, ?)
+				 ON CONFLICT (floor) DO UPDATE SET rev = excluded.rev`,
+				floor,
+				rev
+			);
+		}
 		return { rev, repeated: false, changes, clashes, items: this.#items(changes) };
 	}
 
-	/** Applies one edit; null if it changes nothing. */
+	/** Applies one edit, adding to `clashes` and `floors`; null if it changes nothing. */
 	#edit(
 		edit: Edit,
 		base: number,
@@ -224,6 +233,7 @@ export class BuildingStore {
 		by: Actor,
 		index: number,
 		clashes: Clash[],
+		floors: Set<string>,
 		atMs: number
 	): Pick<Change, 'before' | 'after'> | null {
 		const row = this.#row(edit.kind, edit.id);
@@ -241,7 +251,7 @@ export class BuildingStore {
 				edit.kind,
 				edit.id
 			);
-			this.#touchPlan(edit.kind, edit.id, fields, rev);
+			touchPlan(edit, fields, floors);
 			return { before: fields, after: null };
 		}
 
@@ -262,7 +272,7 @@ export class BuildingStore {
 				rev,
 				JSON.stringify(next)
 			);
-			this.#touchPlan(edit.kind, edit.id, next, rev);
+			touchPlan(edit, next, floors);
 			return { before: null, after: next };
 		}
 
@@ -286,8 +296,8 @@ export class BuildingStore {
 			edit.kind,
 			edit.id
 		);
-		this.#touchPlan(edit.kind, edit.id, fields, rev);
-		this.#touchPlan(edit.kind, edit.id, next, rev);
+		touchPlan(edit, fields, floors);
+		touchPlan(edit, next, floors);
 		return { before, after };
 	}
 
@@ -344,18 +354,6 @@ export class BuildingStore {
 			keptValue: c.kept,
 			keptBy: c.by.name
 		});
-	}
-
-	#touchPlan(kind: Kind, id: string, fields: Fields, rev: number): void {
-		if (!PLAN_KINDS.includes(kind)) return;
-		const floor = kind === 'floor' ? id : fields.floor;
-		if (typeof floor !== 'string') return;
-		this.#sql.exec(
-			`INSERT INTO plan_revs (floor, rev) VALUES (?, ?)
-			 ON CONFLICT (floor) DO UPDATE SET rev = excluded.rev`,
-			floor,
-			rev
-		);
 	}
 
 	#row(kind: string, id: string): ItemRow | undefined {
@@ -555,6 +553,13 @@ export class BuildingStore {
 			}
 		});
 	}
+}
+
+/** Notes the floor whose walkable areas this edit puts out of date. */
+function touchPlan(edit: Edit, fields: Fields, floors: Set<string>): void {
+	if (!PLAN_KINDS.includes(edit.kind)) return;
+	const floor = edit.kind === 'floor' ? edit.id : fields.floor;
+	if (typeof floor === 'string') floors.add(floor);
 }
 
 function toItem(row: ItemRow): AnyItem {
