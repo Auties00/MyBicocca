@@ -562,7 +562,10 @@ for (const browserName of browsers)
 				bar.style.cssText = `position:fixed;left:0;right:0;top:${y - 15}px;height:30px;background:#080;z-index:6`;
 				document.body.append(bar);
 			}, middle);
-			assert.ok((await call('aimed'))?.startsWith('div'), 'the bar over the drawn point takes the press');
+			const said = String(await call('aimed'));
+			assert.ok(said.startsWith('div'), 'the bar over the drawn point takes the press: ' + said);
+			// The point, the column and the box come with it, and what lies there top down, the bar first.
+			assert.match(said, /^div "" \(point \d+,\d+; the control .*; column 0\.5, the control's box \d+,\d+,\d+,\d+; there: div "" \(pe auto\) > /);
 			await browser.execute(() => document.getElementById('tall-bar')?.remove());
 			// Free for 16 px only: less than a finger. The marks stay where they were, and the screen shows the card covered.
 			await place(16);
