@@ -247,6 +247,17 @@
 			await document.exitFullscreen().catch(() => undefined);
 			return;
 		}
+		/* Safari before 16.4, and any on an iPhone, enlarges only the video itself, in the system's player. */
+		if (!stage.requestFullscreen) {
+			const own = video as
+				| (HTMLVideoElement & {
+						webkitSupportsFullscreen?: boolean;
+						webkitEnterFullscreen?: () => void;
+				  })
+				| undefined;
+			if (own?.webkitSupportsFullscreen) own.webkitEnterFullscreen?.();
+			return;
+		}
 		await stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
 		const orientation = screen.orientation as ScreenOrientation & {
 			lock?: (orientation: 'landscape') => Promise<void>;
