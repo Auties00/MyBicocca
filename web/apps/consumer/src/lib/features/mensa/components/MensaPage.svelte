@@ -2869,11 +2869,6 @@
 		opacity: 0.8;
 	}
 	.photo-label strong {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font: var(--type-label);
 	}
 	.day-header {
@@ -3192,12 +3187,8 @@
 		font: var(--type-body);
 		cursor: pointer;
 	}
+	/* Whole, however long: who cannot eat something looks for it in the name. */
 	.dish-name strong {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font-weight: 620;
 	}
 	.dish-photo {
@@ -3840,6 +3831,21 @@
 		}
 	}
 
+	/* Between its picture and its star a dish has a letter's width on a zoomed page: its words go under both. */
+	@media (width < 320px) {
+		.course li {
+			grid-template-columns: 58px minmax(0, 1fr);
+		}
+
+		.dish-name {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.dish-actions {
+			justify-self: end;
+		}
+	}
+
 	/* Whole names: wider days, and a dish's buttons under it on a phone. */
 	:global(html[data-large-text]) .day-strip button {
 		flex-basis: max(156px, 8rem);
@@ -3855,10 +3861,6 @@
 
 	:global(html[data-large-text]) .course-filter button {
 		flex-shrink: 1;
-	}
-
-	:global(html[data-large-text]) .dish-name strong {
-		display: block;
 	}
 
 	@media (width < 600px) {
