@@ -416,11 +416,13 @@ test('which document is a tab the page opened, and which took a tab\'s place', (
  * as from API 31 on, once the hidden API policy was open when its process started (it is stopped after
  * the policy changes); otherwise its receiver logs the refusal and answers without the locale.
  */
-function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
+function localeEmulator(installed: boolean, takes = true, locale = 'en-US', lateStops = 0) {
 	const commands: string[] = [];
 	let granted = false;
 	let policy = false;
 	let readsPolicy = false;
+	/** Stops of the app before the policy has reached the system: its process does not read it yet. */
+	let late = lateStops;
 	let log = '';
 	const emulator = {
 		api: async () => 31,
@@ -435,7 +437,7 @@ function localeEmulator(installed: boolean, takes = true, locale = 'en-US') {
 			if (line === 'pm path io.appium.settings') return installed ? 'package:/data/app/io.appium.settings/base.apk\n' : '';
 			if (line.startsWith('pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION')) granted = installed;
 			if (line === 'settings put global hidden_api_policy 1') policy = true;
-			if (line === 'am force-stop io.appium.settings') readsPolicy = policy;
+			if (line === 'am force-stop io.appium.settings') readsPolicy = policy && late-- <= 0;
 			if (line === 'logcat -c') log = '';
 			if (line === 'logcat -d -v brief') return log;
 			if (args[0] === 'am' && args[1] === 'broadcast') {
@@ -486,6 +488,18 @@ test("the system's language, Italian, through Appium Settings once it may change
 	const already = localeEmulator(true, true, 'it-IT');
 	await setLocale(already.emulator, SYSTEM_LOCALE, 0);
 	assert.deepEqual(already.commands, []);
+});
+
+test("the system's language is asked once more where the receiver's process started before the policy reached it", async () => {
+	const late = localeEmulator(true, true, 'en-US', 1);
+	await setLocale(late.emulator, SYSTEM_LOCALE, 0);
+	const broadcast = 'am broadcast --include-stopped-packages -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang it --es country IT';
+	assert.deepEqual(late.commands.slice(-4), ['am force-stop io.appium.settings', 'logcat -c', broadcast, 'am force-stop io.appium.settings', broadcast].slice(-4));
+	assert.equal(late.commands.filter((command) => command === broadcast).length, 2);
+	// Once only: a receiver refused again fails as before.
+	const never = localeEmulator(true, true, 'en-US', 5);
+	await assert.rejects(setLocale(never.emulator, SYSTEM_LOCALE, 0), /stayed en-US, not it-IT/);
+	assert.equal(never.commands.filter((command) => command === broadcast).length, 2);
 });
 
 test("the system's language left unset names the broadcast's whole answer and the receiver's own log", async () => {

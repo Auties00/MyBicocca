@@ -168,10 +168,22 @@ export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api
 	await emulator.sh(['logcat', '-c']).catch(() => '');
 	// Stopped, the app could be passed over by a broadcast that leaves stopped packages out: it is
 	// asked for in so many words.
-	const answer = await emulator.sh([
-		'am', 'broadcast', '--include-stopped-packages', '-a', 'io.appium.settings.locale', '-n', `${pkg}/.receivers.LocaleSettingReceiver`,
-		'--es', 'lang', locale.language, '--es', 'country', locale.country
-	]);
+	const broadcast = () =>
+		emulator.sh([
+			'am', 'broadcast', '--include-stopped-packages', '-a', 'io.appium.settings.locale', '-n', `${pkg}/.receivers.LocaleSettingReceiver`,
+			'--es', 'lang', locale.language, '--es', 'country', locale.country
+		]);
+	let answer = await broadcast();
+	// Refused the hidden method all the same, right after the app was installed (API 36, probe run
+	// 51897277885, run 4: the second start set it, 46 s later): probably the policy had not reached the
+	// system when the receiver's process started. Stopped and asked once more a second later; whether a
+	// second is enough has not been measured, and if it is not, the start fails as before.
+	if (/NoSuchMethodException/.test(answer)) {
+		console.log(`The language's receiver was refused the hidden method on API ${await emulator.api()}: asked once more`);
+		await delay(1000);
+		await emulator.sh(['am', 'force-stop', pkg]);
+		answer = await broadcast();
+	}
 	for (const end = Date.now() + settle; ; await delay(250)) {
 		if ((await current()) === wanted) return;
 		if (Date.now() >= end) break;
