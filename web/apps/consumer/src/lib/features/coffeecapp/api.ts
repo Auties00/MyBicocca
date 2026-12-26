@@ -75,6 +75,7 @@ export async function deleteAccount(scope: SessionScope): Promise<void> {
 }
 
 // --- Payments ---
+// `from` is the CoffeecApp account the student saw as they paid: another one linked since never pays.
 
 /** The external top-up methods this browser can use, for an amount in milli-euros. */
 export async function paymentSystems(
@@ -123,32 +124,44 @@ const NOT_PAID = /^(not_verified|pending|open|failed|rejected|error|cancell?ed)$
 
 export function rechargeWithCard(
 	scope: SessionScope,
+	from: string,
 	cardId: string,
 	walletId: string,
 	amountMilliEuros: number
 ): Promise<RechargeResult> {
-	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		const { status, nextOperation, transactionId, url } = await paying(() =>
-			scope.api.coffeecApp.payments.rechargeWithCard(
-				uid,
-				{ amount: amountMilliEuros, cardId, walletId },
-				auth
-			)
-		);
-		if (status === 'not_verified' && nextOperation === 'retry' && transactionId && url)
-			return { kind: 'verify', uid, transactionId, url };
-		if (status && NOT_PAID.test(status))
-			throw new PaymentUnclearError(`A top-up was answered "${status}"`);
-		// Which word means paid isn't documented: another one counts as paid, and is there to be found.
-		if (status?.toLowerCase() !== 'ok') console.warn('CoffeecApp answered a top-up with', status);
-		return { kind: 'completed' };
-	});
+	return withCoffeecAppAuth(
+		scope,
+		async (uid, auth) => {
+			const { status, nextOperation, transactionId, url } = await paying(() =>
+				scope.api.coffeecApp.payments.rechargeWithCard(
+					uid,
+					{ amount: amountMilliEuros, cardId, walletId },
+					auth
+				)
+			);
+			if (status === 'not_verified' && nextOperation === 'retry' && transactionId && url)
+				return { kind: 'verify', uid, transactionId, url };
+			if (status && NOT_PAID.test(status))
+				throw new PaymentUnclearError(`A top-up was answered "${status}"`);
+			// Which word means paid isn't documented: another one counts as paid, and is there to be found.
+			if (status?.toLowerCase() !== 'ok') console.warn('CoffeecApp answered a top-up with', status);
+			return { kind: 'completed' };
+		},
+		from
+	);
 }
 
 /** Completes a card top-up once the bank's check is done; until then nothing is credited. */
-export function confirmCardRecharge(scope: SessionScope, transactionId: string): Promise<void> {
-	return withCoffeecAppAuth(scope, (uid, auth) =>
-		paying(() => scope.api.coffeecApp.payments.confirmCardRecharge(uid, { transactionId }, auth))
+export function confirmCardRecharge(
+	scope: SessionScope,
+	from: string,
+	transactionId: string
+): Promise<void> {
+	return withCoffeecAppAuth(
+		scope,
+		(uid, auth) =>
+			paying(() => scope.api.coffeecApp.payments.confirmCardRecharge(uid, { transactionId }, auth)),
+		from
 	);
 }
 
@@ -225,31 +238,42 @@ export class DispenserRejectedError extends Error {
 }
 
 /**
- * Opens a pay session on an online machine from its sticker code; returns the transaction id.
+ * Opens a pay session on an online machine from its sticker code; returns the transaction id. Once no longer
+ * `wanted`, it isn't opened: whatever is chosen at an open machine is paid by a student who may have left.
  *
  * @throws PaymentUnclearError When the machine may have been opened, and charge, all the same.
  */
-export function openDispenser(scope: SessionScope, sticker: string): Promise<string> {
+export function openDispenser(
+	scope: SessionScope,
+	from: string,
+	sticker: string,
+	wanted: () => boolean
+): Promise<string> {
 	const code = sticker.trim();
-	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		const dispensers = scope.api.coffeecApp.dispensers;
-		const info = await dispensers.getStickerInfo(
-			uid,
-			withSpecDefaults(decodeCoffeecAppStickerInfoRequest, { sticker: code }),
-			auth
-		);
-		if (!info.exists) throw new DispenserRejectedError('unknown_machine');
-		if (info.disabled) throw new DispenserRejectedError('disabled');
-		const opened = await paying(() =>
-			dispensers.openTransaction(
+	return withCoffeecAppAuth(
+		scope,
+		async (uid, auth) => {
+			const dispensers = scope.api.coffeecApp.dispensers;
+			const info = await dispensers.getStickerInfo(
 				uid,
-				withSpecDefaults(decodeCoffeecAppOpenTransactionRequest, { sticker: code }),
+				withSpecDefaults(decodeCoffeecAppStickerInfoRequest, { sticker: code }),
 				auth
-			)
-		);
-		if (!opened.transactionId) throw new DispenserRejectedError('unknown_machine');
-		return opened.transactionId;
-	});
+			);
+			if (!info.exists) throw new DispenserRejectedError('unknown_machine');
+			if (info.disabled) throw new DispenserRejectedError('disabled');
+			if (!wanted()) throw new DOMException('Left before the machine was opened', 'AbortError');
+			const opened = await paying(() =>
+				dispensers.openTransaction(
+					uid,
+					withSpecDefaults(decodeCoffeecAppOpenTransactionRequest, { sticker: code }),
+					auth
+				)
+			);
+			if (!opened.transactionId) throw new DispenserRejectedError('unknown_machine');
+			return opened.transactionId;
+		},
+		from
+	);
 }
 
 export function dispenserStatus(
@@ -276,17 +300,25 @@ export async function closeDispenser(scope: SessionScope, transactionId: string)
 }
 
 /** Records an offline machine's vend server-side, which charges it; the machine is then told OK over Bluetooth. */
-export function recordOfflineVend(scope: SessionScope, qr: OfflineDispenserQr): Promise<void> {
-	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		await paying(() =>
-			scope.api.coffeecApp.dispensers.recordOfflineTransaction(
-				uid,
-				{
-					sticker: qr.machineId,
-					vends: [{ amount: qr.amountMilliEuros, currency: qr.currency, selection: '' }]
-				},
-				auth
-			)
-		);
-	});
+export function recordOfflineVend(
+	scope: SessionScope,
+	from: string,
+	qr: OfflineDispenserQr
+): Promise<void> {
+	return withCoffeecAppAuth(
+		scope,
+		async (uid, auth) => {
+			await paying(() =>
+				scope.api.coffeecApp.dispensers.recordOfflineTransaction(
+					uid,
+					{
+						sticker: qr.machineId,
+						vends: [{ amount: qr.amountMilliEuros, currency: qr.currency, selection: '' }]
+					},
+					auth
+				)
+			);
+		},
+		from
+	);
 }
