@@ -149,7 +149,8 @@
 				kind === 'receipt'
 					? `statino_prenotazione_${activityId}_${callId}.pdf`
 					: `attestato_presenza_${activityId}_${callId}.pdf`,
-				m.exams_pdf_waiting()
+				m.exams_pdf_waiting(),
+				kind === 'receipt' ? m.exams_receipt() : m.exams_presence()
 			);
 		} catch (error) {
 			const failure = toDataError(error);

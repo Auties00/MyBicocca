@@ -90,7 +90,8 @@ export function openNotice(scope: SessionScope, invoiceId: number): Promise<void
 	return openPdf(
 		() => mutate(() => scope.api.esse3.tuitionFees.putPrintPagoPANotice(invoiceId)),
 		`avviso_pagopa_${invoiceId}.pdf`,
-		m.payments_opening_pdf()
+		m.payments_opening_pdf(),
+		m.payments_notice()
 	);
 }
 
@@ -99,7 +100,8 @@ export function openReceipt(scope: SessionScope, invoiceId: number): Promise<voi
 	return openPdf(
 		() => read(() => scope.api.esse3.tuitionFees.getPagoPAReceipt(invoiceId, getLocale())),
 		`quietanza_pagopa_${invoiceId}.pdf`,
-		m.payments_opening_pdf()
+		m.payments_opening_pdf(),
+		m.payments_receipt()
 	);
 }
 

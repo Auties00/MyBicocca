@@ -18,7 +18,8 @@
 		dark: boolean;
 		/** 1 fits the widest page to the reading width. */
 		zoom: number;
-		ondownload: () => void;
+		/** Left out where a download may not arrive: then it offers none. */
+		ondownload?: () => void;
 	}
 
 	let { bytes, name, dark, zoom, ondownload }: Props = $props();
@@ -281,14 +282,15 @@
 			<EmptyState
 				icon={IconFilePdf}
 				title={m.course_pdf_failed()}
-				body={failure === 'locked' ? m.course_pdf_locked_body() : m.course_pdf_failed_body()}
-			>
-				{#snippet action()}
-					<Button variant="solid" icon={IconDownloadSimple} onclick={ondownload}>
-						{m.course_download()}
-					</Button>
-				{/snippet}
-			</EmptyState>
+				body={ondownload &&
+					(failure === 'locked' ? m.course_pdf_locked_body() : m.course_pdf_failed_body())}
+				action={ondownload && downloading}
+			/>
+			{#snippet downloading()}
+				<Button variant="solid" icon={IconDownloadSimple} onclick={ondownload}>
+					{m.course_download()}
+				</Button>
+			{/snippet}
 		</div>
 	{:else if doc === undefined}
 		<div class="center" role="status">
