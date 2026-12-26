@@ -6,7 +6,9 @@ import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { skip } from './context.ts';
-import { inspect, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { messageOf } from '../errors.ts';
+import { videoVerdict } from './videoHere.ts';
+import { audit, fatal, inspect, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 
 export const PIN = {
 	dialog: DIALOG,
@@ -60,10 +62,47 @@ export async function besideItsAnchor(d: Device, layer: Layer): Promise<string |
 	return undefined;
 }
 
+/**
+ * Where a step on a lesson failed: if the player has given up, whether the device can play the lessons at all
+ * (suite/videoHere.ts). The bare clip is played beside the player, then, once the page as it stands (its
+ * controls, its layout) has passed its audit, on a page without a player opened afresh: a player the app keeps
+ * could hold the few decoders a phone has, and make the clip fail beside it. Skips only where the clip fails to
+ * decode there too; otherwise throws, the step's failure with the player's.
+ */
+export async function videoHere(d: Device, site: Site, route: string, error: unknown): Promise<never> {
+	const failed = await d.call('playerFailed', [], { again: true }).catch(() => null);
+	if (!failed) throw error;
+	// No clip where the player's own error names the network or the source (videoVerdict).
+	const tried = failed.code === null || failed.code === 3;
+	const beside = tried ? await d.call('decodesClip', [], { again: true, timeout: 20_000 }) : undefined;
+	let away: Awaited<ReturnType<typeof decodesClipAway>> | undefined;
+	if (tried)
+		try {
+			await audit(d, route);
+			away = await decodesClipAway(d, site);
+		} catch (also) {
+			if (fatal(also)) throw also;
+			// Said together: why the lesson failed, and what the check after it found.
+			throw Error(`${messageOf(error)}; the player gave up ("${failed.text}"); then: ${messageOf(also)}`, { cause: error });
+		}
+	const verdict = videoVerdict(failed, beside, away);
+	if (!verdict) throw error;
+	if ('ours' in verdict) throw Error(`${messageOf(error)}; ${verdict.ours}`, { cause: error });
+	skip(`${verdict.skip} (${d.info.browser} ${d.info.browserVersion} on ${d.info.system}, ${d.info.device})`);
+}
+
+/** The bare clip on a page without a player, loaded afresh. */
+async function decodesClipAway(d: Device, site: Site) {
+	await d.open(site.url('demo', 'services'));
+	await until(() => d.call('exists', ['main'], { again: true }), (e) => e, 'a page without a player', 30_000);
+	return d.call('decodesClip', [], { again: true, timeout: 20_000 });
+}
+
 /** Opens a layer as `layers` describes it, filled in if it says so; the keyboard put away after. */
 export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await visit(d, site, layer.route);
-	await runSteps(d, layer.open);
+	if (layer.needs === 'video') await runSteps(d, layer.open).catch((error: unknown) => videoHere(d, site, layer.route, error));
+	else await runSteps(d, layer.open);
 	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
 	if (layer.shows) await runSteps(d, [layer.shows]);
 	if (layer.fill) await runSteps(d, [layer.fill]);
