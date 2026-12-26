@@ -58,6 +58,7 @@ import {
 	store,
 	textSize,
 	trace,
+	lastGesture,
 	url,
 	written
 } from './state.ts';
@@ -104,6 +105,7 @@ export const api = {
 	frame,
 	forget,
 	trace,
+	lastGesture,
 	source,
 
 	// Layers.

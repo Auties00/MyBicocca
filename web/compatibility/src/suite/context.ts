@@ -463,7 +463,11 @@ export function scenario(
 			await lease.reset();
 			for (const note of lease.resetNotes?.() ?? []) t.diagnostic(note);
 			await begun();
-			await run(t, view(c, lease, () => live));
+			try {
+				await run(t, view(c, lease, () => live));
+			} finally {
+				for (const note of lease.actionNotes?.() ?? []) t.diagnostic(note);
+			}
 			// On iOS what of the browser's own a scenario leaves over the page (a sheet, an alert, a menu)
 			// is its finding: closed only by the next reset, it would otherwise pass unseen.
 			if (c.target.kind === 'ios' && lease.popups) {

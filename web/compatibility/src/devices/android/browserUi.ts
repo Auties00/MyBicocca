@@ -146,6 +146,8 @@ async function scrollTo(ui: BrowserUi, label: RegExp): Promise<UiNode | undefine
  * list that has more.
  */
 async function gesture(ui: BrowserUi, list: Bounds): Promise<void> {
+	// A finger's movement too, though not through the emulator's swipe: counted as one (firstSwipe.ts).
+	ui.e.swipes++;
 	await ui.mobile<boolean>('scrollGesture', { ...swipeArea(list), direction: 'down', percent: 1 }).catch((error) => {
 		if (isDead(error)) throw error;
 		return false;

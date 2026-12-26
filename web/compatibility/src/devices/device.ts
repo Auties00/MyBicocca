@@ -169,6 +169,8 @@ export interface Device {
 	startNotes?: () => string[];
 	/** What the last reset found worth saying with the scenario that follows it (Android: the system started again). */
 	resetNotes?: () => string[];
+	/** What the device did of its own during the scenario, worth saying with it (Android: a first swipe made again); taken once. */
+	actionNotes?: () => string[];
 	/**
 	 * The texts on the screen as its accessibility tree has them (Android; a node's description where it
 	 * has no text): each with whether it lies in the page's view, whether its top edge and its bottom

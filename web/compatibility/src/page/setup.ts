@@ -364,6 +364,33 @@ function webgl(none: boolean) {
 	}
 }
 
+/**
+ * The last finger gestures as the page saw them, from its start: when the finger came down, how often it
+ * moved, when it was lifted or cancelled, and whether anything scrolled meanwhile. For a swipe Chrome lost
+ * (devices/android/firstSwipe.ts).
+ */
+function gestures() {
+	type G = NonNullable<typeof window.__ciGestures>[number];
+	const log: G[] = (window.__ciGestures = []);
+	let current: G | undefined;
+	const open = () => current && current.cancel === undefined && current.up === undefined;
+	const options = { capture: true, passive: true };
+	addEventListener(
+		'pointerdown',
+		(event) => {
+			if (event.pointerType === 'mouse' || !event.isPrimary) return;
+			current = { down: now(), moves: 0, scrolled: false };
+			log.push(current);
+			if (log.length > 5) log.shift();
+		},
+		options
+	);
+	addEventListener('pointermove', () => open() && current!.moves++, options);
+	addEventListener('pointercancel', () => open() && (current!.cancel = now()), options);
+	addEventListener('pointerup', () => open() && (current!.up = now()), options);
+	addEventListener('scroll', () => open() && (current!.scrolled = true), options);
+}
+
 /** The last presses and where the focus went, for a press that did nothing. */
 function inputs() {
 	const log: string[] = (window.__ciInputs = []);
@@ -566,6 +593,7 @@ function setup(options: Partial<SetupOptions>) {
 			window.open = () => null;
 		});
 	guarded('inputs', inputs);
+	guarded('gestures', gestures);
 	guarded('media', noAutoplay);
 	guarded('beforeunload', noLeavePrompt);
 }

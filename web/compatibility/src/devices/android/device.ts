@@ -65,6 +65,7 @@ import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { addressOf, afterRebuild, Claims, classify, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
+import { swipeOnceMore } from './firstSwipe.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
@@ -166,6 +167,7 @@ export class AndroidDevice implements Device {
 	readonly screenTexts: Device['screenTexts'];
 	readonly startNotes: Device['startNotes'];
 	readonly resetNotes: Device['resetNotes'];
+	readonly actionNotes: Device['actionNotes'];
 	readonly systemState: Device['systemState'];
 	/** What the last start needed besides opening the address, for the report (`startNotes`). */
 	#startNotes: string[] = [];
@@ -205,6 +207,8 @@ export class AndroidDevice implements Device {
 	#systemServer?: string;
 	/** What the last reset found (Device.resetNotes). */
 	#resetNotes: string[] = [];
+	/** What the device did of its own during the scenario (Device.actionNotes). */
+	#actionNotes: string[] = [];
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
 	#schemeRead = false;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
@@ -290,6 +294,7 @@ export class AndroidDevice implements Device {
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
 		this.resetNotes = () => [...this.#resetNotes];
+		this.actionNotes = () => this.#actionNotes.splice(0);
 		// Whether the browser was still in front when a scenario failed, and what moved it if not
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
 		this.systemState = async () => {
@@ -550,6 +555,9 @@ export class AndroidDevice implements Device {
 	/** Starts the browser at an address and connects the page channel to it. */
 	async #start(url: string): Promise<void> {
 		const { driving, site } = this.#setup;
+		// A browser started (first, again, reopened) has made no swipe yet: every swipe, the device's own
+		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).
+		this.#e.swipes = 0;
 		await this.#forgetTabs();
 		this.#startNotes = [];
 		// The home screen drawn first (`am start -W` returns once it is): a launcher still starting when
@@ -1498,7 +1506,24 @@ export class AndroidDevice implements Device {
 
 	async swipe(from: Point, to: Point, ms = 300): Promise<void> {
 		this.#actionAt = Date.now();
-		await this.#e.swipe(from.x, from.y, to.x, to.y, ms);
+		// The first swipe of a fresh Chrome may be cancelled by Chrome itself (firstSwipe.ts; CI runs
+		// 51863140669 and 51865018948): made once more from the same start, said in the log and the report.
+		await swipeOnceMore({
+			first: this.#e.swipes === 0,
+			browser: this.info.browser,
+			swipe: async () => {
+				this.#actionAt = Date.now();
+				await this.#e.swipe(from.x, from.y, to.x, to.y, ms);
+			},
+			gesture: async () => {
+				await delay(150);
+				return this.call('lastGesture', [], { again: true, timeout: 5000 }).catch(() => null);
+			},
+			note: (line) => {
+				console.log(`::warning title=First swipe::${this.info.browser} on ${this.info.system}: ${line}`);
+				this.#actionNotes.push(line);
+			}
+		});
 	}
 
 	async screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {

@@ -192,6 +192,12 @@ export function go(href: string, replace = false): void {
 	setTimeout(() => (replace ? location.replace(href) : location.assign(href)), 0);
 }
 
+/** The last finger gesture as the page saw it (setup.ts `gestures`), or null. */
+export const lastGesture = () => {
+	const all = window.__ciGestures ?? [];
+	return all.length ? all[all.length - 1] : null;
+};
+
 /** What the setup noted of this page load: the trace, and the last presses and focus changes. */
 export const trace = () => ({
 	trace: window.__ciTrace ?? [],
