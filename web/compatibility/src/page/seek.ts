@@ -227,8 +227,19 @@ export function aimed(): string | null {
 	if (!inView(control, x, y)) return `nothing: the point is off the screen (${figures(control, x, y)})`;
 	const hit = hitAt(control.ownerDocument, x, y);
 	if (belongs(hit, control)) return null;
-	return hit ? describe(hit) : `nothing (outside the window: ${figures(control, x, y)})`;
+	if (!hit) return `nothing (outside the window: ${figures(control, x, y)})`;
+	// With the figures and what lies there top down, so a failure names the point and not only what took it
+	// (a full-screen player's exit button, Chrome 36 in CI run 51889561023: a press at the button's middle
+	// met the button, and the check met the surface under it).
+	const stack = control.ownerDocument
+		.elementsFromPoint(x, y)
+		.slice(0, 5)
+		.map((e) => `${describe(e)} (pe ${styleOf(e).pointerEvents})`)
+		.join(' > ');
+	return `${describe(hit)} (${figures(control, x, y)}; column ${column}, the control's box ${rounded(control.getBoundingClientRect())}; there: ${stack})`;
 }
+
+const rounded = (r: DOMRect) => [r.left, r.top, r.width, r.height].map(Math.round).join(',');
 
 /**
  * The text of the app's toast that keeps a finger from the control `seek` marked, or null. Null too
