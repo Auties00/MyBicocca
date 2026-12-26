@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.text.StringResolver
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.elearning.retryingMoodleRead
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
@@ -181,7 +182,9 @@ class ElearningCourseRepositoryImpl @Inject constructor(
         val account = sessionManager.activeAccount.value ?: error("No active account.")
         require(account.id == accountId) { "Active account changed during refresh." }
         val (api, token) = sessionManager.elearning()
-        val courses = api.moodle.course.getUsersCourses(account.learning.lmsUserId, auth = MoodleTokenAuth(token))
+        val courses = retryingMoodleRead("enrolled courses") {
+            api.moodle.course.getUsersCourses(account.learning.lmsUserId, auth = MoodleTokenAuth(token))
+        }
         val rows = courses.mapIndexed { index, dto -> dto.toEntity(accountId, index) }
         courseDao.replaceEnrolled(accountId.value, rows)
         stamp(accountId, ElearningSyncScope.ENROLLED_COURSES, 0)
@@ -201,12 +204,14 @@ class ElearningCourseRepositoryImpl @Inject constructor(
         val seen = HashSet<Int>()
         var afterEventId: Int? = null
         for (page in 0 until MAX_DEADLINE_PAGES) {
-            val response = api.moodle.calendar.getActionEventsByTimesort(
-                timeSortFrom = from,
-                afterEventId = afterEventId,
-                limitNum = DEADLINE_PAGE_SIZE,
-                auth = MoodleTokenAuth(token),
-            )
+            val response = retryingMoodleRead("deadlines") {
+                api.moodle.calendar.getActionEventsByTimesort(
+                    timeSortFrom = from,
+                    afterEventId = afterEventId,
+                    limitNum = DEADLINE_PAGE_SIZE,
+                    auth = MoodleTokenAuth(token),
+                )
+            }
             val fresh = response.events.filter { seen.add(it.id) }
             fresh.forEach { event ->
                 event.toDeadlineEntity(accountId)?.let(rows::add)
@@ -239,14 +244,14 @@ class ElearningCourseRepositoryImpl @Inject constructor(
                 .distinct()
             val assignIdByCmId = async {
                 if (assignCourseIds.isEmpty()) emptyMap()
-                else api.moodle.assign.getAssignments(courseIds = assignCourseIds, auth = MoodleTokenAuth(token))
+                else retryingMoodleRead("assignments") { api.moodle.assign.getAssignments(courseIds = assignCourseIds, auth = MoodleTokenAuth(token)) }
                     .courses
                     .flatMap { it.assignments }
                     .associate { it.cmId to it.id }
             }
             val quizIdByCmId = async {
                 if (quizCourseIds.isEmpty()) emptyMap()
-                else api.moodle.quiz.getQuizzesByCourses(courseIds = quizCourseIds, auth = MoodleTokenAuth(token))
+                else retryingMoodleRead("quizzes") { api.moodle.quiz.getQuizzesByCourses(courseIds = quizCourseIds, auth = MoodleTokenAuth(token)) }
                     .quizzes
                     .associate { it.courseModule to it.id }
             }

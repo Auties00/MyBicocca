@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarElearningException
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
@@ -263,6 +264,8 @@ class CalendarViewModel @Inject constructor(
             !hydrated && status !is SyncStatus.Failed
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), false)
 
+    private var elearningFailureShown = false
+
     private val oneShotChannel = Channel<CalendarOneShotEvent>(Channel.BUFFERED)
     val oneShotEvents: Flow<CalendarOneShotEvent> = oneShotChannel.receiveAsFlow()
 
@@ -369,7 +372,14 @@ class CalendarViewModel @Inject constructor(
     ): Throwable? {
         val showIndicator = force || runCatching { !isMonthFresh(accountId, yearMonth, scopes) }.getOrDefault(true)
         if (showIndicator) _syncStatus.value = SyncStatus.Refreshing
-        return runCatching { refreshMonth(accountId, yearMonth, scopes, force) }
+        return runCatching {
+            try {
+                refreshMonth(accountId, yearMonth, scopes, force)
+                elearningFailureShown = false
+            } catch (e: CalendarElearningException) {
+                onElearningFailure(e, force)
+            }
+        }
             .onSuccess { _syncStatus.value = SyncStatus.Idle }
             .onFailure {
                 Log.w(TAG, "Calendar refresh of $yearMonth failed", it)
@@ -377,6 +387,15 @@ class CalendarViewModel @Inject constructor(
                 oneShotChannel.trySend(CalendarOneShotEvent.RefreshFailed(it))
             }
             .exceptionOrNull()
+    }
+
+    /** Tells about a failure of e-learning alone once, not on every month swiped to, until it syncs again. */
+    private fun onElearningFailure(failure: CalendarElearningException, force: Boolean) {
+        val cause = failure.cause ?: failure
+        Log.w(TAG, "Calendar refreshed without e-learning", cause)
+        if (failure.signInNeeded || (elearningFailureShown && !force)) return
+        elearningFailureShown = true
+        oneShotChannel.trySend(CalendarOneShotEvent.ElearningRefreshFailed(cause))
     }
 
     /**

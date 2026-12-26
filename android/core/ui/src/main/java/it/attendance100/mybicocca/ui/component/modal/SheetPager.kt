@@ -42,15 +42,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalSharedTransitionScope
@@ -303,50 +298,11 @@ internal fun <P : Any> SheetPagerImpl(
         }
     }
 
-    val swipeDownNestedScroll = remember(collapseTravelPx, flickVelocityPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!latestSwipeDownEnabled || !draggingDown || available.y == 0f) return Offset.Zero
-                val target = latestBackTo ?: return Offset.Zero
-                dragDownPx = (dragDownPx + available.y).coerceIn(0f, collapseTravelPx)
-                dragSeekChannel.trySend((dragDownPx / collapseTravelPx).coerceIn(0f, 1f) to target)
-                if (dragDownPx <= 0f && available.y < 0f) {
-                    draggingDown = false
-                    scrubbing = false
-                }
-                return Offset(0f, available.y)
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (!latestSwipeDownEnabled || source != NestedScrollSource.UserInput || available.y <= 0f) {
-                    return Offset.Zero
-                }
-                val target = latestBackTo ?: return Offset.Zero
-                if (!draggingDown) {
-                    draggingDown = true
-                    scrubbing = true
-                }
-                dragDownPx = (dragDownPx + available.y).coerceIn(0f, collapseTravelPx)
-                dragSeekChannel.trySend((dragDownPx / collapseTravelPx).coerceIn(0f, 1f) to target)
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (!draggingDown) return Velocity.Zero
-                finishSwipeDown(available.y)
-                return available
-            }
-        }
-    }
-
-    val swipeDownModifier = if (swipeDownToBack && backTo != null) {
-        Modifier.nestedScroll(swipeDownNestedScroll)
-    } else {
-        Modifier
-    }
+    RegisterTitleInSheetArea()
+    val contentArea = remember { SheetContentArea() }
 
     Column(
-        modifier = (if (fixedHeight) modifier.fillMaxSize() else modifier).then(swipeDownModifier),
+        modifier = if (fixedHeight) modifier.fillMaxSize() else modifier,
     ) {
         if (inlineDragHandle) {
             val handleDragModifier = if (swipeDownToBack && backTo != null) {
@@ -410,7 +366,8 @@ internal fun <P : Any> SheetPagerImpl(
             onBack = onBack,
         )
         SharedTransitionLayout(
-            modifier = if (fixedHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+            modifier = (if (fixedHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
+                .holdSheetFromContent(holdDrags = !contentArea.hasTitle),
         ) {
             BoxWithConstraints(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
                 val maxPageHeight = maxHeight.takeIf { it != Dp.Infinity }
@@ -431,6 +388,7 @@ internal fun <P : Any> SheetPagerImpl(
                         LocalAnimatedContentScope provides this@AnimatedContent,
                         LocalSheetBackScrub provides { scrubbing },
                         LocalSheetPageMaxHeight provides maxPageHeight,
+                        LocalSheetContentArea provides contentArea,
                     ) { content(fresh(shown)) }
                 }
             }

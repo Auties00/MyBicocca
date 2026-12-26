@@ -154,6 +154,7 @@ fun CalendarScreen(
     val monthHydrated by viewModel.monthHydrated.collectAsStateWithLifecycle()
     val snackbar = LocalAppSnackbarController.current
     val syncFailedMsg = stringResource(R.string.calendar_sync_failed)
+    val elearningFailedMsg = stringResource(R.string.calendar_elearning_sync_failed)
     val eventsByDay by viewModel.eventsByDay.collectAsStateWithLifecycle()
     // The event sheet resolves its event from these lists: keep them subscribed while the tab is
     // shown, so a tapped event opens with its data instead of an empty first frame.
@@ -188,6 +189,8 @@ fun CalendarScreen(
             when (event) {
                 is CalendarOneShotEvent.RefreshFailed ->
                     if (viewModel.monthHydrated.value) snackbar.showError(syncFailedMsg, event.cause)
+                is CalendarOneShotEvent.ElearningRefreshFailed ->
+                    snackbar.showError(elearningFailedMsg, event.cause)
                 CalendarOneShotEvent.RequireSignIn -> Unit
             }
         }

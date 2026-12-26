@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import it.attendance100.mybicocca.ui.component.modal.holdSheetFromContent
 import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.Text
 import it.attendance100.mybicocca.core.state.Loadable
@@ -553,8 +552,7 @@ fun MensaPage(
             LocalMensaMenuCardStage provides menuCardStage,
             LocalMensaDishAvailability provides dishAvailability,
         ) {
-        // Only the handle and the header move the sheet: a scroll or drag in a page never closes it.
-        Box(modifier = Modifier.fillSheetPage().holdSheetFromContent()) {
+        Box(modifier = Modifier.fillSheetPage()) {
         when (shown) {
             MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
                 SheetResultPage(
