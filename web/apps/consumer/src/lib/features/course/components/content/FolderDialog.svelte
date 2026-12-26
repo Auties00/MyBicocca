@@ -174,4 +174,19 @@
 		position: relative;
 		z-index: var(--z-raised);
 	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .name {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.name {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
 </style>

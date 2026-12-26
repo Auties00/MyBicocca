@@ -237,4 +237,17 @@
 	.inline {
 		padding: 0 14px 16px 18px;
 	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .sub {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.title,
+		.sub {
+			white-space: normal;
+		}
+	}
 </style>

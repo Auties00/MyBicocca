@@ -203,4 +203,15 @@
 		max-inline-size: 220px;
 		margin-block-start: 6px;
 	}
+
+	/* Nor is a section cut in enlarged text or on a phone less than 390 px wide. */
+	:global(html[data-large-text]) .section {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.section {
+			white-space: normal;
+		}
+	}
 </style>

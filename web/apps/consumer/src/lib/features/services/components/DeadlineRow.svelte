@@ -396,6 +396,15 @@
 		white-space: normal;
 	}
 
+	/* Below 390 px a card has two short lines for "Laboratorio di Programmazione Web": it takes a third. */
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
 	/*
 	 * A phone's page zoomed to 200% (195 px on an iPhone): beside the date and the line two letters of
 	 * the deadline were left, and below 310 px "Appello · Entro 2 giorni" ran out of the card. The date

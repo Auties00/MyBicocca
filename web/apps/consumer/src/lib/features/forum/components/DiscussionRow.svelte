@@ -266,4 +266,30 @@
 	:global(html[data-large-text]) .who {
 		white-space: normal;
 	}
+
+	/* The same on a phone less than 390 px wide; the time goes over the subject where both have few letters. */
+	@media (width < 390px) {
+		.subject {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* Two names do not fit one line of a phone either. */
+	@media (width < 600px) {
+		.who {
+			white-space: normal;
+		}
+	}
+
+	@media (width < 280px) {
+		.main {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.when {
+			order: -1;
+		}
+	}
 </style>

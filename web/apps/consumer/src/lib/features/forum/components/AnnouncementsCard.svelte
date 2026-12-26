@@ -281,4 +281,29 @@
 			transition: none;
 		}
 	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .subject {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.subject {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	@media (width < 280px) {
+		.item {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.when {
+			order: -1;
+		}
+	}
 </style>
