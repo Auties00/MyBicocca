@@ -6,7 +6,8 @@ import {
 	pinchScale,
 	syncViewportMetrics,
 	shownHeight,
-	visiblePart
+	visiblePart,
+	zoomOverFit
 } from './viewport.ts';
 
 describe('computeViewportMetrics', () => {
@@ -161,14 +162,15 @@ describe('a zoom of the page and one with two fingers', () => {
 		constructor(readonly localName = 'input') {}
 	}
 
-	/** A page laid out `laidOut` px wide, and what the browser tells of its visible part. */
-	function browser(laidOut: number, visualViewport: object | null, focused?: string) {
+	/** A page laid out `laidOut` px wide, what the browser tells of its visible part, and the scale its tag asks for. */
+	function browser(laidOut: number, visualViewport: object | null, focused?: string, asked = 1) {
 		const said = new Map<string, string>();
 		const probe = { style: {}, isConnected: true, setAttribute() {}, remove() {} };
 		vi.stubGlobal('window', { visualViewport, innerHeight: 360, scrollY: 0 });
 		vi.stubGlobal('HTMLElement', Field);
 		vi.stubGlobal('document', {
 			activeElement: focused ? new Field(focused) : null,
+			querySelector: () => ({ content: `width=320, initial-scale=${asked}, viewport-fit=cover` }),
 			documentElement: {
 				clientWidth: laidOut,
 				style: { setProperty: (name: string, value: string) => void said.set(name, value) }
@@ -191,6 +193,40 @@ describe('a zoom of the page and one with two fingers', () => {
 		// 300 % by Safari, twice that with fingers.
 		browser(222, { width: 111, height: 54, offsetTop: 0, scale: 6 });
 		expect(pinchScale()).toBe(2);
+	});
+
+	/* Firefox on Android 10, text at 200 %: 320 px drawn at 0.45, enlarged to 0.69 for the PIN field. */
+	it('tells a dialog of the zoom of a page fitted to a narrow screen, whose scale stays under 1', () => {
+		browser(320, { width: 320, height: 575, offsetTop: 0, scale: 0.45 }, undefined, 0.45);
+		expect(zoomOverFit()).toBe(1);
+		browser(320, { width: 209.3, height: 191, offsetTop: 196, scale: 0.688 }, 'input', 0.45);
+		expect(zoomOverFit()).toBeCloseTo(1.53, 2);
+		// Elsewhere it is the zoom two fingers make.
+		browser(375, { width: 150, height: 200, offsetTop: 0, scale: 2.5 });
+		expect(zoomOverFit()).toBe(2.5);
+	});
+
+	it('leaves the keyboard its room there for all the rest: a sheet stands over it', () => {
+		const seen = { width: 209.3, height: 191, offsetTop: 96, scale: 0.688 };
+		const said = browser(320, seen, 'input', 0.45);
+		syncViewportMetrics();
+		expect(pinchScale()).toBe(1);
+		expect(said.get('--vv-height')).toBe('191px');
+		expect(said.get('--vv-bottom')).toBe('73px');
+		expect(
+			computeDialogBottomOcclusion({
+				rectBottom: 575,
+				appliedBottomOffset: 0,
+				vvOffsetTop: 196,
+				vvHeight: 191,
+				vvScale: pinchScale()
+			})
+		).toBe(188);
+	});
+
+	it('takes a page Firefox shows no smaller than at 0.25 for one at rest', () => {
+		browser(320, { width: 288, height: 510, offsetTop: 0, scale: 0.25 }, undefined, 0.225);
+		expect(zoomOverFit()).toBe(1);
 	});
 
 	it('tells none without a zoom, nor where the browser says nothing', () => {

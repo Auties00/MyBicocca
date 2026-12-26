@@ -7,7 +7,7 @@
 	import { modal } from './modal.svelte.ts';
 	import { noticeInSight } from './noticeInSight.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, PINCH_ZOOM_SCALE, pinchScale, shownHeight } from './viewport.ts';
+	import { onViewportChange, pinchScale, shownHeight, zoomOverFit } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -104,9 +104,7 @@
 			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
 			// once the focus has gone. Any other zoom is the user's own, or Firefox's after a turn: the dialog
 			// stops following and stays as the whole window has room for it.
-			const zoomed =
-				viewport.scale > PINCH_ZOOM_SCALE &&
-				viewport.width < document.documentElement.clientWidth - 1;
+			const zoomed = zoomOverFit() > 1;
 			if (dialog.contains(document.activeElement)) followed = viewport.scale;
 			const left = zoomed && viewport.scale !== followed;
 			if (zoomed && !left) {
