@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { printByWindow, printsByWindow, windowPrintPrefs, WINDOW_PRINT_BEFORE } from './windowPrint.ts';
+import { printByWindow, PrintHangs, printsByWindow, printsOnlyHeadless, windowPrintPrefs, WINDOW_PRINT_BEFORE } from './windowPrint.ts';
 
 describe('printing through the window', () => {
 	it('is for a Chromium too old for DevTools to print its window, drawn on a screen', () => {
@@ -12,6 +12,13 @@ describe('printing through the window', () => {
 		assert.equal(printsByWindow('chromium', 91, true), false, 'headless prints over DevTools');
 		assert.equal(printsByWindow('chromium', undefined, false), false, 'the stable channel: current');
 		assert.equal(printsByWindow('firefox', 91, false), false);
+	});
+
+	it('is told by what the browser answers DevTools, in the words of each', () => {
+		// Chrome 91's, and Edge 104's (CI run 51937616590).
+		assert.equal(printsOnlyHeadless(Error('unknown error: PrintToPDF is not implemented')), true);
+		assert.equal(printsOnlyHeadless(Error('unhandled inspector error: {"code":-32000,"message":"Printing is not available"}')), true);
+		assert.equal(printsOnlyHeadless(Error('Printing failed')), false);
 	});
 
 	it('saves as PDF, backgrounds included, into the profile, without a dialog', () => {
@@ -44,12 +51,23 @@ describe('printing through the window', () => {
 		}
 	});
 
+	it('makes a folder that a browser of another user can save in', { skip: process.platform === 'win32' }, async () => {
+		const profile = mkdtempSync(join(tmpdir(), 'window-print-'));
+		const folder = join(profile, 'printed');
+		try {
+			await assert.rejects(printByWindow({ address: '127.0.0.1:1', folder, warm: true, print: async () => undefined, limitMs: 1 }));
+			assert.equal(statSync(folder).mode & 0o777, 0o777);
+		} finally {
+			rmSync(profile, { recursive: true, force: true });
+		}
+	});
+
 	it('fails with the time it waited when no PDF comes', async () => {
 		const folder = mkdtempSync(join(tmpdir(), 'window-print-'));
 		try {
 			await assert.rejects(
 				printByWindow({ address: '127.0.0.1:1', folder, warm: true, print: async () => undefined, limitMs: 1500 }),
-				/printed no PDF in \d+ s/
+				(error) => error instanceof PrintHangs && /never ended: no PDF after \d+ s/.test(error.message)
 			);
 		} finally {
 			rmSync(folder, { recursive: true, force: true });
