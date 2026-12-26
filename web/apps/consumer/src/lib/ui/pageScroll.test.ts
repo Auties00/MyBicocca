@@ -7,6 +7,10 @@ function fakeWindow() {
 	const win = {
 		scrollX: 0,
 		scrollY: 120,
+		document: {
+			documentElement: { scrollWidth: 400, clientWidth: 400, scrollHeight: 2000, clientHeight: 800 }
+		},
+		visualViewport: { width: 400, height: 800 },
 		location: { href: 'https://app/calendar' },
 		performance: { now: () => Date.now() },
 		addEventListener: (type: string, listener: () => void) => {
@@ -62,6 +66,50 @@ describe('keepPageScroll', () => {
 		stop();
 		expect(win.scrollTo).not.toHaveBeenCalled();
 		expect(win.scrollY).toBe(300);
+	});
+
+	it('writes no further than the page scrolls, and gives the place back once it does (iPad, iOS 15.5)', () => {
+		const page = win.document.documentElement;
+		win.scrollY = 45;
+		const stop = keepPageScroll(win as unknown as Window);
+		/* Upright all of the page fits, and the browser puts it at its top by itself. */
+		page.scrollHeight = page.clientHeight;
+		win.fire('orientationchange');
+		win.scrollY = 0;
+		win.fire('scroll');
+		win.fire('resize');
+		vi.advanceTimersByTime(1000);
+		expect(win.scrollTo).not.toHaveBeenCalled();
+		page.scrollHeight = page.clientHeight + 45;
+		win.fire('resize');
+		vi.advanceTimersByTime(1000);
+		expect(win.scrollY).toBe(45);
+		page.scrollHeight = page.clientHeight + 30;
+		stop();
+		expect(win.scrollY).toBe(30);
+	});
+
+	it.each([
+		['a page that all fits', 800, 135],
+		['a long page at its end', 2000, 1335]
+	])('leaves %s where Safari moved it over the keyboard', (_page, height, place) => {
+		win.document.documentElement.scrollHeight = height;
+		win.visualViewport.height = 464;
+		win.scrollY = place;
+		const stop = keepPageScroll(win as unknown as Window);
+		win.fire('resize');
+		vi.advanceTimersByTime(1000);
+		stop();
+		expect(win.scrollTo).not.toHaveBeenCalled();
+	});
+
+	it('keeps a place at the very end to its fraction of a pixel', () => {
+		win.scrollY = 1200.33;
+		const stop = keepPageScroll(win as unknown as Window);
+		win.fire('resize');
+		win.scrollY = 0;
+		stop();
+		expect(win.scrollY).toBe(1200.33);
 	});
 
 	it('leaves the scroll of a page the dialog navigated to alone', () => {
