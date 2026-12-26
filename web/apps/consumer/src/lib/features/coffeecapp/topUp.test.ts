@@ -12,7 +12,7 @@ import { memoryStorage } from '#lib/testing/memoryStorage.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import { toldUntil, topUps, unansweredNow } from './payments.ts';
 import type { E164 } from './phone.ts';
-import { forgetSession } from './session.ts';
+import { forgetSession, signInCoffeecApp } from './session.ts';
 import { topUpOf } from './topUp.svelte.ts';
 
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn(), setQueryData: vi.fn() }));
@@ -272,15 +272,22 @@ describe('a top-up by card', () => {
 		}
 	);
 
-	it.each(['signed out of', 'another one linked'])('CoffeecApp %s: not said', async (how) => {
+	it.each([
+		['signed out of', 0],
+		['signed out of', 60_000],
+		['another one linked', 0],
+		['another one linked', 60_000]
+	])('CoffeecApp %s, the clock set back by %i ms: not said', async (how, back) => {
 		vi.spyOn(accountStore, 'updateSecrets').mockResolvedValue(undefined);
 		const first = topUpOf(scope).pay(scope, CARD);
 		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
 		fail(new NetworkError('gone'));
 		await first;
-		const { forgetSession, signInCoffeecApp } = await import('./session.ts');
+		const earlier = Date.now() - back;
+		const clock = back ? vi.spyOn(Date, 'now').mockImplementation(() => earlier) : undefined;
 		if (how === 'signed out of') await forgetSession(scope);
 		else await signInCoffeecApp(scope, '+393330000000' as E164, 'made-up');
+		clock?.mockRestore();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const next = await reloaded();
 		next.show(scope, 'u2');

@@ -258,6 +258,61 @@ describe('one that was never answered', () => {
 		expect((await once.unanswered('a')).map(({ what }) => what)).toEqual(['lost']);
 	});
 
+	it.each([0, -HOUR])(
+		'is forgotten with those before it, not with one sent since, the clock moved by %i ms',
+		async (moved) => {
+			const { SendOnce } = await import('./sendOnce.ts');
+			let now = START + HOUR;
+			const once = new SendOnce<string>('order', () => now);
+			const lost = (what: string, told?: readonly Sent<unknown>[]) =>
+				once.send('a', { what, until: START + 3 * HOUR, told }, async () => 'lost', {
+					answered: () => false,
+					refused: () => false
+				});
+			await lost('soup');
+			const [soup] = await once.unanswered('a');
+			await lost('bread', [soup!]);
+			now += moved;
+			let go!: () => void;
+			storage.gate = { 'get:vault': new Promise<void>((done) => (go = done)) };
+			const forgetting = once.forget('a');
+			const told = once.unanswered('a');
+			storage.gate = {};
+			go();
+			const next = lost('rice', await told);
+			await Promise.all([forgetting, next]);
+			expect((await once.unanswered('a')).map(({ what }) => what)).toEqual(['rice']);
+		}
+	);
+
+	it.each([0, -60_000])(
+		'is forgotten though storage tells of it late, not one sent since, the clock moved by %i ms',
+		async (moved) => {
+			vi.resetModules();
+			const { SendOnce } = await import('./sendOnce.ts');
+			const { StorageNotAnswering } = await import('./idb.ts');
+			let now = START;
+			const once = new SendOnce<string>('order', () => now);
+			const lost = (what: string) =>
+				once.send('a', { what, until: START + HOUR }, async () => 'lost', {
+					answered: () => false,
+					refused: () => false
+				});
+			await lost('soup');
+			let answers!: () => void;
+			answered = new Promise((done) => (answers = done));
+			storage.fail = { 'get:vault': () => new StorageNotAnswering() };
+			const forgetting = once.forget('a');
+			now += moved;
+			await lost('bread');
+			storage.fail = {};
+			answers();
+			await forgetting;
+			expect((await once.unanswered('a')).map(({ what }) => what)).toEqual(['bread']);
+		},
+		20_000
+	);
+
 	it('is of one account, encrypted, and goes with it at sign-out', async () => {
 		const { press, lost, open, accountStore } = await tab();
 		await lost('soup');

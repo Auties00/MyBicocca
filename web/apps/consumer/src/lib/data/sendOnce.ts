@@ -56,6 +56,8 @@ interface Here {
 	open: Sent<unknown>[];
 	/** What became of these is known, whatever is still kept: by `at`. */
 	over: Set<number>;
+	/** All it sent, by `at`: the clock doesn't tell which came first when it stands still or is set back. */
+	sent: Set<number>;
 }
 const tab = new Map<string, Here>();
 
@@ -105,8 +107,9 @@ export class SendOnce<D> {
 		const here = this.#here(key);
 		if (here.out) throw new SentAlreadyError([here.out], true);
 		let at = this.#now();
-		// Not the time of one that is over or of one told of: it would count as that one.
-		while (here.over.has(at) || told.some((known) => known.at === at)) at++;
+		// Not the time of one sent before, over or told of: it would count as that one.
+		while (here.sent.has(at) || here.over.has(at) || told.some((known) => known.at === at)) at++;
+		here.sent.add(at);
 		const mark: Sent<D> = { what, at, until };
 		here.out = mark;
 		let mine = false;
@@ -191,6 +194,22 @@ export class SendOnce<D> {
 			const said = await late;
 			if (said) return said;
 		}
+	}
+
+	/** Those never answered of the ones sent before this was asked, however late storage tells of them. */
+	async unansweredSoFar(accountId: string): Promise<Sent<D>[]> {
+		const key = this.#key(accountId);
+		const before = new Set(this.#here(key).sent);
+		const now = this.#now();
+		const open = await this.unanswered(accountId);
+		const { sent } = this.#here(key);
+		// This tab knows which of its own came before; of another tab's, only the time tells.
+		return open.filter(({ at }) => before.has(at) || (at <= now && !sent.has(at)));
+	}
+
+	/** Forgets those sent so far: the account they were for is linked no more. */
+	async forget(accountId: string): Promise<void> {
+		for (const one of await this.unansweredSoFar(accountId)) await this.settle(accountId, one);
 	}
 
 	/** Forgets `sent`: what became of it is known. The others stay. */
@@ -287,7 +306,7 @@ export class SendOnce<D> {
 
 	#here(key: string): Here {
 		let here = tab.get(key);
-		if (!here) tab.set(key, (here = { open: [], over: new Set() }));
+		if (!here) tab.set(key, (here = { open: [], over: new Set(), sent: new Set() }));
 		return here;
 	}
 
