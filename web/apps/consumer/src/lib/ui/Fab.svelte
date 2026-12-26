@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
+	import { setFabTop } from './fabTop.ts';
 	import {
 		iconPlace,
 		labelFits,
@@ -121,6 +122,7 @@
 				(!!text && labelReaches(button, text));
 			const now = iconPlace(button);
 			if (moved(place, now)) iconAt = place = now;
+			setFabTop(button);
 		};
 		const update = () => look(untrack(() => clearOf));
 		// On the next frame: folding changes the button's own size, which is not to be done while sizes
@@ -146,6 +148,7 @@
 			cancelAnimationFrame(settling);
 			resized.disconnect();
 			offs.forEach((off) => off());
+			setFabTop(button, true);
 		};
 	}
 </script>

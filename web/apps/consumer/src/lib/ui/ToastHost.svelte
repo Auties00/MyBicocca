@@ -128,7 +128,7 @@
 		if (!host?.contains(e.relatedTarget as Node | null)) expanded = false;
 	}}
 >
-	<ol class={['stack', { expanded }]}>
+	<ol class={['stack', { expanded }]} style:--front-h="{heights[toast.items[0]?.id] ?? 56}px">
 		{#each toast.items as item, index (item.id)}
 			{@const Glyph = glyphs[item.tone]}
 			{@const dragging = swipe?.id === item.id}
@@ -138,7 +138,6 @@
 				style:--y="{-offset(index)}px"
 				style:--scale={expanded ? 1 : 1 - index * 0.05}
 				style:--dx="{dragging ? swipe?.dx : 0}px"
-				style:--front-h="{heights[toast.items[0].id] ?? 56}px"
 				bind:offsetHeight={heights[item.id]}
 				inert={index >= visible}
 				out:leave={item.id}
@@ -177,8 +176,9 @@
 
 <style>
 	.toaster {
+		--rest: calc(var(--toast-offset, 16px) + var(--sheet-safe-bottom));
 		position: fixed;
-		inset: auto 0 calc(var(--toast-offset, 16px) + var(--vv-bottom) + var(--sheet-safe-bottom)) 0;
+		inset: auto 0 calc(var(--rest) + var(--vv-bottom)) 0;
 		margin: 0 auto;
 		inline-size: min(380px, calc(100vw - 24px));
 		overflow: visible;
@@ -193,11 +193,25 @@
 		}
 	}
 
+	/*
+	 * Above the page's floating buttons (`--fab-top`, fabTop.ts), as far as the front message has room
+	 * there. Moved by a transform: a page with buttons can follow one without, and nothing jumps.
+	 */
 	.stack {
+		--over-fabs: calc(var(--fab-top, 0px) + 8px - var(--rest) - var(--vv-bottom));
+		--room: calc(var(--vv-height) - var(--rest) - var(--front-h) - 8px);
 		position: relative;
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		transform: translateY(calc(-1 * max(0px, min(var(--over-fabs), var(--room)))));
+		transition: transform var(--dur-base) var(--ease-out);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.stack {
+			transition: none;
+		}
 	}
 
 	.toast {
