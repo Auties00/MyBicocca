@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { download, openPdf } from './files.ts';
+import { saveSheet } from './saveSheet.svelte.ts';
 import { pdfOverPage } from './shownPdf.svelte.ts';
 
 let saved: { blob: Blob; name: string }[];
@@ -128,4 +129,83 @@ it('of two PDFs asked for, the one asked for last is shown, whichever comes last
 	loaded(await pdf());
 	await slow;
 	expect(pdfOverPage.file?.title).toBe('Secondo');
+});
+
+describe('in the app installed on an iPhone, which has no downloads', () => {
+	let shared: File[];
+
+	/** The app there, whose share sheet answers a file with `answer`. */
+	function installed(answer: () => Promise<void>, { ios = true, takes = true } = {}) {
+		shared = [];
+		vi.stubGlobal('CSS', {
+			supports: (property: string) => ios && property === '-webkit-touch-callout'
+		});
+		vi.stubGlobal('navigator', {
+			standalone: true,
+			userAgent: WEB_VIEW,
+			canShare: () => takes,
+			share: ({ files }: { files: File[] }) => {
+				shared.push(...files);
+				return answer();
+			}
+		});
+	}
+	const refused = (name: string) => () => Promise.reject(new DOMException('', name));
+	const pdf = () => download(new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'Slide 5.pdf');
+
+	beforeEach(() => {
+		saveSheet.drop();
+	});
+
+	it('a file opens the share sheet in the same tap, under its name and as what it is', async () => {
+		installed(async () => {});
+		pdf();
+		// Not a task later: the browser would no longer take it for the tap's.
+		expect(shared).toHaveLength(1);
+		await vi.runAllTimersAsync();
+		expect([shared[0].name, shared[0].type]).toEqual(['Slide 5.pdf', 'application/pdf']);
+		expect(await shared[0].text()).toBe('%PDF-1.7');
+		expect([saved.length, saveSheet.open]).toEqual([0, false]);
+	});
+
+	it('one that took too long to load asks for a tap of its own', async () => {
+		installed(refused('NotAllowedError'));
+		pdf();
+		await vi.runAllTimersAsync();
+		expect([saveSheet.open, saveSheet.file]).toEqual([true, shared[0]]);
+		expect(saved).toEqual([]);
+	});
+
+	it.each([
+		['closing the share sheet is an answer', 'AbortError'],
+		['a second tap while the share sheet is open changes nothing', 'InvalidStateError']
+	])('%s: nothing more is asked or saved', async (_, answer) => {
+		installed(refused(answer));
+		pdf();
+		await vi.runAllTimersAsync();
+		expect([saved.length, saveSheet.open]).toEqual([0, false]);
+	});
+
+	it('goes by the link as before where the share sheet takes no files or fails', async () => {
+		installed(async () => {}, { takes: false });
+		pdf();
+		expect(shared).toEqual([]);
+		installed(refused('DataError'));
+		pdf();
+		await vi.runAllTimersAsync();
+		expect(saved.map(({ blob, name }) => [blob.type, name])).toEqual([
+			['application/pdf', 'Slide 5.pdf'],
+			['application/pdf', 'Slide 5.pdf']
+		]);
+		expect(saveSheet.open).toBe(false);
+	});
+
+	it('an event still goes to the calendar, and a Mac still has its downloads', () => {
+		installed(async () => {});
+		download(new Blob(['BEGIN'], { type: EVENT }), 'Esame.ics');
+		installed(async () => {}, { ios: false });
+		pdf();
+		expect(shared).toEqual([]);
+		expect(saved.map(({ name }) => name)).toEqual(['Esame.ics', 'Slide 5.pdf']);
+	});
 });

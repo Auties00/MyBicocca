@@ -24,5 +24,7 @@
 	"ui_keys_step": "Next or previous item",
 	"ui_keys_close": "Close the open item",
 	"ui_previous": "Previous",
-	"ui_next": "Next"
+	"ui_next": "Next",
+	"ui_save_ready": "The file is ready. To keep it on your device, choose “Save to Files”.",
+	"ui_save_or_share": "Save or share"
 }
