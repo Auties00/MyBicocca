@@ -6,6 +6,8 @@ import {
 	type CoffeecAppBearerAuth,
 	type CoffeecAppPaymentSystem
 } from '@mybicocca/data-api/coffeecapp';
+import { NetworkError } from '#lib/api/errors.ts';
+import { toDataError, type DataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import {
 	parseTransactionStatus,
@@ -90,7 +92,34 @@ export async function paymentSystems(
 
 /** A card top-up either went through, or waits for the bank's check (3-D Secure) at `url`. */
 export type RechargeResult =
-	{ kind: 'completed' } | { kind: 'verify'; transactionId: string; url: string };
+	{ kind: 'completed' } | { kind: 'verify'; uid: string; transactionId: string; url: string };
+
+/** A payment was sent and no answer says whether it went through: sent again, it might be paid twice. */
+export class PaymentUnclearError extends Error {
+	override readonly name = 'PaymentUnclearError';
+}
+
+/** Sends a payment: only an answer that surely refuses it, or a device known offline, leaves it unpaid. */
+async function paying<T>(send: () => Promise<T>): Promise<T> {
+	if (typeof navigator !== 'undefined' && navigator.onLine === false)
+		throw new NetworkError('Offline', { offline: true });
+	try {
+		return await send();
+	} catch (error) {
+		if (isUnauthorized(error) || isRefusal(toDataError(error))) throw error;
+		throw new PaymentUnclearError('No clear answer to a payment', { cause: error });
+	}
+}
+
+/** An answer that says no, or a relay that let nothing through; 408 and 499 only say that nobody waited longer. */
+function isRefusal(error: DataError): boolean {
+	return error.kind === 'rejected'
+		? error.status !== 408 && error.status !== 499
+		: ['auth', 'forbidden', 'not_found', 'relay'].includes(error.kind);
+}
+
+/** What a top-up answered with success may say without having been paid. */
+const NOT_PAID = /^(not_verified|pending|open|failed|rejected|error|cancell?ed)$/i;
 
 export function rechargeWithCard(
 	scope: SessionScope,
@@ -99,22 +128,27 @@ export function rechargeWithCard(
 	amountMilliEuros: number
 ): Promise<RechargeResult> {
 	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		const { status, nextOperation, transactionId, url } =
-			await scope.api.coffeecApp.payments.rechargeWithCard(
+		const { status, nextOperation, transactionId, url } = await paying(() =>
+			scope.api.coffeecApp.payments.rechargeWithCard(
 				uid,
 				{ amount: amountMilliEuros, cardId, walletId },
 				auth
-			);
-		return status === 'not_verified' && nextOperation === 'retry' && transactionId && url
-			? { kind: 'verify', transactionId, url }
-			: { kind: 'completed' };
+			)
+		);
+		if (status === 'not_verified' && nextOperation === 'retry' && transactionId && url)
+			return { kind: 'verify', uid, transactionId, url };
+		if (status && NOT_PAID.test(status))
+			throw new PaymentUnclearError(`A top-up was answered "${status}"`);
+		// Which word means paid isn't documented: another one counts as paid, and is there to be found.
+		if (status?.toLowerCase() !== 'ok') console.warn('CoffeecApp answered a top-up with', status);
+		return { kind: 'completed' };
 	});
 }
 
 /** Completes a card top-up once the bank's check is done; until then nothing is credited. */
 export function confirmCardRecharge(scope: SessionScope, transactionId: string): Promise<void> {
 	return withCoffeecAppAuth(scope, (uid, auth) =>
-		scope.api.coffeecApp.payments.confirmCardRecharge(uid, { transactionId }, auth)
+		paying(() => scope.api.coffeecApp.payments.confirmCardRecharge(uid, { transactionId }, auth))
 	);
 }
 
@@ -185,7 +219,11 @@ export class DispenserRejectedError extends Error {
 	}
 }
 
-/** Opens a pay session on an online machine from its sticker code; returns the transaction id. */
+/**
+ * Opens a pay session on an online machine from its sticker code; returns the transaction id.
+ *
+ * @throws PaymentUnclearError When the machine may have been opened, and charge, all the same.
+ */
 export function openDispenser(scope: SessionScope, sticker: string): Promise<string> {
 	const code = sticker.trim();
 	return withCoffeecAppAuth(scope, async (uid, auth) => {
@@ -197,10 +235,12 @@ export function openDispenser(scope: SessionScope, sticker: string): Promise<str
 		);
 		if (!info.exists) throw new DispenserRejectedError('unknown_machine');
 		if (info.disabled) throw new DispenserRejectedError('disabled');
-		const opened = await dispensers.openTransaction(
-			uid,
-			withSpecDefaults(decodeCoffeecAppOpenTransactionRequest, { sticker: code }),
-			auth
+		const opened = await paying(() =>
+			dispensers.openTransaction(
+				uid,
+				withSpecDefaults(decodeCoffeecAppOpenTransactionRequest, { sticker: code }),
+				auth
+			)
 		);
 		if (!opened.transactionId) throw new DispenserRejectedError('unknown_machine');
 		return opened.transactionId;
@@ -230,16 +270,18 @@ export async function closeDispenser(scope: SessionScope, transactionId: string)
 	).catch(() => {});
 }
 
-/** Records an offline machine's vend server-side; the machine is then told OK over Bluetooth. */
+/** Records an offline machine's vend server-side, which charges it; the machine is then told OK over Bluetooth. */
 export function recordOfflineVend(scope: SessionScope, qr: OfflineDispenserQr): Promise<void> {
 	return withCoffeecAppAuth(scope, async (uid, auth) => {
-		await scope.api.coffeecApp.dispensers.recordOfflineTransaction(
-			uid,
-			{
-				sticker: qr.machineId,
-				vends: [{ amount: qr.amountMilliEuros, currency: qr.currency, selection: '' }]
-			},
-			auth
+		await paying(() =>
+			scope.api.coffeecApp.dispensers.recordOfflineTransaction(
+				uid,
+				{
+					sticker: qr.machineId,
+					vends: [{ amount: qr.amountMilliEuros, currency: qr.currency, selection: '' }]
+				},
+				auth
+			)
 		);
 	});
 }

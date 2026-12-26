@@ -30,9 +30,11 @@
 	interface Props {
 		scope: SessionScope;
 		cards: readonly CoffeecAppCreditCard[];
+		/** The link has ended: the cards stand, with nothing to do with them. */
+		ended: boolean;
 	}
 
-	let { scope, cards }: Props = $props();
+	let { scope, cards, ended }: Props = $props();
 
 	const reasonId = $props.id();
 
@@ -109,12 +111,14 @@
 
 <Panel id="cards" title={m.coffeecapp_cards()}>
 	{#snippet actions()}
-		<IconButton
-			icon={IconPlus}
-			label={m.coffeecapp_add_card()}
-			loading={adding}
-			onclick={addCard}
-		/>
+		{#if !ended}
+			<IconButton
+				icon={IconPlus}
+				label={m.coffeecapp_add_card()}
+				loading={adding}
+				onclick={addCard}
+			/>
+		{/if}
 	{/snippet}
 	{#if failure}
 		<Banner tone="danger" role="alert" message={failure} ondismiss={() => (failure = '')} />
@@ -158,14 +162,16 @@
 						<p class="title">{cardLabel(card)}</p>
 						{#if expiry}<p>{m.coffeecapp_card_expiry({ date: expiry })}</p>{/if}
 					</div>
-					<IconButton
-						icon={IconTrash}
-						label={m.coffeecapp_remove_card_named({ card: cardLabel(card) })}
-						onclick={() => {
-							cardToRemove = card;
-							confirmOpen = true;
-						}}
-					/>
+					{#if !ended}
+						<IconButton
+							icon={IconTrash}
+							label={m.coffeecapp_remove_card_named({ card: cardLabel(card) })}
+							onclick={() => {
+								cardToRemove = card;
+								confirmOpen = true;
+							}}
+						/>
+					{/if}
 				</li>
 			{/each}
 		</ul>

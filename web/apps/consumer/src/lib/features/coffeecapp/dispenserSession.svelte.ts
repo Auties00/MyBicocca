@@ -1,6 +1,8 @@
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { toast } from '#lib/ui/toast.svelte.ts';
 import {
 	DispenserRejectedError,
+	PaymentUnclearError,
 	closeDispenser,
 	dispenserStatus,
 	openDispenser,
@@ -18,6 +20,7 @@ import {
 	type OfflineDispenserQr,
 	type TransactionStatus
 } from './dispenser.ts';
+import { describeError, dispenserErrorText } from './errors.ts';
 import { invalidateAccount } from './session.ts';
 
 export type DispenserError =
@@ -30,7 +33,9 @@ export type DispenserError =
 	| 'offline_failed'
 	/** The vend was recorded but the machine never got the go-ahead: the student may be charged. */
 	| 'unconfirmed'
-	/** The session's status couldn't be read for too long: it may still be open on the machine. */
+	/** Nothing says whether the vend was recorded: the student may be charged. The machine was told not to pour. */
+	| 'unclear'
+	/** Whether the session opened isn't known, or its status couldn't be read for too long: it may be open on the machine. */
 	| 'lost';
 
 export type DispenserView =
@@ -39,7 +44,13 @@ export type DispenserView =
 	| { kind: 'online'; transactionId: string; status: TransactionStatus }
 	/** `phase` is null until the student confirms the amount (Web Bluetooth needs that click). */
 	| { kind: 'offline'; qr: OfflineDispenserQr; phase: OfflinePhase | null }
-	| { kind: 'error'; error: DispenserError; detail?: string };
+	| DispenserFailure;
+
+export interface DispenserFailure {
+	kind: 'error';
+	error: DispenserError;
+	detail?: string;
+}
 
 /** What a session does with the outside world, so it can be driven without it in tests. */
 export interface DispenserApi {
@@ -52,6 +63,8 @@ export interface DispenserApi {
 	/** A session has ended: the balance has likely changed. */
 	settled(): void;
 	describe(error: unknown): string;
+	/** Says what became of a payment whose dialog is gone. */
+	tell(failure: DispenserFailure): void;
 }
 
 /** The API bound to one account: a session never acts on another, even if the page switches. */
@@ -67,8 +80,28 @@ export function dispenserApi(
 		authorize: authorizeOfflineVend,
 		bluetoothSupported: isBluetoothSupported,
 		settled: () => invalidateAccount(scope),
-		describe
+		describe,
+		tell: ({ error, detail }) => {
+			const { title, body } = dispenserErrorText(error);
+			toast.error(title, {
+				description: detail ?? body,
+				duration: 0,
+				afterLock: 'same-account'
+			});
+		}
 	};
+}
+
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
+const sessions = new Map<string, DispenserSession>();
+
+/** The account's session with a payment still out, which its next dialog shows; else a new one. */
+export function dispenserSession(scope: SessionScope): DispenserSession {
+	const kept = sessions.get(scope.account.id);
+	if (kept?.out) return kept;
+	const session = new DispenserSession(dispenserApi(scope, (error) => describeError(error)));
+	sessions.set(scope.account.id, session);
+	return session;
 }
 
 export interface PollingOptions {
@@ -87,7 +120,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Paying at one dispenser: an online machine's sticker opens a session the machine then charges
  * against, polled until it ends; an offline machine's QR is authorised over Bluetooth once the
  * student confirms the amount. A session that ends, or is replaced, stops answering: `#run` tells
- * a late reply from an older one.
+ * a late reply from an older one. Only an offline machine's payment that was sent goes on when its
+ * dialog is gone: nothing else starts until its end, which is then told outside the dialog.
  */
 export class DispenserSession {
 	view = $state.raw<DispenserView>({ kind: 'entry' });
@@ -95,10 +129,24 @@ export class DispenserSession {
 	readonly #api: DispenserApi;
 	readonly #polling: PollingOptions;
 	#run = 0;
+	#out = false;
+	/** The dialog of the payment that is out is gone. */
+	#left = false;
 
 	constructor(api: DispenserApi, polling: Partial<PollingOptions> = {}) {
 		this.#api = api;
 		this.#polling = { ...DEFAULT_POLLING, ...polling };
+	}
+
+	/** An offline machine's payment was sent, and isn't over. */
+	get out(): boolean {
+		return this.#out;
+	}
+
+	/** The dialog is there again: whether a payment is still out for it to show. */
+	resume(): boolean {
+		this.#left = false;
+		return this.#out;
 	}
 
 	/** Something is in progress that closing the dialog would cut short. */
@@ -112,6 +160,7 @@ export class DispenserSession {
 
 	/** Acts on a scanned or typed code. Below a cent of balance no machine opens. */
 	async submit(raw: string, lowBalance: boolean): Promise<void> {
+		if (this.#out) return;
 		const parsed = parseDispenserCode(raw);
 		switch (parsed.kind) {
 			case 'bill':
@@ -145,6 +194,13 @@ export class DispenserSession {
 			this.view = { kind: 'online', transactionId, status: 'open' };
 			void this.#poll(transactionId, run);
 		} catch (error) {
+			if (error instanceof PaymentUnclearError) {
+				const lost: DispenserFailure = { kind: 'error', error: 'lost' };
+				this.#api.settled();
+				if (run === this.#run) this.view = lost;
+				else this.#api.tell(lost);
+				return;
+			}
 			if (run !== this.#run) return;
 			this.view =
 				error instanceof DispenserRejectedError
@@ -174,6 +230,7 @@ export class DispenserSession {
 				if (++errors >= maxErrors && run === this.#run) {
 					this.#run++;
 					this.view = { kind: 'error', error: 'lost' };
+					this.#api.settled();
 				}
 				continue;
 			}
@@ -203,37 +260,61 @@ export class DispenserSession {
 		try {
 			await this.#api.authorize(
 				qr,
-				() => this.#api.recordVend(qr),
+				async () => {
+					// Left before it was sent: it isn't.
+					if (run !== this.#run) throw new BluetoothError('cancelled');
+					this.#out = true;
+					await this.#api.recordVend(qr);
+				},
 				(phase) => {
 					if (run === this.#run && this.view.kind === 'offline')
 						this.view = { ...this.view, phase };
 				}
 			);
 			this.#api.settled();
+			if (this.#left) this.view = { kind: 'entry' };
 		} catch (error) {
+			const view = this.#failed(qr, error);
+			if (view.kind === 'error' && (view.error === 'unclear' || view.error === 'unconfirmed'))
+				this.#api.settled();
 			if (run !== this.#run) return;
-			if (error instanceof BluetoothError) {
-				this.view =
-					error.failure === 'cancelled'
-						? { kind: 'offline', qr, phase: null }
-						: {
-								kind: 'error',
-								error:
-									error.failure === 'off'
-										? 'bluetooth_off'
-										: error.failure === 'unconfirmed'
-											? 'unconfirmed'
-											: 'offline_failed'
-							};
-				if (error.failure === 'unconfirmed') this.#api.settled();
-				return;
+			if (this.#left && view.kind === 'error') this.#api.tell(view);
+			this.view = this.#left ? { kind: 'entry' } : view;
+		} finally {
+			// One left before it was sent may end after another was begun: that one goes on.
+			if (run === this.#run) {
+				this.#out = false;
+				this.#left = false;
 			}
-			this.view = { kind: 'error', error: 'offline_failed', detail: this.#api.describe(error) };
 		}
 	}
 
-	/** Ends whatever is running; an open online session is closed on the server too. */
+	/** Where the view goes when authorising `qr`'s machine failed. */
+	#failed(qr: OfflineDispenserQr, error: unknown): DispenserView {
+		if (error instanceof PaymentUnclearError) return { kind: 'error', error: 'unclear' };
+		if (!(error instanceof BluetoothError))
+			return { kind: 'error', error: 'offline_failed', detail: this.#api.describe(error) };
+		switch (error.failure) {
+			case 'cancelled':
+				return { kind: 'offline', qr, phase: null };
+			case 'off':
+				return { kind: 'error', error: 'bluetooth_off' };
+			case 'unconfirmed':
+				return { kind: 'error', error: 'unconfirmed' };
+			default:
+				return { kind: 'error', error: 'offline_failed' };
+		}
+	}
+
+	/**
+	 * Ends whatever is running; an open online session is closed on the server too. A payment that
+	 * was sent can't be ended: it goes on, and its end is told.
+	 */
 	end(): void {
+		if (this.#out) {
+			this.#left = true;
+			return;
+		}
 		this.#run++;
 		const view = this.view;
 		if (view.kind === 'online' && !isTerminalStatus(view.status)) {

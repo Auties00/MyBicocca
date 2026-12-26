@@ -23,12 +23,8 @@
 	import TextField from '#lib/ui/TextField.svelte';
 	import type { OfflinePhase } from '../bluetooth.ts';
 	import { isFailedStatus, isTerminalStatus, type TransactionStatus } from '../dispenser.ts';
-	import {
-		DispenserSession,
-		dispenserApi,
-		type DispenserError
-	} from '../dispenserSession.svelte.ts';
-	import { describeError } from '../errors.ts';
+	import { dispenserSession } from '../dispenserSession.svelte.ts';
+	import { dispenserErrorText } from '../errors.ts';
 	import { formatMilliEuros } from '../model.ts';
 
 	interface Props {
@@ -43,7 +39,7 @@
 
 	// The page re-creates this dialog per account, so the session's account never changes.
 	// svelte-ignore state_referenced_locally
-	const session = new DispenserSession(dispenserApi(scope, (error) => describeError(error)));
+	const session = dispenserSession(scope);
 	const view = $derived(session.view);
 	const formId = $props.id();
 
@@ -57,8 +53,12 @@
 	// Leaving the page mid-session ends it too: the dialog's own close never runs.
 	$effect(() => () => session.end());
 
-	/** Opens on the camera when the browser has one, else on the code field. */
+	/** Opens on a payment still under way, else on the camera when the browser has one, else on the code field. */
 	export async function show() {
+		if (session.resume()) {
+			open = true;
+			return;
+		}
 		session.end();
 		code = '';
 		codeError = undefined;
@@ -83,50 +83,6 @@
 		await tick();
 		if (canScan) scanning = true;
 		else input?.focus();
-	}
-
-	function errorText(kind: DispenserError): { title: string; body: string } {
-		switch (kind) {
-			case 'invalid_qr':
-				return {
-					title: m.coffeecapp_dispenser_invalid_title(),
-					body: m.coffeecapp_dispenser_invalid()
-				};
-			case 'bill_qr':
-				return {
-					title: m.coffeecapp_dispenser_invalid_title(),
-					body: m.coffeecapp_dispenser_bill()
-				};
-			case 'low_balance':
-				return { title: m.coffeecapp_dispenser_low_title(), body: m.coffeecapp_wallet_low() };
-			case 'rejected':
-				return {
-					title: m.coffeecapp_dispenser_rejected_title(),
-					body: m.coffeecapp_dispenser_rejected()
-				};
-			case 'bluetooth_unsupported':
-				return {
-					title: m.coffeecapp_dispenser_offline_title(),
-					body: m.coffeecapp_dispenser_bluetooth_unsupported()
-				};
-			case 'bluetooth_off':
-				return {
-					title: m.coffeecapp_dispenser_offline_title(),
-					body: m.coffeecapp_dispenser_bluetooth_off()
-				};
-			case 'offline_failed':
-				return {
-					title: m.coffeecapp_dispenser_offline_failed_title(),
-					body: m.coffeecapp_dispenser_offline_failed()
-				};
-			case 'unconfirmed':
-				return {
-					title: m.coffeecapp_dispenser_offline_failed_title(),
-					body: m.coffeecapp_dispenser_unconfirmed()
-				};
-			case 'lost':
-				return { title: m.coffeecapp_dispenser_lost_title(), body: m.coffeecapp_dispenser_lost() };
-		}
 	}
 
 	function statusText(status: TransactionStatus): string {
@@ -254,7 +210,7 @@
 			{/if}
 		</div>
 	{:else}
-		{@const text = errorText(view.error)}
+		{@const text = dispenserErrorText(view.error)}
 		<div role="alert">
 			<EmptyState
 				size="section"
@@ -302,6 +258,10 @@
 						ontopup();
 					}}>{m.coffeecapp_top_up()}</Button
 				>
+			{:else if view.error === 'unclear' || view.error === 'unconfirmed' || view.error === 'lost'}
+				<!-- The balance is looked at first: trying again isn't the way on. -->
+				<Button variant="ghost" onclick={again}>{m.coffeecapp_try_again()}</Button>
+				<Button variant="solid" onclick={() => (open = false)}>{m.ui_close()}</Button>
 			{:else}
 				<Button variant="ghost" onclick={() => (open = false)}>{m.coffeecapp_cancel()}</Button>
 				<Button variant="solid" onclick={again}>{m.coffeecapp_try_again()}</Button>
