@@ -404,10 +404,14 @@ function tabNames(): string[] {
 			continue;
 		}
 		drawn.push(tab);
+		// A translator puts the words in an element of its own, in the line: it is as wide as they are, and
+		// Firefox tells its scrollWidth beside a clientWidth of 0. The box round it cuts them.
+		let holder = name;
+		while (holder !== tab && styleOf(holder).display === 'inline') holder = holder.parentElement!;
 		// In fractions of a pixel: half a pixel too wide already ends in an ellipsis.
 		range.selectNodeContents(name);
-		const over = range.getBoundingClientRect().width - name.getBoundingClientRect().width;
-		if (over > 0.1 || name.scrollWidth > name.clientWidth + 1)
+		const over = range.getBoundingClientRect().width - holder.getBoundingClientRect().width;
+		if (over > 0.1 || holder.scrollWidth > holder.clientWidth + 1)
 			problems.push('A tab\u2019s name cut short: ' + describe(tab));
 	}
 	if (drawn.length && missing.length)
@@ -480,9 +484,35 @@ function atEnds<T>(e: Element, read: () => T): T {
 }
 
 /**
+ * The fixed bar that hides the last line of a text, nearly from one end to the other (round ends leave a
+ * letter free), at its middle or its lower part. A round button over a line's end is not meant, nor what
+ * a person opened or what goes by itself (a dialog, a sheet, a toast).
+ */
+function barOver(e: Element): Element | undefined {
+	const range = document.createRange();
+	range.selectNodeContents(e);
+	const line = [...range.getClientRects()].filter((r) => r.width >= 3 && r.height >= 5).pop();
+	if (!line) return undefined;
+	const steps = Math.max(10, Math.ceil(line.width / 8));
+	for (const part of [0.5, 0.8]) {
+		const over = new Map<Element, number>();
+		for (let i = 0; i <= steps; i++) {
+			const hit = document.elementFromPoint(line.left + 1 + ((line.width - 2) * i) / steps, line.top + line.height * part);
+			const bar = hit && !hit.closest('dialog,[popover],[data-no-pull]') ? fixedPart(hit) : undefined;
+			if (bar && !bar.contains(e)) over.set(bar, (over.get(bar) ?? 0) + 1);
+		}
+		for (const [bar, count] of over) if (count >= 0.85 * (steps + 1)) return bar;
+	}
+	return undefined;
+}
+
+/**
  * Whether the page's text can be scrolled to: the last one clear of the phone's tab bar, and the lowest
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
  * it stood in, whose last rows then stayed under the window with nothing left to scroll.
+ * No other fixed bar may lie over the page's last words either (the steps of a form). What such a bar
+ * holds has only the window to stay in: Firefox on Android scrolls as far as with its own bars shown, so
+ * without them the page ends above the window's foot, and the bar stands under its end.
  */
 function endOutOfReach(): string[] {
 	const html = document.documentElement;
@@ -500,26 +530,29 @@ function endOutOfReach(): string[] {
 			!e.closest('dialog,[popover],.maplibregl-map')
 	);
 	const found: string[] = [];
-	const last = texts[texts.length - 1];
+	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
+	const last = texts.filter((e) => !inBar(e)).pop();
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
 	const hidden = () => {
-		const r = last.getBoundingClientRect();
+		const r = last!.getBoundingClientRect();
 		if (r.bottom > bar!.getBoundingClientRect().top + 1) return 'stays under the tab bar';
-		const left = uncut(r, last.parentElement!, main);
+		const left = uncut(r, last!.parentElement!, main);
 		return left.width > 1 && left.height < 0.6 * Math.min(r.height, 16) ? 'is cut off by its box' : '';
 	};
 	const why = bar && last && html.scrollHeight > innerHeight + 1 ? atEnds(last, hidden) : '';
-	if (why) found.push(`The end of the page ${why}: ${describe(last)}`);
+	if (why) found.push(`The end of the page ${why}: ${describe(last!)}`);
+	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
+	if (over) found.push(`The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`);
 	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
 	let lowest: Element | undefined;
-	let past = end + 1;
+	let most = 1;
 	for (const e of texts) {
-		const bottom = shownEnd(e, main);
-		if (bottom > past) [lowest, past] = [e, bottom];
+		const past = shownEnd(e, main) - (inBar(e) ? innerHeight : end);
+		if (past > most) [lowest, most] = [e, past];
 	}
-	if (lowest) found.push(`The page ends ${Math.round(past - end)}px before its content: ${describe(lowest)}`);
+	if (lowest) found.push(`The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`);
 	return found;
 }
 
