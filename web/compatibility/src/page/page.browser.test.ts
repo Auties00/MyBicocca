@@ -625,6 +625,34 @@ for (const browserName of browsers)
 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
 		});
 
+		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
+			await open('clean');
+			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
+			await browser.execute(() => {
+				const box = 'position: fixed; inset: auto; left: 0; bottom: 0; margin: 0; width: 100%; max-width: none; border: 0; padding: 0;';
+				document.body.insertAdjacentHTML(
+					'beforeend',
+					`<dialog class="sheet" style="${box} height: 200px"><button style="position: absolute; bottom: 0; left: 0; width: 100%; height: 48px">Confirm</button>
+					<div class="toaster" popover="manual" style="${box} height: 60px">Saved <button>Undo</button></div></dialog>`
+				);
+				document.querySelector<HTMLDialogElement>('dialog.sheet')!.showModal();
+				document.querySelector<HTMLElement>('.toaster')!.showPopover();
+			});
+			const covered = async () => (await call('audit')).filter((p) => p.startsWith('Covered'));
+			const found = await covered();
+			assert.equal(found.length, 1, found.join(' | '));
+			assert.match(found[0]!, /^Covered: button "Confirm" by (div\.toaster|button "Undo")/);
+			// Above the button, as the app shows its messages.
+			await browser.execute(() => (document.querySelector<HTMLElement>('.toaster')!.style.bottom = '56px'));
+			assert.deepEqual(await covered(), []);
+			await browser.execute(() => {
+				const message = document.querySelector<HTMLElement>('.toaster')!;
+				message.style.bottom = '0';
+				message.hidePopover();
+			});
+			assert.deepEqual(await covered(), []);
+		});
+
 		test('the audit finds what is fixed to the page instead of the window', async () => {
 			await open('adrift');
 			const adrift = async () => (await call('audit')).filter((p) => p.startsWith('Fixed to the page'));
