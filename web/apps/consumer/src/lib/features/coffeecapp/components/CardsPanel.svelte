@@ -1,8 +1,12 @@
 <!--
 	Saved cards. Adding one happens on the card provider's form, in a tab of its own; coming back,
-	the list is read again and a new card is announced once it shows up in it.
+	the list is read again and a new card is announced once it shows up in it. Where no tab opens, a link
+	to the form is shown instead.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCreditCard from '~icons/ph/credit-card';
 	import IconPlus from '~icons/ph/plus';
 	import IconTrash from '~icons/ph/trash';
@@ -10,9 +14,11 @@
 	import type { SessionScope } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
+	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { addCardFormUrl, removeCard } from '../api.ts';
 	import { invalidateAccount } from '../session.ts';
@@ -28,8 +34,14 @@
 
 	let { scope, cards }: Props = $props();
 
+	const reasonId = $props.id();
+
 	let adding = $state(false);
 	let failure = $state('');
+	/** The provider's form, when no tab opened for it. */
+	let form = $state<ReturnType<typeof checkoutHref>>();
+	/** Nothing else was taken up while the form's address was asked for: its link may take the focus. */
+	let stayed = $state(false);
 	/** Kept until the dialog has faded out, so its message doesn't empty on the way. */
 	let cardToRemove = $state<CoffeecAppCreditCard | null>(null);
 	let confirmOpen = $state(false);
@@ -46,21 +58,46 @@
 		}
 	});
 
+	/*
+	 * As after a payment (InvoiceActions.svelte): on a phone the link can stand under the tab bar, and
+	 * adding a card would seem to have done nothing.
+	 */
+	const showWayOn: Attachment<HTMLElement> = (link) =>
+		untrack(() => {
+			link.focus({ preventScroll: true });
+			link.scrollIntoView({
+				block: 'center',
+				behavior: reducedMotion.current ? 'instant' : 'smooth'
+			});
+		});
+
+	/** The form is about to open: coming back from it, the cards are read again. */
+	function openedForm() {
+		const before = new Set(cards.map((card) => card.id));
+		cancelReturn?.();
+		cancelReturn = onReturn(() => {
+			form = undefined;
+			cardsBefore = before;
+			invalidateAccount(scope);
+		});
+	}
+
 	async function addCard() {
 		if (adding) return;
-		const before = new Set(cards.map((card) => card.id));
 		const tab = openPendingTab();
 		adding = true;
 		failure = '';
+		form = undefined;
 		try {
 			const href = checkoutHref(await addCardFormUrl(scope));
 			if (!href) throw new Error('No card form');
-			tab.go(href);
-			cancelReturn?.();
-			cancelReturn = onReturn(() => {
-				cardsBefore = before;
-				invalidateAccount(scope);
-			});
+			if (tab.go(href)) openedForm();
+			else {
+				/* Safari gives a pressed button no focus: the body has it. */
+				const at = document.activeElement ?? document.body;
+				stayed = at === document.body || at.closest('#cards') !== null;
+				form = href;
+			}
 		} catch (error) {
 			tab.close();
 			failure = describeError(error);
@@ -81,6 +118,28 @@
 	{/snippet}
 	{#if failure}
 		<Banner tone="danger" role="alert" message={failure} ondismiss={() => (failure = '')} />
+	{/if}
+	{#if form}
+		<!-- Read out as the link takes the focus, with its reason; else as it appears. -->
+		<Banner
+			tone="info"
+			role={stayed ? undefined : 'status'}
+			title={m.coffeecapp_add_card()}
+			ondismiss={() => (form = undefined)}
+		>
+			<span id={reasonId}>{m.payments_pay_blocked()}</span>
+			{#snippet actions()}
+				<Button
+					variant="solid"
+					size="sm"
+					href={form}
+					trailingIcon={IconArrowSquareOut}
+					aria-describedby={reasonId}
+					onclick={openedForm}
+					{@attach stayed && showWayOn}>{m.common_continue()}</Button
+				>
+			{/snippet}
+		</Banner>
 	{/if}
 	{#if cards.length === 0}
 		<EmptyState
