@@ -269,13 +269,11 @@
 		{:else if !settled}
 			<div role="status" aria-busy="true">
 				<span class="sr-only">{m.common_loading()}</span>
-				{#if gate.visible}
-					<div class="grid">
-						{#each [true, false, true, false, false, false] as withDeadlines, index (index)}
-							<CourseCardSkeleton deadlines={withDeadlines} />
-						{/each}
-					</div>
-				{/if}
+				<div class={['grid', { early: !gate.visible }]}>
+					{#each [true, false, true, false, false, false] as withDeadlines, index (index)}
+						<CourseCardSkeleton deadlines={withDeadlines} />
+					{/each}
+				</div>
 			</div>
 		{:else if visible.length === 0}
 			<EmptyState
@@ -371,6 +369,11 @@
 		margin: 0 0 calc(-1 * var(--sp-5));
 		padding: 0;
 		list-style: none;
+	}
+
+	/* Before the placeholder shows, only its room: the button after it would be pushed away. */
+	.early {
+		visibility: hidden;
 	}
 
 	.cell {
