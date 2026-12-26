@@ -573,8 +573,10 @@ export async function noAlerts(d: Device, where: string) {
  */
 export async function audit(d: Device, where: string, scope?: string) {
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
-	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412).
-	if (d.bars) await d.bars.fold(false);
+	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412). Not under an open menu:
+	// the swipe scrolls the list the menu was opened from, and the menu leaves the window with its button
+	// (iPad 26.5, a calendar's menu, 26 Dec 2026).
+	if (d.bars && (await d.call('layer', [], { again: true })) !== 'popover') await d.bars.fold(false);
 	let lines: string[] = [];
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
