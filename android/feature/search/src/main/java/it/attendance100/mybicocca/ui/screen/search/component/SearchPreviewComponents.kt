@@ -1214,7 +1214,7 @@ fun SearchInlineThemePhone(
 }
 
 /**
- * Right-inline miniature zigzag receipt preview matching the real [TaxesPage] `TaxInvoiceCard`
+ * Right-inline miniature zigzag receipt preview matching the real [TaxesPage] `InvoiceTicket`
  * (`DynamicCard` with primary/error serrated top & bottom borders on `surfaceContainerLowest`).
  * When multiple unpaid installments exist, shows a subtle stacked receipt edge behind it plus a
  * `+N` corner badge matching the inline theme preview's badge language.

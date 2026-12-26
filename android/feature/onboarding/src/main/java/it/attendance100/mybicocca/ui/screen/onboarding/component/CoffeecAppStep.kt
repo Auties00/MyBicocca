@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.zIndex
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppDispenserArt
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppFobArt
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -154,6 +155,7 @@ internal fun CoffeecAppLoginModalSheet(
     val locked = connectionState == ServiceConnectionState.Loading || awaitingSave
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        height = SheetHeight.WrapContent,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },

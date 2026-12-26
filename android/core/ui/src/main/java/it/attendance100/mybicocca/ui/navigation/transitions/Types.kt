@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.navigation.transitions
 
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.career.CareerId
 
 /**
  * Identity of a shared element across two nav entries: both sides of a transition must pass equal
@@ -23,5 +24,13 @@ sealed interface SharedElementKey {
      */
     data class ProfileHeroName(val accountId: AccountId) : SharedElementKey {
         override val id: String = "profile_hero_name_${accountId.value}"
+    }
+
+    /**
+     * Links a fattura's ticket in the Tasse list to the same ticket in its detail. Account-wide
+     * invoices are listed under every career, hence [careerId] in the identity.
+     */
+    data class InvoiceTicket(val careerId: CareerId?, val invoiceId: Long) : SharedElementKey {
+        override val id: String = "invoice_ticket_${careerId}_$invoiceId"
     }
 }

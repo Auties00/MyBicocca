@@ -240,6 +240,7 @@ android {
             java.directories.add("src/demo/java")
             kotlin.directories.add("src/demo/java")
             assets.directories.add("src/demo/assets")
+            res.directories.add("src/demo/res")
             manifest.srcFile("src/demo/AndroidManifest.xml")
         }
     }
