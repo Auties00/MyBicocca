@@ -396,6 +396,15 @@ export const TWO_LINES = 28;
 const TITLE_SMALL = 12 / 14;
 
 /**
+ * The width, in px, of a card that takes `share` of its column less `insets`. While the column has
+ * not been measured (0) nothing is known to be too narrow: the card says all its height has room
+ * for, and cuts what sticks out.
+ */
+export function cardWidth(column: number, share: number, insets: number): number {
+	return column > 0 ? Math.max(6, column * share - insets) : Infinity;
+}
+
+/**
  * How much a card of this size can say, in CSS pixels. Android's height thresholds; across, a
  * card prints its title only where the title's longest word and the time range fit whole (in
  * smaller type if need be: `tight`), else the short label over the start time, the label alone,

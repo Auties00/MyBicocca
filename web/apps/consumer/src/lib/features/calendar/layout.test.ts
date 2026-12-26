@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	cardDensity,
+	cardWidth,
 	layoutDay,
 	oddHourAlpha,
 	openingMinute,
@@ -395,6 +396,15 @@ describe('cardDensity', () => {
 		expect(cardDensity(200, 38, text)).toBe('compact');
 		expect(cardDensity(200, 118, text)).toBe('full');
 		expect(cardDensity(89, 118, text)).toBe('full');
+	});
+
+	it('says all its height has room for while its column has not been measured', () => {
+		expect(cardWidth(334, 1, 10)).toBe(324);
+		expect(cardWidth(40, 0.25, 10)).toBe(6);
+		const unknown = cardWidth(0, 0.5, 10);
+		expect(cardDensity(unknown, 118, text)).toBe('full');
+		expect(cardDensity(unknown, 38, text)).toBe('compact');
+		expect(cardDensity(unknown, 20, text)).toBe('mini');
 	});
 
 	it('sets the title smaller where only the smaller type fits', () => {

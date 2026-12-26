@@ -11,6 +11,7 @@
 	import {
 		cardBox,
 		cardDensity,
+		cardWidth,
 		clampZoom,
 		layoutDay,
 		oddHourAlpha,
@@ -288,7 +289,12 @@
 		element.scrollTop = scroll;
 	}
 
+	/*
+	 * The first width is read at once, so that the cards are drawn for it from the first frame; the
+	 * observer's first report can come later.
+	 */
 	function measure(element: HTMLElement) {
+		viewportWidth = element.clientWidth;
 		const observer = new ResizeObserver(([entry]) => {
 			viewportWidth = entry.contentRect.width;
 		});
@@ -457,7 +463,7 @@
 		}
 		const { top, height } = cardBox(placed, span.start, minutePx);
 		const start = placed.x === 0 ? leadInset : inset;
-		const width = Math.max(6, columnWidth * placed.width - start - inset);
+		const width = cardWidth(columnWidth, placed.width, start + inset);
 		return {
 			top: `${top}px`,
 			height: `${height}px`,
