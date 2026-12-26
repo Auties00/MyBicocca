@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoodleAuthChannelMessage } from '#lib/api/auth/moodleAuth.ts';
-import { deliverToOpener, listenForSignIn, onReturnToTab } from './moodleSignInChannel.ts';
+import {
+	deliverToOpener,
+	listenForSignIn,
+	onReturnToTab,
+	sayLeft,
+	wakeTaker
+} from './moodleSignInChannel.ts';
 import { acknowledges, finishSignIn } from './moodleSignInProtocol.ts';
 
 const ORIGIN = 'https://mybicocca.example';
@@ -123,6 +129,91 @@ describe('deliverToOpener', () => {
 	});
 });
 
+describe('wakeTaker', () => {
+	const wake = (onTaking = vi.fn(), signal?: AbortSignal) =>
+		wakeTaker('abc', { timeoutMs: 1_500, takingMs: 30_000, onTaking, signal });
+
+	it('closes on the answer, as the sign-in always has', async () => {
+		page(null);
+		const woken = wake();
+		const [channel] = FakeChannel.open;
+		expect(channel.said).toEqual([ready]);
+		channel.hear({ type: 'ack', state: 'abc' });
+		expect(await woken).toBe(true);
+	});
+
+	it('waits for a tab that said it is taking the tokens, past the first 1.5 s, and says so once', async () => {
+		page(null);
+		const onTaking = vi.fn();
+		const woken = wake(onTaking);
+		const [channel] = FakeChannel.open;
+		await vi.advanceTimersByTimeAsync(800);
+		channel.hear({ type: 'taking', state: 'other' });
+		expect(onTaking).not.toHaveBeenCalled();
+		channel.hear({ type: 'taking', state: 'abc' });
+		channel.hear({ type: 'taking', state: 'abc' });
+		expect(onTaking).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(20_000);
+		channel.hear({ type: 'ack', state: 'abc' });
+		expect(await woken).toBe(true);
+	});
+
+	it('stops waiting for it as its page goes, as the window that opened it closes, or after 30 s', async () => {
+		page(null);
+		const left = wake();
+		FakeChannel.open[0].hear({ type: 'taking', state: 'abc' });
+		FakeChannel.open[0].hear({ type: 'left', state: 'abc' });
+		expect(await left).toBe(false);
+
+		const opener = { postMessage: vi.fn(), closed: false };
+		page(opener);
+		const closed = wake();
+		FakeChannel.open.at(-1)!.hear({ type: 'taking', state: 'abc' });
+		opener.closed = true;
+		await vi.advanceTimersByTimeAsync(500);
+		expect(await closed).toBe(false);
+
+		page(null);
+		const late = wake();
+		FakeChannel.open.at(-1)!.hear({ type: 'taking', state: 'abc' });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await late).toBe(false);
+	});
+
+	it('gives up after 1.5 s on a tab that says nothing, or only answers late, as an older one does', async () => {
+		page(null);
+		const woken = wake();
+		const [channel] = FakeChannel.open;
+		/* A page going says `left` only after `taking`: alone it is not an answer. */
+		channel.hear({ type: 'left', state: 'abc' });
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(await woken).toBe(false);
+		channel.hear({ type: 'ack', state: 'abc' });
+	});
+
+	it('stops waiting as its own page goes', async () => {
+		page(null);
+		const leaving = new AbortController();
+		const woken = wake(vi.fn(), leaving.signal);
+		FakeChannel.open[0].hear({ type: 'taking', state: 'abc' });
+		leaving.abort();
+		expect(await woken).toBe(false);
+	});
+});
+
+describe('sayLeft', () => {
+	it('tells the sign-ins it was taking for that it goes, on the channel', () => {
+		page(null);
+		sayLeft(['abc', 'def']);
+		const [channel] = FakeChannel.open;
+		expect(channel.said).toEqual([
+			{ type: 'left', state: 'abc' },
+			{ type: 'left', state: 'def' }
+		]);
+		expect(channel.closed).toBe(true);
+	});
+});
+
 describe('listenForSignIn', () => {
 	it('acts on what it hears and answers the sign-in that sent it, naming its state', () => {
 		const window = page(null);
@@ -158,6 +249,24 @@ describe('listenForSignIn', () => {
 		expect(channel.closed).toBe(true);
 		window.message({ type: 'ready', state: 'abc' }, popup);
 		expect(onAction).toHaveBeenCalledTimes(heard);
+	});
+
+	it('answers `taking` at once where asked, by the same paths as its answer', () => {
+		const window = page(null);
+		const popup = { postMessage: vi.fn() };
+		const stop = listenForSignIn({
+			accepts: (state) => state === 'abc',
+			ownPopup: () => popup as unknown as Window,
+			onAction: (action, reply) => {
+				if (action.kind === 'take') reply('taking');
+			}
+		});
+		const [channel] = FakeChannel.open;
+		channel.hear({ type: 'ready', state: 'abc' });
+		expect(channel.said).toEqual([{ type: 'taking', state: 'abc' }]);
+		window.message({ type: 'ready', state: 'abc' }, popup);
+		expect(popup.postMessage).toHaveBeenLastCalledWith({ type: 'taking', state: 'abc' }, ORIGIN);
+		stop();
 	});
 
 	it('still answers a sign-in once it stopped listening, as the tokens are read after', () => {

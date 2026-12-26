@@ -35,6 +35,11 @@ export function elearningErrorCode(raw: string | null): ElearningErrorCode | 'un
 
 /** How long the sign-in waits for the tab holding its state to answer. */
 export const MOODLE_ACK_TIMEOUT_MS = 1_500;
+/**
+ * How long it waits for that tab's answer once the tab said it is taking the tokens (`taking`): the
+ * taking is storage work, slow in a tab just back from the background on a slow phone.
+ */
+export const MOODLE_TAKING_TIMEOUT_MS = 30_000;
 
 /**
  * The address to go back to, which is only ever the onboarding (`allowedPath`, with its query); any
@@ -121,7 +126,10 @@ export type SignInOutcome =
 export interface SignInDelivery {
 	/** Seals the tokens under the state (`leaveTokens`). */
 	leave: (state: string, tokens: MoodleTokens) => Promise<boolean>;
-	/** Wakes the tab holding the state: whether it answers within `ms`. */
+	/**
+	 * Wakes the tab holding the state: whether it answers within `ms`, or, once it said it is taking
+	 * the tokens, within `MOODLE_TAKING_TIMEOUT_MS` (sooner false if it closes or its page goes).
+	 */
 	acknowledged: (state: string, ms: number) => Promise<boolean>;
 	/**
 	 * Hands the tokens to the window that opened this one, and to it alone (where no state could be
@@ -150,6 +158,38 @@ export async function finishSignIn(
 	if (sameTab && returnPath !== null) return { kind: 'back', to: returnPath };
 	if (await delivery.acknowledged(state, MOODLE_ACK_TIMEOUT_MS)) return { kind: 'close' };
 	return returnPath === null ? { kind: 'no_opener' } : { kind: 'return', to: returnPath };
+}
+
+/**
+ * Runs one piece of work per key at a time: asked again while it runs, the same work's end answers
+ * (`joined`), and nothing runs beside it; asked once it ended, it runs anew.
+ */
+export function onePerKey<T>(): (
+	key: string,
+	work: () => Promise<T>
+) => Promise<{ joined: boolean; result: T }> {
+	const running = new Map<string, Promise<T>>();
+	return async (key, work) => {
+		const under = running.get(key);
+		if (under) return { joined: true, result: await under };
+		const done = work().finally(() => running.delete(key));
+		running.set(key, done);
+		return { joined: false, result: await done };
+	};
+}
+
+/**
+ * What a tab that said `taking` answers once it tried to take the tokens: its `ack` once it has them
+ * (`complete`) or had them already (`ack`); otherwise `left`, so the sign-in stops waiting at once and
+ * goes on as when nobody answers, the taking failed or nothing was left to take.
+ */
+export function afterTaking(
+	taken: MoodleTokens | 'failed' | undefined,
+	delivered: boolean
+): 'complete' | 'ack' | 'left' {
+	if (taken !== undefined && taken !== 'failed') return 'complete';
+	if (taken === undefined && delivered) return 'ack';
+	return 'left';
 }
 
 /** Whether an answer is for this sign-in: the one naming its state; any, opened without one. */

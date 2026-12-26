@@ -6,11 +6,12 @@
 	import type { MoodleAuthChannelMessage, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
 	import { handoffOpen, leaveFailure, leaveTokens } from '#lib/features/auth/moodleHandoffStore.ts';
-	import { deliverToOpener } from '#lib/features/auth/moodleSignInChannel.ts';
+	import { deliverToOpener, wakeTaker } from '#lib/features/auth/moodleSignInChannel.ts';
 	import {
 		acknowledges,
 		failureAddress,
 		finishSignIn,
+		MOODLE_TAKING_TIMEOUT_MS,
 		readSignInQuery,
 		type SignInOutcome
 	} from '#lib/features/auth/moodleSignInProtocol.ts';
@@ -91,7 +92,17 @@
 		phase = 'closing';
 		void finishSignIn(tokens, handoff, {
 			leave: (state, sealed) => leaveTokens(state, sealed, Date.now()),
-			acknowledged: (state, ms) => tell({ type: 'ready', state }, ms),
+			/*
+			 * Once the tab holding the state says it is taking the tokens, they are as good as delivered:
+			 * this tab says so and may be closed, while it waits for that tab to have taken them.
+			 */
+			acknowledged: (state, ms) =>
+				wakeTaker(state, {
+					timeoutMs: ms,
+					takingMs: MOODLE_TAKING_TIMEOUT_MS,
+					onTaking: () => (phase = 'delivered'),
+					signal: leaving.signal
+				}),
 			/* No state kept: the tokens go to the window that opened this one, never the channel. */
 			toOpener: (sealed, state, ms) =>
 				tell({ type: 'tokens', tokens: sealed, ...(state ? { state } : {}) }, ms, true)

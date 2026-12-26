@@ -11,8 +11,18 @@
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
 	import { canKeepHandoffs, openHandoff, takeTokens } from '../moodleHandoffStore.ts';
-	import { listenForSignIn, onReturnToTab } from '../moodleSignInChannel.ts';
-	import { remoteLoginUrl, type SignInMessageAction } from '../moodleSignInProtocol.ts';
+	import {
+		listenForSignIn,
+		onReturnToTab,
+		sayLeft,
+		type SignInAnswer
+	} from '../moodleSignInChannel.ts';
+	import {
+		afterTaking,
+		onePerKey,
+		remoteLoginUrl,
+		type SignInMessageAction
+	} from '../moodleSignInProtocol.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -169,17 +179,45 @@
 		 * one it goes back to the onboarding or says they were not. A read that fails is the
 		 * sign-in failing, here as much as anywhere: its tab is closed, not left to say it worked.
 		 */
+		/* The states whose sign-in was told `taking` and not yet answered: told `left` if the page goes. */
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
+		const taking = new Set<string>();
+		/*
+		 * One taking per state at a time: the tab coming back and the sign-in's `ready` (by its channel
+		 * and by its window) each ask for it, and a second taking beside the first would find nothing
+		 * left and say `left` while the first has the tokens. A later ask is answered by the first's end.
+		 */
+		const oneTaking = onePerKey<'complete' | 'ack' | 'left'>();
 		const take = (state: string, reply = () => {}) =>
-			void takeTokens(state, Date.now()).then((tokens) => {
-				if (tokens === 'failed') handleRemoteError('signin_failed', () => {});
-				else if (tokens !== undefined) completeTokens(tokens, reply);
-				else if (delivered) reply();
+			void oneTaking(state, () =>
+				takeTokens(state, Date.now()).then((tokens) => {
+					const next = afterTaking(tokens, delivered);
+					// A sign-in told `taking` and not to be answered stops waiting at once.
+					if (next === 'left' && taking.has(state)) sayLeft([state]);
+					if (tokens === 'failed') handleRemoteError('signin_failed', () => {});
+					else if (next === 'complete') completeTokens(tokens as MoodleTokens, reply);
+					else if (next === 'ack') reply();
+					return next;
+				})
+			).then(({ joined, result }) => {
+				// As completeTokens does: only a tab that has the sign-in says it has it.
+				if (joined && result !== 'left' && delivered) reply();
+				if (!joined) taking.delete(state);
 			});
 
-		const act = (action: SignInMessageAction, reply: () => void) => {
+		const act = (action: SignInMessageAction, reply: (answer?: SignInAnswer) => void) => {
 			switch (action.kind) {
 				case 'take':
-					take(action.state, reply);
+					/*
+					 * Said at once, before the storage work, which a tab just back from the background may
+					 * take seconds over: the sign-in then waits for the answer instead of opening the app in
+					 * its own tab.
+					 */
+					if (!handled) {
+						taking.add(action.state);
+						reply('taking');
+					}
+					take(action.state, () => reply());
 					break;
 				case 'tokens':
 					completeTokens(action.tokens, reply);
@@ -207,7 +245,14 @@
 
 		if (activePopup) watchPopup(activePopup);
 
+		/* Going with a sign-in told `taking` and not answered: it stops waiting and takes them itself. */
+		const leaving = () => {
+			if (taking.size) sayLeft(taking);
+		};
+		window.addEventListener('pagehide', leaving);
+
 		return () => {
+			window.removeEventListener('pagehide', leaving);
 			stopListening();
 			stopWatching();
 		};
