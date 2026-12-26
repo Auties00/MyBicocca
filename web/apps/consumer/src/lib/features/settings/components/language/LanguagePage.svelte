@@ -68,7 +68,7 @@
 				{@const checked = current === option.value}
 				<label class={['row', { checked }]}>
 					<input
-						class="sr-only"
+						class="over-label"
 						type="radio"
 						name="language"
 						value={option.value}
@@ -124,6 +124,8 @@
 	}
 
 	.row {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		gap: 16px;
@@ -159,27 +161,16 @@
 		outline-offset: -2px;
 	}
 
-	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
 	@supports not selector(:has(*)) {
-		.row {
-			position: relative;
-		}
-
 		.row input:focus-visible {
-			position: absolute;
-			inset: 0;
-			inline-size: 100%;
-			block-size: 100%;
-			margin: 0;
 			border: 0;
 			border-radius: inherit;
-			clip-path: none;
 			appearance: none;
 			background: none;
 			opacity: 1;
 			outline: 2px solid var(--focus);
 			outline-offset: -2px;
-			pointer-events: none;
 		}
 	}
 

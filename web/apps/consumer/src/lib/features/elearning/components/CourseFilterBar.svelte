@@ -66,7 +66,7 @@
 		{@const selected = option.token === value}
 		<label class={['chip', { selected }]}>
 			<input
-				class="sr-only"
+				class="over-label"
 				type="radio"
 				{name}
 				value={option.token}
@@ -141,6 +141,7 @@
 	.chip {
 		--h: 36px;
 		position: relative;
+		isolation: isolate;
 		display: inline-flex;
 		flex: none;
 		align-items: center;
@@ -189,23 +190,16 @@
 		outline-offset: -2px;
 	}
 
-	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
 	@supports not selector(:has(*)) {
 		.chip input:focus-visible {
-			position: absolute;
-			inset: 0;
-			inline-size: 100%;
-			block-size: 100%;
-			margin: 0;
 			border: 0;
 			border-radius: inherit;
-			clip-path: none;
 			appearance: none;
 			background: none;
 			opacity: 1;
 			outline: 2px solid var(--focus);
 			outline-offset: -2px;
-			pointer-events: none;
 		}
 	}
 

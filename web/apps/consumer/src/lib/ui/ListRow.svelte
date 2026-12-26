@@ -261,6 +261,7 @@
 
 	.inner {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 		grid-template-areas: 'leading main meta trailing chevron';

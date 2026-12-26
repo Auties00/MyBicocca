@@ -45,7 +45,7 @@
 				]}
 			>
 				<input
-					class="input"
+					class="input over-label"
 					type={multi ? 'checkbox' : 'radio'}
 					name={multi ? option.name : `${id}-${name}`}
 					value={option.value}
@@ -109,6 +109,7 @@
 
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: start;
@@ -161,11 +162,10 @@
 		box-shadow: inset 0 0 0 1.5px var(--warning);
 	}
 
-	.input {
-		position: absolute;
-		opacity: 0;
-		inline-size: 1px;
-		block-size: 1px;
+	/* What an answer holds to press or to scroll stays above its control. */
+	.label :global(:is(a, pre, table)) {
+		position: relative;
+		z-index: 2;
 	}
 
 	.knob {

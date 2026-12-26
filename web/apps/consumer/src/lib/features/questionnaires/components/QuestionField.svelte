@@ -116,7 +116,7 @@
 							: null}
 				<label class={['option', { selected }]}>
 					<input
-						class="native"
+						class="native over-label"
 						type={multiple ? 'checkbox' : 'radio'}
 						name={`q${question.id}`}
 						value={option.id}
@@ -244,15 +244,6 @@
 		white-space: nowrap;
 	}
 
-	/* The inputs stay real and focusable; the label draws them. */
-	.native {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		opacity: 0;
-		pointer-events: none;
-	}
-
 	.options {
 		display: grid;
 		gap: 6px;
@@ -260,6 +251,7 @@
 
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3);
@@ -289,23 +281,16 @@
 		outline-offset: 2px;
 	}
 
-	/* Chrome before 105 and Firefox before 121 have no :has(): the focused input, laid over its label, draws the ring. */
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
 	@supports not selector(:has(*)) {
 		.native:focus-visible {
-			position: absolute;
-			inset: 0;
-			inline-size: 100%;
-			block-size: 100%;
-			margin: 0;
 			border: 0;
 			border-radius: inherit;
-			clip-path: none;
 			appearance: none;
 			background: none;
 			opacity: 1;
 			outline: 2px solid var(--focus);
 			outline-offset: 2px;
-			pointer-events: none;
 		}
 	}
 

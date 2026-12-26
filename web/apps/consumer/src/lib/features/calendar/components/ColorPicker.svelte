@@ -61,7 +61,7 @@
 				style:--sw-c={option.swatch?.chroma}
 			>
 				<input
-					class="input"
+					class="input over-label"
 					type="radio"
 					{name}
 					value={option.key ?? ''}
@@ -101,17 +101,10 @@
 
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		inline-size: 32px;
 		block-size: 32px;
-		cursor: pointer;
-	}
-
-	.input {
-		position: absolute;
-		inset: 0;
-		margin: 0;
-		opacity: 0;
 		cursor: pointer;
 	}
 

@@ -409,6 +409,28 @@
 		border: 0;
 	}
 
+	/*
+	 * The unseen control of a label that draws the choice itself, laid over all of it, so that a press
+	 * lands on the control. A label passes a click on, but not in Firefox once the pointer has moved
+	 * 3 px since it went down, and Firefox for Android puts a finger's press that far away by itself.
+	 * The label needs `position: relative`, and `isolation: isolate` for the control to stay in it.
+	 */
+	.over-label {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		inline-size: 100%;
+		block-size: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: inherit;
+	}
+
+	/* Nothing to press: the label's words can be selected, and links in them followed. */
+	.over-label:disabled {
+		pointer-events: none;
+	}
+
 	.nums {
 		font-variant-numeric: tabular-nums;
 	}

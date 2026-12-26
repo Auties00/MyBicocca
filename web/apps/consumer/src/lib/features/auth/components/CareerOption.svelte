@@ -20,7 +20,7 @@
 <label class={['option', { checked, ended: view.ended }]}>
 	<!-- Named by the programme, described by the rest, so the choice is read before its details. -->
 	<input
-		class="input"
+		class="input over-label"
 		type="checkbox"
 		value={view.id}
 		{checked}
@@ -63,6 +63,7 @@
 <style>
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
@@ -122,13 +123,6 @@
 	 * clear of the sticky Continue bar below.
 	 */
 	.input {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		margin: 0;
-		opacity: 0;
-		cursor: inherit;
 		scroll-margin-block: 16px calc(88px + var(--safe-bottom));
 	}
 
