@@ -54,15 +54,72 @@ export const MIN_PART = 16;
 /**
  * What covers `target` where `hit` was found and scrolls with it: the hit's highest ancestor that does
  * not hold the target. Nothing for a bar that stays put (fixed or sticky): scrolling moves the target
- * from under it, and the strips below are pressed only once scrolled into view.
+ * from under it, and the strips below are pressed only once scrolled into view. What sticks inside a
+ * card (its title, while the card passes) goes with that card, which is then what covers.
  */
 function coverer(hit: Element, target: Element): Element | undefined {
 	let e = hit;
 	for (;;) {
-		if (/fixed|sticky/.test(styleOf(e).position)) return undefined;
-		if (!e.parentElement || e.parentElement.contains(target)) return e;
+		const { position } = styleOf(e);
+		if (position === 'fixed') return undefined;
+		if (!e.parentElement || e.parentElement.contains(target)) return position === 'sticky' ? undefined : e;
 		e = e.parentElement;
 	}
+}
+
+/** The corners and the middle of the square to press around a point, in the window. */
+const squareAt = (x: number, y: number, halfWidth: number, halfHeight = halfWidth) => [
+	[x, y],
+	[x - halfWidth, y - halfHeight],
+	[x + halfWidth, y - halfHeight],
+	[x - halfWidth, y + halfHeight],
+	[x + halfWidth, y + halfHeight]
+];
+
+/** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
+let stillClear: (() => boolean) | undefined;
+
+/** How far the page is scrolled from one place tried to the next, in `scrolledClear`. */
+const SCROLL_STEP = 8;
+
+/**
+ * Whether scrolling the page brings every point of the square from under what stays put over it. All is
+ * looked at in the middle of the window first, and in a low one that is where the floating button
+ * stands: of a small phone on its side 208 px show, the button from 66 to 118 (Android 13, CI run
+ * 51780356296). Tried only under something fixed or sticky; what stays covered at every place is covered.
+ * `under` takes what covers it once nothing that stays put does: the button may hide a card stacked over it.
+ */
+function scrolledClear(target: Element, square: number[][], under: (Element | null)[] = []): boolean {
+	const stays = (hit: Element | null) => {
+		for (let a = hit; a; a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return !a.contains(target);
+		return false;
+	};
+	if (!square.some(([x, y]) => stays(document.elementFromPoint(x, y)))) return false;
+	const home = scrollY;
+	const at = target.getBoundingClientRect();
+	const points = square.map(([x, y]) => [x - at.left, y - at.top]);
+	const above = Math.min(...points.map(([, y]) => y)),
+		below = Math.max(...points.map(([, y]) => y));
+	const v = view();
+	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) {
+		scrollWindow({ top: home + at.top + above - top });
+		// Read again: at the page's ends it goes less far, and a control may stick.
+		const hits = () => {
+			const now = target.getBoundingClientRect();
+			return points.map(([x, y]) => {
+				const from = now.top + y;
+				return from >= v.top && from < v.top + v.height ? document.elementFromPoint(now.left + x, from) : null;
+			});
+		};
+		const free = () => hits().every((hit) => belongs(hit, target));
+		if (free()) {
+			stillClear = free;
+			return true;
+		}
+		if (!under.length && hits().every((hit) => hit && !stays(hit))) under.push(...hits());
+	}
+	scrollWindow({ top: home });
+	return false;
 }
 
 /**
@@ -107,19 +164,14 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 			const half = MIN_PART / 2 - 1;
 			const x = Math.min(Math.max((p.left + p.right) / 2, v.left + half), v.left + v.width - half - 1),
 				y = Math.min(Math.max((p.top + p.bottom) / 2, v.top + half), v.top + v.height - half - 1);
-			square = [
-				[x, y],
-				[x - half, y - half],
-				[x + half, y - half],
-				[x - half, y + half],
-				[x + half, y + half]
-			];
+			square = squareAt(x, y, half);
 		} finally {
 			probe.remove();
 			if (!positioned) holder.style.position = before;
 		}
 		// Hit only once the control is static again: positioned, it would paint over what covers it.
 		if (square.every(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return true;
+		if (scrolledClear(target, square)) return true;
 	}
 	return false;
 }
@@ -142,6 +194,7 @@ function look(
 	explain = false,
 	block: ScrollLogicalPosition = 'center'
 ): string | undefined {
+	stillClear = undefined;
 	reveal(target, block, 'center');
 	const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
 	if (!boxes.length) return undefined;
@@ -171,7 +224,11 @@ function look(
 	if (spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return undefined;
 	// Overlapping cards may be stacked by design, each a step lower: an earlier one shows only a strip.
 	const blockers = [hit, ...spots.map(([a, b]) => document.elementFromPoint(a, b))];
-	if (reachableStrip(target, r, blockers)) return undefined;
+	// A 24 px target's square (WCAG 2.5.8), or the whole of a smaller one.
+	const half = (from: number, to: number) => Math.min(11, (to - from) / 2 - 1);
+	const under: (Element | null)[] = [];
+	if (scrolledClear(target, squareAt(x, y, half(left, right), half(top, bottom)), under)) return undefined;
+	if (reachableStrip(target, r, [...blockers, ...under])) return undefined;
 	// Where it was and how far the page could go, the first time: what cannot be scrolled clear.
 	const where = !explain
 		? ''
@@ -314,7 +371,7 @@ export async function audit(scope?: string): Promise<string[]> {
 			const target = pressedFor(e);
 			if (!shown(target)) continue;
 			const found = look(e, target);
-			if (found) later.push([e, target]);
+			if (found || stillClear) later.push([e, target]);
 		}
 		// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
 		// once the page has caught up covers it.
@@ -325,6 +382,11 @@ export async function audit(scope?: string): Promise<string[]> {
 			await pause(150);
 			const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
 			if (found) problems.push(found);
+			else if (stillClear) {
+				await frames(2);
+				await pause(150);
+				if (!stillClear()) problems.push('Covered again once the page has caught up: ' + describe(e));
+			}
 		}
 		const range = document.createRange();
 		for (const e of root.querySelectorAll('*')) {

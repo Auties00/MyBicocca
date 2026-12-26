@@ -40,6 +40,27 @@
 				width: 16px;
 				height: 16px;
 			}
+			/* Longer than the window, each: under a bar wherever the page is, and under the card over it but
+			   for its top, 24 px (a week's cards one over the other), 23 or 12. */
+			.pile {
+				position: relative;
+				height: 1200px;
+			}
+			.pile a {
+				position: absolute;
+				inset: 0 auto 0 0;
+				width: 65px;
+			}
+			.pile a + a {
+				top: 24px;
+				background: #cde;
+			}
+			#short-pile a + a {
+				top: 23px;
+			}
+			#sliver-pile a + a {
+				top: 12px;
+			}
 			/* Never clear of the banner: fixed, with the banner over most of it, wherever the page is. */
 			#pinned,
 			#pinned-next {
@@ -69,6 +90,12 @@
 		<main>
 			<div class="gap"></div>
 			<div id="good-row"><a id="good" href="#good">Good</a><a id="good-next" href="#next">Next</a></div>
+			<div class="gap"></div>
+			<div id="card-pile" class="pile"><a id="card" href="#card">Card</a><a href="#over">Over</a></div>
+			<div class="gap"></div>
+			<div id="short-pile" class="pile"><a id="short" href="#short">Short</a><a href="#over-short">Over</a></div>
+			<div class="gap"></div>
+			<div id="sliver-pile" class="pile"><a id="sliver" href="#sliver">Sliver</a><a href="#over-it">Over</a></div>
 			<div class="gap"></div>
 			<p id="smalls"><a class="small" id="small" href="#a">a</a><a class="small" href="#b">b</a></p>
 			<div class="gap"></div>
