@@ -84,7 +84,8 @@ export const middle = (b: Bounds) => ({ x: Math.round((b.left + b.right) / 2), y
 
 /**
  * The page's view on screen: the largest page-view node; else a Chromium browser's content view, less
- * the browser's controls over it; or null when none is shown.
+ * the browser's controls over it (Opera's, less the system's bars too: `operaView`); or null when none
+ * is shown.
  */
 export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
 	const ours = (n: UiNode) => !pkg || !n.pkg || n.pkg === pkg;
@@ -94,7 +95,32 @@ export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
 	// The described content view first: the compositor's own child may hold a surface too.
 	const contents = nodes.filter((n) => ours(n) && isContentView(nodes, n));
 	const content = contents.find((n) => n.desc !== '') ?? contents[0];
-	return content ? belowControls(content.bounds, nodes.filter(ours)) : null;
+	if (content) return belowControls(content.bounds, nodes.filter(ours));
+	return operaView(nodes, ours);
+}
+
+/**
+ * Opera's page view: its `chromium_container_view`, which Opera 105 lists with no WebView and no
+ * description, its page's own tree never in the dump. It spans the whole screen, the page drawn
+ * between Opera's own bars and the system's: the status bar above; Opera's address bar
+ * (`appbar_root`; its `appbar_container` reaches 32 px further, over the page's drawn top) at the top
+ * or in Opera's `bottom_bar` with the tabs' buttons; the navigation bar below. Every Opera scenario
+ * that swiped or measured the bars failed on "No page view on screen" (CI run 51822773776, 208 of the
+ * 241 failures of android-30-phone-opera-1; fixtures/opera-105-page-bar-*.xml, the page there seen
+ * from 257 to 1070 and from 145 to 966). Null without one.
+ */
+function operaView(nodes: UiNode[], ours: (n: UiNode) => boolean): Bounds | null {
+	const view = nodes.find((n) => ours(n) && /:id\/chromium_container_view$/.test(n.id) && area(n.bounds) > 0);
+	if (!view) return null;
+	// Bars across the screen only: a navigation bar at the side (a turned phone) takes no height.
+	const across = (n: UiNode) => n.bounds.right - n.bounds.left > n.bounds.bottom - n.bounds.top;
+	const bars = nodes.filter(
+		(n) =>
+			across(n) &&
+			((ours(n) && /:id\/(appbar_root|bottom_bar)$/.test(n.id)) ||
+				(n.pkg === 'com.android.systemui' && /:id\/(status_bar_container|navigation_bar_frame)$/.test(n.id)))
+	);
+	return belowControls(view.bounds, bars, /:id\/(appbar_root|bottom_bar|status_bar_container|navigation_bar_frame)$/);
 }
 
 /**
@@ -118,11 +144,11 @@ function isContentView(nodes: UiNode[], n: UiNode): boolean {
  * drawn over it (`control_container`, at the top or, the address bar moved, the bottom;
  * `bottom_controls`, a bottom toolbar). Controls scrolled away are not listed, and take nothing.
  */
-function belowControls(view: Bounds, nodes: UiNode[]): Bounds {
+function belowControls(view: Bounds, nodes: UiNode[], ids = /:id\/(control_container|bottom_controls)$/): Bounds {
 	const shown = { ...view };
 	const half = (view.top + view.bottom) / 2;
 	for (const c of nodes) {
-		if (!/:id\/(control_container|bottom_controls)$/.test(c.id) || area(c.bounds) === 0) continue;
+		if (!ids.test(c.id) || area(c.bounds) === 0) continue;
 		const b = c.bounds;
 		if (b.right <= view.left || b.left >= view.right || b.bottom <= view.top || b.top >= view.bottom) continue;
 		if ((b.top + b.bottom) / 2 < half) shown.top = Math.max(shown.top, b.bottom);
@@ -369,10 +395,15 @@ export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
  * a browser's "Dismiss".
  */
 const DECLINE =
-	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start|no,? grazie|non adesso|non ora|mai|non salvare mai|non consentire|non permettere|nega|rifiuta|blocca|salta|ignora|più tardi|dopo|forse più tardi|chiudi|nascondi|annulla|capito|continua|accetta|accetto|avvia)$/i;
+	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start|no,? grazie|non adesso|non ora|mai|non salvare mai|non consentire|non permettere|nega|rifiuta|blocca|salta|ignora|più tardi|dopo|forse più tardi|chiudi|nascondi|annulla|capito|ho capito|continua|accetta|accetto|avvia)$/i;
 
-/** Of those, what goes past a question rather than declining it. */
-const PAST = /^(continue|agree|accept|start|ok|got it|continua|accetta|accetto|avvia|capito)$/;
+/**
+ * Of those, what goes past a question rather than declining it. "Ho capito" is Opera 105's "Got it",
+ * the one way past its sheet about points earned for being the default browser, which covers the page
+ * (fixtures/opera-105-points-sheet.xml; CI runs 51822773776 and 51926555193, where nothing answered it
+ * and the scenarios after it found no page view).
+ */
+const PAST = /^(continue|agree|accept|start|ok|got it|continua|accetta|accetto|avvia|capito|ho capito)$/i;
 
 /** The first control that answers a question over the page, with the question's words. */
 export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; label: string; context: string } | null {
