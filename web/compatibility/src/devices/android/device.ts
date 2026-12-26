@@ -38,6 +38,7 @@ import {
 	type Settings,
 	type WindowMode
 } from '../device.ts';
+import { armClick, clicked } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
@@ -1428,8 +1429,12 @@ export class AndroidDevice implements Device {
 
 	async press(what: { css: string; text?: string }): Promise<void> {
 		const at = await this.#proven(what);
+		const armed = await armClick(this);
 		this.#actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
+		// Ended by its click (devices/clicked.ts): nothing may scroll before it.
+		const note = await clicked(this, what, armed);
+		if (note) console.log(`${describeControl(what)}: ${note}`);
 	}
 
 	/**

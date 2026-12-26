@@ -23,6 +23,7 @@ import type { PageApi } from '../../page/index.ts';
 import { within } from '../../time.ts';
 import {
 	DeviceDied,
+	describeControl,
 	Unsupported,
 	type CallOptions,
 	type Device,
@@ -30,6 +31,7 @@ import {
 	type Point,
 	type Settings
 } from '../device.ts';
+import { armClick, clicked } from '../clicked.ts';
 import { checkPolicies, readPage } from './browserPages.ts';
 import { PageCalls } from './calls.ts';
 import {
@@ -998,7 +1000,13 @@ class Desktop implements DesktopDevice {
 	}
 
 	press(what: { css: string; text?: string }): Promise<void> {
-		return this.guard(() => input.press(this, what));
+		return this.guard(async () => {
+			const armed = await armClick(this);
+			await input.press(this, what);
+			// Ended by its click (devices/clicked.ts), as on the phones: nothing may scroll before it.
+			const note = await clicked(this, what, armed);
+			if (note) console.log(`${describeControl(what)}: ${note}`);
+		});
 	}
 
 	fill(what: { css: string }, text: string): Promise<void> {

@@ -36,6 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
+import { armClick, clicked } from '../clicked.ts';
 import { explainMarkers, findMarkers, holdsStill, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -951,7 +952,11 @@ return true;`,
 			const { at, scale } = await this.mark(what);
 			await this.snapshot();
 			const p = toPoints(at, scale);
+			const armed = await armClick(this);
 			await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
+			// Ended by its click (devices/clicked.ts): nothing may scroll before it.
+			const note = await clicked(this, what, armed);
+			if (note) console.log(`${describeControl(what)}: ${note}`);
 			await delay(300);
 			// The markers were erased before the press: none may be left over the screen after it.
 			const { png } = await this.frame();

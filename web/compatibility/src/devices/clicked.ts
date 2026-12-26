@@ -1,0 +1,99 @@
+// A native press ends when its click has reached the page, not when the finger is up: until then
+// nothing may scroll, or the click goes to whatever came under the finger (page/press.ts). Every
+// device's `press` arms the page's count before its tap and waits here after it.
+import { setTimeout as delay } from 'node:timers/promises';
+import { Abandoned, DeviceDied, describeControl, type Device } from './device.ts';
+
+/** How long the click may take once the finger is up on an idle page: Firefox's came 4 to 16 ms after it. */
+export const CLICK_WAIT = 5000;
+/** How long the finger may take to reach the page at all, and the click a page that stays busy. */
+export const BUSY_WAIT = 20_000;
+/** The page's main thread held longer than this since the last ask: busy, its click may still be queued. */
+export const BUSY_HELD = 200;
+const POLL = 50;
+/** How long one question may wait for its answer; past it the page is taken as busy, not as gone. */
+const ASK = 2000;
+
+/** What a page that went, or a document without the suite's bundle, answers a call with. */
+const LEFT = /unload|navigat|no such window|window (already )?closed|target window|__ci|not ready|no longer|detached|discarded/i;
+
+type Calls = Pick<Device, 'call'>;
+
+const deviceGone = (error: unknown) => error instanceof DeviceDied || error instanceof Abandoned;
+
+/** Arms the page's count; the document's id, or null where the page cannot be asked (said by the wait). */
+export async function armClick(d: Calls): Promise<string | null> {
+	try {
+		return await d.call('pressArm', [], { timeout: 5000 });
+	} catch (error) {
+		if (deviceGone(error)) throw error;
+		return null;
+	}
+}
+
+/**
+ * Waits until the press's click has reached the page, or the press ended without one for a reason
+ * the page gives: its document went (a link, a form, a tab that closed itself: asked without `again`,
+ * a document that goes, or one without the suite's bundle, ends the wait at once), or the page
+ * prevented the touch's default itself. A press the browser cancelled fails here. So does one whose
+ * click did not come within `wait` of the finger's up while the page was idle (its main thread held
+ * no longer than `BUSY_HELD` at a time, page `pressSeen`). A page whose thread is held, or that does
+ * not answer, is busy and is waited for up to `busyWait` from the press; that is said where it was
+ * waited for past `wait`. What else ended the wait otherwise than by a click is given back, to be said.
+ */
+export async function clicked(
+	d: Calls,
+	what: { css: string; text?: string },
+	armed: string | null,
+	{ wait = CLICK_WAIT, busyWait = BUSY_WAIT }: { wait?: number; busyWait?: number } = {}
+): Promise<string | undefined> {
+	if (armed === null) return 'the page could not be asked before the press: its click not waited for';
+	const started = Date.now();
+	const last = started + busyWait;
+	let upAt: number | undefined;
+	let idleSince: number | undefined;
+	let busy = false;
+	const after = () => `${((Date.now() - started) / 1000).toFixed(1)} s after the press`;
+	// Said only where the busy page was waited for past the click's own time: a page busy for a
+	// moment as its click came is every page.
+	const waitedOn = () => busy && Date.now() - (upAt ?? started) > wait;
+	for (;;) {
+		const asked = Date.now();
+		let seen;
+		try {
+			seen = await d.call('pressSeen', [], { timeout: ASK });
+		} catch (error) {
+			if (deviceGone(error)) throw error;
+			// Thrown at once: the document went, or has no bundle; anything else is said, so that a channel
+			// that fails does not quietly leave a press unwatched. Only after the question's whole time: busy.
+			if (Date.now() - asked < ASK) {
+				const first = String(error instanceof Error ? error.message : error).split('\n')[0];
+				if (!LEFT.test(first)) return `the page could not be asked after the press (${first}): its click not waited for further`;
+				return waitedOn() ? `the press left the page ${after()}, the page busy meanwhile` : undefined;
+			}
+			busy = true;
+			if (Date.now() > last) return `the page gave no answer for ${busyWait / 1000} s after the press: its click not seen`;
+			continue;
+		}
+		const idle = seen ? seen.held <= BUSY_HELD : true;
+		if (!idle) busy = true;
+		if (!seen || seen.doc !== armed) return waitedOn() ? `the press left the page ${after()}, the page busy meanwhile` : undefined;
+		if (seen.click) return waitedOn() ? `its click came ${after()}, the page busy meanwhile` : undefined;
+		if (seen.prevented) return `the page kept the click from coming itself (finger up on ${seen.up ?? 'nothing'})`;
+		const where = `finger down on ${seen.down ?? 'nothing'}, up on ${seen.up ?? 'nothing'}`;
+		if (seen.cancelled) throw Error(`${describeControl(what)}: the browser cancelled the press (${where}): no click`);
+		// The click's time runs from the finger's up as it is first seen, and only while the page is idle:
+		// a hold of its thread starts it again.
+		if (seen.up) upAt ??= Date.now();
+		idleSince = idle ? (idleSince ?? Date.now()) : undefined;
+		if (upAt !== undefined && idleSince !== undefined && Date.now() - Math.max(upAt, idleSince) > wait)
+			throw Error(`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`);
+		if (Date.now() > last)
+			throw Error(
+				upAt !== undefined
+					? `${describeControl(what)}: no click reached the page in ${busyWait / 1000} s after the press, the page busy (${where})`
+					: `${describeControl(what)}: the finger never reached the page in ${busyWait / 1000} s (${where})`
+			);
+		await delay(POLL);
+	}
+}

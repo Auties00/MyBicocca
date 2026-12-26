@@ -233,6 +233,24 @@ describe('presses', () => {
 		assert.deepEqual(page.log, [], 'and does not press it');
 	});
 
+	it('never press again a control whose click did not come: a press may book a seat', async () => {
+		for (const said of [
+			'#go: the browser cancelled the press (finger down on BUTTON "Go", up on nothing): no click',
+			'#go: no click reached the page in 5 s after the finger was up, the page idle (finger down on BUTTON "Go", up on BUTTON "Go")',
+			'#go: no click reached the page in 20 s after the press, the page busy (finger down on BUTTON "Go", up on BUTTON "Go")',
+			'#go: the finger never reached the page in 20 s (finger down on nothing, up on nothing)'
+		]) {
+			const page = fake('page', 'http://127.0.0.1/');
+			let presses = 0;
+			page.device.press = async () => {
+				presses++;
+				throw Error(said);
+			};
+			await assert.rejects(runSteps(page.device, [press('#go')]), (error: Error) => error.message.includes(said));
+			assert.equal(presses, 1, `pressed once: ${said}`);
+		}
+	});
+
 	it('say a control is busy, not missing, when it stays busy', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		page.seek['#go'] = 'busy';

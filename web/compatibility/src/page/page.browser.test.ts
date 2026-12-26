@@ -219,6 +219,77 @@ for (const browserName of browsers)
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
 		});
 
+		test('pressArm counts what a press brings, a click that comes late too, a frame\u2019s as well', async () => {
+			await open('controls');
+			const doc = await call('pressArm');
+			const armed = await call('pressSeen');
+			assert.deepEqual(
+				{ ...armed, held: 0 },
+				{ doc, down: null, up: null, cancelled: false, click: null, prevented: false, held: 0 }
+			);
+			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
+			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.
+			await browser.execute(() => {
+				const button = document.querySelector('#save')!;
+				for (const type of ['pointerdown', 'pointerup']) button.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+			});
+			let seen = await call('pressSeen');
+			assert.match(seen?.down ?? '', /Save/);
+			assert.match(seen?.up ?? '', /Save/);
+			assert.equal(seen?.click, null, 'no click yet');
+			await browser.execute(() => document.querySelector<HTMLElement>('#save')!.click());
+			seen = await call('pressSeen');
+			assert.match(seen?.click ?? '', /Save/, 'the late click counted');
+			// A press the browser cancelled; one whose touch the page kept from clicking.
+			await call('pressArm');
+			await browser.execute(() => document.querySelector('#save')!.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })));
+			assert.equal((await call('pressSeen'))?.cancelled, true);
+			await call('pressArm');
+			await browser.execute(() => {
+				const button = document.querySelector('#save')!;
+				button.addEventListener('touchend', (event) => event.preventDefault(), { once: true });
+				button.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
+			});
+			assert.equal((await call('pressSeen'))?.prevented, true);
+			// A real click through the driver.
+			await call('pressArm');
+			await browser.$('#save').click();
+			assert.match((await call('pressSeen'))?.click ?? '', /Save/);
+			// The app's own listener on the window, in the capture phase, that stops the click (a tap beside
+			// an open menu, the turned phone's cover): registered after the bundle's, it cannot keep it from us.
+			await browser.execute(() =>
+				addEventListener('click', (event) => event.stopImmediatePropagation(), { capture: true, once: true })
+			);
+			await call('pressArm');
+			await browser.$('#save').click();
+			assert.match((await call('pressSeen'))?.click ?? '', /Save/, 'heard before the app stopped it');
+			// A button in a same-origin frame with no scripts of its own (a mirrored sign-in page).
+			await open('frames');
+			await call('pressArm');
+			await browser.execute(() => {
+				const frame = document.querySelector<HTMLIFrameElement>('#mirror')!;
+				frame.contentDocument!.querySelector<HTMLElement>('#inner')!.click();
+			});
+			assert.match((await call('pressSeen'))?.click ?? '', /Accedi/, 'the frame\u2019s click counted');
+			// A page given back by Back, from the back/forward cache where the browser keeps it: its old count
+			// is armed anew and hears the click, under the id it had (a page loaded again has a new one).
+			await open('controls');
+			const before = await call('pressArm');
+			await browser.execute(() => {
+				addEventListener('pageshow', (event) => ((window as Window & { __restored?: boolean }).__restored = event.persisted));
+			});
+			await open('clean');
+			await browser.back();
+			await browser.waitUntil(async () => (await browser.getUrl()).includes('/controls.html'), { timeout: 10000 });
+			const restored = await browser.execute(() => (window as Window & { __restored?: boolean }).__restored === true);
+			const again = await call('pressArm');
+			assert.equal(again === before, restored, restored ? 'restored: the same id' : 'loaded again: a new id');
+			await browser.$('#save').click();
+			const after = await call('pressSeen');
+			assert.equal(after?.doc, again);
+			assert.match(after?.click ?? '', /Save/, `the click counted on the page ${restored ? 'restored' : 'loaded again'}`);
+		});
+
 		test('seek finds a title a fixed dialog\u2019s own scrolling took above the window, and scrolls it back', async () => {
 			await open('fixed-scroll');
 			assert.equal(await call('seek', { css: '#sheet-title', text: 'Confirm the PIN' }), 'found');
