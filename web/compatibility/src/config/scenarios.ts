@@ -114,7 +114,7 @@ const tourAfterElearning = [
  * CoffeecApp, signed in to as the demo lets anyone: its panels (`#balance`, `#top-up`, `#tag`,
  * `#account`, `#cards`) then show. The demo's account has €2.85, a Visa ending 4242 and a linked tag.
  */
-const coffeecApp = [
+export const coffeecApp: readonly Step[] = [
 	fill('main input[type=tel]', '3330000000'),
 	fill('main input[type=password]', 'demo'),
 	press('main button[type=submit]', 'Accedi'),

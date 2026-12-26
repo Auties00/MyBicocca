@@ -1456,6 +1456,25 @@ for (const browserName of browsers)
 			assert.deepEqual(sound, { bad: [], widths: 81 });
 		});
 
+		test('the width sweep sees a column nothing stands in, and no hole in a bar or a set of cards', async () => {
+			await open('clean');
+			const found = await call('sweep', { route: '/fixtures/columns.html', from: 580, to: 720 });
+			assert.ok('bad' in found, JSON.stringify(found));
+			assert.deepEqual([found.bad[0]?.[0], found.bad.at(-1)?.[0], found.bad.length], [600, 696, 25]);
+			assert.match(found.bad[0][1], /^nothing stands in column 2 of div\.split "IndexList" \(400px empty of 200 \+ 400\)$/);
+		});
+
+		test('the width sweep sees a main part under its least width, and one that is not there', async () => {
+			await open('clean');
+			const job = { route: '/fixtures/columns.html', from: 700, to: 720 };
+			const narrow = await call('sweep', { ...job, least: { css: '.split .list', from: 704, width: 510 } });
+			assert.ok('bad' in narrow, JSON.stringify(narrow));
+			assert.deepEqual(narrow.bad.map(([width]) => width), [704, 705, 706, 707, 708]);
+			assert.match(narrow.bad[0][1], /^\.split \.list is under 510px wide \(504px\)$/);
+			const lost = await call('sweep', { ...job, least: { css: '.nowhere', from: 720, width: 1 } });
+			assert.deepEqual(lost, { bad: [[720, 'lost .nowhere']], widths: 21 });
+		});
+
 		test('the width sweep waits for the whole page before its first width', async () => {
 			await open('clean');
 			const late = await call('sweep', { route: '/fixtures/late-wide.html?halves', from: 480, to: 520 });

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Columns</title>
+<style>
+	body { margin: 0; }
+	.bar, .cards, .split { display: grid; }
+	.bar { grid-template-columns: 116px minmax(0, 1fr) 36px; block-size: 52px; }
+	.end { grid-column: 3; }
+	.cards { grid-template-columns: 1fr 1fr; }
+	.cards div, .split div { block-size: 100px; }
+	.index { display: none; }
+	/* The column comes at 600 px, what it is for at 700. */
+	@media (min-width: 600px) { .split { grid-template-columns: 200px minmax(0, 1fr); } }
+	@media (min-width: 700px) { .split .index { display: block; } }
+</style>
+</head>
+<body>
+<main>
+	<div class="bar"><b>Name</b><i class="end">End</i></div>
+	<h1>Columns</h1>
+	<div class="cards"><div>One card of a set of two columns</div></div>
+	<div class="split"><div class="index">Index</div><div class="list">List</div></div>
+	<div class="split" style="grid-template-columns: 200px minmax(0, 1fr)">
+		<section style="display: contents"><div>In a part</div><div>with no box of its own</div></section>
+	</div>
+</main>
+</body>
+</html>
