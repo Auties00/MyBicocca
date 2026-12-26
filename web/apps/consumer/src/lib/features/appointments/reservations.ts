@@ -1,6 +1,7 @@
 import { toDataError } from '#lib/data/errors.ts';
+import { keptData, type KeptData } from '#lib/data/keptData.ts';
 import { accountKey } from '#lib/data/keys.ts';
-import { cache, prefetch, setQueryData, type QueryOptions } from '#lib/data/query.svelte.ts';
+import type { QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import {
 	applySync,
@@ -12,42 +13,32 @@ import {
 	type Reservation
 } from './reservation.ts';
 
-const YEAR_MS = 365 * 24 * 60 * 60_000;
+/**
+ * The account's appointments booked on this browser. No server lists them, so nothing loads them:
+ * they live in the encrypted store, which signing out wipes, read before anything is written over
+ * them (keptData.ts). The demo starts with the persona's booking.
+ */
+function kept(scope: SessionScope): KeptData<Reservation[]> {
+	return keptData(accountKey(scope.account, 'appointments.reservations'), async () =>
+		__DEMO__ ? (await import('./demoReservations.ts')).demoReservations() : []
+	);
+}
+
+/** The kept appointments; while the storage gives no answer, not known (no list, an error). */
+export function reservationsQuery(scope: SessionScope): QueryOptions<Reservation[]> {
+	return kept(scope).query();
+}
 
 /**
- * The account's appointments booked on this browser. No server lists them, so nothing loads
- * them: they live in the encrypted query store, which signing out wipes, and a load only returns
- * what is kept (the demo starts with the persona's booking).
+ * Keeps a booking the portal made. It never fails nor waits for the storage: the booking is made
+ * whatever happens here, and a failure would invite a second one. Not saved, it is told so.
  */
-export function reservationsQuery(scope: SessionScope): QueryOptions<Reservation[]> {
-	const key = accountKey(scope.account, 'appointments.reservations');
-	return {
-		key,
-		load: async () => {
-			const kept = cache.peek<Reservation[]>(key).data;
-			if (kept !== undefined) return kept;
-			return __DEMO__ ? (await import('./demoReservations.ts')).demoReservations() : [];
-		},
-		policy: { staleMs: Number.POSITIVE_INFINITY, persist: true, encrypt: true, maxAgeMs: YEAR_MS }
-	};
-}
-
-/** Changes the kept list once it is read from storage, so nothing kept is overwritten unseen. */
-async function update(
-	scope: SessionScope,
-	change: (list: Reservation[]) => Reservation[]
-): Promise<void> {
-	const options = reservationsQuery(scope);
-	await prefetch(options);
-	setQueryData<Reservation[]>(options.key, (current = []) => change(current));
-}
-
 export function saveReservation(scope: SessionScope, reservation: Reservation): Promise<void> {
-	return update(scope, (list) => upsert(list, reservation));
+	return kept(scope).change((list) => upsert(list, reservation));
 }
 
 export function forgetReservation(scope: SessionScope, code: string): Promise<void> {
-	return update(scope, (list) => list.filter((item) => item.code !== code));
+	return kept(scope).change((list) => list.filter((item) => item.code !== code));
 }
 
 const syncedAt = new Map<string, number>();
@@ -61,9 +52,11 @@ export async function syncReservations(scope: SessionScope): Promise<void> {
 	const now = Date.now();
 	if (!isSyncDue(syncedAt.get(scope.account.id), now)) return;
 	syncedAt.set(scope.account.id, now);
-	const options = reservationsQuery(scope);
-	await prefetch(options);
-	const list = cache.peek<Reservation[]>(options.key).data ?? [];
+	// Not known while the storage gives no answer: nothing to check.
+	const list = await kept(scope)
+		.read()
+		.catch(() => undefined);
+	if (list === undefined) return;
 	const changes = await reconcile(list, now, (reservation) =>
 		scope.api.planning.reservations.getReservation(reservation.code, reservation.email).then(
 			(managed): PortalCheck => ({ kind: 'found', qrCode: managed.qrCode }),
@@ -72,7 +65,7 @@ export async function syncReservations(scope: SessionScope): Promise<void> {
 		)
 	);
 	if (changes.gone.size === 0 && changes.qrCodes.size === 0) return;
-	setQueryData<Reservation[]>(options.key, (current = []) => applySync(current, changes));
+	await kept(scope).change((current) => applySync(current, changes));
 }
 
 /**
