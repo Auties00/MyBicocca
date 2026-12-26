@@ -8,6 +8,7 @@ import type {
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { telemetry } from '#lib/telemetry/index.ts';
+import { errorCode, isOutOfSequence } from './format.ts';
 import { invalidateAttempts } from './queries.ts';
 import {
 	answered,
@@ -28,14 +29,29 @@ const FLAG_SAVE_MS = 1500;
  * otherwise), then finishes the attempt without them. From this late on the student checks.
  */
 const LATE_MS = 10_000;
+/** An answer that took longer, as on a phone that slept meanwhile, tells nothing of the time. */
+const SOON_MS = 10_000;
+/** This close to the end a save may arrive after it: it goes as a hand-in, which brings its answers. */
+const NEAR_MS = 120_000;
+/** How soon to hand in again after Moodle said time isn't up, for no reason known here. */
+const ASK_AGAIN_MS = 15_000;
 
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'offline';
 
 /**
  * `overdue`: time ran out on a quiz with a grace period, and Moodle waits for the submission
- * instead of closing the attempt.
+ * instead of closing the attempt. `running`: by Moodle's clock there is time left, and the attempt
+ * goes on with the answers saved.
  */
-export type SubmitResult = { ok: true; overdue: boolean } | { ok: false; error: DataError };
+export type SubmitResult =
+	{ ok: true; overdue: boolean; running?: boolean } | { ok: false; error: DataError };
+
+/** A step Moodle took of an attempt: the state it is in since, and the request's times by the device. */
+interface Step {
+	state: string;
+	sent: number;
+	received: number;
+}
 
 /** A question as the navigator and the submit check show it. */
 export interface NavItem {
@@ -63,6 +79,10 @@ interface Options {
 	autoSavePeriod: () => number | null;
 	/** When the attempt ends, in epoch milliseconds; null when nothing ends it. */
 	deadline: () => number | null;
+	/** Asks Moodle for the end again: the teacher may have moved it. */
+	renewDeadline?: () => Promise<void>;
+	/** A save found time up by Moodle's clock, and so submitted the attempt. */
+	onover?: (result: SubmitResult) => void;
 }
 
 /**
@@ -89,6 +109,13 @@ export class AttemptSession {
 	saveState = $state<SaveState>('idle');
 	saveError = $state.raw<DataError>();
 	summary = $state.raw<MoodleAttemptSummaryResponse>();
+
+	/** How far Moodle's clock is ahead of the device's, in milliseconds; undefined until known. */
+	ahead = $state<number>();
+	/** `ahead` was measured, not guessed. */
+	#sure = false;
+	/** Moodle took a step with some answers: the sequence checks known here are out of date. */
+	#stale = false;
 
 	/** The last submission's answers may have come too late for Moodle to take them. */
 	late = false;
@@ -133,9 +160,14 @@ export class AttemptSession {
 		return this.dirty && this.#past(0);
 	}
 
+	/** Moodle's time, in epoch milliseconds, as far as it is known. */
+	now(): number {
+		return Date.now() + (this.ahead ?? 0);
+	}
+
 	#past(ms: number): boolean {
 		const deadline = this.#options.deadline();
-		return deadline !== null && Date.now() >= deadline + ms;
+		return deadline !== null && this.now() >= deadline + ms;
 	}
 
 	async load(page: number): Promise<void> {
@@ -247,11 +279,25 @@ export class AttemptSession {
 		clearTimeout(this.#timer);
 		this.#timer = undefined;
 		if (this.#dirty.size === 0 || this.onlySubmits) return this.#saving ?? Promise.resolve();
+		const unknown = this.ahead === undefined && this.#options.deadline() !== null;
+		if (unknown || this.#past(-NEAR_MS)) return this.#saveInTime();
 		const slots = [...this.#dirty];
-		const data = toKeyValues(this.#fields(slots));
 		this.#dirty.clear();
 		this.saveState = 'saving';
-		const run = this.#save(this.#saving, slots, data);
+		return this.#queue(this.#save(this.#saving, slots));
+	}
+
+	/** Time may be up when it arrives: a plain save would then lose the answers. */
+	async #saveInTime(): Promise<void> {
+		this.saveState = 'saving';
+		const result = await this.handIn();
+		if (!result.ok) throw new DataFailure(result.error);
+		if (!result.running) this.#options.onover?.(result);
+		else if (this.saveError) throw new DataFailure(this.saveError);
+	}
+
+	/** Has the saves and the submission after `run` wait for it. */
+	#queue(run: Promise<void>): Promise<void> {
 		this.#saving = run;
 		run.then(
 			() => this.#settle(run),
@@ -260,11 +306,7 @@ export class AttemptSession {
 		return run;
 	}
 
-	async #save(
-		previous: Promise<void> | null,
-		slots: number[],
-		data: { name: string; value: string }[]
-	): Promise<void> {
+	async #save(previous: Promise<void> | null, slots: number[]): Promise<void> {
 		await previous?.catch(() => undefined);
 		if (this.#past(0)) {
 			// The end came while it waited: only the submission can bring these now.
@@ -273,6 +315,9 @@ export class AttemptSession {
 			return;
 		}
 		try {
+			// Moodle drops a save with an old sequence check, and says nothing.
+			if (this.#stale) await this.#takeChecks();
+			const data = toKeyValues(this.#fields(slots));
 			await this.#scope().api.moodle((moodle, auth) =>
 				moodle.quiz.saveAttempt(this.attemptId, data, auth, { preflightData: [] })
 			);
@@ -320,6 +365,12 @@ export class AttemptSession {
 	 * takes the sequence checks Moodle has now and saves again, keeping the student's answers.
 	 */
 	async resync(): Promise<void> {
+		await this.#takeChecks();
+		this.questions = this.questions.map((question) => this.#known[question.slot] ?? question);
+		await this.flush();
+	}
+
+	async #takeChecks(): Promise<void> {
 		const summary = await this.summarize();
 		for (const { slot, sequenceCheck } of summary.questions) {
 			const question = this.#known[slot];
@@ -329,23 +380,168 @@ export class AttemptSession {
 				fields: { ...question.fields, [`${question.prefix}:sequencecheck`]: String(sequenceCheck) }
 			};
 		}
-		this.questions = this.questions.map((question) => this.#known[question.slot] ?? question);
-		await this.flush();
+		this.#stale = false;
 	}
 
 	/**
-	 * Submits the attempt with the answers not saved yet. `timeUp` tells Moodle the timer ran out,
-	 * so it accepts the attempt as it stands.
+	 * Sends the answers not saved yet as a turned page of Moodle's own does, for Moodle's clock to
+	 * decide: with time left it saves them and the attempt goes on (`running`); with time up it
+	 * submits the attempt with them.
 	 */
-	async submit(timeUp = false): Promise<SubmitResult> {
+	async handIn(): Promise<SubmitResult> {
+		const result = this.#handIn(this.#saving);
+		void this.#queue(result.then(() => undefined));
+		return result;
+	}
+
+	async #handIn(previous: Promise<void> | null): Promise<SubmitResult> {
+		clearTimeout(this.#timer);
+		this.#timer = undefined;
+		await previous?.catch(() => undefined);
+		const slots = [...this.#dirty];
+		this.#dirty.clear();
+		const keep = () => {
+			for (const slot of slots) this.#dirty.add(slot);
+		};
+		try {
+			let refused: DataError | undefined;
+			let step: Step;
+			try {
+				step = await this.#step(slots, false);
+			} catch (error) {
+				const failure = toDataError(error);
+				if (!isOutOfSequence(failure)) {
+					// Moodle may have taken the step all the same.
+					this.#stale ||= slots.length > 0;
+					throw error;
+				}
+				/* The checks can only be asked for with time left, or Moodle closes the attempt: a step
+				   without answers tells. */
+				step = await this.#step([], false);
+				refused = failure;
+				if (this.#stale && step.state === 'inprogress') {
+					await this.#takeChecks();
+					step = await this.#step(slots, false);
+					refused = undefined;
+				}
+			}
+			if (step.state === 'inprogress') {
+				this.saveError = refused;
+				if (refused) {
+					// Another window moved the attempt on: whose answers stay is the student's choice.
+					keep();
+					this.saveState = 'error';
+				} else if (slots.length > 0) {
+					this.#stale = true;
+					this.saveState = this.#dirty.size > 0 ? 'pending' : 'saved';
+				}
+				if (this.ahead === undefined || this.#past(0)) await this.#learnClock(step);
+				// Now, as at the end it is too late to ask.
+				if (this.#stale) await this.#takeChecks().catch(() => undefined);
+				return { ok: true, overdue: false, running: true };
+			}
+			if (step.state === 'finished' || step.state === 'overdue') {
+				// By a clock not known, nothing says that these came in time.
+				const late = !this.#sure || this.#past(LATE_MS);
+				this.late = refused !== undefined || (slots.length > 0 && late);
+				// An answer given while the step was on its way isn't among those taken.
+				this.saveState = this.#dirty.size > 0 ? 'pending' : 'saved';
+			}
+			// It has the answers, and waits for the attempt's own submission.
+			if (step.state === 'overdue') step = await this.#step([], true).catch(() => step);
+			this.#ended();
+			if (step.state === 'finished') return { ok: true, overdue: false };
+			if (step.state === 'overdue') return { ok: true, overdue: true };
+			throw new DataFailure({
+				kind: 'rejected',
+				service: 'moodle',
+				status: 200,
+				code: 'notfinished',
+				message: step.state
+			});
+		} catch (error) {
+			keep();
+			const failure = toDataError(error);
+			if (errorCode(failure) === 'attemptalreadyclosed') this.#ended();
+			if (slots.length > 0) {
+				this.saveError = failure;
+				this.saveState = failure.kind === 'offline' ? 'offline' : 'error';
+			}
+			return { ok: false, error: failure };
+		}
+	}
+
+	/** What the app holds of the attempt is out of date; asked for again any sooner, Moodle closes it. */
+	#ended(): void {
+		const scope = this.#options.scope();
+		if (scope !== undefined) {
+			invalidateAttempts(scope, this.#options.courseId, this.#options.quizId);
+		}
+	}
+
+	/** Takes a step of the attempt with `slots`. */
+	async #step(slots: number[], finishAttempt: boolean): Promise<Step> {
+		const sent = Date.now();
+		const { state } = await this.#scope().api.moodle((moodle, auth) =>
+			moodle.quiz.processAttempt(this.attemptId, auth, {
+				data: toKeyValues(this.#fields(slots)),
+				finishAttempt,
+				timeUp: false,
+				preflightData: []
+			})
+		);
+		return { state, sent, received: Date.now() };
+	}
+
+	/**
+	 * Moodle's clock, by when it says it took `step`. Moodle has just said that time
+	 * isn't up, so afterwards it isn't here either: nothing would be sent any more.
+	 */
+	async #learnClock({ sent, received }: Step): Promise<void> {
+		const before = this.ahead;
+		const wasSure = this.#sure;
+		const wasPast = this.#past(0);
+		let ahead: number | undefined;
+		try {
+			const { attempt } = await this.#scope().api.moodle((moodle, auth) =>
+				moodle.quiz.getAttemptData(this.attemptId, this.page ?? 0, auth, { preflightData: [] })
+			);
+			if (attempt.timeModified !== null && received - sent < SOON_MS) {
+				ahead = attempt.timeModified * 1000 + 500 - (sent + received) / 2;
+			}
+		} catch {
+			// Not known this time.
+		}
+		this.ahead = ahead ?? before;
+		this.#sure = ahead !== undefined || wasSure;
+		// A clock learned anew can stand just before an end that has moved.
+		if (!wasPast && !this.#past(0)) return;
+		const deadline = this.#options.deadline();
+		this.#askAgainSoon();
+		await this.#options.renewDeadline?.().catch(() => undefined);
+		if (ahead === undefined && this.#options.deadline() === deadline) return;
+		this.ahead = ahead ?? before;
+		this.#sure = ahead !== undefined || wasSure;
+		if (this.#past(0)) this.#askAgainSoon();
+	}
+
+	#askAgainSoon(): void {
+		const deadline = this.#options.deadline();
+		if (deadline === null) return;
+		this.ahead = deadline - ASK_AGAIN_MS - Date.now();
+		this.#sure = false;
+	}
+
+	/** Submits the attempt for good, time left or not, with the answers not saved yet. */
+	async submit(): Promise<SubmitResult> {
 		const span = telemetry.start('quiz_submit');
-		const result = await this.#submit(timeUp);
+		const result = await this.#submit();
 		span.stop(result.ok ? 'ok' : result.error.kind);
 		return result;
 	}
 
 	/** {@link submit}'s steps, untimed. */
-	async #submit(timeUp: boolean): Promise<SubmitResult> {
+	async #submit(): Promise<SubmitResult> {
 		clearTimeout(this.#timer);
 		await this.#saving?.catch(() => undefined);
 		const slots = [...this.#dirty];
@@ -354,11 +550,12 @@ export class AttemptSession {
 		try {
 			if (scope === undefined)
 				throw new DataFailure({ kind: 'auth', service: 'moodle', reason: 'reauth_required' });
+			if (this.#stale && !this.#past(0)) await this.#takeChecks();
 			const result = await scope.api.moodle((moodle, auth) =>
 				moodle.quiz.processAttempt(this.attemptId, auth, {
 					data: toKeyValues(this.#fields(slots)),
 					finishAttempt: true,
-					timeUp,
+					timeUp: false,
 					preflightData: []
 				})
 			);

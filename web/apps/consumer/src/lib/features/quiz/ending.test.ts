@@ -12,14 +12,17 @@ const closedElsewhere: DataError = {
 	message: ''
 };
 
-/** An ending whose submissions answer `results` in turn, recording what it asked of the page. */
+/** An ending whose submissions (`true`: left to Moodle's clock) answer `results` in turn. */
 function ending(...results: SubmitResult[]) {
-	const calls = { submits: [] as boolean[], interrupts: 0, leaves: [] as string[] };
+	const calls = { submits: [] as boolean[], interrupts: 0, goesOn: 0, leaves: [] as string[] };
+	const next = async (handedIn: boolean) => {
+		calls.submits.push(handedIn);
+		return results.shift() ?? ({ ok: true, overdue: false } as const);
+	};
 	const subject = new AttemptEnding({
-		submit: async (timeUp) => {
-			calls.submits.push(timeUp);
-			return results.shift() ?? { ok: true, overdue: false };
-		},
+		submit: () => next(false),
+		handIn: () => next(true),
+		goesOn: () => calls.goesOn++,
 		interrupt: () => calls.interrupts++,
 		leave: (to) => calls.leaves.push(to)
 	});
@@ -31,7 +34,7 @@ describe('AttemptEnding', () => {
 		const { subject, calls } = ending({ ok: true, overdue: false });
 		await subject.expire();
 		await subject.expire();
-		expect(calls).toEqual({ submits: [true], interrupts: 1, leaves: ['review'] });
+		expect(calls).toMatchObject({ submits: [true], interrupts: 1, leaves: ['review'] });
 		expect(subject.finished).toBe(true);
 	});
 
@@ -43,6 +46,18 @@ describe('AttemptEnding', () => {
 		expect(calls.leaves).toEqual([]);
 	});
 
+	it('goes on when only the device says that time is up, and can run out again', async () => {
+		const { subject, calls } = ending({ ok: true, overdue: false, running: true });
+		await subject.expire();
+		expect(calls.goesOn).toBe(1);
+		expect(subject.timeUp).toBe(false);
+		expect(subject.finished).toBe(false);
+		expect(calls.leaves).toEqual([]);
+		await subject.expire();
+		expect(calls.goesOn).toBe(1);
+		expect(calls.leaves).toEqual(['review']);
+	});
+
 	it('lets a failed time-up submission be retried, and takes an attempt closed elsewhere as submitted', async () => {
 		const { subject, calls } = ending(
 			{ ok: false, error: unavailable },
@@ -52,7 +67,7 @@ describe('AttemptEnding', () => {
 		expect(subject.timeUpError).toBeTypeOf('string');
 		expect(calls.leaves).toEqual([]);
 		await subject.expire();
-		expect(calls).toEqual({ submits: [true, true], interrupts: 2, leaves: ['review'] });
+		expect(calls).toMatchObject({ submits: [true, true], interrupts: 2, leaves: ['review'] });
 	});
 
 	it('throws a refused overdue submission, for its confirmation to show', async () => {
