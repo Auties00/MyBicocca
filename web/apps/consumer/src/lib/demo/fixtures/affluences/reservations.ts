@@ -1,3 +1,5 @@
+import { toJsDate } from '#lib/format/days.ts';
+import { romeDate, romeInstant } from '#lib/format/rome.ts';
 import { DemoStudent } from '../../persona.ts';
 import { days, isoDate } from '../../dates.ts';
 import { empty, json, route } from '../../router.ts';
@@ -170,10 +172,7 @@ function overlapsOwn(id: number, start: Date, end: Date): boolean {
 	);
 }
 
-const atMinutes = (date: string, minutes: number) => {
-	const [year, month, day] = date.split('-').map(Number);
-	return new Date(year, month - 1, day, Math.floor(minutes / 60), minutes % 60);
-};
+const atMinutes = (date: string, minutes: number) => new Date(romeInstant({ date, minutes }));
 
 /** Whether the seat is free for the whole stay, now that the student may have booked some. */
 function bookable(zone: DemoZone, number: number, date: string, start: number, duration: number) {
@@ -187,7 +186,7 @@ function bookable(zone: DemoZone, number: number, date: string, start: number, d
 
 /** The starts a stay of `duration` fits in, every hour from opening, as Affluences offers them. */
 function starts(library: LibraryKey, date: string, duration: number): number[] {
-	const hours = demoHours(library, atMinutes(date, 0));
+	const hours = demoHours(library, toJsDate(date));
 	if (hours === null) return [];
 	const list: number[] = [];
 	for (let start = hours.open; start + duration <= hours.close; start += 60) list.push(start);
@@ -236,7 +235,7 @@ function availableResources(zone: DemoZone, date: string, duration: number) {
 
 /** The days a zone takes bookings: three weeks ahead, the days its library opens. */
 function openDays(library: LibraryKey): string[] {
-	const now = new Date();
+	const now = romeDate(Date.now());
 	return Array.from({ length: 21 }, (_, offset) => days(offset)).flatMap((day, offset) => {
 		const hours = demoHours(library, day);
 		const minutes = now.getHours() * 60 + now.getMinutes();
@@ -248,10 +247,10 @@ function openDays(library: LibraryKey): string[] {
 const twoDigits = (minutes: number) => `${pad(Math.floor(minutes / 60))}h${pad(minutes % 60)}`;
 
 function cancelPreview(reservation: DemoReservation) {
-	const start = new Date(reservation.reservation_start_datetime);
-	const end = new Date(reservation.reservation_end_datetime);
+	const start = romeDate(Date.parse(reservation.reservation_start_datetime));
+	const end = romeDate(Date.parse(reservation.reservation_end_datetime));
 	const minutesOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
-	const live = reservation.state !== 'CANCELLED' && end.getTime() > Date.now();
+	const live = reservation.state !== 'CANCELLED' && romeInstant(end) > Date.now();
 	return {
 		reservation_day: `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`,
 		start_time: twoDigits(minutesOf(start)),
