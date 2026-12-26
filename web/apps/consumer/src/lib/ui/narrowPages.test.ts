@@ -26,9 +26,10 @@ it('the actions of a question are no wider than its dialog', () => {
 });
 
 it('a menu fits the page, and keeps its 220 px where there is room', () => {
-	const [, least, beside] = /min-inline-size: min\((\d+)px, calc\(100vw - (\d+)px\)\);/.exec(
-		css('ui/Popover.svelte')
-	)!;
+	const [, least, beside] =
+		/min-inline-size: min\((\d+)px, calc\(var\(--room-wide, 100vw\) - (\d+)px\)\);/.exec(
+			css('ui/Popover.svelte')
+		)!;
 	const width = (page: number) => Math.min(Number(least), page - Number(beside));
 	expect([130, 195, 260, 390].map(width)).toEqual([114, 179, 220, 220]);
 });

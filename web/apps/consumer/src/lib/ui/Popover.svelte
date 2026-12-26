@@ -17,6 +17,7 @@
 	import { flushSync, type Snippet } from 'svelte';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
+	import { closeOnEscape, roomIn, topHolder, type Room } from './topHolder.ts';
 	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
 	interface Props {
@@ -72,8 +73,10 @@
 	let closedAt = 0;
 	/* Whether the focus was in it as it began to close (Escape), rather than gone elsewhere (a press). */
 	let focusWasInside = false;
+	/* In the window. */
 	let x = $state<number>();
 	let y = $state<number>();
+	let origin = $state.raw<Room['origin']>({ x: 0, y: 0 });
 	let byHand = $state(!anchored);
 	/* On the other side of the trigger than `placement` says. */
 	let turned = $state(false);
@@ -100,9 +103,16 @@
 
 	function showFrom(source: HTMLElement | null) {
 		if (!surface) return;
-		if (!layered) document.body.append(surface);
+		const holder = layered ? undefined : topHolder(source);
+		holder?.append(surface);
 		setSide(surface, false);
 		setByHand(surface, !anchored);
+		const room = roomIn(holder);
+		origin = room.origin;
+		if (holder) {
+			surface.style.setProperty('--room-wide', `${room.right - room.left}px`);
+			surface.style.setProperty('--room-high', `${room.bottom - room.top}px`);
+		}
 		if (!anchored && source) place(source);
 		try {
 			surface.showPopover(source ? { source } : undefined);
@@ -121,7 +131,7 @@
 				place(source);
 			}
 		}
-		if (byHand) keepInside(surface);
+		if (byHand) keepInside(surface, room);
 	}
 
 	/* The classes at once, for what is measured next. */
@@ -149,19 +159,19 @@
 		else x = align === 'start' ? r.left : r.right;
 	}
 
-	/* What anchor positioning does by itself: back from an edge of the window it would cross. */
-	function keepInside(box: HTMLElement) {
+	/* What anchor positioning does by itself: back from an edge of its room it would cross. */
+	function keepInside(box: HTMLElement, room: Room) {
 		if (x === undefined || y === undefined) return;
 		const margin = 8;
 		const [edge, align] = side.split('-');
 		const { offsetWidth: w, offsetHeight: h } = box;
 		const left = edge !== 'right' && align === 'end' ? x - w : x;
 		const top = edge === 'top' || (edge === 'right' && align === 'end') ? y - h : y;
-		x += Math.max(margin, Math.min(left, window.innerWidth - w - margin)) - left;
-		y += Math.max(margin, Math.min(top, window.innerHeight - h - margin)) - top;
+		x += Math.max(room.left + margin, Math.min(left, room.right - w - margin)) - left;
+		y += Math.max(room.top + margin, Math.min(top, room.bottom - h - margin)) - top;
 	}
 
-	/* Moved to the page's end to open, it is no longer where Svelte would find it to remove. */
+	/* Moved to open, it is no longer where Svelte would find it to remove. */
 	$effect(() => {
 		const moved = surface;
 		return () => {
@@ -188,6 +198,11 @@
 		surface.hidePopover();
 		out.to?.focus();
 	}
+
+	/* Without close requests of its own, Escape would close the dialog it stands in as well. */
+	$effect(() => {
+		if (open && surface && !layered) return closeOnEscape(surface);
+	});
 
 	function onbeforetoggle(event: ToggleEvent) {
 		if (event.newState === 'closed') focusWasInside = !!surface?.contains(document.activeElement);
@@ -245,8 +260,8 @@
 		aria-label={kind === 'menu' ? undefined : label}
 		style:position-anchor={anchor}
 		style:inline-size={width}
-		style:--x={x === undefined ? undefined : `${x}px`}
-		style:--y={y === undefined ? undefined : `${y}px`}
+		style:--x={x === undefined ? undefined : `${x - origin.x}px`}
+		style:--y={y === undefined ? undefined : `${y - origin.y}px`}
 		{onbeforetoggle}
 		{ontoggle}
 		onkeydown={keydown}
@@ -264,9 +279,12 @@
 		position: fixed;
 		inset: auto;
 		margin: 6px;
-		min-inline-size: min(220px, calc(100vw - 16px));
-		max-inline-size: min(360px, calc(100vw - 16px));
-		max-block-size: calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom));
+		min-inline-size: min(220px, calc(var(--room-wide, 100vw) - 16px));
+		max-inline-size: min(360px, calc(var(--room-wide, 100vw) - 16px));
+		max-block-size: min(
+			calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom)),
+			calc(var(--room-high, 100vh) - 16px)
+		);
 		overflow: auto;
 		overscroll-behavior: contain;
 		padding: 6px;
