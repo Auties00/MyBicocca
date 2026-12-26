@@ -58,6 +58,7 @@ import { bundle as pageBundle } from './bundle.ts';
 import {
 	AXE_PATH,
 	ERROR_PATH,
+	NO_SOURCE,
 	PROBE_DOC_PARAM,
 	PROBE_PATH,
 	UI_STRINGS_PATH,
@@ -65,7 +66,7 @@ import {
 } from '../page/options.ts';
 import { uiStrings } from './strings.ts';
 import { Build, type Builds, cacheControl, defaultBuilds, fileIn, SUITE_PAGES, WORKER_PATH } from './builds.ts';
-import { NOW, type Network, type Site, type SiteOptions } from './contract.ts';
+import { NOW, type Network, type Site, type SiteOptions, type SourcelessError } from './contract.ts';
 import { inject, SETUP_PATH, setupScript, type Bundles, type CiSetup } from './inject.ts';
 import { ProbeServer } from './probe.ts';
 import { clip, keep, Report } from './recording.ts';
@@ -151,6 +152,7 @@ class TestSite implements Site {
 	hold?: RegExp;
 
 	readonly errors: string[] = [];
+	readonly sourceless: SourcelessError[] = [];
 	readonly requests: string[] = [];
 	readonly probe?: ProbeServer;
 
@@ -294,6 +296,7 @@ class TestSite implements Site {
 	reset() {
 		Object.assign(this, this.#defaults());
 		this.errors.length = 0;
+		this.sourceless.length = 0;
 		this.#droppedErrors = 0;
 		this.#asked.clear();
 		this.#university?.forgetTickets();
@@ -448,10 +451,12 @@ class TestSite implements Site {
 		const { kind, page, message, stack, at, generation = this.#generation } = report.data;
 		// A document of an earlier scenario, reporting as it goes: not this scenario's error.
 		if (generation < this.#generation) return c.body(null, 204);
-		this.#error(
+		const entry =
 			`#${generation} ${kind}: ${clip(message, 2000)} (${clip(page, 300)}, ${Math.round(at)} ms)` +
-				(stack ? '\n' + clip(stack, 4000) : '')
-		);
+			(stack ? '\n' + clip(stack, 4000) : '');
+		if (kind === 'exception' && message === 'Script error.' && stack === NO_SOURCE && this.sourceless.length < ERRORS_KEPT)
+			this.sourceless.push({ entry, at: Date.now() });
+		this.#error(entry);
 		return c.body(null, 204);
 	}
 

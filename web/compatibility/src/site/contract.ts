@@ -89,6 +89,11 @@ export interface Site {
 	 * pages sent, since the last `reset`.
 	 */
 	readonly errors: string[];
+	/**
+	 * Those of `errors` a page heard of as "Script error." and no source: the browser keeps to itself
+	 * whose script threw. Each with when the site was told, by the real clock (`Device.ownErrors`).
+	 */
+	readonly sourceless: readonly SourcelessError[];
 	/** Every request served, in order. */
 	readonly requests: string[];
 	/** How many university API answers were served. */
@@ -112,6 +117,12 @@ export interface Site {
 	readonly probe?: Probe;
 
 	close(): Promise<void>;
+}
+
+/** An error with neither words nor a source: its entry in `errors`, and when it arrived (`Date.now()`). */
+export interface SourcelessError {
+	entry: string;
+	at: number;
 }
 
 /** Why a probe call did not answer. Retry loops across navigations depend on telling them apart. */

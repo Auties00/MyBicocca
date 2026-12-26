@@ -17,6 +17,9 @@ export const WEBVIEW_TIMEOUT = 600000;
  */
 export const SAFARI_CONNECT_RETRIES = WEBVIEW_TIMEOUT / 500;
 
+/** Asks the simulator's log for no line at all. */
+const NOTHING = 'process == "none"';
+
 /** Appium ends a session after this long without a command; longer than any run. */
 const QUIET = 4 * 60 * 60;
 
@@ -52,6 +55,16 @@ interface SessionInputs {
 export function slotPorts(slot: number | undefined): Record<string, number> {
 	if (slot === undefined) return {};
 	return { 'appium:wdaLocalPort': 8200 + slot, 'appium:mjpegServerPort': 9200 + slot };
+}
+
+/**
+ * Whether Safari's console is kept, for the errors its own scripts throw in the page (ownScripts.ts): iOS
+ * 17 and later. Not on iOS 27, whose simulator pays for the log session with half a core (see
+ * `skipLogCapture`): "Script error." is a failure there, whoever threw it.
+ */
+export function keepsConsole(target: IosTarget, version: string) {
+	const { major } = parseVersion(version);
+	return target.browser === 'safari' && major >= 17 && major < 27;
 }
 
 export function capabilities(
@@ -106,6 +119,11 @@ export function capabilities(
 				// first life (versions.ts, firstLife), and without this no session started there ("none of them
 				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
 				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
+				// Appium keeps Safari's console only in a log session, which streams the system log too: of
+				// that nothing is asked. `false` is Appium's own word for kept, but not printed.
+				...(keepsConsole(target, inputs.version)
+					? { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': NOTHING, 'appium:showSafariConsoleLog': false }
+					: {}),
 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
 				// only when every app's are; the device picks a page by its app's bundle id.
 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})

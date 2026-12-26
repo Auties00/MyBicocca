@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import type { ErrorReport } from '../page/options.ts';
 import { NOW, type Site } from './contract.ts';
 import { PASSWORD, USERNAME } from '../config/scenarios.ts';
-import { ERROR_PATH, PROBE_PATH } from '../page/options.ts';
+import { ERROR_PATH, NO_SOURCE, PROBE_PATH } from '../page/options.ts';
 import { defaultBuilds } from './builds.ts';
 import { serveWith } from './server.ts';
 import { uiStrings } from './strings.ts';
@@ -442,6 +442,22 @@ describe('collection', () => {
 		assert.ok(!site.requests.some((r) => r.includes(ERROR_PATH)));
 		site.reset();
 		assert.deepEqual(site.errors, []);
+	});
+
+	it('keeps apart, with their time, the exceptions whose script the browser does not name', async () => {
+		site.reset();
+		const report = (body: Partial<ErrorReport>) =>
+			get('demo', '__ci/error', { method: 'POST', body: JSON.stringify({ kind: 'exception', page: '/', message: 'Script error.', stack: NO_SOURCE, at: 9, ...body }) });
+		const before = Date.now();
+		await report({});
+		await report({ stack: 'http://127.0.0.1:1/app.js:1:1' });
+		await report({ message: 'x is not defined' });
+		await report({ kind: 'console' });
+		assert.equal(site.errors.length, 4);
+		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0]]);
+		assert.ok(site.sourceless[0].at >= before && site.sourceless[0].at <= Date.now());
+		site.reset();
+		assert.deepEqual(site.sourceless, []);
 	});
 
 	it('drops reports from a document of an earlier scenario', async () => {

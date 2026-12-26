@@ -7,7 +7,7 @@
 // ERROR_PATH).
 // Each part is guarded: one that fails is reported and the others still run.
 import locales from 'ci:locales';
-import { ERROR_PATH, type ErrorReport, type SetupOptions } from './options.ts';
+import { ERROR_PATH, NO_SOURCE, type ErrorReport, type SetupOptions } from './options.ts';
 
 const now = () => Math.round(performance.now());
 
@@ -78,7 +78,7 @@ function reporting() {
 		const error = event.error as Error | undefined;
 		// Where it was thrown, when it has no stack: nowhere for a script whose errors the browser keeps
 		// to itself ("Script error.": another origin's, or one the web inspector ran).
-		const where = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : 'no source given: a script of another origin, or one the web inspector ran';
+		const where = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : NO_SOURCE;
 		report('exception', event.message, error?.stack || where);
 	});
 	// After the page's own listeners: one that recovers (a reload) takes the rejection from the report.
