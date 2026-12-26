@@ -119,6 +119,9 @@ interface LibraryRepository {
     /** The validated e-mail, or `null` when not logged in. Hot — emits on login and logout. */
     fun observeLinkedEmail(): Flow<String?>
 
+    /** Whether Affluences has ended the link; its e-mail and the bookings saved stay to be seen. */
+    fun observeLinkEnded(): Flow<Boolean>
+
     /** Whether a validated e-mail and session token are stored. */
     suspend fun isLoggedIn(): Boolean
 

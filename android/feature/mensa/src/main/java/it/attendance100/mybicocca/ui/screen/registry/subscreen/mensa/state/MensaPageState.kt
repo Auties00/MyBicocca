@@ -133,6 +133,9 @@ sealed interface MensaEvent {
     data class LoginFailed(val cause: Throwable) : MensaEvent
     data class OrderSubmitted(val reservationCode: String?, val reservationId: Int?) : MensaEvent
     data class OrderFailed(val cause: Throwable) : MensaEvent
+
+    /** The order went out, but whether the canteen took it is unknown, also from the list of orders. */
+    data object OrderUnclear : MensaEvent
     data object OrderCancelled : MensaEvent
     data class CancelFailed(val cause: Throwable) : MensaEvent
     data class SyncFailed(val cause: Throwable) : MensaEvent

@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -9,6 +11,7 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.text.StringResolver
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.local.tax.IseeDeclarationEntity
 import it.attendance100.mybicocca.data.local.tax.RefundEntity
 import it.attendance100.mybicocca.data.local.tax.TaxCacheDao
@@ -32,6 +35,7 @@ import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.PaymentOutcome
 import it.attendance100.mybicocca.domain.model.tax.TaxLight
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
+import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -48,6 +52,11 @@ import java.io.IOException
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TaxRepositoryImplTest {
+
+    private val savedData = SavedDataRepositoryImpl(
+        MemoryDataStore(mutablePreferencesOf()),
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc"))),
+    )
 
     private val careerId: CareerId = RepositoryTestFixtures.careerId
     private val account: Account = RepositoryTestFixtures.account()
@@ -70,7 +79,7 @@ class TaxRepositoryImplTest {
         every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
         coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { sessionManager.esse3() } returns esse3
-        return TaxRepositoryImpl(context, stringResolver, sessionManager, dao, notifier, notificationSettings)
+        return TaxRepositoryImpl(context, stringResolver, sessionManager, dao, notifier, notificationSettings, savedData)
     }
 
     private fun invoiceEntity(invoiceId: Long, order: Int) = TaxInvoiceEntity(

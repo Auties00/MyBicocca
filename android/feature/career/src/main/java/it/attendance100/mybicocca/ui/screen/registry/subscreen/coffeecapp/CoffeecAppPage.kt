@@ -123,7 +123,7 @@ fun CoffeecAppPage(
     }
 
     // One step up the stack, so a back gesture scrubs toward the page it returns to.
-    val pageBackTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) {
+    val pageBackTo = if (page == CoffeecAppPage.Home || (page == CoffeecAppPage.Login && state.pages.size == 1)) {
         null
     } else {
         state.pages.getOrNull(state.pages.lastIndex - 1)
@@ -337,6 +337,7 @@ fun CoffeecAppPage(
 
                     CoffeecAppPage.Home -> CoffeecAppHomePage(
                         state = state,
+                        onLinkAgain = viewModel::navigateToLogin,
                         onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
                         onEmulate = viewModel::openEmulator,
                         onDispenser = viewModel::openDispenserScanner,

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -77,6 +78,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
@@ -127,11 +129,18 @@ fun QuizDetailPage(
 ) {
     val snackbar = LocalAppSnackbarController.current
     val operationFailed = stringResource(R.string.elearning_quiz_operation_failed)
+    val attemptClosed = stringResource(R.string.elearning_quiz_attempt_closed)
+    val submittedLate = stringResource(R.string.elearning_quiz_submitted_late)
+    val timeUpSubmitted = stringResource(R.string.elearning_quiz_time_up_submitted)
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->
             when (event) {
                 is QuizDetailOneShotEvent.AttemptStarted -> Unit
                 is QuizDetailOneShotEvent.AttemptSubmitted -> Unit
+                is QuizDetailOneShotEvent.AttemptClosed ->
+                    snackbar.showError(attemptClosed, event.cause)
+                is QuizDetailOneShotEvent.TimeUp ->
+                    if (event.late) snackbar.showError(submittedLate) else snackbar.showInfo(timeUpSubmitted)
                 is QuizDetailOneShotEvent.RefreshFailed ->
                     snackbar.showError(operationFailed, event.cause)
             }
@@ -142,6 +151,7 @@ fun QuizDetailPage(
     val attemptsLoadable by viewModel.attempts.collectAsStateWithLifecycle()
     val bestGradeLoadable by viewModel.bestGrade.collectAsStateWithLifecycle()
     val attemptUi by viewModel.attemptUi.collectAsStateWithLifecycle()
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = attemptUi != AttemptUiState.Idle) { viewModel.pullToRefresh() }
 
     CourseDetailTheme(courseId = remember(courseId) { CourseId(courseId) }) {
         val quiz = quizLoadable.valueOrNull()
@@ -157,7 +167,9 @@ fun QuizDetailPage(
         val lastInProgress = rememberLastNonNull(inProgress)
         val lastReview = rememberLastNonNull(reviewing?.review)
 
-        val showAttemptLoading = rememberMinDurationLoading(attemptUi == AttemptUiState.Loading)
+        val showAttemptLoading = rememberMinDurationLoading(
+            attemptUi == AttemptUiState.Loading || attemptUi == AttemptUiState.Resuming
+        )
 
         val page = when {
             confirmSubmit -> QuizSheetPage.ConfirmSubmit
@@ -343,7 +355,10 @@ fun QuizDetailPage(
                 )
 
                 QuizSheetPage.ConfirmClose -> SheetConfirmPage(
-                    body = stringResource(R.string.elearning_quiz_confirm_close_body),
+                    body = stringResource(
+                        if (lastInProgress?.unsaved == true) R.string.elearning_quiz_confirm_close_unsaved
+                        else R.string.elearning_quiz_confirm_close_body,
+                    ),
                     onConfirm = {
                         confirmClose = false
                         viewModel.onSaveDraft()

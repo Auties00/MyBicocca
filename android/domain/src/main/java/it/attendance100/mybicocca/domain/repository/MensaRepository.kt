@@ -25,6 +25,13 @@ class MensaServerMessageException(
     cause: Throwable? = null,
 ) : IllegalStateException(serverMessage, cause)
 
+/**
+ * Raised when an order went out but nothing tells whether RistoCloud took it: not its answer, and
+ * not the list of orders read afterwards. Neither an order nor a failure to try again.
+ */
+class MensaOrderUnclearException(cause: Throwable) :
+    IllegalStateException("RistoCloud did not say whether it took the order", cause)
+
 /** Raised when RistoCloud rejects the user's email/password credentials. */
 class MensaInvalidCredentialsException(
     message: String? = null,
@@ -115,7 +122,10 @@ interface MensaRepository {
         dishesQty: Map<Int, Int>,
     ): MensaCartPricing
 
-    /** Submits a take-away order and returns `(reservationId, reservationCode)`. */
+    /**
+     * Submits a take-away order and returns `(reservationId, reservationCode)`. When the answer is
+     * lost the order is looked up in the list first; [MensaOrderUnclearException] if it isn't there.
+     */
     suspend fun submitTakeawayOrder(
         serviceId: Int,
         menuId: Int,

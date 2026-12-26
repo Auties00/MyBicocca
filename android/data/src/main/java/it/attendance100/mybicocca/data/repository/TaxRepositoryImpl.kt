@@ -33,6 +33,8 @@ import it.attendance100.mybicocca.domain.model.tax.TaxSummary
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.notification.NotificationChannelId
+import it.attendance100.mybicocca.data.network.leavesSavedData
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -69,6 +71,7 @@ class TaxRepositoryImpl @Inject constructor(
     private val taxCacheDao: TaxCacheDao,
     private val notifier: AppNotifier,
     private val notificationSettings: NotificationSettingsStore,
+    private val savedData: SavedDataRepositoryImpl,
 ) : TaxRepository {
 
     private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
@@ -141,8 +144,10 @@ class TaxRepositoryImpl @Inject constructor(
                     }
                 }
             }
+            savedData.noteRead(SavedData.INVOICES, careerId)
             mapped
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.INVOICES, careerId, e)
             val itemsByInvoice = taxCacheDao.getChargeItems(careerId.value)
                 .groupBy { it.invoiceId }
             taxCacheDao.getInvoices(careerId.value)
@@ -161,7 +166,8 @@ class TaxRepositoryImpl @Inject constructor(
                 .toSummary()
             taxCacheDao.replaceSummary(careerId.value, summary.toEntity(careerId))
             summary
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (!e.leavesSavedData()) throw e
             taxCacheDao.getSummary(careerId.value)?.toDomain() ?: throw e
         }
     }
@@ -176,8 +182,10 @@ class TaxRepositoryImpl @Inject constructor(
                 careerId.value,
                 declarations.mapIndexed { index, declaration -> declaration.toEntity(careerId, index) },
             )
+            savedData.noteRead(SavedData.ISEE, careerId)
             declarations
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.ISEE, careerId, e)
             taxCacheDao.getIseeDeclarations(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
         }
     }
@@ -237,8 +245,10 @@ class TaxRepositoryImpl @Inject constructor(
                 careerId.value,
                 refunds.mapIndexed { index, refund -> refund.toEntity(careerId, index) },
             )
+            savedData.noteRead(SavedData.REFUNDS, careerId)
             refunds
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.REFUNDS, careerId, e)
             taxCacheDao.getRefunds(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
         }
     }

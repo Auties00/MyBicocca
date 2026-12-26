@@ -124,7 +124,7 @@ internal fun CoffeecAppEditProfilePage(
             .testTag(CoffeecAppTestTags.EDIT_PROFILE_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.accountActionError?.let { error ->
             Surface(
                 shape = RoundedCornerShape(18.dp),

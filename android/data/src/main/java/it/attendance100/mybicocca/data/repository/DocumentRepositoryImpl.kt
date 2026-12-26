@@ -10,11 +10,13 @@ import it.attendance100.mybicocca.data.mapper.document.toAttributeEntities
 import it.attendance100.mybicocca.data.mapper.document.toDomain
 import it.attendance100.mybicocca.data.mapper.document.toEntity
 import it.attendance100.mybicocca.data.mapper.document.toStudentBadge
+import it.attendance100.mybicocca.data.network.leavesSavedData
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.document.AcademicTitle
 import it.attendance100.mybicocca.domain.model.document.BadgeBlobId
 import it.attendance100.mybicocca.domain.model.document.StudentBadge
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.repository.DocumentRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,6 +37,7 @@ import javax.inject.Singleton
 class DocumentRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
     private val documentCacheDao: DocumentCacheDao,
+    private val savedData: SavedDataRepositoryImpl,
 ) : DocumentRepository {
 
     /**
@@ -52,7 +55,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 ?.toStudentBadge()
             documentCacheDao.replaceBadge(careerId.value, badge?.toEntity(careerId))
             badge
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (!e.leavesSavedData()) throw e
             documentCacheDao.getBadge(careerId.value)?.toDomain() ?: throw e
         }
     }
@@ -73,8 +77,10 @@ class DocumentRepositoryImpl @Inject constructor(
                 titles.mapIndexed { index, title -> title.toEntity(careerId, index) },
                 titles.flatMap { it.toAttributeEntities(careerId) },
             )
+            savedData.noteRead(SavedData.TITLES, careerId)
             titles
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.TITLES, careerId, e)
             readCachedTitles(careerId).ifEmpty { throw e }
         }
     }
@@ -91,7 +97,8 @@ class DocumentRepositoryImpl @Inject constructor(
             val bytes = channel.drainToByteArray()
             documentCacheDao.upsertImage(BadgeImageEntity(blobId.value, side, bytes))
             bytes
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (!e.leavesSavedData()) throw e
             documentCacheDao.getImage(blobId.value, side)?.bytes ?: throw e
         }
     }

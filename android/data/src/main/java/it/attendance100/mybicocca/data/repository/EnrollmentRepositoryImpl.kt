@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.domain.model.enrollment.AnnualEnrollment
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentHistory
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentStatus
 import it.attendance100.mybicocca.domain.model.enrollment.RenewalState
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.repository.EnrollmentRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,6 +33,7 @@ import javax.inject.Singleton
 class EnrollmentRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
     private val enrollmentCacheDao: EnrollmentCacheDao,
+    private val savedData: SavedDataRepositoryImpl,
 ) : EnrollmentRepository {
 
     /**
@@ -55,8 +57,10 @@ class EnrollmentRepositoryImpl @Inject constructor(
                 careerId.value,
                 years.mapIndexed { index, year -> year.toEntity(careerId, index) },
             )
+            savedData.noteRead(SavedData.ENROLLMENTS, careerId)
             EnrollmentHistory(years = years, renewal = deriveRenewalState(years))
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.ENROLLMENTS, careerId, e)
             val cached = enrollmentCacheDao.getYears(careerId.value).map { it.toDomain() }
             if (cached.isEmpty()) throw e
             EnrollmentHistory(years = cached, renewal = deriveRenewalState(cached))

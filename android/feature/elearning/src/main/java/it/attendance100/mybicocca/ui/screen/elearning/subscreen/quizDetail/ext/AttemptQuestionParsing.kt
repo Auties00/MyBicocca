@@ -23,7 +23,8 @@ import org.jsoup.nodes.TextNode
  */
 fun AttemptQuestion.parseQuestion(): ParsedQuestion {
     val doc = Jsoup.parseBodyFragment(html)
-    doc.select(".accesshide").remove()
+    // For screen readers of the web page; the last one is what Moodle 5 calls it.
+    doc.select(".accesshide, .sr-only, .visually-hidden").remove()
     val formulation = doc.selectFirst("div.formulation")
     val rightAnswer = doc.selectFirst("div.rightanswer")?.html()?.takeIf { it.isNotBlank() }
     val feedback = listOfNotNull(
@@ -169,7 +170,7 @@ private fun parseEssay(
         promptHtml = promptHtml,
         baseFields = baseFields,
         fieldName = textarea.attr("name"),
-        initialValue = textarea.text(),
+        initialValue = textarea.wholeText(),
     )
 }
 
@@ -197,4 +198,5 @@ private fun reviewMarkOf(element: Element): ReviewMark? = when {
     else -> null
 }
 
-private const val GAP_MARKER = "\u0001"
+/** A character for private use, which jsoup writes as it is. */
+private const val GAP_MARKER = "\uE000"

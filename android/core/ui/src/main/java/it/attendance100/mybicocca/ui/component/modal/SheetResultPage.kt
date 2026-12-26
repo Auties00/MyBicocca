@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,12 +36,15 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.button.PrimaryActionButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
+import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 /**
  * Terminal result page for an in-sheet action: the same cookie-icon empty-state visual as
  * SheetMessage, tinted by the outcome's severity, with a pinned action group below — a brand
- * primary ("Fine", or "Riprova" for a retriable error) and, when retry is offered, a tonal
+ * primary ("Fine", or "Riprova" for a retriable error, or where to check an unclear outcome) and,
+ * when that second action is offered, a tonal
  * "Chiudi" as the connected leading half of the pair. An Error without a body falls back to
  * the friendly message derived from its cause.
  *
@@ -84,6 +88,11 @@ fun SheetResultPage(
             container = scheme.secondaryContainer
             onContainer = scheme.onSecondaryContainer
         }
+        is SheetOutcome.Unclear -> {
+            icon = Icons.Outlined.WarningAmber
+            container = registryAccent(RegistryAccent.Warning).copy(alpha = 0.16f)
+            onContainer = registryAccent(RegistryAccent.Warning)
+        }
         is SheetOutcome.Error -> {
             icon = Icons.Outlined.ErrorOutline
             container = scheme.errorContainer
@@ -93,11 +102,12 @@ fun SheetResultPage(
     val body = when (outcome) {
         is SheetOutcome.Success -> outcome.body
         is SheetOutcome.Info -> outcome.body
+        is SheetOutcome.Unclear -> outcome.body
         is SheetOutcome.Error -> outcome.body ?: stringResource(
             outcome.cause?.friendlyMessage() ?: R.string.error_unexpected
         )
     }
-    val showRetry = outcome is SheetOutcome.Error && onRetry != null
+    val showRetry = (outcome is SheetOutcome.Error || outcome is SheetOutcome.Unclear) && onRetry != null
 
     val fixedHeight = LocalFixedHeightSheet.current
     Column(modifier = if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()) {
@@ -168,7 +178,7 @@ fun SheetResultPage(
             }
         } else {
             PrimaryActionButton(
-                text = dismissText ?: if (outcome is SheetOutcome.Error) stringResource(R.string.common_close) else stringResource(
+                text = dismissText ?: if (outcome is SheetOutcome.Error || outcome is SheetOutcome.Unclear) stringResource(R.string.common_close) else stringResource(
                     R.string.common_done
                 ),
                 onClick = onDismiss,

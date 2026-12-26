@@ -23,6 +23,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -144,6 +145,7 @@ fun MoodleAttemptDataResponse.toDomain(attemptId: AttemptId, page: Int): Attempt
         pageIndex = page,
         nextPage = nextPage?.takeIf { it >= 0 },
         questions = questions.map { it.toDomain(page) },
+        endsAt = attempt.timeCheckState?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
     )
 
 /**
@@ -198,6 +200,7 @@ fun AttemptAnswer.toEntity(accountId: AccountId, attemptId: AttemptId): QuizAtte
         attemptId = attemptId.value,
         slot = slot,
         fieldsJson = ElearningJson.encodeToString(fields),
+        knownJson = known?.let { ElearningJson.encodeToString(it) },
     )
 
 /**
@@ -205,13 +208,10 @@ fun AttemptAnswer.toEntity(accountId: AccountId, attemptId: AttemptId): QuizAtte
  * defensively to an empty map on failure.
  */
 fun QuizAttemptAnswerEntity.toDomain(): AttemptAnswer {
-    val fields = runCatching {
-        ElearningJson.decodeFromString(
-            MapSerializer(String.serializer(), String.serializer()),
-            fieldsJson,
-        )
-    }.getOrDefault(emptyMap())
-    return AttemptAnswer(slot = slot, fields = fields)
+    val form = MapSerializer(String.serializer(), String.serializer())
+    val fields = runCatching { ElearningJson.decodeFromString(form, fieldsJson) }.getOrDefault(emptyMap())
+    val known = knownJson?.let { runCatching { ElearningJson.decodeFromString(ListSerializer(form), it) }.getOrNull() }
+    return AttemptAnswer(slot = slot, fields = fields, known = known)
 }
 
 /** Converts a Moodle epoch-second timestamp to milliseconds, reading 0 as absent. */

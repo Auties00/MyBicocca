@@ -38,6 +38,10 @@ class CoffeecAppAccountStore @Inject constructor(
         val tagAtqaHex: String?,
         val tagSakHex: String?,
         val walletBalanceMilliEuros: Long,
+        /** CoffeecApp has ended the link; what else is saved of it is still there. */
+        val ended: Boolean = false,
+        /** Whose this is, for what is written after a request; null while nobody is signed in. */
+        val owner: ServiceSlot.Of? = null,
     ) {
         fun toAuth(): CoffeecAppAuth? {
             val token = accessToken?.takeIf { it.isNotBlank() } ?: return null
@@ -78,6 +82,8 @@ class CoffeecAppAccountStore @Inject constructor(
             tagAtqaHex = read(NAME_TAG_ATQA),
             tagSakHex = read(NAME_TAG_SAK),
             walletBalanceMilliEuros = read(NAME_WALLET)?.toLongOrNull() ?: 0L,
+            ended = read(NAME_ENDED) != null,
+            owner = ServiceSlot.Of(AccountId(owner)),
         )
     }
 
@@ -91,17 +97,42 @@ class CoffeecAppAccountStore @Inject constructor(
         slot: ServiceSlot = ServiceSlot.Active,
     ) = withContext(Dispatchers.IO) {
         val owner = when (slot) {
+            is ServiceSlot.Of -> slot.accountId.value
             ServiceSlot.Active -> currentOwner() ?: return@withContext
             ServiceSlot.Staged -> STAGED_OWNER
         }
         prefs.get().edit {
             putString(keyOf(owner, NAME_PHONE), phone)
-            putString(keyOf(owner, NAME_ACCESS_TOKEN), auth.accessToken)
-            putString(keyOf(owner, NAME_REFRESH_TOKEN), auth.refreshToken)
-            putString(keyOf(owner, NAME_UID), auth.uid)
-            putString(keyOf(owner, NAME_TOKEN_TYPE), auth.tokenType)
-            putString(keyOf(owner, NAME_EXPIRE), auth.expireEpochMillis.toString())
+            putAuth(owner, auth)
+            remove(keyOf(owner, NAME_ENDED))
         }
+    }
+
+    /**
+     * Puts [renewed] in the place of [auth] for [owner], whichever account is active by now. False
+     * when [owner] has signed out or linked an account anew meanwhile, and nothing is saved then.
+     */
+    suspend fun saveRenewed(auth: CoffeecAppAuth, renewed: CoffeecAppAuth, owner: ServiceSlot.Of): Boolean = withContext(Dispatchers.IO) {
+        val account = owner.accountId.value
+        if (!holds(account, auth)) return@withContext false
+        prefs.get().edit { putAuth(account, renewed) }
+        true
+    }
+
+    private fun SharedPreferences.Editor.putAuth(owner: String, auth: CoffeecAppAuth) {
+        putString(keyOf(owner, NAME_ACCESS_TOKEN), auth.accessToken)
+        putString(keyOf(owner, NAME_REFRESH_TOKEN), auth.refreshToken)
+        putString(keyOf(owner, NAME_UID), auth.uid)
+        putString(keyOf(owner, NAME_TOKEN_TYPE), auth.tokenType)
+        putString(keyOf(owner, NAME_EXPIRE), auth.expireEpochMillis.toString())
+    }
+
+    /** Whether [auth] is still what [owner] signs its requests with. */
+    private fun holds(owner: String, auth: CoffeecAppAuth) =
+        prefs.get().getString(keyOf(owner, NAME_ACCESS_TOKEN), null) == auth.accessToken
+
+    suspend fun savePhone(phone: String, owner: ServiceSlot.Of) = withContext(Dispatchers.IO) {
+        prefs.get().edit { putString(keyOf(owner.accountId.value, NAME_PHONE), phone) }
     }
 
     suspend fun saveWallet(totalBalanceMilliEuros: Long) = withContext(Dispatchers.IO) {
@@ -125,6 +156,17 @@ class CoffeecAppAccountStore @Inject constructor(
             // from a previous fob are never emulated for a different one.
             if (tagAtqaHex != null) putString(atqaKey, tagAtqaHex) else remove(atqaKey)
             if (tagSakHex != null) putString(sakKey, tagSakHex) else remove(sakKey)
+        }
+    }
+
+    /** Drops only the keys of [ended] from [owner], and only if a new sign-in hasn't replaced them meanwhile. */
+    suspend fun endLink(ended: CoffeecAppAuth, owner: ServiceSlot.Of) = withContext(Dispatchers.IO) {
+        val account = owner.accountId.value
+        if (!holds(account, ended)) return@withContext
+        prefs.get().edit {
+            remove(keyOf(account, NAME_ACCESS_TOKEN))
+            remove(keyOf(account, NAME_REFRESH_TOKEN))
+            putString(keyOf(account, NAME_ENDED), "1")
         }
     }
 
@@ -181,6 +223,7 @@ class CoffeecAppAccountStore @Inject constructor(
         const val NAME_TAG_ATQA = "tag_atqa"
         const val NAME_TAG_SAK = "tag_sak"
         const val NAME_WALLET = "wallet_balance"
+        const val NAME_ENDED = "ended"
         val ALL_KEYS = listOf(
             NAME_PHONE,
             NAME_ACCESS_TOKEN,
@@ -192,6 +235,7 @@ class CoffeecAppAccountStore @Inject constructor(
             NAME_TAG_ATQA,
             NAME_TAG_SAK,
             NAME_WALLET,
+            NAME_ENDED,
         )
     }
 }

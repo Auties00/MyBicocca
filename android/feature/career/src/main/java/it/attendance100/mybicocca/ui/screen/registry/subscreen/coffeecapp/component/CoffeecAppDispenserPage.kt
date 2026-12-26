@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,8 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.Coffee
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
+import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
+import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 
 /** Connect to an online machine by sticker, or run the offline BLE handshake from its JSON QR. */
 @Composable
@@ -209,6 +212,7 @@ internal fun CoffeecAppDispenserPage(
                     onScan = { showQr = true },
                     onRetry = onRetry,
                     onTopUp = onTopUp,
+                    onCheckBalance = onLeave,
                     bluetoothBlocked = bluetooth.blocked,
                     onGrantBluetooth = bluetooth::launch,
                 )
@@ -357,11 +361,13 @@ private fun DispenserError(
     onScan: () -> Unit,
     onRetry: () -> Unit,
     onTopUp: () -> Unit,
+    onCheckBalance: () -> Unit,
     bluetoothBlocked: Boolean,
     onGrantBluetooth: () -> Unit,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val unclear = error.kind == CoffeecAppDispenserError.PaymentUnclear
     val title = stringResource(
         when (error.kind) {
             CoffeecAppDispenserError.InvalidQr -> R.string.coffeecapp_dispenser_invalid_qr
@@ -372,22 +378,24 @@ private fun DispenserError(
             CoffeecAppDispenserError.Generic,
             -> R.string.coffeecapp_dispenser_open_failed
 
+            CoffeecAppDispenserError.PaymentUnclear -> R.string.coffeecapp_dispenser_payment_unclear
             CoffeecAppDispenserError.BluetoothPermission -> R.string.coffeecapp_dispenser_bluetooth_permission
             CoffeecAppDispenserError.BluetoothOff -> R.string.coffeecapp_dispenser_bluetooth_off
         },
     )
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = scheme.errorContainer,
-        contentColor = scheme.onErrorContainer,
+        color = if (unclear) registryAccent(RegistryAccent.Warning).copy(alpha = 0.16f) else scheme.errorContainer,
+        contentColor = if (unclear) scheme.onSurface else scheme.onErrorContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(
-                    if (error.kind == CoffeecAppDispenserError.LowBalance) Icons.Outlined.WarningAmber
+                    if (unclear || error.kind == CoffeecAppDispenserError.LowBalance) Icons.Outlined.WarningAmber
                     else Icons.Outlined.ErrorOutline,
                     contentDescription = null,
+                    tint = if (unclear) registryAccent(RegistryAccent.Warning) else LocalContentColor.current,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(text = title, style = MaterialTheme.typography.bodyMedium)
@@ -402,6 +410,11 @@ private fun DispenserError(
                         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
                     ) {
                         Text(stringResource(R.string.coffeecapp_top_up))
+                    }
+
+                    // The balance is on the home page; scanning again from here would invite paying twice.
+                    CoffeecAppDispenserError.PaymentUnclear -> FilledTonalButton(onClick = onCheckBalance) {
+                        Text(stringResource(R.string.coffeecapp_wallet_title))
                     }
 
                     CoffeecAppDispenserError.BluetoothPermission -> TextButton(
@@ -427,7 +440,7 @@ private fun DispenserError(
                     CoffeecAppDispenserError.Generic,
                     -> Unit
                 }
-                TextButton(
+                if (!unclear) TextButton(
                     onClick = { onRetry(); onScan() },
                     colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
                 ) {

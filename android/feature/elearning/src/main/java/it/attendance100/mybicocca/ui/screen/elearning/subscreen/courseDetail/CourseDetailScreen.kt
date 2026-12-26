@@ -84,6 +84,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.assignment.AssignmentId
 import it.attendance100.mybicocca.domain.model.elearning.course.CompletionState
@@ -102,6 +103,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoProgress
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.search.animateScrollAndCenterItem
 import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
@@ -266,6 +268,8 @@ fun CourseDetailScreen(
         onProvideActions { CourseDetailActions(viewModel = viewModel) }
         onDispose { onProvideActions(null) }
     }
+
+    LoadAfterSignIn(AccountService.ELEARNING) { viewModel.pullToRefresh() }
 
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->

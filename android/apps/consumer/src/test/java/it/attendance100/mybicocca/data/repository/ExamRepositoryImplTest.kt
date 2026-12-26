@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -15,10 +17,13 @@ import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
 import it.attendance100.mybicocca.data.notification.AppNotifier
 import it.attendance100.mybicocca.data.local.exam.ExamCallEntity
 import it.attendance100.mybicocca.data.local.exam.ExamResultEntity
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.mapper.exam.toEntity
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ExamSessionEnrollment
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ExamSessionTranscript
+import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.AcknowledgmentStatus
@@ -31,20 +36,29 @@ import it.attendance100.mybicocca.domain.model.exam.ExamEnrollmentWindow
 import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.ExamType
+import it.attendance100.mybicocca.domain.model.sync.SavedData
+import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.SerializationException
 
 /**
  * Live-first triad for the Esse3 exam repository: each list read (calls, bookings,
  * results) maps the DTOs and writes through to [ExamCacheDao] on success, returns the
- * cached rows on [IOException] when the mirror is non-empty, and rethrows when it is
+ * cached rows on an outage when the mirror is non-empty, and rethrows when it is
  * empty. Booking mutations must nudge the calendar's EXAM source.
  */
 class ExamRepositoryImplTest {
+
+    private val savedData = SavedDataRepositoryImpl(
+        MemoryDataStore(mutablePreferencesOf()),
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc"))),
+    )
 
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val calendarInvalidator: CalendarSyncInvalidator = mockk(relaxed = true)
@@ -66,7 +80,7 @@ class ExamRepositoryImplTest {
         every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
         coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { sessionManager.esse3() } returns esse3Api
-        repository = ExamRepositoryImpl(context, sessionManager, calendarInvalidator, examCacheDao, notifier, notificationSettings)
+        repository = ExamRepositoryImpl(context, sessionManager, calendarInvalidator, examCacheDao, notifier, notificationSettings, savedData)
     }
 
     private fun transcriptDto() = Esse3ExamSessionTranscript(
@@ -114,6 +128,50 @@ class ExamRepositoryImplTest {
         assertThat(result).hasSize(1)
         assertThat(result.single().key).isEqualTo(ExamCallKey(10L, 20L, 3))
         coVerify(exactly = 0) { examCacheDao.replaceCalls(any(), any()) }
+    }
+
+    @Test
+    fun `an outage of Esse3 shows what was saved, a refusal doesn't`() = runTest {
+        coEvery { examCacheDao.getCalls(careerId.value) } returns listOf(cachedCallEntity())
+        coEvery { examCacheDao.getResults(careerId.value) } returns listOf(cachedResultEntity())
+        fun answersWith(cause: Exception) {
+            coEvery { esse3Api.transcript.getRecordBookExamCalls(any(), any(), any(), any(), any(), any(), any()) } throws cause
+        }
+
+        for (cause in listOf(Esse3Exception(503, null, "down"), Esse3Exception(429, null, "slow"), SerializationException("a web page"))) {
+            answersWith(cause)
+            assertThat(repository.getExamCalls(careerId)).hasSize(1)
+            // Nothing was ever read by this version, so its age is unknown.
+            assertThat(savedData.observeShown().first()).isEmpty()
+        }
+        answersWith(Esse3Exception(403, null, "not allowed"))
+        assertThat(runCatching { repository.getExamCalls(careerId) }.exceptionOrNull()).isInstanceOf(Esse3Exception::class.java)
+        coVerify(exactly = 0) { examCacheDao.replaceCalls(any(), any()) }
+    }
+
+    @Test
+    fun `saved data tells its age until Esse3 answers again`() = runTest {
+        coEvery { examCacheDao.getCalls(careerId.value) } returns listOf(cachedCallEntity())
+        coEvery { esse3Api.transcript.getRecordBookExamCalls(any(), any(), any(), any(), any(), any(), any()) } returns emptyList()
+        repository.getExamCalls(careerId)
+        assertThat(savedData.observeShown().first()).isEmpty()
+
+        coEvery {
+            esse3Api.transcript.getRecordBookExamCalls(any(), any(), any(), any(), any(), any(), any())
+        } throws Esse3Exception(503, null, "down")
+        repository.getExamCalls(careerId)
+        val shown = savedData.observeShown().first()
+        assertThat(shown.keys).containsExactly(SavedData.EXAM_CALLS)
+        assertThat(shown.getValue(SavedData.EXAM_CALLS).noAnswer).isTrue()
+
+        coEvery {
+            esse3Api.transcript.getRecordBookExamCalls(any(), any(), any(), any(), any(), any(), any())
+        } throws Esse3Exception(401, null, "refused")
+        repository.getExamCalls(careerId)
+        assertThat(savedData.observeShown().first().getValue(SavedData.EXAM_CALLS).noAnswer).isFalse()
+
+        savedData.clearAccount(AccountId("acc"))
+        assertThat(savedData.observeShown().first()).isEmpty()
     }
 
     @Test

@@ -136,6 +136,9 @@ fun MensaPage(
     val strOrderSubmittedBody = stringResource(R.string.mensa_takeaway_submitted_body)
     val strOrderSubmittedNoCode = stringResource(R.string.mensa_takeaway_submitted_body_no_code)
     val strOrderFailed = stringResource(R.string.mensa_takeaway_failed)
+    val strTakeawayTitle = stringResource(R.string.mensa_takeaway_title)
+    val strOrderUnclearTitle = stringResource(R.string.mensa_takeaway_unclear_title)
+    val strOrderUnclearBody = stringResource(R.string.mensa_takeaway_unclear_body)
     val strOrderCancelledTitle = stringResource(R.string.mensa_order_cancelled_title)
     val strOrderCancelledBody = stringResource(R.string.mensa_order_cancelled_body)
     val strOrderCancelFailed = stringResource(R.string.mensa_order_cancel_failed)
@@ -264,6 +267,10 @@ fun MensaPage(
                 is MensaEvent.OrderFailed -> {
                     outcomeTitle = strOrderFailed
                     outcome = SheetOutcome.Error(strOrderFailed, event.cause, (event.cause as? MensaServerMessageException)?.serverMessage)
+                }
+                MensaEvent.OrderUnclear -> {
+                    outcomeTitle = strTakeawayTitle
+                    outcome = SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody)
                 }
                 MensaEvent.OrderCancelled -> {
                     outcomeTitle = strOrderCancelledTitle
@@ -550,7 +557,16 @@ fun MensaPage(
         Box(modifier = Modifier.fillSheetPage().holdSheetFromContent()) {
         when (shown) {
             MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
-                SheetResultPage(outcome = currentOutcome, onDismiss = { outcome = null })
+                SheetResultPage(
+                    outcome = currentOutcome,
+                    onDismiss = { outcome = null },
+                    // Only an order that may have been sent offers a second button: where to check it.
+                    onRetry = {
+                        outcome = null
+                        viewModel.openReservations()
+                    }.takeIf { currentOutcome is SheetOutcome.Unclear },
+                    retryText = stringResource(R.string.mensa_orders_title),
+                )
             }
 
             MensaDisplay.ConfirmCancel -> pendingCancel?.let { reservation ->
@@ -600,6 +616,7 @@ fun MensaPage(
             is MensaDisplay.Page -> when (val page = shown.host ?: shown.page) {
                 MensaSubPage.Home -> MensaHubPage(
                     session = session,
+                    onLinkAgain = viewModel::openLogin,
                     allergenPreferences = allergenPreferences,
                     favouriteCount = favourites.size,
                     upcomingBooking = upcomingBooking,
@@ -674,7 +691,7 @@ fun MensaPage(
                 MensaSubPage.OrderSummary -> MensaOrderSummaryPage(
                     cartDishes = cartDishes,
                     cartPricing = cartPricing,
-                    signedIn = session != null,
+                    signedIn = session?.linkEnded == false,
                     pricingError = cartPricingError,
                     onIncrement = viewModel::incrementCartDish,
                     onDecrement = viewModel::decrementCartDish,

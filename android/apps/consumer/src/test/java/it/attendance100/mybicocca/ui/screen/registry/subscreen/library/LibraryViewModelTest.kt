@@ -67,6 +67,7 @@ import it.attendance100.mybicocca.domain.usecase.library.GetLibraryZonesUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetPreferredLibraryCampusUseCase
 import it.attendance100.mybicocca.domain.usecase.library.LogoutLibraryUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryCrowdingHistoryUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkEndedUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryReservationsUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObservePendingLibraryActionUseCase
@@ -129,6 +130,8 @@ class LibraryViewModelTest {
     private val cancelReservation: CancelLibraryReservationUseCase = mockk(relaxed = true)
     private val verifyPresenceUseCase: VerifyLibraryPresenceUseCase = mockk()
     private val observeLinkedEmail: ObserveLibraryLinkedEmailUseCase = mockk()
+    private val linkEndedFlow = MutableStateFlow(false)
+    private val observeLinkEnded: ObserveLibraryLinkEndedUseCase = mockk { every { this@mockk() } returns linkEndedFlow }
     private val requestEmailValidation: RequestLibraryEmailValidationUseCase = mockk()
     private val confirmEmailValidation: ConfirmLibraryEmailValidationUseCase = mockk()
     private val logout: LogoutLibraryUseCase = mockk(relaxed = true)
@@ -243,7 +246,7 @@ class LibraryViewModelTest {
         return LibraryViewModel(
             getLibraries, getLibrary, getLibraryServices, getLiveStatus, getWeekHours, getZones,
             getAgreements, getConstraints, getAvailableSeats, bookSeat, observeReservations,
-            refreshReservations, cancelReservation, verifyPresenceUseCase, observeLinkedEmail,
+            refreshReservations, cancelReservation, verifyPresenceUseCase, observeLinkedEmail, observeLinkEnded,
             requestEmailValidation, confirmEmailValidation, logout, cancelBookingByToken,
             observeActiveAccount, observePendingLibraryAction, consumeLibraryAction,
             getPendingState, saveBookingDraft, clearBookingDraft, getPreferredCampus,

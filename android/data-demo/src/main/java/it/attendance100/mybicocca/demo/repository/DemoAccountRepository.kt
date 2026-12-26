@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
+import it.attendance100.mybicocca.domain.model.account.EndedAccess
+import it.attendance100.mybicocca.domain.model.account.SignInAgainResult
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
 import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -47,6 +50,14 @@ class DemoAccountRepository @Inject constructor(
     override fun observeAccounts(): Flow<List<Account>> = accounts
 
     override fun observeEvents(): Flow<AccountEvent> = emptyFlow()
+
+    override fun observeEndedAccess(): Flow<Map<AccountId, EndedAccess>> = flowOf(emptyMap())
+
+    override suspend fun signInAgainToEsse3(accountId: AccountId, password: String): SignInAgainResult =
+        SignInAgainResult.Done
+
+    override suspend fun signInAgainToElearning(accountId: AccountId, wsToken: String, privateToken: String?): SignInAgainResult =
+        SignInAgainResult.Done
 
     /** The last Esse3 sign-in, which the e-learning one answers as, so adding an account goes all the way. */
     private var lastEsse3Username: String? = null

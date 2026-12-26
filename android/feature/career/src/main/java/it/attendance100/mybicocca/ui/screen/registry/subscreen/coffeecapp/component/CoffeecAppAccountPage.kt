@@ -88,7 +88,7 @@ internal fun CoffeecAppAccountPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+            state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
 
             ServiceAccountCard(
                 title = name ?: session?.phone.orEmpty(),

@@ -31,6 +31,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamCall
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -64,6 +65,7 @@ class ExamRepositoryImpl @Inject constructor(
     private val examCacheDao: ExamCacheDao,
     private val notifier: AppNotifier,
     private val notificationSettings: NotificationSettingsStore,
+    private val savedData: SavedDataRepositoryImpl,
 ) : ExamRepository {
 
     private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
@@ -129,8 +131,10 @@ class ExamRepositoryImpl @Inject constructor(
                     }
                 }
             }
+            savedData.noteRead(SavedData.EXAM_CALLS, careerId)
             calls
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.EXAM_CALLS, careerId, e)
             examCacheDao.getCalls(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
         }
     }
@@ -236,11 +240,13 @@ class ExamRepositoryImpl @Inject constructor(
                         it.callId
                     ) to it.totalBookings
                 }
+            savedData.noteRead(SavedData.EXAM_BOOKINGS, careerId)
             if (totals.isEmpty()) fetched
             else fetched.map { booking ->
                 totals[booking.key]?.let { booking.copy(totalBookings = it) } ?: booking
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.EXAM_BOOKINGS, careerId, e)
             examCacheDao.getBookings(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
         }
     }
@@ -301,8 +307,10 @@ class ExamRepositoryImpl @Inject constructor(
                         }
                     }
                 }
+            savedData.noteRead(SavedData.EXAM_RESULTS, careerId)
             results
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            savedData.showInstead(SavedData.EXAM_RESULTS, careerId, e)
             examCacheDao.getResults(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
         }
     }

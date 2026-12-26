@@ -23,10 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,7 +56,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.domain.model.account.LinkTrouble
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.ui.component.feedback.LinkAgainCard
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.shape.TopLeftCutRoundedCornerShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
@@ -77,6 +81,7 @@ internal fun CoffeecAppHomePage(
     onTopUp: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
+    onLinkAgain: () -> Unit = {},
 ) {
     val tagLinked = state.session?.tag != null
     Column(
@@ -88,7 +93,10 @@ internal fun CoffeecAppHomePage(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.session?.linkTrouble?.let {
+            LinkAgainCard(if (it == LinkTrouble.ENDED) R.string.coffeecapp_link_ended else R.string.link_unclear, onLinkAgain)
+        }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         if (state.lowBalance) LowBalanceBanner()
 
         // Both cards are ways to pay at a dispenser, so they share one heading.
@@ -288,15 +296,17 @@ private fun LowBalanceBanner() {
     }
 }
 
-/** The outcome of a tag change, shown for a few seconds on the page that started it. */
+/** How a change went, for a few seconds; an unclear payment stays until it is dismissed. */
 @Composable
 internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val unclear = message == CoffeecAppHomeMessage.TopUpUnclear || message == CoffeecAppHomeMessage.PaymentUnclear
     LaunchedEffect(message) {
+        if (unclear) return@LaunchedEffect
         delay(2_800)
         onDismiss()
     }
-    val failed = message == CoffeecAppHomeMessage.TagRemoveFailed ||
+    val failed = unclear || message == CoffeecAppHomeMessage.TagRemoveFailed ||
         message == CoffeecAppHomeMessage.DeleteAccountFailed
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -332,11 +342,19 @@ internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: 
                         CoffeecAppHomeMessage.CardAdded -> R.string.coffeecapp_payments_card_added
                         CoffeecAppHomeMessage.CardRemoved -> R.string.coffeecapp_payments_card_removed
                         CoffeecAppHomeMessage.TopUpCompleted -> R.string.coffeecapp_topup_success
+                        CoffeecAppHomeMessage.TopUpUnclear -> R.string.coffeecapp_topup_unclear
+                        CoffeecAppHomeMessage.PaymentUnclear -> R.string.coffeecapp_dispenser_payment_unclear_body
                         CoffeecAppHomeMessage.DeleteAccountFailed -> R.string.coffeecapp_delete_account_failed
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f, fill = unclear),
             )
+            if (unclear) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_close), modifier = Modifier.size(20.dp))
+                }
+            }
         }
     }
 }

@@ -63,6 +63,25 @@
     <string name="auth_error_bad_credentials">Credenziali non valide. Controlla username e password.</string>
     <string name="auth_error_no_connection">Impossibile raggiungere il server. Controlla la connessione o riprova più tardi.</string>
     <string name="auth_error_already_signed_in">Questo account è già presente sul dispositivo.</string>
+    <string name="auth_error_elearning_incomplete">E-Learning non ha dato a MyBicocca tutto ciò che serve per restare collegato. Non abbiamo salvato niente: prova ad accedere di nuovo.</string>
+    <string name="mensa_link_ended">Il collegamento con la mensa è terminato. Accedi di nuovo per aggiornare gli ordini e ordinare.</string>
+    <string name="coffeecapp_link_ended">Il collegamento con CoffeecApp è terminato. Accedi di nuovo per aggiornare il saldo e ricaricare.</string>
+    <string name="library_link_ended">Il collegamento con la biblioteca è scaduto: verifica di nuovo la tua email.</string>
+    <string name="service_unavailable">Il servizio non è disponibile al momento. Riprova più tardi.</string>
+    <string name="saved_data_updated">Aggiornato %1$s</string>
+    <string name="link_unclear">Non riusciamo ad aggiornare i dati. Riprova più tardi o collega di nuovo l\'account.</string>
+    <string name="link_again_action">Collega di nuovo</string>
+    <string name="sign_in_again_title">Accedi di nuovo</string>
+    <string name="sign_in_again_step">Passaggio %1$d di %2$d</string>
+    <string name="sign_in_again_esse3_body">Esse3 non accetta più la password salvata. Se l\'hai cambiata, inserisci quella nuova.</string>
+    <string name="sign_in_again_esse3_wrong_password">Password non corretta. Se sei sicuro che sia giusta, riprova più tardi.</string>
+    <string name="sign_in_again_esse3_unavailable">Esse3 non è disponibile al momento. Riprova più tardi.</string>
+    <string name="sign_in_again_elearning_body">Il tuo accesso a E-Learning è terminato. Accedi di nuovo con UniMiB, SPID, CIE o IDEM.</string>
+    <string name="sign_in_again_action">Accedi</string>
+    <string name="sign_in_again_later">Più tardi</string>
+    <string name="sign_in_again_esse3_stopped">Esse3 non si aggiorna: serve la tua password.</string>
+    <string name="sign_in_again_elearning_stopped">E-Learning non si aggiorna: accedi di nuovo.</string>
+    <string name="sign_in_again_both_stopped">Esse3 ed E-Learning non si aggiornano: accedi di nuovo.</string>
     <string name="auth_error_unknown">Accesso non riuscito. Riprova tra qualche istante.</string>
 
     <!-- Career picker -->
@@ -81,8 +100,6 @@
     <string name="nav_tab_registry">Servizi</string>
 
     <!-- Shell / session messages -->
-    <string name="shell_session_expired">La sessione è scaduta. Effettua di nuovo l\'accesso.</string>
-    <string name="shell_credentials_lost">Effettua di nuovo l\'accesso per continuare a usare MyBicocca.</string>
     <string name="shell_account_removed">Account rimosso</string>
     <string name="shell_new_career_available">Nuova carriera disponibile: %s</string>
     <string name="shell_update_available">Nuova versione disponibile</string>
@@ -479,6 +496,7 @@
     <string name="attendance_msg_session_closed">La sessione non è più disponibile</string>
     <string name="attendance_msg_failed">Registrazione non riuscita</string>
     <string name="attendance_msg_unconfirmed">Non è stato possibile confermare la registrazione: controlla il registro su e-learning</string>
+    <string name="attendance_msg_code_unconfirmed">Non è stato possibile confermare se la presenza è stata registrata</string>
     <string name="attendance_msg_code_unrecognized">Codice non riconosciuto</string>
     <string name="attendance_msg_no_register_found">Nessun corso con registro presenze trovato</string>
     <string name="attendance_msg_session_not_in_courses">La sessione non è aperta o non è tra i tuoi corsi</string>
@@ -1729,6 +1747,18 @@
     <string name="elearning_quiz_confirm_submit_body">La consegna è definitiva: le risposte di questo tentativo non potranno più essere modificate.</string>
     <string name="elearning_quiz_confirm_close_title">Chiudere il quiz?</string>
     <string name="elearning_quiz_confirm_close_body">Il tentativo rimarrà in sospeso e potrai riprenderlo in seguito.</string>
+    <string name="elearning_quiz_unsaved">Alcune risposte non sono ancora salvate su E-Learning. L\'app riprova da sola.</string>
+    <string name="elearning_quiz_time_up">Tempo scaduto: consegno il tentativo…</string>
+    <string name="elearning_quiz_time_up_unsaved">Tempo scaduto. Alcune risposte non sono arrivate a E-Learning: restano su questo dispositivo e l\'app riprova da sola, ma E-Learning potrebbe non accettarle più.</string>
+    <string name="elearning_quiz_confirm_close_unsaved">Alcune risposte non sono ancora salvate su E-Learning: restano su questo dispositivo e le ritrovi quando riprendi il tentativo.</string>
+    <string name="elearning_quiz_attempt_closed">Il tentativo era già chiuso: controlla che le ultime risposte ci siano.</string>
+    <string name="elearning_quiz_time_up_submitted">Tempo scaduto: tentativo consegnato.</string>
+    <string name="elearning_quiz_submitted_late">La consegna è arrivata a tempo scaduto: controlla che le ultime risposte ci siano.</string>
+    <string name="elearning_quiz_answer_given_here">La tua risposta su questo dispositivo: %1$s</string>
+    <plurals name="elearning_quiz_answers_left_out">
+        <item quantity="one">E-Learning ha già un\'altra risposta alla domanda %1$s, forse data su un altro dispositivo: è rimasta quella.</item>
+        <item quantity="other">E-Learning ha già altre risposte alle domande %1$s, forse date su un altro dispositivo: sono rimaste quelle.</item>
+    </plurals>
     <string name="elearning_quiz_submit_attempt">Consegna</string>
     <string name="elearning_quiz_best_grade_label">VOTO MIGLIORE</string>
     <string name="elearning_quiz_attempts_label">TENTATIVI</string>
@@ -2630,6 +2660,8 @@
     <string name="mensa_takeaway_submitted_body_no_code">Prenotazione registrata.</string>
     <string name="mensa_takeaway_submitted_body">Prenotazione registrata: %1$s</string>
     <string name="mensa_takeaway_failed">Invio ordine non riuscito</string>
+    <string name="mensa_takeaway_unclear_title">L\'ordine potrebbe essere già stato inviato</string>
+    <string name="mensa_takeaway_unclear_body">La mensa non ci ha risposto. Prima di inviarlo di nuovo, controlla se lo trovi tra i tuoi ordini.</string>
     <string name="mensa_orders_title">I miei ordini</string>
     <string name="mensa_orders_subtitle">Prenotazioni attive e passate</string>
     <string name="mensa_orders_tab_active">Da ritirare</string>
@@ -2945,6 +2977,8 @@
     <string name="coffeecapp_dispenser_low_balance">Il saldo è inferiore a 0,01 €. Ricarica il saldo per continuare.</string>
     <string name="coffeecapp_dispenser_close">Chiudi connessione</string>
     <string name="coffeecapp_dispenser_open_failed">Impossibile collegarsi al distributore.</string>
+    <string name="coffeecapp_dispenser_payment_unclear">Pagamento da controllare</string>
+    <string name="coffeecapp_dispenser_payment_unclear_body">Non sappiamo se il pagamento è stato registrato. Controlla il saldo prima di riprovare.</string>
     <string name="coffeecapp_dispenser_offline_scanning">Cerco la macchina…</string>
     <string name="coffeecapp_dispenser_offline_connecting">Connessione alla macchina…</string>
     <string name="coffeecapp_dispenser_offline_recording">Registro la transazione…</string>
@@ -3174,6 +3208,7 @@
     <string name="coffeecapp_topup_confirm_action">Ricarica %1$s</string>
     <string name="coffeecapp_topup_success">Ricarica completata!</string>
     <string name="coffeecapp_topup_failed">Ricarica non riuscita. Riprova.</string>
+    <string name="coffeecapp_topup_unclear">Non sappiamo se la ricarica è andata a buon fine. Controlla il saldo prima di riprovare.</string>
     <string name="coffeecapp_topup_3ds_title">Verifica pagamento (3D Secure)</string>
     <string name="coffeecapp_topup_other_methods">Altri metodi di ricarica</string>
     <string name="coffeecapp_topup_other_methods_empty">Nessun altro metodo disponibile al momento.</string>

@@ -18,6 +18,9 @@ sealed interface SignInFailure {
     /** The typed username belongs to an account that is already stored on this device. */
     data object AlreadySignedIn : SignInFailure
 
+    /** E-Learning left out the private token, without which its pages can't be opened later on. */
+    data object IncompleteElearning : SignInFailure
+
     /** Anything else — backend outage, unexpected SSO response shape, server bug. */
     data object Unknown : SignInFailure
 }

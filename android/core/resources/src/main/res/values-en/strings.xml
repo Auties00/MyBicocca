@@ -62,6 +62,25 @@
     <string name="auth_error_bad_credentials">Invalid credentials. Check your username and password.</string>
     <string name="auth_error_no_connection">Unable to reach the server. Check your connection or try again later.</string>
     <string name="auth_error_already_signed_in">This account is already on this device.</string>
+    <string name="auth_error_elearning_incomplete">E-Learning didn\'t give MyBicocca everything it needs to stay connected. Nothing was saved: try signing in again.</string>
+    <string name="mensa_link_ended">Your canteen link has ended. Sign in again to update your orders and place new ones.</string>
+    <string name="coffeecapp_link_ended">Your CoffeecApp link has ended. Sign in again to update your balance and top up.</string>
+    <string name="library_link_ended">Your library link has expired: verify your email again.</string>
+    <string name="service_unavailable">The service is unavailable right now. Try again later.</string>
+    <string name="saved_data_updated">Updated %1$s</string>
+    <string name="link_unclear">We can\'t update your data. Try again later or link the account again.</string>
+    <string name="link_again_action">Link again</string>
+    <string name="sign_in_again_title">Sign in again</string>
+    <string name="sign_in_again_step">Step %1$d of %2$d</string>
+    <string name="sign_in_again_esse3_body">Esse3 no longer accepts your saved password. If you changed it, enter the new one.</string>
+    <string name="sign_in_again_esse3_wrong_password">Wrong password. If you\'re sure it\'s right, try again later.</string>
+    <string name="sign_in_again_esse3_unavailable">Esse3 is unavailable right now. Try again later.</string>
+    <string name="sign_in_again_elearning_body">Your E-Learning access has ended. Sign in again with UniMiB, SPID, CIE or IDEM.</string>
+    <string name="sign_in_again_action">Sign in</string>
+    <string name="sign_in_again_later">Later</string>
+    <string name="sign_in_again_esse3_stopped">Esse3 isn\'t updating: your password is needed.</string>
+    <string name="sign_in_again_elearning_stopped">E-Learning isn\'t updating: sign in again.</string>
+    <string name="sign_in_again_both_stopped">Esse3 and E-Learning aren\'t updating: sign in again.</string>
     <string name="auth_error_unknown">Sign-in failed. Please try again in a moment.</string>
 
     <!-- Career picker -->
@@ -80,8 +99,6 @@
     <string name="nav_tab_registry">Services</string>
 
     <!-- Shell / session messages -->
-    <string name="shell_session_expired">Your session has expired. Please sign in again.</string>
-    <string name="shell_credentials_lost">Sign in again to keep using MyBicocca.</string>
     <string name="shell_account_removed">Account removed</string>
     <string name="shell_new_career_available">New career available: %s</string>
     <string name="shell_update_available">New version available</string>
@@ -478,6 +495,7 @@
     <string name="attendance_msg_session_closed">The session is no longer available</string>
     <string name="attendance_msg_failed">Registration failed</string>
     <string name="attendance_msg_unconfirmed">The registration couldn\'t be confirmed: check the register on e-learning</string>
+    <string name="attendance_msg_code_unconfirmed">Whether your presence was recorded couldn\'t be confirmed</string>
     <string name="attendance_msg_code_unrecognized">Unrecognized code</string>
     <string name="attendance_msg_no_register_found">No course with attendance register found</string>
     <string name="attendance_msg_session_not_in_courses">The session is not open or not among your courses</string>
@@ -1726,6 +1744,18 @@
     <string name="elearning_quiz_confirm_submit_body">Submission is final: the answers in this attempt can no longer be changed.</string>
     <string name="elearning_quiz_confirm_close_title">Close the quiz?</string>
     <string name="elearning_quiz_confirm_close_body">The attempt stays pending and you can resume it later.</string>
+    <string name="elearning_quiz_unsaved">Some answers aren\'t saved on E-Learning yet. The app keeps trying.</string>
+    <string name="elearning_quiz_time_up">Time\'s up: submitting the attempt…</string>
+    <string name="elearning_quiz_time_up_unsaved">Time\'s up. Some answers haven\'t reached E-Learning: they stay on this device and the app keeps trying, but E-Learning may no longer accept them.</string>
+    <string name="elearning_quiz_confirm_close_unsaved">Some answers aren\'t saved on E-Learning yet: they stay on this device and will be there when you resume the attempt.</string>
+    <string name="elearning_quiz_attempt_closed">The attempt was already closed: check that your last answers are there.</string>
+    <string name="elearning_quiz_time_up_submitted">Time\'s up: attempt submitted.</string>
+    <string name="elearning_quiz_submitted_late">Your submission arrived after time was up: check that your last answers are there.</string>
+    <string name="elearning_quiz_answer_given_here">Your answer on this device: %1$s</string>
+    <plurals name="elearning_quiz_answers_left_out">
+        <item quantity="one">E-Learning already has another answer to question %1$s, maybe given on another device: that one stays.</item>
+        <item quantity="other">E-Learning already has other answers to questions %1$s, maybe given on another device: those stay.</item>
+    </plurals>
     <string name="elearning_quiz_submit_attempt">Submit</string>
     <string name="elearning_quiz_best_grade_label">BEST GRADE</string>
     <string name="elearning_quiz_attempts_label">ATTEMPTS</string>
@@ -2625,6 +2655,8 @@
     <string name="mensa_takeaway_submitted_body_no_code">Booking registered.</string>
     <string name="mensa_takeaway_submitted_body">Booking registered: %1$s</string>
     <string name="mensa_takeaway_failed">Order submission failed</string>
+    <string name="mensa_takeaway_unclear_title">Your order may already have been sent</string>
+    <string name="mensa_takeaway_unclear_body">The canteen didn\'t answer. Before you send it again, check whether it\'s among your orders.</string>
     <string name="mensa_orders_title">My orders</string>
     <string name="mensa_orders_subtitle">Active and past bookings</string>
     <string name="mensa_orders_tab_active">To pick up</string>
@@ -2940,6 +2972,8 @@
     <string name="coffeecapp_dispenser_low_balance">The balance is below €0.01. Top up your balance to continue.</string>
     <string name="coffeecapp_dispenser_close">Close connection</string>
     <string name="coffeecapp_dispenser_open_failed">Could not connect to the dispenser.</string>
+    <string name="coffeecapp_dispenser_payment_unclear">Check your payment</string>
+    <string name="coffeecapp_dispenser_payment_unclear_body">We don\'t know whether the payment was recorded. Check your balance before trying again.</string>
     <string name="coffeecapp_dispenser_offline_scanning">Looking for the machine…</string>
     <string name="coffeecapp_dispenser_offline_connecting">Connecting to the machine…</string>
     <string name="coffeecapp_dispenser_offline_recording">Recording the transaction…</string>
@@ -3169,6 +3203,7 @@
     <string name="coffeecapp_topup_confirm_action">Top up %1$s</string>
     <string name="coffeecapp_topup_success">Top-up completed!</string>
     <string name="coffeecapp_topup_failed">Top-up failed. Try again.</string>
+    <string name="coffeecapp_topup_unclear">We don\'t know whether the top-up went through. Check your balance before trying again.</string>
     <string name="coffeecapp_topup_3ds_title">Payment verification (3D Secure)</string>
     <string name="coffeecapp_topup_other_methods">Other top-up methods</string>
     <string name="coffeecapp_topup_other_methods_empty">No other payment methods available right now.</string>

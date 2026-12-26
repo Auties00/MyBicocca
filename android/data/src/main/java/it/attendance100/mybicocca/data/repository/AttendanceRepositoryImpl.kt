@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.repository
 
+import androidx.annotation.StringRes
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.text.UiText
@@ -19,6 +20,8 @@ import it.attendance100.mybicocca.data.elearning.ElearningAttendanceMarkResult
 import it.attendance100.mybicocca.data.elearning.ElearningAttendanceMarkableSession
 import it.attendance100.mybicocca.data.elearning.ElearningAttendanceSubmittableSession
 import it.attendance100.mybicocca.data.elearning.ElearningAttendanceViewResponse
+import it.attendance100.mybicocca.data.network.isOutage
+import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.domain.model.attendance.AttendanceModuleRef
 import it.attendance100.mybicocca.domain.model.attendance.ClassroomAttendance
 import it.attendance100.mybicocca.domain.model.attendance.CourseAttendance
@@ -45,6 +48,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.SerializationException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -380,17 +384,27 @@ class AttendanceRepositoryImpl @Inject constructor(
         session: OpenAttendanceSession,
         statusId: String?,
         password: String?,
-    ): PresenceMarkOutcome = runCatching {
-        val (api, token) = sessionManager.elearning()
-        api.attendance.markSession(
-            wsToken = token,
-            courseId = session.module.courseId,
-            moduleId = session.module.courseModuleId,
-            session = ElearningAttendanceSubmittableSession(session.sessionId, session.time),
-            statusId = statusId ?: DEFAULT_STATUS_ID,
-            studentPass = password,
-        ).toOutcome()
-    }.getOrElse { PresenceMarkOutcome.Failed() }
+    ): PresenceMarkOutcome {
+        val (api, token) = runCatching { sessionManager.elearning() }.getOrElse { return PresenceMarkOutcome.Failed() }
+        return runCatching {
+            api.attendance.markSession(
+                wsToken = token,
+                courseId = session.module.courseId,
+                moduleId = session.module.courseModuleId,
+                session = ElearningAttendanceSubmittableSession(session.sessionId, session.time),
+                statusId = statusId ?: DEFAULT_STATUS_ID,
+                studentPass = password,
+            ).toOutcome()
+        }.getOrElse { it.toPresenceOutcome(R.string.attendance_msg_unconfirmed) }
+    }
+
+    /** Without an answer the presence may be on record, so "failed" would be wrong: [unconfirmed] says so. */
+    private fun Throwable.toPresenceOutcome(@StringRes unconfirmed: Int): PresenceMarkOutcome =
+        if (leavesOutcomeOpen() && (isOutage() || this is SerializationException)) {
+            PresenceMarkOutcome.Failed(message = UiText.StringResource(unconfirmed))
+        } else {
+            PresenceMarkOutcome.Failed()
+        }
 
     override suspend fun registerPresence(
         scan: PresenceScan,
@@ -473,7 +487,7 @@ class AttendanceRepositoryImpl @Inject constructor(
                     longitude = location?.second ?: 0.0,
                 ),
             ).toOutcome()
-        }.getOrElse { PresenceMarkOutcome.Failed() }
+        }.getOrElse { it.toPresenceOutcome(R.string.attendance_msg_code_unconfirmed) }
     }
 
     private suspend fun resolveModules(): List<AttendanceModuleRef> {
