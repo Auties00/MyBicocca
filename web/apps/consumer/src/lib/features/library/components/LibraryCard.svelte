@@ -127,8 +127,14 @@
 		background: var(--surface-sunken);
 	}
 
+	/*
+	 * Out of the box's own sizing: as tall as a box whose height comes from its shape, inside grids in
+	 * grids, the picture was laid out again and again by WebKit, 0.4 s each time.
+	 */
 	img,
 	.placeholder {
+		position: absolute;
+		inset: 0;
 		display: block;
 		inline-size: 100%;
 		block-size: 100%;

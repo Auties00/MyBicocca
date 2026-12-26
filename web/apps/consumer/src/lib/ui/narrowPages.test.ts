@@ -288,3 +288,10 @@ it('"Programmazione" stands whole in a row between its icon, its grade and its a
 	expect(name(12)).toBeLessThan(121);
 	expect(name(8)).toBeGreaterThanOrEqual(121);
 });
+
+it("a library's picture has no part in its card's height, which its box's shape gives", () => {
+	const at = (name: string) => styles('features/library/components/LibraryCard.svelte', name, 1024);
+	expect(at('.photo')).toMatchObject({ position: 'relative', 'aspect-ratio': '2 / 1' });
+	for (const picture of ['img', '.placeholder'])
+		expect(at(picture)).toMatchObject({ position: 'absolute', inset: '0' });
+});
