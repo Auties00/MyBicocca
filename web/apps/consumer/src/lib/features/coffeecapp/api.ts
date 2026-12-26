@@ -14,7 +14,14 @@ import {
 	type OfflineDispenserQr,
 	type TransactionStatus
 } from './dispenser.ts';
-import { coffeecAppTagUrl, isOfferedPaymentSystem, type CoffeecAppSex } from './model.ts';
+import {
+	CardsPausedError,
+	cardForm,
+	coffeecAppTagUrl,
+	isOfferedPaymentSystem,
+	saysCardsPaused,
+	type CoffeecAppSex
+} from './model.ts';
 import { forgetSession, isUnauthorized, withCoffeecAppAuth } from './session.ts';
 import { withSpecDefaults } from './specDefaults.ts';
 
@@ -165,12 +172,18 @@ export function confirmCardRecharge(
 	);
 }
 
-/** The card provider's form for adding a card, to open in a new tab. */
-export function addCardFormUrl(scope: SessionScope): Promise<string | null> {
-	return withCoffeecAppAuth(
-		scope,
-		async (uid, auth) => (await scope.api.coffeecApp.payments.initAddCard(uid, auth)).formUri
-	);
+/**
+ * The card provider's form for adding a card, to open in a new tab.
+ *
+ * @throws CardsPausedError When CoffeecApp gives none.
+ */
+export function addCardFormUrl(scope: SessionScope): Promise<string> {
+	return withCoffeecAppAuth(scope, async (uid, auth) => {
+		const answer = await scope.api.coffeecApp.payments.initAddCard(uid, auth).catch((error) => {
+			throw saysCardsPaused(error) ? new CardsPausedError() : error;
+		});
+		return cardForm(answer.formUri);
+	});
 }
 
 export function removeCard(scope: SessionScope, cardId: string): Promise<void> {

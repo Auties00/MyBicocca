@@ -58,6 +58,7 @@
 	"coffeecapp_no_cards": "Nessuna carta salvata",
 	"coffeecapp_no_cards_body": "Aggiungi una carta per ricaricare con un tocco.",
 	"coffeecapp_add_card": "Aggiungi carta",
+	"coffeecapp_cards_paused": "CoffeecApp ha sospeso l'aggiunta di carte. Riprova più tardi.",
 	"coffeecapp_card_added": "Carta aggiunta.",
 	"coffeecapp_card_expiry": "Scade {date}",
 	"coffeecapp_remove_card": "Rimuovi carta",

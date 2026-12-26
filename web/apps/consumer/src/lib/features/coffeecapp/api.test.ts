@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoffeecAppError } from '@mybicocca/data-api/coffeecapp';
-import { ApiFailure } from '@mybicocca/data-api/runtime';
+import { ApiFailure, DecodeError } from '@mybicocca/data-api/runtime';
 import { NetworkError } from '#lib/api/errors.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	PaymentUnclearError,
+	addCardFormUrl,
 	confirmCardRecharge,
 	linkTag,
 	openDispenser,
@@ -13,6 +15,7 @@ import {
 	recordOfflineVend
 } from './api.ts';
 import type { OfflineDispenserQr } from './dispenser.ts';
+import { describeError } from './errors.ts';
 import { TAG_URL_PREFIX } from './model.ts';
 
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn() }));
@@ -80,6 +83,50 @@ describe('linkTag', () => {
 		await linkTag(scope, 'AABBCCDD', 'AABBCCDD');
 		expect(tags.removeTag).not.toHaveBeenCalled();
 		expect(tags.addTag).not.toHaveBeenCalled();
+	});
+});
+
+describe('adding a card', () => {
+	const said = async (init: () => Promise<unknown>) => {
+		Object.assign(payments, { initAddCard: vi.fn(init) });
+		return addCardFormUrl(scope).catch((error: unknown) => describeError(error));
+	};
+	const refused = (status: number, code?: string, message?: string) => async () => {
+		throw new CoffeecAppError(new ApiFailure(status, code, message ?? 'failed', message));
+	};
+	const failed = (error: Error) => async () => {
+		throw error;
+	};
+
+	it('opens the form CoffeecApp gives', async () => {
+		expect(await said(async () => ({ formUri: 'https://cards.example/' }))).toBe(
+			'https://cards.example/'
+		);
+	});
+
+	it.each([
+		['no form', async () => ({ formUri: null })],
+		['"null" for a form', async () => ({ formUri: 'null' })],
+		['nothing at all', failed(new DecodeError('nothing'))],
+		['a refusal without a reason', refused(400)],
+		['"null" for a reason', refused(400, undefined, 'null')],
+		['a server error with "null" for a reason', refused(500, undefined, 'null')]
+	])('%s: paused, and said so', async (_, init) => {
+		expect(await said(init)).toBe(m.coffeecapp_cards_paused());
+	});
+
+	it.each([
+		['a server error that says nothing', refused(500), () => m.common_error_unavailable()],
+		['an outage', refused(503), () => m.common_error_unavailable()],
+		['a refusal with a code', refused(400, 'InvalidParams'), () => m.coffeecapp_action_failed()],
+		['a refusal with a reason', refused(400, undefined, 'why'), () => m.coffeecapp_action_failed()],
+		[
+			'no connection',
+			failed(new NetworkError('gone', { offline: true })),
+			() => m.common_error_offline()
+		]
+	])('%s: said as ever', async (_, init, expected) => {
+		expect(await said(init)).toBe(expected());
 	});
 });
 

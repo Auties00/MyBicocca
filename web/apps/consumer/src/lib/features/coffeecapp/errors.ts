@@ -2,7 +2,7 @@ import { errorMessage } from '#lib/data/errorMessage.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { DispenserError } from './dispenserSession.svelte.ts';
-import { accountFailure, tagFailure } from './model.ts';
+import { CardsPausedError, accountFailure, tagFailure } from './model.ts';
 import { isLinkEnded } from './session.ts';
 
 /** A failed CoffeecApp action in a sentence: the data layer's wording, else a generic retry. */
@@ -10,6 +10,7 @@ export function describeError(
 	error: unknown,
 	fallback: string = m.coffeecapp_action_failed()
 ): string {
+	if (error instanceof CardsPausedError) return m.coffeecapp_cards_paused();
 	const data = toDataError(error);
 	if (isLinkEnded(data)) return m.coffeecapp_link_ended();
 	return data.kind === 'unknown' || data.kind === 'rejected' ? fallback : errorMessage(data);
