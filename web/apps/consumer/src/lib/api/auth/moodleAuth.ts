@@ -44,7 +44,11 @@ export type MoodleAuthChannelMessage =
 	| { type: 'ready'; state: string }
 	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
 	| { type: 'error'; code: ElearningErrorCode; state?: string }
-	| { type: 'ack'; state?: string };
+	| { type: 'ack'; state?: string }
+	/** Said at once by the tab taking the tokens, before its storage work: the sign-in waits for its `ack`. */
+	| { type: 'taking'; state: string }
+	/** Said by that tab as its page goes before it answered: the sign-in stops waiting for it. */
+	| { type: 'left'; state: string };
 
 const PREWARM_THROTTLE_MS = 25_000;
 let lastPrewarmAt = 0;

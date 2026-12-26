@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+	afterTaking,
 	acknowledges,
 	elearningErrorCode,
 	failureAddress,
 	finishSignIn,
+	onePerKey,
 	readSignInQuery,
 	remoteLoginUrl,
 	resumePath,
@@ -94,6 +96,42 @@ describe('the addresses', () => {
 		expect(elearningErrorCode('no_window')).toBe('no_window');
 		expect(elearningErrorCode('Call +39 02 … to unlock your account')).toBe('unknown');
 		expect(elearningErrorCode('')).toBe('unknown');
+	});
+});
+
+describe('onePerKey', () => {
+	it('runs no second work beside the first under the same key, and answers both by its end', async () => {
+		const once = onePerKey<string>();
+		let runs = 0;
+		let finish: (result: string) => void = () => {};
+		const work = () => {
+			runs += 1;
+			return new Promise<string>((resolve) => (finish = resolve));
+		};
+		const first = once('state-1', work);
+		const second = once('state-1', work);
+		const other = once('state-2', () => Promise.resolve('apart'));
+		finish('taken');
+		expect(await first).toEqual({ joined: false, result: 'taken' });
+		expect(await second).toEqual({ joined: true, result: 'taken' });
+		expect(await other).toEqual({ joined: false, result: 'apart' });
+		expect(runs).toBe(1);
+		/* Ended: asked again, it runs anew. */
+		const again = once('state-1', work);
+		finish('none');
+		expect(await again).toEqual({ joined: false, result: 'none' });
+		expect(runs).toBe(2);
+	});
+});
+
+describe('afterTaking', () => {
+	it('answers once the tokens are taken, or were already, and says it left otherwise', () => {
+		expect(afterTaking(tokens, false)).toBe('complete');
+		expect(afterTaking(undefined, true)).toBe('ack');
+		/* A taking that failed, or found nothing: the sign-in told `taking` stops waiting at once. */
+		expect(afterTaking('failed', false)).toBe('left');
+		expect(afterTaking('failed', true)).toBe('left');
+		expect(afterTaking(undefined, false)).toBe('left');
 	});
 });
 
