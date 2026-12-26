@@ -36,6 +36,14 @@
  * held one, however briefly. A write waiting on such an open goes with the page, which is the lesser
  * loss: before this, the next page got no storage at all in 13 of 15 runs (the sign-in page left
  * before `upgradeneeded`, 5 runs each in Chrome 135, Chrome 159 and Edge 159, 24 December 2026).
+ *
+ * A document that starts hidden (a link opened in a background tab, the E-Learning sign-in's tab opening
+ * the app behind the one in front) makes no read or write until it is first shown (`unseen`). Chrome on
+ * Android stops such a tab within moments, and a transaction it began then stays open for as long as the
+ * tab stays stopped: every other tab's write to the same store waits for it, a sign-out included (CI run
+ * 51863090919: a second tab of the app stopped 162 ms after its start, after which no write to `meta` or
+ * `vault` answered in any tab; desktop Chrome does the same with a frozen tab: 6 s and no answer). Not the
+ * sign-in's own page, which seals the tokens wherever it is.
  */
 export type StoreName = 'keys' | 'vault' | 'meta' | 'cache';
 
@@ -443,7 +451,41 @@ function comeBack(kept: boolean) {
 	show();
 }
 
+/** Until a document that started hidden is first shown: settles then (this file's head). */
+let unseen: Promise<void> | undefined;
+
+/** The page that seals the sign-in's tokens works wherever it is: it is never held back. */
+const SIGN_IN_PAGE = /\/login\/moodle-remote\/?$/;
+
+function holdUntilSeen() {
+	if (document.visibilityState !== 'hidden' || SIGN_IN_PAGE.test(location.pathname)) return;
+	let seen!: () => void;
+	unseen = new Promise((resolve) => (seen = resolve));
+	// Looked at again on every sign of being shown: some browsers send only pageshow or focus to a page
+	// opened in the background, prepared in advance or restored after a restart. A press or a key lets
+	// go whatever the page says of itself: whoever presses is looking (a web view that never says it is
+	// visible would otherwise stay blank).
+	const signs = [
+		[document, 'visibilitychange'],
+		[window, 'pageshow'],
+		[window, 'focus'],
+		[window, 'pointerdown'],
+		[window, 'keydown']
+	] as const;
+	const look = (event?: Event) => {
+		const used = event?.type === 'pointerdown' || event?.type === 'keydown';
+		if (document.visibilityState === 'hidden' && !used) return;
+		for (const [target, type] of signs) target.removeEventListener(type, look, { capture: true });
+		unseen = undefined;
+		seen();
+	};
+	for (const [target, type] of signs) target.addEventListener(type, look, { capture: true });
+	// Shown between the first look and the listeners: let go at once.
+	look();
+}
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+	holdUntilSeen();
 	// First of all on the way back: what the page was doing goes on right after.
 	window.addEventListener('pagehide', leave);
 	window.addEventListener('pageshow', (event) => comeBack(event.persisted), true);
@@ -461,7 +503,7 @@ export function onLeave(letGo: () => void): () => void {
 
 /** Once the page is in view; at once, unless it was left. */
 export async function inView(): Promise<void> {
-	while (shown) await shown;
+	while (shown || unseen) await (shown ?? unseen);
 }
 
 /**
@@ -481,7 +523,7 @@ export function visit(): number {
 async function reading<T>(operation: (stores: Backend) => Promise<T>): Promise<T> {
 	let failed = false;
 	for (;;) {
-		if (shown) await inView();
+		if (shown || unseen) await inView();
 		const used = backend();
 		try {
 			return await operation(await used);
@@ -505,7 +547,7 @@ async function writing(
 	since: number
 ): Promise<void> {
 	const attempt = async () => {
-		if (shown) await inView();
+		if (shown || unseen) await inView();
 		const used = backend();
 		const stores = await used;
 		if (since !== returns) throw new StorageNotAnswering();
