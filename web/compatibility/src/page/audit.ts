@@ -1,10 +1,10 @@
 // The layout audit. Scrolls to every control a student can use and checks that a finger would reach
 // it there, that the page does not overflow sideways, that no word is split over lines, that no text
 // is cut off without an ellipsis, that the tab bar's names stand whole, all four or none, that no
-// button is off the side of its sheet, that the end of the page is not under the tab bar, that what is
-// fixed stays in the window, that what is sticky follows a box that scrolls, that nothing fixed lies
-// over the heading of another fixed part or cuts the lines by it, and that a small calendar day
-// answers a tap anywhere in its square.
+// button is off the side of its sheet, that an open menu lies on top, that the end of the page is not
+// under the tab bar, that what is fixed stays in the window, that what is sticky follows a box that
+// scrolls, that nothing fixed lies over the heading of another fixed part or cuts the lines by it, and
+// that a small calendar day answers a tap anywhere in its square.
 import {
 	belongs,
 	CONTROLS,
@@ -15,6 +15,7 @@ import {
 	pause,
 	pressedFor,
 	popped,
+	POPOVERS,
 	reveal,
 	scrollWindow,
 	shown,
@@ -558,6 +559,25 @@ function covered(): string[] {
 	return problems;
 }
 
+/**
+ * An open menu, or other popover (not a toast, not a tooltip), with something else on top at its middle. In browsers
+ * without popovers of their own (Chrome before 114, Firefox before 125, Safari before 17) a menu opened in a
+ * sheet lay under the sheet, and its button seemed to do nothing. One a dialog was opened from may stay
+ * open beneath it.
+ */
+function menusUnder(): string[] {
+	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+	return [...document.querySelectorAll(POPOVERS)].flatMap((menu) => {
+		if (!popped(menu)) return [];
+		const opener = menu.id && document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`);
+		if (dialog && !(opener && dialog.contains(opener))) return [];
+		const r = menu.getBoundingClientRect();
+		const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+		if (hit && menu.contains(hit)) return [];
+		return [`An open menu under something else: ${describe(menu)} under ${hit ? describe(hit) : 'nothing in the window'}`];
+	});
+}
+
 /** What is covered now and still is once the bars that follow the scroll have caught up with the page. */
 async function headingsCovered(): Promise<string[]> {
 	const first = covered();
@@ -608,7 +628,7 @@ export async function audit(scope?: string): Promise<string[]> {
 	if (!root) return ['Missing ' + scope];
 	const wide = sideways();
 	if (wide) problems.push(wide);
-	problems.push(...held(root));
+	problems.push(...held(root), ...menusUnder());
 	const home = { left: scrollX, top: scrollY };
 	try {
 		const handle = [...root.querySelectorAll('button.handle[aria-expanded]')].find(shown);
