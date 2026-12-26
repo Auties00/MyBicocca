@@ -9,6 +9,7 @@ import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
 import { inSignInDocument, installSignInDocument } from '#lib/features/auth/signInDocument.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
+import { installEmptyRowsOnPaper } from '#lib/ui/emptyRowsOnPaper.ts';
 import { installOpenerTracking } from '#lib/ui/opener.ts';
 import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -24,6 +25,7 @@ export const init: ClientInit = async () => {
 	installPreloadRecovery({ isStale: () => updated.check(), version });
 	installPressWhileTyping();
 	installOpenerTracking();
+	installEmptyRowsOnPaper();
 	/* Never where the E-Learning sign-in runs: a third party's script is there too. */
 	if (!inSignInDocument()) void session.load();
 	/* What an E-Learning sign-in left and nobody took (expired, or of a state no longer known). */

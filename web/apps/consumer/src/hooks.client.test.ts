@@ -9,6 +9,7 @@ vi.mock('#lib/data/preloadRecovery.ts', () => ({ installPreloadRecovery: () => {
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: { load: calls.load } }));
 vi.mock('#lib/features/auth/moodleHandoffStore.ts', () => ({ sweepHandoffs: async () => {} }));
 vi.mock('#lib/telemetry/install.ts', () => ({ installTelemetry: () => {} }));
+vi.mock('#lib/ui/emptyRowsOnPaper.ts', () => ({ installEmptyRowsOnPaper: () => {} }));
 vi.mock('#lib/ui/opener.ts', () => ({ installOpenerTracking: () => {} }));
 vi.mock('#lib/ui/pressWhileTyping.ts', () => ({ installPressWhileTyping: () => {} }));
 
