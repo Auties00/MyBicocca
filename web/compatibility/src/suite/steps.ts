@@ -209,12 +209,27 @@ async function toastGone(d: Device, what: { css: string; text?: string }) {
 }
 
 /**
+ * Keeps one of the app's messages up until its own control is pressed: they go by themselves after 5 s,
+ * and a slow machine takes longer to find the control and to press it. A step that presses in one checks
+ * what the press does, not that time; the report's notes say each time that the message was held.
+ */
+async function toastHeld(d: Device, what: { css: string; text?: string }) {
+	if (!what.css.includes('.toaster')) return;
+	const held = await d.call('holdToast', [what.css], { again: true });
+	if (held === null) return;
+	const note = `The app's message "${held}" was held by the focus until ${describeControl(what)} was pressed: whether 5 s are enough to press it is not checked`;
+	console.log(note);
+	noteInReport(note);
+}
+
+/**
  * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
  * time; anything else the press throws fails the step.
  */
 async function pressSteadily(d: Device, what: { css: string; text?: string }, timeout = 20_000) {
 	const end = Date.now() + timeout;
+	await toastHeld(d, what);
 	for (;;) {
 		await steady(d, what, Math.max(1000, end - Date.now()));
 		await toastGone(d, what);

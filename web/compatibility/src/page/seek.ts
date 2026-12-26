@@ -263,6 +263,17 @@ export function toastOver(): string | null {
 	return null;
 }
 
+/**
+ * Gives the focus to a control in one of the app's messages, which stay up as long as one of theirs has
+ * it (ToastHost). What that message says, or null where there is no such control or it took no focus.
+ */
+export function holdToast(css: string): string | null {
+	const control = [...document.querySelectorAll<HTMLElement>(css)].find((e) => e.closest('.toaster .toast'));
+	control?.focus({ preventScroll: true });
+	if (!control || document.activeElement !== control) return null;
+	return (control.closest('.toast')!.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 /** The control `seek` marked, if it is still in the document or one of its frames. */
 export function marked() {
 	for (const doc of documents()) {
