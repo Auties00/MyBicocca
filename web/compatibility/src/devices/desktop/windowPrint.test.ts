@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -46,6 +46,21 @@ describe('printing through the window', () => {
 			assert.equal(printed, 1);
 			assert.equal(result.pdf.toString('latin1').slice(0, 5), '%PDF-');
 			assert.ok(result.ms >= 1500, String(result.ms));
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
+	it('goes on waiting past a file that is gone again by the time it is looked at', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'window-print-'));
+		try {
+			// Listed, but not there to look at.
+			const print = async () => {
+				symlinkSync(join(folder, 'nowhere'), join(folder, 'Exam.pdf'), 'junction');
+				setTimeout(() => writeFileSync(join(folder, 'Exam (1).pdf'), '%PDF-1.4 x'), 1500);
+			};
+			const { pdf } = await printByWindow({ address: '127.0.0.1:1', folder, warm: true, print, limitMs: 10_000 });
+			assert.equal(pdf.toString('latin1').slice(0, 5), '%PDF-');
 		} finally {
 			rmSync(folder, { recursive: true, force: true });
 		}
