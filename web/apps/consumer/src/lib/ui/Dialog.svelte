@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
@@ -7,6 +7,7 @@
 	import { modal } from './modal.svelte.ts';
 	import { noticeInSight } from './noticeInSight.ts';
 	import { scrollStop } from './scrollStop.ts';
+	import { phoneTurned } from './turnedPhone.svelte.ts';
 	import { onViewportChange, pinchScale, shownHeight, zoomOverFit } from './viewport.ts';
 
 	interface Props {
@@ -102,13 +103,19 @@
 		const heading = dialog.querySelector<HTMLElement>('.heading');
 		const foot = () => dialog.querySelector<HTMLElement>(':scope > .foot');
 		let followed: number | undefined;
+		/** Until when every zoom counts as Firefox's: it settles its own for 0.4 s after a turn. */
+		let settling = 0;
 		let size = '';
 		const update = () => {
+			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
+			// following. The message that covers both holds the focus in it, at a zoom not the field's.
+			if (untrack(() => phoneTurned.holding)) return;
 			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
-			// once the focus has gone. Any other zoom is the user's own, or Firefox's after a turn: the dialog
-			// stops following and stays as the whole window has room for it.
+			// once the focus has gone. Any other zoom is the user's own: the dialog stops
+			// following and stays as the whole window has room for it.
 			const zoomed = zoomOverFit() > 1;
-			if (dialog.contains(document.activeElement)) followed = viewport.scale;
+			if (dialog.contains(document.activeElement) || performance.now() < settling)
+				followed = viewport.scale;
 			const left = zoomed && viewport.scale !== followed;
 			if (zoomed && !left) {
 				dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
@@ -142,6 +149,14 @@
 		};
 		update();
 		const stopFollowing = onViewportChange(update);
+		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
+		viewport.addEventListener('resize', update);
+		$effect(() => {
+			if (phoneTurned.holding) return;
+			// Upright again, Firefox shows the page about as enlarged as before.
+			if (dialog.hasAttribute('data-zoomed')) settling = performance.now() + 1000;
+			untrack(update);
+		});
 		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
 		const resized = new ResizeObserver(revealField);
 		resized.observe(dialog);
@@ -159,6 +174,7 @@
 		dialog.addEventListener('focusin', revealField);
 		return () => {
 			stopFollowing();
+			viewport.removeEventListener('resize', update);
 			resized.disconnect();
 			page.disconnect();
 			parts.disconnect();
