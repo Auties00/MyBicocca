@@ -18,9 +18,10 @@ const COVERED_BACK = 1000;
 const QUERIES_LATE = 500;
 
 /**
- * `turned`: a phone on its side. `returning`: its screen is upright again, its window not yet; Firefox
- * takes 0.2 to 0.7 s for that on an emulator, and nothing says it can't take longer. `early`: the other
- * way about, the window is wide and the screen has not said why.
+ * `turned`: a phone on its side. `returning`: its screen or its window is upright again, the other not
+ * yet. Firefox takes 0.2 to 0.7 s for the window on an emulator, and nothing says it can't take longer;
+ * iOS 15.5 with the keyboard up calls the window upright for 0.3 s in the middle of the turn. `early`:
+ * the window is wide and the screen has not said why.
  */
 type Stand = 'upright' | 'turned' | 'returning' | 'early';
 
@@ -55,7 +56,7 @@ class TurnedPhone {
 		const facts = screenFacts();
 		if (isPhoneTurned(facts)) return 'turned';
 		if (!isPhone(facts)) return 'upright';
-		if (!isSideways(facts) && this.#turnedWidth > 0) return 'returning';
+		if (this.#turnedWidth > 0) return 'returning';
 		return this.#early ? 'early' : 'upright';
 	}
 
@@ -83,7 +84,6 @@ class TurnedPhone {
 
 	look() {
 		const before = this.#stand;
-		if (before === 'turned' && this.#ask() === 'upright') this.wait();
 		const now = this.#ask();
 		if (now === 'turned') this.#turnedWidth = innerWidth;
 		if (now === 'upright') this.#turnedWidth = 0;

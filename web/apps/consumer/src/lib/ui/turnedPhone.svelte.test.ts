@@ -199,6 +199,47 @@ describe('a phone that turns and turns back', () => {
 		page.stop();
 	});
 
+	it('Safari 15.5 with the keyboard up: turned, upright again for 300 ms, and turned', async () => {
+		const up: Look = { screen: [375, 667], angle: 0, win: [375, 540] };
+		const side: Look = { ...up, angle: 90, win: [667, 375] };
+		const page = await start(up);
+		tell('orientationchange', { ...side, win: up.win });
+		await vi.advanceTimersByTimeAsync(235);
+		tell('resize', side);
+		expect(page.now()).toEqual(covered(375));
+		await vi.advanceTimersByTimeAsync(284);
+		/* The queries hear nothing of it: they answer for the lying window all the time. */
+		const upright: Look = { ...side, win: up.win, late: true };
+		set(upright);
+		await vi.advanceTimersByTimeAsync(35);
+		tell('resize', upright);
+		expect(page.now()).toEqual({ ...covered(375), covered: false });
+		await vi.advanceTimersByTimeAsync(263);
+		expect(page.now()).toEqual({ ...covered(375), covered: false });
+		tell('resize', side);
+		expect(page.now()).toEqual(covered(375));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(page.now()).toEqual(covered(375));
+
+		tell('orientationchange', { ...up, win: side.win });
+		tell('resize', up);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		expect(page.seen).not.toContain(false);
+		page.stop();
+	});
+
+	it('lets go of an upright half of a lying screen', async () => {
+		const page = await start(UP);
+		tell('resize', SIDE);
+		expect(page.now()).toEqual(covered(320));
+		tell('resize', { ...SIDE, win: [280, 306] });
+		expect(page.now().covered).toBe(false);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		page.stop();
+	});
+
 	it('lets the page go after half a second where the media queries never follow', async () => {
 		const page = await start(UP);
 		tell('resize', SIDE);
