@@ -107,13 +107,20 @@
 	const split = $derived(width >= SPLIT_WIDTH);
 
 	/*
-	 * The shell gives the map its height once told that it fills the window, which is after the sizes
-	 * above were first read. Read again before anything is laid out: told by the browser, a layout
-	 * later, the sheet would first stand at the screen's foot, a jump to the browser if not to the eye.
+	 * The shell gives the map its height once told that it fills the window, and in a low window lets
+	 * its bars go, which is after the sizes above were first read. Read again before anything is laid
+	 * out: told by the browser, a layout later, the sheet would first stand at the screen's foot, or
+	 * leave room for a bar that covers nothing, a jump to the browser if not to the eye.
 	 */
 	onMount(() => {
 		void tick().then(() => {
-			if (root) height = root.clientHeight;
+			if (!root) return;
+			const probe = (name: string) =>
+				root!.querySelector<HTMLElement>(`:scope > .probe.${name}`)!.offsetHeight;
+			height = root.clientHeight;
+			topInset = probe('top');
+			tabZone = probe('tab');
+			band = probe('band');
 		});
 	});
 
