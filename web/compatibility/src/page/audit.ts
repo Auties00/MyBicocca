@@ -103,6 +103,43 @@ const squareAt = (x: number, y: number, halfWidth: number, halfHeight = halfWidt
 	[x + halfWidth, y + halfHeight]
 ];
 
+/**
+ * The square's points brought inside the control's round corners: past them it does not answer though
+ * nothing lies over it. A card of the calendar's week at 300 %, 12 px by 24 and wider than its day, had the
+ * next day under its corners, and counted as covered wherever it was scrolled.
+ */
+function insideCorners(target: Element, points: number[][]): number[][] {
+	const r = target.getBoundingClientRect();
+	const style = styleOf(target);
+	const radii = (value: string) => {
+		const [x, y = x] = value.split(' ');
+		const px = (size: string, whole: number) => (parseFloat(size) || 0) * (size.endsWith('%') ? whole / 100 : 1);
+		const [across, up] = [px(x, r.width), px(y, r.height)];
+		// Too large for a side they shrink together, as browsers draw them: a pill's ends are half circles.
+		const fits = Math.min(1, r.width / (2 * across || 1), r.height / (2 * up || 1));
+		return [across * fits, up * fits];
+	};
+	return points.map(([x, y]) => {
+		const onLeft = x < (r.left + r.right) / 2,
+			onTop = y < (r.top + r.bottom) / 2;
+		const corner = onTop
+			? onLeft ? style.borderTopLeftRadius : style.borderTopRightRadius
+			: onLeft ? style.borderBottomLeftRadius : style.borderBottomRightRadius;
+		const [rx, ry] = radii(corner);
+		if (rx < 1 || ry < 1) return [x, y];
+		// From the middle of the corner's curve, in radii: beyond 1 is outside it.
+		const middleX = onLeft ? r.left + rx : r.right - rx,
+			middleY = onTop ? r.top + ry : r.bottom - ry;
+		const across = Math.max(0, onLeft ? middleX - x : x - middleX) / rx,
+			up = Math.max(0, onTop ? middleY - y : y - middleY) / ry;
+		const far = Math.hypot(across, up),
+			most = Math.max(0, 1 - 1 / Math.min(rx, ry));
+		if (!across || !up || far <= most) return [x, y];
+		const [dx, dy] = [(across / far) * most * rx, (up / far) * most * ry];
+		return [onLeft ? middleX - dx : middleX + dx, onTop ? middleY - dy : middleY + dy];
+	});
+}
+
 /** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
 let stillClear: (() => boolean) | undefined;
 
@@ -284,7 +321,7 @@ function look(
 	// A 24 px target's square (WCAG 2.5.8), or the whole of a smaller one.
 	const half = (from: number, to: number) => Math.min(11, (to - from) / 2 - 1);
 	const under: (Element | null)[] = [];
-	if (scrolledClear(target, squareAt(x, y, half(left, right), half(top, bottom)), under)) return undefined;
+	if (scrolledClear(target, insideCorners(target, squareAt(x, y, half(left, right), half(top, bottom))), under)) return undefined;
 	if (reachableStrip(target, r, [...blockers, ...under]))
 		return r.width < MIN_PART ? `${NARROW_STRIP}${describe(e)}, ${Math.round(r.width)} px wide` : undefined;
 	// Where it was and how far the page could go, the first time: what cannot be scrolled clear.

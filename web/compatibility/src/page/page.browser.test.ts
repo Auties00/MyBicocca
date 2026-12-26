@@ -801,6 +801,9 @@ for (const browserName of browsers)
 			const covered = (label: string) => problems.some((p) => p.startsWith('Covered: button') && p.includes(`"${label}"`));
 			assert.equal(covered('Star'), false, problems.join(' | '));
 			assert.equal(covered('Under a later card'), false, problems.join(' | '));
+			assert.equal(covered('Round'), false, problems.join(' | '));
+			assert.equal(covered('Round and half covered'), true, problems.join(' | '));
+			assert.equal(covered('Pill at the edge'), false, problems.join(' | '));
 			assert.equal(covered('Never clear'), true, problems.join(' | '));
 			assert.equal(covered('Covered whole'), true, problems.join(' | '));
 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');

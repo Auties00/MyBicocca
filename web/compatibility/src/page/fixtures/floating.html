@@ -10,6 +10,7 @@
 	button { position: absolute; left: 0; width: 100px; height: 40px; margin: 0; padding: 0; border: 0; background: #def; }
 	.page { position: relative; height: 4000px; }
 	.float { position: fixed; z-index: 3; left: 0; top: calc(50% - 60px); width: 200px; height: 120px; background: #fcc; }
+	.behind { position: absolute; left: 0; width: 100px; height: 400px; }
 	.later { position: absolute; z-index: 1; left: 0; background: #fed; }
 </style>
 </head>
@@ -22,6 +23,13 @@
 		<!-- Free of the button at some places, of what scrolls with it at none. -->
 		<button style="top: 2500px">Covered whole</button>
 		<div class="later" style="top: 2500px; width: 100px; height: 40px"></div>
+		<!-- Its corners are round: past them another box answers, though nothing lies over it. -->
+		<div class="behind" style="top: 2950px"></div>
+		<button style="top: 3000px; left: 40px; width: 12px; height: 24px; border-radius: 6px">Round</button>
+		<button style="top: 3200px; left: 40px; width: 12px; height: 24px; border-radius: 6px">Round and half covered</button>
+		<div class="later" style="top: 3212px; width: 100px; height: 40px"></div>
+		<!-- Its end alone shows, a half circle: the curve is as wide as the pill is high, not half its length. -->
+		<button style="top: 3500px; left: -276px; width: 300px; height: 24px; border-radius: 999px">Pill at the edge</button>
 	</div>
 	<!-- Fixed itself: no scrolling frees it. -->
 	<button style="position: fixed; top: calc(50% - 20px)">Never clear</button>
