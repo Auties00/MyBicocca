@@ -18,6 +18,11 @@ export const MOODLE_BROWSER_PREFIX = `${RELAY_PREFIX}x/moodle-browser`;
 export const RelayHeader = {
 	/** Prefixes a request header browsers refuse to send, such as `cookie`; the relay sends it unprefixed. */
 	tunneled: 'x-relay-h-',
+	/**
+	 * A random key on a request that changes something, the same when the browser repeats it by itself:
+	 * the relay sends each on once (`sentOnce.ts`).
+	 */
+	once: 'x-relay-once',
 	/** The upstream status, on every relayed response; a redirect reaches the browser as a 200. */
 	status: 'x-relay-status',
 	/** The absolute `Location` of a redirect, left as is for other schemes (`moodlemobile:`). */
@@ -38,6 +43,8 @@ export type RelayErrorCode =
 	| 'body_too_large'
 	| 'upstream_timeout'
 	| 'upstream_unreachable'
+	/** The browser repeated a request that was already sent on; what became of it, nobody here knows. */
+	| 'already_sent'
 	| 'autologin_refused'
 	| 'autologin_too_soon'
 	/** A caller sent more than the relay accepts from it per minute. */

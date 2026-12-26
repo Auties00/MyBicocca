@@ -42,6 +42,11 @@
 			{
 				"name": "MOODLE_BROWSER",
 				"class_name": "MoodleBrowserWorker"
+			},
+			// A request that changes something goes on once, though the browser repeats it (sentOnce.ts).
+			{
+				"name": "SENT_ONCE",
+				"class_name": "SentOnce"
 			}
 		]
 	},
@@ -49,6 +54,10 @@
 		{
 			"tag": "v1",
 			"new_sqlite_classes": ["MoodlePoolCoordinator", "MoodleBrowserWorker"]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": ["SentOnce"]
 		}
 	],
 	"vars": {
@@ -76,6 +85,10 @@
 				{
 					"name": "MOODLE_BROWSER",
 					"class_name": "MoodleBrowserWorker"
+				},
+				{
+					"name": "SENT_ONCE",
+					"class_name": "SentOnce"
 				}
 			]
 		},

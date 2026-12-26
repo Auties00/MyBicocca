@@ -174,6 +174,7 @@ describe('toDataError', () => {
 			status: 403
 		});
 		expect(toDataError(new RelayError('upstream_timeout', 504, 'x'))).toEqual({ kind: 'timeout' });
+		expect(toDataError(new RelayError('already_sent', 409, 'x'))).toEqual({ kind: 'timeout' });
 		expect(toDataError(new DOMException('x', 'TimeoutError'))).toEqual({ kind: 'timeout' });
 		expect(toDataError(new NetworkError('Failed to fetch')).kind).toMatch(/^(network|offline)$/);
 		expect(toDataError(new NetworkError('Failed to fetch', { offline: true }))).toEqual({

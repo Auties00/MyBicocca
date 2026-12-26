@@ -180,7 +180,12 @@ export function linkTag(
 	if (tagUid === currentUid) return Promise.resolve();
 	return withCoffeecAppAuth(scope, async (uid, auth) => {
 		const tags = scope.api.coffeecApp.tags;
-		if (currentUid) await removeTagIfPresent(scope, uid, auth, currentUid);
+		if (currentUid) {
+			// Its answer lost, it may be gone: only linking the new one tells, and puts it back if refused.
+			await removeTagIfPresent(scope, uid, auth, currentUid).catch((error: unknown) => {
+				if (!['timeout', 'network'].includes(toDataError(error).kind)) throw error;
+			});
+		}
 		try {
 			await tags.addTag(uid, { uid: coffeecAppTagUrl(tagUid) }, auth);
 		} catch (error) {
