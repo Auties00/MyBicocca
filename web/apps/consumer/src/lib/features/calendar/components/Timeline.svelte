@@ -531,7 +531,7 @@
 			</div>
 			<div class="viewport" {@attach measure} {@attach paging.attach}>
 				<div
-					class={['track', { settling, swiping: swipe }]}
+					class={['track', { settling, swiping: swipe, resting: dragX === 0 && !settling }]}
 					style:--pages={pages.length}
 					style:--drag="{dragX}px"
 				>
@@ -836,6 +836,18 @@
 		.page {
 			padding-block-end: 3px;
 		}
+
+		/* A box that contains its paint can still be scrolled there, and whatever brought a day into view
+		   moved the week from under its toolbar. Until a swipe the other pages lie over this one, unseen:
+		   there is nothing beside it to scroll to. */
+		.track.resting .page[aria-hidden='true'] {
+			visibility: hidden;
+			transform: translateX(100%);
+		}
+
+		.track.resting .page[aria-hidden='true']:last-child {
+			transform: translateX(-100%);
+		}
 	}
 
 	/*
@@ -945,19 +957,19 @@
 		position: absolute;
 		z-index: -1;
 		inset-block-start: 50%;
-		inset-inline-start: 50%;
-		inline-size: 520px;
+		/* As wide as the page, the gradient keeping its own size: a wider box let Safari 15 scroll the page. */
+		inset-inline: 0;
 		block-size: 200px;
-		transform: translate(-50%, -50%);
+		transform: translateY(-50%);
 		/*
 		 * Whole over the words and the button, then a short fade (about 96 px across, 37 px up and down).
 		 * The lines are only about 20 brightness levels above the page, so any fade shows them in steps of
 		 * one level, and the longer the fade, the wider each step: about 5 px here, where fades of 118 px
 		 * and 260 px made them 6 and 18 px wide and the bands came back. So the veil is made smaller, not
-		 * softer: shrink the box, and move the first stop out to keep the fade this long.
+		 * softer: shrink the gradient, and move the first stop out to keep the fade this long.
 		 */
 		background: radial-gradient(
-			closest-side,
+			260px 100px at center,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) var(--veil), transparent) 0%,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) var(--veil), transparent) 63%,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) calc(var(--veil) * 0.85), transparent) 72%,
