@@ -100,7 +100,7 @@ it('every menu that leaves the window is placed again inside it, and scrolls the
 	);
 	// Shown, looked at, and only then placed: first its new class, then its size.
 	expect(source).toMatch(
-		/showPopover\(\);.*if \(squeezed\(surface, source\)\) setSide\(surface, true\);.*if \(leavesWindow\(untransformed\(surface\)\)\) \{ setByHand\(surface, true\); place\(source\); \} \} if \(byHand\) keepInside\(surface\);/
+		/showPopover\(\);.*if \(squeezed\(surface, source\)\) setSide\(surface, true\);.*if \(leavesWindow\(untransformed\(surface\)\)\) \{ setByHand\(surface, true\); place\(source\); \} \} if \(byHand\) keepInside\(surface, room\);/
 	);
 	const byHand = /\.manual \{([^}]*)\}/.exec(source)![1];
 	expect(byHand).toContain('position-area: none;');
@@ -108,7 +108,7 @@ it('every menu that leaves the window is placed again inside it, and scrolls the
 	// Its width is what it holds, not what its last place left it.
 	expect(byHand).toContain('inline-size: max-content;');
 	expect(source).toMatch(
-		/\.popover \{[^}]*max-block-size: calc\(var\(--vv-height, 100dvh\) - 32px/
+		/\.popover \{[^}]*max-block-size: min\( calc\(var\(--vv-height, 100dvh\) - 32px/
 	);
 	expect(source).toMatch(/\.popover \{[^}]*overflow: auto;/);
 });
