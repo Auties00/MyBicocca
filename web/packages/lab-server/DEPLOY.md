@@ -8,14 +8,21 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 
 1. **Files.** R2 object storage → Overview → Create bucket. Name it `mybicocca-lab`, and under
    Location choose _Specify jurisdiction_ → _European Union_. This can't be changed later.
-2. **Login by email code.** Zero Trust → Integrations → Identity providers → Add new identity
-   provider → One-time PIN.
+2. **Ways to log in.** Zero Trust → Integrations → Identity providers → Add new identity provider.
+   - One-time PIN (a code by email) and Passkeys need no settings.
+   - GitHub needs an OAuth app: on GitHub, Settings → Developer settings → OAuth Apps → New OAuth app.
+     The homepage is `https://<team>.cloudflareaccess.com`, and the callback is the URL Cloudflare
+     shows. Copy its Client ID into _App ID_, generate a client secret and copy that too, save, then
+     choose _Finish setup_ and authorize it.
+   - People are told apart by email, whichever way they log in. _Test_, next to GitHub, shows the
+     address it passes on: that one has to be in the policy below, and in `LAB_EDITORS` for editors.
 3. **Who gets in.** Zero Trust → Access controls → Applications → Create new application →
    Self-hosted and private.
    - Public hostname: subdomain `admin`, domain `mybicocca.it`, no path.
    - Policy: action _Allow_, include _Emails_, and list everyone who may see the data, editors and
      viewers alike.
-   - Identity providers: only One-time PIN, with instant authentication on.
+   - Login methods: turn off _Accept all available identity providers_ and pick the ones from step 2.
+     Instant authentication skips the choice between them, so leave it off unless there is only one.
 4. **First deploy**, from a computer with Node 22.19 or newer, in `web/`:
 
    ```sh
@@ -26,7 +33,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    ```
 
    It creates both hostnames, which take a few minutes to answer. `https://admin.mybicocca.it` must
-   then ask for an email code, and `https://lab-api.mybicocca.it/lab/api/me` must answer 401.
+   then ask you to log in, and `https://lab-api.mybicocca.it/lab/api/me` must answer 401.
 
 5. **Secrets.** Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, each of
    type _Secret_:
