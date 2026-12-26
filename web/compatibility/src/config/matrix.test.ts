@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT, mayTurn } from './android.ts';
-import { below, inParts, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
+import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { SWEEP_SHARDS, targets } from './matrix.ts';
+import { inParts, whole } from './parts.ts';
 import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, share } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
 import { MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
@@ -51,6 +52,9 @@ test('a quarantine entry is set on its target, and one naming no target or issue
 	assert.deepEqual(held[0].quarantine, entry);
 	assert.equal(held[1].quarantine, undefined);
 	assert.equal(first.quarantine, quarantine[first.id], 'the list given is not changed');
+	// A target run in parts is named without them, and held in all.
+	const parts = targets.filter((t) => whole(t) === 'android-29-tablet-chrome-2');
+	assert.deepEqual(quarantined(parts, { 'android-29-tablet-chrome-2': entry }).map((t) => t.quarantine), [entry, entry]);
 	assert.throws(() => quarantined([first], { nobody: entry }), /names no target: nobody/);
 	assert.throws(
 		() => quarantined([first], { [first.id]: { ...entry, issue: 'https://example.com/12' } }),
@@ -69,7 +73,7 @@ test('a quarantine holds through its expiry day and not after', () => {
 
 test("the matrix's own quarantine entries are all on targets", () => {
 	assert.doesNotThrow(() => quarantined(targets, quarantine));
-	for (const t of targets) assert.equal(t.quarantine, quarantine[t.id], t.id);
+	for (const t of targets) assert.equal(t.quarantine, quarantine[whole(t)], t.id);
 });
 
 // ── Platforms ────────────────────────────────────────────────────────────────────────────────────
@@ -173,22 +177,23 @@ test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => 
 	assert.ok(android.some((t) => t.browser === 'webview' && t.browserVersion));
 });
 
-/** An Android job's emulator: its id without the configuration's number. */
-const emulatorOf = (id: string) => id.replace(/-\d$/, '');
+/** An Android job's emulator: its id without the numbers of its part and its configuration. */
+const emulatorOf = (id: string) => whole({ id }).replace(/-\d$/, '');
 
 test('ids name no browser release that changes with the pins', () => {
 	for (const t of android) {
-		assert.match(t.id, /-[1-3]$/, `${t.id}: the configuration's number`);
+		assert.match(whole(t), /-[1-3]$/, `${t.id}: the configuration's number`);
 		assert.doesNotMatch(emulatorOf(t.id), /-\d+$/, t.id);
 	}
 });
 
-test('each Android emulator has one to three screens, one job each, derived from its id alone', () => {
-	// One configuration per job, numbered from 1 with none missing: a phone and a foldable three, a tablet two.
+test('each Android emulator has one to three screens, one target each, derived from its id alone', () => {
+	const android = of('android').filter((t) => (t.part?.index ?? 1) === 1);
+	// One configuration per target, numbered from 1 with none missing: a phone and a foldable three, a tablet two.
 	const byEmulator = new Map<string, string[]>();
 	for (const t of android) {
 		assert.equal(t.screens.length, 1, t.id);
-		byEmulator.set(emulatorOf(t.id), [...(byEmulator.get(emulatorOf(t.id)) ?? []), t.id]);
+		byEmulator.set(emulatorOf(t.id), [...(byEmulator.get(emulatorOf(t.id)) ?? []), whole(t)]);
 	}
 	for (const [emulator, ids] of byEmulator) {
 		assert.ok(ids.length >= 1 && ids.length <= 3, emulator);
@@ -211,7 +216,7 @@ test('each Android emulator has one to three screens, one job each, derived from
 		{ encoding: 'utf8' }
 	);
 	assert.equal(again.status, 0, again.stderr);
-	assert.deepEqual(JSON.parse(again.stdout), JSON.parse(JSON.stringify(android)));
+	assert.deepEqual(JSON.parse(again.stdout), JSON.parse(JSON.stringify(of('android'))));
 });
 
 // ── Spread ───────────────────────────────────────────────────────────────────────────────────────
@@ -508,7 +513,7 @@ test('a durations file in another format fails, and none means estimates', () =>
 });
 
 test('every target is in the group its system and kind say, on a runner whose slots it takes', () => {
-	const group = (id: string) => groupOf(targets.find((t) => t.id === id)!);
+	const group = (id: string) => groupOf(targets.find((t) => whole(t) === id)!);
 	assert.equal(group('android-33-phone-chrome-1'), 'Android 9 to 13');
 	assert.equal(group('android-34-phone-chrome-1'), 'Android 14 to 17');
 	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
@@ -593,7 +598,7 @@ test('an iOS target run in parts: one job each, the same screen, every scenario 
 	assert.deepEqual(inParts(target, 1), [target]);
 	assert.ok(partHas(7, undefined));
 	// The versions measured near the limit run in parts; every other target is one job.
-	assert.deepEqual(IOS_PARTS, { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2 });
+	assert.deepEqual(IOS_PARTS, { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 });
 	const counts: Readonly<Record<string, number>> = IOS_PARTS;
 	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, counts[t.version], t.id);
 });

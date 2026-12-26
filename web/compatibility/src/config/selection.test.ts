@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS, groupOf } from './groups.ts';
 import { targets } from './matrix.ts';
+import { whole } from './parts.ts';
 import { minutesOf, plan } from './plan.ts';
 import type { Target } from './schema.ts';
 import { FIRST, SECOND_RUN, select, selectionOf } from './selection.ts';
 
 const first = select(targets, 'first').targets;
 const second = select(targets, 'second').targets;
-const whole = (t: Target) => t.id.replace(/-part\d+$/, '');
 /** What of a target must be in the first wave as often as it is in the matrix: at least once. */
 const covers = (what: string, of: (t: Target) => (string | undefined)[]) => {
 	const has = new Set(first.flatMap(of));
@@ -50,9 +50,9 @@ test('the first wave has every browser, system, version of iOS and Android, and 
 });
 
 test('of each Android emulator the first wave runs one configuration, and together they have every setting', () => {
-	const emulator = (t: Target) => t.id.replace(/-\d$/, '');
+	const emulator = (t: Target) => whole(t).replace(/-\d$/, '');
 	const android = targets.filter((t) => t.kind === 'android');
-	for (const id of new Set(android.map(emulator))) assert.equal(first.filter((t) => emulator(t) === id).length, 1, id);
+	for (const id of new Set(android.map(emulator))) assert.equal(new Set(first.filter((t) => emulator(t) === id).map(whole)).size, 1, id);
 	const settings = (t: Target) => (t.kind === 'android' ? Object.entries(t.screens[0]).map(([k, v]) => `${k} ${v}`) : []);
 	covers('settings', settings);
 	covers('settings of phones, tablets and foldables', (t) => (t.kind === 'android' ? settings(t).map((s) => `${t.family}: ${s}`) : []));
@@ -60,7 +60,7 @@ test('of each Android emulator the first wave runs one configuration, and togeth
 	covers('bars, navigation, theme and turning by browser', (t) =>
 		t.kind === 'android' && ['chrome', 'firefox'].includes(t.browser) ? settings(t).filter((s) => /^(bars|navigation|dark|turned|text)/.test(s)).map((s) => `${t.browser}: ${s}`) : []
 	);
-	assert.ok(new Set(first.flatMap((t) => (t.kind === 'android' ? [t.id.at(-1)] : []))).size === 3);
+	assert.ok(new Set(first.flatMap((t) => (t.kind === 'android' ? [whole(t).at(-1)] : []))).size === 3);
 });
 
 test('the iOS targets of the first wave have every text size, both themes, every bar and a turned iPad', () => {

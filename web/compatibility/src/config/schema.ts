@@ -160,7 +160,12 @@ const common = {
 	id: z.string().regex(/^[a-z0-9.-]+$/),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */
 	reportOnly: z.boolean().default(false),
-	quarantine: Quarantine.optional()
+	quarantine: Quarantine.optional(),
+	/**
+	 * One of the jobs a target is run in (parts.ts): the scenarios dealt out in turn, the `index`-th of
+	 * every `of` (suite/context.ts). Starting the browser runs in each.
+	 */
+	part: z.object({ index: z.number().int().min(1), of: z.number().int().min(2) }).optional()
 };
 export const DesktopBrowser = z.enum(['chrome', 'msedge', 'firefox', 'safari']);
 export const OtherBrowser = z.enum(['brave', 'vivaldi', 'opera']);
@@ -237,12 +242,7 @@ export const Target = z.discriminatedUnion('kind', [
 		family: z.enum(['phone', 'tablet']),
 		/** The simulator's device type: `iPhone 16 Pro`. */
 		device: z.string(),
-		screen: Screen,
-		/**
-		 * One of the jobs a target is run in (`IOS_PARTS`, ios.ts): the scenarios dealt out in turn,
-		 * the `index`-th of every `of` (suite/context.ts). Starting the browser runs in each.
-		 */
-		part: z.object({ index: z.number().int().min(1), of: z.number().int().min(2) }).optional()
+		screen: Screen
 	}),
 	/** One Android emulator: its screen configurations run in turn. */
 	z.object({

@@ -26,8 +26,8 @@ import { makeBuilds } from '../site/sampleBuilds.ts';
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const RUN = here('../cli/run.ts');
 /** An emulator's three configurations as one target, as a laptop may run them. */
-const three = targets.filter((t) => t.kind === 'android' && /^android-\d+-phone-chrome-[1-3]$/.test(t.id)).slice(0, 3);
-const android = { ...three[0], id: 'android-test-phone-chrome', screens: three.flatMap((t) => (t.kind === 'android' ? t.screens : [])) } as Target;
+const three = targets.filter((t) => t.kind === 'android' && /^android-\d+-phone-chrome-[1-3]-part1$/.test(t.id)).slice(0, 3);
+const android = { ...three[0], id: 'android-test-phone-chrome', part: undefined, screens: three.flatMap((t) => (t.kind === 'android' ? t.screens : [])) } as Target;
 const desktop = targets.find((t) => t.kind === 'desktop' && t.browser === 'chrome')!;
 const builds = makeBuilds();
 after(() => builds.remove());

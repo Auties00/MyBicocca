@@ -10,6 +10,7 @@
 // - Writes are conditional on the object being unchanged since read; a lost race reads again. A
 //   stored history that is not valid stops the update with an error rather than being replaced.
 import { z } from 'zod';
+import { whole } from '../config/parts.ts';
 import { Durations } from '../config/schema.ts';
 import { messageOf } from '../errors.ts';
 import type { Job } from './github.ts';
@@ -31,12 +32,14 @@ export const History = z.object({
 });
 export type History = z.infer<typeof History>;
 
+type Entry = History['checks'][string][number];
+
 export const empty = (): History => ({ version: 1, runs: [], checks: {}, targets: {} });
 
-/** A check's name across runs. */
+/** A check's name across runs. Not its target's part: a scenario added before it may move it to the next. */
 export function checkKey(target: string, configuration: Configuration, scenario: Scenario) {
 	const screen = configuration.device?.screen || '-';
-	return [target, screen, ...(scenario.test.suite ?? []), scenario.test.name].join(' › ');
+	return [whole({ id: target }), screen, ...(scenario.test.suite ?? []), scenario.test.name].join(' › ');
 }
 
 const result = (status: string): z.infer<typeof Result> =>
@@ -56,13 +59,19 @@ export function record(history: History, jobs: JobResult[], run: { run: string; 
 	const next: History = structuredClone(history);
 	if (next.runs.some((r) => r.run === run.run)) return next;
 	next.runs = [...next.runs, run].slice(-KEEP);
+	/** With this run's result: one for each check, the failed one where a check that every part of a target runs failed in one. */
+	const added = (entries: Entry[] = [], result: Entry) => {
+		const before = entries.at(-1);
+		if (before?.[0] !== result[0]) return [...entries, result].slice(-KEEP);
+		return before[1] === 'failed' || result[1] !== 'failed' ? entries : [...entries.slice(0, -1), result];
+	};
 	for (const job of jobs) {
 		// Only jobs that ran to the end: a cancelled or lost job says nothing of its checks' times.
 		if (job.status !== 'passed' && job.status !== 'failed') continue;
 		for (const configuration of job.configurations)
 			for (const scenario of configuration.scenarios) {
 				const key = checkKey(job.id, configuration, scenario);
-				next.checks[key] = [...(next.checks[key] ?? []), [run.run, result(scenario.test.status), scenario.test.duration] as [string, z.infer<typeof Result>, number]].slice(-KEEP);
+				next.checks[key] = added(next.checks[key], [run.run, result(scenario.test.status), scenario.test.duration]);
 			}
 		const ms = jobDuration(job.job, job.configurations);
 		if (ms !== undefined) next.targets[job.id] = [...(next.targets[job.id] ?? []), [run.run, ms] as [string, number]].slice(-KEEP);

@@ -3,7 +3,8 @@
 //   succeeded, except report-only targets (Beta channels) and targets whose quarantine still holds by
 //   config's own rule (`expired`: it holds through its expiry day, UTC). An expired quarantine fails
 //   here, where the matrix only warns. A target with no job in the run fails, and a whole
-//   group (config/groups.ts) with no job is named: the gate never passes on what it did not see.
+//   group (config/groups.ts) with no job is named: the gate never passes on what it did not see. A
+//   target run in parts (config/parts.ts) needs a job of each that succeeded, and is counted once.
 // - A run of one wave (MYBICOCCA_SELECTION, config/selection.ts) is judged by that wave's targets, and
 //   the summary names every target it did not run.
 // - On a pull request, every page that looks different from main's must be approved: ticked in the
@@ -30,6 +31,7 @@ import { existsSync } from 'node:fs';
 import * as core from '@actions/core';
 import { GROUPS, groupOf, jobsByTarget, neverRan } from '../config/groups.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
+import { wholes } from '../config/parts.ts';
 import { expired } from '../config/quarantine.ts';
 import type { Target } from '../config/schema.ts';
 import { leftOut, select, selectionOf } from '../config/selection.ts';
@@ -111,7 +113,7 @@ export async function gate(options: GateOptions = {}) {
 	}
 	for (const g of missingGroups) problems.push(`The group ${g} has no job in this run`);
 	if (!targets.length) problems.push('The matrix has no targets: nothing to judge');
-	if (!passed && failing.length) problems.push(`${failing.length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}`);
+	if (!passed && failing.length) problems.push(`${wholes(failing).length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}`);
 
 	// Visual approval, on pull requests.
 	const event = readEvent(env.GITHUB_EVENT_PATH, { lenient: true });
@@ -146,14 +148,17 @@ export async function gate(options: GateOptions = {}) {
 	}
 
 	const ok = problems.length === 0;
+	/** The targets of which a job ended so. */
+	const some = (...outcomes: Outcome[]) => wholes(verdicts.filter((v) => outcomes.includes(v.outcome))).length;
+	const all = wholes(verdicts).length;
 	const lines = [
 		`### Compatibility gate: ${ok ? 'passed' : 'failed'}`,
 		'',
-		`${verdicts.filter((v) => v.outcome === 'passed').length} of ${verdicts.length} targets passed` +
-			` · ${verdicts.filter((v) => v.outcome === 'quarantined').length} quarantined` +
-			` · ${verdicts.filter((v) => v.outcome === 'report-only').length} report only · appearance: ${visual}`,
+		`${all - some('failed', 'quarantined', 'report-only', 'expired')} of ${all} targets passed` +
+			` · ${some('quarantined')} quarantined` +
+			` · ${some('report-only')} report only · appearance: ${visual}`,
 		'',
-		...(left.length ? [`${leftOut(selection, targets, left)}: ${left.map((t) => t.id).join(', ')}`, ''] : []),
+		...(left.length ? [`${leftOut(selection, targets, left)}: ${wholes(left).join(', ')}`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];

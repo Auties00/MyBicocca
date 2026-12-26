@@ -1,5 +1,6 @@
 // What a job is, for the comment and the HTML report: the platform it is listed under, its labels,
 // whether it holds the gate, and the problems its failures add up to.
+import { whole } from '../config/parts.ts';
 import type { Target } from '../config/schema.ts';
 import type { DeviceExtra } from '../report/contract.ts';
 import type { Kind } from '../report/kind.ts';
@@ -47,12 +48,26 @@ export function tags(job: JobResult, today: string) {
 	return out;
 }
 
+/** How many targets the jobs are of, by how they ended: one not finished in a part is not finished, one failed in a part failed. */
+export function tally(jobs: readonly JobResult[]) {
+	const byTarget = Map.groupBy(jobs, whole);
+	const some = (own: readonly JobResult[], ...statuses: JobResult['status'][]) => own.some((j) => statuses.includes(j.status));
+	const count = { all: byTarget.size, failed: 0, unfinished: 0, passed: 0 };
+	for (const own of byTarget.values()) count[some(own, 'failed', 'broken') ? 'failed' : some(own, 'cancelled', 'not run') ? 'unfinished' : 'passed']++;
+	return count;
+}
+
+/** Which of its target's parts a job is, to tell them apart. */
+const partOf = (t: Target) => (t.part ? `, part ${t.part.index} of ${t.part.of}` : '');
+
 /** A job by what it runs on, when its configurations are not known one by one. */
 export function jobLabel(job: JobResult) {
-	const t = job.target;
-	if (!t) return job.id;
+	return job.target ? targetLabel(job.target) + partOf(job.target) : job.id;
+}
+
+function targetLabel(t: Target) {
 	// One job per configuration of an emulator (`<emulator>-<n>`, config/android.ts): the number tells them apart.
-	if (t.kind === 'android') return `${targetSystem(t)} ${t.family} (${t.device})${/-(\d)$/.test(t.id) ? `, configuration ${t.id.slice(-1)}` : ''}`;
+	if (t.kind === 'android') return `${targetSystem(t)} ${t.family} (${t.device})${/-\d$/.test(whole(t)) ? `, configuration ${whole(t).slice(-1)}` : ''}`;
 	if (t.kind === 'ios') return `${t.device}, iOS ${t.version}`;
 	if (t.kind === 'sweep') return `${runnerSystem(t.runner)}, pages ${t.shard + 1} of ${t.count}`;
 	return runnerSystem(t.runner);
@@ -67,8 +82,9 @@ export function jobBrowser(job: JobResult) {
 }
 
 export function deviceLabel(job: JobResult, d: DeviceExtra) {
-	if (d.platform === 'desktop') return job.target?.kind === 'sweep' ? jobLabel(job) : d.system;
-	return [d.device, d.system, d.screen].filter(Boolean).join(' · ');
+	const part = job.target ? partOf(job.target) : '';
+	if (d.platform === 'desktop') return job.target?.kind === 'sweep' ? jobLabel(job) : d.system + part;
+	return [d.device, d.system, d.screen].filter(Boolean).join(' · ') + part;
 }
 
 interface Place {

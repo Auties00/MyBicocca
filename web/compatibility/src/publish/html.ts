@@ -7,7 +7,7 @@ import type { DeviceExtra } from '../report/contract.ts';
 import { browserLabel, minutes } from '../report/names.ts';
 import type { Appearance } from './appearance.ts';
 import { pageAnchor } from './approvals.ts';
-import { blocks, jobLabel, platform, problems } from './jobs.ts';
+import { blocks, jobLabel, platform, problems, tally } from './jobs.ts';
 import { type Configuration, type JobResult, type Scenario, checks, failedScenarios, filmOf } from './load.ts';
 
 export interface HtmlInput {
@@ -105,12 +105,12 @@ export function renderHtml(input: HtmlInput) {
 	for (const job of jobs) byPlatform.set(platform(job), [...(byPlatform.get(platform(job)) ?? []), job]);
 	const found = problems(jobs);
 	const sha = escape(input.sha.slice(0, 7) || 'unknown');
-	const bad = jobs.filter((j) => j.status !== 'passed');
+	const targets = tally(jobs);
 	const out = [
 		`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`,
 		`<title>Web compatibility · ${sha}</title><style>${STYLE}</style></head><body>`,
 		`<h1>Web compatibility of <code>${sha}</code></h1>`,
-		`<p class="muted">${checks(jobs).toLocaleString('en')} checks · ${jobs.reduce((n, j) => n + j.configurations.length, 0)} configurations · ${jobs.length} jobs, ${bad.length} not passing (${bad.filter((j) => blocks(j, input.today)).length} holding the gate)${
+		`<p class="muted">${checks(jobs).toLocaleString('en')} checks · ${jobs.reduce((n, j) => n + j.configurations.length, 0)} configurations · ${targets.all} targets, ${targets.all - targets.passed} not passing (${tally(jobs.filter((j) => blocks(j, input.today))).all} holding the gate)${
 			input.runUrl ? ` · <a href="${escape(input.runUrl)}">the run</a>` : ''
 		} · written ${escape((input.generated ?? new Date()).toISOString().slice(0, 16).replace('T', ' '))} UTC</p>`,
 		...(input.notes?.length ? [`<ul>${input.notes.map((n) => `<li>${escape(n)}</li>`).join('')}</ul>`] : []),

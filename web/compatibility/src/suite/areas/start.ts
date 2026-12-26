@@ -44,7 +44,7 @@ area(() => {
 				throw Error(`chrome://policy does not show these policies: ${absent.join(', ')}; it shows: ${text.replace(/\s+/g, ' ').trim().slice(0, 400)}`);
 		} else skip(`${platform} has no policies to check`);
 		t.diagnostic('Policies active');
-	});
+	}, { eachPart: true });
 
 	scenario('the browser reads its flags', async (t, c) => {
 		const d = c.device;
@@ -60,5 +60,5 @@ area(() => {
 		const unread = await unreadFlags(d, target);
 		if (unread.length) throw Error(`chrome://version shows the browser did not read ${unread.join(' ')}: is it the debug app?`);
 		t.diagnostic('Flags read');
-	});
+	}, { eachPart: true });
 });

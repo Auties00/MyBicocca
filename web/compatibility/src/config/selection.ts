@@ -6,6 +6,7 @@
 // Android emulator one of its configurations, chosen so that together they keep every value of every
 // setting; of each iOS an iPhone or an iPad; of the desktops each browser's oldest, one between and
 // the current one. selection.test.ts holds it to that, and both waves together to the whole matrix.
+import { whole, wholes } from './parts.ts';
 import type { Target } from './schema.ts';
 
 export const SELECTIONS = ['first', 'second', 'all'] as const;
@@ -13,6 +14,7 @@ export type Selection = (typeof SELECTIONS)[number];
 
 const words = (text: string) => text.trim().split(/\s+/);
 
+// None of the lists names a part: a target run in parts (parts.ts) is in one wave with all of them.
 /** Per emulator, its configuration in the first wave (`android-<level>-<device>-<browser>-<n>`). */
 const ANDROID = words(`
 	28-phone-chrome-3 28-phone-firefox-1 28-tablet-chrome-1 28-tablet-firefox-2
@@ -36,8 +38,7 @@ const ANDROID = words(`
 `);
 
 /**
- * iOS, without the number of a part: a target run in parts is in one wave with all of them. The
- * regular iPhone and iPad of 15.5, 17.5, 18.6 and 26.5 are left to the second wave (they are the ones to
+ * iOS. The regular iPhone and iPad of 15.5, 17.5, 18.6 and 26.5 are left to the second wave (they are the ones to
  * run on a Mac by hand); here those versions run on one of their larger devices.
  */
 const IOS = words(`
@@ -65,9 +66,7 @@ export const FIRST: ReadonlySet<string> = new Set([
 	...COMPUTERS
 ]);
 
-/** A target's name without the number of its part: an iOS target run in parts is one target, in several jobs. */
-const whole = (target: Pick<Target, 'id'>) => target.id.replace(/-part\d+$/, '');
-const count = (targets: readonly Target[]) => new Set(targets.map(whole)).size;
+const count = (targets: readonly Target[]) => wholes(targets).length;
 
 /** Whether a target runs in the first wave. */
 export const inFirst = (target: Pick<Target, 'id'>) => FIRST.has(whole(target));

@@ -8,6 +8,7 @@ import { androidTargets } from './android.ts';
 import { groupOf } from './groups.ts';
 import { IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
 import { quarantine, quarantined } from './quarantine.ts';
+import { inParts } from './parts.ts';
 import { MAX_JOBS, type Runner } from './runners.ts';
 import { CheckedTarget, type Target } from './schema.ts';
 import { lowest, old } from './support.ts';
@@ -28,12 +29,14 @@ const DESKTOP: readonly Runner[] = [
 ];
 // One of each engine also pictures every page, to show a person what a change looks like.
 const PICTURES = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-26-safari'];
+/** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */
+const desktopParts = (runner: Runner, browser: string) => (runner === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
 for (const runner of DESKTOP) {
 	const browsers = ['chrome', 'firefox', 'msedge'] as const;
 	// Both macOS images ship the same Safari: it runs once, on the newer system.
 	for (const browser of runner === 'macos-26' ? [...browsers, 'safari' as const] : browsers) {
 		const id = `${runner}-${browser}`;
-		raw.push({ kind: 'desktop', runner, browser, id, pictures: PICTURES.includes(id) });
+		raw.push(...inParts({ kind: 'desktop' as const, runner, browser, id, pictures: PICTURES.includes(id) }, desktopParts(runner, browser)));
 	}
 }
 // The system's display scaling, as laptops ship it: 125% on the server, 150% on the consumer system.
@@ -42,14 +45,12 @@ for (const [scale, runner] of [
 	[1.5, 'windows-11-arm']
 ] as const)
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
-		raw.push({
-			kind: 'desktop',
-			runner,
-			browser,
-			scale,
-			id: `${runner}-${browser}-${Math.round(scale * 100)}`,
-			pictures: false
-		});
+		raw.push(
+			...inParts(
+				{ kind: 'desktop' as const, runner, browser, scale, id: `${runner}-${browser}-${Math.round(scale * 100)}`, pictures: false },
+				desktopParts(runner, browser)
+			)
+		);
 // What comes next: run in full and reported, never failing the gate.
 for (const browser of ['chrome', 'firefox', 'msedge'] as const)
 	raw.push({

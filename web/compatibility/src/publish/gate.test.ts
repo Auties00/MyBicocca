@@ -130,6 +130,32 @@ describe('the gate’s visual approval', () => {
 		assert.match(readFileSync(summary, 'utf8'), /appearance: compared by the first wave/);
 	});
 
+	test('a target run in parts passes only with each of its jobs, and is one target in the words', async () => {
+		const parts = [1, 2].map((index) => desktop(`a-part${index}`, { part: { index, of: 2 } }));
+		const both = [job('a-part1', 'success'), job('a-part2', 'success')];
+		assert.equal(judge(parts, both, '2026-12-20').passed, true);
+		// The file the test above wrote to: core.summary keeps the first of the process.
+		const summary = join(dir, 'one-wave.md');
+		const file = join(dir, 'parts.json');
+		const said = async (jobs: Job[]) => {
+			writeFileSync(file, JSON.stringify([...jobs, job('b', 'success')]));
+			writeFileSync(summary, '');
+			process.env.GITHUB_STEP_SUMMARY = summary;
+			try {
+				const { ok } = await gate({ jobs: file, targets: [...parts, desktop('b')], env: { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: summary }, today: '2026-12-20' });
+				return { ok, text: readFileSync(summary, 'utf8') };
+			} finally {
+				delete process.env.GITHUB_STEP_SUMMARY;
+			}
+		};
+		const good = await said(both);
+		assert.ok(good.ok && good.text.includes('2 of 2 targets passed'), good.text);
+		const missing = await said([both[0]!]);
+		assert.ok(!missing.ok && missing.text.includes('1 of 2 targets passed') && missing.text.includes('1 targets did not pass: a-part2 (missing)'), missing.text);
+		const failed = await said(['a-part1', 'a-part2'].map((id) => job(id, 'failure')));
+		assert.ok(!failed.ok && failed.text.includes('1 of 2 targets passed') && failed.text.includes('1 targets did not pass: a-part1 (failure), a-part2 (failure)'), failed.text);
+	});
+
 	test('asks GitHub for the run’s jobs when no file is given', async () => {
 		const { visual: file } = files({ ...visual, pages: [] });
 		const api = mockedGitHub({ '/repos/o/r/actions/runs/9/jobs': { total_count: 1, jobs: [job('a', 'success')] } });

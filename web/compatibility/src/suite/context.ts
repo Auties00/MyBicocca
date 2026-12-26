@@ -170,6 +170,7 @@ let current: Context | undefined;
 
 export function begin(context: Context) {
 	current = context;
+	dealt = 0;
 }
 
 /** The context, or nothing outside a run (a unit test driving steps on a fake device). */
@@ -211,6 +212,8 @@ export interface ScenarioOptions {
 	skip?: string | false;
 	/** Longer than DEFAULT_TIMEOUT. */
 	timeout?: number;
+	/** Asks about the job's own machine, not about the app: every part of a target runs it. */
+	eachPart?: boolean;
 }
 
 /** Installed by the report and device modules, so this file stays free of their details. */
@@ -330,7 +333,8 @@ export function jobDeadline(env: NodeJS.ProcessEnv = process.env): number | unde
 
 /**
  * Whether the `n`-th scenario (from 0, in the order the areas define them) is one of the part's: dealt
- * out in turn, so every part has some of each area (config/ios.ts IOS_PARTS).
+ * out in turn, so every part has some of each area (config/parts.ts). In the order they have in one job:
+ * what a scenario needs to be the first for (network.ts) is so in its part as well.
  */
 export const partHas = (n: number, part?: { index: number; of: number }) => !part || n % part.of === part.index - 1;
 let dealt = 0;
@@ -429,7 +433,7 @@ export function scenario(
 	const c = current;
 	if (!c) return;
 	if (!wanted(name)) return;
-	if (!partHas(dealt++, c.target.kind === 'ios' ? c.target.part : undefined)) return;
+	if (!options.eachPart && !partHas(dealt++, c.target.part)) return;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
 	const testOptions = {
