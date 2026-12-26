@@ -306,7 +306,7 @@
 		max-inline-size: 420px;
 	}
 
-	@container page (width >= 1000px) {
+	@container panel (width >= 1000px) {
 		.layout {
 			grid-template-columns: 260px minmax(0, 1fr);
 			align-items: start;

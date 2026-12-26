@@ -315,7 +315,7 @@
 	}
 
 	/* As the Content tab: the section index on the left, the list on the right. */
-	@container page (width >= 1000px) {
+	@container panel (width >= 1000px) {
 		.layout.indexed {
 			grid-template-columns: 240px minmax(0, 1fr);
 			align-items: start;
