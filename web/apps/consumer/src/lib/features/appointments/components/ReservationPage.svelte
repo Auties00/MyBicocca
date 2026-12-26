@@ -15,6 +15,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { openPdf, saveCalendarEvent } from '#lib/ui/files.ts';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -52,7 +53,11 @@
 	let fileError = $state<string>();
 	let viewing = $state(false);
 
-	const reservation = $derived(reservations.data?.find((item) => item.code === code));
+	/* A booking made in this visit shows even where the kept list does not hold it yet (keptData.ts). */
+	const reservation = $derived(
+		reservations.data?.find((item) => item.code === code) ??
+			(session.current && outcomes.booked(session.current, code))
+	);
 	const cancelled = $derived(
 		session.current && !reservation ? outcomes.cancelled(session.current, code) : undefined
 	);
@@ -165,7 +170,13 @@
 
 	{#if cancelled && !reservation}
 		<CancelledPanel reservation={cancelled} />
-	{:else if reservations.data === undefined}
+	{:else if reservations.data === undefined && !reservation && reservations.error}
+		<ErrorState
+			message={errorMessage(reservations.error)}
+			onretry={reservations.refresh}
+			retrying={reservations.refreshing}
+		/>
+	{:else if reservations.data === undefined && !reservation}
 		<div class="layout" role="status" aria-busy="true" aria-label={m.appointments_detail_label()}>
 			<div class="column">
 				{#if gate.visible}<PassSkeleton />{/if}

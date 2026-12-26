@@ -19,7 +19,6 @@
 	import IconX from '~icons/ph/x';
 	import {
 		CompassFavoriteAction,
-		CompassError,
 		type CompassCfpCalculatedData,
 		type CompassDayMenu,
 		type CompassDishDetail,
@@ -30,7 +29,6 @@
 	import { atMost } from '#lib/data/accountWrites.ts';
 	import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { DataFailure, type DataError } from '#lib/data/errors.ts';
 	import { accountKey } from '#lib/data/keys.ts';
 	import { invalidate, query } from '#lib/data/query.svelte.ts';
 	import { storageAnswered } from '#lib/data/idb.ts';
@@ -70,7 +68,6 @@
 		bookableDateKeys,
 		canShowReservationBarcode,
 		cleanDishDescription,
-		cleanServerMessage,
 		dishAllergens,
 		dishAllergenSeverity,
 		dishAvailabilityAt,
@@ -119,6 +116,7 @@
 		type OrderOutcome,
 		type OrderSummary
 	} from '../order.ts';
+	import { mensaErrorText } from '../errorText.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
 	import AllergenWarnings from './AllergenWarnings.svelte';
@@ -133,25 +131,7 @@
 	}
 
 	const scope = $derived(session.current);
-	function isDataError(error: unknown): error is DataError {
-		return typeof error === 'object' && error !== null && 'kind' in error;
-	}
-	function mensaError(thrown: unknown, fallback: string = m.mensa_order_failed()): string {
-		const error = thrown instanceof DataFailure ? thrown.error : thrown;
-		if (error instanceof CompassError) {
-			const clean = cleanServerMessage(error.serverMessage);
-			if (clean) return clean;
-		}
-		if (isDataError(error)) {
-			if ((error.kind === 'rejected' || error.kind === 'forbidden') && error.message) {
-				const clean = cleanServerMessage(error.message);
-				if (clean) return clean;
-			}
-			return isLinkEnded(error) ? m.mensa_link_ended() : errorMessage(error);
-		}
-		if (error instanceof Error && error.message.trim()) return error.message.trim();
-		return fallback;
-	}
+	const mensaError = mensaErrorText;
 
 	let menuId = $state<number | undefined>(400);
 	let placeId = $state<MensaPlace['id']>('canteen-u12');
@@ -930,7 +910,7 @@
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
 			password = '';
 		} catch (error) {
-			loginError = mensaError(error, m.mensa_sign_in_failed());
+			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
 			// Its token was perhaps kept late: signed in after all.
 			if (silent(error)) void storageAnswered().then(() => account.refresh());
 		} finally {
@@ -1011,7 +991,7 @@
 			await signInMensa(scope, activatedEmail, activatedPassword);
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
 		} catch (error) {
-			loginError = mensaError(error, m.mensa_sign_in_failed());
+			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
 		} finally {
 			signingIn = false;
 		}

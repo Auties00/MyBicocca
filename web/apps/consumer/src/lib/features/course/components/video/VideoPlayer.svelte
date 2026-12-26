@@ -11,7 +11,7 @@
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import { getCourse } from '../../course.svelte.ts';
 	import { coursePath } from '../../links.ts';
-	import { continueWatching, progressRatio } from '../../video/progress.ts';
+	import { continueWatching, progressRatio, progressSettled } from '../../video/progress.ts';
 	import { formatPercent } from '#lib/format/numbers.ts';
 	import Player from './Player.svelte';
 	import Playlist from './Playlist.svelte';
@@ -112,7 +112,7 @@
 					manual={item?.manual === true}
 					completed={item?.completed === true}
 					{saved}
-					ready={course.progress.data !== undefined}
+					ready={progressSettled(course.progress)}
 					onprevious={previous ? () => choose(previous) : undefined}
 					onnext={next ? () => choose(next) : undefined}
 					onended={() => play(next)}

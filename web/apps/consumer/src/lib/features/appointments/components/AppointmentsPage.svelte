@@ -3,6 +3,7 @@
 	import IconHeadset from '~icons/ph/headset-duotone';
 	import IconVideoCamera from '~icons/ph/video-camera';
 	import { now } from '#lib/data/clock.svelte.ts';
+	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { romeDate } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -10,6 +11,7 @@
 	import BookingCardSkeleton from '#lib/ui/BookingCardSkeleton.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Fab from '#lib/ui/Fab.svelte';
 	import { expanded } from '#lib/ui/media.ts';
@@ -100,7 +102,13 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if !loaded}
+	{#if !loaded && reservations.error}
+		<ErrorState
+			message={errorMessage(reservations.error)}
+			onretry={reservations.refresh}
+			retrying={reservations.refreshing}
+		/>
+	{:else if !loaded}
 		<section class="group" aria-busy="true" aria-labelledby="{ids}-upcoming">
 			<SectionHeader id="{ids}-upcoming" title={m.appointments_upcoming_heading()} />
 			<div class="cards">

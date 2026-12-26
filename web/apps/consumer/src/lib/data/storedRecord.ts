@@ -109,6 +109,14 @@ export class StoredRecord<T> {
 		return this.#state === 'unreadable';
 	}
 
+	/**
+	 * What is stored with the changes kept, once read: `data` undefined where nothing is stored. Undefined
+	 * itself before the read, and while the storage gives no answer: not known, never taken for nothing.
+	 */
+	get value(): { data: T | undefined } | undefined {
+		return this.#state === 'read' ? { data: this.#changed(this.#stored) } : undefined;
+	}
+
 	/** A change made on what is stored; written only after a good read, kept in memory until then. */
 	async change(apply: (current: T | undefined) => T): Promise<void> {
 		this.#changes.push({ apply, made: Date.now(), visit: visit() });
@@ -138,7 +146,15 @@ export class StoredRecord<T> {
 	/** Drops what was kept, once the sign-out is done; the record stays held. */
 	discard() {
 		this.#changes = [];
+		this.#discarded = true;
 	}
+
+	/** Whether its account signed out (`discard`): held for good, the record is of no more use. */
+	get discarded(): boolean {
+		return this.#discarded;
+	}
+
+	#discarded = false;
 
 	/** `stored` with the changes kept. */
 	#changed(stored: T | undefined): T | undefined {
