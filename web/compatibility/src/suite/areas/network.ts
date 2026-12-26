@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, keptOffline, noAlerts, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
-import { landing, leftHow, noneWentBack, passedNote, type Landing, type Left } from '../backLanding.ts';
+import { astray, landing, leftHow, type Left } from '../backLanding.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -226,34 +226,31 @@ area(() => {
 		}
 	});
 
-	// A browser may put the next page in the place of one left before it had loaded: there is then nothing
-	// to go back to, and that try does not count.
+	// A browser may put the next page in the place of one that left itself before it had loaded: there is
+	// then nothing to go back to. A page left by a press must be there, each time (backLanding.ts).
 	scenario('back to a page that was left at once', async (t, c) => {
 		const d = c.device;
 		await visit(d, c.site, 'services');
-		const tries: (Left & { landing: Landing })[] = [];
-		let back = 0;
 		// The first moments of a start only the page itself can leave in. Not on Android: its Back passes
 		// over such a page, into earlier scenarios' or out of the browser (backLanding.ts).
 		const alone = d.info.platform === 'android' ? [] : [60, 120];
-		for (const after of [...alone, undefined, undefined, undefined, undefined]) {
-			const { before, page, away, after: took } = await (after === undefined ? pressAway(c, tries.length) : leave(c, after));
+		for (const [n, after] of [...alone, undefined, undefined].entries()) {
+			const { before, page, away, after: took } = await (after === undefined ? pressAway(c, n) : leave(c, after));
 			const left: Left = { by: after === undefined ? 'press' : 'itself', after: took };
 			await d.back();
 			const at = await until(() => d.call('url', [], { again: true }), (now) => now !== away, 'the page before the one gone to', 15_000);
-			const landed = landing(at, page, before);
-			tries.push({ ...left, landing: landed });
-			if (landed === 'passed') t.diagnostic(passedNote(left, at));
-			if (landed !== 'page') continue;
+			const other = astray(left, landing(at, page, before), at);
+			if (other) {
+				if (left.by === 'press') throw Error(other);
+				t.diagnostic(other);
+				continue;
+			}
 			await shown(d, `the page ${leftHow(left)}, gone back to`, 30_000);
 			// Its storage answers too: the next page reads from it.
 			await d.call('click', [LINK]);
 			await until(() => path(d), (now) => now.startsWith('/elearning'), 'E-Learning', 15_000);
 			await shown(d, 'E-Learning, from the page gone back to', 30_000);
 			await noAlerts(d, `the page ${leftHow(left)}, gone back to`);
-			if (left.by === 'press' && ++back === 2) return;
 		}
-		const none = noneWentBack(tries);
-		if (none) throw Error(none);
 	});
 });
