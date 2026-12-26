@@ -37,6 +37,8 @@
 		failure = '';
 		try {
 			await signInCoffeecApp(scope, e164, password);
+			// The form stands until the account is read: its emptied field is no mistake.
+			attempted = false;
 			password = '';
 		} catch (error) {
 			const kind = toDataError(error).kind;
