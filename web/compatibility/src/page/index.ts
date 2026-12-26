@@ -25,6 +25,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, paint, seek, target, toastOver, unseen } from './seek.ts';
+import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	appearance,
@@ -69,6 +70,8 @@ import { translate } from './translate.ts';
 export const api = {
 	// The contract's core: finding a control, and the marks native taps look for.
 	seek,
+	pressArm,
+	pressSeen,
 	target,
 	paint,
 	erase,
