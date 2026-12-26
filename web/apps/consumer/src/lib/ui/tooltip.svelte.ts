@@ -1,5 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
-import { usedPointerLast } from './opener.ts';
+import { isGivenBack, usedPointerLast } from './opener.ts';
 import { ariaShortcut } from './platform.ts';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
@@ -100,8 +100,9 @@ export function tooltip(
 		let away = false;
 		const focus = () => {
 			/* As Safari's own question closes (a download's), the page has its focus back; iOS 15.5 and
-			   17.5 then take the button last pressed by finger for one reached by keyboard. */
-			const back = away && usedPointerLast();
+			   17.5 then take the button last pressed by finger for one reached by keyboard. So does iOS
+			   15.5 with the button that opened a menu, as an entry is chosen. */
+			const back = (away || isGivenBack()) && usedPointerLast();
 			away = false;
 			if (!back && node.matches(':focus-visible')) tooltipState.request(shown, true);
 		};

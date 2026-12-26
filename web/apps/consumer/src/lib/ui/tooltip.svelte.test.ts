@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { installOpenerTracking } from './opener.ts';
+import { focusBack, installOpenerTracking } from './opener.ts';
 import { tooltip, tooltipState } from './tooltip.svelte.ts';
 
 let page: EventTarget & { activeElement: unknown; elementFromPoint: () => unknown };
@@ -80,6 +80,29 @@ it('is back with the page after a key', async () => {
 	await more.leaveAndReturn();
 	expect(shown()).toBe('Altre azioni');
 	await more.remove();
+});
+
+it('stays away as a menu gives the focus back after a finger, and comes back after a key', async () => {
+	const more = Object.assign(new EventTarget(), {
+		textContent: '',
+		getAttribute: () => 'Altre azioni',
+		matches: () => true,
+		focus: () => more.dispatchEvent(new Event('focus'))
+	}) as unknown as HTMLElement;
+	const remove = tooltip('Altre azioni')(more);
+	page.dispatchEvent(new Event('pointerdown'));
+	focusBack(more);
+	expect(shown()).toBeUndefined();
+	more.focus();
+	expect(shown()).toBe('Altre azioni');
+	more.dispatchEvent(new Event('blur'));
+	await Promise.resolve();
+	expect(shown()).toBeUndefined();
+	page.dispatchEvent(new Event('keydown'));
+	focusBack(more);
+	expect(shown()).toBe('Altre azioni');
+	if (remove) remove();
+	await Promise.resolve();
 });
 
 it('comes with the focus on another button, though no key was heard since the finger', async () => {
