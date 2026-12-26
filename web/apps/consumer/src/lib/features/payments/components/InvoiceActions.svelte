@@ -228,7 +228,11 @@
 		{/if}
 
 		<!-- The way on takes the focus, which reads it out with its reason; the region would say it again. -->
-		<div class="feedback" aria-live={checkout ? 'off' : 'polite'} bind:this={feedback}>
+		<div
+			class={['feedback', { empty: !failure && !started && !outcome }]}
+			aria-live={checkout ? 'off' : 'polite'}
+			bind:this={feedback}
+		>
 			{#if failure}
 				<Banner tone="danger" message={failure} ondismiss={() => (failure = undefined)} />
 			{/if}
@@ -357,9 +361,10 @@
 
 	/*
 	 * The live region stays in the page so what arrives is announced; empty, it leaves the card's
-	 * grid, which would otherwise keep a gap for it.
+	 * grid, which would otherwise keep a gap for it. Not asked with :has(): Safari 15.5 does not draw by
+	 * it again once something has come, and laid the message over what follows.
 	 */
-	.feedback:not(:has(*)) {
+	.feedback.empty {
 		position: absolute;
 	}
 </style>

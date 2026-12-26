@@ -216,7 +216,7 @@
 		'overlay',
 		`wide-${wide}`,
 		size,
-		{ dragging, closing, 'instant-entrance': instantEntrance }
+		{ dragging, closing, footless: !footer, 'instant-entrance': instantEntrance }
 	]}
 	aria-labelledby="{id}-title"
 	aria-describedby={subtitle ? `${id}-subtitle` : undefined}
@@ -488,7 +488,7 @@
 			display: block;
 		}
 
-		.overlay:not(:has(.foot)) .body,
+		.footless .body,
 		.foot {
 			padding-block-end: calc(16px + var(--dialog-safe-bottom, var(--sheet-safe-bottom)));
 		}

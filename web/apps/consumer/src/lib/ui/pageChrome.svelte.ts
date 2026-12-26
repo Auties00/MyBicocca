@@ -173,8 +173,9 @@ export class PageChrome {
 	#paneNavigation = $state(0);
 
 	/**
-	 * A section's own navigation pane sits beside its page (ListDetail). The shell's styles find
-	 * that out with :has(), which Chrome before 105 and Firefox before 121 lack: they read this.
+	 * A section's own navigation pane sits beside its page (ListDetail). The shell's styles read this:
+	 * Chrome before 105 and Firefox before 121 have no :has(), and Safari 15.5 does not draw by it again
+	 * for what comes later.
 	 */
 	get paneNavigation(): boolean {
 		return this.#paneNavigation > 0;
