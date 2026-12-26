@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { usedPointerLast } from './opener.ts';
 import { ariaShortcut } from './platform.ts';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
@@ -74,12 +75,21 @@ export function tooltip(
 		const enter = (e: PointerEvent) => {
 			if (e.pointerType !== 'touch') tooltipState.request(shown, false);
 		};
+		/* Whether the page lost the focus, this element still the one to have it. */
+		let away = false;
 		const focus = () => {
-			if (node.matches(':focus-visible')) tooltipState.request(shown, true);
+			/* As Safari's own question closes (a download's), the page has its focus back; iOS 15.5 and
+			   17.5 then take the button last pressed by finger for one reached by keyboard. */
+			const back = away && usedPointerLast();
+			away = false;
+			if (!back && node.matches(':focus-visible')) tooltipState.request(shown, true);
 		};
 		const leave = () => tooltipState.release(node);
 		/* A focused trigger taken off the page blurs inside the update that takes it: write after it. */
-		const blur = () => queueMicrotask(leave);
+		const blur = () => {
+			away = document.activeElement === node;
+			queueMicrotask(leave);
+		};
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') leave();
 		};
