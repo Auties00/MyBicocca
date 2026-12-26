@@ -183,7 +183,14 @@ export class RestClient {
     }
     // What the request changed may show in the kept responses.
     if (request.method !== "GET") this.cache?.clear();
-    if (allowEmpty && (this.policy.emptyStatuses ?? []).includes(response.status)) return undefined;
+    if (allowEmpty && (this.policy.emptyStatuses ?? []).includes(response.status)) {
+      // A server being updated answers with a web page, its status 404 among others: that is no
+      // empty list, which would take the place of the one kept, but the service unavailable.
+      if (await isWebPage(response)) {
+        throw new ApiFailure(503, undefined, `Answered ${response.status} with a web page: the service is unavailable`);
+      }
+      return undefined;
+    }
     if (response.status >= 400) throw await this.failure(response);
     const detect = this.policy.errors?.detect ?? [];
     const isJson = response.headers.get("Content-Type")?.includes("json") ?? false;
@@ -207,6 +214,17 @@ export class RestClient {
       return value;
     });
   }
+}
+
+/**
+ * Whether a response's body is a web page: said so by its type, or starting like one. A body that
+ * breaks off fails as it is, no empty list either.
+ */
+async function isWebPage(response: Response): Promise<boolean> {
+  const type = response.headers.get("Content-Type")?.toLowerCase() ?? "";
+  if (type.includes("text/html") || type.includes("xhtml")) return true;
+  const start = (await response.clone().text()).trimStart().slice(0, 15).toLowerCase();
+  return start.startsWith("<!doctype html") || start.startsWith("<html");
 }
 
 /** The body of `response` as JSON, if it is JSON; the response stays readable. */
