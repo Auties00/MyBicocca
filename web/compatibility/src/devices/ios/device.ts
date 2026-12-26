@@ -36,7 +36,8 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
+import { armClick, clicked, ClickedElsewhere, NoClick } from '../clicked.ts';
+import { FirstTapArm, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -206,6 +207,12 @@ export class Core {
 	keyboardEvidence = 0;
 	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
 	inspectorEvidence = 0;
+	/**
+	 * Whether the next press may be Safari's lost tap (`firstTapLost`): armed by the first move to compact,
+	 * used up by the press after it, lost or not. The simulator's, whatever view presses: kept when Safari
+	 * starts again; a reboot gives none back.
+	 */
+	readonly firstTap: FirstTapArm;
 	readonly appium: Appium;
 	readonly target: IosTarget;
 	readonly screen: Screen;
@@ -221,6 +228,7 @@ export class Core {
 		this.results = results;
 		this.appium = new Appium(join(results, 'appium.log'));
 		this.state = this.baseline();
+		this.firstTap = new FirstTapArm(target, `iOS ${sim.version}`, screen.bars);
 	}
 
 	baseline(): State {
@@ -385,7 +393,16 @@ export class IosDevice implements Device {
 		this.bars = {
 			measure: () => this.guard('bars', async () => this.inPixels((await this.screenPoints()).bars)),
 			fold: (check?: boolean) => this.guard('bars', () => fold(this, check)),
-			...(movable ? { place: (where: 'top' | 'bottom' | 'compact') => this.guard('bars', () => place(this, where)) } : {})
+			...(movable
+				? {
+						place: (where: 'top' | 'bottom' | 'compact') =>
+							this.guard('bars', async () => {
+								const was = core.state.bars ?? core.baseline().bars;
+								await place(this, where);
+								core.firstTap.placed(was, where);
+							})
+					}
+				: {})
 		};
 		this.surroundings = () =>
 			this.guard('surroundings', async () => {
@@ -1025,6 +1042,8 @@ return true;`,
 
 	press(what: { css: string; text?: string }) {
 		return this.guard('press', async () => {
+			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
+			const firstTap = this.core.firstTap.take();
 			for (let attempt = 0; ; attempt++) {
 				const { at, scale } = await this.mark(what);
 				await this.snapshot();
@@ -1035,10 +1054,20 @@ return true;`,
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
-				const note = await clicked(this, what, armed).catch((error: unknown) => {
-					if (attempt > 0 || !(error instanceof ClickedElsewhere)) throw error;
-					return error;
-				});
+				let note: string | ClickedElsewhere | null | undefined;
+				try {
+					note = await clicked(this, what, armed);
+				} catch (error) {
+					// Never more than two taps: either cause gives the first one, and only the first, again.
+					if (attempt === 0 && error instanceof ClickedElsewhere) note = error;
+					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
+						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
+						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
+						console.log(line);
+						this.acted.push(line);
+						continue;
+					} else throw error;
+				}
 				if (note instanceof ClickedElsewhere) {
 					const line = `${note.message}: pressed once more, marked anew`;
 					console.log(line);
@@ -1464,6 +1493,13 @@ return true;`,
 
 	reopen(url: string) {
 		return this.guard('reopen', () => this.reopenNow(url));
+	}
+
+	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
+	private async firstTapLost(error: unknown): Promise<boolean> {
+		if (!(error instanceof NoClick)) return false;
+		const keyboardUp = await this.keyboardShown().catch(() => true);
+		return lostFirstTap(error, { system: this.info.system, keyboardUp });
 	}
 
 	/** The browser ended and started fresh at the address: Safari with no tab restored. */

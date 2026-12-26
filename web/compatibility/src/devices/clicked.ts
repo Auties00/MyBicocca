@@ -19,6 +19,23 @@ const LEFT = /unload|navigat|no such window|window (already )?closed|target wind
 
 type Calls = Pick<Device, 'call'>;
 
+/**
+ * A press whose click never came while the page was idle, the finger down and up where they say: the
+ * one ending a device may answer for itself (Safari 26 drops the first tap after its bar first moved).
+ */
+export class NoClick extends Error {
+	override name = 'NoClick';
+	readonly down: string | null;
+	readonly up: string | null;
+	/** Whether the finger came down on the control itself (the page's `reached`), not on something over it. */
+	readonly onControl: boolean | null;
+	constructor(message: string, down: string | null, up: string | null, onControl: boolean | null = null) {
+		super(message);
+		this.down = down;
+		this.up = up;
+		this.onControl = onControl;
+	}
+}
 /** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
 export const STILL_BEFORE = 500;
 
@@ -108,7 +125,12 @@ export async function clicked(
 		if (seen.up) upAt ??= Date.now();
 		idleSince = idle ? (idleSince ?? Date.now()) : undefined;
 		if (upAt !== undefined && idleSince !== undefined && Date.now() - Math.max(upAt, idleSince) > wait)
-			throw Error(`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`);
+			throw new NoClick(
+				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`,
+				seen.down,
+				seen.up,
+				seen.downOnControl ?? null
+			);
 		if (Date.now() > last)
 			throw Error(
 				upAt !== undefined

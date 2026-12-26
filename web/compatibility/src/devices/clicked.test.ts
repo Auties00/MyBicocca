@@ -5,8 +5,8 @@ import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
 const what = { css: 'main button', text: 'Avanti' };
-const none: PressSeen = { doc: 'a', down: null, up: null, cancelled: false, click: null, away: null, stillFor: 5000, movedAfter: null, twoPlaces: null, prevented: false, held: 0 };
-const up: PressSeen = { ...none, down: 'BUTTON "Avanti"', up: 'BUTTON "Avanti"' };
+const none: PressSeen = { doc: 'a', down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 5000, movedAfter: null, twoPlaces: null, prevented: false, held: 0 };
+const up: PressSeen = { ...none, down: 'BUTTON "Avanti"', downOnControl: true, up: 'BUTTON "Avanti"' };
 
 /** A device whose page answers `pressSeen` with each of `answers` in turn, the last one from then on. */
 function device(answers: (PressSeen | null | Error | { lateBy: number; then: Error })[]) {

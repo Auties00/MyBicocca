@@ -235,6 +235,22 @@ for (const browserName of browsers)
 			await call('pressArm');
 			await browser.execute(() => document.querySelector<HTMLElement>('#save')!.click());
 			assert.equal((await call('pressSeen'))?.away, null);
+			// Where the finger came down: on the control, or on a layer laid over it (iOS 26's lost first tap is
+			// made again only for the former, devices/ios/firstTap.ts).
+			const down = (css: string) =>
+				browser.execute((css) => {
+					const at = document.querySelector<HTMLElement>('#save')!.getBoundingClientRect();
+					const point = { bubbles: true, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 };
+					document.querySelector(css)!.dispatchEvent(new PointerEvent('pointerdown', point));
+				}, css);
+			await call('pressArm');
+			await down('#save');
+			assert.equal((await call('pressSeen'))?.downOnControl, true);
+			await browser.execute(() => document.body.append(Object.assign(document.createElement('div'), { id: 'over-save', className: 'backdrop' })));
+			await call('pressArm');
+			await down('#over-save');
+			assert.equal((await call('pressSeen'))?.downOnControl, false);
+			await browser.execute(() => document.querySelector('#over-save')!.remove());
 			// On a paragraph where the control stood a moment before (Firefox 122, CI run 51915312630).
 			await call('pressArm');
 			await browser.execute(() => {
@@ -318,7 +334,7 @@ for (const browserName of browsers)
 			const armed = await call('pressSeen');
 			assert.deepEqual(
 				{ ...armed, held: 0, stillFor: 0 },
-				{ doc, down: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, held: 0 }
+				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, held: 0 }
 			);
 			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
 			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.
