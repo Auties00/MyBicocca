@@ -107,6 +107,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		surroundings: optional(d.surroundings),
 		opened: opened && guard(async (expect?: RegExp) => lease(await opened.call(d, expect), scope)),
 		collectCrashes: optional(d.collectCrashes),
+		ownErrors: optional(d.ownErrors),
 		film: wrap(d.film),
 		abandon() {
 			if (scope.abandoned) return;

@@ -40,7 +40,7 @@ import { armClick, clicked } from '../clicked.ts';
 import { explainMarkers, findMarkers, holdsStill, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
 import {
 	crop,
@@ -60,6 +60,7 @@ import {
 	type Mapping
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
+import { ownLines, takeOwn } from './ownScripts.ts';
 import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
@@ -335,6 +336,7 @@ export class IosDevice implements Device {
 	readonly surroundings: NonNullable<Device['surroundings']>;
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
+	readonly ownErrors: Device['ownErrors'];
 	private calls = 0;
 	readonly core: Core;
 	private readonly chooser: Chooser;
@@ -413,6 +415,19 @@ export class IosDevice implements Device {
 					core.since = new Date();
 				}
 			});
+		// Safari's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+		if (keepsConsole(core.target, core.sim.version))
+			this.ownErrors = (errors) =>
+				this.guard('ownErrors', async () => {
+					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+					const lines = ownLines(await logs.getLogs('safariConsole'));
+					const names = takeOwn(errors, lines);
+					if (names.every(Boolean)) return names;
+					await delay(1000);
+					lines.push(...ownLines(await logs.getLogs('safariConsole')));
+					// Only those still without a name: a line already taken is gone from the list.
+					return errors.map((error, i) => names[i] ?? takeOwn([error], lines)[0]);
+				});
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}
 

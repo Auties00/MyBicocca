@@ -319,6 +319,11 @@ export interface Device {
 	 */
 	collectCrashes?: (dir: string) => Promise<void>;
 	/**
+	 * For each page error without a source, the script of the browser's own that threw it, or undefined
+	 * where the browser's console names none (iOS Safari). Rejects where the console cannot be read.
+	 */
+	ownErrors?: (errors: readonly { at: number }[]) => Promise<(string | undefined)[]>;
+	/**
 	 * Films the screen as the student sees it, bars included: ffmpeg on desktop, Appium's recorder on
 	 * Android (one file per scenario, under its 30-minute cap), simctl on iOS.
 	 */

@@ -59,6 +59,7 @@ import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { within } from '../time.ts';
 import { callerLocation, remember } from './locations.ts';
+import { pageErrors } from './pageErrors.ts';
 import type { Site } from '../site/contract.ts';
 
 export const MAX_RESTARTS = 3;
@@ -482,7 +483,8 @@ export function scenario(
 				const wanted = c.screen.turned ? 'landscape' : 'portrait';
 				if (now && now !== wanted) t.diagnostic(`The scenario left the screen ${now}; its configuration is ${wanted}: the next reset turns it back`);
 			}
-			if (c.site.errors.length) throw Error('Exceptions: ' + c.site.errors.join(' | '));
+			const errors = await pageErrors(c.site, lease, (line) => t.diagnostic(line));
+			if (errors.length) throw Error('Exceptions: ' + errors.join(' | '));
 		});
 		// Rejections of a body given up on land nowhere.
 		body.catch(() => {});

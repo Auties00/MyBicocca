@@ -70,8 +70,10 @@ class Fake {
 
 const fake = new Fake();
 const errors: string[] = [];
+const sourceless: { entry: string; at: number }[] = [];
 const site = {
 	errors,
+	sourceless,
 	requests: [],
 	worker: [],
 	answers: 0,
@@ -92,6 +94,7 @@ const site = {
 	url: (build: string, route: string) => `http://127.0.0.1/${build}/${route}`,
 	reset: () => {
 		errors.length = 0;
+		sourceless.length = 0;
 		log('site reset');
 	},
 	redeploy: async () => {},

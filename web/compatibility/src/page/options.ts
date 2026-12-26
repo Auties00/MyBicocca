@@ -78,6 +78,9 @@ export const PROBE_DOC_PARAM = 'doc';
  */
 export const ERROR_PATH = '/__ci/error';
 
+/** The `stack` of an exception whose script the browser does not name ("Script error."). */
+export const NO_SOURCE = 'no source given: a script of another origin, or one the web inspector ran';
+
 export interface ErrorReport {
 	/**
 	 * exception: uncaught (window `error`); rejection: a promise rejected that no handler took;
