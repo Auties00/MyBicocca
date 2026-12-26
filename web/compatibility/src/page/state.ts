@@ -404,6 +404,47 @@ export function dialogPlaces(): string {
 	return JSON.stringify([parts, state, enlarged]);
 }
 
+/** A box in CSS pixels, within the window, and the largest radius of its corners. */
+export interface Rounded {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+	radius: number;
+}
+
+/**
+ * What stands over the page while a dialog is open (the dialog, the app's top bar and its tab bar),
+ * and where every element of the page is that is drawn and at rest, to the hundredth of a pixel. Two
+ * kinds are left out: what is not drawn (the app's loading bar, at opacity 0), and what an animation
+ * without an end moves, itself or around it (the previews in the settings). One that ends counts.
+ */
+export function standing(): { over: Rounded[]; dialog: boolean; places: string } {
+	const shown = (css: string) => [...document.querySelectorAll(css)].filter((e) => e.getBoundingClientRect().width > 0);
+	const dialogs = shown('dialog[open]');
+	const over = [...dialogs, ...shown('[data-shell-topbar], [data-shell-tabbar]')].map((e) => {
+		const { left, top, right, bottom } = e.getBoundingClientRect();
+		const style = getComputedStyle(e);
+		const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+		const most = Math.min(right - left, bottom - top) / 2;
+		return { left, top, right, bottom, radius: Math.min(most, Math.max(...corners.map((c) => parseFloat(c) || 0))) };
+	});
+	const endless = new Set<Element | null>();
+	for (const { effect } of document.getAnimations?.() ?? []) {
+		if (!(effect instanceof KeyframeEffect) || effect.pseudoElement) continue;
+		if (effect.getComputedTiming().endTime === Infinity) endless.add(effect.target);
+	}
+	const restless = (e: Element | null): boolean => !!e && (endless.has(e) || restless(e.parentElement));
+	const drawn = [...document.body.querySelectorAll('*')].filter(
+		(e) => (e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true) && !restless(e)
+	);
+	const places = drawn.map((e) => {
+		const r = e.getBoundingClientRect();
+		return [r.x, r.y, r.width, r.height].map((n) => n.toFixed(2)).join();
+	});
+	return { over, dialog: dialogs.length > 0, places: places.join(' ') };
+}
+
 /** Whether a canvas (a PDF's page) has been given a size to draw in. */
 export const canvasDrawn = (css: string) =>
 	(document.querySelector<HTMLCanvasElement>(css)?.width ?? 0) > 0;

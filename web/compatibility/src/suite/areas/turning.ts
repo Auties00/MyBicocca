@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { movedAside, restored } from '../pixels.ts';
+import { movedAside, movedBehind, restored } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
@@ -132,6 +132,9 @@ area(() => {
 		await keyboardGone(d);
 		await delay(500);
 		const [before, placed, seenBefore] = await still(d);
+		// Safari on an iPhone with iOS 26.5 may draw the page behind the dialog a screen pixel aside (below).
+		const safari265 = upright && c.target.kind === 'ios' && /^26\.5(\.|$)/.test(c.target.version);
+		const stood = safari265 ? await d.call('standing', []) : undefined;
 		await turn(d, 'landscape');
 		if (upright) await messageShows(d, 'turned with the PIN dialog open');
 		else await inspect(d, PIN.submit);
@@ -159,6 +162,23 @@ area(() => {
 					`known limit: Safari on iOS 15 drew the dialog ${Math.abs(aside.dx + aside.dy) / seenAfter.devicePixelRatio} CSS px ${aside.dy < 0 ? 'higher' : aside.dy > 0 ? 'lower' : aside.dx < 0 ? 'further left' : 'further right'} after the turns; all the page reads of its place is unchanged (${(same.share * 100).toFixed(2)}% of the picture)`
 				);
 				return;
+			}
+			// Accepted as Safari's drawing, on iOS 26.5 and for this comparison only (iPhone, 26 Dec 2026, every
+			// time in 13 rounds): after the turns it draws the page behind the dialog one screen pixel higher,
+			// 0.21% of the picture, while the place of every element at rest, every scroll and the window are what they
+			// were. The dialog, the top bar and the tab bar, all three, must be drawn as before, to the pixel, and nothing
+			// but that one move may have changed.
+			const stands = stood && (await d.call('standing', []));
+			if (stood?.dialog && stood.over.length === 3 && isDeepStrictEqual(stood, stands) && isDeepStrictEqual(seenBefore, seenAfter)) {
+				const scale = seenAfter.devicePixelRatio;
+				const over = stood.over.map((o) => ({ left: o.left * scale, top: o.top * scale, right: o.right * scale, bottom: o.bottom * scale, radius: o.radius * scale }));
+				const behind = movedBehind(before, after, over);
+				if (behind) {
+					t.diagnostic(
+						`known limit: Safari on iOS 26.5 drew the page behind the dialog one screen pixel ${behind < 0 ? 'higher' : 'lower'} after the phone was turned and turned back (${(same.share * 100).toFixed(2)}% of the picture); the dialog, the bars and the place of everything at rest are unchanged`
+					);
+					return;
+				}
 			}
 			await mkdir(join(c.results, 'turning'), { recursive: true });
 			await writeFile(join(c.results, 'turning', 'before.png'), before);
