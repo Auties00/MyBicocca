@@ -1,12 +1,11 @@
 package it.attendance100.mybicocca.data.repository
 
-import android.util.Log
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
-import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.text.StringResolver
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.elearning.retryingMoodleRead
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
@@ -179,19 +178,11 @@ class ElearningCourseRepositoryImpl @Inject constructor(
         deferred.await()
     }
 
-    /** Names the refused [request] in the log: Moodle's own error does not say which call it was. */
-    private suspend fun <T> loggingRefusal(request: String, call: suspend () -> T): T = try {
-        call()
-    } catch (e: MoodleException) {
-        Log.w(TAG, "Moodle refused the $request request: ${e.errorCode ?: e.statusCode}")
-        throw e
-    }
-
     private suspend fun fetchAndStoreEnrolled(accountId: AccountId) {
         val account = sessionManager.activeAccount.value ?: error("No active account.")
         require(account.id == accountId) { "Active account changed during refresh." }
         val (api, token) = sessionManager.elearning()
-        val courses = loggingRefusal("enrolled courses") {
+        val courses = retryingMoodleRead("enrolled courses") {
             api.moodle.course.getUsersCourses(account.learning.lmsUserId, auth = MoodleTokenAuth(token))
         }
         val rows = courses.mapIndexed { index, dto -> dto.toEntity(accountId, index) }
@@ -213,7 +204,7 @@ class ElearningCourseRepositoryImpl @Inject constructor(
         val seen = HashSet<Int>()
         var afterEventId: Int? = null
         for (page in 0 until MAX_DEADLINE_PAGES) {
-            val response = loggingRefusal("deadlines") {
+            val response = retryingMoodleRead("deadlines") {
                 api.moodle.calendar.getActionEventsByTimesort(
                     timeSortFrom = from,
                     afterEventId = afterEventId,
@@ -253,14 +244,14 @@ class ElearningCourseRepositoryImpl @Inject constructor(
                 .distinct()
             val assignIdByCmId = async {
                 if (assignCourseIds.isEmpty()) emptyMap()
-                else loggingRefusal("assignments") { api.moodle.assign.getAssignments(courseIds = assignCourseIds, auth = MoodleTokenAuth(token)) }
+                else retryingMoodleRead("assignments") { api.moodle.assign.getAssignments(courseIds = assignCourseIds, auth = MoodleTokenAuth(token)) }
                     .courses
                     .flatMap { it.assignments }
                     .associate { it.cmId to it.id }
             }
             val quizIdByCmId = async {
                 if (quizCourseIds.isEmpty()) emptyMap()
-                else loggingRefusal("quizzes") { api.moodle.quiz.getQuizzesByCourses(courseIds = quizCourseIds, auth = MoodleTokenAuth(token)) }
+                else retryingMoodleRead("quizzes") { api.moodle.quiz.getQuizzesByCourses(courseIds = quizCourseIds, auth = MoodleTokenAuth(token)) }
                     .quizzes
                     .associate { it.courseModule to it.id }
             }
@@ -390,7 +381,6 @@ class ElearningCourseRepositoryImpl @Inject constructor(
     private data class DetailKey(val accountId: AccountId, val courseId: CourseId)
 
     private companion object {
-        const val TAG = "ElearningCourses"
         const val DEADLINE_PAGE_SIZE = 50
         const val MAX_DEADLINE_PAGES = 40
     }
