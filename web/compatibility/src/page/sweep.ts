@@ -37,6 +37,8 @@ export async function sweep(job: {
 	const find = (css: string) => frame.contentDocument?.querySelector<HTMLElement>(css) ?? null;
 	try {
 		await until(() => find('h1'), 'a heading');
+		// While the page is still coming, more may follow the heading, and Chromium has read it too narrow.
+		await until(() => frame.contentDocument?.readyState !== 'loading', 'the whole page');
 		await until(() => !find('.sk'), 'the content');
 		if (press) {
 			const opener = await until(() => find(press.open), press.open);
