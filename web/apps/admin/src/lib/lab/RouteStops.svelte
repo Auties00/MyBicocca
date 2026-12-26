@@ -71,7 +71,7 @@
 	{#if !readonly}
 		<Button
 			pressed={editor.routing === route.id}
-			onclick={() => (editor.routing = editor.routing === route.id ? null : route.id)}
+			onclick={() => editor.route(editor.routing === route.id ? null : route.id)}
 		>
 			{editor.routing === route.id ? 'Done adding' : 'Add checkpoints on the map'}
 		</Button>

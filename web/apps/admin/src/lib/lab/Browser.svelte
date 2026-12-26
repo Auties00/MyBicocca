@@ -91,7 +91,7 @@
 		);
 		venue.edit([{ op: 'set', kind: 'route', id, fields: { name, checkpoints: [] } }]);
 		editor.made(`route ${id}`);
-		editor.routing = id;
+		editor.route(id);
 	}
 
 	function searchKey(event: KeyboardEvent) {

@@ -222,6 +222,7 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palet
 		ctx.lineWidth = 3 / camera.scale;
 		ctx.stroke(path);
 		view();
+		if (selection.size > 1) return;
 		for (const p of pointsOf(points)) handle(ctx, spot(floor, p)!, palette);
 	};
 

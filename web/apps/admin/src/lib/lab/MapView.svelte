@@ -276,6 +276,15 @@
 	}
 
 	const here = $derived(pointer && planAt(pointer));
+	const ONLY_CHECKPOINTS = {
+		walls: false,
+		openings: false,
+		stairs: false,
+		rooms: false,
+		beacons: false,
+		checkpoints: true,
+		walkable: false
+	};
 	const drawing = $derived(editor.tool === 'line' || editor.tool === 'area');
 
 	function itemAt(p: Point): string | null {
@@ -284,7 +293,7 @@
 		return hit(
 			spot,
 			floors.get(spot.strip.floor)!,
-			editor.layers,
+			editor.routing ? ONLY_CHECKPOINTS : editor.layers,
 			REACH / camera.scale,
 			camera.scale > 14 ? REACH / camera.scale : 0
 		);
@@ -500,9 +509,9 @@
 		if (editor.placing) {
 			const id = editor.placing;
 			editor.placing = null;
-			venue.edit([
-				{ op: 'set', kind: 'beacon', id, fields: { building: lab.building, floor, x, y } }
-			]);
+			const spare = venue.get('beacon', id)?.fields.status === 'spare';
+			const fields = { building: lab.building, floor, x, y, ...(spare && { status: 'mounted' }) };
+			venue.edit([{ op: 'set', kind: 'beacon', id, fields }]);
 			return;
 		}
 		const under = itemAt(p);

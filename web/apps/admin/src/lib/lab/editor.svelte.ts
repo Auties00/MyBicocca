@@ -83,6 +83,12 @@ export class Editor {
 		this.selection = next;
 	}
 
+	/** Lets the next clicks on the map add checkpoints to a route, or stops that. */
+	route(id: string | null): void {
+		this.routing = id;
+		if (id) this.layers.checkpoints = true;
+	}
+
 	/** Selects an item that was just made, ready to be named. */
 	made(key: string): void {
 		this.pick('select');
