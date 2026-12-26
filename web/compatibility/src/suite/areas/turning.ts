@@ -138,7 +138,10 @@ area(() => {
 		await turn(d, 'portrait');
 		await delay(500);
 		const [after, moved, seenAfter] = await still(d);
-		if (moved !== placed) throw Error(`The dialog moved: ${placed} became ${moved}`);
+		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
+		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
+		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
+		if (moved !== placed) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placed} became ${moved}`);
 		// pixelmatch (suite/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
 		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
 		// of the dialog, whose places are compared to the hundredth of a pixel above. iOS 15 draws the
