@@ -5,6 +5,7 @@
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
+import { messageShows, noMessage, staysUpright, turn } from '../upright.ts';
 import { inspect, settled, until } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
@@ -74,9 +75,20 @@ area(() => {
 		await useTheDialog(d, c.site);
 	});
 
+	// A phone stays upright (suite/upright.ts): turned with the dialog open, the message covers it; turned
+	// back, no message, and the dialog, opened anew, works as upright.
 	scenario('dialog turned', async (_t, c) => {
 		const d = c.device;
 		if (!d.orientation) skip('Only phones and tablets are held upright or turned');
+		if (staysUpright(c.target, c.screen)) {
+			await turn(d, 'portrait');
+			await openPin(d, c.site);
+			await turn(d, 'landscape');
+			await messageShows(d, 'turned with the PIN dialog open');
+			await turn(d, 'portrait');
+			await noMessage(d, 'turned back with the PIN dialog open');
+			return useTheDialog(d, c.site);
+		}
 		await d.orientation.set('landscape');
 		await useTheDialog(d, c.site);
 	});

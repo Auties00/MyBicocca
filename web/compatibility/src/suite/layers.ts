@@ -9,6 +9,7 @@ import { skip } from './context.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
 import { audit, fatal, inspect, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { messageShows, noMessage, turn } from './upright.ts';
 
 export const PIN = {
 	dialog: DIALOG,
@@ -186,7 +187,8 @@ export async function closeLayer(d: Device, layer: Layer) {
  * The PIN dialog as a student uses it on a phone: its buttons clear of the browser's bars (and, with
  * `keyboard`, of the on-screen keyboard over the field), the empty PIN refused, the page back to its
  * height once the keyboard goes, and Cancel closing it. With `keyboard` the phone is turned while the
- * dialog is open, before Cancel.
+ * dialog is open, before Cancel; one that stays `upright` (suite/upright.ts) shows the message to turn it
+ * back, and turned back the dialog is still open.
  */
 /**
  * Under 140 px of visible height the dialog scrolls as a whole, by design (the app's Dialog.svelte,
@@ -216,7 +218,7 @@ async function toTinyFooter(d: Device) {
 	if (!(await d.keyboard!.shown())) throw Error('The keyboard went away while the dialog was scrolled to its actions');
 }
 
-export async function useTheDialog(d: Device, site: Site, options: { keyboard?: boolean } = {}) {
+export async function useTheDialog(d: Device, site: Site, options: { keyboard?: boolean; upright?: boolean } = {}) {
 	await openPin(d, site);
 	await inspect(d);
 	if (options.keyboard) {
@@ -242,7 +244,13 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	// a small field and leaves the page so: compare at the zoom the page is at.
 	const whole = after.layoutHeight * Math.min(1, after.width / after.layoutWidth);
 	if (options.keyboard && after.height < whole - 60) throw Error(`The page stayed ${after.height}px high after the keyboard closed`);
-	if (options.keyboard && d.orientation) {
+	if (options.keyboard && d.orientation && options.upright) {
+		await turn(d, 'landscape');
+		await messageShows(d, 'turned with the PIN dialog open');
+		await turn(d, 'portrait');
+		await noMessage(d, 'turned back with the PIN dialog open');
+		if (!(await d.call('exists', [PIN.dialog], { again: true }))) throw Error('Turned back, the PIN dialog is gone');
+	} else if (options.keyboard && d.orientation) {
 		await d.orientation.set((await d.orientation.get()) === 'portrait' ? 'landscape' : 'portrait');
 		await settled(d);
 	}

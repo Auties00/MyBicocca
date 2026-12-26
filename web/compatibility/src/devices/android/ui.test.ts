@@ -8,6 +8,7 @@ import { swipeArea } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
+	fullScreenHint,
 	defaultPhysicalDisplay,
 	displayRotation,
 	hingeAngle,
@@ -600,4 +601,29 @@ const dump = (s: string) => parseHierarchy(`<?xml version="1.0"?><hierarchy rota
 test("the described content view is the page's, before one holding a surface", () => {
 	const nodes = dump(holder(holder(drawn, '', '[0,0][720,1280]') + holder('', '', '[0,74][720,1184]', 'Web View'), 'compositor_view_holder'));
 	assert.deepEqual(pageView(nodes, 'com.android.chrome'), { left: 0, top: 74, right: 720, bottom: 1184 });
+});
+
+test("Android's full-screen hint and its one button, only from the system", () => {
+	const hint = (pkg: string, title: string, button: string) =>
+		`<hierarchy><node class="android.widget.TextView" text="${title}" package="${pkg}" bounds="[400,100][1600,200]"/>` +
+		'<node class="android.widget.TextView" text="Per uscire, scorri verso il basso dalla parte superiore dello schermo" package="' + pkg + '" bounds="[400,250][1600,320]"/>' +
+		`<node class="android.widget.Button" text="${button}" package="${pkg}" clickable="true" bounds="[1400,380][1520,480]"/></hierarchy>`;
+	// As on the turned Pixel 5 of API 36 (System UI) and API 31 (android), CI run 51870874659.
+	const found = fullScreenHint(parseHierarchy(hint('com.android.systemui', 'Visualizzazione a schermo intero', 'Ok')));
+	assert.equal(found?.title, 'Visualizzazione a schermo intero');
+	assert.equal(found?.node.text, 'Ok');
+	assert.equal(fullScreenHint(parseHierarchy(hint('android', 'Viewing full screen', 'Got it')))?.node.text, 'Got it');
+	// The same words from the browser or the page are no hint of the system's, and a hint without its button is not answered.
+	assert.equal(fullScreenHint(parseHierarchy(hint('com.android.chrome', 'Visualizzazione a schermo intero', 'Ok'))), null);
+	assert.equal(fullScreenHint(parseHierarchy(hint('android', 'Visualizzazione a schermo intero', 'Annulla'))), null);
+	assert.equal(fullScreenHint(parseHierarchy('<hierarchy></hierarchy>')), null);
+	// Another window's "Ok" of System UI above the hint's title is not its button; nor is one that cannot be pressed or has no area.
+	const other =
+		'<node class="android.widget.Button" text="Ok" package="com.android.systemui" clickable="true" bounds="[100,10][200,60]"/>';
+	const two = hint('com.android.systemui', 'Visualizzazione a schermo intero', 'Ok').replace('<hierarchy>', '<hierarchy>' + other);
+	assert.deepEqual(fullScreenHint(parseHierarchy(two))?.node.bounds, { left: 1400, top: 380, right: 1520, bottom: 480 });
+	const flat = hint('com.android.systemui', 'Visualizzazione a schermo intero', 'Ok').replace('bounds="[1400,380][1520,480]"', 'bounds="[1400,380][1400,380]"');
+	assert.equal(fullScreenHint(parseHierarchy(flat)), null);
+	const unpressable = hint('com.android.systemui', 'Visualizzazione a schermo intero', 'Ok').replace('clickable="true" ', '');
+	assert.equal(fullScreenHint(parseHierarchy(unpressable)), null);
 });

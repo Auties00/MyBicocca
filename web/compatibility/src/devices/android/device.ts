@@ -69,7 +69,7 @@ import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, fullScreenHint, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, TabStuck } from './closeTabs.ts';
 
@@ -1227,6 +1227,28 @@ export class AndroidDevice implements Device {
 		if (how === 'same-address')
 			console.log(`Back changed neither the document nor the address (${from}): another entry of it, or the app undid it`);
 		checkLease('Going back');
+	}
+
+	async backKey(): Promise<void> {
+		await this.#e.keyevent(BACK);
+		checkLease('Pressing Back');
+	}
+
+	async fullScreenHint(wait = 3000, answer = true): Promise<string | undefined> {
+		const until = Date.now() + wait;
+		for (;;) {
+			const hint = fullScreenHint(await this.#tree());
+			checkLease('Looking for the full-screen hint');
+			if (hint && !answer) return `${hint.node.pkg}: "${hint.title}", with "${(hint.node.text || hint.node.desc).trim()}"`;
+			if (hint) {
+				const at = middle(hint.node.bounds);
+				await this.#e.tap(at.x, at.y);
+				await this.#sleep(900);
+				return `${hint.node.pkg}: "${(hint.node.text || hint.node.desc).trim()}" to "${hint.title}"`;
+			}
+			if (Date.now() >= until) return undefined;
+			await this.#sleep(500);
+		}
 	}
 
 	async forward(): Promise<void> {

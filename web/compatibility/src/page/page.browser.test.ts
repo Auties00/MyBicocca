@@ -1817,6 +1817,63 @@ for (const browserName of browsers)
 			assert.equal(await call('focusTooltip'), null, 'one that is not drawn');
 		});
 
+		test('turnMessage: the message alone, under an open modal dialog, missing, and with a control showing through', async () => {
+			await open('checks');
+			const none = await call('turnMessage');
+			assert.equal(none.marked, false);
+			assert.equal(none.message, false);
+			await browser.execute(() => {
+				document.documentElement.setAttribute('data-phone-turned', '');
+				const message = document.createElement('div');
+				message.className = 'message';
+				message.setAttribute('data-turn-message', '');
+				message.setAttribute('role', 'alertdialog');
+				message.textContent = 'Ruota il telefono';
+				message.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#fff';
+				document.body.append(message);
+				for (const e of document.body.children) if (e !== message) (e as HTMLElement).style.visibility = 'hidden';
+			});
+			const alone = await call('turnMessage');
+			assert.equal(alone.marked, true);
+			assert.equal(alone.role, 'alertdialog');
+			assert.equal(alone.words, 'Ruota il telefono');
+			assert.equal(alone.fills, true);
+			assert.deepEqual(alone.through, []);
+			assert.deepEqual(alone.reachable, []);
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.id = 'turned-sheet';
+				dialog.innerHTML = '<input id="kept" value="2468">';
+				document.body.append(dialog);
+				dialog.showModal();
+				document.querySelector<HTMLInputElement>('#kept')!.focus();
+				dialog.style.visibility = 'hidden';
+				const hidden = document.createElement('span');
+				hidden.setAttribute('data-turn-message', '');
+				hidden.textContent = 'Ruota il telefono';
+				dialog.append(hidden);
+			});
+			const modal = await call('turnMessage');
+			assert.equal(modal.message, true, 'the visible message, not the one for screen readers in the dialog');
+			assert.deepEqual(modal.through, [], 'what is inert under the modal dialog does not show through: ' + modal.through.join(', '));
+			assert.equal((await call('fieldKept', '#kept'))?.value, '2468', 'the value kept');
+			await browser.execute(() => {
+				// The fixture has a closed dialog of its own before it.
+				document.querySelector<HTMLDialogElement>('#turned-sheet')!.close();
+				const button = Object.assign(document.createElement('button'), { id: 'through', textContent: 'Avanti' });
+				button.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:30vh;z-index:2147483647;visibility:visible';
+				document.body.append(button);
+			});
+			const through = await call('turnMessage');
+			const hitThere = await browser.execute(() => {
+				const e = document.elementFromPoint(innerWidth / 10, innerHeight / 10);
+				return e ? `${e.localName}#${e.id} ${getComputedStyle(e).visibility}` : 'nothing';
+			});
+			assert.ok(through.through.some((e) => e.includes('Avanti')), `a control over the message shows through: ${JSON.stringify(through)}; hit at 10 %: ${hitThere}`);
+			assert.ok(through.reachable.some((e) => e.includes('Avanti')), 'and can be reached');
+			assert.equal(await call('fieldKept', '#missing'), null);
+		});
+
 		test('toastOver names a toast that keeps a finger from the marked control, and only that', async () => {
 			await open('checks');
 			await browser.execute(() => {
