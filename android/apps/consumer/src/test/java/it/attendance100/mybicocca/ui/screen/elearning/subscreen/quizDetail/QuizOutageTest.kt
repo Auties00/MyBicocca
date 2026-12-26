@@ -423,6 +423,28 @@ class QuizOutageTest {
         }
     }
 
+    @Test
+    fun `the next attempt is tried again after an outage, even right after one that was too`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("one")
+            moodle.isDown = true
+            vm.onSaveDraft()
+            vm.closeAttempt()
+            moodle.isDown = false
+            moodle.current = AttemptId(8)
+            moodle.answers[1] = ""
+            vm.onStartAttempt()
+            vm.type("another")
+            moodle.isDown = true
+            vm.onSaveDraft()
+            wait(moodle, 1)
+            moodle.isDown = false
+            wait(moodle, 20)
+            assertThat(moodle.answers).containsEntry(1, "another")
+        }
+    }
+
     // Leaving it on a slow line
 
     /** What the page does when the student goes back to the quiz. */
