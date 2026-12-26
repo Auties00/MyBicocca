@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { markModal } from './modalMark.ts';
+import { markModal, onTopDialog } from './modalMark.ts';
 
 const marks = new Set<string>();
 vi.stubGlobal('document', {
@@ -27,4 +27,22 @@ it('lets a dialog go once, though it is closed and then taken off the page', () 
 	question();
 	expect(still()).toBe(true);
 	sheet();
+});
+
+it('tells which dialog is the topmost, now and as they open and close in any order', () => {
+	const [sheet, question] = [{}, {}] as HTMLDialogElement[];
+	const tops: (HTMLDialogElement | undefined)[] = [];
+	const stop = onTopDialog((top) => tops.push(top));
+	const first = markModal(sheet);
+	// Not one for messages: an app that is locked.
+	const locked = markModal();
+	const second = markModal(question);
+	first();
+	first();
+	second();
+	locked();
+	expect(tops).toEqual([undefined, sheet, question, question, undefined]);
+	stop();
+	markModal(sheet)();
+	expect(tops).toHaveLength(5);
 });

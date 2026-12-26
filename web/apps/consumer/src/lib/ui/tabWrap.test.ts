@@ -284,6 +284,21 @@ describe('keepTabInside', () => {
 		expect(guards()).toHaveLength(0);
 	});
 
+	it('goes round through a toast standing at the end of it', () => {
+		load(`<dialog id="d" tabindex="-1">
+			<button id="first">first</button>
+			<button id="last">last</button>
+			<section popover="manual" class="toaster"><button id="x">x</button></section>
+		</dialog>`);
+		keepTabInside(get('d'));
+		get('last').focus();
+		expect(tab()).toBe(get('last'));
+		get('x').focus();
+		expect(tab()).toBe(guards()[0]);
+		get('first').focus();
+		expect(tab(true)).toBe(guards()[1]);
+	});
+
 	it('sends a move the browser made out of the content round to the other end', () => {
 		keepTabInside(get('d'));
 		get('date').focus();

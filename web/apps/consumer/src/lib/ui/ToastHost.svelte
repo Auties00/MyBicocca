@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import type { Attachment } from 'svelte/attachments';
 	import { cubicOut } from 'svelte/easing';
@@ -11,9 +12,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './Button.svelte';
 	import { curtain } from './curtain.svelte.ts';
+	import { onTopDialog } from './modalMark.ts';
 	import { toast, type Toast, type ToastTone } from './toast.svelte.ts';
 	import type { Icon } from './types.ts';
-	import { pinched } from './viewport.ts';
+	import { pinched, visiblePart } from './viewport.ts';
 	import { phoneTurned } from './turnedPhone.svelte.ts';
 
 	const glyphs: Record<ToastTone, Icon | undefined> = {
@@ -28,17 +30,149 @@
 	const gap = 14;
 	const visible = 3;
 
+	/** Whether a popover has a layer of its own, above dialogs too: with the polyfill it has none. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
+
 	let host = $state<HTMLElement>();
+	let speaker = $state<HTMLElement>();
+	/** The modal dialog it stands in now. */
+	let dialog = $state.raw<HTMLDialogElement>();
 	let expanded = $state(false);
 	let pointed = false;
 	let pageHidden = $state(false);
 	let heights = $state<Record<number, number>>({});
 	let swipe = $state<{ id: number; dx: number }>();
 
-	/* Re-entering the top layer keeps new toasts above any dialog opened since. */
+	/*
+	 * While a modal dialog is open the toasts stand in the topmost one: all else is inert, a toast's
+	 * buttons and its words for a screen reader too, and without a layer of its own it is covered. Moved
+	 * at once, or a dialog taken off the page would take them with it, and without coming in again.
+	 */
+	$effect(() => {
+		if (!host || !speaker) return;
+		const [box, voice] = [host, speaker];
+		const home = document.createComment('');
+		voice.before(home);
+		let frame = 0;
+		const place = (top: HTMLDialogElement | undefined) => {
+			if (top) top.append(voice, box);
+			else home.after(voice, box);
+		};
+		const stop = onTopDialog((top) =>
+			untrack(() => {
+				if (top === dialog) return;
+				dialog = top;
+				spoken = '';
+				expanded = pointed = false;
+				swipe = undefined;
+				box.style.setProperty('--toast-move', '0s');
+				place(top);
+				if (toast.items.length > 0) raise(box);
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(() => {
+					frame = requestAnimationFrame(() => box.style.removeProperty('--toast-move'));
+				});
+			})
+		);
+		return () => {
+			stop();
+			cancelAnimationFrame(frame);
+			place(undefined);
+			home.remove();
+		};
+	});
+
+	/**
+	 * What a screen reader is told: a moment after the toast came, for its dialog may close with it, and
+	 * words that move are lost or said twice. A sheet that slides away is inert, and says nothing.
+	 */
+	let spoken = $state('');
+	$effect(() => {
+		const words = toast.announcement;
+		spoken = '';
+		let timer = setTimeout(function say() {
+			if (speaker?.closest('[inert]')) timer = setTimeout(say, 150);
+			else spoken = words;
+		}, 150);
+		return () => clearTimeout(timer);
+	});
+
+	const FIELDS = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]';
+
+	/** Each dialog's field filled in last, also after another dialog stood over it. */
+	const fields = new WeakMap<HTMLElement, Element>();
+	/** That of the topmost: still the same with the focus on a button, or on a toast. */
+	let field = $state.raw<Element>();
+	$effect(() => {
+		field = dialog && fields.get(dialog);
+		if (!dialog) return;
+		const top = dialog;
+		const focused = (now: EventTarget | null) => {
+			if (!(now instanceof Element) || !now.matches(FIELDS)) return;
+			fields.set(top, now);
+			field = now;
+		};
+		if (top.contains(document.activeElement)) focused(document.activeElement);
+		const focusin = (e: FocusEvent) => focused(e.target);
+		top.addEventListener('focusin', focusin);
+		return () => top.removeEventListener('focusin', focusin);
+	});
+
+	/** How far the front toast stands up, for the dialog's buttons and that field. */
+	let lift = $state(0);
+	$effect(() => {
+		if (!dialog || !host) {
+			lift = 0;
+			return;
+		}
+		// The last one leaves from where it stood, not down over the field and the buttons.
+		if (toast.items.length === 0) return;
+		const [top, box, front] = [dialog, host, heights[toast.items[0].id] ?? 56];
+		const filled = field;
+		const measure = () => (lift = overFoot(top, box, front, filled));
+		measure();
+		// Not in the observer's own turn: what it moves would be measured again there.
+		let frame = 0;
+		const sizes = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(measure);
+		});
+		sizes.observe(top);
+		// The keyboard, which moves a dialog it does not make smaller: viewport.ts writes it there.
+		const keyboard = new MutationObserver(measure);
+		keyboard.observe(document.documentElement, { attributeFilter: ['style'] });
+		return () => {
+			sizes.disconnect();
+			cancelAnimationFrame(frame);
+			keyboard.disconnect();
+		};
+	});
+
+	function overFoot(top: HTMLElement, box: HTMLElement, front: number, filled?: Element) {
+		const place = box.getBoundingClientRect();
+		// A sheet still sliding in: where its parts come to stand. Inside it, the toasts slide with it.
+		const slid = layered ? new DOMMatrix(getComputedStyle(top).transform).m42 : 0;
+		const ceiling = layered ? visiblePart().offsetTop : top.getBoundingClientRect().top;
+		let foot = place.bottom;
+		for (const part of [top.querySelector(':scope > footer'), filled]) {
+			const at = part?.getBoundingClientRect();
+			if (!at || at.right <= place.left || at.left >= place.right) continue;
+			const over = at.top - slid - 8;
+			if (at.top - slid >= foot || at.bottom - slid <= foot - front) continue;
+			// No room over it: a toast half out of sight helps nobody.
+			if (over - front >= ceiling + 8) foot = over;
+		}
+		return place.bottom - foot;
+	}
+
+	/* Re-entering the top layer keeps new toasts above any popover opened since. */
 	$effect(() => {
 		if (!host || toast.items.length === 0) return;
 		void toast.items[0].id;
+		raise(host);
+	});
+
+	function raise(host: HTMLElement) {
 		if (isPopoverOpen(host)) host.hidePopover();
 		/*
 		 * The popover polyfill (before Chrome 114, Firefox 125 and Safari 17) gives the focus to the first
@@ -50,7 +184,7 @@
 		list?.setAttribute('autofocus', '');
 		host.showPopover();
 		list?.removeAttribute('autofocus');
-	});
+	}
 
 	function offset(index: number): number {
 		if (!expanded) return index * gap;
@@ -125,26 +259,42 @@
 		});
 	}
 
+	/** What had the focus in the dialog before a toast took it. */
+	let before: EventTarget | null = null;
+
+	/** The focus stays in the dialog, instead of falling to the page with the button pressed. */
+	function close(item: Toast) {
+		if (dialog && host?.contains(document.activeElement)) {
+			const back = before instanceof HTMLElement && dialog.contains(before) ? before : dialog;
+			back.focus({ preventScroll: true });
+		}
+		toast.dismiss(item.id);
+	}
+
 	function act(item: Toast, run: () => void) {
 		run();
-		toast.dismiss(item.id);
+		close(item);
 	}
 </script>
 
 <svelte:document onvisibilitychange={() => (pageHidden = document.hidden)} />
 
-<div class="sr-only" aria-live="polite" aria-atomic="true">{toast.announcement}</div>
+<div bind:this={speaker} class="sr-only" aria-live="polite" aria-atomic="true">{spoken}</div>
 
 <!-- Its class never changes: the popover polyfill marks it open with one, which Svelte would take away. -->
 <section
 	bind:this={host}
 	class="toaster"
+	data-inside={(dialog && !layered) || undefined}
 	popover="manual"
 	aria-label={m.ui_notifications()}
 	onpointerenter={() => (expanded = pointed = true)}
 	onpointerleave={away}
 	onmouseleave={away}
-	onfocusin={() => (expanded = true)}
+	onfocusin={(e) => {
+		expanded = true;
+		if (!host?.contains(e.relatedTarget as Node | null)) before = e.relatedTarget;
+	}}
 	onfocusout={(e) => {
 		if (!host?.contains(e.relatedTarget as Node | null)) expanded = false;
 	}}
@@ -152,6 +302,7 @@
 	<ol
 		class={['stack', { expanded, concealed: curtain.down }]}
 		style:--front-h="{heights[toast.items[0]?.id] ?? 56}px"
+		style:--over-foot="{lift}px"
 	>
 		{#each toast.items as item, index (item.id)}
 			{@const Glyph = glyphs[item.tone]}
@@ -186,12 +337,7 @@
 						{action.label}
 					</Button>
 				{/if}
-				<button
-					class="close"
-					type="button"
-					aria-label={m.ui_dismiss()}
-					onclick={() => toast.dismiss(item.id)}
-				>
+				<button class="close" type="button" aria-label={m.ui_dismiss()} onclick={() => close(item)}>
 					<IconX aria-hidden="true" />
 				</button>
 			</li>
@@ -234,8 +380,41 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		transform: translateY(calc(-1 * max(0px, min(var(--over-fabs), var(--room)))));
-		transition: transform var(--dur-base) var(--ease-out);
+		transform: translateY(
+			calc(-1 * max(0px, min(max(var(--over-fabs), var(--over-foot)), var(--room))))
+		);
+		transition: transform var(--toast-move, var(--dur-base)) var(--ease-out);
+	}
+
+	/*
+	 * The page's tab bar and buttons are under the dialog. The bar comes back as a field loses the focus,
+	 * to a toast's own button too, and would move the toast under the finger.
+	 */
+	:global(dialog) .toaster {
+		--toast-offset: 16px;
+	}
+
+	:global(dialog) .stack {
+		--over-fabs: 0px;
+	}
+
+	/*
+	 * In a dialog that holds what is fixed in it and cuts off what is outside: at the foot of what it
+	 * shows, also where it scrolls as a whole, and taking no room in it.
+	 */
+	.toaster[data-inside] {
+		position: sticky;
+		flex: none;
+		align-self: center;
+		inset: auto 0 calc(12px + var(--sheet-safe-bottom));
+		inline-size: min(380px, 100% - 24px);
+		block-size: 0;
+	}
+
+	.toaster[data-inside] .stack {
+		position: absolute;
+		inset: auto 0 0;
+		transform: translateY(calc(-1 * var(--over-foot)));
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -261,8 +440,8 @@
 		transform: translateX(var(--dx)) translateY(var(--y)) scale(var(--scale));
 		transform-origin: center bottom;
 		transition:
-			transform 400ms var(--ease-out),
-			opacity 400ms var(--ease-out);
+			transform var(--toast-move, 400ms) var(--ease-out),
+			opacity var(--toast-move, 400ms) var(--ease-out);
 	}
 
 	@starting-style {

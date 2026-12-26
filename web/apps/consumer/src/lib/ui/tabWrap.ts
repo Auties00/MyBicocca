@@ -202,7 +202,8 @@ export function keepTabInside(dialog: HTMLElement, apple = isApple): () => void 
 		if (event.key !== 'Tab' || event.defaultPrevented) return;
 		if (event.ctrlKey || event.metaKey || (event.altKey && !apple)) return;
 		const target = event.target instanceof Element ? event.target : null;
-		if (target?.closest('dialog, [popover]') !== dialog) return;
+		/* A menu answers for its own keys; the toasts standing in the dialog are stops like its others. */
+		if (target?.closest('dialog, [popover]:not(.toaster)') !== dialog) return;
 		const from = document.activeElement;
 		if (!from || !dialog.contains(from)) return;
 		place();
