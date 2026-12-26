@@ -375,9 +375,17 @@
 
 	/* Keep the actions fixed while the title and form can scroll together. */
 	.dialog:global([data-head-scrolls]) .content {
-		display: block;
+		display: flex;
+		flex-direction: column;
 		min-block-size: 0;
 		overflow: auto;
+	}
+
+	/* What scrolls as a whole stays a flex column, its parts at their full height: why, in Overlay. */
+	.dialog:global([data-head-scrolls]) .content > :global(*),
+	.dialog:global([data-tiny]) > :global(*),
+	.dialog:global([data-tiny]) .content > :global(*) {
+		flex: none;
 	}
 
 	.dialog:global([data-head-scrolls]) .body {
@@ -395,7 +403,6 @@
 	 * place would fill them and hide what is typed. Everything scrolls, to the very edges.
 	 */
 	.dialog:global([data-tiny]) {
-		display: block;
 		/* Centred: the clock's room above, and as much below. */
 		max-block-size: calc(
 			var(--visible-height, var(--vv-height, 100dvh)) - 8px - 2 * var(--safe-top)

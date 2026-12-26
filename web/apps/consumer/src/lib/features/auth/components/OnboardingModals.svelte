@@ -36,6 +36,8 @@
 
 	let { flow }: Props = $props();
 
+	const id = $props.id();
+
 	let pinFirst = $state('');
 	let pinConfirm = $state('');
 	let pinError = $state<string>();
@@ -254,19 +256,10 @@
 			<span class="error-badge"><IconShieldWarning aria-hidden="true" /></span>
 			<h3>{m.onboarding_error_esse3_title()}</h3>
 			<p>{esse3FailureCopy}</p>
-			<div class="error-actions">
-				<Button variant="tonal" onclick={() => (flow.esse3Failure = null)}>
-					{m.onboarding_back()}
-				</Button>
-				{#if esse3SheetFailure !== 'already_signed_in'}
-					<Button variant="solid" onclick={() => void flow.submitEsse3()}>
-						{m.onboarding_error_retry()}
-					</Button>
-				{/if}
-			</div>
 		</div>
 	{:else}
 		<form
+			id="{id}-esse3"
 			class="modal-form"
 			novalidate
 			onsubmit={(e) => {
@@ -332,20 +325,41 @@
 				/>
 				<ForgotPassword />
 			</div>
+		</form>
+	{/if}
 
+	{#snippet footer()}
+		{#if esse3SheetFailure}
+			<Button variant="tonal" onclick={() => (flow.esse3Failure = null)}>
+				{m.onboarding_back()}
+			</Button>
+			{#if esse3SheetFailure !== 'already_signed_in'}
+				<Button variant="solid" onclick={() => void flow.submitEsse3()}>
+					{m.onboarding_error_retry()}
+				</Button>
+			{/if}
+		{:else}
 			<Button
 				type="submit"
+				form="{id}-esse3"
 				variant="solid"
-				size="lg"
-				full
 				loading={flow.esse3Status === 'loading'}
 				disabled={!flow.esse3Email.trim() || !flow.esse3Password}
 			>
 				{m.onboarding_esse3_cta()}
 			</Button>
-		</form>
-	{/if}
+		{/if}
+	{/snippet}
 </Overlay>
+
+{#snippet moodleFailed()}
+	<Button variant="tonal" onclick={() => (flow.moodleModalOpen = false)}>
+		{m.onboarding_close()}
+	</Button>
+	<Button variant="solid" onclick={() => flow.openMoodleAuth()}>
+		{m.onboarding_error_retry()}
+	</Button>
+{/snippet}
 
 <!-- 2. Moodle SSO Modal (a separate tab with the remote DOM-mirrored sign-in) -->
 <Overlay
@@ -353,6 +367,9 @@
 	title={m.onboarding_elearning_modal_title()}
 	size="sm"
 	dismissible={flow.elearningStatus !== 'loading'}
+	footer={flow.moodleModalOpen && flow.elearningError && flow.elearningStatus !== 'loading'
+		? moodleFailed
+		: undefined}
 >
 	{#if flow.moodleModalOpen}
 		{#if flow.elearningStatus === 'loading'}
@@ -365,14 +382,6 @@
 				<span class="error-badge"><IconShieldWarning aria-hidden="true" /></span>
 				<h3>{m.onboarding_error_elearning_title()}</h3>
 				<p>{elearningErrorCopy}</p>
-				<div class="error-actions">
-					<Button variant="tonal" onclick={() => (flow.moodleModalOpen = false)}>
-						{m.onboarding_close()}
-					</Button>
-					<Button variant="solid" onclick={() => flow.openMoodleAuth()}>
-						{m.onboarding_error_retry()}
-					</Button>
-				</div>
 			</div>
 		{:else}
 			<MoodleAuthFlow
@@ -401,38 +410,16 @@
 			<div class="center-state" role="status">
 				<span class="ok-badge"><IconCheck aria-hidden="true" /></span>
 				<h3>{m.onboarding_affluences_connected()}</h3>
-				<Button
-					variant="solid"
-					onclick={() => {
-						flow.affluencesModalOpen = false;
-						if (flow.step === 'affluences') flow.next();
-					}}
-				>
-					{m.onboarding_continue()}
-				</Button>
 			</div>
 		{:else if flow.affluencesNoBookingsEmail}
 			<div class="center-state" role="status">
 				<span class="cookie-badge"><IconBookOpen aria-hidden="true" /></span>
 				<h3>{m.onboarding_affluences_no_bookings_title()}</h3>
 				<p>{m.onboarding_affluences_no_bookings_body({ email: flow.affluencesNoBookingsEmail })}</p>
-				<div class="error-actions">
-					<Button
-						variant="tonal"
-						onclick={() => {
-							flow.affluencesNoBookingsEmail = null;
-							flow.affluencesEditingEmail = true;
-						}}
-					>
-						{m.onboarding_affluences_use_another_email()}
-					</Button>
-					<Button variant="solid" onclick={() => flow.skipAffluences()}>
-						{m.onboarding_continue()}
-					</Button>
-				</div>
 			</div>
 		{:else if flow.affluencesEditingEmail}
 			<form
+				id="{id}-affluences"
 				class="modal-form"
 				novalidate
 				onsubmit={(e) => {
@@ -452,17 +439,6 @@
 				{#if flow.affluencesError}
 					<Banner tone="danger" role="alert" message={flow.affluencesError} />
 				{/if}
-				<Button
-					type="submit"
-					variant="solid"
-					size="lg"
-					full
-					icon={IconPaperPlaneTilt}
-					loading={flow.affluencesStatus === 'loading'}
-					disabled={!affluencesEmailDraft.trim()}
-				>
-					{m.onboarding_affluences_send_cta()}
-				</Button>
 			</form>
 		{:else}
 			<div class="email-pill">
@@ -477,49 +453,84 @@
 				<Banner tone="warning" role="status" message={m.onboarding_error_link_not_opened_body()} />
 			{/if}
 
-			{#if flow.affluencesStatus === 'awaiting_action'}
-				<p class="muted-copy">{m.library_link_sent()}</p>
-				<Button
-					variant="solid"
-					size="lg"
-					full
-					icon={IconEnvelopeSimple}
-					onclick={async () => {
-						const ok = await flow.verifyAffluencesLink(false);
-						if (ok && flow.step === 'affluences') {
-							setTimeout(() => {
-								flow.affluencesModalOpen = false;
-								if (flow.step === 'affluences') flow.next();
-							}, 900);
-						}
-					}}
-				>
-					{m.onboarding_affluences_verify_cta()}
-				</Button>
-				<Button
-					variant="ghost"
-					full
-					icon={IconPaperPlaneTilt}
-					onclick={() => void flow.sendAffluencesLink()}
-				>
-					{m.library_resend()}
-				</Button>
-			{:else}
-				<p class="muted-copy">{m.library_will_send_link()}</p>
-				<Button
-					variant="solid"
-					size="lg"
-					full
-					icon={IconPaperPlaneTilt}
-					loading={flow.affluencesStatus === 'loading'}
-					disabled={!flow.effectiveAffluencesEmail}
-					onclick={() => void flow.sendAffluencesLink()}
-				>
-					{m.onboarding_affluences_send_cta()}
-				</Button>
-			{/if}
+			<p class="muted-copy">
+				{flow.affluencesStatus === 'awaiting_action'
+					? m.library_link_sent()
+					: m.library_will_send_link()}
+			</p>
 		{/if}
 	</div>
+
+	{#snippet footer()}
+		{#if flow.affluencesStatus === 'connected'}
+			<Button
+				variant="solid"
+				onclick={() => {
+					flow.affluencesModalOpen = false;
+					if (flow.step === 'affluences') flow.next();
+				}}
+			>
+				{m.onboarding_continue()}
+			</Button>
+		{:else if flow.affluencesNoBookingsEmail}
+			<Button
+				variant="tonal"
+				onclick={() => {
+					flow.affluencesNoBookingsEmail = null;
+					flow.affluencesEditingEmail = true;
+				}}
+			>
+				{m.onboarding_affluences_use_another_email()}
+			</Button>
+			<Button variant="solid" onclick={() => flow.skipAffluences()}>
+				{m.onboarding_continue()}
+			</Button>
+		{:else if flow.affluencesEditingEmail}
+			<Button
+				type="submit"
+				form="{id}-affluences"
+				variant="solid"
+				icon={IconPaperPlaneTilt}
+				loading={flow.affluencesStatus === 'loading'}
+				disabled={!affluencesEmailDraft.trim()}
+			>
+				{m.onboarding_affluences_send_cta()}
+			</Button>
+		{:else if flow.affluencesStatus === 'awaiting_action'}
+			<Button
+				variant="ghost"
+				icon={IconPaperPlaneTilt}
+				onclick={() => void flow.sendAffluencesLink()}
+			>
+				{m.library_resend()}
+			</Button>
+			<Button
+				variant="solid"
+				icon={IconEnvelopeSimple}
+				onclick={async () => {
+					const ok = await flow.verifyAffluencesLink(false);
+					if (ok && flow.step === 'affluences') {
+						setTimeout(() => {
+							flow.affluencesModalOpen = false;
+							if (flow.step === 'affluences') flow.next();
+						}, 900);
+					}
+				}}
+			>
+				{m.onboarding_affluences_verify_cta()}
+			</Button>
+		{:else}
+			<Button
+				variant="solid"
+				icon={IconPaperPlaneTilt}
+				loading={flow.affluencesStatus === 'loading'}
+				disabled={!flow.effectiveAffluencesEmail}
+				onclick={() => void flow.sendAffluencesLink()}
+			>
+				{m.onboarding_affluences_send_cta()}
+			</Button>
+		{/if}
+	{/snippet}
 </Overlay>
 
 <!-- 4. Mensa (Fresh & Natural) Login / Reset / New-Password Modal -->
@@ -541,6 +552,7 @@
 >
 	{#if flow.mensaTemporaryPassword}
 		<form
+			id="{id}-mensa-password"
 			class="modal-form"
 			novalidate
 			onsubmit={(e) => {
@@ -571,26 +583,6 @@
 						: undefined}
 				bind:value={repeatMensaPassword}
 			/>
-
-			<Button
-				type="submit"
-				variant="solid"
-				size="lg"
-				full
-				loading={flow.mensaPasswordChanging}
-				disabled={!canChangeMensaPassword}
-			>
-				{m.mensa_temporary_password_change()}
-			</Button>
-
-			<Button
-				variant="ghost"
-				full
-				disabled={flow.mensaPasswordChanging}
-				onclick={() => flow.keepTemporaryMensaPassword()}
-			>
-				{m.mensa_temporary_password_keep()}
-			</Button>
 		</form>
 	{:else if mensaMode === 'reset'}
 		{#if resetSentTo}
@@ -599,30 +591,9 @@
 				<h3>{m.mensa_reset_sent_title()}</h3>
 				<p>{m.mensa_reset_sent_body({ email: resetSentTo })}</p>
 				<p class="muted-copy">{m.mensa_reset_spam()}</p>
-				<div class="error-actions">
-					<Button
-						variant="tonal"
-						onclick={() => {
-							resetSentTo = null;
-							resetError = null;
-						}}
-					>
-						{m.mensa_reset_try_another()}
-					</Button>
-					<Button
-						variant="solid"
-						onclick={() => {
-							if (resetSentTo) flow.mensaEmail = resetSentTo;
-							mensaMode = 'login';
-							resetSentTo = null;
-						}}
-					>
-						{m.mensa_reset_back_to_login()}
-					</Button>
-				</div>
 			</div>
 		{:else}
-			<form class="modal-form" novalidate onsubmit={submitMensaReset}>
+			<form id="{id}-mensa-reset" class="modal-form" novalidate onsubmit={submitMensaReset}>
 				<div class="modal-badge-row">
 					<span class="cookie-badge"><IconKey aria-hidden="true" /></span>
 					<span class="badge-hint">{m.mensa_reset_body()}</span>
@@ -640,33 +611,11 @@
 						resetError = null;
 					}}
 				/>
-
-				<Button
-					type="submit"
-					variant="solid"
-					size="lg"
-					full
-					loading={resetSending}
-					disabled={!resetEmail.trim()}
-				>
-					{m.mensa_reset_submit()}
-				</Button>
-
-				<Button
-					variant="ghost"
-					full
-					disabled={resetSending}
-					onclick={() => {
-						mensaMode = 'login';
-						resetError = null;
-					}}
-				>
-					{m.mensa_reset_back_to_login()}
-				</Button>
 			</form>
 		{/if}
 	{:else}
 		<form
+			id="{id}-mensa"
 			class="modal-form"
 			novalidate
 			onsubmit={(e) => {
@@ -727,21 +676,70 @@
 					{m.auth_forgot_password()}
 				</button>
 			</div>
+		</form>
+	{/if}
 
-			<Button
-				type="submit"
-				variant="solid"
-				size="lg"
-				full
-				loading={flow.mensaStatus === 'loading'}
-				disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
-			>
-				{m.onboarding_mensa_cta()}
-			</Button>
-
+	{#snippet footer()}
+		{#if flow.mensaTemporaryPassword}
 			<Button
 				variant="ghost"
-				full
+				disabled={flow.mensaPasswordChanging}
+				onclick={() => flow.keepTemporaryMensaPassword()}
+			>
+				{m.mensa_temporary_password_keep()}
+			</Button>
+			<Button
+				type="submit"
+				form="{id}-mensa-password"
+				variant="solid"
+				loading={flow.mensaPasswordChanging}
+				disabled={!canChangeMensaPassword}
+			>
+				{m.mensa_temporary_password_change()}
+			</Button>
+		{:else if mensaMode === 'reset' && resetSentTo}
+			<Button
+				variant="tonal"
+				onclick={() => {
+					resetSentTo = null;
+					resetError = null;
+				}}
+			>
+				{m.mensa_reset_try_another()}
+			</Button>
+			<Button
+				variant="solid"
+				onclick={() => {
+					if (resetSentTo) flow.mensaEmail = resetSentTo;
+					mensaMode = 'login';
+					resetSentTo = null;
+				}}
+			>
+				{m.mensa_reset_back_to_login()}
+			</Button>
+		{:else if mensaMode === 'reset'}
+			<Button
+				variant="ghost"
+				disabled={resetSending}
+				onclick={() => {
+					mensaMode = 'login';
+					resetError = null;
+				}}
+			>
+				{m.mensa_reset_back_to_login()}
+			</Button>
+			<Button
+				type="submit"
+				form="{id}-mensa-reset"
+				variant="solid"
+				loading={resetSending}
+				disabled={!resetEmail.trim()}
+			>
+				{m.mensa_reset_submit()}
+			</Button>
+		{:else}
+			<Button
+				variant="ghost"
 				disabled={flow.mensaStatus === 'loading'}
 				onclick={() => {
 					flow.mensaModalOpen = false;
@@ -750,8 +748,17 @@
 			>
 				{m.onboarding_mensa_create_account()}
 			</Button>
-		</form>
-	{/if}
+			<Button
+				type="submit"
+				form="{id}-mensa"
+				variant="solid"
+				loading={flow.mensaStatus === 'loading'}
+				disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
+			>
+				{m.onboarding_mensa_cta()}
+			</Button>
+		{/if}
+	{/snippet}
 </Overlay>
 
 <SignUpDialog
@@ -771,6 +778,7 @@
 	dismissible={flow.coffeecAppStatus !== 'loading'}
 >
 	<form
+		id="{id}-coffeecapp"
 		class="modal-form"
 		novalidate
 		onsubmit={(e) => {
@@ -813,23 +821,24 @@
 			}}
 		/>
 
-		<Button
-			type="submit"
-			variant="solid"
-			size="lg"
-			full
-			loading={flow.coffeecAppStatus === 'loading'}
-			disabled={!flow.coffeecAppPhone.trim() || !flow.coffeecAppPassword}
-		>
-			{m.coffeecapp_sign_in()}
-		</Button>
-
 		<p class="muted-copy">{m.coffeecapp_account_in_app()}</p>
 
 		{#if __DEMO__}
 			<p class="muted-copy">{m.coffeecapp_demo_sign_in_hint()}</p>
 		{/if}
 	</form>
+
+	{#snippet footer()}
+		<Button
+			type="submit"
+			form="{id}-coffeecapp"
+			variant="solid"
+			loading={flow.coffeecAppStatus === 'loading'}
+			disabled={!flow.coffeecAppPhone.trim() || !flow.coffeecAppPassword}
+		>
+			{m.coffeecapp_sign_in()}
+		</Button>
+	{/snippet}
 </Overlay>
 
 <!-- 6. Browser PIN Setup Modal (Account Protection Step) -->
@@ -844,7 +853,7 @@
 		pinError = undefined;
 	}}
 >
-	<form class="modal-form" onsubmit={submitPin}>
+	<form id="{id}-pin" class="modal-form" onsubmit={submitPin}>
 		<div class="modal-badge-row">
 			<span class="cookie-badge"><IconLockKey aria-hidden="true" /></span>
 			<span class="badge-hint">{m.onboarding_protection_pin_body()}</span>
@@ -856,16 +865,18 @@
 			bind:value={pinConfirm}
 			error={pinError}
 		/>
+	</form>
+
+	{#snippet footer()}
 		<Button
 			type="submit"
+			form="{id}-pin"
 			variant="solid"
-			size="lg"
-			full
 			disabled={pinFirst.length < PIN_MIN || pinConfirm.length < PIN_MIN}
 		>
 			{m.onboarding_continue()}
 		</Button>
-	</form>
+	{/snippet}
 </Overlay>
 
 <style>
@@ -1010,6 +1021,8 @@
 	.center-state p {
 		margin: 0;
 		max-inline-size: 38ch;
+		/* A long address, at a large text size. */
+		overflow-wrap: anywhere;
 		color: var(--text-muted);
 		font: var(--type-ui);
 		font-weight: 400;
@@ -1039,14 +1052,5 @@
 	.ok-badge :global(svg) {
 		inline-size: 28px;
 		block-size: 28px;
-	}
-
-	.error-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 8px;
-		inline-size: 100%;
-		margin-top: 4px;
 	}
 </style>

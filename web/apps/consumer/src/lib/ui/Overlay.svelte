@@ -8,8 +8,9 @@
 	import { modal } from './modal.svelte.ts';
 	import { noticeInSight } from './noticeInSight.ts';
 	import { compact } from './media.ts';
+	import { roomOverKeyboard, tooLow } from './pulledPage.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, pinched, shownHeight } from './viewport.ts';
+	import { onViewportChange, pinched, shownHeight, visiblePart } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -170,10 +171,19 @@
 			]
 				.map((part) => part.offsetHeight)
 				.reduce((sum, height) => sum + height, 0);
+		const room = roomOverKeyboard();
 		const follow = () => {
-			const visible = shownHeight();
+			const { clientHeight, clientWidth } = document.documentElement;
+			const height = shownHeight();
+			const kept = room({
+				height,
+				top: visiblePart().offsetTop,
+				windowHeight: clientHeight,
+				windowWidth: clientWidth
+			});
 			/* 8 px kept free round it, as the short dialog's own height keeps. */
-			dialog.toggleAttribute('data-short', visible - 8 - pinned() < BODY_ROOM);
+			const free = pinned() + 8;
+			dialog.toggleAttribute('data-short', tooLow(kept - free, height - free, BODY_ROOM));
 		};
 		follow();
 		const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
@@ -480,6 +490,12 @@
 			flex: 1 1 auto;
 		}
 
+		/* It has nothing to scroll: a finger drawn over it would pull the page behind the sheet, on
+		   iOS with the keyboard up as far as past its end. */
+		.overlay:not([data-short]) .foot {
+			touch-action: var(--touch-grip);
+		}
+
 		.dragging .head {
 			cursor: grabbing;
 		}
@@ -575,11 +591,16 @@
 	/*
 	 * Too little room for the body under a pinned header and footer (BODY_ROOM): the whole dialog is the scroller, so
 	 * the title, the fields, the actions and the way out are each reached by scrolling inside it.
+	 * It stays a flex column, its parts at their full height: from flex to block, Safari's engine kept the
+	 * body a while as low as it had been squeezed, and drew the actions over the form.
 	 */
 	.overlay[open]:global([data-short]) {
-		display: block;
 		overflow-y: auto;
 		max-block-size: calc(var(--vv-height, 100dvh) - 8px);
+	}
+
+	.overlay:global([data-short]) > :global(*) {
+		flex: none;
 	}
 
 	.overlay:global([data-short]) .body {

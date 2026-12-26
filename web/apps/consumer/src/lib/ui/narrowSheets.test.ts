@@ -28,7 +28,7 @@ it('a title and text that leave the form no room scroll with it, others stay in 
 	expect(headingFills(522, 92, 44 + 24)).toBe(false);
 	const rules = css('ui/Dialog.svelte');
 	expect(rules).toMatch(
-		/\[data-head-scrolls\]\) \.content \{ display: block;[^}]* overflow: auto; \}/
+		/\[data-head-scrolls\]\) \.content \{ display: flex; flex-direction: column;[^}]* overflow: auto; \}/
 	);
 	expect(rules).toMatch(/\[data-head-scrolls\]\) \.body \{ overflow: visible; \}/);
 });
@@ -59,4 +59,23 @@ it('what is typed in the search has a line of its own on a narrow page', () => {
 	const narrow = css('shell/CommandPalette.svelte').split('@media (width < 200px)')[1];
 	expect(narrow).toMatch(/\.field \{ flex-wrap: wrap;/);
 	expect(narrow).toMatch(/input \{ flex: 1 0 100%; order: 1;/);
+});
+
+it.each([
+	['ui/Overlay.svelte', '.overlay[open] {', 'data-short'],
+	['ui/Dialog.svelte', '.dialog[open] {', 'data-tiny'],
+	['shell/CommandPalette.svelte', '.palette[open] {', 'data-tiny']
+])('what scrolls as a whole stays a flex column, its parts whole: %s', (component, open, mark) => {
+	// From flex to block, Safari's engine kept a part as low as it had been squeezed, the actions over it.
+	const rules = css(component);
+	expect(rules).toContain(`${open} display: flex; flex-direction: column;`);
+	const low = [...rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, selector]) =>
+		selector.includes(`[${mark}]`)
+	);
+	for (const [, , body] of low) expect(body).not.toContain('display:');
+	expect(
+		low.some(
+			([, selector, body]) => selector.includes('> :global(*)') && body.trim() === 'flex: none;'
+		)
+	).toBe(true);
 });
