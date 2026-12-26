@@ -82,6 +82,12 @@ describe('in a browser without :has()', () => {
 		expect(says('ui/ListRow.svelte', row, 'grid-template-areas')).toContain('leading meta');
 	});
 
+	it('fills the link of a row with actions under the pointer and while it is pressed', () => {
+		const link = '.has-actions:not(.selected) > .interactive';
+		expect(says('ui/ListRow.svelte', `${link}:hover`, 'background')).toBe('var(--state-hover)');
+		expect(says('ui/ListRow.svelte', `${link}:active`, 'background')).toBe('var(--state-press)');
+	});
+
 	it('shows the button that removes a recent search beside the one chosen with the keyboard', () => {
 		const remove = '.removable .active + .remove';
 		expect(says('shell/CommandPalette.svelte', remove, 'opacity')).toBe('0.7');

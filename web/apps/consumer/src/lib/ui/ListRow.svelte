@@ -315,12 +315,25 @@
 
 	@media (hover: hover) {
 		.has-actions:not(.selected):has(> .interactive:hover) {
-			background-image: linear-gradient(var(--state-hover));
+			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 		}
 	}
 
 	.has-actions:not(.selected):has(> .interactive:active) {
-		background-image: linear-gradient(var(--state-press));
+		background-image: linear-gradient(var(--state-press), var(--state-press));
+	}
+
+	/* Chrome before 105 and Firefox before 121 have no :has(): the link alone takes the fills. */
+	@supports not selector(:has(*)) {
+		@media (hover: hover) {
+			.has-actions:not(.selected) > .interactive:hover {
+				background: var(--state-hover);
+			}
+		}
+
+		.has-actions:not(.selected) > .interactive:active {
+			background: var(--state-press);
+		}
 	}
 
 	.actions {
