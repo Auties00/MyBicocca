@@ -22,6 +22,7 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
+	import TurnPhone from '#lib/ui/TurnPhone.svelte';
 
 	interface Props {
 		children: Snippet;
@@ -108,6 +109,7 @@
 
 <ToastHost />
 <TooltipHost />
+<TurnPhone />
 
 <style>
 	.slow {

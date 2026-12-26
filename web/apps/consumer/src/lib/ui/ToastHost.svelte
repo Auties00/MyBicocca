@@ -14,6 +14,7 @@
 	import { toast, type Toast, type ToastTone } from './toast.svelte.ts';
 	import type { Icon } from './types.ts';
 	import { pinched } from './viewport.ts';
+	import { phoneTurned } from './turnedPhone.svelte.ts';
 
 	const glyphs: Record<ToastTone, Icon | undefined> = {
 		neutral: undefined,
@@ -58,13 +59,13 @@
 		return sum;
 	}
 
-	/** Each toast's own timer, paused while the stack is expanded, the page hidden or the browser asking. */
+	/** Each toast's own timer, paused while the stack is expanded, the page hidden or covered, or the browser asking. */
 	function lifetime(item: Toast): Attachment<HTMLElement> {
 		return () => {
 			if (item.duration === 0) return;
 			let remaining = item.duration;
 			$effect(() => {
-				if (expanded || pageHidden || toast.held) return;
+				if (expanded || pageHidden || toast.held || phoneTurned.covering) return;
 				const started = performance.now();
 				const timer = setTimeout(() => toast.dismiss(item.id), remaining);
 				return () => {
