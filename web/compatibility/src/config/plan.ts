@@ -53,14 +53,21 @@ export const minutesOf = (target: Target, durations?: Durations) =>
 	durations?.minutes[target.id] ?? estimate(target);
 
 /**
- * The order jobs start in: longest first, so the long ones end early, except that every
+ * Targets where a fault is thought most likely after December 2026's runs and changes: they start first,
+ * so that it shows within hours, not at the end of the run. By the plan's minutes the run ends no later.
+ */
+export const RISKY =
+	/^android-.*(-phone-firefox|-foldable|-opera)|^ios-26\.5-|^(opera|vivaldi|chrome-141|windows-2025-firefox-125)$/;
+
+/**
+ * The order jobs start in: the RISKY ones, then longest first, so the long ones end early, except that every
  * `INTERLEAVE`th is the shortest left, so quick jobs (desktop, sweeps) give results early instead of
  * all waiting behind the simulators. Equal ones keep the written order.
  */
 export function ordered(list: readonly Target[], durations?: Durations): Target[] {
 	const sorted = list
-		.map((t, i) => ({ t, i, m: minutesOf(t, durations) }))
-		.sort((a, b) => b.m - a.m || a.i - b.i)
+		.map((t, i) => ({ t, i, m: minutesOf(t, durations), risky: Number(RISKY.test(t.id)) }))
+		.sort((a, b) => b.risky - a.risky || b.m - a.m || a.i - b.i)
 		.map(({ t }) => t);
 	const out: Target[] = [];
 	let lo = 0;
