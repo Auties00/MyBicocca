@@ -70,6 +70,7 @@
 		elearningErrorCode
 	} from '../moodleSignInProtocol.ts';
 	import { onForwardToSignIn, takeReturn } from '../signInDocument.ts';
+	import { startAtTop, stepScreen } from '../startAtTop.svelte.ts';
 	import { stepHref } from '../stepHref.ts';
 	import { waitAtMost } from '../waitAtMost.svelte.ts';
 	import { markedState, syncStepUrl } from '../stepUrl.svelte.ts';
@@ -328,6 +329,12 @@
 	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
 	const isListStep = $derived(
 		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
+	);
+
+	/* The page scrolls, or on some layouts the words' column or its list. */
+	startAtTop(
+		() => stepScreen(flow),
+		() => stepShell?.querySelectorAll('.copy-pane, .copy-stack') ?? []
 	);
 
 	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
