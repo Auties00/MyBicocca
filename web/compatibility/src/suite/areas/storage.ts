@@ -64,7 +64,8 @@ area(() => {
 		if (!errors.some((e) => e.includes(UNREADABLE))) throw Error(`The page says something else: ${errors.join(' | ')}`);
 		await audit(d, 'the message for storage that does not answer');
 		c.site.silentStorage = undefined;
-		await d.call('click', ['main [role=alert] button']);
+		// A real press: the button loads the page again, and a click asked of the page itself could lose its answer with it.
+		await d.press({ css: 'main [role=alert] button' });
 		await until(() => d.call('states', [], { again: true }), (state) => state.errors.length === 0, 'the message to go', 30_000);
 		await shown(d, 'services, once storage answers', 30_000);
 	});
