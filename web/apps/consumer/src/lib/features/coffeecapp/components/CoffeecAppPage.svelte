@@ -203,9 +203,22 @@
 		align-items: start;
 	}
 
-	@media (min-width: 960px) {
+	/*
+	 * By the page's own width, which the panes beside it narrow, and by the size of the text: the
+	 * balance keeps the wider column.
+	 */
+	@container page (width >= 45rem) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			grid-template-columns: minmax(0, 1fr) minmax(18.75rem, 32%);
+		}
+	}
+
+	/* Without container queries (Chrome before 105): where the window leaves that with the sidebar open. */
+	@supports not (container-type: inline-size) {
+		@media (min-width: 80rem) {
+			.layout {
+				grid-template-columns: minmax(0, 1fr) minmax(18.75rem, 32%);
+			}
 		}
 	}
 
