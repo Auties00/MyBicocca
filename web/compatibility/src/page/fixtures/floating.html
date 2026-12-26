@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Floating</title>
+<!-- A button floats in the middle of the window, as on a small phone on its side. -->
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	button { position: absolute; left: 0; width: 100px; height: 40px; margin: 0; padding: 0; border: 0; background: #def; }
+	.page { position: relative; height: 4000px; }
+	.float { position: fixed; z-index: 3; left: 0; top: calc(50% - 60px); width: 200px; height: 120px; background: #fcc; }
+	.later { position: absolute; z-index: 1; left: 0; background: #fed; }
+</style>
+</head>
+<body>
+	<div class="page">
+		<button style="top: 1500px">Star</button>
+		<!-- Only its upper 30 px are its own, and those stand in the middle too. -->
+		<button style="top: 2000px; height: 90px">Under a later card</button>
+		<div class="later" style="top: 2030px; width: 100px; height: 60px"></div>
+		<!-- Free of the button at some places, of what scrolls with it at none. -->
+		<button style="top: 2500px">Covered whole</button>
+		<div class="later" style="top: 2500px; width: 100px; height: 40px"></div>
+	</div>
+	<!-- Fixed itself: no scrolling frees it. -->
+	<button style="position: fixed; top: calc(50% - 20px)">Never clear</button>
+	<div class="float"></div>
+</body>
+</html>

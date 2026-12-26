@@ -594,6 +594,7 @@ for (const browserName of browsers)
 			const covered = (label: string) => problems.some((p) => p.startsWith(`Covered: button.card "${label}"`));
 			assert.equal(covered('Earlier'), false, problems.join(' | '));
 			assert.equal(covered('Later'), false, problems.join(' | '));
+			assert.equal(covered('Led'), false, problems.join(' | '));
 			assert.equal(covered('Hidden'), true, problems.join(' | '));
 			assert.equal(covered('Sliver'), true, problems.join(' | '));
 			assert.equal(await call('exists', '.card span'), false, 'no probe left in a card');
@@ -604,6 +605,17 @@ for (const browserName of browsers)
 			const problems = await call('audit');
 			assert.equal(problems.some((p) => p.includes('"Monday"')), false, problems.join(' | '));
 			assert.ok(problems.some((p) => p.startsWith('Covered: button "Buried day"')), problems.join(' | '));
+		});
+
+		test('the audit scrolls a control from under a button floating in the middle, not one that stays there', async () => {
+			await open('floating');
+			const problems = await call('audit');
+			const covered = (label: string) => problems.some((p) => p.startsWith('Covered: button') && p.includes(`"${label}"`));
+			assert.equal(covered('Star'), false, problems.join(' | '));
+			assert.equal(covered('Under a later card'), false, problems.join(' | '));
+			assert.equal(covered('Never clear'), true, problems.join(' | '));
+			assert.equal(covered('Covered whole'), true, problems.join(' | '));
+			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
 		});
 
 		test('the audit finds what is fixed to the page instead of the window', async () => {
@@ -981,6 +993,19 @@ for (const browserName of browsers)
 			assert.match(node!.why, /^dialog on top modal not known to this browser, holding it; /);
 			assert.match(node!.why, /target-(size|offset)/);
 			assert.ok(node!.why.length <= 300, node!.why);
+		});
+
+		test('axe judges a card longer than the window, under a bar wherever it is, by the part a person can press', async () => {
+			await open('bars');
+			const { scroll } = await under('#card', 70);
+			const sized = async (scope: string) => (await call('axe', scope)).violations.find((v) => v.rule === 'target-size');
+			assert.equal(await sized('#card-pile'), undefined, 'its 24 px show whole a little lower');
+			assert.equal(await browser.execute(() => scrollY), scroll, 'the page scrolled back as it was');
+			for (const thin of ['short', 'sliver']) {
+				await under('#' + thin, 70);
+				const found = await sized(`#${thin}-pile`);
+				assert.ok(found?.nodes.some((n) => n.target === '#' + thin), thin + ': ' + JSON.stringify(found));
+			}
 		});
 
 		test('axe fails a target under a fixed bar wherever the page is scrolled', async () => {

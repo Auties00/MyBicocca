@@ -10,7 +10,7 @@ import type { AxeResults, ElementContext, NodeResult, Result, RunOptions } from 
 // eslint-disable-next-line es-x/no-json-modules, es-x/no-import-attributes
 import allowList from './contrast-allow.json' with { type: 'json' };
 import { AXE_PATH } from './options.ts';
-import { message, reveal, scrollWindow, still, styleOf } from './dom.ts';
+import { belongs, message, reveal, scrollWindow, still, styleOf } from './dom.ts';
 
 interface Axe {
 	run(context: ElementContext, options: RunOptions): Promise<AxeResults>;
@@ -382,11 +382,52 @@ function scrolls(e: Element): () => void {
 	};
 }
 
+/** A target's least size (WCAG 2.5.8), in px. */
+const TARGET = 24;
+
+/** Whether a square of a target's least size, somewhere in the element, is all its own to press. */
+function squareFree(e: Element): boolean {
+	const box = e.getBoundingClientRect();
+	const right = Math.min(box.right, document.documentElement.clientWidth);
+	const bottom = Math.min(box.bottom, document.documentElement.clientHeight);
+	const left = Math.max(box.left, 0);
+	const room = right - left - TARGET;
+	if (room < 0) return false;
+	// Its last whole pixel, not its edge: Chrome takes a point 0.1 px short of the next element for that one's.
+	const at = [TARGET - 1, TARGET / 2, 0.1];
+	const columns = [left + room / 2, left, left + room];
+	const own = (x: number, y: number) => at.every((dx) => belongs(document.elementFromPoint(x + dx, y), e));
+	for (let y = Math.max(box.top, 0); y + TARGET <= bottom; ) {
+		// Its lowest row first: covered in every column, no square that holds that row will do.
+		const open = columns.filter((x) => own(x, y + at[0]));
+		if (open.some((x) => at.every((dy) => own(x, y + dy)))) return true;
+		y += open.length ? 1 : TARGET;
+	}
+	return false;
+}
+
+/**
+ * Scrolls the page until `squareFree`: in a low window a card longer than what the bars leave is never
+ * clear of them all, and a person scrolls to the part they press. Of a small phone on its side 208 px
+ * show, 78 of them free, and a library's card in the week is 148 (Android 13, CI run 51780356296).
+ */
+function revealPart(e: Element): boolean {
+	reveal(e, 'center', 'nearest');
+	const box = e.getBoundingClientRect();
+	const start = scrollY + box.top;
+	for (let top = -box.height; top < document.documentElement.clientHeight; top += TARGET / 3) {
+		scrollWindow({ top: start - top });
+		if (squareFree(e)) return true;
+	}
+	return false;
+}
+
 /**
  * The target-size findings that stand: each one under a bar is scrolled clear of every bar (centred,
- * then at the top, the bottom, the nearest edge) and target-size runs again on it alone. Clear and
- * then of good size, it passes; still too small, or under a bar wherever it is scrolled, it stays. The
- * page is scrolled back as it was.
+ * then at the top, the bottom, the nearest edge, or as much of it as a target needs: that first for one
+ * longer than the window, of which `underBar` looks at too few points) and target-size runs again on it
+ * alone. Clear and then of good size, it passes; still too small, or under a bar wherever it is
+ * scrolled, it stays. The page is scrolled back as it was.
  */
 async function judgedClear(engine: Axe, nodes: NodeResult[]): Promise<NodeResult[]> {
 	const standing: NodeResult[] = [];
@@ -398,12 +439,13 @@ async function judgedClear(engine: Axe, nodes: NodeResult[]): Promise<NodeResult
 		}
 		const back = scrolls(e);
 		try {
-			let clear = false;
-			for (const block of ['center', 'start', 'end', 'nearest'] as const) {
+			const ways = (['center', 'start', 'end', 'nearest'] as const).map((block) => () => {
 				reveal(e, block, 'nearest');
-				if ((clear = !underBar(e))) break;
-			}
-			if (!clear) {
+				return !underBar(e);
+			});
+			const long = e.getBoundingClientRect().height > document.documentElement.clientHeight;
+			ways.splice(long ? 0 : ways.length, 0, () => revealPart(e));
+			if (!ways.some((way) => way())) {
 				standing.push(node);
 				continue;
 			}

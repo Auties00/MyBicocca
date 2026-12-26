@@ -23,13 +23,16 @@
 			<button class="card" id="later" style="left: 6px; top: 320px; width: 194px; height: 160px; z-index: 2">Later</button>
 		</div>
 	</div>
-	<div style="position: relative; height: 340px">
+	<div style="position: relative; height: 740px">
 		<!-- Covered whole. -->
 		<button class="card" id="hidden" style="left: 0; top: 0; width: 200px; height: 100px">Hidden</button>
 		<div class="cover" style="left: 0; top: 0; width: 200px; height: 100px"></div>
 		<!-- Only a 6 px sliver left uncovered. -->
 		<button class="card" id="sliver" style="left: 0; top: 150px; width: 200px; height: 150px">Sliver</button>
 		<div class="cover" style="left: 6px; top: 150px; width: 194px; height: 150px"></div>
+		<!-- 24 px over a later card, whose title sticks to the window's top while it passes. -->
+		<button class="card" id="led" style="left: 0; top: 320px; width: 200px; height: 400px">Led</button>
+		<div class="cover" style="left: 0; top: 344px; width: 200px; height: 376px"><div style="position: sticky; top: 0; height: 370px">Title</div></div>
 	</div>
 </body>
 </html>
