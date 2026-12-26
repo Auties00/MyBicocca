@@ -207,8 +207,8 @@ async function throughSearch(ui: Native, page: string) {
 }
 
 /** Presses an element of a list, scrolling the list until it shows. */
-async function scrollTo(ui: Native, predicate: string, what: string) {
-	if (!(await scrolledTo(ui, predicate))) throw new DeviceFault(`${what} is not on the screen`);
+async function scrollTo(ui: Native, predicate: string, what: string, x?: number) {
+	if (!(await scrolledTo(ui, predicate, x))) throw new DeviceFault(`${what} is not on the screen`);
 }
 
 /** Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never does. */
@@ -781,7 +781,19 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	const share = labelled(['Share']);
 	if (!(await displayed(ui, share)).length) await press(ui, labelled(['More', 'Page Menu', 'Tab Options', 'Show Menu']), "Safari's menu with Share");
 	await press(ui, share, "Safari's Share button");
-	await scrollTo(ui, `label == "Add to Home Screen"`, 'Add to Home Screen');
+	const item = `label == "Add to Home Screen"`;
+	// iPadOS 26 folds the list away behind "View More" (rented Mac, iPad on 26.5, 26 Dec 2026).
+	const more = `label == "View More"`;
+	// The sheet slides in too: looked for before anything is swiped, or the swipe meets the page and closes it.
+	// Neither shows where the entry is further down an open list: that is swiped to, below.
+	await appear(ui, `${item} OR ${more}`, 'The share sheet shows neither', 5000).catch((error: unknown) => {
+		if (!(error instanceof DeviceFault)) throw error;
+	});
+	if (!(await displayed(ui, item)).length && (await displayed(ui, more)).length) await press(ui, more, '"View More" in the share sheet');
+	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
+	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
+	const box = sheet ? await rectOf(ui, sheet) : undefined;
+	await scrollTo(ui, item, 'Add to Home Screen', box ? box.x + box.width / 2 : undefined);
 	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026).
 	const field = await appear(ui, 'type == "XCUIElementTypeTextField"', 'Add to Home Screen shows no name field');
 	await ui.browser.elementClear(field);
