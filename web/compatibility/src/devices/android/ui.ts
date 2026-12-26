@@ -91,19 +91,26 @@ export function pageView(nodes: UiNode[], pkg?: string): Bounds | null {
 	const views = nodes.filter((n) => isPageView(n.cls, n.id) && !n.inPage && ours(n));
 	views.sort((a, b) => area(b.bounds) - area(a.bounds));
 	if (views.length && area(views[0].bounds) > 0) return views[0].bounds;
-	const content = nodes.find((n) => ours(n) && isContentView(nodes, n));
+	// The described content view first: the compositor's own child may hold a surface too.
+	const contents = nodes.filter((n) => ours(n) && isContentView(nodes, n));
+	const content = contents.find((n) => n.desc !== '') ?? contents[0];
 	return content ? belowControls(content.bounds, nodes.filter(ours)) : null;
 }
 
 /**
- * Chromium's content view (Chrome's): the described child of `compositor_view_holder`, which
+ * Chromium's content view (Chrome's): the described child of `compositor_view_holder` (or the one holding
+ * the page's SurfaceView, where its description is missing), which
  * the browser lists without the page's own tree when its renderer keeps no accessibility tree. Chrome
  * 159 on API 29 to 32 showed only this, `content-desc="Web View"` and no `android.webkit.WebView`
  * (CI run 50965071702: "No page view on screen to swipe" in every scenario that looked for one).
  */
 function isContentView(nodes: UiNode[], n: UiNode): boolean {
 	const parent = n.parent !== undefined && n.parent >= 0 ? nodes[n.parent] : undefined;
-	return !!parent && /:id\/compositor_view_holder$/.test(parent.id) && /FrameLayout$/.test(n.cls) && n.desc !== '' && area(n.bounds) > 0;
+	if (!parent || !/:id\/compositor_view_holder$/.test(parent.id) || !/FrameLayout$/.test(n.cls) || area(n.bounds) === 0) return false;
+	// Custom Tabs once listed it without its description, holding only the page's drawing surface, while a
+	// layer of the page's was open (37.0-phone-customtabs-1, CI run 51842647471: "No page view on screen").
+	const at = nodes.indexOf(n);
+	return n.desc !== '' || nodes.some((m) => m.parent === at && /\.SurfaceView$/.test(m.cls) && area(m.bounds) > 0);
 }
 
 /**

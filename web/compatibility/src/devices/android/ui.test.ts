@@ -91,6 +91,15 @@ test("Chrome's content view is the page's view when Chrome lists no WebView, les
 	assert.deepEqual(pageView(parseHierarchy(contentView('')), 'com.android.chrome'), { left: 132, top: 48, right: 1184, bottom: 720 });
 	// Another app's content view is not this browser's page.
 	assert.equal(pageView(parseHierarchy(contentView('')), 'com.opera.browser'), null);
+	// Without its description, the child that holds the page's drawing surface (Custom Tabs, CI run
+	// 51842647471); a child without either is no page view.
+	const bare = (inner: string) => `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0">
+<android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" resource-id="com.android.chrome:id/compositor_view_holder" bounds="[0,74][720,1184]">
+  <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[0,74][720,1184]">${inner}</android.widget.FrameLayout>
+</android.widget.FrameLayout></hierarchy>`;
+	assert.deepEqual(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), { left: 0, top: 74, right: 720, bottom: 1184 });
+	assert.equal(pageView(parseHierarchy(bare('<android.view.View package="com.android.chrome" class="android.view.View" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), null);
+	assert.equal(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][0,74]"/>')), 'com.android.chrome'), null);
 	// A WebView, when listed, is still the page's view (Chrome 138 on API 28).
 	assert.deepEqual(pageView(parseHierarchy(CHROME), 'com.android.chrome'), { left: 0, top: 280, right: 1080, bottom: 2200 });
 });
@@ -582,4 +591,13 @@ test("a text's edges count only strictly inside the page's view, where a clipped
 	// Across the view only: cut at its right edge, or in no view at all.
 	assert.deepEqual(edgesShown({ left: 40, top: 300, right: 720, bottom: 400 }, view), { top: false, bottom: false });
 	assert.deepEqual(edgesShown({ left: 40, top: 300, right: 680, bottom: 400 }, null), { top: false, bottom: false });
+});
+
+// A described content view wins over the compositor's own child that holds a surface too, whatever their order.
+const holder = (inner: string, id = '', b = '[0,74][720,1184]', desc = '') => `<android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" ${id ? `resource-id="com.android.chrome:id/${id}"` : ''} content-desc="${desc}" bounds="${b}">${inner}</android.widget.FrameLayout>`;
+const drawn = '<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,0][720,1280]"/>';
+const dump = (s: string) => parseHierarchy(`<?xml version="1.0"?><hierarchy rotation="0">${s}</hierarchy>`);
+test("the described content view is the page's, before one holding a surface", () => {
+	const nodes = dump(holder(holder(drawn, '', '[0,0][720,1280]') + holder('', '', '[0,74][720,1184]', 'Web View'), 'compositor_view_holder'));
+	assert.deepEqual(pageView(nodes, 'com.android.chrome'), { left: 0, top: 74, right: 720, bottom: 1184 });
 });
