@@ -2,6 +2,12 @@ package it.unimib.indoornav.lab.ui.map
 
 import android.content.Context
 import androidx.compose.ui.graphics.Path
+import it.unimib.indoornav.lab.sync.BeaconFields
+import it.unimib.indoornav.lab.sync.PlanFiles
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -9,13 +15,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.float
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 data class PlanRoom(val x: Float, val y: Float, val number: String, val use: String)
 
 /**
- * One floor of a building, in metres in the building's plan frame (the frame of layouts.csv), loaded
- * from assets/plans/<building>_<floor>.json, which scripts/export_floorplans.py writes from the DXFs.
+ * One floor of a building, in metres in the building's plan frame (the frame of layouts.csv). The ones in
+ * assets/plans are written from the DXFs by scripts/export_floorplans.py.
  */
 class FloorPlan(
     val building: String,
@@ -33,44 +40,7 @@ class FloorPlan(
     val height get() = y1 - y0
 
     companion object {
-        private val cache = ConcurrentHashMap<String, FloorPlan>()
-
-        /** Buildings that have at least one floor plan, sorted. */
-        fun buildingsWithPlans(context: Context): List<String> =
-            context.assets.list("plans").orEmpty()
-                .filter { it.endsWith(".json") && '_' in it }
-                .map { it.substringBefore('_') }
-                .distinct()
-                .sorted()
-
-        /** [wanted] if it has plans; else one that does, as when the last recording was set up at home. */
-        fun mappedBuilding(context: Context, wanted: String): String {
-            val name = wanted.trim().ifBlank { "U14" }
-            val withPlans = buildingsWithPlans(context)
-            return when {
-                name in withPlans || withPlans.isEmpty() -> name
-                "U14" in withPlans -> "U14"
-                else -> withPlans.first()
-            }
-        }
-
-        /** Floors with a plan for [building], in the order they stack: basement, ground, then up. */
-        fun floorsOf(context: Context, building: String): List<String> {
-            val order = listOf("1i", "T", "1", "2", "3", "4", "5")
-            val prefix = "${building}_"
-            return context.assets.list("plans").orEmpty()
-                .filter { it.startsWith(prefix) && it.endsWith(".json") }
-                .map { it.removePrefix(prefix).removeSuffix(".json") }
-                .sortedBy { order.indexOf(it).let { i -> if (i < 0) 99 else i } }
-        }
-
-        fun load(context: Context, building: String, floor: String): FloorPlan? =
-            cache["$building/$floor"] ?: runCatching {
-                val text = context.assets.open("plans/${building}_$floor.json").bufferedReader().use { it.readText() }
-                parse(building, floor, Json.parseToJsonElement(text).jsonObject)
-            }.getOrNull()?.also { cache["$building/$floor"] = it }
-
-        private fun parse(building: String, floor: String, root: JsonObject): FloorPlan {
+        internal fun parse(building: String, floor: String, root: JsonObject): FloorPlan {
             val b = root.getValue("bounds").jsonArray.map { it.jsonPrimitive.float }
             val layers = root.getValue("layers").jsonObject
             fun pathOf(name: String) = Path().apply {
@@ -92,5 +62,57 @@ class FloorPlan(
     }
 }
 
+/**
+ * The floor plans of every building: the Lab server's where the phone is paired and has them, else the ones
+ * shipped in the app.
+ */
+class FloorPlans(private val context: Context) {
+    private val cache = ConcurrentHashMap<String, FloorPlan>()
+    private val _version = MutableStateFlow(0)
+
+    /** Goes up whenever a plan changes. */
+    val version: StateFlow<Int> = _version.asStateFlow()
+
+    fun reload() {
+        cache.clear()
+        _version.update { it + 1 }
+    }
+
+    private fun shared(building: String) = PlanFiles(File(context.filesDir, "shared/$building")).takeIf { it.floors().isNotEmpty() }
+
+    private fun shipped(): List<Pair<String, String>> = context.assets.list("plans").orEmpty()
+        .filter { it.endsWith(".json") && '_' in it }
+        .map { it.substringBefore('_') to it.substringAfter('_').removeSuffix(".json") }
+
+    /** [wanted] if it has plans; else one that does, as when the last recording was set up at home. */
+    fun mappedBuilding(wanted: String): String {
+        val name = wanted.trim().ifBlank { "U14" }
+        val withPlans = shipped().map { it.first }.distinct().sorted()
+        return when {
+            name in withPlans || shared(name) != null || withPlans.isEmpty() -> name
+            "U14" in withPlans -> "U14"
+            else -> withPlans.first()
+        }
+    }
+
+    /** Floors with a plan for [building], in the order they stack: basement, ground, then up. */
+    fun floorsOf(building: String): List<String> {
+        val order = listOf("1i", "T", "1", "2", "3", "4", "5")
+        val floors = shared(building)?.floors() ?: shipped().filter { it.first == building }.map { it.second }
+        return floors.sortedBy { order.indexOf(it).let { i -> if (i < 0) 99 else i } }
+    }
+
+    fun load(building: String, floor: String): FloorPlan? =
+        cache["$building/$floor"] ?: runCatching {
+            val text = shared(building)?.file(floor)?.readText()
+                ?: context.assets.open("plans/${building}_$floor.json").bufferedReader().use { it.readText() }
+            FloorPlan.parse(building, floor, Json.parseToJsonElement(text).jsonObject)
+        }.getOrNull()?.also { cache["$building/$floor"] = it }
+
+    /** Where a person can walk in [building], as the engine reads it. */
+    fun walkable(building: String): String? = shared(building)?.walkable?.takeIf { it.isFile }?.readText()
+        ?: runCatching { context.assets.open("nav/$building.json").bufferedReader().use { it.readText() } }.getOrNull()
+}
+
 /** A saved beacon's floor ("Floor 1", "1", "T") as a plan floor id. */
-fun planFloorOf(floor: String): String = floor.trim().removePrefix("Floor").trim().ifEmpty { "" }
+fun planFloorOf(floor: String): String = BeaconFields.floorName(floor).orEmpty()

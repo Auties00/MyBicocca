@@ -34,7 +34,12 @@ data class SavedBeaconEntry(
     val y: Double? = null,
     /** Reference photo of where the beacon is mounted, a file name in filesDir/beacon_photos. */
     val photoFile: String? = null,
-)
+    /** What the Lab server says of it (mounted, spare, missing, broken, excluded); null if never shared. */
+    val status: String? = null,
+) {
+    /** Whether the position can be trusted to be where its signal comes from. */
+    val locates: Boolean get() = x != null && y != null && (status == null || status == "mounted")
+}
 
 data class GroupedLiveBeacon(
     val identityKey: String,

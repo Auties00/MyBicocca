@@ -209,6 +209,7 @@ fun MapScreen(
     focus: MapFocusRequest,
     cameraStore: MapCameraStore,
     checkpointStore: CheckpointStore,
+    plans: FloorPlans,
     locator: LiveLocator,
 ) {
     val context = LocalContext.current
@@ -230,11 +231,12 @@ fun MapScreen(
         BeaconGrouping.resolveInventoryTiles(savedEntries, liveGrouped, nowMs)
     }
 
-    val building = remember(config.building) { FloorPlan.mappedBuilding(context, config.building) }
-    val floors = remember(building) { FloorPlan.floorsOf(context, building) }
+    val planVersion by plans.version.collectAsState()
+    val building = remember(config.building, planVersion) { plans.mappedBuilding(config.building) }
+    val floors = remember(building, planVersion) { plans.floorsOf(building) }
     var floor by rememberSaveable { mutableStateOf(cameraStore.floor ?: config.floor.toString()) }
     if (floors.isNotEmpty() && floor !in floors) floor = floors.first()
-    val plan = remember(building, floor) { FloorPlan.load(context, building, floor) }
+    val plan = remember(building, floor, planVersion) { plans.load(building, floor) }
 
     var placingKey by remember { mutableStateOf<String?>(null) }
     var detailKey by remember { mutableStateOf<String?>(null) }
@@ -313,12 +315,12 @@ fun MapScreen(
                 checkpoints = allCheckpoints
                     .filter { it.building == building && it.floor == floor }
                     .map { cp ->
-                        val moved = editSession.moves[CHECKPOINT_KEY + cp.id]
+                        val moved = editSession.moves[CHECKPOINT_KEY + cp.key]
                         cp to Offset((moved?.first ?: cp.x).toFloat(), (moved?.second ?: cp.y).toFloat())
                     },
                 routeOrder = routeOrder,
                 routeName = route?.takeIf { routeOrder.isNotEmpty() },
-                onMoveCheckpoint = { id, x, y -> editSession.move(CHECKPOINT_KEY + id, x, y) },
+                onMoveCheckpoint = { key, x, y -> editSession.move(CHECKPOINT_KEY + key, x, y) },
                 placeKey = placeTile?.tileKey?.takeIf { planFloorOf(placeTile.floor) == floor && editSession.editing },
                 onPlaceDone = { focus.placeBeaconId = null },
                 locator = locatorState,
@@ -358,7 +360,7 @@ fun MapScreen(
             defaultBuilding = config.building,
             defaultFloor = config.floor,
             onSave = { entry ->
-                inventoryRepository.upsert(entry)
+                inventoryRepository.upsert(entry, opened = tile.savedEntry)
                 editingTile = null
             },
             onRemove = { id ->
@@ -580,7 +582,7 @@ private fun MapContent(
                             val beaconDistance = hit?.let { (it.second - touch).getDistance() } ?: Float.MAX_VALUE
                             val cpDistance = cpHit?.let { (it.second - touch).getDistance() } ?: Float.MAX_VALUE
                             if (cpHit != null && cpDistance < beaconDistance) {
-                                draggingKey = CHECKPOINT_KEY + cpHit.first.id
+                                draggingKey = CHECKPOINT_KEY + cpHit.first.key
                                 dragCenter = cpHit.second
                                 grabOffset = touch - cpHit.second
                             } else if (hit != null) {
@@ -686,13 +688,13 @@ private fun MapContent(
                         drawDottedHalo(v.toScreen(plan, ox.toFloat(), oy.toFloat()), markerPx * 0.86f, colors.onSurfaceVariant)
                     }
                 }
-                val cpScreen = checkpoints.associate { (cp, at) ->
-                    cp.id to if (CHECKPOINT_KEY + cp.id == draggingKey) dragCenter else v.toScreen(plan, at.x, at.y)
+                val crosses = checkpoints.map { (cp, at) ->
+                    cp to if (CHECKPOINT_KEY + cp.key == draggingKey) dragCenter else v.toScreen(plan, at.x, at.y)
                 }
-                drawRoute(routeOrder, cpScreen, cpColor)
-                checkpoints.forEach { (cp, _) ->
+                drawRoute(routeOrder, crosses.associate { (cp, at) -> cp.id to at }, cpColor)
+                crosses.forEach { (cp, at) ->
                     val color = if (editMode || cp.id in routeOrder) cpColor else cpColor.copy(alpha = 0.5f)
-                    drawCheckpoint(cp, cpScreen.getValue(cp.id), color, markerPx * 0.22f)
+                    drawCheckpoint(cp, at, color, markerPx * 0.22f)
                 }
             }
             locator.fix?.takeIf { locator.shown && it.shownFloor == floor }?.let { LiveFixLayer(it, v, plan) }

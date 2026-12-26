@@ -16,6 +16,7 @@ import it.unimib.indoornav.lab.capture.BleCapture
 import it.unimib.indoornav.lab.format.BeaconFrameParser
 import it.unimib.indoornav.lab.format.BeaconFrameType
 import it.unimib.indoornav.lab.inventory.SavedBeaconEntry
+import it.unimib.indoornav.lab.ui.map.FloorPlans
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,7 +65,7 @@ data class LocatorState(
  * Runs the navigation engine live on its own sensor listeners and BLE scan, all on one background
  * thread so the engine sees events in order.
  */
-class LiveLocator(private val context: Context) {
+class LiveLocator(private val context: Context, private val plans: FloorPlans) {
     private val _state = MutableStateFlow(LocatorState())
     val state: StateFlow<LocatorState> = _state.asStateFlow()
 
@@ -81,13 +82,11 @@ class LiveLocator(private val context: Context) {
     @Volatile
     var onFix: ((LiveFix, Boolean) -> Unit)? = null
 
-    /** Replaces the floor plans shipped in assets/nav while it exists, to try a draft. */
+    /** Replaces every other walkable areas while it exists, to try a draft. */
     val walkableFile: File get() = File(context.getExternalFilesDir("nav"), "walkable.json")
 
     private fun walkableJson(building: String): String =
-        walkableFile.takeIf { it.isFile }?.readText()
-            ?: runCatching { context.assets.open("nav/$building.json").bufferedReader().use { it.readText() } }
-                .getOrDefault("")
+        walkableFile.takeIf { it.isFile }?.readText() ?: plans.walkable(building).orEmpty()
 
     /**
      * Starts the engine, or joins it if it already runs. False when it could not start. With [replayDir],
@@ -104,7 +103,7 @@ class LiveLocator(private val context: Context) {
             _state.update { it.copy(shown = LocatorUser.MAP in users) }
             return true
         }
-        val placed = entries.filter { it.building == building && it.x != null && it.y != null }
+        val placed = entries.filter { it.building == building && it.locates }
         val beaconsJson = buildJsonArray {
             placed.forEach { e ->
                 add(

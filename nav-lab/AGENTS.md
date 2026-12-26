@@ -1,6 +1,6 @@
 # Lab: brief for coding agents
 
-Lab is an Android recorder app for indoor-positioning field tests in building U14 (University of Milano-Bicocca). It records phone sensors, Bluetooth beacons and Wi-Fi to local files that a separate Python package, `labtools`, analyses on a laptop. There is no backend, no account, no network use, no map.
+Lab is an Android recorder app for indoor-positioning field tests in building U14 (University of Milano-Bicocca). It records phone sensors, Bluetooth beacons and Wi-Fi to local files that a separate Python package, `labtools`, analyses on a laptop. It works fully offline. If the phone is paired with the team's Lab server, it also shares beacons, checkpoints, floor plans and U14 recordings with it.
 
 ## Read first
 
@@ -32,7 +32,8 @@ Lab is an Android recorder app for indoor-positioning field tests in building U1
 
 - minSdk 29, targetSdk 36. Request runtime permissions properly (Bluetooth scan/connect, fine location, nearby Wi-Fi devices on 33+, notifications on 33+, activity recognition if used). Foreground service with the right `foregroundServiceType` and manifest permissions.
 - Never use `SENSOR_DELAY_FASTEST`; register with explicit periods as §2.3 says.
-- No network calls, no analytics, no crash reporters. Never write personal data other than the operator names the user types.
+- The only network use is the Lab server, all of it in `sync/`. It stays silent while recording, since the traffic could disturb the measurements. No analytics, no crash reporters.
+- Recordings upload by themselves only if `PlaceCheck` finds they were made in U14. Never loosen it: the building name stays on U14 when someone records at home. Never write personal data other than the operator names the user types.
 - Kotlin code style: official. No numbered-step comments (`// 1. do X`). Comment only non-obvious facts, briefly.
 - When the spec and FORMAT-QUESTIONS conflict, FORMAT-QUESTIONS wins (it describes what the analysis tools read).
 - **It must build:** `./gradlew :format:test :app:assembleDebug` must pass. Run it yourself and fix every error before you finish. Never run two Gradle builds at once.

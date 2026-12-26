@@ -133,7 +133,7 @@ private fun SaveBeaconSheetContent(
     val entryId = remember(tile.tileKey) { existing?.id ?: UUID.randomUUID().toString() }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            runCatching { BeaconPhotos.importPhoto(context, uri, entryId) }.onSuccess { photoFile = it }
+            runCatching { BeaconPhotos.importPhoto(context, uri) }.onSuccess { photoFile = it }
         }
     }
 

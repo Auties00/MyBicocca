@@ -11,7 +11,7 @@ import it.unimib.indoornav.lab.inventory.BeaconInventoryRepository
  * Beacon moves made in the map's edit mode, held until the user saves or discards them. It lives in
  * the app, not the screen, so leaving the map can ask what to do with them instead of losing them.
  */
-/** Staged moves of checkpoints are keyed by this prefix plus the checkpoint id; beacons by their id. */
+/** Staged moves of checkpoints are keyed by this prefix plus the checkpoint's key; beacons by their id. */
 const val CHECKPOINT_KEY = "cp:"
 
 class MapEditSession {

@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import it.unimib.indoornav.lab.sync.BeaconFields
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import kotlin.math.max
 
 /** Reference photos of where beacons are mounted, kept in filesDir/beacon_photos as downscaled JPEGs. */
@@ -16,7 +19,7 @@ object BeaconPhotos {
     fun file(context: Context, name: String): File = File(dir(context), name)
 
     /** Copies the picked image in, downscaled; returns the new file name. */
-    fun importPhoto(context: Context, uri: Uri, entryId: String): String {
+    fun importPhoto(context: Context, uri: Uri): String {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val longest = max(info.size.width, info.size.height)
@@ -26,10 +29,20 @@ object BeaconPhotos {
             }
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
-        // A new name per photo, so a replaced photo is never served from an old cache.
-        val name = "$entryId-${System.currentTimeMillis()}.jpg"
-        file(context, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-        return name
+        val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        return save(context, jpeg)
+    }
+
+    /** A copy of a photo named by its hash, as the Lab server knows it. Null if the file is gone. */
+    fun nameByHash(context: Context, name: String): String? {
+        if (BeaconFields.photoHash(name) != null) return name
+        val old = file(context, name)
+        return if (old.isFile) save(context, old.readBytes()) else null
+    }
+
+    private fun save(context: Context, jpeg: ByteArray): String {
+        val sha = MessageDigest.getInstance("SHA-256").digest(jpeg).joinToString("") { "%02x".format(it) }
+        return BeaconFields.photoName(sha).also { file(context, it).writeBytes(jpeg) }
     }
 
     fun delete(context: Context, name: String?) {

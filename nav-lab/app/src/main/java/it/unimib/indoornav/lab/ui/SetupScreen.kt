@@ -59,7 +59,10 @@ import it.unimib.indoornav.lab.data.ReadinessStatus
 import it.unimib.indoornav.lab.data.SetupConfig
 import it.unimib.indoornav.lab.data.WifiThrottleCheckState
 import it.unimib.indoornav.lab.format.ExperimentTemplate
+import it.unimib.indoornav.lab.format.RouteCheckpoints
 import it.unimib.indoornav.lab.format.TestIdCodec
+import it.unimib.indoornav.lab.inventory.NaturalOrderComparator
+import it.unimib.indoornav.lab.sync.SyncState
 import it.unimib.indoornav.lab.ui.theme.LabStatusColors
 import java.util.Locale
 
@@ -67,6 +70,8 @@ import java.util.Locale
 @Composable
 fun SetupScreen(
     config: SetupConfig,
+    sync: SyncState,
+    onOpenServer: () -> Unit,
     readiness: ReadinessStatus,
     capabilities: DeviceCapabilitySnapshot,
     onUpdateConfig: ((SetupConfig) -> SetupConfig) -> Unit,
@@ -180,6 +185,8 @@ fun SetupScreen(
                 )
             }
         }
+
+        ServerCard(sync, onClick = onOpenServer)
 
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -302,12 +309,18 @@ fun SetupScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (field.suggestions.isNotEmpty()) {
+                        // Routes drawn in the web Lab are offered too, wherever a route is walked.
+                        val suggestions = if (field.key == "route") {
+                            (field.suggestions + RouteCheckpoints.shared.keys.sortedWith(NaturalOrderComparator)).distinct()
+                        } else {
+                            field.suggestions
+                        }
+                        if (suggestions.isNotEmpty()) {
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                field.suggestions.forEach { s ->
+                                suggestions.forEach { s ->
                                     FilterChip(
                                         selected = currentVal == s,
                                         onClick = { applyFieldValue(s, fromSuggestionChip = true) },

@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,7 @@ import it.unimib.indoornav.lab.ui.InventoryScreen
 import it.unimib.indoornav.lab.ui.RecordingSummarySheet
 import it.unimib.indoornav.lab.ui.LiveRecordingScreen
 import it.unimib.indoornav.lab.ui.PermissionsHelper
+import it.unimib.indoornav.lab.ui.ServerScreen
 import it.unimib.indoornav.lab.ui.SessionsScreen
 import it.unimib.indoornav.lab.ui.SetupScreen
 import it.unimib.indoornav.lab.ui.SurveyScreen
@@ -102,12 +104,19 @@ class MainActivity : ComponentActivity() {
                 val config by app.preferences.config.collectAsState()
                 val recordingState by app.recordingCoordinator.uiState.collectAsState()
                 val surveyState by app.surveyManager.state.collectAsState()
+                val syncState by app.labSync.state.collectAsState()
+                val pairingStep by app.labSync.pairing.collectAsState()
                 val capabilities = remember { DeviceCapabilities.inspectCapabilities(this) }
 
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
+                            Lifecycle.Event.ON_START -> {
+                                app.labSync.setForeground(true)
+                                app.recordingUploads.check()
+                            }
+                            Lifecycle.Event.ON_STOP -> app.labSync.setForeground(false)
                             Lifecycle.Event.ON_RESUME -> {
                                 readinessTrigger++
                                 app.recordingCoordinator.onAppForegroundChanged(true)
@@ -193,7 +202,7 @@ class MainActivity : ComponentActivity() {
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
                                 NavigationBarItem(
-                                    selected = currentRoute == "record",
+                                    selected = currentRoute == "record" || currentRoute == "server",
                                     onClick = { goTo("record") },
                                     icon = { Icon(Icons.Default.FiberManualRecord, contentDescription = null) },
                                     label = { Text("Record") },
@@ -229,7 +238,8 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding),
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding),
                     ) {
                         if (recordingState.isRecording) {
                             LiveRecordingScreen(
@@ -255,6 +265,8 @@ class MainActivity : ComponentActivity() {
                                 composable("record") {
                                     SetupScreen(
                                         config = config,
+                                        sync = syncState,
+                                        onOpenServer = { navController.navigate("server") },
                                         readiness = readiness,
                                         capabilities = capabilities,
                                         onUpdateConfig = { app.preferences.update(it) },
@@ -275,6 +287,20 @@ class MainActivity : ComponentActivity() {
                                             app.surveyManager.release()
                                             app.recordingCoordinator.startRecording(config)
                                         },
+                                    )
+                                }
+                                composable("server") {
+                                    ServerScreen(
+                                        sync = syncState,
+                                        pairing = pairingStep,
+                                        phoneName = config.phoneLabel,
+                                        onConnect = app.labSync::beginPairing,
+                                        onCancel = app.labSync::cancelPairing,
+                                        onFinish = app.labSync::finishPairing,
+                                        onSyncNow = app.labSync::syncNow,
+                                        onForgetRefused = app.labSync::forgetRefused,
+                                        onDisconnect = app.labSync::disconnect,
+                                        onBack = { navController.popBackStack() },
                                     )
                                 }
                                 composable("survey") {
@@ -300,6 +326,7 @@ class MainActivity : ComponentActivity() {
                                         focus = app.mapFocus,
                                         cameraStore = app.mapCamera,
                                         checkpointStore = app.checkpointStore,
+                                        plans = app.floorPlans,
                                         locator = app.liveLocator,
                                     )
                                 }
@@ -316,7 +343,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("sessions") {
-                                    SessionsScreen(repository = app.sessionRepository)
+                                    SessionsScreen(repository = app.sessionRepository, uploads = app.recordingUploads, paired = syncState.paired)
                                 }
                             }
                         }

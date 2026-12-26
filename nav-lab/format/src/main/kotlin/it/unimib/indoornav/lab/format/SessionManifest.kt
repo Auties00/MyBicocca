@@ -70,6 +70,12 @@ data class SessionManifest(
     val streams: Map<String, StreamStats> = emptyMap(),
     val errors: List<String> = emptyList(),
     val stopped_cleanly: Boolean = false,
+    /** Stays the same when the folder is renamed; see [RecordingId]. */
+    val recording_id: String? = null,
+    /** The revision of the shared beacons and checkpoints in use, if the phone was paired with the Lab server. */
+    val venue_rev: Long? = null,
+    /** The last edit made on the phone that wasn't in that revision yet. */
+    val venue_edit: String? = null,
 ) {
     fun toJsonString(): String = ManifestJson.encodeToString(this)
 

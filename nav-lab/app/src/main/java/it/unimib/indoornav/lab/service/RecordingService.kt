@@ -52,7 +52,6 @@ import it.unimib.indoornav.lab.format.SessionNaming
 import it.unimib.indoornav.lab.format.SetupManifestInfo
 import it.unimib.indoornav.lab.format.StreamStats
 import it.unimib.indoornav.lab.format.TestIdCodec
-import it.unimib.indoornav.lab.ui.map.FloorPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,6 +64,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 class RecordingService : Service() {
 
@@ -169,6 +169,7 @@ class RecordingService : Service() {
         val folderName = SessionNaming.buildFolderName(wallMs, config.phoneLabel, testId)
         val sessionDir = File(app.sessionRepository.sessionsRootDir(), folderName)
         currentSessionDir = sessionDir
+        app.recordingCoordinator.opened(folderName)
 
         app.recordingCoordinator.activeService = this
 
@@ -271,7 +272,7 @@ class RecordingService : Service() {
                     BatteryCapture(this, handler, sessionWriter),
                     LiveCapture(
                         locator = app.liveLocator,
-                        building = FloorPlan.mappedBuilding(this, config.building),
+                        building = app.floorPlans.mappedBuilding(config.building),
                         entries = app.beaconInventoryRepository.entries.value,
                         writer = sessionWriter,
                         eventsCapture = events,
@@ -292,6 +293,7 @@ class RecordingService : Service() {
             capSnapshot.toManifestSensors()
         }
 
+        val venue = app.labSync.venueInUse
         val manifest = SessionManifest(
             app_version = BuildConfig.VERSION_NAME,
             phone = DeviceCapabilities.phoneInfo(config.phoneLabel),
@@ -313,6 +315,9 @@ class RecordingService : Service() {
             streams = emptyMap(),
             errors = emptyList(),
             stopped_cleanly = false,
+            recording_id = UUID.randomUUID().toString(),
+            venue_rev = venue?.first,
+            venue_edit = venue?.second,
         )
         initialManifest = manifest
         fileIoScope.launch {
@@ -516,8 +521,13 @@ class RecordingService : Service() {
                 }
             }
             withContext(Dispatchers.Main) {
+                val shown = summary?.takeIf { !isRunning }
+                if (shown != null) {
+                    app.recordingCoordinator.updateState { it.copy(pendingSummary = shown) }
+                } else {
+                    dir?.let { app.recordingCoordinator.settled(it.name) }
+                }
                 if (!isRunning) {
-                    summary?.let { s -> app.recordingCoordinator.updateState { it.copy(pendingSummary = s) } }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelfResult(startId)
                 }

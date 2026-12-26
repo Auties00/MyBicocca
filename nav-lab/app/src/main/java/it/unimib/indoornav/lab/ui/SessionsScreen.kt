@@ -20,6 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -46,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,8 +59,14 @@ import androidx.core.content.FileProvider
 import it.unimib.indoornav.lab.data.SessionItem
 import it.unimib.indoornav.lab.data.SessionRepository
 import it.unimib.indoornav.lab.format.QuickLookStatus
+import it.unimib.indoornav.lab.format.RecordingId
+import it.unimib.indoornav.lab.sync.RecordingUploads
+import it.unimib.indoornav.lab.sync.Upload
+import it.unimib.indoornav.lab.sync.UploadStatus
 import it.unimib.indoornav.lab.ui.theme.LabStatusColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,7 +92,7 @@ import java.io.File
 import java.util.Locale
 
 @Composable
-fun SessionsScreen(repository: SessionRepository) {
+fun SessionsScreen(repository: SessionRepository, uploads: RecordingUploads, paired: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -94,6 +105,16 @@ fun SessionsScreen(repository: SessionRepository) {
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var zipping by remember { mutableStateOf(false) }
+    val sent by uploads.uploads.collectAsState()
+    val sending by uploads.sending.collectAsState()
+    var pendingSend by remember { mutableStateOf<Pair<SessionItem, String>?>(null) }
+
+    fun send(item: SessionItem) {
+        scope.launch {
+            val doubt = withContext(Dispatchers.IO) { uploads.doubtAbout(item.dir) }
+            if (doubt == null) uploads.sendAnyway(item.dir, withoutLocation = false) else pendingSend = item to doubt
+        }
+    }
 
     fun reload() {
         scope.launch {
@@ -226,6 +247,8 @@ fun SessionsScreen(repository: SessionRepository) {
                             }
                         },
                         onDelete = { pendingDeleteSession = item },
+                        upload = item.manifest?.takeIf { paired }?.let { uploadLine(sent[RecordingId.of(it)], sending == RecordingId.of(it)) },
+                        onSend = { send(item) },
                     )
                 }
             }
@@ -295,6 +318,28 @@ fun SessionsScreen(repository: SessionRepository) {
         )
     }
 
+    pendingSend?.let { (target, doubt) ->
+        AlertDialog(
+            onDismissRequest = { pendingSend = null },
+            title = { Text("Send this recording?") },
+            text = {
+                Text(
+                    "It may not be from U14: $doubt. It goes without its GPS file, but the Wi-Fi networks it saw are " +
+                        "still in it, and they can tell where it was made.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch(Dispatchers.IO) { uploads.sendAnyway(target.dir, withoutLocation = true) }
+                    pendingSend = null
+                }) { Text("Send without GPS") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSend = null }) { Text("Keep it here") }
+            },
+        )
+    }
+
     pendingDeleteSurvey?.let { file ->
         AlertDialog(
             onDismissRequest = { pendingDeleteSurvey = null },
@@ -322,6 +367,8 @@ private fun SessionCard(
     onDelete: () -> Unit,
     selection: Boolean? = null,
     onToggleSelected: () -> Unit = {},
+    upload: UploadLine? = null,
+    onSend: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val statusColor = when (item.health.status) {
@@ -435,6 +482,8 @@ private fun SessionCard(
                 }
             }
 
+            upload?.let { UploadRow(it, onSend) }
+
             if (expanded) {
                 item.health.findings.forEach { finding ->
                     Text("• $finding", style = MaterialTheme.typography.bodySmall, color = statusColor)
@@ -453,6 +502,31 @@ private fun SessionCard(
                 )
             }
         }
+    }
+}
+
+/** Whether a recording is on the Lab server, or why it isn't. */
+private data class UploadLine(val text: String, val icon: ImageVector, val canSend: Boolean = false)
+
+private fun uploadLine(upload: Upload?, sending: Boolean): UploadLine = when {
+    sending -> UploadLine("Sending to the server…", Icons.Default.CloudUpload)
+    upload == null -> UploadLine("Only on this phone", Icons.Default.CloudOff, canSend = true)
+    upload.status == UploadStatus.SENT -> UploadLine(if (upload.withoutLocation) "On the server, without GPS" else "On the server", Icons.Default.CloudDone)
+    upload.status == UploadStatus.WAITING -> UploadLine("Waiting for Wi-Fi to be sent", Icons.Default.CloudQueue)
+    else -> UploadLine("Only on this phone: ${upload.reason}", Icons.Default.CloudOff, canSend = true)
+}
+
+@Composable
+private fun UploadRow(line: UploadLine, onSend: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(line.icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            line.text,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (line.canSend) TextButton(onClick = onSend) { Text("Send") }
     }
 }
 
@@ -564,6 +638,7 @@ private fun SessionCardPreview() {
                 ),
                 onShareZip = {},
                 onDelete = {},
+                upload = uploadLine(Upload(UploadStatus.HELD, "its location is 12 km from U14"), sending = false),
             )
             SessionCard(
                 item = previewSession(
@@ -576,6 +651,7 @@ private fun SessionCardPreview() {
                 onShareZip = {},
                 onDelete = {},
                 selection = true,
+                upload = uploadLine(Upload(UploadStatus.SENT), sending = false),
             )
         }
     }

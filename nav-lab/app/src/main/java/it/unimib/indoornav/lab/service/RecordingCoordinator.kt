@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -72,6 +73,15 @@ class RecordingCoordinator(private val context: Context) {
 
     @Volatile
     internal var activeWriter: SessionWriter? = null
+
+    private val _open = MutableStateFlow(emptySet<String>())
+
+    /** Folders that may still change or go: from the start until the summary is closed and what it asked for is done. */
+    val open: StateFlow<Set<String>> = _open.asStateFlow()
+
+    fun opened(folderName: String) = _open.update { it + folderName }
+
+    fun settled(folderName: String) = _open.update { it - folderName }
 
     fun emergencyFlushActiveWriter() {
         activeWriter?.emergencyFlush()
@@ -133,10 +143,15 @@ class RecordingCoordinator(private val context: Context) {
         if (aborting && summary != null) {
             aborting = false
             _uiState.value = next.copy(pendingSummary = null)
-            ioScope.launch { summary.sessionDir.deleteRecursively() }
+            ioScope.launch {
+                summary.sessionDir.deleteRecursively()
+                settled(summary.sessionDir.name)
+            }
             return
         }
+        val dropped = _uiState.value.pendingSummary?.takeIf { it !== summary }
         _uiState.value = next
+        dropped?.let { settled(it.sessionDir.name) }
     }
 
     /** Writes [edits] into the manifest and renames the folder if the test ID or phone label changed. */
@@ -156,6 +171,7 @@ class RecordingCoordinator(private val context: Context) {
                     else -> "Details updated; the folder could not be renamed"
                 }
             }.getOrElse { "Could not update the recording: ${it.message}" }
+            settled(summary.sessionDir.name)
             onDone(msg)
         }
     }
@@ -165,11 +181,10 @@ class RecordingCoordinator(private val context: Context) {
         _uiState.value = _uiState.value.copy(pendingSummary = null)
         ioScope.launch {
             val ok = summary.sessionDir.deleteRecursively()
+            settled(summary.sessionDir.name)
             onDone(if (ok) "Recording deleted" else "Could not delete ${summary.sessionDir.name}")
         }
     }
 
-    fun dismissSummary() {
-        _uiState.value = _uiState.value.copy(pendingSummary = null)
-    }
+    fun dismissSummary() = updateState { it.copy(pendingSummary = null) }
 }

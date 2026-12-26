@@ -252,7 +252,7 @@ fun InventoryScreen(
             defaultBuilding = config.building,
             defaultFloor = config.floor,
             onSave = { entry ->
-                inventoryRepository.upsert(entry)
+                inventoryRepository.upsert(entry, opened = tile.savedEntry)
                 editingTile = null
             },
             onRemove = { id ->

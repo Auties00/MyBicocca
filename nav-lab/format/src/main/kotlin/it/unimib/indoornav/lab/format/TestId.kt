@@ -213,11 +213,18 @@ object RouteCheckpoints {
         "L1r" to listOf("LF2", "LF1", "LF0"),
     )
 
+    /** Routes drawn in the web Lab, by name. They replace the built-in ones of the same name. */
+    @Volatile
+    var shared: Map<String, List<String>> = emptyMap()
+
     fun sequenceFor(route: String?): List<String> {
         val trimmed = route?.trim().orEmpty()
         if (trimmed.isEmpty() || trimmed.equals("still", ignoreCase = true)) {
             return emptyList()
         }
+        shared[trimmed]?.let { return it }
+        // A route walked backwards needs no drawing of its own.
+        if (trimmed.endsWith("r")) shared[trimmed.dropLast(1)]?.let { return it.reversed() }
         KNOWN_ROUTES[trimmed]?.let { return it }
         KNOWN_ROUTES.entries.firstOrNull { it.key.equals(trimmed, ignoreCase = true) }?.let { return it.value }
         return emptyList()
