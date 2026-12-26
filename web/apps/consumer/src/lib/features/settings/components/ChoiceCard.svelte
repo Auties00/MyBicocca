@@ -181,4 +181,22 @@
 			font-size: min(0.875rem, 15cqi);
 		}
 	}
+
+	/* The same where container queries are unknown, in a window with two cards to a row or one. */
+	@supports not (container-type: inline-size) {
+		@media (width < 292px) {
+			.description {
+				display: none;
+			}
+
+			:global(html[data-large-text]) .caption {
+				flex-direction: column;
+				gap: 4px;
+			}
+
+			:global(html[data-large-text]) .label {
+				font-size: min(0.875rem, 15vw, 18px);
+			}
+		}
+	}
 </style>

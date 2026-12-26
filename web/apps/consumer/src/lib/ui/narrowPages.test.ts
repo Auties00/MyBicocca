@@ -276,6 +276,26 @@ it('a long word widens no page: a release keeps its name whole, a building break
 	});
 });
 
+/* Safari 15.5 at 300%: two cards kept their columns, and "Disattivato" made the page 157 px wide in 125. */
+it('the choices of a zoomed page stand under each other, where container queries are unknown too', () => {
+	const group = css('features/settings/components/ChoiceGroup.svelte');
+	const two = '.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }';
+	const under = '.cards { grid-template-columns: minmax(0, 150px); }';
+	expect(group).toContain(
+		`@container page (width < 260px) { ${two} } @container page (width < 236px) { ${under} }`
+	);
+	const unknown = '@supports not (container-type: inline-size) { @media (width < 292px) {';
+	expect(group).toContain(`${unknown} ${two} } @media (width < 268px) { ${under} } }`);
+	const card = css('features/settings/components/ChoiceCard.svelte').split(unknown)[1];
+	expect(card).toContain('.description { display: none; }');
+	expect(card).toContain(
+		':global(html[data-large-text]) .caption { flex-direction: column; gap: 4px; }'
+	);
+	expect(card).toContain(
+		':global(html[data-large-text]) .label { font-size: min(0.875rem, 15vw, 18px); }'
+	);
+});
+
 it('"Programmazione" stands whole in a row between its icon, its grade and its arrow', () => {
 	const row = css('ui/ListRow.svelte');
 	const narrow = '.inner { column-gap: 8px; }';
