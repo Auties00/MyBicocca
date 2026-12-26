@@ -4,6 +4,7 @@ import type { Cookie } from '#lib/api/cookies.ts';
 import type { Account } from './account.ts';
 import { idbGet, idbKeys, idbPut, visit } from './idb.ts';
 import { HOLD_WAIT_MS, holdAccount, releaseAccount } from './accountWrites.ts';
+import { forgetSent } from './sendOnce.ts';
 import { vault } from './vault.ts';
 
 /** What an account needs to call the services, kept encrypted in the vault. */
@@ -165,6 +166,7 @@ export const accountStore = {
 
 	/** Forgets everything the vault holds for the account. */
 	wipe(accountId: string): Promise<void> {
+		forgetSent(accountId);
 		return vault.deletePrefix(prefix(accountId));
 	}
 };
