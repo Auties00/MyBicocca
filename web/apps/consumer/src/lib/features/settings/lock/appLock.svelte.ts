@@ -24,8 +24,10 @@ interface Failures {
 
 const CONFIG_KEY = 'mybicocca:app-lock';
 const FAILURES_KEY = 'mybicocca:app-lock-failures';
-/** Per tab: when the app was last in use, so a reload within the idle time stays unlocked. */
+/** Per tab: when the app was last in use, so a reload within the idle time stays unlocked. None while locked. */
 const ACTIVE_KEY = 'mybicocca:app-lock-active';
+/** When the app was last locked by hand, in every tab: use before it doesn't count. */
+const LOCKED_KEY = 'mybicocca:app-lock-now';
 
 function readJson<T>(storage: () => Storage, key: string): T | undefined {
 	try {
@@ -36,12 +38,15 @@ function readJson<T>(storage: () => Storage, key: string): T | undefined {
 	}
 }
 
-function writeJson(storage: () => Storage, key: string, value: unknown): void {
+/** Returns whether the storage took it. */
+function writeJson(storage: () => Storage, key: string, value: unknown): boolean {
 	try {
 		if (value === undefined) storage().removeItem(key);
 		else storage().setItem(key, JSON.stringify(value));
+		return true;
 	} catch {
 		// Storage refused (private window): the state holds for this visit.
+		return false;
 	}
 }
 
@@ -63,28 +68,32 @@ export type UnlockResult = { ok: true } | { ok: false; waitUntil: number; attemp
  * as Android's lock does with the fingerprint. The PIN is kept only as a PBKDF2 hash and is never
  * the university password. `AppLockGate` shows the lock screen while `locked` holds.
  */
-class AppLock {
+export class AppLock {
 	config = $state.raw<LockConfig | undefined>();
 	locked = $state(false);
 	failures = $state.raw<Failures>({ count: 0, until: 0 });
 
+	/** Told at once of every locking, with no effect between: one failing elsewhere stops those after it. */
+	onlock: (() => void) | undefined;
+
 	#lastActive = 0;
+	/** The storage refused the lock's PIN: it is known to this page only. */
+	#unsaved = false;
 
 	constructor() {
 		if (typeof window === 'undefined') return;
-		this.config = readConfig();
-		this.failures = readJson<Failures>(local, FAILURES_KEY) ?? { count: 0, until: 0 };
-		const config = this.config;
-		if (config !== undefined) {
-			const last = readJson<number>(tab, ACTIVE_KEY);
-			this.locked = idleExpired(last, Date.now(), config.timeout);
-		}
+		this.#read();
+		this.#lockUnlessInUse();
 		this.#lastActive = Date.now();
 		// The PIN belongs to the people signed in on this browser: once the last of them signs out,
-		// here or in another tab, the next student to sign in starts without it.
+		// here or in another tab, the next student to sign in starts without it. No account found is not
+		// a sign-out while the storage is only in memory: the accounts kept may be back at the next visit.
 		$effect.root(() => {
+			let signedIn = false;
 			$effect(() => {
-				if (session.loaded && session.accounts.length === 0) untrack(() => this.forget());
+				if (!session.loaded) return;
+				if (session.accounts.length > 0) signedIn = true;
+				else if (signedIn || !session.storageInMemory) untrack(() => this.forget());
 			});
 		});
 	}
@@ -125,8 +134,18 @@ class AppLock {
 		return result;
 	}
 
+	/** Locks this browser's other tabs too. */
+	lockEverywhere(): void {
+		this.lock();
+		writeJson(local, LOCKED_KEY, Date.now());
+	}
+
+	/** Locks, and a reload doesn't open the app again: the tab's last use is forgotten. */
 	lock(): void {
-		if (this.enabled) this.locked = true;
+		if (!this.enabled) return;
+		this.locked = true;
+		writeJson(tab, ACTIVE_KEY, undefined);
+		this.onlock?.();
 	}
 
 	/** Drops the lock without its PIN, once every account has signed out of this browser. */
@@ -143,24 +162,33 @@ class AppLock {
 	watch(): () => void {
 		const controller = new AbortController();
 		const { signal } = controller;
-		const away = () => writeJson(tab, ACTIVE_KEY, this.#lastActive);
+		const away = () => {
+			if (!this.locked) writeJson(tab, ACTIVE_KEY, this.#lastActive);
+		};
 		const check = () => {
 			const config = this.config;
 			if (config && !this.locked && idleExpired(this.#lastActive, Date.now(), config.timeout)) {
-				this.locked = true;
+				this.lock();
 			}
+		};
+		// Whether it sat unused until now. With no idle time, only leaving the app locks it.
+		const checkIdle = () => {
+			if (this.config && this.config.timeout > 0) check();
 		};
 		let throttle = 0;
 		const active = () => {
 			const now = Date.now();
 			if (now - throttle < 5_000) return;
 			throttle = now;
+			// Before this counts as use: a computer that slept ran no check meanwhile.
+			checkIdle();
 			if (!this.locked) this.#touch(now);
 		};
 		document.addEventListener(
 			'visibilitychange',
 			() => {
 				if (document.visibilityState === 'hidden') {
+					checkIdle();
 					if (!this.locked) this.#touch();
 					away();
 					if (this.config?.timeout === 0) this.lock();
@@ -171,14 +199,53 @@ class AppLock {
 			{ signal }
 		);
 		window.addEventListener('pagehide', away, { signal });
+		window.addEventListener(
+			'pageshow',
+			(event) => {
+				if (!event.persisted) return;
+				// Back from the browser's cache: the tab may have been locked, or the PIN changed, since.
+				this.#read();
+				this.#lockUnlessInUse();
+			},
+			{ signal }
+		);
+		// Another tab changed the lock, or locked the app.
+		window.addEventListener(
+			'storage',
+			(event) => {
+				if (event.key === LOCKED_KEY && event.newValue !== null) this.lock();
+				else if (event.key === null || event.key === CONFIG_KEY || event.key === FAILURES_KEY)
+					this.#read();
+			},
+			{ signal }
+		);
 		for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
 			window.addEventListener(type, active, { signal, passive: true, capture: true });
 		}
 		const interval = setInterval(() => {
-			if (this.config && this.config.timeout > 0 && document.visibilityState === 'visible') check();
+			if (document.visibilityState === 'visible') checkIdle();
 		}, 15_000);
 		signal.addEventListener('abort', () => clearInterval(interval));
 		return () => controller.abort();
+	}
+
+	/** Takes over what the browser keeps of the lock; no PIN any more, and nothing is locked. */
+	#read(): void {
+		if (this.#unsaved) return;
+		this.config = readConfig();
+		this.failures = readJson<Failures>(local, FAILURES_KEY) ?? { count: 0, until: 0 };
+		if (this.config === undefined) this.locked = false;
+	}
+
+	/** Locks unless this tab was in use within the idle time, and since the app was locked by hand. */
+	#lockUnlessInUse(): void {
+		if (this.config === undefined) return;
+		const now = Date.now();
+		const last = readJson<number>(tab, ACTIVE_KEY);
+		const byHand = readJson<number>(local, LOCKED_KEY) ?? 0;
+		// Locked by hand in the future: the clock was ahead then, and every reload would ask for the PIN.
+		const lockedSince = byHand <= now && (last ?? 0) <= byHand;
+		if (idleExpired(last, now, this.config.timeout) || lockedSince) this.lock();
 	}
 
 	#touch(now = Date.now()): void {
@@ -205,7 +272,7 @@ class AppLock {
 
 	#save(config: LockConfig | undefined): void {
 		this.config = config;
-		writeJson(local, CONFIG_KEY, config);
+		this.#unsaved = !writeJson(local, CONFIG_KEY, config);
 		if (config === undefined) this.locked = false;
 	}
 

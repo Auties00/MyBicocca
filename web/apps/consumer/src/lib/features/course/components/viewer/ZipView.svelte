@@ -45,10 +45,10 @@
 
 <style>
 	.zip {
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		overflow: auto;
 		padding: var(--sp-5) var(--gutter) 96px;
-		overscroll-behavior: contain;
+		overscroll-behavior: contain var(--view-chain, contain);
 	}
 
 	.column {

@@ -149,7 +149,8 @@
 				kind === 'receipt'
 					? `statino_prenotazione_${activityId}_${callId}.pdf`
 					: `attestato_presenza_${activityId}_${callId}.pdf`,
-				m.exams_pdf_waiting()
+				m.exams_pdf_waiting(),
+				kind === 'receipt' ? m.exams_receipt() : m.exams_presence()
 			);
 		} catch (error) {
 			const failure = toDataError(error);
@@ -223,7 +224,7 @@
 			retrying={bookings.refreshing}
 		/>
 	{:else if bookings.data === undefined || gate.visible}
-		<div class="loading narrow" aria-busy="true" aria-label={m.exams_booking_label()}>
+		<div class="loading narrow" role="status" aria-busy="true" aria-label={m.exams_booking_label()}>
 			{#if gate.visible}<TicketSkeleton />{/if}
 		</div>
 	{:else if !booking}

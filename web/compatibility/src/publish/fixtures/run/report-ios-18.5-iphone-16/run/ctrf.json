@@ -1,0 +1,46 @@
+{
+	"reportFormat": "CTRF",
+	"specVersion": "0.3.0",
+	"generatedBy": "mybicocca-compatibility",
+	"results": {
+		"tool": {
+			"name": "node:test",
+			"version": "v24.12.0"
+		},
+		"summary": {
+			"tests": 1,
+			"passed": 1,
+			"failed": 0,
+			"skipped": 0,
+			"pending": 0,
+			"other": 0,
+			"start": 1797724800000,
+			"stop": 1797724860000
+		},
+		"tests": [
+			{
+				"name": "the browser starts",
+				"status": "passed",
+				"duration": 4000,
+				"extra": {
+					"notes": []
+				}
+			}
+		],
+		"environment": {
+			"testEnvironment": "ios-18.5-iphone-16",
+			"extra": {
+				"target": "ios-18.5-iphone-16",
+				"platform": "ios",
+				"device": "iPhone 16",
+				"browser": "safari",
+				"browserVersion": "18.5",
+				"system": "iOS 18.5",
+				"screen": "text 100%, light",
+				"started": 1797724800000,
+				"died": [],
+				"unprevented": []
+			}
+		}
+	}
+}

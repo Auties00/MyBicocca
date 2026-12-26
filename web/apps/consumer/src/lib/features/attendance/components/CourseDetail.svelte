@@ -350,6 +350,7 @@
 	}
 
 	.source-title {
+		min-inline-size: 0;
 		margin: 0;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
@@ -521,5 +522,49 @@
 
 	.stat-value {
 		inline-size: 2.5em;
+	}
+
+	/* The words go under the ring where they no longer fit beside it. */
+	:global(html[data-large-text]) .stat-label {
+		max-inline-size: 100%;
+	}
+
+	:global(html[data-large-text]) .compact {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .ring {
+		inline-size: auto;
+		min-inline-size: 88px;
+	}
+
+	:global(html[data-large-text]) .compact-text {
+		flex: 1 1 8rem;
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.compact {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.compact-text {
+			flex: 1 1 8rem;
+		}
+	}
+
+	/* "frequentate" is wider than half the card there, and ran into the figure beside it. */
+	@media (width < 260px) {
+		.stats {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--sp-4);
+		}
+
+		.stats > div + div {
+			border-block-start: 1px solid var(--hairline);
+			border-inline-start: 0;
+		}
 	}
 </style>

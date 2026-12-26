@@ -115,4 +115,20 @@
 	.outline.gold {
 		color: var(--gold);
 	}
+
+	/* Grows with its line. */
+	:global(html[data-large-text]) .badge {
+		padding-block: 3px;
+	}
+
+	/* In a zoomed page its words wrap, or it would be wider than its card. */
+	@media (width < 320px) {
+		.badge {
+			max-inline-size: 100%;
+			padding-block: 3px;
+			line-height: 1.2;
+			white-space: normal;
+			overflow-wrap: break-word;
+		}
+	}
 </style>

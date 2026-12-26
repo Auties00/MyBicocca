@@ -158,4 +158,23 @@
 			border-radius: calc(var(--r-lg) * 1.5);
 		}
 	}
+
+	/* One above the other where the words no longer fit side by side. */
+	:global(html[data-large-text]) .actions {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.actions {
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.countdown {
+			white-space: normal;
+		}
+	}
 </style>

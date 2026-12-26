@@ -62,6 +62,7 @@
 		--outer: var(--r-lg);
 		--inner: var(--r-2xs);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		container-type: inline-size;
 	}
@@ -75,6 +76,10 @@
 		border-radius: var(--outer) var(--outer) var(--inner) var(--inner);
 		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
+	}
+
+	.heading {
+		min-inline-size: 0;
 	}
 
 	.title {
@@ -106,6 +111,7 @@
 
 	.rows {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		margin: 0;
 		padding: 0;
@@ -144,8 +150,36 @@
 		}
 	}
 
+	/* The actions go under the heading once it would hold few words beside them. */
+	:global(html[data-large-text]) .head {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .heading {
+		flex: 1 1 min(8rem, 100%);
+	}
+
+	:global(html[data-large-text]) .actions {
+		flex: 0 1 auto;
+	}
+
+	/* Nor beside "Completato" on a phone's page zoomed to 200%, where "anno" broke. */
+	@media (width < 280px) {
+		.head {
+			flex-wrap: wrap;
+		}
+
+		.heading {
+			flex: 1 1 min(8rem, 100%);
+		}
+
+		.actions {
+			flex: 0 1 auto;
+		}
+	}
+
 	.lazy .rows > :global(li) {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 64px;
+		contain-intrinsic-block-size: auto 64px;
 	}
 </style>

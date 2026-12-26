@@ -7,23 +7,33 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { clockTime } from '../format.ts';
+	import { clockTime, overflowLabel } from '../format.ts';
 	import {
+		cardBox,
 		cardDensity,
+		cardWidth,
 		clampZoom,
 		layoutDay,
 		oddHourAlpha,
 		openingMinute,
 		pinchScroll,
+		spanOf,
+		shownHeights,
+		STACK_STEP,
+		stackBoxes,
+		stackPiles,
+		type CardBox,
 		type Placement,
 		type TimeSpan
 	} from '../layout.ts';
 	import { cardText } from '../measure.ts';
 	import { weekendWeights } from '../weekColumns.ts';
+	import { pinched } from '#lib/ui/viewport.ts';
 	import { isAllDay, isInProgress, type CalendarEvent } from '../model.ts';
-	import type { CalendarColors } from '../palette.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import AllDayRow from './AllDayRow.svelte';
 	import EventCard from './EventCard.svelte';
+	import { pageSwipe } from './pageSwipe.ts';
 
 	interface Props {
 		/** The days on screen: one (day view) or seven (week view). */
@@ -51,6 +61,11 @@
 		label: string;
 		onopen: (event: CalendarEvent, card: HTMLElement) => void;
 		onpage?: (delta: -1 | 1) => void;
+		/**
+		 * A stack's "+N", where a week's column has no room for all its cards: list `events`, the
+		 * pile under it (`stackOverflow`), with the focus to come back to `opener`.
+		 */
+		onmore?: (day: IsoDate, events: CalendarEvent[], opener: HTMLElement) => void;
 		/** While swiping: how far, in pages, toward the next (positive) or previous one. */
 		ondrag?: (fraction: number) => void;
 	}
@@ -72,6 +87,7 @@
 		label,
 		onopen,
 		onpage,
+		onmore,
 		ondrag
 	}: Props = $props();
 
@@ -140,11 +156,20 @@
 		)
 	);
 
+	const paging = pageSwipe({
+		swipes: () => swipe,
+		width: () => viewportWidth,
+		draw: (x, moving) => {
+			dragX = x;
+			settling = moving;
+		},
+		drag: (fraction) => ondrag?.(fraction),
+		page: (delta) => onpage?.(delta)
+	});
 	/* A swipe settles on its page, then the new days arrive: only then may the track recentre. */
 	$effect.pre(() => {
 		void days[0];
-		settling = false;
-		dragX = 0;
+		untrack(paging.arrived);
 	});
 
 	/*
@@ -185,6 +210,34 @@
 			{ passive: true }
 		);
 	}
+
+	/*
+	 * Another month's events, or a calendar shown again, can make the day start earlier or later: what
+	 * is on screen stays there. The opening below, where it still follows the events, has the last word.
+	 */
+	let startedAt = untrack(() => span.start);
+	let loadedOnce = untrack(() => !loading);
+	let scrolledTo = 0;
+	/* Read before the grid changes: a shorter one cuts the place off at its end. */
+	$effect.pre(() => {
+		void span.start;
+		scrolledTo = untrack(() => scroller?.scrollTop ?? 0);
+	});
+	$effect(() => {
+		const { start } = span;
+		/* The first events move nothing: a place kept for the tab already counts them. */
+		const first = !loadedOnce;
+		if (!loading) loadedOnce = true;
+		if (start === startedAt) return;
+		const earlier = startedAt - start;
+		startedAt = start;
+		if (first || loading || !scroller) return;
+		quietUntil = performance.now() + 200;
+		scroller.scrollTop = scrolledTo + earlier * untrack(() => minutePx);
+		/* A zoom on its way goes on from the same spot. */
+		if (hold) hold.top += earlier * hold.zoom;
+		heldAt = scroller.scrollTop;
+	});
 
 	/*
 	 * Before the first paint, so the grid never shows at the top first; again in the next frame,
@@ -236,7 +289,12 @@
 		element.scrollTop = scroll;
 	}
 
+	/*
+	 * The first width is read at once, so that the cards are drawn for it from the first frame; the
+	 * observer's first report can come later.
+	 */
 	function measure(element: HTMLElement) {
+		viewportWidth = element.clientWidth;
 		const observer = new ResizeObserver(([entry]) => {
 			viewportWidth = entry.contentRect.width;
 		});
@@ -346,7 +404,8 @@
 				element,
 				'touchstart',
 				(event) => {
-					if (event.touches.length !== 2) return;
+					// The page's own enlargement first: two fingers make it smaller again.
+					if (event.touches.length !== 2 || pinched()) return;
 					span0 = distance(event.touches);
 					stopPinch ??= on(element, 'touchmove', pinch, { passive: false });
 				},
@@ -370,87 +429,21 @@
 		return () => offs.forEach((off) => off());
 	}
 
-	/* Horizontal swipes page through days or weeks; vertical ones stay the browser's scroll. */
-	function swiping(element: HTMLElement) {
-		let start: { x: number; y: number; t: number; id: number } | null = null;
-		let horizontal = false;
-		const down = (event: PointerEvent) => {
-			if (!swipe || event.pointerType === 'mouse' || !event.isPrimary || settling) return;
-			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
-			horizontal = false;
-		};
-		const move = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			const dx = event.clientX - start.x;
-			const dy = event.clientY - start.y;
-			if (!horizontal) {
-				if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
-				else if (Math.abs(dx) > 10) {
-					horizontal = true;
-					element.setPointerCapture(event.pointerId);
-				}
-				return;
-			}
-			dragX = dx;
-			ondrag?.(-dx / Math.max(1, viewportWidth));
-		};
-		const up = (event: PointerEvent) => {
-			if (!start || event.pointerId !== start.id) return;
-			const dx = event.clientX - start.x;
-			const velocity = dx / Math.max(1, event.timeStamp - start.t);
-			start = null;
-			if (!horizontal) return;
-			horizontal = false;
-			const delta = Math.abs(dx) > viewportWidth * 0.25 || Math.abs(velocity) > 0.45;
-			settling = true;
-			if (delta && event.type === 'pointerup') {
-				const direction = dx < 0 ? 1 : -1;
-				dragX = -direction * viewportWidth;
-				ondrag?.(direction);
-			} else {
-				dragX = 0;
-				ondrag?.(0);
-			}
-		};
-		const settled = (event: TransitionEvent) => {
-			if (event.target !== event.currentTarget || !settling) return;
-			if (dragX === 0) {
-				settling = false;
-				return;
-			}
-			onpage?.(dragX < 0 ? 1 : -1);
-		};
-		const offs = [
-			on(element, 'pointerdown', down),
-			on(element, 'pointermove', move),
-			on(element, 'pointerup', up),
-			on(element, 'pointercancel', up),
-			on(element.firstElementChild as HTMLElement, 'transitionend', settled)
-		];
-		return () => offs.forEach((off) => off());
-	}
-
 	function frame(
 		placed: Placement<CalendarEvent>,
 		columnWidth: number,
-		dayItems: readonly Placement<CalendarEvent>[],
-		itemIndex: number
+		stack: CardBox,
+		itemIndex: number,
+		/* How much of it a card or "+N" over it leaves in sight (see shownHeights). */
+		shown: number
 	) {
-		const stepped =
-			step > 1 && placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
-		let top = (placed.start - span.start) * minutePx + 1;
-		let height = Math.max(8, (placed.end - placed.start) * minutePx - 2);
-		if (stepped) {
-			/* If two overlapping cards start at nearly the same minute, nudge the upper one down slightly so both labels stay readable. */
-			let sameStartBefore = 0;
-			for (let i = 0; i < itemIndex; i++) {
-				const prev = dayItems[i];
-				if (prev.end > placed.start && placed.start - prev.start < 15) sameStartBefore++;
-			}
-			const nudge = Math.min(sameStartBefore * 20, Math.max(0, height - 24));
-			top += nudge;
-			height = Math.max(20, height - nudge);
-			const stepOffset = Math.min(placed.lane * 6, Math.max(0, columnWidth - 34));
+		if (stacks(placed, columnWidth)) {
+			/* Overlapping cards too narrow for lanes are drawn one over the other (see stackBoxes). */
+			const { top, height, hidden, more } = stack;
+			const stepOffset = Math.min(
+				stack.indent ?? placed.lane * STACK_STEP,
+				Math.max(0, columnWidth - 34)
+			);
 			const start = leadInset + stepOffset;
 			const width = Math.max(6, columnWidth - start - inset);
 			return {
@@ -461,12 +454,16 @@
 				widthPx: width,
 				heightPx: height,
 				stacked: placed.lane > 0 || itemIndex > 0,
+				strip: shown < height,
 				zIndex: 1 + itemIndex,
-				density: cardDensity(width, height, cardText(placed.item))
+				density: cardDensity(width, height, cardText(placed.item)),
+				hidden: hidden === true,
+				more
 			};
 		}
+		const { top, height } = cardBox(placed, span.start, minutePx);
 		const start = placed.x === 0 ? leadInset : inset;
-		const width = Math.max(6, columnWidth * placed.width - start - inset);
+		const width = cardWidth(columnWidth, placed.width, start + inset);
 		return {
 			top: `${top}px`,
 			height: `${height}px`,
@@ -475,9 +472,47 @@
 			widthPx: width,
 			heightPx: height,
 			stacked: false,
+			strip: false,
 			zIndex: undefined,
-			density: cardDensity(width, height, cardText(placed.item))
+			density: cardDensity(width, height, cardText(placed.item)),
+			hidden: false,
+			more: undefined
 		};
+	}
+
+	/* The width from which a "+N" also says "altri". */
+	const MORE_WORD = 72;
+
+	/*
+	 * Overlapping cards too narrow for lanes (under 46 px each) are drawn one over the other, in
+	 * the week and in the day alike.
+	 */
+	const stacks = (placed: Placement<CalendarEvent>, columnWidth: number) =>
+		placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
+
+	/* The events behind each "+N": the ones it counts, and the pile it lists; and each card's "+N". */
+	function pilesOf(
+		dayItems: readonly Placement<CalendarEvent>[],
+		boxes: readonly CardBox[],
+		width: number
+	) {
+		const { piles, groups } = stackPiles(dayItems, boxes, (plus) => stacks(dayItems[plus], width));
+		const events = (indices: number[]) => indices.map((other) => dayItems[other].item);
+		/* Each "+N"'s pile, worked out once for it and every card of its stack. */
+		const lists = new Map(
+			[...piles].map(([plus, { counted, listed }]) => {
+				const shown = events(listed);
+				return [
+					plus,
+					{
+						counted: events(counted),
+						listed: shown,
+						ids: new Map(shown.map((item, at) => [item.id, at]))
+					}
+				];
+			})
+		);
+		return { lists, groups };
 	}
 
 	/*
@@ -505,6 +540,7 @@
 	<div
 		class="scroller"
 		data-tab-scroll="calendar"
+		tabindex="-1"
 		role="region"
 		aria-label={label}
 		bind:this={scroller}
@@ -515,7 +551,9 @@
 			<div class="gutter" aria-hidden="true">
 				{#if header || allDayLines > 0}<div class="gutter-head"></div>{/if}
 				<div class="labels">
-					{#each hours as hour (hour)}
+					<!-- By place, not by hour: an event before eight, once loaded, makes the day start earlier, and
+					     the labels then change their text and stay where they are. -->
+					{#each hours as hour, place (place)}
 						{#if hour * 60 < span.end}
 							<span
 								class={['label', { odd: hour % 2 === 1, top: hour * 60 <= span.start }]}
@@ -527,9 +565,9 @@
 					{/each}
 				</div>
 			</div>
-			<div class="viewport" {@attach measure} {@attach swiping}>
+			<div class="viewport" {@attach measure} {@attach paging.attach}>
 				<div
-					class={['track', { settling, swiping: swipe }]}
+					class={['track', { settling, swiping: swipe, resting: dragX === 0 && !settling }]}
 					style:--pages={pages.length}
 					style:--drag="{dragX}px"
 				>
@@ -560,13 +598,13 @@
 								</div>
 							{/if}
 							<div class="body">
-								{#each hours as hour (hour)}
+								{#each hours as hour, place (place)}
 									<span
 										class={['hour', { odd: hour % 2 === 1 }]}
 										style:top="{(hour * 60 - span.start) * minutePx}px"
 									></span>
 								{/each}
-								{#if nowVisible && page.includes(now.date)}
+								{#if nowVisible && !loading && page.includes(now.date)}
 									<span
 										class="now"
 										style:top="{(now.minutes - span.start) * minutePx}px"
@@ -590,29 +628,73 @@
 												{/if}
 											{:else}
 												{@const dayItems = layouts.get(day) ?? []}
+												{@const width = grid?.widths[index] ?? 0}
+												{@const boxes = stackBoxes(dayItems, span.start, minutePx)}
+												{@const shown = shownHeights(boxes)}
+												{@const stacked = pilesOf(dayItems, boxes, width)}
+												{@const last = index === page.length - 1}
 												{#each dayItems as placed, itemIndex (placed.item.id)}
 													{@const geometry = frame(
 														placed,
-														grid?.widths[index] ?? 0,
-														dayItems,
-														itemIndex
+														width,
+														boxes[itemIndex],
+														itemIndex,
+														shown[itemIndex]
 													)}
-													<EventCard
-														event={placed.item}
-														density={geometry.density}
-														inProgress={isInProgress(placed.item, now.date, now.minutes)}
-														selected={placed.item.id === selectedId}
-														{colors}
-														widthPx={geometry.widthPx}
-														heightPx={geometry.heightPx}
-														top={geometry.top}
-														height={geometry.height}
-														left={geometry.left}
-														width={geometry.width}
-														stacked={geometry.stacked}
-														zIndex={geometry.zIndex}
-														{onopen}
-													/>
+													{@const group = stacked.groups[itemIndex]}
+													{@const pile = stacked.lists.get(
+														geometry.more ? itemIndex : (group ?? -1)
+													)}
+													<!-- A "+N" lists its own pile; any other card of a pile with one opens that list. -->
+													{#if geometry.more && pile}
+														<!-- The stack's last place: the cards with no room left, counted. -->
+														{@const swatch = eventSwatch(
+															placed.item,
+															isInProgress(placed.item, now.date, now.minutes),
+															colors
+														)}
+														<button
+															type="button"
+															class="more calendar-swatch"
+															style:--sw-h={swatch.hue}
+															style:--sw-c={swatch.chroma}
+															style:top={geometry.top}
+															style:height={geometry.height}
+															style:left={last ? 'auto' : geometry.left}
+															style:right={last ? `${inset}px` : undefined}
+															style:width={geometry.width}
+															data-pile={pile.listed[0]?.id}
+															aria-haspopup="dialog"
+															aria-label={overflowLabel(geometry.more, spanOf(pile.counted))}
+															onclick={(click) => onmore?.(day, pile.listed, click.currentTarget)}
+														>
+															{geometry.widthPx >= MORE_WORD
+																? m.calendar_more_events_short({ count: geometry.more })
+																: m.calendar_more_events({ count: geometry.more })}
+														</button>
+													{:else if !geometry.hidden}
+														<EventCard
+															event={placed.item}
+															density={geometry.density}
+															inProgress={isInProgress(placed.item, now.date, now.minutes)}
+															selected={placed.item.id === selectedId}
+															{colors}
+															widthPx={geometry.widthPx}
+															heightPx={geometry.heightPx}
+															top={geometry.top}
+															height={geometry.height}
+															left={geometry.left}
+															width={geometry.width}
+															stacked={geometry.stacked}
+															strip={geometry.strip}
+															zIndex={geometry.zIndex}
+															group={pile && {
+																position: (pile.ids.get(placed.item.id) ?? 0) + 1,
+																count: pile.listed.length
+															}}
+															onopen={pile ? (_, card) => onmore?.(day, pile.listed, card) : onopen}
+														/>
+													{/if}
 												{/each}
 											{/if}
 										</div>
@@ -662,14 +744,30 @@
 		scrollbar-width: none;
 	}
 
+	/*
+	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
+	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
+	 */
+	:global(html[data-bars-unpinned]) .narrow .scroller {
+		flex: none;
+		block-size: calc(100dvh - var(--control-h));
+		overscroll-behavior-y: auto;
+	}
+
+	:global(html[data-bars-unpinned]) .narrow .head {
+		position: relative;
+	}
+
 	.narrow .grid {
 		padding-inline-end: var(--sp-2);
 	}
 
+	/* A finger held on a card would select its text on an iPhone, and held beside one, the nearest text. */
 	.grid {
 		display: grid;
 		grid-template-columns: var(--gutter-w) minmax(0, 1fr);
 		padding-block-end: calc(16px + var(--bottom-inset));
+		user-select: none;
 	}
 
 	.gutter {
@@ -711,11 +809,17 @@
 		opacity: var(--odd-alpha);
 	}
 
+	/*
+	 * As tall as its own days, never stretched to the hours beside it: their head follows this one's
+	 * height a moment later (`measureHead`, first in whole pixels), and this would then change size
+	 * while sizes are being told, which the browser reports as an error (large text: 83.5 px, not 84).
+	 */
 	.viewport {
 		position: relative;
+		align-self: start;
 		min-inline-size: 0;
 		overflow-x: clip;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	.track {
@@ -732,8 +836,10 @@
 		transition: transform var(--dur-slow) var(--ease-out-expo);
 	}
 
+	/* A "+N" widened by large text stays in its page: the next or last week's don't spill in. */
 	.page {
 		min-inline-size: 0;
+		overflow-x: clip;
 	}
 
 	.head {
@@ -748,6 +854,36 @@
 		z-index: 1;
 		isolation: isolate;
 		block-size: var(--body-h);
+	}
+
+	/* Safari 15 has no `clip`: the last week's or day's cards lay over the hours. Not `hidden`, which
+	   would hold the day heads. Cut at its foot too, a page needs room for the closing hour's line and
+	   for the focus ring of a last event. */
+	@supports not (overflow: clip) {
+		.viewport,
+		.page {
+			contain: paint;
+		}
+
+		.viewport {
+			margin-block-end: -3px;
+		}
+
+		.page {
+			padding-block-end: 3px;
+		}
+
+		/* A box that contains its paint can still be scrolled there, and whatever brought a day into view
+		   moved the week from under its toolbar. Until a swipe the other pages lie over this one, unseen:
+		   there is nothing beside it to scroll to. */
+		.track.resting .page[aria-hidden='true'] {
+			visibility: hidden;
+			transform: translateX(100%);
+		}
+
+		.track.resting .page[aria-hidden='true']:last-child {
+			transform: translateX(-100%);
+		}
 	}
 
 	/*
@@ -857,19 +993,19 @@
 		position: absolute;
 		z-index: -1;
 		inset-block-start: 50%;
-		inset-inline-start: 50%;
-		inline-size: 520px;
+		/* As wide as the page, the gradient keeping its own size: a wider box let Safari 15 scroll the page. */
+		inset-inline: 0;
 		block-size: 200px;
-		transform: translate(-50%, -50%);
+		transform: translateY(-50%);
 		/*
 		 * Whole over the words and the button, then a short fade (about 96 px across, 37 px up and down).
 		 * The lines are only about 20 brightness levels above the page, so any fade shows them in steps of
 		 * one level, and the longer the fade, the wider each step: about 5 px here, where fades of 118 px
 		 * and 260 px made them 6 and 18 px wide and the bands came back. So the veil is made smaller, not
-		 * softer: shrink the box, and move the first stop out to keep the fade this long.
+		 * softer: shrink the gradient, and move the first stop out to keep the fade this long.
 		 */
 		background: radial-gradient(
-			closest-side,
+			260px 100px at center,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) var(--veil), transparent) 0%,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) var(--veil), transparent) 63%,
 			color-mix(in oklch, var(--calendar-bg, var(--bg)) calc(var(--veil) * 0.85), transparent) 72%,
@@ -898,5 +1034,52 @@
 		.track.settling {
 			transition-duration: 120ms;
 		}
+	}
+
+	/*
+	 * A stack's "+N": its last place, drawn as the cards over it are, in its own event's colour
+	 * (a shade stronger), with the count where their names are.
+	 */
+	.more {
+		position: absolute;
+		display: flex;
+		align-items: center;
+		/*
+		 * Large text widens it past its column rather than cutting the count; over every card, of the
+		 * next column too (none of its own stack is ever drawn across it).
+		 */
+		z-index: 500;
+		min-inline-size: max-content;
+		padding-inline: 7px 4px;
+		border-radius: 6px;
+		background: var(--sw-container-hover);
+		box-shadow:
+			inset 3px 0 0 var(--sw-accent),
+			-1px -1px 0 var(--calendar-bg, var(--bg)),
+			0 2px 8px oklch(0 0 0 / 0.35);
+		color: var(--sw-ink);
+		font: 600 0.75rem / 1 var(--font-ui);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: pointer;
+		touch-action: var(--touch-swipe);
+	}
+
+	@media (hover: hover) {
+		.more:hover {
+			background: var(--sw-container-selected);
+		}
+	}
+
+	.more:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+		z-index: 501;
+	}
+
+	/* As large as the hours' column holds on one line. */
+	:global(html[data-large-text]) .label {
+		font-size: min(0.6875rem, 17px);
+		white-space: nowrap;
 	}
 </style>

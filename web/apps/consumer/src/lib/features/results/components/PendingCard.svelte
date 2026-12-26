@@ -112,6 +112,21 @@
 		text-wrap: pretty;
 	}
 
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .title {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
 	.taken {
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -215,6 +230,22 @@
 	@media (prefers-reduced-motion: reduce) {
 		.card:active {
 			transform: none;
+		}
+	}
+
+	/* The text goes under the grade once a zoomed page leaves it a word's width beside it. */
+	@media (width < 260px) {
+		.card {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: var(--sp-2);
+		}
+
+		.card :global(.chevron) {
+			display: none;
+		}
+
+		.countdown {
+			white-space: normal;
 		}
 	}
 </style>

@@ -73,7 +73,10 @@
 		align-items: center;
 		gap: 8px 12px;
 		min-block-size: calc(var(--bar-h) + var(--safe-top));
-		padding: var(--safe-top) var(--gutter) 0 max(8px, calc(var(--gutter) - 8px));
+		/* The shell keeps the page clear of a turned phone's housing: the bar goes on to the edges. */
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: var(--safe-top) calc(var(--gutter) + var(--safe-right)) 0
+			calc(max(8px, var(--gutter) - 8px) + var(--safe-left));
 		border-block-end: 1px solid var(--hairline);
 		background: var(--veil);
 		backdrop-filter: var(--veil-filter);

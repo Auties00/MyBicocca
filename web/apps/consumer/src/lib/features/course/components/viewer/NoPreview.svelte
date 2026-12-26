@@ -62,7 +62,7 @@
 		place-content: center;
 		justify-items: center;
 		gap: 6px;
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		padding: var(--sp-6);
 		text-align: center;
 	}

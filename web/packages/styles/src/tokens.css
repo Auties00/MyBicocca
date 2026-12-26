@@ -142,11 +142,24 @@
 		--violet-container: light-dark(oklch(95.5% 0.035 295), oklch(27% 0.055 295));
 		--on-violet-container: light-dark(oklch(36% 0.11 295), oklch(90% 0.06 295));
 
-		/* The university's crimson for the logo and wordmark, whatever the palette (as on Android). */
-		--brand: light-dark(oklch(44.5% 0.171 14.4), oklch(56% 0.2 14.4));
-		--brand-deep: light-dark(oklch(30% 0.12 4.5), oklch(38% 0.13 6));
-		/* The crimson as text: lifted in dark mode to reach 4.5:1. */
-		--brand-text: light-dark(oklch(44.5% 0.171 14.4), oklch(70% 0.16 14.4));
+		/*
+		 * The logo and wordmark, in the palette's colour: the sRGB solid of its ramp (step 9 without
+		 * the wide-gamut boost), so the default palette keeps the university's crimson exactly. The
+		 * mark stays 3:1 on the backgrounds in every palette; its cut is deeper, its hue turned a little.
+		 */
+		--brand: light-dark(
+			oklch(44.5% calc(0.171 * var(--p-chroma)) var(--hue)),
+			oklch(var(--p-solid-dark-l) calc(0.2 * var(--p-chroma)) var(--hue))
+		);
+		--brand-deep: light-dark(
+			oklch(30% calc(0.12 * var(--p-chroma)) calc(var(--hue) - 9.9)),
+			oklch(38% calc(0.13 * var(--p-chroma)) calc(var(--hue) - 8.4))
+		);
+		/* The brand as text: lifted in dark mode to reach 4.5:1. */
+		--brand-text: light-dark(
+			oklch(44.5% calc(0.171 * var(--p-chroma)) var(--hue)),
+			oklch(70% calc(0.16 * var(--p-chroma)) var(--hue))
+		);
 
 		/* Offline band: fixed hues so it reads the same in every palette. */
 		--band-offline: light-dark(oklch(48% 0.15 38), oklch(42% 0.13 38));
@@ -309,44 +322,19 @@
 		--control-h-sm: 36px;
 		--control-h-lg: 52px;
 		--hit-min: 44px;
-		--icon: 20px;
-		--icon-sm: 16px;
+		/* How much icons that say something grow with enlarged text: half as large again at most. */
+		--icon-scale: 1;
+		--icon: calc(20px * var(--icon-scale));
+		--icon-sm: calc(16px * var(--icon-scale));
 
-		/* Motion. Springs are damped-oscillator curves (M3 standard spatial parity). */
+		/* Motion. The springs' nearest plain curves: their own are below. */
 		--ease-out: cubic-bezier(0.25, 1, 0.5, 1);
 		--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 		--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 		--ease-in: cubic-bezier(0.5, 0, 0.75, 0);
 		--ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-		--spring-standard: linear(
-			0,
-			0.022 3.8%,
-			0.076 7.7%,
-			0.151 11.5%,
-			0.491 26.9%,
-			0.635 34.6%,
-			0.749 42.3%,
-			0.834 50%,
-			0.894 57.7%,
-			0.95 69.2%,
-			0.986 84.6%,
-			1
-		);
-		--spring-pop: linear(
-			0,
-			0.061 3.8%,
-			0.207 7.7%,
-			0.575 15.4%,
-			0.741 19.2%,
-			0.876 23.1%,
-			0.976 26.9%,
-			1.042 30.8%,
-			1.079 34.6%,
-			1.094 38.5%,
-			1.092 42.3%,
-			1.005 65.4%,
-			1
-		);
+		--spring-standard: cubic-bezier(0.25, 0.17, 0.24, 1.01);
+		--spring-pop: cubic-bezier(0.45, 1.5, 0.05, 1);
 		--dur-instant: 80ms;
 		--dur-fast: 140ms;
 		--view-enter-duration: var(--dur-fast);
@@ -382,8 +370,47 @@
 		--vv-bottom: 0px;
 		--chrome-bottom: 0px;
 		--vv-height: 100dvh;
+		--vv-page-height: 100dvh;
 		--sheet-safe-bottom: var(--safe-bottom);
 		--viewport-inset-top: calc(var(--safe-top) + var(--vv-top));
+	}
+
+	/*
+	 * Springs are damped-oscillator curves (M3 standard spatial parity). Behind a query: Safari before
+	 * 17.2 and Chrome before 113 drop a whole transition with linear() in it, and what it moves jumps.
+	 */
+	@supports (transition-timing-function: linear(0, 1)) {
+		:root {
+			--spring-standard: linear(
+				0,
+				0.022 3.8%,
+				0.076 7.7%,
+				0.151 11.5%,
+				0.491 26.9%,
+				0.635 34.6%,
+				0.749 42.3%,
+				0.834 50%,
+				0.894 57.7%,
+				0.95 69.2%,
+				0.986 84.6%,
+				1
+			);
+			--spring-pop: linear(
+				0,
+				0.061 3.8%,
+				0.207 7.7%,
+				0.575 15.4%,
+				0.741 19.2%,
+				0.876 23.1%,
+				0.976 26.9%,
+				1.042 30.8%,
+				1.079 34.6%,
+				1.094 38.5%,
+				1.092 42.3%,
+				1.005 65.4%,
+				1
+			);
+		}
 	}
 
 	@media (pointer: fine) {
@@ -392,6 +419,37 @@
 			--control-h-sm: 28px;
 			--control-h-lg: 44px;
 			--hit-min: 24px;
+		}
+	}
+
+	/*
+	 * Text enlarged by app.html. Display sizes stop at 1.4 times, as iOS's own large titles grow less
+	 * than its body text (34 to 48 pt where the body doubles); controls and the tab bar grow to hold
+	 * a line.
+	 */
+	:root[data-large-text] {
+		--type-display-l: 450 min(clamp(2.5rem, 1.7rem + 3vw, 4rem), clamp(56px, 38px + 4.2vw, 90px)) /
+			1.04 var(--font-display);
+		--type-display-m: 450
+			min(clamp(2rem, 1.5rem + 1.8vw, 2.75rem), clamp(45px, 33px + 2.5vw, 62px)) / 1.08
+			var(--font-display);
+		--type-numeral-xl: 500 min(4rem, 90px, 20vw) / 1 var(--font-display);
+		--type-numeral-l: 500 min(2.5rem, 56px, 13vw) / 1 var(--font-display);
+		--type-title-l: 500 min(1.75rem, 40px) / 1.15 var(--font-display);
+		--control-h: max(44px, 1.5rem + 8px);
+		--control-h-sm: max(36px, 1.25rem + 8px);
+		--control-h-lg: max(52px, 1.5rem + 12px);
+		--icon-scale: min(var(--text-scale), 1.5);
+	}
+
+	/* An upright phone's page zoomed to 300% is 130 px wide: the usual margins left a card 58 for its words. */
+	@media (width < 160px) {
+		:root {
+			--gutter: 8px;
+			--sp-4: 12px;
+			--sp-5: 12px;
+			--sp-6: 12px;
+			--sp-7: 16px;
 		}
 	}
 
@@ -449,4 +507,221 @@
 	syntax: '<length>';
 	inherits: true;
 	initial-value: 16px;
+}
+
+/*
+ * Chrome before 111 has no oklch(), which the whole palette is written in: plain colours in its
+ * place, each pair at 4.5:1 or more with the surfaces it sits on, in both schemes. Not system
+ * colours: Chrome 91 keeps their light values in a dark scheme for some (LinkText #00e on its black
+ * Canvas, ButtonText #aaa on ButtonFace #444). light-dark() needs nothing here: the build
+ * translates it, so Safari 15.5 to 17.4 keep the real colours.
+ */
+@supports not (color: oklch(50% 0.1 10)) {
+	/* Each palette's colours, as Chrome 159 draws its oklch() ones in sRGB; picked below, where the
+	   scheme is known. */
+	:root,
+	[data-palette='bicocca'] {
+		--fb-accent-light: #9c0d35;
+		--fb-accent-dark: #cf284f;
+		--fb-accent-hover-light: #84012a;
+		--fb-accent-hover-dark: #c01243;
+		--fb-accent-text-light: #a6163b;
+		--fb-accent-text-dark: #fc9c9f;
+		--fb-container-light: #ffe7e7;
+		--fb-container-dark: #3d161b;
+		--fb-container-hover-light: #ffd9d9;
+		--fb-container-hover-dark: #4e1921;
+		--fb-container-press-light: #ffc9ca;
+		--fb-container-press-dark: #5f1e28;
+		--fb-on-container-light: #560c1d;
+		--fb-on-container-dark: #ffdddc;
+		--fb-brand-light: #9c0d35;
+		--fb-brand-dark: #cf284f;
+		--fb-brand-deep-light: #590126;
+		--fb-brand-deep-dark: #761838;
+		--fb-brand-text-light: #9c0d35;
+		--fb-brand-text-dark: #f06f7f;
+	}
+
+	[data-palette='oceano'] {
+		--fb-accent-light: #094fa8;
+		--fb-accent-dark: #1b6dda;
+		--fb-accent-hover-light: #02408f;
+		--fb-accent-hover-dark: #0760cc;
+		--fb-accent-text-light: #1056b3;
+		--fb-accent-text-dark: #94bbff;
+		--fb-container-light: #e5eeff;
+		--fb-container-dark: #13253f;
+		--fb-container-hover-light: #d6e5ff;
+		--fb-container-hover-dark: #142d52;
+		--fb-container-press-light: #c4daff;
+		--fb-container-press-dark: #183764;
+		--fb-on-container-light: #082c5d;
+		--fb-on-container-dark: #dae7fe;
+		--fb-brand-light: #094fa8;
+		--fb-brand-dark: #1b6dda;
+		--fb-brand-deep-light: #002e61;
+		--fb-brand-deep-dark: #00437e;
+		--fb-brand-text-light: #094fa8;
+		--fb-brand-text-dark: #629ff9;
+	}
+
+	[data-palette='bosco'] {
+		--fb-accent-light: #0c6604;
+		--fb-accent-dark: #17820d;
+		--fb-accent-hover-light: #025500;
+		--fb-accent-hover-dark: #007600;
+		--fb-accent-text-light: #146e0c;
+		--fb-accent-text-dark: #92cc93;
+		--fb-container-light: #e5f2e5;
+		--fb-container-dark: #152b13;
+		--fb-container-hover-light: #d5ebd6;
+		--fb-container-hover-dark: #173614;
+		--fb-container-press-light: #c4e3c4;
+		--fb-container-press-dark: #1c4218;
+		--fb-on-container-light: #0b3807;
+		--fb-on-container-dark: #d9edda;
+		--fb-brand-light: #0c6604;
+		--fb-brand-dark: #17820d;
+		--fb-brand-deep-light: #183700;
+		--fb-brand-deep-dark: #284e00;
+		--fb-brand-text-light: #0c6604;
+		--fb-brand-text-dark: #69b461;
+	}
+
+	:root,
+	[data-theme],
+	[data-palette] {
+		/* The ramp's steps that are one of the roles below; the others are the build's (legacyStyles.ts). */
+		--c3: var(--container);
+		--c4: var(--container-hover);
+		--c5: var(--container-press);
+		--c9: var(--accent);
+		--c10: var(--accent-hover);
+		--c11: var(--accent-text);
+		--c12: var(--on-container);
+		--bg: light-dark(#faf7f7, #121010);
+		--surface: light-dark(#ffffff, #1b1818);
+		--surface-raised: light-dark(#ffffff, #221e1e);
+		--surface-sunken: light-dark(#f0eded, #0d0b0b);
+		--surface-hover: light-dark(#f0eded, #2a2626);
+		--text: light-dark(#1b1717, #f2eeee);
+		--text-muted: light-dark(#5c5454, #b8b0b0);
+		--text-subtle: light-dark(#5c5454, #b8b0b0);
+		--accent: light-dark(var(--fb-accent-light), var(--fb-accent-dark));
+		--accent-hover: light-dark(var(--fb-accent-hover-light), var(--fb-accent-hover-dark));
+		--accent-text: light-dark(var(--fb-accent-text-light), var(--fb-accent-text-dark));
+		--on-accent: white;
+		--container: light-dark(var(--fb-container-light), var(--fb-container-dark));
+		--container-hover: light-dark(var(--fb-container-hover-light), var(--fb-container-hover-dark));
+		--container-press: light-dark(var(--fb-container-press-light), var(--fb-container-press-dark));
+		--on-container: light-dark(var(--fb-on-container-light), var(--fb-on-container-dark));
+		--border: light-dark(#cfc8c8, #4a4444);
+		--border-strong: light-dark(#8f8787, #7a7272);
+		--hairline: light-dark(#e2dcdc, #353030);
+		--hairline-strong: light-dark(#cfc8c8, #4a4444);
+		--track: light-dark(#e2dcdc, #353030);
+		--scrim: rgba(0, 0, 0, 0.45);
+		--veil: var(--bg);
+		--veil-raised: var(--surface-raised);
+		--danger: light-dark(#a32012, #ffa594);
+		--danger-solid: #a32012;
+		--danger-container: light-dark(#fbe3df, #3d1c17);
+		--on-danger-container: light-dark(#6b1409, #ffd5cd);
+		--brand: light-dark(var(--fb-brand-light), var(--fb-brand-dark));
+		--brand-deep: light-dark(var(--fb-brand-deep-light), var(--fb-brand-deep-dark));
+		--brand-text: light-dark(var(--fb-brand-text-light), var(--fb-brand-text-dark));
+		/* The semantic hues, as their oklch() values come out in sRGB. */
+		--danger-solid-hover: #b53700;
+		--warning: light-dark(#825100, #efb062);
+		--warning-graphic: light-dark(#bb7400, #efb062);
+		--warning-solid: #fba100;
+		--on-warning-solid: #271c0e;
+		--warning-container: light-dark(#ffedd7, #372103);
+		--on-warning-container: light-dark(#5d3100, #f8d8b4);
+		--success: light-dark(#007132, #83d494);
+		--success-solid: #0a7e3a;
+		--success-container: light-dark(#e0f7e4, #0f2e17);
+		--on-success-container: light-dark(#004b1e, #c3eac9);
+		--info: light-dark(#00629d, #80c5ff);
+		--info-solid: #006eb3;
+		--info-container: light-dark(#ddf3ff, #0b293f);
+		--on-info-container: light-dark(#00406d, #bee3ff);
+		--gold: light-dark(#7b5a2e, #e9c28c);
+		--gold-container: light-dark(#feedd7, #352206);
+		--on-gold-container: light-dark(#53360a, #f6d9b2);
+		--violet: light-dark(#6646a8, #c2b1f8);
+		--violet-container: light-dark(#f1ecff, #29203e);
+		--on-violet-container: light-dark(#432d70, #e0d7ff);
+		--band-offline: light-dark(#a0340b, #852b09);
+		--band-online: light-dark(#007132, #0b5d2a);
+		--on-band: #ffffff;
+	}
+
+	[data-course] {
+		--course-container: var(--container);
+		--course-container-hover: var(--container-hover);
+		--course-bar: var(--accent);
+		--course-ink: var(--on-container);
+	}
+}
+
+/*
+ * Safari 15.4 to 16.3 draws oklch() everywhere but in an outline, whose colour it reads as if it knew no
+ * newer notation than rgb(): the whole outline is then void, and nothing shows where the keyboard is. The
+ * focus ring in plain colours, for browsers without oklch() as well. Other outlines: legacyStyles.ts.
+ */
+@supports not (outline-color: oklch(50% 0.1 10)) {
+	:root,
+	[data-palette='bicocca'] {
+		--fb-focus-light: #9c0d35;
+		--fb-focus-dark: #fc9c9f;
+	}
+
+	[data-palette='oceano'] {
+		--fb-focus-light: #094fa8;
+		--fb-focus-dark: #94bbff;
+	}
+
+	[data-palette='bosco'] {
+		--fb-focus-light: #0c6604;
+		--fb-focus-dark: #92cc93;
+	}
+
+	:root,
+	[data-theme],
+	[data-palette] {
+		--focus: light-dark(var(--fb-focus-light), var(--fb-focus-dark));
+	}
+}
+
+/* Safari before 16.2 knows oklch() but can't mix colours: the lines and veils made of a mix. */
+@supports (color: oklch(50% 0.1 10)) and (not (color: color-mix(in oklch, red, red))) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--hairline: rgb(128 120 120 / 0.2);
+		--hairline-strong: rgb(128 120 120 / 0.34);
+		--veil: var(--bg);
+		--veil-raised: var(--surface-raised);
+	}
+}
+
+/*
+ * Without color-mix() (before Chrome 111, Safari 16.2) the shadows and their hairline ring do not
+ * draw: there the shadows are a plain dark.
+ */
+@supports not (color: color-mix(in oklch, red, red)) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--elev-1: 0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.06);
+		--elev-2:
+			0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px -4px rgb(0 0 0 / 0.12);
+		--elev-3:
+			0 0 0 1px var(--hairline), 0 2px 4px rgb(0 0 0 / 0.06), 0 12px 28px -12px rgb(0 0 0 / 0.18),
+			0 28px 56px -28px rgb(0 0 0 / 0.22);
+		--elev-overlay:
+			0 0 0 1px var(--hairline), 0 4px 8px rgb(0 0 0 / 0.06), 0 24px 48px -12px rgb(0 0 0 / 0.24);
+	}
 }

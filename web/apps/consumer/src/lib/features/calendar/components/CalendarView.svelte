@@ -15,6 +15,7 @@
 	import CompactCalendar from './CompactCalendar.svelte';
 	import EventOverlay from './EventOverlay.svelte';
 	import ImportPane from './ImportPane.svelte';
+	import OverflowList from './OverflowList.svelte';
 	import WideCalendar from './WideCalendar.svelte';
 
 	const ctl = new CalendarController();
@@ -54,7 +55,7 @@
 <svelte:window onkeydown={ctl.keydown} onpagehide={ctl.remember} />
 
 <div
-	class={['calendar', { compact: ctl.compact }]}
+	class={['calendar', { compact: ctl.compact, month: ctl.view === 'month' }]}
 	bind:this={ctl.root}
 	bind:clientWidth={ctl.width}
 >
@@ -71,6 +72,8 @@
 {#if ctl.overlaid}
 	<EventOverlay {ctl} />
 {/if}
+
+<OverflowList {ctl} />
 
 <CalendarsSheet
 	manager={ctl.calendars}
@@ -95,7 +98,7 @@
 			toast.success(m.calendars_import_added({ name: calendar.name }));
 			importing = null;
 		} else {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 		}
 	}}
 	onclose={() => (importing = null)}
@@ -114,9 +117,43 @@
 		overscroll-behavior-y: contain;
 	}
 
+	/*
+	 * Its own height, not the page's: on a phone on its side the window is lower than its least, and the
+	 * page around it and the shell grow with it.
+	 */
+	@media screen {
+		.calendar {
+			flex: none;
+			block-size: calc(100dvh - var(--fill-top, 0px));
+		}
+	}
+
 	.compact {
 		--calendar-inline-start: var(--sp-4);
 		--calendar-inline-end: var(--sp-4);
 		min-block-size: 420px;
+	}
+
+	/*
+	 * The month is as long as what it holds: the page scrolls it out from under the agenda. In Safari 17,
+	 * Chrome before 129 and Firefox 115 a size container's overflow, here and in the page, cannot be
+	 * scrolled to.
+	 */
+	@media screen {
+		:global(html:not([data-bars-unpinned])) .compact.month {
+			block-size: auto;
+			min-block-size: max(420px, calc(100dvh - var(--fill-top, 0px)));
+		}
+	}
+
+	/* The bar over the views is taller: they keep their height, and the page scrolls. */
+	:global(html[data-large-text]) .calendar {
+		min-block-size: calc(480px + (var(--text-scale, 1) - 1) * 160px);
+	}
+
+	/* In a window too low for the shell's bars (AppShell) it is a page as long as what it holds. */
+	:global(html[data-bars-unpinned]) .compact {
+		block-size: auto;
+		min-block-size: 0;
 	}
 </style>

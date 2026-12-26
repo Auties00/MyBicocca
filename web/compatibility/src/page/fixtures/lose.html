@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storage lost</title>
+<script>
+	// Opens a database, then runs five transactions one after the other and says how each went.
+	const seen = { transactions: [] };
+	const request = indexedDB.open('fixture-lose', 1);
+	request.onupgradeneeded = () => request.result.createObjectStore('things');
+	request.onsuccess = async () => {
+		const db = request.result;
+		for (let i = 1; i <= 5; i++) {
+			try {
+				await new Promise((done, fail) => {
+					const read = db.transaction('things').objectStore('things').get('x');
+					read.onsuccess = done;
+					read.onerror = () => fail(read.error);
+				});
+				seen.transactions.push('ok');
+			} catch (error) {
+				seen.transactions.push(error.name);
+			}
+		}
+		document.getElementById('out').textContent = JSON.stringify(seen);
+	};
+</script>
+</head>
+<body>
+	<h1>Storage lost</h1>
+	<pre id="out"></pre>
+</body>
+</html>

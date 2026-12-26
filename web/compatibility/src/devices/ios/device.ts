@@ -1,0 +1,1591 @@
+// Safari, Firefox for iOS and the in-app test apps on one iOS simulator, through one XCUITest session.
+// Pages are reached through Appium's web context: `call` runs `window.__ci[name](...)` with WebDriver
+// execute there. Presses, typing and swipes are native, in points, through XCUITest; a press is
+// proven by the marker pixels the page paints, found in a simctl screenshot (devices/native.ts),
+// looked for first where the calibration predicts the control.
+//
+// Leases: every scenario drives its own IosDevice view of the one session, with its own Token. Every
+// command a view sends checks its token first: the driver's, simctl's, and the host's on the
+// simulator's files (plists, databases, web clips), closing, films and liveness checks included. An
+// abandoned scenario stops at its next command: it cannot switch the context, end the next
+// scenario's film or session, press Home, or touch the page the next scenario uses.
+//
+// What is set is proven: settings are read back in the page (settings.ts), bar positions are read
+// back from the browser's plist and measured on the screen (bars.ts), window modes are measured
+// (windows.ts), typed text is read back. Anything not as asked for throws. The page gets only the
+// fixed scripts of scripts.ts; films are film.ts's.
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { timed, wait as delay, writeTiming } from './timing.ts';
+import { remote } from 'webdriverio';
+import { IOS_DRAWS_MAP } from '../../config/ios.ts';
+import type { Screen } from '../../config/schema.ts';
+import { messageOf } from '../../errors.ts';
+import { TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
+import type { Inspected } from '../../page/inspect.ts';
+import type { PageApi } from '../../page/index.ts';
+import type { Site } from '../../site/contract.ts';
+import {
+	Abandoned,
+	DeviceDied,
+	describeControl,
+	type CallOptions,
+	type Device,
+	type DeviceInfo,
+	type Point,
+	type WindowMode
+} from '../device.ts';
+import { armClick, clicked, ClickedElsewhere, NoClick } from '../clicked.ts';
+import { FirstTapArm, lostFirstTap } from './firstTap.ts';
+import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
+import { Appium } from './appium.ts';
+import { fold, place, prepareBars } from './bars.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
+import { filmStart, filmStop, type Film } from './film.ts';
+import {
+	crop,
+	estimate,
+	learn,
+	mappingKey,
+	nativeBars,
+	nativeControls,
+	nativeElements,
+	orient,
+	pngSize,
+	predict,
+	same,
+	screenBand,
+	toPoints,
+	viewportBox,
+	type Mapping
+} from './geometry.ts';
+import { Token, guarded } from './lease.ts';
+import { ownLines, takeOwn } from './ownScripts.ts';
+import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
+import {
+	cameraDenied,
+	cameraIsDenied,
+	clearSafariTabs,
+	collectCrashes,
+	collectWdaFailure,
+	gpuCrashSince,
+	provisioned,
+	reboot,
+	type Provisioned
+} from './provision.ts';
+import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { change, hostZone, restore } from './settings.ts';
+import { retry, simctl, until, xcrun } from './shell.ts';
+import * as ui from './ui.ts';
+import {
+	APPS,
+	LISTED_WITHIN,
+	SAFARI,
+	answersWithin,
+	describeScreen,
+	isTablet,
+	parseVersion,
+	safariStarts,
+	startUntilListed,
+	windowModes,
+	type IosTarget
+} from './versions.ts';
+import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
+
+export interface LaunchOptions {
+	/** The site: its blank page is where the browser starts and every scenario begins. */
+	site: Pick<Site, 'url'>;
+	/** This configuration's results folder: the Appium log, crash evidence. */
+	results: string;
+	/** What provisioning made; read from the environment src/cli/run.ts sets when absent. */
+	provisioned?: Provisioned;
+}
+
+/** Which web view a device drives: the browser's page, or an installed web app's. */
+type Chooser = (context: WebContext) => boolean;
+
+const NATIVE = 'NATIVE_APP';
+/** A host command or gesture slower than this is logged, with its time. */
+const SLOW_MS = 5000;
+/** How long several pages without an address are taken for a browser that is only starting (popups.ts). */
+const NAMELESS_MS = 10000;
+/** How often a command looks for a crash of the GPU stand-in while it waits. */
+const GPU_POLL_MS = 10000;
+/** Commands that run while the crash is known and its evidence collected: not cut short by it. */
+const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
+/** Safari's own Page Zoom. */
+const ZOOM_DEFAULT = 100;
+
+/** What a scenario can change, kept so that `reset` puts back only what changed. */
+interface State {
+	colorScheme: 'light' | 'dark';
+	textScale: number;
+	reducedMotion: boolean;
+	/** Undefined: the simulator's own. */
+	timeZone?: string;
+	/** Safari's Page Zoom and desktop site are per site: the origin they were set for. */
+	zoom: { percent: number; origin?: string };
+	desktopSite: { on: boolean; origin?: string };
+	orientation: 'portrait' | 'landscape';
+	window: WindowMode;
+	bars?: 'top' | 'bottom' | 'compact';
+}
+
+/**
+ * Page-to-screen mappings, per viewport (`mappingKey`: the orientation and the viewport's size, so a
+ * page zoom or a window of another size has a key of its own). `calibrated` holds the keys Appium's
+ * calibration measured; any other mapping set under a key (a first estimate, or one the markers taught)
+ * takes the key out of it. Everything that moves the page on the screen (bars placed, page zoom or
+ * desktop site, a window mode or size, a turn, a new session) clears them all; folding the bars drops
+ * only what is not calibrated, as the next scenario starts on the blank page with the bars out again.
+ * A mapping only tells the markers where to look first: what is pressed is where they are found.
+ */
+export class Mappings extends Map<string, Mapping> {
+	readonly calibrated = new Set<string>();
+	override set(key: string, mapping: Mapping, calibrated = false) {
+		if (calibrated) this.calibrated?.add(key);
+		else this.calibrated?.delete(key);
+		return super.set(key, mapping);
+	}
+	override delete(key: string) {
+		this.calibrated.delete(key);
+		return super.delete(key);
+	}
+	override clear() {
+		this.calibrated.clear();
+		super.clear();
+	}
+	/** Drops every mapping that is not Appium's own calibration (after the bars fold). */
+	dropGuesses() {
+		for (const key of [...this.keys()]) if (!this.calibrated.has(key)) super.delete(key);
+	}
+}
+
+/** The simulator, the session and what every view of the device shares. */
+export class Core {
+	browser!: WebdriverIO.Browser;
+	context?: string;
+	/** The chooser the current web context was picked for. */
+	owner?: Chooser;
+	/** The address last opened: which page is the browser's when several are listed. */
+	expected?: string;
+	scale?: number;
+	statusBar = 0;
+	readonly mappings = new Mappings();
+	/** The screen in points by orientation (`screenPoints`): its size changes with nothing else. */
+	readonly screens = new Map<string, { width: number; height: number }>();
+	/** The browser's own pages, whatever tab. */
+	page!: Chooser;
+	/** The web views there before the last press or navigation: what `opened` compares with. */
+	before?: Set<string>;
+	/** Nothing of the browser's own was over the page as the last scenario ended (`windows`). */
+	clear = false;
+	/** The web views listed when the suite last chose its web context, or last saw it kept. */
+	listed = new Set<string>();
+	/** Tabs the page opened and `opened` followed: not the browser's main page. */
+	readonly extra = new Set<string>();
+	/** Whether a window the page opened may be open without the inspector listing it (`openedTab`). */
+	unseenTab = false;
+	state: State;
+	film?: Film;
+	installed?: IosDevice;
+	installs = 0;
+	restarts = 0;
+	shots = 0;
+	/** Since when crash evidence belongs to this browser. */
+	since = new Date();
+	/**
+	 * The time zone the page saw at launch, before any scenario set one: what `reset` puts back. It
+	 * is the host's (the runner's, usually UTC), not HOME_TIME_ZONE: setting that at launch would
+	 * cost a browser restart per configuration (the Mac's own zone, settings.ts `hostZone`).
+	 */
+	pageTimeZone?: string;
+	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
+	hostZone?: string;
+	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
+	keyboardEvidence = 0;
+	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
+	inspectorEvidence = 0;
+	/**
+	 * Whether the next press may be Safari's lost tap (`firstTapLost`): armed by the first move to compact,
+	 * used up by the press after it, lost or not. The simulator's, whatever view presses: kept when Safari
+	 * starts again; a reboot gives none back.
+	 */
+	readonly firstTap: FirstTapArm;
+	readonly appium: Appium;
+	readonly target: IosTarget;
+	readonly screen: Screen;
+	readonly sim: Provisioned;
+	readonly blank: string;
+	readonly results: string;
+
+	constructor(target: IosTarget, screen: Screen, sim: Provisioned, blank: string, results: string) {
+		this.target = target;
+		this.screen = screen;
+		this.sim = sim;
+		this.blank = blank;
+		this.results = results;
+		this.appium = new Appium(join(results, 'appium.log'));
+		this.state = this.baseline();
+		this.firstTap = new FirstTapArm(target, `iOS ${sim.version}`, screen.bars);
+	}
+
+	baseline(): State {
+		return {
+			colorScheme: this.screen.dark ? 'dark' : 'light',
+			textScale: this.screen.text,
+			reducedMotion: false,
+			zoom: { percent: ZOOM_DEFAULT },
+			// Safari on iPad asks for the desktop site unless told otherwise.
+			desktopSite: { on: isTablet(this.target) },
+			orientation: this.screen.turned ? 'landscape' : 'portrait',
+			window: 'full',
+			bars: this.screen.bars
+		};
+	}
+
+	get configured(): IosTarget {
+		return { ...this.target, screen: this.screen };
+	}
+
+	get bundle() {
+		return bundleOf(this.target);
+	}
+
+	async session() {
+		await this.appium.start();
+		this.context = undefined;
+		this.owner = undefined;
+		this.mappings.clear();
+		const started = new Date();
+		try {
+			this.browser = await remote({
+				hostname: '127.0.0.1',
+				port: this.appium.port,
+				path: '/',
+				capabilities: capabilities(this.target, { udid: this.sim.udid, version: this.sim.version, wda: this.sim.wda, blank: this.blank }) as WebdriverIO.Capabilities,
+				connectionRetryCount: 0,
+				connectionRetryTimeout: 20 * 60000,
+				logLevel: 'warn'
+			});
+		} catch (error) {
+			// A session that WDA never answered (xcodebuild's failure, or the client giving up on it first).
+			if (/WebDriverAgent|xcodebuild|UND_ERR_SOCKET/.test(messageOf(error)))
+				await collectWdaFailure(this.sim.udid, this.sim.wda, this.results, started).catch((e: unknown) =>
+					console.log(`The evidence of WDA's failure was not collected: ${messageOf(e)}`)
+				);
+			throw error;
+		}
+		await this.browser.setTimeouts(0, 120000, 30000);
+	}
+}
+
+export async function launch(target: IosTarget, screen: Screen, options: LaunchOptions): Promise<Device> {
+	const sim = options.provisioned ?? provisioned();
+	await mkdir(options.results, { recursive: true });
+	const core = new Core(target, screen, sim, options.site.url('demo', '__ci/blank'), options.results);
+	const info = await describe(core);
+	core.page = browserPage(target);
+	// The main page is the browser's page that is not a tab the page opened.
+	const device = new IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), new Token(), core.bundle);
+	try {
+		await core.session();
+		await show(core);
+		await device.reset();
+		core.pageTimeZone = (await device.sees()).timeZone;
+		await device.prepare();
+	} catch (error) {
+		await device.close().catch(() => {});
+		throw error;
+	}
+	return device;
+}
+
+/** Firefox starts on its own home, which is no page: it is given the blank page to open. */
+async function show(core: Core, sim: ReturnType<typeof simctl> = simctl(core.sim.udid)) {
+	if (core.target.browser === 'firefox') await sim.openUrl(openUrl(core.target, core.blank));
+}
+
+/** The browser's own page: Safari's, or the app's web view (Safari's view service for SFSafariViewController). */
+function browserPage(target: IosTarget): Chooser {
+	if (target.browser === 'safari') return (c) => !c.bundleId || c.bundleId === SAFARI;
+	if (target.browser === 'sfsafariviewcontroller') return (c) => c.bundleId !== SAFARI;
+	return (c) => !c.bundleId || c.bundleId === bundleOf(target);
+}
+
+async function describe(core: Core): Promise<DeviceInfo> {
+	const { target, sim } = core;
+	const app = (await simctl(sim.udid).appInfo(core.bundle)) as unknown as Record<string, unknown>;
+	const version = String(app.CFBundleShortVersionString ?? app.CFBundleVersion ?? sim.version);
+	return {
+		platform: 'ios',
+		browser: target.browser,
+		browserVersion: version,
+		...(target.browser === 'safari' ? {} : { basedOn: `WebKit (iOS ${sim.version})` }),
+		system: `iOS ${sim.version}`,
+		device: target.device,
+		screen: describeScreen(target, core.screen, !IOS_DRAWS_MAP),
+		touch: true
+	};
+}
+
+export class IosDevice implements Device {
+	readonly info: DeviceInfo;
+	readonly orientation: NonNullable<Device['orientation']>;
+	readonly keyboard: NonNullable<Device['keyboard']>;
+	readonly bars: NonNullable<Device['bars']>;
+	readonly popups: NonNullable<Device['popups']>;
+	readonly film: NonNullable<Device['film']>;
+	readonly apply: NonNullable<Device['apply']>;
+	readonly windowing?: Device['windowing'];
+	readonly window?: Device['window'];
+	readonly install?: Device['install'];
+	readonly surroundings: NonNullable<Device['surroundings']>;
+	readonly opened: NonNullable<Device['opened']>;
+	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
+	readonly ownErrors: Device['ownErrors'];
+	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
+	private readonly acted: string[] = [];
+	private calls = 0;
+	readonly core: Core;
+	/** The web view this device drives, where it is a tab the page opened (windows.ts): a tab may close itself. */
+	tab?: string;
+	private tabGoneSince?: number;
+	private readonly chooser: Chooser;
+	readonly token: Token;
+	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
+	readonly app?: string;
+	private readonly onClose?: () => Promise<void>;
+	/** The driver as this view's lease sees it. */
+	readonly driver: WebdriverIO.Browser;
+	readonly native: ui.Native;
+	/** Whether this is the tab the page opened, read from the page that opened it (`throughOpener`). */
+	private readonly through: boolean;
+
+	constructor(core: Core, info: DeviceInfo, chooser: Chooser, token: Token, app?: string, onClose?: () => Promise<void>, through = false) {
+		this.through = through;
+		this.core = core;
+		this.info = info;
+		this.chooser = chooser;
+		this.token = token;
+		this.app = app;
+		this.onClose = onClose;
+		this.driver = guarded(() => core.browser, token);
+		const driver = this.driver;
+		this.native = {
+			get browser() {
+				return driver;
+			},
+			bundle: core.bundle,
+			native: () => this.toNative(),
+			window: async () => (await this.screenPoints()).screen
+		};
+		this.orientation = {
+			get: () => this.guard('orientation', () => this.readOrientation()),
+			set: (to) => this.guard('orientation', () => this.turn(to))
+		};
+		this.keyboard = {
+			shown: () => this.guard('keyboard', () => this.keyboardShown()),
+			hide: () => this.guard('keyboard', () => this.hideKeyboard())
+		};
+		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
+		this.bars = {
+			measure: () => this.guard('bars', async () => this.inPixels((await this.screenPoints()).bars)),
+			fold: (check?: boolean) => this.guard('bars', () => fold(this, check)),
+			...(movable
+				? {
+						place: (where: 'top' | 'bottom' | 'compact') =>
+							this.guard('bars', async () => {
+								const was = core.state.bars ?? core.baseline().bars;
+								await place(this, where);
+								core.firstTap.placed(was, where);
+							})
+					}
+				: {})
+		};
+		this.surroundings = () =>
+			this.guard('surroundings', async () => {
+				const { bars, controls } = await this.screenPoints();
+				return { height: bars.top + bars.bottom, controls };
+			});
+		this.popups = {
+			answer: () => this.guard('popups', () => this.answer()),
+			windows: () => this.guard('popups', () => this.windows())
+		};
+		this.film = {
+			start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
+			stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
+		};
+		this.apply = (settings) => this.guard('apply', () => change(this, settings));
+		const major = parseVersion(core.sim.version).major;
+		if (isTablet(core.target)) {
+			const modes = windowModes(core.sim.version, core.target.device);
+			this.windowing = { modes, set: (mode) => this.guard('windowing', () => setWindow(this, mode)) };
+			if (major >= 26)
+				this.window = {
+					resize: (width, height, ratio) => this.guard('window', () => resize(this, width, height, ratio)),
+					// What is asked for: where the system stops is measured, and logged (windowSize.ts).
+					min: { width: 320, height: 320 },
+					emulated: false
+				};
+		}
+		this.opened = (expect) => this.guard('opened', () => openedTab(this, expect));
+		// What Safari, WebKit and the GPU stand-in left since the last collection.
+		this.collectCrashes = (dir) =>
+			this.guard('crashes', async () => {
+				try {
+					await collectCrashes(core.sim.udid, dir, core.since, token);
+				} finally {
+					core.since = new Date();
+				}
+			});
+		// Safari's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+		if (keepsConsole(core.target, core.sim.version))
+			this.ownErrors = (errors) =>
+				this.guard('ownErrors', async () => {
+					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+					const lines = ownLines(await logs.getLogs('safariConsole'), major);
+					const names = takeOwn(errors, lines);
+					if (names.every(Boolean)) return names;
+					await delay(1000);
+					lines.push(...ownLines(await logs.getLogs('safariConsole'), major));
+					// Only those still without a name: a line already taken is gone from the list.
+					return errors.map((error, i) => names[i] ?? takeOwn([error], lines, errors)[0]);
+				});
+		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
+	}
+
+	/** Another view of the same session, with its own lease. */
+	private view(token: Token) {
+		const view = new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose, this.through);
+		view.tab = this.tab;
+		return view;
+	}
+
+	/**
+	 * A device for another web view of the same session (a tab the page opened, an installed web
+	 * app), under this view's lease.
+	 */
+	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>) {
+		return new IosDevice(this.core, info, chooser, this.token, app, onClose);
+	}
+
+	/**
+	 * A device for the tab the page opened, where the web inspector does not list it: its scripts run in
+	 * the window the page got for it (`KEEP_OPENED`), from the page's own context. Marks, taps and keys
+	 * are the screen's, as for any page, and the screen shows the tab.
+	 */
+	throughOpener(onClose: () => Promise<void>) {
+		return new IosDevice(this.core, { ...this.info }, this.chooser, this.token, this.app, onClose, true);
+	}
+
+	/**
+	 * Safari on iOS 17 never lists a tab its page opens while it runs (rented Mac, 25 Dec 2026, 17.5: every
+	 * sign-in on iPhone and iPad; not after 60 s, nor over a second connection, the tab on the screen).
+	 */
+	get losesTabs() {
+		return this.core.target.browser === 'safari' && parseVersion(this.core.sim.version).major === 17;
+	}
+
+	// ---- Commands, contexts and death -----------------------------------------------------------
+
+	/** Checks the lease; errors that say the browser or driver is gone become DeviceDied. */
+	private async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
+		this.token.check(what);
+		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
+		try {
+			return await (watch ? Promise.race([work(), watch.crashed]) : work());
+		} catch (error) {
+			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
+			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
+		} finally {
+			watch?.stop();
+		}
+	}
+
+	/**
+	 * Rejects with DeviceDied once the simulator's GPU stand-in or WebKit's GPU process left a crash
+	 * report since the browser's evidence was last collected: the command waiting on the page then
+	 * ends within seconds, and the browser is restarted, where it waited for the scenario's 15 minutes.
+	 */
+	private gpuWatch(what: string) {
+		let stopped = false;
+		const crashed = (async (): Promise<never> => {
+			for (;;) {
+				// Beside the work it watches: not one of the suite's waits.
+				await sleep(GPU_POLL_MS);
+				if (stopped) return new Promise<never>(() => {});
+				const report = await gpuCrashSince(this.core.since);
+				if (report && !stopped) throw new DeviceDied(`${what}: the simulator's GPU stand-in crashed (${report}): the page cannot draw or answer`);
+			}
+		})();
+		crashed.catch(() => {});
+		return { crashed, stop: () => (stopped = true) };
+	}
+
+	/** simctl for this simulator, after the lease is checked. */
+	sim() {
+		this.token.check('simctl');
+		return simctl(this.core.sim.udid);
+	}
+
+	private async toNative() {
+		if (this.core.context === NATIVE) return;
+		await this.driver.switchAppiumContext(NATIVE);
+		this.core.context = NATIVE;
+	}
+
+	async contexts(): Promise<WebContext[]> {
+		const listed = (await this.driver.getAppiumContexts()) as unknown as (string | WebContext)[];
+		return listed.map((c) => (typeof c === 'string' ? { id: c } : c));
+	}
+
+	/**
+	 * Switches to this device's web view, waiting for the inspector to list it (cold starts take
+	 * minutes). A browser that is not running, or a page that never comes back, is DeviceDied. A tab the
+	 * page opened that is listed no more while its opener is has closed, which is said within a second: the
+	 * sign-in's closes itself, on iOS 15.5 before the press in it was asked for its click, and was waited for
+	 * for ten minutes with Safari taken for dead (rented Mac, 26 Dec 2026, an iPhone and an iPad).
+	 */
+	async toWeb(timeout = WEBVIEW_TIMEOUT) {
+		const { core } = this;
+		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context);
+		const end = Date.now() + timeout;
+		let gone: number | undefined, nameless: number | undefined;
+		for (;;) {
+			const listed = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW'));
+			const own = listed.filter((c) => this.chooser(c));
+			this.tabGoneSince = tabMissing(listed, this.tab, this.tabGoneSince, Date.now());
+			if (this.tabGoneSince !== undefined && Date.now() - this.tabGoneSince >= TAB_GONE_MS) throw Error(`The tab's window closed: the web inspector lists ${this.tab} no more`);
+			if (starting(own)) {
+				if (nameless === undefined) console.log(`The web inspector lists ${own.length} pages without an address (${own.map((c) => c.id).join(', ')}): the browser is taken for only starting, for up to ${NAMELESS_MS / 1000} s`);
+				nameless ??= Date.now();
+			} else {
+				if (nameless !== undefined) console.log(`After ${Date.now() - nameless} ms the web inspector lists ${own.map((c) => `${c.id} at ${c.url}`).join(', ') || 'no page'}`);
+				nameless = undefined;
+			}
+			// Still nameless after that, they are what they say: several blank pages, told by pickContext.
+			const waiting = nameless !== undefined && Date.now() - nameless < NAMELESS_MS;
+			const chosen = waiting ? undefined : pickContext(own, core.expected);
+			if (chosen) {
+				await this.driver.switchAppiumContext(chosen.id);
+				core.context = chosen.id;
+				core.owner = this.chooser;
+				core.listed = new Set(listed.map((c) => c.id));
+				return;
+			}
+			if (this.app) {
+				// 1: not running (XCUIApplicationState).
+				const state = Number(await this.driver.execute('mobile: queryAppState', { bundleId: this.app }));
+				gone = state === 1 ? (gone ?? Date.now()) : undefined;
+				if (gone && Date.now() - gone > 10000) throw new DeviceDied(`${this.app} is not running`);
+			}
+			if (Date.now() > end) {
+				const kept = await this.inspectorEvidence().catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
+				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2); ${kept}`;
+				if (this.app) throw new DeviceDied(`${message}: the browser is treated as dead`);
+				throw Error(message);
+			}
+			await delay(1000);
+		}
+	}
+
+	/** Whether the web inspector lists a page of this browser within `timeout` ms. */
+	private listed(timeout: number): Promise<boolean> {
+		return answersWithin(timeout, async () => {
+			this.token.check('the page in the web inspector');
+			return (await this.contexts()).some((c) => c.id.startsWith('WEBVIEW') && this.chooser(c));
+		});
+	}
+
+	/**
+	 * Appium follows a page the web inspector newly lists on its own, under the name of the context in
+	 * use and without being asked (CI runs 51295858416 and 51320866412, iOS 15.5: the sign-in window's
+	 * page answered for the page that opened it, so the suite took the window for the page itself, and
+	 * reading back what was typed there in the page's own context found nothing). A web view listed since
+	 * the suite chose its context puts that context back, and the log says so. The new page itself
+	 * stays listed: `opened`, and the checks that no window opened, still find it.
+	 */
+	private async keepPage(context: string) {
+		const { core } = this;
+		const ids = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW')).map((c) => c.id);
+		const added = ids.filter((id) => !core.listed.has(id));
+		core.listed = new Set(ids);
+		if (!added.length || !ids.includes(context)) return;
+		console.log(`The web inspector lists ${added.join(', ')} since ${context} was chosen: Appium may have followed it, ${context} is chosen again`);
+		await this.driver.switchAppiumContext(context);
+	}
+
+	/**
+	 * What the simulator logged of the browser's process, the web inspector's daemon and WebKit's own
+	 * processes while the page did not show, and the screen: kept as `inspector-<n>.log` and `.png`.
+	 * The test apps log their web view's life (apps/WKWebView/main.swift). Returns where.
+	 */
+	private async inspectorEvidence() {
+		const { core } = this;
+		const n = ++core.inspectorEvidence;
+		const process = core.target.browser === 'wkwebview' || core.target.browser === 'sfsafariviewcontroller' ? APPS[core.target.browser].name : 'MobileSafari';
+		const predicate = `process == "${process}" OR process == "webinspectord" OR process BEGINSWITH "com.apple.WebKit" OR eventMessage CONTAINS "ci.compat"`;
+		const log = await xcrun(['simctl', 'spawn', core.sim.udid, 'log', 'show', '--last', '15m', '--style', 'compact', '--predicate', predicate], {
+			timeout: 180000
+		}).catch((e: unknown) => `log show: ${messageOf(e)}`);
+		const file = join(core.results, `inspector-${n}.log`);
+		// The test apps' own account of their web view (apps/WKWebView/main.swift).
+		const own = await this.sim()
+			.getAppContainer(core.bundle, 'data')
+			.then((dir) => readFile(join(String(dir).trim(), 'Library/Caches/ci.log'), 'utf8'))
+			.catch((e: unknown) => `no ci.log: ${messageOf(e)}`);
+		await writeFile(file, `${own}\n\n${log.split('\n').slice(-4000).join('\n')}`);
+		await writeFile(join(core.results, `inspector-${n}.png`), (await this.frame()).png).catch(() => {});
+		return `the simulator's log and the screen are in ${file}`;
+	}
+
+	/** Checks that the web context in use is still listed before work that must not run twice. */
+	private async fresh() {
+		const { core } = this;
+		if (!(await this.contexts()).some((c) => c.id === core.context)) {
+			core.context = undefined;
+			await this.toWeb();
+		}
+	}
+
+	/**
+	 * Runs in the web context. Work that only reads (`rerun`) is run again in the page found anew when
+	 * the old one went away; other work runs once, in a context checked just before.
+	 */
+	private async inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T> {
+		await this.toWeb();
+		if (!rerun) await this.fresh();
+		try {
+			return await work();
+		} catch (error) {
+			if (!rerun || !lostContext(error)) throw error;
+			this.core.context = undefined;
+			await this.toWeb();
+			return work();
+		}
+	}
+
+	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
+		const run = this.through ? inOpened(source) : source;
+		return this.inWeb(() => this.driver.execute(run, ...args) as Promise<T>, rerun);
+	}
+
+	doc() {
+		return this.script<Doc>(DOC, true);
+	}
+
+	viewport() {
+		return this.script<Viewport>(VIEWPORT, true);
+	}
+
+	async ready(timeout = 60000) {
+		await until('the document to be interactive', timeout, async () => /interactive|complete/.test((await this.doc()).ready), 250);
+	}
+
+	// ---- The page ---------------------------------------------------------------------------------
+
+	/** Navigates, then waits for the next document: a new one, or the same one at a new address. */
+	private async navigate(what: string, act: () => Promise<void>, to?: string) {
+		// The driver would take the page that opened it there instead.
+		if (this.through) throw Error(`${what}: the web inspector does not list this tab, and the driver has no hold of it`);
+		await this.snapshot();
+		const before = await this.doc();
+		if (to) this.core.expected = to;
+		await this.inWeb(act, false);
+		let now = before;
+		await until(
+			`a new document after ${what}`,
+			60000,
+			async () => {
+				now = await this.doc();
+				return (now.token !== before.token || now.url !== before.url) && /interactive|complete/.test(now.ready);
+			},
+			200
+		);
+		this.core.expected = now.url;
+	}
+
+	open(url: string) {
+		return this.guard('open', async () => {
+			await this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
+		});
+	}
+
+	back() {
+		return this.guard('back', () => this.navigate('going back', () => this.driver.back()));
+	}
+
+	forward() {
+		return this.guard('forward', () => this.navigate('going forward', () => this.driver.forward()));
+	}
+
+	reload() {
+		return this.guard('reload', () => this.navigate('reloading', () => this.driver.refresh()));
+	}
+
+	call<K extends keyof PageApi>(name: K, args: Parameters<PageApi[K]>, options: CallOptions = {}): Promise<Awaited<ReturnType<PageApi[K]>>> {
+		return this.guard(`call ${String(name)}`, async () => {
+			const timeout = options.timeout ?? 30000;
+			const end = Date.now() + timeout;
+			const late = () => Error(`${String(name)} did not answer within ${Math.round(timeout / 1000)} s`);
+			for (;;) {
+				const id = `c${++this.calls}`;
+				let answer: Answer;
+				try {
+					answer = await this.script<Answer>(START, !!options.again, id, name, args);
+					while (answer.pending) {
+						if (Date.now() > end) throw late();
+						await delay(100);
+						answer = await this.script<Answer>(POLL, true, id);
+					}
+				} catch (error) {
+					// A navigation can take the script's document away mid-command: asked again only when allowed.
+					if (!options.again || error instanceof Abandoned || error instanceof DeviceDied || died(error) || Date.now() > end) throw error;
+					await delay(250);
+					continue;
+				}
+				if (answer.missing || answer.gone) {
+					if (answer.gone && !options.again) throw Error(`The document unloaded during ${String(name)}`);
+					// No bundle yet: the next document is still loading.
+					if (Date.now() > end) throw answer.missing ? Error(`The page has no window.__ci.${String(name)}`) : late();
+					await delay(250);
+					continue;
+				}
+				if (answer.error !== undefined) throw new PageError(`${String(name)} threw in the page: ${answer.error}`);
+				if (name === 'inspect') return (await this.onScreen(args[0] as string | undefined, answer.value as Inspected)) as never;
+				return answer.value as never;
+			}
+		});
+	}
+
+	/**
+	 * On iOS 15, a control the page places outside its visible part by Safari's offset alone
+	 * (`offsetAlone`) is looked for on the screen as it is, the keyboard left where it is: marks the
+	 * screen shows are the visible part's, whatever Safari says, and the page's word is then put
+	 * right, as the log says. A control the screen does not show stays outside.
+	 */
+	private async onScreen(selector: string | undefined, found: Inspected): Promise<Inspected> {
+		if (!selector || parseVersion(this.core.sim.version).major > 15 || !offsetAlone(found)) return found;
+		if (!(await this.drawnNow({ css: selector }))) return found;
+		console.log(`${selector}: outside the visible part only by Safari's offset (${found.top} px), and drawn on the screen: in view`);
+		return { ...found, violation: undefined };
+	}
+
+	/**
+	 * Whether the control's marks show on the screen as it is now: marked in place, not through `seek`,
+	 * which scrolls a control it finds out of reach (by the same wrong offset), and no keyboard put away.
+	 */
+	private async drawnNow(what: { css: string }) {
+		const marked = await this.script<boolean>(
+			`for (const e of document.querySelectorAll('[${TARGET}]')) e.removeAttribute('${TARGET}');
+const e = document.querySelector(arguments[0]);
+if (!e) return false;
+e.setAttribute('${TARGET}', '');
+return true;`,
+			false,
+			what.css
+		);
+		if (!marked) return false;
+		await this.call('paint', [true]);
+		try {
+			for (let look = 0; look < 3; look++) {
+				if (look) await delay(300);
+				const { png } = await this.frame();
+				if ('found' in (await timed('markers', () => findMarkers(png)))) return true;
+			}
+			return false;
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+	}
+
+	// ---- The screen -------------------------------------------------------------------------------
+
+	/** The upright screenshot, its pixels per point and its size. */
+	private frame() {
+		return timed('screenshots', () => this.screenshotNow());
+	}
+
+	private async screenshotNow() {
+		const { core } = this;
+		const file = join(core.results, `.simulator-${++core.shots}.png`);
+		try {
+			// A busy simulator refuses a picture now and then.
+			const asked = Date.now();
+			await retry(3, 1500, () => {
+				this.token.check('screenshot');
+				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
+			});
+			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
+			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
+			const png = await orient(await readFile(file), core.state.orientation === 'landscape');
+			return { png, size: pngSize(png), scale: await this.pixelScale() };
+		} finally {
+			await rm(file, { force: true });
+		}
+	}
+
+	private async pixelScale() {
+		const { core } = this;
+		if (!core.scale) {
+			const info = (await this.driver.execute('mobile: deviceScreenInfo')) as { scale?: number; statusBarSize?: { height?: number } };
+			if (!info?.scale) throw Error('XCUITest gave no screen scale');
+			core.scale = info.scale;
+			core.statusBar = info.statusBarSize?.height ?? 0;
+		}
+		return core.scale;
+	}
+
+	/** The screen in points, the bars over the page and the web views, from the accessibility tree. */
+	async screenPoints() {
+		const frame = await this.frame();
+		const screen = { width: frame.size.width / frame.scale, height: frame.size.height / frame.scale };
+		await this.toNative();
+		const xml = await this.driver.getPageSource();
+		const { webViews } = nativeElements(xml);
+		const bars = nativeBars(xml, screen, this.core.statusBar);
+		const controls = nativeControls(xml);
+		const webView = webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+		this.core.screens.set(this.core.state.orientation, screen);
+		return { frame, screen, bars, controls, webView };
+	}
+
+	private inPixels(bars: { top: number; bottom: number }) {
+		const scale = this.core.scale ?? 1;
+		return { top: Math.round(bars.top * scale), bottom: Math.round(bars.bottom * scale) };
+	}
+
+	private mappingKey(viewport: Viewport) {
+		return mappingKey(viewport, this.core.state.orientation === 'landscape');
+	}
+
+	/**
+	 * Appium's calibration taps an overlay twice: run on the blank page only, where nothing can be
+	 * pressed. Kept per viewport; presses correct it.
+	 */
+	private async calibrate() {
+		if ((await this.doc()).url !== this.core.blank) throw Error('Calibration runs on the blank page only');
+		const key = this.mappingKey(await this.viewport());
+		// Measured for this shape already, and nothing since moved the page on the screen (`Mappings`):
+		// it took 1.5 s a scenario on iOS 15.5 and 14 s on 18.6 (CI run 51320866412).
+		if (this.core.mappings.calibrated.has(key)) return;
+		const mapping = await this.inWeb(() => this.driver.execute('mobile: calibrateWebToRealCoordinatesTranslation') as Promise<Mapping>, false);
+		this.core.mappings.set(key, mapping, true);
+	}
+
+	/** The mapping known for this viewport, or a first estimate from the web view and the bars. */
+	private async mapping(viewport: Viewport): Promise<Mapping | undefined> {
+		const key = this.mappingKey(viewport);
+		const known = this.core.mappings.get(key);
+		if (known) return known;
+		const { webView, bars } = await this.screenPoints();
+		if (!webView) return undefined;
+		const guess = estimate(webView, bars.top, viewport);
+		this.core.mappings.set(key, guess);
+		return guess;
+	}
+
+	// ---- Native input ----------------------------------------------------------------------------
+
+	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
+	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
+		const name = describeControl(what);
+		let again = false,
+			lifted = false;
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			const sought = await this.call('seek', [what]);
+			if (sought !== 'found') {
+				// Which of several, and what keeps each from a press: a menu open but invisible, one covered.
+				const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
+				throw Error(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : 'disabled'}`);
+			}
+			const before = await this.call('target', []);
+			if (!before) throw Error(`${name}: nothing marked`);
+			// A field under the on-screen keyboard can neither be seen nor scrolled to while the keys take the
+			// rest of the window (a phone turned): a person puts the keyboard away first, then presses it.
+			// Not on iOS 15, whose page places its visible part wrong while the keys are up: there the
+			// screen says (no mark shows, below), else a field in sight lost its keys (CI run 51497325102,
+			// iOS 15.5: the PIN dialog's keyboard put away by the press meant to scroll the dialog).
+			if (attempt < 3 && parseVersion(this.core.sim.version).major > 15 && underKeyboard(before) && (await this.keyboardShown())) {
+				await this.hideKeyboard();
+				continue;
+			}
+			const map = await this.mapping(before.viewport);
+			const looked = await this.look(before, map).catch(async (error: unknown) => {
+				// The page drew the control anew after it was marked, before the marks were painted: sought
+				// afresh, as where its place changed (the installed app just opened, rented Mac, iPadOS 26.5,
+				// 26 Dec 2026). With the control still marked it is the error it was.
+				if (await this.call('target', [])) throw error;
+				console.log(`${name}: gone from the page once it was marked (${messageOf(error)}); sought afresh`);
+				return undefined;
+			});
+			if (!looked) continue;
+			let { result, scale } = looked;
+			// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
+			// the screen says which part shows, and the control is marked in that part (a search result
+			// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
+			if (('missing' in result || 'covered' in result) && parseVersion(this.core.sim.version).major === 15 && (await this.keyboardShown())) {
+				const band = await this.bandOnScreen();
+				if (band) {
+					console.log(`${name}: the screen shows the page from ${band[0].toFixed(1)} to ${band[1].toFixed(1)} px down, not where Safari 15 says: marked there`);
+					({ result, scale } = await this.look(before, map, band));
+				} else console.log(`${name}: no mark of it showed with the keys up: the part of the window that shows is not known`);
+			}
+			const after = await this.call('target', []);
+			if (!after || !same(before.rect, after.rect)) continue;
+			if ('found' in result) {
+				if (map) this.core.mappings.set(this.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
+				// The marks prove what is drawn, not who takes the tap: the page's own word on the point to
+				// be pressed, next to them (page `aimed`, as on Android).
+				const elsewhere = await this.call('aimed', []);
+				if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
+				return { at: result.found, scale };
+			}
+			// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS
+			// 17.5 turned, the page's visible part not shrunk by them: 14 fields in CI run 51154186076).
+			// A person puts the keyboard away, then looks again.
+			if (attempt < 3 && 'missing' in result && (await this.keyboardShown())) {
+				await this.hideKeyboard();
+				continue;
+			}
+			// At the foot of the screen, under an iPad's home indicator, which no page knows of: a person
+			// scrolls it up where the page or a box around it has room, and looks again, as on Android under
+			// the gesture handle. Where nothing can scroll it still fails.
+			if (attempt < 3 && !lifted && 'covered' in result) {
+				const by = await this.call('liftFromBottom', [LIFT_EDGE]).catch(() => 0);
+				if (by > 0) {
+					lifted = true;
+					console.log(`${name}: partly covered at the screen's foot; lifted ${Math.round(by)} px and looked at again`);
+					await delay(400);
+					continue;
+				}
+			}
+			// One of the browser's own sheets came over the page during the scenario: Safari asks to save
+			// the password after a sign-in on iOS 18.6 and 26.0 whatever provisioning set (the AutoFill
+			// switch off as well: rented Mac, 24 Dec 2026), and it hid every control after it. Declined as
+			// a person would, named in the log, and looked again; one that is not known still fails here.
+			if (attempt < 3 && ('missing' in result || 'covered' in result)) {
+				const answered = await this.answer();
+				if (answered.length) {
+					console.log(`${name}: ${answered.join(', ')} came over the page; declined, and looked again`);
+					continue;
+				}
+			}
+			// Covered in a page that was still changing: sought once more, once it and the window hold still,
+			// as Android does for a covered one. The coffee page took the place of its sign-in form with the keyboard still
+			// leaving: "50 €" was marked before the app's tab bar was back, and stood half under it from then
+			// on (rented Mac, iOS 15.5, 25 Dec 2026). `seek` scrolls it clear, as a person would; one that is
+			// covered there too fails.
+			if (attempt < 3 && !again && 'covered' in result && (await holdsStill(() => this.call('target', []), delay))) {
+				again = true;
+				console.log(`${name}: ${explainMarkers(result)} (${standing(before)}, window ${viewText(before.viewport)}); it holds still now, and is sought afresh`);
+				continue;
+			}
+			throw Error(`${name}: ${explainMarkers(result)} (${standing(before)}, window ${viewText(before.viewport)}; then ${standing(after)}, window ${viewText(after.viewport)})`);
+		}
+		throw Error(`${name} kept moving while it was looked for`);
+	}
+
+	/** Paints the marked control's marks (in `band`, where given) and looks for them on the screen. */
+	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number }> {
+		await this.call('paint', band ? [band] : []);
+		let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
+		let scale = 1;
+		try {
+			// Screenshots can lag the renderer by a few frames, after a turn above all.
+			for (let look = 0; look < 5 && 'missing' in result; look++) {
+				if (look) await delay(300);
+				const frame = await this.frame();
+				scale = frame.scale;
+					result = await timed('markers', () => findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale)));
+			}
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+		return { result, scale };
+	}
+
+	/**
+	 * The part of the window the screen shows, in the page's CSS pixels (geometry `screenBand`): the
+	 * marked control's marks drawn over all of it tie the page to the screen; the browser's top bars and
+	 * the keys (and the page's own height, right on iOS 15) bound it. Undefined when no mark showed.
+	 */
+	private async bandOnScreen(): Promise<Band | undefined> {
+		const downs = await this.call('paint', [true]);
+		let marks: ReturnType<typeof markerBlobs>;
+		try {
+			const { png } = await this.frame();
+			marks = await timed('markers', () => markerBlobs(png));
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+		const viewport = await this.viewport();
+		const { frame, screen, bars, webView } = await this.screenPoints();
+		const keys = (await ui.keysTop(this.native)) ?? screen.height;
+		// With the keys up iOS 15 lists no web view (CI run 51497325102, iOS 15.5): Safari's page then
+		// spans the screen's width below its top bars, as `estimate` takes it.
+		const pixelsPerCss = ((webView?.width ?? screen.width) * frame.scale) / viewport.visual.width;
+		const top = Math.max(bars.top, webView?.y ?? 0) * frame.scale;
+		const bottom = Math.min(top + viewport.visual.height * pixelsPerCss, keys * frame.scale, (screen.height - bars.bottom) * frame.scale);
+		return screenBand(marks, downs, { top, bottom }, pixelsPerCss);
+	}
+
+	locate(what: { css: string; text?: string }) {
+		return this.guard('locate', async () => (await this.mark(what)).at);
+	}
+
+	actionNotes() {
+		return this.acted.splice(0);
+	}
+
+	press(what: { css: string; text?: string }) {
+		return this.guard('press', async () => {
+			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
+			const firstTap = this.core.firstTap.take();
+			for (let attempt = 0; ; attempt++) {
+				const { at, scale } = await this.mark(what);
+				await this.snapshot();
+				// Before the arm: nothing runs between the arm and the tap.
+				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
+				const p = toPoints(at, scale);
+				const armed = await armClick(this);
+				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
+				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
+				// something else is no press made: once more, marked anew, and said with the scenario.
+				let note: string | ClickedElsewhere | null | undefined;
+				try {
+					note = await clicked(this, what, armed);
+				} catch (error) {
+					// Never more than two taps: either cause gives the first one, and only the first, again.
+					if (attempt === 0 && error instanceof ClickedElsewhere) note = error;
+					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
+						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
+						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
+						console.log(line);
+						this.acted.push(line);
+						continue;
+					} else throw error;
+				}
+				if (note instanceof ClickedElsewhere) {
+					const line = `${note.message}: pressed once more, marked anew`;
+					console.log(line);
+					this.acted.push(line);
+					await delay(1000);
+					continue;
+				}
+				if (note) console.log(`${describeControl(what)}: ${note}`);
+				break;
+			}
+			await delay(300);
+			// The markers were erased before the press: none may be left over the screen after it.
+			const { png } = await this.frame();
+			if (!(await timed('markers', () => markersGone(png)))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
+		});
+	}
+
+	fill(what: { css: string }, text: string) {
+		return this.guard('fill', async () => {
+			await this.press(what);
+			await this.keysUp(what.css);
+			// The field the keyboard types into; Safari on iPadOS 27 marks none, and the keys then go to
+			// whatever has the focus, as a keyboard's would.
+			const [field] = await ui.find(this.native, '-ios predicate string', 'hasKeyboardFocus == true');
+			if (field) {
+				await this.driver.elementClear(field);
+				await this.driver.elementSendKeys(field, text);
+			} else {
+				this.token.check('keys');
+				const answer = await fetch(`${this.core.appium.url}/session/${this.driver.sessionId}/keys`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ value: [...text] })
+				});
+				if (!answer.ok) throw Error(`No key reached ${what.css}: ${await answer.text()}`);
+			}
+			await delay(500);
+			// What the page has is what counts.
+			const value = await this.script<string | null>(FOCUSED_VALUE, true);
+			if (value !== text) throw Error(`${what.css} holds ${JSON.stringify(value)} after typing ${JSON.stringify(text)}`);
+		});
+	}
+
+	swipe(from: Point, to: Point, ms = 300) {
+		return this.guard('swipe', async () => {
+			const scale = await this.pixelScale();
+			await ui.flick(this.native, toPoints(from, scale), toPoints(to, scale), ms);
+			this.core.mappings.clear();
+			await delay(800);
+		});
+	}
+
+	screenshot(of: 'viewport' | 'screen') {
+		return this.guard('screenshot', async () => {
+			if (of === 'screen') return (await this.frame()).png;
+			const viewport = await this.viewport();
+			const { frame, bars, webView } = await this.screenPoints();
+			if (!webView) throw Error('No web view on the screen');
+			const { box, pixelsPerCss } = viewportBox(webView, bars, viewport, frame.scale, frame.size);
+			// At the page's own device pixel ratio, Page Zoom or not.
+			const ratio = viewport.devicePixelRatio;
+			const size =
+				Math.abs(pixelsPerCss - ratio) > 0.01 * ratio
+					? { width: Math.round(viewport.visual.width * ratio), height: Math.round(viewport.visual.height * ratio) }
+					: undefined;
+			return crop(frame.png, box, size);
+		});
+	}
+
+	// ---- Turning, keyboard, bars, popups ---------------------------------------------------------
+
+	private async readOrientation(): Promise<'portrait' | 'landscape'> {
+		return /LANDSCAPE/i.test(await this.driver.getOrientation()) ? 'landscape' : 'portrait';
+	}
+
+	/** Also for the windows (windows.ts), whose touches need an upright screen. */
+	async turn(to: 'portrait' | 'landscape') {
+		const { core } = this;
+		core.state.orientation = to;
+		core.mappings.clear();
+		try {
+			await this.driver.setOrientation(to === 'landscape' ? 'LANDSCAPE' : 'PORTRAIT');
+		} catch (error) {
+			// WDA can report a failed turn before UIKit updates; the screen and the page decide below.
+			if (!/Unable To Rotate Device/i.test(String(error))) throw error;
+		}
+		await until(`the device to turn ${to}`, 30000, async () => {
+			if ((await this.readOrientation()) !== to) return false;
+			// Half of a screen on its side is higher than wide: such a window says nothing of the turn.
+			if (core.state.window !== 'full') return true;
+			const v = await this.viewport();
+			return v.innerWidth > v.innerHeight === (to === 'landscape');
+		});
+		await delay(500);
+	}
+
+	private keyboardShown() {
+		return this.driver.isKeyboardShown();
+	}
+
+	/**
+	 * Waits for the on-screen keyboard after a field was pressed. An iPad that shows its keyboard
+	 * minimized, as the shortcut bar at the bottom (CI, iPadOS 15.5: every field after the first time
+	 * the keyboard was put away), gets its keys back the way a person brings them up: the bar's
+	 * keyboard button. A sheet of the system in the keyboard's place (iOS 26.5's "Never Forget a
+	 * Password Again") is declined and the field pressed again, as a person would. Without the keys, what is on the screen
+	 * and the simulator's keyboard settings are kept in the results, and the fill fails: nothing is
+	 * typed around the on-screen keyboard.
+	 */
+	private async keysUp(css: string) {
+		const tablet = isTablet(this.core.target);
+		const pressed = Date.now();
+		let raised: string | undefined;
+		let answered: string[] | undefined;
+		try {
+			await until('the software keyboard', 20000, async () => {
+				if (await this.keyboardShown()) return true;
+				if (!answered && Date.now() - pressed > 2000) {
+					answered = await this.answer();
+					if (answered.length) {
+						// Declined, it leaves the field with the page's focus and no keys (rented Mac, iOS 26.5:
+						// none in 18 s): a person presses the field again.
+						console.log(`${this.info.device} showed no keys: ${answered.join(', ')} stood in their place; ${css} pressed again`);
+						await this.press({ css });
+						return false;
+					}
+				}
+				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
+				return false;
+			});
+		} catch (error) {
+			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
+			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} for the minimized keyboard)` : ''}; ${kept}`, { cause: error });
+		}
+		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
+	}
+
+	/**
+	 * The minimized keyboard brought back as a person does: the shortcut bar's "Keyboard" button opens
+	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
+	 * "Show Keyboard" brings the keys. Returns what was pressed, or nothing.
+	 */
+	private async raiseKeys(): Promise<string | undefined> {
+		const pressed: string[] = [];
+		for (const step of [0, 1]) {
+			const [show] = await ui.displayed(this.native, ui.labelled(['Show Keyboard']));
+			if (show) {
+				await this.driver.elementClick(show);
+				return [...pressed, '"Show Keyboard"'].join(', then ');
+			}
+			if (step) break;
+			const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+			const { height } = await this.native.window();
+			for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
+				if (page.has(id)) continue;
+				const r = (await this.driver.getElementRect(id)) as { y: number };
+				if (r.y < height / 2) continue;
+				pressed.push(`"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"`);
+				await this.driver.elementClick(id);
+				await delay(700);
+				break;
+			}
+			if (!pressed.length) return undefined;
+		}
+		return pressed.join(', then ');
+	}
+
+	/**
+	 * What shows where the keyboard should be, kept as `keyboard-<n>.json` and the screen's
+	 * accessibility tree beside it: the focused field, every keyboard element and the buttons along the
+	 * bottom of the screen with their frames, and the simulator's keyboard settings. Returns where.
+	 */
+	private async keyboardEvidence(css: string) {
+		const { core } = this;
+		const n = ++core.keyboardEvidence;
+		await this.toNative();
+		const frames = async (predicate: string) => {
+			const found: { type: string; label: string; rect: unknown }[] = [];
+			for (const id of await ui.displayed(this.native, predicate))
+				found.push({
+					type: String(await this.driver.getElementAttribute(id, 'type')),
+					label: await ui.labelOf(this.native, id),
+					rect: await this.driver.getElementRect(id)
+				});
+			return found;
+		};
+		const { height } = await this.native.window();
+		const bottom = (await frames('type IN {"XCUIElementTypeButton", "XCUIElementTypeKey"}')).filter(
+			(e) => (e.rect as { y: number }).y > height * 0.7
+		);
+		const prefs: Record<string, string> = {};
+		for (const domain of ['com.apple.keyboard.preferences', 'com.apple.Preferences', 'com.apple.Accessibility'])
+			prefs[domain] = await this.sim()
+				.spawnProcess(['defaults', 'read', domain])
+				.then((r) => r.stdout, (e: unknown) => `unread: ${messageOf(e)}`);
+		const file = join(core.results, `keyboard-${n}.json`);
+		await writeFile(
+			file,
+			JSON.stringify(
+				{
+					field: css,
+					at: new Date().toISOString(),
+					focused: await frames('hasKeyboardFocus == true'),
+					keyboards: await frames('type == "XCUIElementTypeKeyboard"'),
+					bottom: bottom.slice(0, 40),
+					prefs
+				},
+				null,
+				'\t'
+			)
+		);
+		await writeFile(join(core.results, `keyboard-${n}.xml`), await this.driver.getPageSource());
+		return `what showed instead is in ${file}`;
+	}
+
+	private async hideKeyboard() {
+		if (!(await this.keyboardShown())) return;
+		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
+		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
+		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
+		// on an iPad the field is left instead, as a tap beside it would leave it.
+		if (isTablet(this.core.target)) await this.script(BLUR, false);
+		if (await this.keyboardShown()) await this.driver.hideKeyboard().catch(() => {});
+		// Safari's form bar above the keys on iPhone.
+		if (await this.keyboardShown()) {
+			const [done] = await ui.displayed(this.native, ui.labelled(['Done']));
+			if (done) await this.driver.elementClick(done);
+		}
+		// The number pad has no key that puts it away, and Safari 15 with its tab bar at the bottom shows
+		// no form bar with Done over it (CI, iOS 15.5, the PIN field): the field is left, as a tap beside
+		// it would leave it.
+		if (await this.keyboardShown()) await this.script(BLUR, false);
+		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown()));
+	}
+
+	/** At launch: the configuration's bar position exists here and took effect. */
+	async prepare() {
+		const { core } = this;
+		if (core.target.browser === 'safari' && !(await cameraIsDenied(core.sim.udid, this.token))) {
+			// Its database exists now that Safari loaded the blank page; written with Safari stopped.
+			await this.sim().terminateApp(SAFARI);
+			await cameraDenied(core.sim.udid, true, this.token);
+			await this.reopenNow(core.blank);
+		}
+		await prepareBars(this);
+	}
+
+	private async answer(): Promise<string[]> {
+		const answered: string[] = [];
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		for (const popup of POPUPS) {
+			if (!(await ui.displayed(this.native, popup.find)).length) continue;
+			if (popup.keyboardDown && (await this.keyboardShown())) continue;
+			const decline = (await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id));
+			if (!decline) continue;
+			await this.driver.elementClick(decline);
+			answered.push(popup.name);
+			await delay(800);
+		}
+		return answered;
+	}
+
+	private async windows(): Promise<string[]> {
+		const names = await this.covers();
+		// Seen clear as the scenario ended: the next reset need not look again.
+		this.core.clear = !names.length;
+		return names;
+	}
+
+	/**
+	 * What of Safari's or the system's own covers the page: an alert or a sheet, a popover or menu (the
+	 * region that closes it), or something modal that leaves the web view taking no touch. iPadOS 15's
+	 * "Settings for 127.0.0.1" sheet, opened by a press meant for the page menu's button, was none of
+	 * the first and covered Safari for every later scenario (CI run 51320866412). With the keyboard up
+	 * the web view's middle may be under the keys: then only alerts, sheets and popovers count.
+	 */
+	private async covers(): Promise<string[]> {
+		const names: string[] = [];
+		for (const id of await ui.displayed(this.native, COVERS)) {
+			// Gone between being found and being read: it covers nothing.
+			const label = await ui.labelOf(this.native, id).catch((error: unknown) => ui.gone(error) || undefined);
+			if (label !== undefined) names.push(label || 'an untitled alert, sheet or menu');
+		}
+		if (names.length || (await this.keyboardShown())) return names;
+		const [view] = await ui.find(this.native, '-ios class chain', '**/XCUIElementTypeWebView');
+		if (!view || String(await this.driver.getElementAttribute(view, 'hittable')) !== 'false') return names;
+		const [bar] = await ui.displayed(this.native, 'type == "XCUIElementTypeNavigationBar"');
+		const title = bar ? await ui.labelOf(this.native, bar) : '';
+		return [`${title || 'something'} over the page, which takes no touch`];
+	}
+
+	/**
+	 * Closes what covers the page, as a person would (its Done, Cancel or Close, or a touch outside a
+	 * menu), else by starting the browser again; says what it was. Nothing of the page's own is pressed.
+	 */
+	private async uncover(): Promise<string[]> {
+		const found = await this.covers();
+		if (!found.length) return found;
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const closer = (await ui.displayed(this.native, ui.labelled(CLOSERS))).find((id) => !page.has(id));
+			const id = closer ?? (await ui.displayed(this.native, 'name == "PopoverDismissRegion"'))[0];
+			if (!id) break;
+			await this.driver.elementClick(id);
+			await delay(800);
+			if (!(await this.covers()).length) return found;
+		}
+		await this.reopenNow(this.core.blank);
+		return found;
+	}
+
+	// ---- Settings ---------------------------------------------------------------------------------
+
+	async sees() {
+		return this.script<Sees>(SEES, true);
+	}
+
+	// ---- Windows of the iPad ---------------------------------------------------------------------
+
+	// ---- Tabs the page opens ----------------------------------------------------------------------
+
+	/** The web views there now: what a tab opened by the next action is told apart from. */
+	private async snapshot() {
+		this.core.before = new Set((await this.contexts()).map((c) => c.id));
+	}
+
+	// ---- Installed web app (iOS 26 and later) ----------------------------------------------------
+
+	// ---- Lifecycle --------------------------------------------------------------------------------
+
+	reset() {
+		return this.guard('reset', async () => {
+			const { core } = this;
+			// What the scenario before took, by kind of work (timing.ts).
+			await writeTiming(core.results);
+			// A scenario that ended in failure may have left something of the browser's own over the page:
+			// closed first, so that one mistake costs one scenario, not every later one.
+			const left = core.clear ? [] : await this.uncover();
+			core.clear = false;
+			if (left.length) console.log(`Over the page as the scenario began, closed: ${left.join('; ')}`);
+			if (core.installed && core.installed !== this) await core.installed.close();
+			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
+			await restore(this);
+			const turned = core.screen.turned ? 'landscape' : 'portrait';
+			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
+			await this.hideKeyboard();
+			await closeTabs(this);
+			await this.open(core.blank);
+			// Without it presses start from an estimate; the markers still decide.
+			await this.calibrate().catch((error: Error) => {
+				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+				console.warn(`No calibration: ${error.message}`);
+			});
+		});
+	}
+
+	lease() {
+		const token = new Token('lease');
+		return Object.assign(this.view(token), { abandon: () => token.abandon() });
+	}
+
+	/** Quickly, through a lease of its own, abandoned when the answer is late: nothing keeps running. */
+	async alive() {
+		this.token.check('alive');
+		const token = new Token('liveness check');
+		const probe = this.view(token);
+		let timer: NodeJS.Timeout | undefined;
+		try {
+			return await Promise.race([
+				probe.script<number>('return 1', true).then(
+					(one) => one === 1,
+					() => false
+				),
+				new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), 15000)))
+			]);
+		} finally {
+			clearTimeout(timer);
+			token.abandon();
+		}
+	}
+
+	/**
+	 * A dead browser comes back on the blank page: the evidence of its death is kept, the simulator is
+	 * rebooted (its graphics may have gone with the browser) and configured again as provisioning left
+	 * it, and a new session starts.
+	 */
+	restart() {
+		return this.guard('restart', async () => {
+			const { core } = this;
+			await collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since, this.token).catch((error: Error) => {
+				if (error instanceof Abandoned) throw error;
+			});
+			core.since = new Date();
+			await filmStop(this).catch((error: Error) => {
+				if (error instanceof Abandoned) throw error;
+			});
+			await Promise.race([this.driver.deleteSession().catch(() => {}), delay(15000)]);
+			this.token.check('restart');
+			// A server whose old session still holds it refuses the next ("Maximum occupation time is
+			// exceeded in queue 1", CI run 51154186076, after a map page hung WebDriverAgent on iOS 18.6):
+			// the next session starts on a server of its own.
+			await core.appium.stop();
+			core.installed = undefined;
+			core.scale = undefined;
+			await reboot(core.sim.udid, core.configured, this.token);
+			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
+			// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
+			const before = core.state;
+			core.state = {
+				...core.baseline(),
+				reducedMotion: before.reducedMotion,
+				zoom: before.zoom,
+				desktopSite: before.desktopSite,
+				window: parseVersion(core.sim.version).major >= 26 || before.window === 'stage-manager' ? before.window : 'full'
+			};
+			await core.session();
+			await show(core, this.sim());
+			await this.reset();
+			await this.prepare();
+		});
+	}
+
+	reopen(url: string) {
+		return this.guard('reopen', () => this.reopenNow(url));
+	}
+
+	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
+	private async firstTapLost(error: unknown): Promise<boolean> {
+		if (!(error instanceof NoClick)) return false;
+		const keyboardUp = await this.keyboardShown().catch(() => true);
+		return lostFirstTap(error, { system: this.info.system, keyboardUp });
+	}
+
+	/** The browser ended and started fresh at the address: Safari with no tab restored. */
+	async reopenNow(url: string) {
+		const { core } = this;
+		const bundle = core.bundle;
+		const end = async () => {
+			await this.sim().terminateApp(bundle).catch(() => {});
+			await delay(1500);
+			core.context = undefined;
+			core.expected = url;
+			core.mappings.clear();
+		};
+		if (core.target.browser === 'safari') {
+			const starts = await startUntilListed(
+				safariStarts(core.sim.version),
+				async (n) => {
+					await end();
+					// Started again, it brings back the one tab the first start opened (versions.ts `safariStarts`).
+					if (n > 1) {
+						await this.sim().launchApp(bundle);
+						return;
+					}
+					await clearSafariTabs(core.sim.udid, this.token);
+					await this.sim().openUrl(url);
+				},
+				() => this.listed(LISTED_WITHIN)
+			);
+			if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
+		} else {
+			await end();
+			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
+			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
+			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,
+			// WKWebView on iOS 15.5).
+			const environment = core.state.timeZone ? { TZ: core.state.timeZone } : undefined;
+			await this.driver.execute('mobile: launchApp', { bundleId: bundle, arguments: launchArguments(core.target, url), ...(environment && { environment }) });
+			if (core.target.browser === 'firefox') await this.sim().openUrl(openUrl(core.target, url));
+		}
+		await this.toWeb();
+		await this.ready();
+	}
+
+	async close() {
+		this.token.check('close');
+		if (this.onClose) return this.onClose();
+		const { core } = this;
+		await timed('film', () => filmStop(this)).catch((error: Error) => {
+			if (error instanceof Abandoned) throw error;
+			console.warn(`The last film was not finished: ${error.message}`);
+		});
+		// The Mac's own time zone, which the last scenario may have changed, as it was.
+		if (core.state.timeZone !== undefined)
+			await hostZone(this, undefined).catch((error: Error) => console.warn(`The Mac's time zone was not put back: ${error.message}`));
+		await writeTiming(core.results);
+		await Promise.race([this.driver.deleteSession().catch(() => {}), sleep(30000)]);
+		this.token.check('close');
+		await core.appium.stop();
+	}
+
+	// ---- Films ------------------------------------------------------------------------------------
+
+}
+
+/**
+ * Whether a control's middle is outside the part of the window that shows, which the on-screen
+ * keyboard shrinks (the visual viewport): above it or below it.
+ */
+export function underKeyboard(target: { rect: { y: number; height: number }; viewport: Viewport }) {
+	const middle = target.rect.y + target.rect.height / 2;
+	const { offsetTop, height } = target.viewport.visual;
+	return middle < offsetTop || middle > offsetTop + height;
+}
+
+/**
+ * iOS 15's Safari gives the visible part a wrong offset while the keyboard is up: 133.5 and 203 px
+ * down the page, where the screen showed the PIN field whole above the keys, the height right to the
+ * half pixel (CI run 51320866412, iOS 15.5: "keyboard covering part of the page", "turning while
+ * typing"). Whether a control the page places outside its visible part is outside by that offset
+ * alone: inside, were the offset 0, with the width and height the page gives.
+ */
+export function offsetAlone(found: Pick<Inspected, 'violation' | 'left' | 'top' | 'width' | 'height' | 'rect'>) {
+	if (found.violation !== 'Control outside visible viewport' || !found.rect || !(found.top > 1)) return false;
+	const [left, top, right, bottom] = found.rect;
+	return top >= -1 && bottom <= found.height + 1 && left >= found.left - 1 && right <= found.left + found.width + 1;
+}
+
+/** For the unit tests of leases: the device's classes, built around a stand-in driver. */
+export const internals = { Core, IosDevice };

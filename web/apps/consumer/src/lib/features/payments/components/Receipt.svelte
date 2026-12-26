@@ -54,7 +54,12 @@
 </script>
 
 <Paper tooth={16} ring={invoice.status === 'expired' ? 'danger' : 'default'}>
-	<article class="receipt" aria-label={m.payments_receipt_label({ id: invoice.id })}>
+	<article
+		class="receipt"
+		aria-label={invoice.status === 'paid'
+			? m.payments_receipt_label({ id: invoice.id })
+			: m.payments_invoice_number({ id: invoice.id })}
+	>
 		<header class="head">
 			<div class="issuer">
 				<span class="issuer-name">{m.payments_receipt_issuer()}</span>
@@ -273,6 +278,45 @@
 	@container payments (width >= 480px) {
 		.receipt {
 			padding: var(--sp-6) var(--sp-7) var(--sp-7);
+		}
+	}
+
+	/* The stamp goes under the issuer, and the total stays on one line. */
+	:global(html[data-large-text]) .head,
+	:global(html[data-large-text]) .sum {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .total {
+		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 15cqi);
+	}
+
+	/* The same on a zoomed page, and an item's amount goes under its name. */
+	@media (width < 320px) {
+		.head,
+		.sum {
+			flex-wrap: wrap;
+		}
+
+		.total {
+			font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 15cqi);
+		}
+
+		.item {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.amount {
+			text-align: start;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: the stamp, turned as it is, stays on the paper. */
+	@media (width < 160px) {
+		.stamp {
+			padding-inline: 5px;
+			font-size: min(0.6875rem, 8.4vw);
+			letter-spacing: 0.04em;
 		}
 	}
 </style>

@@ -10,6 +10,19 @@
 	let { palette, scheme }: Props = $props();
 
 	const average = formatNumber(28.4, { minimumFractionDigits: 1 });
+
+	/**
+	 * Browsers without container units take them from the window (legacyStyles.ts), of which this picture
+	 * is a third: there it says its own width.
+	 */
+	function measured(preview: HTMLElement) {
+		if (CSS.supports('width: 1cqi')) return;
+		const say = () => preview.style.setProperty('--cqi', `${preview.clientWidth / 100}px`);
+		say();
+		const widths = new ResizeObserver(say);
+		widths.observe(preview);
+		return () => widths.disconnect();
+	}
 </script>
 
 <!--
@@ -17,7 +30,13 @@
 	data-palette and data-theme (see tokens.css). Narrow, it is a phone with a tab bar; wide, a
 	window with a sidebar. The selection steps through the destinations, as Android's previews do.
 -->
-<div class="preview" data-palette={palette} data-theme={scheme} aria-hidden="true">
+<div
+	class="preview"
+	data-palette={palette}
+	data-theme={scheme}
+	aria-hidden="true"
+	{@attach measured}
+>
 	<div class="screen">
 		<div class="nav">
 			<span class="logo"></span>
@@ -57,6 +76,7 @@
 	.preview {
 		container: preview / inline-size;
 		inline-size: 100%;
+		min-inline-size: 0;
 		color: var(--text);
 	}
 
@@ -64,6 +84,7 @@
 		position: relative;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		aspect-ratio: 9 / 15;
 		overflow: hidden;
 		border-radius: 12px;
@@ -113,7 +134,8 @@
 
 	.numeral {
 		color: var(--accent-text);
-		font: 500 17cqi / 1 var(--font-display);
+		font: 500 1.5rem / 1 var(--font-display);
+		font-size: 17cqi;
 		letter-spacing: -0.03em;
 	}
 
@@ -431,6 +453,16 @@
 	@media (prefers-reduced-motion: reduce) {
 		.indicator {
 			animation: none;
+		}
+	}
+
+	/* Without container queries it is always the phone, no wider than one is drawn. */
+	@supports not (container-type: inline-size) {
+		.preview {
+			/* As a container is by itself: of two on top of each other the lower one's tab bar stays below. */
+			isolation: isolate;
+			max-inline-size: 180px;
+			margin-inline: auto;
 		}
 	}
 </style>

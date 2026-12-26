@@ -4,8 +4,23 @@ import { route, text } from '../../router.ts';
 /** The length of the open test stream the demo's recordings play, in seconds. */
 export const DEMO_LECTURE_SECONDS = 635;
 
-/** The demo has no lectures of its own: every recording plays this open test stream. */
-const STREAM = 'https://test-streams.mux.dev/x36xhzz';
+/**
+ * The demo has no lectures of its own: every recording plays one stream, the open test stream, or the
+ * one a build names in `VITE_DEMO_STREAM`, resolved against the page (the compatibility suite builds
+ * the demo with `/__ci/stream`, a recording its test site makes, so no test needs the Internet).
+ */
+function stream(): string {
+	const named = import.meta.env.VITE_DEMO_STREAM;
+	return named
+		? new URL(named, location.href).href.replace(/\/$/, '')
+		: 'https://test-streams.mux.dev/x36xhzz';
+}
+
+/**
+ * The open stream's lowest rendition says HE-AAC. A named stream has the same AAC-LC sound at every
+ * rendition, as the suite's does: switching decoders for it would test nothing.
+ */
+const LOW_AUDIO = import.meta.env.VITE_DEMO_STREAM ? 'mp4a.40.2' : 'mp4a.40.5';
 
 const RENDITIONS = [
 	[
@@ -21,7 +36,7 @@ const RENDITIONS = [
 		'url_6/193039199_mp4_h264_aac_hq_7.m3u8'
 	],
 	[
-		'BANDWIDTH=460560,CODECS="mp4a.40.5,avc1.420016",RESOLUTION=512x288',
+		`BANDWIDTH=460560,CODECS="${LOW_AUDIO},avc1.420016",RESOLUTION=512x288`,
 		'url_4/193039199_mp4_h264_aac_7.m3u8'
 	]
 ] as const;
@@ -52,7 +67,7 @@ export const routes = [
 			}
 			const lines = RENDITIONS.flatMap(([info, uri]) => [
 				`#EXT-X-STREAM-INF:PROGRAM-ID=1,${info}`,
-				`${STREAM}/${uri}`
+				`${stream()}/${uri}`
 			]);
 			return text(['#EXTM3U', ...lines, ''].join('\n'), 'application/vnd.apple.mpegurl');
 		}

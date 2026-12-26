@@ -1,15 +1,9 @@
 <script lang="ts" module>
-	export interface Booked {
+	import type { BookedSeat } from '../bookings.ts';
+
+	export interface Booked extends BookedSeat {
 		/** Affluences' id for it, when it gave one. */
 		id: number | null;
-		library: string;
-		place: string | null;
-		zone: string;
-		seat: string;
-		/** On the library's wall clock. */
-		start: Date;
-		end: Date;
-		duration: number;
 	}
 </script>
 
@@ -23,7 +17,7 @@
 	import { saveCalendarEvent } from '#lib/ui/files.ts';
 	import Outcome from '#lib/ui/Outcome.svelte';
 	import { durationLabel, whenLong } from '../format.ts';
-	import { homeHref, reservationHref } from '../links.ts';
+	import { bookingsHref, reservationHref } from '../links.ts';
 
 	interface Props {
 		booked: Booked;
@@ -63,7 +57,7 @@
 		{#if booked.id !== null}
 			<Button variant="solid" href={reservationHref(booked.id)}>{m.library_view_booking()}</Button>
 		{:else}
-			<Button variant="solid" href={homeHref()}>{m.library_go_to_bookings()}</Button>
+			<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 		{/if}
 		<Button icon={IconCalendarPlus} onclick={addToCalendar}>{m.library_add_calendar()}</Button>
 	{/snippet}

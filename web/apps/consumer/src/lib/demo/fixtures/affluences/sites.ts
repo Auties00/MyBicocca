@@ -183,6 +183,15 @@ const DETAILS: Record<
 	}
 };
 
+/** What Affluences' site pages list; the names come in the site's language. */
+const SERVICES = [
+	{ type: 'accessibility', name: 'Accessibilità' },
+	{ type: 'power', name: 'Prese elettriche' },
+	{ type: 'wifi', name: 'Wi-Fi' },
+	{ type: 'ac', name: 'Aria condizionata' },
+	{ type: 'study_room', name: 'Sale studio' }
+];
+
 const notFound = () =>
 	json({ error: { code: 'site_not_found', message: 'Site not found' } }, { status: 404 });
 
@@ -250,6 +259,11 @@ export const routes = [
 			}
 		});
 	}),
+	route(`GET ${APP}/sites/:id/details`, (request) =>
+		libraryKey(request.params.id) === undefined
+			? notFound()
+			: json({ data: { services: SERVICES, infos: [] } })
+	),
 	route(`GET ${APP}/sites/:id`, (request) => {
 		const key = libraryKey(request.params.id);
 		if (key === undefined) return notFound();

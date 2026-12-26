@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { session } from '#lib/data/session.svelte.ts';
 	import CourseLayout from '#lib/features/course/components/CourseLayout.svelte';
 	import CourseListPane from '#lib/features/elearning/components/CourseListPane.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -54,7 +55,9 @@
 			{#snippet list()}
 				<!-- Mounted only beside a course, so a phone never loads what the pane shows. -->
 				{#if twoPanes}
-					<CourseListPane current={data.courseId} />
+					{#key session.current?.account.id}
+						<CourseListPane current={data.courseId} />
+					{/key}
 				{/if}
 			{/snippet}
 		</ListDetail>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Days of a month</title>
+<!-- The first day fills its square, the second only its line; the third square is large and holds more,
+     and the fourth day reaches over its square with a box of its own. -->
+<style>
+	body { margin: 0; font: 13px/1 sans-serif; }
+	[role="row"] { display: flex; gap: 4px; }
+	[role="gridcell"] { width: 46px; height: 48px; background: #eee; }
+	button { width: 100%; height: 100%; padding: 0; border: 0; font: inherit; }
+	button.low { height: 13px; }
+	.over { position: relative; }
+	.over button::before { content: ''; position: absolute; inset: 0; }
+	.wide { width: 120px; height: 90px; }
+	.wide button { height: 24px; }
+</style>
+</head>
+<body>
+<main>
+	<div role="grid" aria-label="May">
+		<div role="row">
+			<div role="gridcell"><button>1</button></div>
+			<div role="gridcell"><button class="low">2</button></div>
+			<div role="gridcell" class="wide"><button>3</button></div>
+			<div role="gridcell" class="over"><button class="low">4</button></div>
+		</div>
+	</div>
+</main>
+</body>
+</html>

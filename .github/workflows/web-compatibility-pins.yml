@@ -1,0 +1,133 @@
+name: Web compatibility pins
+
+# Once a week: pins what can be pinned unattended (the StatCounter snapshot, the desktop releases the
+# matrix asks for, the chromedriver of every milestone Brave, Vivaldi and Opera may be on), takes the
+# durations main's last run measured, and checks that every pinned download still resolves. The
+# changes go into one pull request, refreshed on every run; what needs a person (newer APKs, Firefox
+# for iOS tags) is listed in its body. A broken pin fails the run: it is news.
+on:
+  schedule:
+    # Mondays, 05:17 UTC: after the weekend's releases, before the week's work.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  # Reading main's `durations` artifact, and starting the web app's checks on the PR's branch: a PR
+  # opened with the default token starts no workflow, except one started by hand.
+  actions: write
+
+concurrency:
+  group: web-compatibility-pins
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    name: Refresh and check the pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+
+      - run: npm ci
+
+      # The report job of web-app.yml uploads them on main's runs, finished or not. The newest of the
+      # last few that has the artifact; none (expired, or no run yet) leaves durations.json as it is.
+      - name: Download main's measured durations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIR: ${{ runner.temp }}/durations
+        run: |
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow web-app.yml --branch main --event push --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name durations --dir "$DIR"; then
+              echo "Durations from run $id"
+              exit 0
+            fi
+          done
+          echo "::notice::No durations artifact in main's last 5 runs of web-app.yml"
+
+      # Each step goes on when the one before fails, so that what did work still reaches the PR; the
+      # last step fails the run.
+      - name: Refresh the pins
+        id: refresh
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/pins.ts refresh --report "$RUNNER_TEMP/pins-report.md" --durations "$RUNNER_TEMP/durations/durations.json"
+
+      - name: Check every pinned download
+        id: check
+        continue-on-error: true
+        # APKMirror answers runners with a Cloudflare challenge: its pins must be on the R2 mirror instead.
+        env:
+          MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+        run: node src/cli/pins.ts check --report "$RUNNER_TEMP/pins-check.txt"
+
+      - name: Write the PR's body
+        if: always()
+        env:
+          REFRESH: ${{ steps.refresh.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          {
+            echo "Opened by the **Web compatibility pins** workflow ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID))."
+            echo
+            echo "Refresh: $REFRESH. Check of every pinned download: $CHECK."
+            echo
+            if [ -f "$RUNNER_TEMP/pins-report.md" ]; then cat "$RUNNER_TEMP/pins-report.md"; fi
+            if [ -f "$RUNNER_TEMP/pins-check.txt" ]; then
+              echo
+              echo '## Pinned downloads'
+              echo
+              echo '```'
+              head -n 40 "$RUNNER_TEMP/pins-check.txt"
+              echo '```'
+            fi
+          } > "$RUNNER_TEMP/pins-pr.md"
+
+      # The same branch every time: the action force-updates it and keeps one open PR. No diff, no PR.
+      # Only the pin files are added, so nothing else the run touched can end up in the commit. Only
+      # from main: a manual run on another branch tries that branch's code and opens nothing.
+      - name: Open or update the pins PR
+        id: pins-pr
+        if: always() && github.ref == 'refs/heads/main'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/compatibility-pins
+          base: main
+          add-paths: |
+            web/compatibility/src/devices/desktop/releases.lock.json
+            web/compatibility/src/config/statcounter.json
+            web/compatibility/src/config/durations.json
+          commit-message: 'chore(compatibility): refresh pins, StatCounter snapshot and durations'
+          title: 'chore(compatibility): refresh pins, StatCounter snapshot and durations'
+          body-path: ${{ runner.temp }}/pins-pr.md
+          delete-branch: true
+
+      - name: Check the pins PR's commit
+        if: steps.pins-pr.outputs.pull-request-operation == 'created' || steps.pins-pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pins-pr.outputs.pull-request-number }}
+        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/compatibility-pins -f pr="$PR"
+
+      - name: Fail on a broken pin or a failed refresh
+        if: always()
+        env:
+          REFRESH: ${{ steps.refresh.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          if [ "$REFRESH" != "success" ] || [ "$CHECK" != "success" ]; then
+            echo "::error::Refresh: $REFRESH, check: $CHECK (the job summary lists what failed)"
+            exit 1
+          fi

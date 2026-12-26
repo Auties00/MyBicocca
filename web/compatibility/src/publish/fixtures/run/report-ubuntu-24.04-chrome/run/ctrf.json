@@ -1,0 +1,94 @@
+{
+	"reportFormat": "CTRF",
+	"specVersion": "0.3.0",
+	"generatedBy": "mybicocca-compatibility",
+	"results": {
+		"tool": {
+			"name": "node:test",
+			"version": "v24.12.0"
+		},
+		"summary": {
+			"tests": 4,
+			"passed": 2,
+			"failed": 1,
+			"skipped": 1,
+			"pending": 0,
+			"other": 0,
+			"start": 1797724800000,
+			"stop": 1797726300000
+		},
+		"tests": [
+			{
+				"name": "the browser starts",
+				"status": "passed",
+				"duration": 4000,
+				"extra": {
+					"notes": []
+				}
+			},
+			{
+				"name": "the home page loads",
+				"status": "passed",
+				"duration": 4000,
+				"extra": {
+					"notes": [
+						"bars: 0 px"
+					],
+					"filmAt": 1000
+				}
+			},
+			{
+				"name": "the exam dialog fits 320x568",
+				"status": "failed",
+				"duration": 4000,
+				"extra": {
+					"notes": [],
+					"filmAt": 125000,
+					"screenshot": "evidence/003-dialog.png",
+					"kind": "product"
+				},
+				"message": "The dialog overflows the viewport by 12 px\nat .dialog",
+				"attachments": [
+					{
+						"name": "screenshot",
+						"contentType": "image/png",
+						"path": "evidence/003-dialog.png"
+					},
+					{
+						"name": "trace",
+						"contentType": "application/json",
+						"path": "evidence/003-dialog.json"
+					}
+				]
+			},
+			{
+				"name": "the camera opens",
+				"status": "skipped",
+				"duration": 4000,
+				"extra": {
+					"notes": []
+				},
+				"message": "This browser has no camera"
+			}
+		],
+		"environment": {
+			"testEnvironment": "ubuntu-24.04-chrome",
+			"extra": {
+				"target": "ubuntu-24.04-chrome",
+				"platform": "desktop",
+				"device": "ubuntu-24.04",
+				"browser": "chrome",
+				"browserVersion": "143.0.7499.40",
+				"system": "Ubuntu 24.04",
+				"screen": "1280x800",
+				"started": 1797724800000,
+				"ended": 1797726300000,
+				"died": [],
+				"unprevented": [
+					"Translate this page?"
+				],
+				"film": "film.mp4"
+			}
+		}
+	}
+}

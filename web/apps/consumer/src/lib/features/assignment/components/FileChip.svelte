@@ -28,4 +28,9 @@
 		letter-spacing: 0.04em;
 		box-shadow: var(--inner-light);
 	}
+
+	/* Text in an icon: it grows as far as the icon holds it. */
+	:global(html[data-large-text]) .chip {
+		font-size: min(0.6875rem, 13px);
+	}
 </style>

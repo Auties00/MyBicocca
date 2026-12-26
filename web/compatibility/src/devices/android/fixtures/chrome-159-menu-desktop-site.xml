@@ -1,0 +1,111 @@
+<!-- Captured: CI run 51781608218, android-37.0-foldable-chrome-1 screen 1, desktop-site-1-screen.xml (Chrome 159, Android 17, open fold on its side, the menu at its Desktop site item, which is off). Attributes the parser ignores removed. -->
+<hierarchy class="hierarchy" rotation="1">
+  <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" bounds="[1966,0][2092,1080]">
+    <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" resource-id="com.google.android.apps.nexuslauncher:id/taskbar_container" bounds="[1966,0][2092,1080]">
+      <android.view.View package="com.google.android.apps.nexuslauncher" class="android.view.View" resource-id="com.google.android.apps.nexuslauncher:id/taskbar_scrim" bounds="[1966,0][2092,1080]" />
+      <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" resource-id="com.google.android.apps.nexuslauncher:id/navbuttons_view" bounds="[1966,0][2092,1080]">
+        <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" resource-id="com.google.android.apps.nexuslauncher:id/start_contextual_buttons" bounds="[1966,21][2092,124]" />
+        <android.widget.LinearLayout package="com.google.android.apps.nexuslauncher" class="android.widget.LinearLayout" resource-id="com.google.android.apps.nexuslauncher:id/end_nav_buttons" bounds="[1966,124][2092,954]">
+          <android.widget.ImageView package="com.google.android.apps.nexuslauncher" class="android.widget.ImageView" content-desc="Recenti" resource-id="com.google.android.apps.nexuslauncher:id/recent_apps" clickable="true" bounds="[1971,125][2087,332]" />
+          <android.widget.ImageView package="com.google.android.apps.nexuslauncher" class="android.widget.ImageView" content-desc="Home" resource-id="com.google.android.apps.nexuslauncher:id/home" clickable="true" bounds="[1971,434][2087,644]" />
+          <android.widget.ImageView package="com.google.android.apps.nexuslauncher" class="android.widget.ImageView" content-desc="Indietro" resource-id="com.google.android.apps.nexuslauncher:id/back" clickable="true" bounds="[1971,746][2087,953]" />
+        </android.widget.LinearLayout>
+        <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" resource-id="com.google.android.apps.nexuslauncher:id/end_contextual_buttons" bounds="[1966,956][2092,1059]" />
+      </android.widget.FrameLayout>
+      <android.widget.FrameLayout package="com.google.android.apps.nexuslauncher" class="android.widget.FrameLayout" resource-id="com.google.android.apps.nexuslauncher:id/taskbar_bubbles_container" bounds="[1966,0][2092,1080]" />
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" bounds="[0,0][1966,74]">
+    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_launch_animation_container" bounds="[0,0][1966,74]" />
+    <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_container" bounds="[0,0][1966,74]">
+      <androidx.compose.ui.platform.ComposeView package="com.android.systemui" class="androidx.compose.ui.platform.ComposeView" bounds="[0,0][1966,74]">
+        <android.view.View package="com.android.systemui" class="android.view.View" bounds="[0,0][1966,74]">
+          <androidx.compose.ui.viewinterop.ViewFactoryHolder package="com.android.systemui" class="androidx.compose.ui.viewinterop.ViewFactoryHolder" bounds="[0,0][1966,74]">
+            <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar" bounds="[0,0][1966,74]">
+              <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/status_bar_contents" bounds="[110,0][1913,74]">
+                <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_start_side_container" bounds="[121,1][1011,74]">
+                  <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_start_side_content" bounds="[121,1][332,74]">
+                    <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/status_bar_start_side_except_heads_up" bounds="[121,1][332,74]">
+                      <android.widget.TextView package="com.android.systemui" class="android.widget.TextView" text="14:46" content-desc="14:46" resource-id="com.android.systemui:id/clock" bounds="[121,1][332,74]" />
+                    </android.widget.LinearLayout>
+                  </android.widget.FrameLayout>
+                </android.widget.FrameLayout>
+                <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/status_bar_end_side_container" bounds="[1011,1][1902,74]">
+                  <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/status_bar_end_side_content" bounds="[1483,1][1902,74]">
+                    <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/system_icons" bounds="[1483,1][1902,74]">
+                      <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/statusIcons" bounds="[1491,1][1736,74]">
+                        <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" content-desc="T-Mobile, tre barre." resource-id="com.android.systemui:id/mobile_combo" bounds="[1491,1][1611,74]">
+                          <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/mobile_group" bounds="[1507,1][1595,74]">
+                            <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" bounds="[1507,6][1595,69]">
+                              <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" resource-id="com.android.systemui:id/mobile_signal" bounds="[1507,6][1595,69]" />
+                            </android.widget.FrameLayout>
+                          </android.widget.LinearLayout>
+                        </android.widget.FrameLayout>
+                        <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/wifi_combo" bounds="[1611,1][1728,74]">
+                          <android.widget.LinearLayout package="com.android.systemui" class="android.widget.LinearLayout" resource-id="com.android.systemui:id/wifi_group" bounds="[1627,1][1712,74]">
+                            <android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="com.android.systemui:id/wifi_combo" bounds="[1627,6][1712,69]">
+                              <android.widget.ImageView package="com.android.systemui" class="android.widget.ImageView" content-desc="Segnale Wi-Fi completo." resource-id="com.android.systemui:id/wifi_signal" bounds="[1627,6][1712,69]" />
+                            </android.widget.FrameLayout>
+                          </android.widget.LinearLayout>
+                        </android.widget.FrameLayout>
+                      </android.widget.LinearLayout>
+                      <androidx.compose.ui.platform.ComposeView package="com.android.systemui" class="androidx.compose.ui.platform.ComposeView" bounds="[1736,5][1891,71]">
+                        <android.view.View package="com.android.systemui" class="android.view.View" bounds="[1736,5][1891,71]">
+                          <android.view.View package="com.android.systemui" class="android.view.View" resource-id="com.android.systemui:id/battery" bounds="[1736,5][1891,71]">
+                            <android.view.View package="com.android.systemui" class="android.view.View" content-desc="Battery charging, 100 percent." bounds="[1736,5][1858,71]" />
+                          </android.view.View>
+                        </android.view.View>
+                      </androidx.compose.ui.platform.ComposeView>
+                    </android.widget.LinearLayout>
+                  </android.widget.LinearLayout>
+                </android.widget.FrameLayout>
+              </android.widget.LinearLayout>
+            </android.widget.FrameLayout>
+          </androidx.compose.ui.viewinterop.ViewFactoryHolder>
+        </android.view.View>
+      </androidx.compose.ui.platform.ComposeView>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[764,384][1966,1080]">
+    <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[764,384][1966,1080]">
+      <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[764,384][1966,1080]">
+        <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/app_menu_content_container" bounds="[780,400][1950,1064]">
+          <android.widget.ListView package="com.android.chrome" class="android.widget.ListView" resource-id="com.android.chrome:id/app_menu_list" scrollable="true" bounds="[780,400][1950,1038]">
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/find_in_page_id" clickable="true" bounds="[780,400][1950,450]">
+              <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,400][885,418]" />
+              <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Trova nella pagina" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,400][1908,450]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/reader_mode_menu_id" clickable="true" bounds="[780,450][1950,576]">
+              <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,481][885,544]" />
+              <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Mostra modalità Lettura" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,450][1908,576]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/universal_install" clickable="true" bounds="[780,576][1950,702]">
+              <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,607][885,670]" />
+              <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Installa e crea scorciatoia" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,576][1908,702]" />
+            </android.widget.LinearLayout>
+            <android.widget.RelativeLayout package="com.android.chrome" class="android.widget.RelativeLayout" resource-id="com.android.chrome:id/request_desktop_site_id" bounds="[780,702][1950,828]">
+              <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/menu_item_container" clickable="true" bounds="[780,702][1813,828]">
+                <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,733][885,796]" />
+                <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Sito desktop" content-desc="Attiva Richiedi sito desktop" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,702][1813,828]" />
+              </android.widget.LinearLayout>
+              <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" resource-id="com.android.chrome:id/action_icon_container" bounds="[1813,702][1950,828]">
+                <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/checkbox" clickable="true" bounds="[1813,702][1939,828]" />
+              </android.widget.FrameLayout>
+            </android.widget.RelativeLayout>
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/divider_line_id" bounds="[780,828][1950,857]">
+              <android.view.View package="com.android.chrome" class="android.view.View" bounds="[822,841][1908,844]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/preferences_id" clickable="true" bounds="[780,857][1950,983]">
+              <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,888][885,951]" />
+              <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Impostazioni" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,857][1908,983]" />
+            </android.widget.LinearLayout>
+            <android.widget.LinearLayout package="com.android.chrome" class="android.widget.LinearLayout" resource-id="com.android.chrome:id/help_id" clickable="true" bounds="[780,983][1950,1038]">
+              <android.widget.ImageView package="com.android.chrome" class="android.widget.ImageView" resource-id="com.android.chrome:id/menu_item_icon" bounds="[822,1014][885,1038]" />
+              <android.widget.TextView package="com.android.chrome" class="android.widget.TextView" text="Guida e feedback" resource-id="com.android.chrome:id/menu_item_text" bounds="[885,983][1908,1038]" />
+            </android.widget.LinearLayout>
+          </android.widget.ListView>
+        </android.widget.LinearLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+</hierarchy>

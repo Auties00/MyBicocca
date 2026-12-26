@@ -34,6 +34,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -81,6 +82,8 @@ import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.navigation.route.tabScreenName
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.monthAgenda.MonthAgendaSheet
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.component.EventDetailActions
+import it.attendance100.mybicocca.ui.screen.calendar.component.LocalEventDetailActions
 import java.time.Instant
 import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
@@ -244,7 +247,25 @@ fun CalendarScreen(
 
     val fabExpansion = rememberFabExpansion(active = isActive)
 
+    // The month agenda's in-place expansion, shared with the week and day views' stack lists.
+    val eventDetailActions = remember(courseSpaces, examBookingTotals, navigator, onOpenCourse, onOpenAssignment, onOpenReservation, onExamEventShown) {
+        EventDetailActions(
+            elearningCoursesFor = { event -> courseSpaces.coursesFor(event) },
+            onOpenCourse = onOpenCourse,
+            onPickCourseSpace = { event ->
+                event.activityCode?.let {
+                    navigator?.navigate(SheetRoute.CourseSpacePicker(it, event.date.toString()))
+                }
+            },
+            onOpenAssignment = onOpenAssignment,
+            onOpenReservation = onOpenReservation,
+            examBookingTotals = examBookingTotals,
+            onExamEventShown = onExamEventShown,
+        )
+    }
+
     ProvideEventPalette(tree = tree) {
+    CompositionLocalProvider(LocalEventDetailActions provides eventDetailActions) {
         Box(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)
@@ -334,6 +355,10 @@ fun CalendarScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     zoom = timelineZoom,
                                     onZoomChange = { timelineZoom = it },
+                                    onOpenDay = { day ->
+                                        viewModel.selectDay(day)
+                                        viewModel.selectViewMode(CalendarViewMode.DAY)
+                                    },
                                 )
 
                                 CalendarViewMode.MONTH -> MonthView(
@@ -416,5 +441,6 @@ fun CalendarScreen(
                 }
             }
         }
+    }
     }
 }

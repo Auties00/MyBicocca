@@ -222,4 +222,42 @@
 		block-size: 14px;
 		align-self: center;
 	}
+
+	/* One room to a row, one fact to a line. */
+	:global(html[data-large-text]) .grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:global(html[data-large-text]) .cell {
+		border-radius: var(--inner);
+	}
+
+	:global(html[data-large-text]) .cell:first-child {
+		border-start-start-radius: var(--outer);
+		border-start-end-radius: var(--outer);
+	}
+
+	:global(html[data-large-text]) .cell:last-child {
+		border-end-start-radius: var(--outer);
+		border-end-end-radius: var(--outer);
+	}
+
+	:global(html[data-large-text]) .layout {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas: 'name' 'status' 'seats';
+		row-gap: 4px;
+	}
+
+	:global(html[data-large-text]) .layout .seats {
+		grid-area: seats;
+		justify-self: start;
+	}
+
+	:global(html[data-large-text]) .layout .status {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .name {
+		display: block;
+	}
 </style>

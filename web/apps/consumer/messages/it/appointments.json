@@ -181,6 +181,7 @@
 	"appointments_booking_email": "Inserisci l’e-mail a cui intestare la prenotazione.",
 	"appointments_booking_released": "Nessun orario è rimasto bloccato: puoi riprovare o sceglierne un altro.",
 	"appointments_booking_still_held": "Lo sportello potrebbe tenere l’orario bloccato fino a mezz’ora: se risulta ancora occupato, scegline un altro.",
+	"appointments_booking_unclear": "Non sappiamo se l’appuntamento è stato confermato. Se non ti serve, disdicilo con lo sportello.",
 	"appointments_pass_label": "Appuntamento",
 	"appointments_pdf_hint": "Il riepilogo del portale, da salvare o stampare",
 	"appointments_calendar_hint": "Un evento per l’app del calendario",

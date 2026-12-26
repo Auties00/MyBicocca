@@ -1,8 +1,7 @@
 <script lang="ts">
 	import IconStar from '~icons/ph/star';
-	import type { CompassAllergen, CompassMenuDish } from '@mybicocca/data-api/compass';
+	import type { CompassMenuDish } from '@mybicocca/data-api/compass';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -14,7 +13,6 @@
 		dishAllergenSeverity,
 		formatDishName,
 		isFrozenNotice,
-		localizeAllergenLabel,
 		MENSA_ELIGIBILITY_RULES,
 		normalizedForSearch,
 		realDishImageUrl,
@@ -24,6 +22,7 @@
 		type EligibilityRule
 	} from '../model.ts';
 	import AllergenIcons from './AllergenIcons.svelte';
+	import AllergenWarnings from './AllergenWarnings.svelte';
 
 	interface Props {
 		dishes: readonly CompassMenuDish[] | undefined;
@@ -124,18 +123,6 @@
 			? visibleDishes
 			: visibleDishes.filter((dish) => dish.dishType?.id === selectedCourseId)
 	);
-
-	function matchedByKind(dish: CompassMenuDish): {
-		major: CompassAllergen[];
-		trace: CompassAllergen[];
-	} {
-		const active = new Set(allergenIds);
-		if (!active.size) return { major: [], trace: [] };
-		return {
-			major: dish.majorAllergens.filter((item) => !isFrozenNotice(item) && active.has(item.id)),
-			trace: dish.traceAllergens.filter((item) => !isFrozenNotice(item) && active.has(item.id))
-		};
-	}
 </script>
 
 <div class="catalog-layout">
@@ -200,7 +187,6 @@
 				<ul class="catalog-list">
 					{#each filteredByCourse as dish (dish.id)}
 						{@const severity = dishAllergenSeverity(dish, allergenIds)}
-						{@const matched = matchedByKind(dish)}
 						{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
 						{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, dish.dishType?.id)}
 						{@const photoUrl = realDishImageUrl(dish.image, true)}
@@ -241,24 +227,7 @@
 											<small>{dish.customLetters.map((letter) => letter.label).join(' · ')}</small>
 										{/if}
 									</span>
-									{#if matched.major.length}
-										<small class="warning-badge contains">
-											{m.mensa_allergen_contains({
-												list: matched.major
-													.map((a) => localizeAllergenLabel(a, getLocale()))
-													.join(', ')
-											})}
-										</small>
-									{/if}
-									{#if matched.trace.length}
-										<small class="warning-badge trace">
-											{m.mensa_allergen_traces({
-												list: matched.trace
-													.map((a) => localizeAllergenLabel(a, getLocale()))
-													.join(', ')
-											})}
-										</small>
-									{/if}
+									<AllergenWarnings {dish} {allergenIds} />
 									{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}
 										<AllergenIcons
 											items={dish.majorAllergens.filter((item) => !isFrozenNotice(item))}
@@ -441,21 +410,6 @@
 		border-radius: 50%;
 		flex: 0 0 8px;
 	}
-	.warning-badge {
-		inline-size: fit-content;
-		max-width: 100%;
-		padding: 1px var(--sp-2);
-		border-radius: var(--r-xs);
-		font-weight: 650;
-	}
-	.warning-badge.contains {
-		background: var(--danger-container);
-		color: var(--on-danger-container);
-	}
-	.warning-badge.trace {
-		background: var(--warning-container);
-		color: var(--on-warning-container);
-	}
 	.icon-action {
 		display: inline-grid;
 		place-items: center;
@@ -475,5 +429,15 @@
 		margin: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
+	}
+
+	@media (width < 320px) {
+		.course-filter button {
+			flex-shrink: 1;
+			min-inline-size: 0;
+			max-inline-size: 100%;
+			border-radius: var(--r-md);
+			text-align: start;
+		}
 	}
 </style>

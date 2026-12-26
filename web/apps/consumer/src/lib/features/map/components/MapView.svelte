@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import IconCaretLeft from '~icons/ph/caret-left';
@@ -16,15 +16,18 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { BuildingData } from '../buildingData.svelte.ts';
 	import { buildings, findBuilding, type BuildingCategory } from '../catalog.ts';
+	import { CORNER_GAP, cornerFits } from '../cornerRoom.ts';
+	import { noteRoom } from '../noteRoom.ts';
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
+	import { headCrowds, sheetHeights, sheetStand, type Detent } from '../sheetHeights.ts';
 	import { MapState, setMapView, type Insets } from '../view.svelte.ts';
 	import BuildingDetail from './BuildingDetail.svelte';
 	import Directory from './Directory.svelte';
 	import MapCanvas, { type MapFailure } from './MapCanvas.svelte';
 	import MapPanel from './MapPanel.svelte';
-	import MapSheet, { type Detent } from './MapSheet.svelte';
+	import MapSheet from './MapSheet.svelte';
 	import RoomDetail from './RoomDetail.svelte';
 	import { compact } from '#lib/ui/media.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
@@ -62,7 +65,7 @@
 	const view = setMapView(
 		new MapState(
 			() => parseFilter(page.url.searchParams),
-			() => !compact.current || detent === 'full',
+			() => !compact.current || stand === 'full',
 			() => catalog.data,
 			untrack(() => parseQuery(page.url.searchParams))
 		)
@@ -94,27 +97,55 @@
 	let topInset = $state(0);
 	let tabZone = $state(0);
 	let band = $state(0);
+	let leastList = $state(0);
 	let panelWidth = $state(0);
 	let cornerHeight = $state(0);
 	let noteHeight = $state(0);
+	let leastNote = $state(0);
 	let headHeight = $state(0);
 	let collapsed = $state(false);
 	let failure = $state<MapFailure>();
 	let canvas = $state<ReturnType<typeof MapCanvas>>();
 	const split = $derived(width >= SPLIT_WIDTH);
+	/* Where the note in place of the map stands: beside the panels, or above them (undefined). */
+	const beside = $derived(noteRoom({ width, panels: panelWidth, collapsed, least: leastNote }));
+	const noteAbove = $derived(!!failure && !compact.current && beside === undefined);
+
+	/*
+	 * The shell gives the map its height once told that it fills the window, and in a low window lets
+	 * its bars go, which is after the sizes above were first read. Read again before anything is laid
+	 * out: told by the browser, a layout later, the sheet would first stand at the screen's foot, or
+	 * leave room for a bar that covers nothing, a jump to the browser if not to the eye.
+	 */
+	onMount(() => {
+		void tick().then(() => {
+			if (!root) return;
+			const probe = (name: string) =>
+				root!.querySelector<HTMLElement>(`:scope > .probe.${name}`)!.offsetHeight;
+			height = root.clientHeight;
+			topInset = probe('top');
+			tabZone = probe('tab');
+			band = probe('band');
+		});
+	});
 
 	/* Phones: the sheet's heights, and how far a drag holds it. */
 	let directoryDetent: Detent = 'peek';
 	let drag = $state<number>();
 	/* What covers the top of the map: the top bar, or the offline band under it. */
 	const top = $derived(Math.max(topInset, band));
-	const heights = $derived.by((): Record<Detent, number> => {
-		const full = Math.max(0, height - top - 8);
-		const peek = Math.min(full, 24 + headHeight + tabZone);
-		const half = Math.min(full, Math.max(peek + 96, Math.round(height * 0.55)));
-		return { peek, half, full };
-	});
+	const sheetRoom = $derived({ height, top, head: headHeight, tabZone });
+	const heights = $derived(sheetHeights(sheetRoom));
+	const stand = $derived(sheetStand(heights, detent));
+	/* Too little of the list would show under the head: raised, the sheet scrolls both. */
+	const whole = $derived(compact.current && stand === 'full' && headCrowds(sheetRoom, leastList));
 	const shown = $derived(drag ?? heights[detent]);
+
+	/* A raised sheet leaves no map to recentre, nor does a lowered one on a very low screen. */
+	const cornerAway = $derived(
+		compact.current &&
+			(detent !== 'peek' || !cornerFits({ height, top, sheet: heights.peek, corner: cornerHeight }))
+	);
 
 	/* The corner's buttons follow the sheet only once it is measured, so the first layout doesn't slide them up from the screen's foot. */
 	let cornerSettled = $state(false);
@@ -162,7 +193,12 @@
 			const row = root?.querySelector<HTMLElement>(selector);
 			if (!row) continue;
 			row.focus({ preventScroll: true });
-			const body = row.closest<HTMLElement>('[data-level-body]');
+			/* The level scrolls instead of its body in a phone's low sheet and in a low window's panel. */
+			const inner = row.closest<HTMLElement>('[data-level-body]');
+			const body =
+				inner && getComputedStyle(inner).overflowY === 'visible'
+					? inner.closest<HTMLElement>('[data-level]')
+					: inner;
 			if (!body) return;
 			const box = row.getBoundingClientRect();
 			const area = body.getBoundingClientRect();
@@ -203,11 +239,14 @@
 		if (compact.current) {
 			/* Raised all the way the sheet leaves no map to frame in: the framing stays as it was. */
 			const covered = heights[detent === 'full' ? 'half' : detent];
+			const corner = cornerFits({ height, top, sheet: covered, corner: cornerHeight })
+				? cornerHeight
+				: 0;
 			/* The recentre button stands on the sheet's edge. */
 			return {
 				top: top + 12 + (failure ? noteHeight : 0),
 				right: 12,
-				bottom: covered + 12 + cornerHeight,
+				bottom: covered + CORNER_GAP + corner,
 				left: 12
 			};
 		}
@@ -299,21 +338,26 @@
 {/snippet}
 
 <div
-	class={['view', { compact: compact.current, collapsed, split }]}
+	class={['view', { compact: compact.current, collapsed, split, 'note-above': noteAbove }]}
 	data-map-view
 	bind:this={root}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 	style:--sheet-shown={`${shown}px`}
+	style:--note-room={beside === undefined ? undefined : `${beside}px`}
+	style:--note-height={`${noteHeight}px`}
 >
 	<span class="probe top" bind:offsetHeight={topInset}></span>
 	<span class="probe tab" bind:offsetHeight={tabZone}></span>
 	<span class="probe band" bind:offsetHeight={band}></span>
+	<span class="probe list" bind:offsetHeight={leastList}></span>
+	<span class="probe note" bind:offsetWidth={leastNote}></span>
 
 	{#if compact.current}
 		<MapSheet
 			label={m.map_title()}
-			{detent}
+			detent={stand}
+			{whole}
 			{heights}
 			visible={shown}
 			ondrag={(value) => (drag = value)}
@@ -386,7 +430,9 @@
 	{/if}
 
 	<div
-		class={['corner', { hidden: compact.current && detent !== 'peek', settled: cornerSettled }]}
+		class={['corner', { hidden: cornerAway, settled: cornerSettled }]}
+		style:--corner-gap={`${CORNER_GAP}px`}
+		inert={cornerAway}
 		bind:offsetHeight={cornerHeight}
 	>
 		{#if !compact.current}
@@ -457,18 +503,33 @@
 		block-size: var(--shell-band);
 	}
 
+	/* Three lines: the least of the list to show under the sheet's head. */
+	.probe.list {
+		block-size: 4.5rem;
+	}
+
+	/* The least width the note is read in. */
+	.probe.note {
+		inline-size: 12.5rem;
+	}
+
 	/* Over the top of the map: the camera frames the pins below it. */
 	.failed {
 		position: absolute;
 		inset: var(--top) var(--sp-4) auto auto;
 		z-index: 1;
-		max-inline-size: 360px;
+		max-inline-size: min(360px, var(--note-room, 100%));
 		padding: var(--sp-4);
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-2);
 		color: var(--text-muted);
 		font: var(--type-ui);
+	}
+
+	.note-above .failed {
+		inset-inline: var(--sp-4);
+		max-inline-size: none;
 	}
 
 	.compact .failed {
@@ -495,7 +556,7 @@
 	.compact .corner {
 		inset-block-end: 0;
 		inset-inline-end: var(--sp-3);
-		transform: translateY(calc(-1 * var(--sheet-shown) - 12px));
+		transform: translateY(calc(-1 * var(--sheet-shown) - var(--corner-gap)));
 	}
 
 	.corner.hidden {
@@ -544,6 +605,12 @@
 		transition: transform var(--dur-slow) var(--ease-out);
 	}
 
+	.note-above .panels {
+		--top-above: calc(var(--top) + var(--note-height) + var(--sp-2));
+		inset-block-start: var(--top-above);
+		max-block-size: calc(100% - var(--top-above) - var(--sp-4));
+	}
+
 	.stack {
 		display: flex;
 		align-items: flex-start;
@@ -589,11 +656,18 @@
 	}
 
 	.collapse :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: min(16px * var(--icon-scale), 22px);
+		block-size: min(16px * var(--icon-scale), 22px);
 	}
 
 	.missing {
 		padding: var(--sp-4);
+	}
+
+	/* It is no level: in a low sheet it scrolls by itself, clear of the tab bar. */
+	.compact .missing {
+		block-size: 100%;
+		overflow-y: auto;
+		padding-block-end: var(--level-end, var(--sp-4));
 	}
 </style>

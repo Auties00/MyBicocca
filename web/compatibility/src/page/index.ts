@@ -1,0 +1,178 @@
+// Everything the suite can call in the page, by name, through Device.call (`window.__ci.<name>`).
+// Arguments and results are JSON. Importing this module runs nothing: entry.ts makes it the page
+// bundle.
+import type { PageCore } from './contract.ts';
+import { audit } from './audit.ts';
+import { still, viewport } from './dom.ts';
+import { axe } from './axe.ts';
+import { decodesClip, playerFailed } from './video.ts';
+import { englishUi } from './english.ts';
+import {
+	controlled,
+	keptOffline,
+	pageVersion,
+	dropWorker,
+	hasCamera,
+	map,
+	paintFailures,
+	playsVideo,
+	states,
+	supports,
+	workerState,
+	workerVersion,
+	asksDesktop
+} from './features.ts';
+import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
+import { hoverOnly } from './hover.ts';
+import { inspect } from './inspect.ts';
+import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
+import { focusObscured, focusPlace } from './obscured.ts';
+import { aimed, erase, holdToast, liftFromBottom, paint, seek, target, toastOver, unseen } from './seek.ts';
+import { historyMoves } from './history.ts';
+import { pressArm, pressSeen } from './press.ts';
+import { layoutShift, layoutShiftReset } from './shift.ts';
+import {
+	appearance,
+	blur,
+	canvasDrawn,
+	center,
+	click,
+	closeSheet,
+	closer,
+	depth,
+	destination,
+	dialogPlaces,
+	documentId,
+	exists,
+	fakeKeyboard,
+	focused,
+	focusOn,
+	forget,
+	frame,
+	go,
+	iconSize,
+	layer,
+	lineWidths,
+	lowest,
+	media,
+	openSheet,
+	pending,
+	reachable,
+	rootSize,
+	smallTexts,
+	source,
+	standing,
+	store,
+	textSize,
+	trace,
+	lastGesture,
+	url,
+	written
+} from './state.ts';
+import { screenful, textSpacing } from './spacing.ts';
+import { sweep } from './sweep.ts';
+import { translate } from './translate.ts';
+
+export const api = {
+	// The contract's core: finding a control, and the marks native taps look for.
+	seek,
+	pressArm,
+	pressSeen,
+	historyMoves,
+	target,
+	paint,
+	erase,
+	aimed,
+	liftFromBottom,
+	url,
+	// Why `seek` found nothing to press, for a failure's message.
+	unseen,
+	// Which document this is: a step that leaves the page checks that another one came.
+	documentId,
+
+	// Steps and their waits.
+	viewport,
+	textSize,
+	lineWidths,
+	rootSize,
+	smallTexts,
+	iconSize,
+	still,
+	inspect,
+	turnMessage,
+	pressMeets,
+	fieldKept,
+	scrollPlace,
+	pending,
+	exists,
+	toastOver,
+	holdToast,
+	written,
+	focused,
+	focusObscured,
+	focusPlace,
+	focusTooltip,
+	reachable,
+	destination,
+	center,
+	focusOn,
+	blur,
+	click,
+	go,
+	frame,
+	forget,
+	trace,
+	lastGesture,
+	source,
+
+	// Layers.
+	layer,
+	depth,
+	lowest,
+	closer,
+	openSheet,
+	closeSheet,
+	dialogPlaces,
+	standing,
+	markOpener,
+	markTrigger,
+	focusState,
+
+	// The layout.
+	audit,
+	sweep,
+	fakeKeyboard,
+	textSpacing,
+	screenful,
+	layoutShift,
+	layoutShiftReset,
+	hoverOnly,
+
+	// Settings reaching the page.
+	appearance,
+	media,
+	store,
+	englishUi,
+	translate,
+
+	// What the browser offers, and what failed.
+	map,
+	controlled,
+	supports,
+	keptOffline,
+	pageVersion,
+	dropWorker,
+	workerState,
+	workerVersion,
+	playsVideo,
+	asksDesktop,
+	playerFailed,
+	decodesClip,
+	hasCamera,
+	canvasDrawn,
+	paintFailures,
+	states,
+	axe
+} satisfies PageCore & Record<string, (...args: never[]) => unknown>;
+
+export type PageApi = typeof api;

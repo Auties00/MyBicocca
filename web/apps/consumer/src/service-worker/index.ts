@@ -1,121 +1,149 @@
 import { dev, version } from '$app/env';
-import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
-import { mapAssetFiles, mapAssetsBase } from 'virtual:map-assets';
-import { precache } from 'virtual:precache';
+import { mapAssetsBase } from 'virtual:map-assets';
+import { bundles, onDemand, scripts, statics } from 'virtual:offline';
+import { OfflineFiles } from '#lib/offline/offlineFiles.ts';
+import { Handover } from '#lib/offline/handover.ts';
+import { isKeepOffline, isOtherTabs, SIGN_IN_PAGE } from '#lib/offline/message.ts';
+import { pageFirstFromNetwork } from '#lib/offline/navigation.ts';
 
 /*
  * Offline start and instant loads. Pages come from the network when it answers, so the next load
  * after a deploy runs it, and from the kept shell when it doesn't; the code and files they load
- * come from the caches below. Personal data never passes through here: the data layer keeps it in
- * IndexedDB, and API calls (the relay, the services) go straight to the network.
+ * come from what lib/offline/offlineFiles.ts keeps. Personal data never passes through here: the
+ * data layer keeps it in IndexedDB, and API calls (the relay, the services) go straight to the
+ * network.
+ *
+ * Installing keeps only what the app starts from. The rest follows once a page, started and idle,
+ * asks for it (data/serviceWorker.ts), at every start until all of it is here. A new version waits
+ * for the pages of the old one to close, and is asked for its files while it waits: it usually
+ * takes over with the whole app kept.
  */
-
-/** The shell page and the static files (fonts, icons), per deploy: their names carry no hash. */
-const SHELL = `shell-${version}`;
-/** Build files by content-hashed name: one kept for a deploy serves every later deploy with it. */
-const CODE = 'code';
-/** The basemap: style, glyphs and sprite ahead of use; each tile once the map first draws it. */
-const MAP = 'map';
 
 const scope = new URL(self.registration.scope);
 const at = (path: string) => new URL(path, scope).pathname;
 
-const page = at('');
-const statics = new Set(
-	assets
-		.map(({ path }) => path)
-		.filter((path) => !path.endsWith('.txt') && !path.startsWith('_'))
-		.map(at)
-);
 const codeRoot = at('_app/immutable/');
-const mapFiles = mapAssetFiles.map((file) => at(mapAssetsBase + file));
-const tileRoot = at(`${mapAssetsBase}tiles/`);
-const isMap = (path: string) => path.startsWith(tileRoot) || mapFiles.includes(path);
+const mapRoot = at('map-assets/');
+const staticFiles = new Set(statics.map(at));
+/** An older version's page, opened offline, may ask for files this one no longer has. */
+const staticFolders = new Set(
+	statics
+		.filter((path) => path.includes('/'))
+		.map((path) => at(path.slice(0, path.indexOf('/') + 1)))
+);
+
+const handover = new Handover(() => !!self.registration.waiting);
+
+const files = new OfflineFiles(
+	{
+		version,
+		base: at(''),
+		codeRoot,
+		tileRoot: at(`${mapAssetsBase}tiles/`),
+		scripts: scripts.map(at),
+		bundles: bundles.map(({ file, index, ...bundle }) => ({
+			...bundle,
+			url: at(file),
+			index: at(index)
+		})),
+		onDemand: onDemand.map(at)
+	},
+	{
+		caches,
+		fetch: (input, init) => fetch(input, init),
+		async room() {
+			// Safari has no estimate before 17.
+			const { quota, usage } = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
+			return quota === undefined ? undefined : quota - (usage ?? 0);
+		},
+		replacing: () => !!(self.registration.installing || self.registration.waiting),
+		stop: handover.signal
+	}
+);
 
 if (!dev) {
-	self.addEventListener('install', (event) => {
-		event.waitUntil(
-			Promise.all([
-				caches.open(SHELL).then((cache) => cache.addAll([page, ...statics])),
-				keep(CODE, precache.map(at)),
-				keep(MAP, mapFiles)
-			])
-		);
-	});
+	self.addEventListener('install', (event) => event.waitUntil(files.install()));
 
 	self.addEventListener('activate', (event) => {
-		const current = new Set(immutable.map(({ path }) => at(path)));
+		handover.inCharge = true;
 		event.waitUntil(
 			(async () => {
-				for (const name of await caches.keys()) {
-					if (![SHELL, CODE, MAP].includes(name)) await caches.delete(name);
-				}
-				await prune(CODE, (path) => current.has(path));
-				await prune(MAP, isMap);
-				await self.registration.navigationPreload?.enable();
+				// Firefox shows its own error page when a preload fails, whatever is answered here: a
+				// student offline would never see the kept page. It remembers the setting, so turn it off.
+				const preload = self.registration.navigationPreload;
+				if (navigator.userAgent.includes('Firefox/')) await preload?.disable();
+				else await preload?.enable();
 				await self.clients.claim();
 			})()
 		);
 	});
 
-	self.addEventListener('fetch', (event) => {
-		const { request } = event;
-		const url = new URL(request.url);
-		if (request.method !== 'GET' || url.origin !== scope.origin) return;
-		if (request.mode === 'navigate') event.respondWith(navigate(event));
-		else if (url.pathname.startsWith(codeRoot)) event.respondWith(fromCode(event, url.pathname));
-		else if (isMap(url.pathname)) event.respondWith(fromMap(event, url.pathname));
-		else if (statics.has(url.pathname)) event.respondWith(fromShell(request, url.pathname));
+	self.addEventListener('message', (event) => {
+		const { data, ports } = event;
+		if (isOtherTabs(data)) {
+			const asking = (event.source as Client | null)?.id;
+			event.waitUntil(
+				self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(
+					(all) =>
+						ports[0]?.postMessage(
+							all.filter(
+								(client) =>
+									client.id !== asking &&
+									client.frameType !== 'nested' &&
+									!SIGN_IN_PAGE.test(new URL(client.url).pathname)
+							).length
+						),
+					() => ports[0]?.postMessage(null)
+				)
+			);
+			return;
+		}
+		if (!isKeepOffline(data)) return;
+		if (!data.waiting) handover.inCharge = true;
+		// Older versions' files can go once no page of theirs is open: this one's is the only page.
+		const alone = async () =>
+			data.version === version &&
+			(await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length <= 1;
+		event.waitUntil(
+			handover.hold(
+				files.fill(alone).then(
+					(complete) => ports[0]?.postMessage(complete),
+					() => ports[0]?.postMessage(false)
+				)
+			)
+		);
 	});
-}
 
-/** Adds the files `name` lacks: content-hashed files already kept are never downloaded again. */
-async function keep(name: string, paths: string[]): Promise<void> {
-	const cache = await caches.open(name);
-	const kept = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
-	await cache.addAll(paths.filter((path) => !kept.has(path)));
-}
-
-async function prune(name: string, wanted: (path: string) => boolean): Promise<void> {
-	const cache = await caches.open(name);
-	for (const request of await cache.keys()) {
-		if (!wanted(new URL(request.url).pathname)) await cache.delete(request);
-	}
-}
-
-async function navigate(event: FetchEvent): Promise<Response> {
-	try {
-		const preloaded = (await event.preloadResponse) as Response | undefined;
-		return preloaded ?? (await fetch(event.request));
-	} catch {
-		return (await (await caches.open(SHELL)).match(page)) ?? Response.error();
-	}
-}
-
-async function fromShell(request: Request, path: string): Promise<Response> {
-	return (await (await caches.open(SHELL)).match(path)) ?? fetch(request);
-}
-
-async function fromCode(event: FetchEvent, path: string): Promise<Response> {
-	const cache = await caches.open(CODE);
-	const kept = await cache.match(path);
-	if (kept) return kept;
-	const response = await fetch(event.request);
-	// A host answering a missing file with the app's page must not have it kept as code.
-	if (response.ok && !response.headers.get('Content-Type')?.includes('text/html')) {
-		event.waitUntil(cache.put(path, response.clone()));
-	}
-	return response;
-}
-
-async function fromMap(event: FetchEvent, path: string): Promise<Response> {
-	const cache = await caches.open(MAP);
-	const kept = await cache.match(path);
-	if (kept) return kept;
-	const response = await fetch(event.request);
-	if (response.status === 200 && !response.headers.get('Content-Type')?.includes('text/html')) {
-		event.waitUntil(cache.put(path, response.clone()));
-	}
-	return response;
+	self.addEventListener('fetch', (event) => {
+		// Pages are only ever given to the worker in charge.
+		handover.inCharge = true;
+		const { request } = event;
+		const { origin, pathname } = new URL(request.url);
+		if (request.method !== 'GET' || origin !== scope.origin) return;
+		// Part of a file (a player seeking): none of those kept is a recording, and a whole file is no
+		// answer to it.
+		if (request.headers.has('Range')) return;
+		// Keeping that fails must not fail the file too: the network still has it. Otherwise a failing
+		// cache leaves the app's start blank.
+		const kept = (answer: Promise<Response>) =>
+			event.respondWith(answer.catch(() => fetch(request)));
+		const later = (work: Promise<unknown>) => event.waitUntil(handover.hold(work));
+		if (request.mode === 'navigate')
+			event.respondWith(
+				pageFirstFromNetwork(
+					event.preloadResponse,
+					() => fetch(request),
+					() => fetch(request, { cache: 'no-store' }),
+					() => files.page()
+				)
+			);
+		else if (pathname.startsWith(codeRoot)) kept(files.code(request, later));
+		else if (pathname.startsWith(mapRoot)) kept(files.map(request, later));
+		else if (
+			staticFiles.has(pathname) ||
+			[...staticFolders].some((root) => pathname.startsWith(root))
+		)
+			kept(files.static(request));
+	});
 }

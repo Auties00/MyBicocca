@@ -46,8 +46,8 @@
 
 	.glyph :global(.icon) {
 		position: relative;
-		inline-size: calc(var(--size) * 0.5);
-		block-size: calc(var(--size) * 0.5);
+		inline-size: calc(var(--size) * 0.5 * var(--icon-scale));
+		block-size: calc(var(--size) * 0.5 * var(--icon-scale));
 	}
 
 	.todo {

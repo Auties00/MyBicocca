@@ -7,6 +7,8 @@
 		icon?: Icon;
 		/** Codes and identifiers (matricola, IUV): tabular figures, slashed zero, never translated. */
 		code?: boolean;
+		/** Language of the value when it differs from the UI's (Esse3's Italian descriptions). */
+		lang?: string;
 	}
 </script>
 
@@ -33,7 +35,11 @@
 					{#if fact.icon}<span class="icon"><fact.icon aria-hidden="true" /></span>{/if}
 					<span class="label">{fact.label}</span>
 				</dt>
-				<dd class={['value', { code: fact.code }]} translate={fact.code ? 'no' : undefined}>
+				<dd
+					class={['value', { code: fact.code }]}
+					translate={fact.code ? 'no' : undefined}
+					lang={fact.lang}
+				>
 					{#if value}{@render value(fact)}{:else}{fact.value}{/if}
 				</dd>
 			</div>
@@ -128,5 +134,31 @@
 	.code {
 		font-variant-numeric: tabular-nums slashed-zero;
 		letter-spacing: 0.02em;
+	}
+
+	/* On a zoomed page the words go under the icon. */
+	@container (width < 200px) {
+		.fact.with-icon {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'icon'
+				'label'
+				'value';
+			row-gap: 4px;
+		}
+	}
+
+	/* Safari 15 and Chrome 91 know no container queries: the same by the window. */
+	@supports not (container-type: inline-size) {
+		@media (width < 260px) {
+			.fact.with-icon {
+				grid-template-columns: minmax(0, 1fr);
+				grid-template-areas:
+					'icon'
+					'label'
+					'value';
+				row-gap: 4px;
+			}
+		}
 	}
 </style>

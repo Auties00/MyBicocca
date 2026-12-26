@@ -19,6 +19,8 @@
 		code?: boolean;
 		/** Long text that may wrap in the table; other cells keep to one line. */
 		wrap?: boolean;
+		/** Language of a cell's text when it differs from the UI's (Esse3's Italian descriptions). */
+		lang?: (row: T) => string | undefined;
 		/**
 		 * Its place in a narrow row: the title (the first column by default), the value at the
 		 * end of the first line, part of the second line (default), or left out.
@@ -56,6 +58,8 @@
 		icon?: (row: T) => { icon: Icon; tone?: ChipTone } | undefined;
 		/** The narrow rows' second line; by default the `line` columns' values, joined. */
 		description?: (row: T) => string | undefined;
+		/** Language of `description`'s line when it differs from the UI's. */
+		descriptionLang?: (row: T) => string | undefined;
 		/** Accessible name, or the id of the heading that names the table. */
 		label?: string;
 		labelledby?: string;
@@ -71,6 +75,7 @@
 		leading: lead,
 		icon,
 		description,
+		descriptionLang,
 		label,
 		labelledby
 	}: Props = $props();
@@ -91,7 +96,7 @@
 	}
 </script>
 
-<!-- Both forms render; the container shows the table from 720 px and the rows below. -->
+<!-- Both forms render; the container shows the table from 720 px (more with large text) and the rows below. -->
 <div class="data-table">
 	{#snippet content(column: DataColumn<T>, row: T)}
 		{#if column.cell}{@render column.cell(row)}{:else}{column.value(row)}{/if}
@@ -141,7 +146,11 @@
 									</svelte:element>
 								</th>
 							{:else}
-								<td class={classes} translate={column.code ? 'no' : undefined}>
+								<td
+									class={classes}
+									translate={column.code ? 'no' : undefined}
+									lang={column.lang?.(row)}
+								>
 									{@render content(column, row)}
 								</td>
 							{/if}
@@ -166,6 +175,7 @@
 					{@const common = {
 						title: titleColumn.value(row),
 						description: line(row),
+						descriptionLang: description ? descriptionLang?.(row) : undefined,
 						meta: metaColumn?.value(row),
 						href: href?.(row),
 						selected: selected?.(row) ?? false
@@ -208,7 +218,11 @@
 		gap: var(--sp-5);
 	}
 
-	@container data-table (width >= 720px) {
+	/*
+	 * And from 36rem, which is more from 20 px of text on: a table wider than its place would push the
+	 * page sideways (the ISEE one takes 131 px and 28.5rem).
+	 */
+	@container data-table (width >= 720px) and (width >= 36rem) {
 		.table {
 			display: table;
 		}
@@ -271,15 +285,12 @@
 		font: var(--type-meta);
 	}
 
-	.row {
-		position: relative;
-	}
-
 	.row + .row > * {
 		border-block-start: 1px solid var(--hairline);
 	}
 
 	.title {
+		position: relative;
 		font-weight: 500;
 	}
 
@@ -295,11 +306,17 @@
 		min-inline-size: 0;
 	}
 
-	/* The whole row follows the title's link; the row shows its focus. */
+	/*
+	 * The whole row follows the title's link; the row shows its focus. The link's layer starts in the
+	 * title's cell, the first, and is as wide as the table: a row itself cannot hold it in Safari
+	 * before 27, where `position: relative` does nothing on a table row and the layer covered the page.
+	 */
 	a.name::after {
 		content: '';
 		position: absolute;
-		inset: 0;
+		inset-block: 0;
+		inset-inline-start: 0;
+		inline-size: 100cqi;
 	}
 
 	a.name:focus-visible {
@@ -309,6 +326,14 @@
 	.row:has(a.name:focus-visible) {
 		outline: 2px solid var(--focus);
 		outline-offset: -2px;
+	}
+
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		a.name:focus-visible::after {
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
 	}
 
 	.linked {

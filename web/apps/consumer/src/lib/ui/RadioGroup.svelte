@@ -39,7 +39,7 @@
 		{#each options as option (option.value)}
 			<label class={['option', { selected: value === option.value, disabled: option.disabled }]}>
 				<input
-					class="input"
+					class="input over-label"
 					type="radio"
 					name={name ?? id}
 					value={option.value}
@@ -85,6 +85,7 @@
 
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: flex-start;
 		gap: 12px;
@@ -108,13 +109,6 @@
 	.disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
-	}
-
-	.input {
-		position: absolute;
-		opacity: 0;
-		inline-size: 1px;
-		block-size: 1px;
 	}
 
 	.dot {

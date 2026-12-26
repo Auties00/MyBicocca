@@ -43,7 +43,7 @@
 
 {#snippet trail(names: readonly string[])}
 	{#if names.length > 0}
-		<span class="trail">{names.join(' › ')}</span>
+		<span class="trail" lang="it">{names.join(' › ')}</span>
 	{/if}
 {/snippet}
 
@@ -75,7 +75,8 @@
 					<span class="chip" aria-hidden="true"><IconFolder /></span>
 					<span class="texts">
 						{@render trail(row.trail)}
-						<span class="name"><Highlight text={row.name} ranges={row.nameRanges} /></span>
+						<span class="name" lang="it"><Highlight text={row.name} ranges={row.nameRanges} /></span
+						>
 					</span>
 					<IconCaretRight class="caret" aria-hidden="true" />
 				</a>
@@ -95,7 +96,9 @@
 					<span class="chip" aria-hidden="true"><IconBookOpen /></span>
 					<span class="texts">
 						{@render trail(row.trail)}
-						<span class="name"><Highlight text={row.course.name} ranges={row.nameRanges} /></span>
+						<span class="name" lang="it"
+							><Highlight text={row.course.name} ranges={row.nameRanges} /></span
+						>
 						<span class="code" translate="no">
 							{#if row.codeRanges.length > 0}
 								<Highlight text={row.course.code} ranges={row.codeRanges} />
@@ -166,6 +169,8 @@
 		--indent: 14px;
 		--rail: 7px;
 		display: grid;
+		/* Or a narrower window leaves the rows as wide as they were. */
+		grid-template-columns: minmax(0, 1fr);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -183,7 +188,7 @@
 		padding-block: 2px;
 		padding-inline-start: calc(var(--depth) * var(--indent));
 		content-visibility: auto;
-		contain-intrinsic-size: auto 60px;
+		contain-intrinsic-block-size: auto 60px;
 		container-type: inline-size;
 	}
 
@@ -329,12 +334,14 @@
 		color: var(--text-subtle);
 	}
 
+	/* 24px tall, the least target to tap (WCAG 2.5.8); the margins keep the line's 20px. */
 	.editions-toggle {
 		display: inline-flex;
 		align-items: center;
 		justify-self: start;
 		gap: 4px;
-		margin: 2px -6px -2px;
+		min-block-size: 24px;
+		margin: 0 -6px -4px;
 		padding: 2px 6px;
 		border-radius: var(--r-xs);
 		color: light-dark(

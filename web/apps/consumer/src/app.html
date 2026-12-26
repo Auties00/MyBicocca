@@ -31,6 +31,34 @@
 			type="font/woff2"
 			crossorigin
 		/>
+		<script>
+			/* A browser too old for what the app's code needs, whatever the limits it is tested to: no
+			   module scripts (the code itself); no <dialog> (its sheets and dialogs: Firefox before 98,
+			   Safari before 15.4); no String.prototype.replaceAll, which no polyfill brings, shipped by
+			   Chrome with the syntax the code is written in (??= and the like, Chrome 85), which a
+			   script that must parse everywhere cannot try itself. Such a browser is told so, in Italian
+			   and English as #start-failed, and nothing else of the app shows or reloads (#unsupported
+			   below). */
+			(function () {
+				var root = document.documentElement;
+				if (
+					'noModule' in document.createElement('script') &&
+					/* Also the private methods (#name() {}) the code holds, which Firefox 90 and Safari 15 brought:
+					   older ones have no <dialog> either, so this one condition stands for both. */
+					'HTMLDialogElement' in window &&
+					typeof String.prototype.replaceAll === 'function'
+				)
+					return;
+				window.__mybicoccaUnsupported = true;
+				root.className += ' unsupported';
+				/* Put in the page only here: elsewhere the words are no text of it (not for search engines,
+				   link previews, printing or screen readers); and an alert is read out as it appears. */
+				document.addEventListener('DOMContentLoaded', function () {
+					var words = document.getElementById('unsupported-notice');
+					if (words && words.content) document.body.appendChild(words.content.cloneNode(true));
+				});
+			})();
+		</script>
 		<style>
 			html {
 				color-scheme: light dark;
@@ -42,8 +70,764 @@
 			html[data-theme='dark'] {
 				color-scheme: dark;
 			}
+			/* The build lowers no light-dark() here: before Chrome 123, Firefox 120 and Safari 17.5, by hand. */
+			@supports not (color: light-dark(red, red)) {
+				html {
+					background: #faf7f7;
+				}
+				html[data-theme='dark'] {
+					background: #121010;
+				}
+				@media (prefers-color-scheme: dark) {
+					html:not([data-theme='light']) {
+						background: #121010;
+					}
+				}
+			}
+			/* While the text changes size (the script above). */
+			html[data-text-resized] * {
+				container-type: normal !important;
+			}
+			/* While a style sheet of the page is fetched again (mendSheet below). */
+			html[data-sheet-late] body {
+				visibility: hidden;
+			}
+			html[data-sheet-late] #start-failed {
+				visibility: visible;
+			}
+			/* Over the whole window, whatever the app's own styles that did load make of the body. */
+			#start-failed,
+			#unsupported {
+				position: fixed;
+				/* Each side: a browser too old for the app may not know inset (Chrome before 87). */
+				top: 0;
+				right: 0;
+				bottom: 0;
+				left: 0;
+				z-index: 2147483647;
+				/* Its one box centred by its auto margins while it fits, and from its top once it is taller
+				   than the window (large text on a phone on its side): a grid's centring sent the top above
+				   the window, out of the scroll's reach, and these browsers know no `safe` (Chrome 69,
+				   android-28-phone-chrome-image-1 in CI run 51769718450). */
+				display: flex;
+				padding: 24px;
+				overflow: auto;
+				background: #faf7f7;
+				color: #1b1717;
+				font:
+					1rem / 1.5 system-ui,
+					sans-serif;
+			}
+			#start-failed[hidden] {
+				display: none;
+			}
+			#start-failed > div,
+			#unsupported > div {
+				display: grid;
+				gap: 12px;
+				max-inline-size: 32rem;
+				margin: auto;
+			}
+			#start-failed p,
+			#unsupported p {
+				margin: 0;
+			}
+			/* A browser too old (the script above): the notice alone. */
+			html.unsupported body > :not(#unsupported) {
+				display: none !important;
+			}
+			#start-failed a {
+				justify-self: start;
+				padding: 8px 16px;
+				border: 1px solid #8f8787;
+				border-radius: 999px;
+				color: inherit;
+				text-decoration: none;
+			}
+			html[data-theme='dark'] #start-failed,
+			html[data-theme='dark'] #unsupported {
+				background: #121010;
+				color: #f2eeee;
+			}
+			@media (prefers-color-scheme: dark) {
+				html:not([data-theme='light']) #start-failed,
+				html:not([data-theme='light']) #unsupported {
+					background: #121010;
+					color: #f2eeee;
+				}
+			}
 		</style>
 		<script>
+			/* The page leaving, followed from the very start for the guard below and preloadRecovery.ts
+			   (`Leaving`): from beforeunload (Back included) until the next page commits, Firefox cuts off
+			   the code still loading, and a reload for it would undo the leaving. */
+			var leaving = (window.__mybicoccaLeaving = { since: 0, gone: false });
+			addEventListener('beforeunload', function () {
+				leaving.since = Date.now();
+			});
+			addEventListener('pagehide', function () {
+				leaving.gone = true;
+			});
+			addEventListener('pageshow', function (event) {
+				if (!event.persisted) return;
+				leaving.since = 0;
+				leaving.gone = false;
+			});
+			/* A page taking a press or a key is not leaving: after a link to another app, a download or a
+			   prompt declined, the page stays. */
+			var staying = function () {
+				leaving.since = 0;
+			};
+			addEventListener('pointerdown', staying, true);
+			addEventListener('keydown', staying, true);
+			var files = function () {
+				var links = document.querySelectorAll('link[rel="modulepreload"], link[rel="stylesheet"]');
+				// The app's own: a browser extension's style sheet cannot be fetched.
+				return [].slice.call(links).filter(function (link) {
+					return link.href.indexOf(location.origin + '/') === 0;
+				});
+			};
+			/* Safari keeps the failure of a file for the pages after this one too, and imports it from there
+			   without asking the network: only a fetch of the file ends that (iOS 17.5 and 26.5). And any
+			   browser can hold the app's page as a file, for a year: the host of a version before
+			   25 December 2026 sends it for a file it lacks, and such a version still answers beside a new one's
+			   page for a moment as that goes live, and again after a rollback. Asked for past the cache, the
+			   file takes the page's place there: one answer for each, as a host may go on answering so
+			   (preloadRecovery.ts counts in the same list). Kept is the request: whoever asks meanwhile waits
+			   for it too, as a reload before its answer would cut it. */
+			var askedPast = (window.__mybicoccaAskedPast = {});
+			var ownCode = function (file) {
+				return file.indexOf(location.origin + '/_app/') === 0;
+			};
+			var fetchFile = function (link) {
+				var file = link.href;
+				var whole = function (response) {
+					return response.arrayBuffer().then(function () {
+						return response.headers.get('content-type') || '';
+					});
+				};
+				return fetch(file)
+					.then(whole)
+					.then(function (type) {
+						if (!/text\/html/i.test(type) || !ownCode(file)) return '';
+						if (askedPast[file]) return askedPast[file];
+						return (askedPast[file] = fetch(file, { cache: 'reload' })
+							.then(whole)
+							.then(function (type) {
+								return /text\/html/i.test(type) ? 'held' : 'mended';
+							})
+							.catch(function (error) {
+								// Cut on its way, the network gone or the page left: no answer yet.
+								askedPast[file] = null;
+								throw error;
+							}));
+					});
+			};
+			var fetchCode = function () {
+				return Promise.all(files().map(fetchFile));
+			};
+			/* A style sheet that came as the app's page stops nothing: the app starts, looks broken, and says
+			   nothing, at every load for a year (Safari 17.5, 25 December 2026). Fetched as above, once for
+			   each, and put in the place of the one that failed. Told by its error (Safari, Firefox), or by
+			   its load with no rules in it (Edge 159): no sheet of the app is empty. Looked at once the page
+			   has loaded too, whatever was told. The page is hidden meanwhile, 3 s at most, for a sheet of
+			   its own: never for one the running app asks for, on a line that drops. */
+			var mendedSheets = {};
+			var firstSheets = null;
+			var sheetsLate = 0;
+			var hasRules = function (link) {
+				try {
+					return link.sheet.cssRules.length > 0;
+				} catch (e) {
+					return false;
+				}
+			};
+			var mendSheet = function (link) {
+				if (window.__mybicoccaUnsupported || !ownCode(link.href)) return;
+				if (mendedSheets[link.href] || hasRules(link)) return;
+				mendedSheets[link.href] = true;
+				var root = document.documentElement;
+				var hidden = !firstSheets || firstSheets.indexOf(link) >= 0;
+				var end = function () {
+					if (hidden && !--sheetsLate) root.removeAttribute('data-sheet-late');
+					hidden = false;
+				};
+				if (hidden) {
+					sheetsLate++;
+					root.setAttribute('data-sheet-late', '');
+					setTimeout(end, 3000);
+				}
+				var place = function () {
+					if (!link.parentNode) return end();
+					var loading = document.readyState !== 'complete';
+					var good = link.cloneNode();
+					good.onload = good.onerror = function () {
+						if (hasRules(good)) {
+							if (link.parentNode) link.parentNode.removeChild(link);
+							return end();
+						}
+						good.parentNode.removeChild(good);
+						// A page still loading may be given the sheet it already has: once more after that.
+						if (!loading) return end();
+						if (document.readyState === 'complete') setTimeout(place, 0);
+						else
+							addEventListener('load', function () {
+								setTimeout(place, 0);
+							});
+					};
+					link.parentNode.insertBefore(good, link.nextSibling);
+				};
+				fetchFile(link).then(function (answer) {
+					if (answer === 'held') end();
+					else place();
+				}, end);
+			};
+			var sheetCame = function (event) {
+				var link = event.target;
+				if (link && link.rel === 'stylesheet' && link.href) mendSheet(link);
+			};
+			addEventListener('error', sheetCame, true);
+			// The window hears no load but its own.
+			document.addEventListener('load', sheetCame, true);
+			// Only those of the page as it came: of one added since, this may be before its load.
+			addEventListener('DOMContentLoaded', function () {
+				firstSheets = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
+				addEventListener('load', function () {
+					firstSheets.forEach(mendSheet);
+				});
+			});
+			/* The message's link fetches the files first, as a new try for each: loaded alone,
+			   the page would start from what the browser holds, fail as before, and only the second press
+			   help (Safari 18.6, 25 December 2026). Loaded after 10 s all the same (retryCode there), but
+			   never once the person has left it: iOS Safari fails a left page's requests before it says so. */
+			var pressed = false;
+			addEventListener(
+				'click',
+				function (event) {
+					var link = event.target.closest && event.target.closest('#start-failed a');
+					if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					event.preventDefault();
+					if (pressed) return;
+					pressed = true;
+					link.style.opacity = '0.6';
+					for (var file in askedPast) askedPast[file] = null;
+					var over = false;
+					var load = function () {
+						if (over) return;
+						over = true;
+						pressed = false;
+						link.style.opacity = '';
+						if (!leaving.since && !leaving.gone) location.reload();
+					};
+					setTimeout(load, 10000);
+					fetchCode().then(load, function () {
+						setTimeout(load, 1000);
+					});
+				},
+				true
+			);
+			var blank = function () {
+				return !document.body || !document.body.innerText.trim();
+			};
+			/* The app's own start can fail to load, and nothing of the app is there yet to recover: the page
+			   stays blank. Reload, as preloadRecovery.ts does (same keys): once, and again only for code
+			   further on (startMayReload there, six at most until a start succeeds, whatever the time
+			   between), each reload half a second later than the one before (START_RELOAD_STEP_MS), once
+			   for the files that fail together, and as its reloadUnlessLeaving does: held while the page is
+			   leaving, until it is found to stay (still here 30 s later, or taking a press or a key), and
+			   never once it has gone. The server is asked first, as its askServer does: iOS Safari tells no
+			   beforeunload, but fails every request of a page being left. With storage blocked, once,
+			   remembered in the tab's history entry. Every reload counted with the app's others (claimAutoReload there: six in ten minutes at most,
+			   in storage and the history entry, cleared by nothing). Offline, none: the page says so, and
+			   starts again once the network is back. Given up, the page says so, with a link to load it
+			   again (#start-failed). */
+			var lost = false;
+			var repair = function (event) {
+				var reason = event.reason;
+				var message = String((reason && reason.message) || reason);
+				var key = 'mybicocca:preload-reload-at';
+				var triedKey = 'mybicocca:preload-reload-for';
+				var autoKey = 'mybicocca:auto-reloads';
+				var autoMark = 'mybicoccaAutoReloads';
+				var marker = 'mybicoccaStartReload';
+				if (window.__mybicoccaStarted || window.__mybicoccaUnsupported) return;
+				// The last are Safari's words for a file that came as a page (CODE_NOT_LOADED there).
+				var lostCode =
+					/dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type/i;
+				if (!lostCode.test(message)) return;
+				if (window.__mybicoccaReloading) {
+					lost = true;
+					return event.preventDefault();
+				}
+				var giveUp = function () {
+					// Still waiting for a file, the page would not show even this. Stopped, it is left no more.
+					if (document.readyState === 'loading' && !leaving.since && !leaving.gone) window.stop();
+					var failed = document.getElementById('start-failed');
+					if (failed) failed.hidden = false;
+					// For the page its link loads. Every file right now, and one that was not: what this start
+					// failed for is over, and it is made again, once until a start succeeds.
+					fetchCode().then(
+						function (files) {
+							if (files.indexOf('held') >= 0 || files.indexOf('mended') < 0) return;
+							if (window.__mybicoccaStarted || window.__mybicoccaReloading || pressed) return;
+							if (leaving.since || leaving.gone) return;
+							if (storage ? tried.indexOf('mended') >= 0 : entry()[marker] === 2) return;
+							if (!remember('mended')) return;
+							window.__mybicoccaReloading = true;
+							location.reload();
+						},
+						function () {}
+					);
+				};
+				var entry = function () {
+					return history.state && typeof history.state === 'object' ? history.state : {};
+				};
+				var recent = function () {
+					var now = Date.now();
+					var times = [];
+					var take = function (list) {
+						if (!list || !list.length) return;
+						for (var i = 0; i < list.length; i++)
+							if (
+								typeof list[i] === 'number' &&
+								now - list[i] < 600000 &&
+								times.indexOf(list[i]) < 0
+							)
+								times.push(list[i]);
+					};
+					try {
+						take(JSON.parse(sessionStorage.getItem(autoKey) || '[]'));
+					} catch (e) {}
+					take(entry()[autoMark]);
+					return times;
+				};
+				/* Remembers a reload, and what it is made for: false where it cannot, or six were made. */
+				var remember = function (reason) {
+					var times = recent();
+					if (times.length >= 6) return false;
+					times.push(Date.now());
+					var kept = false;
+					try {
+						if (storage) {
+							sessionStorage.setItem(key, String(Date.now()));
+							sessionStorage.setItem(triedKey, tried.concat(reason).join(' '));
+							sessionStorage.setItem(autoKey, JSON.stringify(times));
+							kept = true;
+						}
+					} catch (e) {}
+					try {
+						var next = {};
+						var state = entry();
+						for (var name in state) next[name] = state[name];
+						next[autoMark] = times;
+						if (!storage) next[marker] = reason === 'mended' ? 2 : 1;
+						history.replaceState(next, '');
+						kept = true;
+					} catch (e) {}
+					return kept;
+				};
+				if (recent().length >= 6) return giveUp();
+				var code = (/(https?:\/\/[^\s'"]+|\/[^\s'"]+\.(?:m?js|css))/.exec(message) || [])[1] || '';
+				var before = '';
+				var tried = [];
+				var storage = true;
+				try {
+					before = sessionStorage.getItem(triedKey) || '';
+					tried = before.split(' ').filter(Boolean);
+					if (tried.length && (!code || tried.length >= 6 || tried.indexOf(code) >= 0))
+						return giveUp();
+					sessionStorage.setItem(key, sessionStorage.getItem(key) || '0');
+				} catch (e) {
+					// No storage: one reload, marked in this tab's history entry, which a reload keeps.
+					storage = false;
+					if (entry()[marker]) return giveUp();
+				}
+				event.preventDefault();
+				window.__mybicoccaReloading = true;
+				var done = false;
+				var reload = function () {
+					if (done || leaving.gone || window.__mybicoccaStarted) return;
+					/* Repaired for files that did not come (look, below), and they came meanwhile: slow, not
+					   lost. A failure ends their wait too: reloaded where an import was lost since, or once the
+					   page has said it failed. */
+					var box = document.getElementById('start-failed');
+					if (event.late && !lost && !event.late.some(waiting) && (!box || box.hidden)) {
+						done = true;
+						window.__mybicoccaReloading = false;
+						setTimeout(look, 10000);
+						return;
+					}
+					try {
+						// preloadRecovery.ts reloads already, for the same start.
+						if (storage && (sessionStorage.getItem(triedKey) || '') !== before)
+							return (done = true);
+					} catch (e) {}
+					if (!remember(code || '-')) return giveUp();
+					done = true;
+					location.reload();
+				};
+				var answered = function () {
+					var wait = leaving.since ? 30000 - (Date.now() - leaving.since) : 0;
+					if (wait <= 0 && !leaving.gone) return reload();
+					setTimeout(reload, Math.max(wait, 0));
+					addEventListener('pointerdown', reload, true);
+					addEventListener('keydown', reload, true);
+				};
+				/* Any answer but a server's failure calls for the reload. None within 10 s: asked again after
+				   2, 5 and 10 s, and once online; and said, where the page shows nothing and is not just
+				   being left. */
+				var since = Date.now();
+				var waits = [2000, 3000, 5000];
+				var say = function () {
+					if (blank()) giveUp();
+				};
+				var ask = function () {
+					if (done || window.__mybicoccaStarted) return;
+					if (navigator.onLine === false) return say();
+					var unanswered = function () {
+						if (!limit) return;
+						clearTimeout(limit);
+						clearTimeout(late);
+						limit = 0;
+						if (done || window.__mybicoccaStarted) return;
+						if (Date.now() - since > 1500) say();
+						if (waits.length) setTimeout(ask, waits.shift());
+					};
+					var late;
+					var limit = setTimeout(unanswered, 10000);
+					fetch(code || '/_app/version.json', { cache: 'no-store' })
+						.then(function (response) {
+							if (response.status >= 500) return unanswered();
+							clearTimeout(limit);
+							// On a slow network the files take their time: said, and reloaded for all the same.
+							limit = setTimeout(say, 10000);
+							late = setTimeout(answered, 30000);
+							return fetchCode().then(function () {
+								clearTimeout(limit);
+								answered();
+							});
+						})
+						.catch(unanswered);
+				};
+				addEventListener('online', ask);
+				/* Gone back to: a page left before its answer, or before its reload, still shows nothing. */
+				addEventListener('pageshow', function (event) {
+					if (!event.persisted || window.__mybicoccaStarted) return;
+					if (done) say();
+					else ask();
+				});
+				if (event.silent) answered();
+				else if (tried.length) setTimeout(ask, tried.length * 500);
+				else ask();
+			};
+			addEventListener('unhandledrejection', repair);
+			/* Safari can also leave a file cut on its way unanswered, and the page empty without a word (iOS
+			   26.5, the network gone for 3 s). Every 10 s, while nothing shows: once the page's files have
+			   all come to a fetch made now, and one asked for long before it still has not, the start is
+			   repaired as above. On a slow network the page's own come first. Requests made now can be held up
+			   by those that are never answered (a style sheet's, in Firefox even one for another file): when
+			   for 15 s nothing comes, not even the server's answer, only a reload ends it, and nothing can be
+			   asked before. A page being left fails its requests at once instead. A server that answers has
+			   45 s more to send a file: on a slow network one large file holds up the rest. Offline, the page
+			   says so and waits for the network. */
+			// A browser keeps 250 entries unless told otherwise, and a slow start makes more: those past
+			// them would count as files that never came.
+			if (window.performance && performance.setResourceTimingBufferSize)
+				performance.setResourceTimingBufferSize(5000);
+			var waiting = function (link) {
+				return !performance.getEntriesByName(link.href).some(function (entry) {
+					return entry.initiatorType !== 'fetch';
+				});
+			};
+			var look = function () {
+				if (window.__mybicoccaStarted || window.__mybicoccaReloading || !blank()) return;
+				var again = function () {
+					setTimeout(look, 10000);
+				};
+				var late = files().filter(waiting);
+				if (!late.length) return again();
+				var mend = function (silent) {
+					repair({
+						reason: 'Importing a module script failed',
+						silent: silent,
+						late: late,
+						preventDefault: function () {}
+					});
+				};
+				var heard = false;
+				fetch('/_app/version.json', { cache: 'no-store' }).then(
+					function () {
+						heard = true;
+					},
+					function () {}
+				);
+				var silence = new Promise(function (done) {
+					setTimeout(function () {
+						if (heard) setTimeout(done, 45000, true);
+						else done(true);
+					}, 15000);
+				});
+				Promise.race([fetchCode(), silence]).then(
+					function (silent) {
+						if (silent === true) {
+							if (!blank() || !late.every(waiting)) again();
+							else mend(!heard && navigator.onLine !== false);
+							return;
+						}
+						setTimeout(function () {
+							if (window.__mybicoccaStarted || !blank() || !late.some(waiting)) return again();
+							mend();
+						}, 2000);
+					},
+					function () {
+						if (navigator.onLine === false && blank()) mend();
+						else again();
+					}
+				);
+			};
+			if (!window.__mybicoccaUnsupported) setTimeout(look, 10000);
+			/* The text size asked of the system. Where the browser leaves it to the page, it is one scale on
+			   the root, which the type follows (it is in rem), set before the first paint. Two sources:
+			   - iPhone and iPad: the size WebKit gives `-apple-system-body`, 17 px as they ship. Only the
+			     size is read, on an element of its own: the shorthand also sets family, weight and line
+			     height. Known by the engine (`-webkit-touch-callout` is compiled for iOS alone), as an iPad
+			     asks for desktop sites as a Mac, and a Mac's 13 px body follows no setting;
+			   - a screen under 320 (fitScreen, below): what fitting the page takes from its text is given
+			     back to it, whether large text or a small screen made it narrow.
+			   At most twice the size (320 pixels hold no more), on iOS never under 14 px, in whole pixels,
+			   as WebKit's own `text-scale` rounds. Where neither applies the size is the browser's.
+			   Text can also be enlarged by the browser itself (Chrome on Android, a larger default or
+			   minimum size, a zoom of the text alone): `drawn` measures it, and only the layout follows.
+			   A zoom of the page or of the screen enlarges every pixel alike: there it finds nothing.
+			   `data-large-text` marks enlarged text, whoever enlarged it, and `data-small-text` text made
+			   smaller here, for the layout; `--text-scale` is the size of 1rem over 16 px, and
+			   `mybicocca:textsize` tells what measured text to measure it again. */
+			var fitted = 1;
+			var sizeText = function () {};
+			try {
+				var ios = !!window.CSS && !!CSS.supports && CSS.supports('-webkit-touch-callout', 'none');
+				var systemBody = function () {
+					var probe = document.createElement('span');
+					probe.style.font = '-apple-system-body';
+					if (!probe.style.length) return 17;
+					// Safari 15 fixes the size as it reads the style: a new element each time.
+					document.head.appendChild(probe);
+					var size = parseFloat(getComputedStyle(probe).fontSize);
+					document.head.removeChild(probe);
+					// An iPhone's smallest is 14: less is a Mac's, for an iPad app run there.
+					return size >= 14 ? size : 17;
+				};
+				/* How large 1rem of text is drawn, over 16 px: by its computed size, and by its width beside
+				   the same letters on a canvas, as some browsers enlarge the text and not its computed size.
+				   Several lines of it: Chrome's older enlarging leaves short text alone. */
+				var ruler;
+				var drawn = function () {
+					var root = document.documentElement;
+					var letters = 'mmmmmmmmmm';
+					var probe = document.createElement('div');
+					var word = document.createElement('span');
+					// As the page itself says it (base.css): Firefox's own name last, as it reads -webkit- too.
+					// Without it Firefox enlarged this text alone, and the icons grew by what no text did.
+					probe.style.cssText =
+						'all:initial;position:absolute;visibility:hidden;inline-size:100%;' +
+						'-webkit-text-size-adjust:100%;text-size-adjust:100%;-moz-text-size-adjust:none';
+					// Over the styles a reader may add for every element (more space between letters).
+					word.style.cssText =
+						'font:1rem/1 sans-serif!important;letter-spacing:0!important;white-space:nowrap';
+					word.textContent = letters;
+					probe.appendChild(word);
+					probe.appendChild(document.createTextNode(new Array(60).join(' ' + letters)));
+					root.appendChild(probe);
+					var size = parseFloat(getComputedStyle(word).fontSize) || 16;
+					var width = word.getBoundingClientRect().width;
+					root.removeChild(probe);
+					if (ruler === undefined) {
+						var context = document.createElement('canvas').getContext('2d');
+						if (context) context.font = '16px sans-serif';
+						ruler = context ? context.measureText(letters).width : 0;
+					}
+					return Math.max(size / 16, ruler ? width / ruler : 0);
+				};
+				/* What is read in the middle of the window stays there as the text changes size. Browsers
+				   that anchor the scroll do it themselves; Safari 26 does not, and left a course's line
+				   1700 px below. The smallest thing around the middle is followed: a tall one grows unevenly;
+				   and nothing pinned to the window. It returns what puts it back. */
+				var keepPlace = function () {
+					var middle = innerHeight / 2;
+					var read, box;
+					var look = function (x, y) {
+						var found = document.elementFromPoint(innerWidth * x, middle + y);
+						for (var up = found; up; up = up.parentElement)
+							if (/fixed|sticky/.test(getComputedStyle(up).position)) return;
+						var size = found && found.getBoundingClientRect();
+						if (size && size.height && (!box || size.height < box.height)) {
+							read = found;
+							box = size;
+						}
+					};
+					if (!CSS.supports('overflow-anchor', 'auto') && document.body && scrollY > 0)
+						[0, -24, 24].forEach(function (y) {
+							look(0.5, y);
+							look(0.25, y);
+							look(0.75, y);
+						});
+					if (!read) return function () {};
+					var part = (middle - box.top) / box.height;
+					return function () {
+						var now = read.getBoundingClientRect();
+						// Gone, or not shown at the new size: it has no place.
+						if (now.height) scrollBy(0, now.top + part * now.height - middle);
+					};
+				};
+				var sized = '';
+				var told = 1;
+				sizeText = function () {
+					var root = document.documentElement;
+					var scale = 1;
+					if (ios) scale = Math.min(32, Math.max(14, Math.round((systemBody() / 17) * 16))) / 16;
+					else if (fitted > 1) {
+						// Over the size the browser itself starts from, which may be scaled already (Chrome).
+						root.style.fontSize = '';
+						var own = parseFloat(getComputedStyle(root).fontSize) / 16 || 1;
+						scale = Math.max(1, Math.min(fitted, 2 / own));
+						root.style.fontSize = sized;
+					}
+					var size = scale === 1 ? '' : ios ? scale * 16 + 'px' : scale * 100 + '%';
+					var backInPlace = size === sized ? function () {} : keepPlace();
+					if (size !== sized) root.style.fontSize = sized = size;
+					var text = ios ? scale : Math.round(drawn() * 1000) / 1000;
+					// Less than any setting's step is only the rounding of the letters.
+					if (!ios && text < 1.05) text = 1;
+					if (text === told) return;
+					told = text;
+					if (text === 1) root.style.removeProperty('--text-scale');
+					else root.style.setProperty('--text-scale', String(text));
+					root.toggleAttribute('data-small-text', text < 1);
+					root.toggleAttribute('data-large-text', text > 1);
+					var tell = function () {
+						dispatchEvent(new Event('mybicocca:textsize'));
+					};
+					tell();
+					backInPlace();
+					// Chrome asks a container query in rem again only once the container's own size changes:
+					// for one layout, never painted, nothing is a container (the style below). After a frame
+					// at the new size, in which the browser scrolls to keep the reader's place: done at once,
+					// this layout would lose it. Then what measures text in a container does so again.
+					if (document.body)
+						requestAnimationFrame(function () {
+							requestAnimationFrame(function () {
+								root.toggleAttribute('data-text-resized', true);
+								document.body.getBoundingClientRect();
+								root.toggleAttribute('data-text-resized', false);
+								tell();
+								backInPlace();
+							});
+						});
+				};
+				// Elsewhere fitScreen does it, once it knows the screen.
+				if (ios) sizeText();
+				// Changed with the page open: heard at once from the size of an element set in that font,
+				// or, where the browser does not size it again, on coming back from the settings.
+				// Empty, but not hidden: WebKit tells no resize of what it has nothing to paint for.
+				document.addEventListener('DOMContentLoaded', function () {
+					if (!window.ResizeObserver) return;
+					var heard = document.createElement('div');
+					heard.setAttribute('aria-hidden', 'true');
+					heard.style.cssText =
+						'position:absolute;inset:0 auto auto 0;inline-size:1em;block-size:1px;pointer-events:none';
+					// Last: written out with the rest and read again, the system's font would lose its size.
+					heard.style.font = ios ? '-apple-system-body' : '1rem sans-serif';
+					document.body.appendChild(heard);
+					// In the next frame: resizing the page while sizes are being told, the browser would tell
+					// some of them late, and reports that as an error.
+					new ResizeObserver(function () {
+						requestAnimationFrame(sizeText);
+					}).observe(heard);
+				});
+				// iOS 27.2 is heard above; on 15.5 an element keeps the size it was given, and nothing tells
+				// an open page of a size changed over it (Control Center). A page come back to may read the
+				// old size at first (27.2, for a quarter of a second). So a moment after each touch, once
+				// the tap has landed, and after coming back, the size is looked at again.
+				var looking = false;
+				var lookAgain = function () {
+					if (!ios || looking) return;
+					looking = true;
+					setTimeout(function () {
+						looking = false;
+						sizeText();
+					}, 400);
+				};
+				var back = function () {
+					if (document.hidden) return;
+					sizeText();
+					lookAgain();
+				};
+				document.addEventListener('visibilitychange', back);
+				addEventListener('pageshow', back);
+				addEventListener('focus', back);
+				// A touch that scrolls ends in pointercancel.
+				addEventListener('pointerup', lookAgain, true);
+				addEventListener('pointercancel', lookAgain, true);
+			} catch (e) {}
+			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
+			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and
+			   to the same size once the phone lies on its side. */
+			try {
+				var viewport = document.querySelector('meta[name="viewport"]');
+				var natural = viewport.content;
+				var fitScreen = function () {
+					var narrow = Math.min(screen.width, screen.height);
+					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
+					// Not the width on its side: the browser itself widens the page to what is visible, and
+					// Firefox 136 tells which way the screen stands one turn late.
+					var scale = Math.floor((narrow / 320) * 1000) / 1000;
+					var content =
+						narrow < 320 ? 'width=320, initial-scale=' + scale + ', viewport-fit=cover' : natural;
+					var held = natural + ', minimum-scale=1, maximum-scale=1';
+					// Only a phone's browser fits the page: a desktop's window zoomed to so few pixels does not.
+					fitted = narrow < 320 && /Android/.test(navigator.userAgent) ? 320 / narrow : 1;
+					sizeText();
+					// The same, or the same held at one scale for a moment (below).
+					if (viewport.content.indexOf(content) === 0) return;
+					// Unfolded, Firefox keeps the zoom it had on the narrow screen: the page is held at its
+					// own size for a moment, then free to zoom again.
+					if (content === natural) {
+						viewport.content = held;
+						setTimeout(function () {
+							if (viewport.content === held) viewport.content = natural;
+						}, 300);
+					} else viewport.content = content;
+				};
+				fitScreen();
+				addEventListener('resize', fitScreen);
+				// Firefox enlarges a field to type in on so narrow a screen and leaves the page so after: the
+				// rest of the page was a pan away, which a calendar's swipe takes for itself. Once the field
+				// is left, the page goes back to its fitted size, and is free to zoom again. Only while the
+				// narrow screen's tag is in place: elsewhere a zoom the user chose is theirs to keep.
+				addEventListener(
+					'focusout',
+					function (event) {
+						var field = event.target;
+						if (!field || !field.matches || !field.matches('input, textarea, [contenteditable]'))
+							return;
+						setTimeout(function () {
+							var fitted = viewport.content;
+							if (fitted === natural) return;
+							var scale = /initial-scale=([\d.]+)/.exec(fitted);
+							var active = document.activeElement;
+							if (!scale || !window.visualViewport || fitted.indexOf('minimum-scale') >= 0) return;
+							if (active && active.matches('input, textarea, [contenteditable]')) return;
+							if (Math.abs(visualViewport.scale - Number(scale[1])) < 0.02) return;
+							viewport.content =
+								fitted + ', minimum-scale=' + scale[1] + ', maximum-scale=' + scale[1];
+							setTimeout(function () {
+								if (viewport.content.indexOf('minimum-scale') >= 0) viewport.content = fitted;
+							}, 300);
+						}, 400);
+					},
+					true
+				);
+			} catch (e) {}
 			/* Applies the saved theme before first paint. Keep the key in sync with theme.svelte.ts. */
 			try {
 				var saved = JSON.parse(localStorage.getItem('mybicocca:theme') || '{}');
@@ -74,6 +858,183 @@
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<!-- With JavaScript off, when nothing else here shows; with it on, a browser reads this as text. -->
+		<noscript>
+			<style>
+				main {
+					--text: #1b1717;
+					--quiet: #5c5454;
+					--tint: #ffe7e7;
+					--red: #9c0d35;
+					--name: #9c0d35;
+					display: grid;
+					align-content: center;
+					gap: 24px 64px;
+					max-width: 1040px;
+					min-height: 100vh;
+					margin: auto;
+					padding: 24px;
+					box-sizing: border-box;
+					color: var(--quiet);
+					font:
+						1rem/1.5 'Instrument Sans Variable',
+						system-ui,
+						sans-serif;
+					overflow-wrap: anywhere;
+				}
+				@media (prefers-color-scheme: dark) {
+					main {
+						--text: #f2eeee;
+						--quiet: #b8b0b0;
+						--tint: #3d161b;
+						--red: #cf284f;
+						--name: #f06f7f;
+					}
+					img {
+						filter: brightness(1.33);
+					}
+				}
+				b,
+				h1 {
+					color: var(--text);
+					font:
+						2.25rem/1.1 'Newsreader Variable',
+						serif;
+				}
+				b {
+					font:
+						650 1.5rem/1 'Instrument Sans Variable',
+						system-ui;
+				}
+				img {
+					display: inline;
+					margin-right: 10px;
+					vertical-align: middle;
+				}
+				svg {
+					width: 100%;
+					height: 24vh;
+					min-height: 120px;
+					padding: 48px;
+					box-sizing: border-box;
+					border-radius: 28px;
+					background: var(--tint);
+					color: var(--name);
+				}
+				u {
+					color: var(--name);
+					text-decoration: none;
+				}
+				h1,
+				h2,
+				p {
+					margin: 0 0 8px;
+				}
+				h2 {
+					font: inherit;
+					font-weight: 600;
+				}
+				a {
+					color: inherit;
+				}
+				div > a {
+					display: block;
+					margin: 24px 0 32px;
+					padding: 12px;
+					text-align: center;
+					border-radius: 10px;
+					background: var(--red);
+					color: #fff;
+					font-weight: 600;
+					text-decoration: none;
+				}
+				a:focus-visible {
+					outline: 2px solid var(--name);
+					outline-offset: 3px;
+				}
+				@media (min-width: 760px) {
+					main {
+						grid-template-columns: 1fr 1fr;
+						align-items: center;
+					}
+					b {
+						grid-column: 1 / 3;
+					}
+					div > a {
+						max-width: 320px;
+					}
+					svg {
+						height: 380px;
+						padding: 28%;
+					}
+				}
+			</style>
+			<title>MyBicocca</title>
+			<main>
+				<b translate="no"
+					><img src="/favicon.svg" alt="" width="32" height="32" />My<u>Bicocca</u></b
+				>
+				<svg
+					width="72"
+					viewBox="0 0 24 14"
+					stroke="currentColor"
+					stroke-width="1.5"
+					aria-hidden="true"
+				>
+					<rect x="1" y="1" width="22" height="12" rx="6" fill="none" />
+					<circle cx="7" cy="7" r="2.5" fill="currentColor" />
+				</svg>
+				<div>
+					<h1>JavaScript è disattivato</h1>
+					<p>
+						MyBicocca ha bisogno di JavaScript. Attivalo nelle impostazioni del browser e ricarica
+						la pagina.
+					</p>
+					<a href="">Ricarica la pagina</a>
+					<section lang="en">
+						<h2>JavaScript is turned off</h2>
+						<p>
+							MyBicocca needs JavaScript. Turn it on in your browser's settings and
+							<a href="">reload the page</a>.
+						</p>
+					</section>
+				</div>
+			</main>
+		</noscript>
+		<!-- Put in the page by the first script above in a browser too old for the app: plain HTML,
+		     readable with none of the app's code or styles, and inert until then (a template's content is
+		     no text of the page). The words are the catalogue's (ui_unsupported_browser). -->
+		<template id="unsupported-notice">
+			<div id="unsupported" role="alert">
+				<div>
+					<p lang="it">
+						Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna
+						iOS) o apri MyBicocca con un browser recente.
+					</p>
+					<p lang="en">
+						This browser is too old for MyBicocca. Update it (on iPhone and iPad, update iOS) or
+						open MyBicocca in a recent browser.
+					</p>
+				</div>
+			</div>
+		</template>
+		<!-- Shown by the guard above once the app's start has failed for good: plain HTML, readable
+		     with no style sheet or script of the app, and a link that loads the page again without one.
+		     Before the app's script: a page whose style sheet never comes is read no further. -->
+		<div id="start-failed" role="alert" hidden>
+			<div>
+				<p lang="it">
+					MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
+					riprova.
+				</p>
+				<p lang="en">
+					MyBicocca did not start: part of the app did not arrive. Check your connection and try
+					again.
+				</p>
+				<!-- The address as it is, query included: a GET form would drop the query. -->
+				<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
+			</div>
+		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

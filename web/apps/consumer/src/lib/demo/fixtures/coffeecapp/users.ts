@@ -18,7 +18,7 @@ export function coffeecAppAccount() {
 		balance: 2850,
 		/** A card top-up waiting on the demo's bank check, credited once confirmed. */
 		pendingTopUp: null as { transactionId: string; amount: number } | null,
-		cards: [{ id: 'demo-card-1', brand: 'Visa', last4: '4242', expiry: '09/28' }],
+		cards: [{ id: 'demo-card-1', brand: 'Visa', last4: '4242', expiry: '2028-09-30T00:00:00Z' }],
 		tags: [{ uid: '04123456789ABC', sid: 'demo-tag' }] as Array<{ uid: string; sid: string }>
 	}));
 }

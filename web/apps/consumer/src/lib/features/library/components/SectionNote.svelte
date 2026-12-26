@@ -5,22 +5,20 @@
 	interface Props {
 		icon: Icon;
 		title: string;
-		body: string;
+		body?: string;
 		/** accent: a call to act (verify the email); plain: nothing here yet. */
 		tone?: 'accent' | 'plain';
-		/** The heading, for moving focus to it. */
-		heading?: HTMLHeadingElement;
 		action?: Snippet;
 	}
 
-	let { icon: Glyph, title, body, tone = 'plain', heading = $bindable(), action }: Props = $props();
+	let { icon: Glyph, title, body, tone = 'plain', action }: Props = $props();
 </script>
 
 <div class={['note', tone]}>
 	<span class="icon"><Glyph aria-hidden="true" /></span>
 	<div class="text">
-		<h3 class="title" tabindex="-1" bind:this={heading}>{title}</h3>
-		<p class="body">{body}</p>
+		<h2 class="title">{title}</h2>
+		{#if body}<p class="body">{body}</p>{/if}
 	</div>
 	{#if action}<div class="action">{@render action()}</div>{/if}
 </div>
@@ -32,6 +30,7 @@
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
 		gap: var(--sp-3) var(--sp-4);
+		align-content: center;
 		min-block-size: 128px;
 		padding: var(--sp-5);
 		border-radius: var(--r-lg);
@@ -76,7 +75,6 @@
 	.title {
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
-		outline: none;
 	}
 
 	.body {

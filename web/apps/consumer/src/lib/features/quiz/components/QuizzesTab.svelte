@@ -181,7 +181,7 @@
 		retrying={quizzes.refreshing}
 	/>
 {:else if groups === undefined}
-	<div class="list" aria-busy="true" aria-label={m.quiz_loading()}>
+	<div class="list" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
 		{#if gate.visible}
 			<div class="toolbar">
 				<span class="skeleton-count"><Skeleton variant="text" width="80px" /></span>
@@ -315,7 +315,7 @@
 	}
 
 	/* As the Content tab: the section index on the left, the list on the right. */
-	@container page (width >= 1000px) {
+	@container panel (width >= 1000px) {
 		.layout.indexed {
 			grid-template-columns: 240px minmax(0, 1fr);
 			align-items: start;

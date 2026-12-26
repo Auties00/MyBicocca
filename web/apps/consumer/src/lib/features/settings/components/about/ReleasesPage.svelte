@@ -40,8 +40,10 @@
 </SectionPage>
 
 <style>
+	/* As wide as the page, never as a card's words: a narrow window's cards ran out of it. */
 	.list {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 	}
 </style>

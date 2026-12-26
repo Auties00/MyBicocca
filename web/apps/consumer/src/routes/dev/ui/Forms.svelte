@@ -16,7 +16,6 @@
 	let password = $state('');
 	let search = $state('');
 	let year = $state<'2026' | '2025' | '2024'>('2026');
-	let remember = $state(true);
 	let terms = $state(false);
 	let mixed = $state(true);
 	let notifications = $state(true);
@@ -54,11 +53,6 @@
 					label="Password"
 					bind:value={password}
 					error={submitted && !password ? 'Inserisci la password.' : undefined}
-				/>
-				<Checkbox
-					label="Ricorda su questo dispositivo"
-					description="La password resta cifrata in questo browser."
-					bind:checked={remember}
 				/>
 				<Button type="submit" variant="solid" full size="lg">Accedi</Button>
 			</form>

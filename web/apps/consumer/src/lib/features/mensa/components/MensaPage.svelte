@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBarcode from '~icons/ph/barcode';
 	import IconBasket from '~icons/ph/basket';
@@ -13,12 +14,11 @@
 	import IconPlus from '~icons/ph/plus';
 	import IconSignOut from '~icons/ph/sign-out';
 	import IconStar from '~icons/ph/star';
+	import IconWarning from '~icons/ph/warning';
 	import IconTrash from '~icons/ph/trash';
 	import IconX from '~icons/ph/x';
 	import {
 		CompassFavoriteAction,
-		CompassError,
-		type CompassAllergen,
 		type CompassCfpCalculatedData,
 		type CompassDayMenu,
 		type CompassDishDetail,
@@ -26,12 +26,16 @@
 		type CompassTakeawayReservation,
 		type CompassTakeawayService
 	} from '@mybicocca/data-api/compass';
-	import { accountStore } from '#lib/data/accountStore.ts';
+	import { atMost } from '#lib/data/accountWrites.ts';
+	import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import type { DataError } from '#lib/data/errors.ts';
 	import { accountKey } from '#lib/data/keys.ts';
 	import { invalidate, query } from '#lib/data/query.svelte.ts';
+	import { storageAnswered } from '#lib/data/idb.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
+	import { silent } from '#lib/data/silent.ts';
+	import { tellUnsaved } from '#lib/data/unsaved.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -42,13 +46,14 @@
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import Outcome from '#lib/ui/Outcome.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { signInMensa, signOutMensa, withMensaAuth } from '../api.ts';
+	import { signInMensa, signOutMensa } from '../api.ts';
 	import {
 		allergenIconUrl,
 		dishIllustrationUrl,
@@ -63,7 +68,7 @@
 		bookableDateKeys,
 		canShowReservationBarcode,
 		cleanDishDescription,
-		cleanServerMessage,
+		dishAllergens,
 		dishAllergenSeverity,
 		dishAvailabilityAt,
 		formatDishName,
@@ -103,11 +108,22 @@
 		scheduleOptions,
 		serviceOptions
 	} from '../queries.ts';
+	import { followLink, isLinkEnded, withMensaAuth } from '../link.ts';
+	import {
+		orders as sentOrders,
+		placeOrder as sendOrder,
+		settleOrders,
+		type OrderOutcome,
+		type OrderSummary
+	} from '../order.ts';
+	import { mensaErrorText } from '../errorText.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
+	import AllergenWarnings from './AllergenWarnings.svelte';
 	import BarcodeCard from './BarcodeCard.svelte';
 	import CatalogView from './CatalogView.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface FavoriteDish {
 		id: number;
@@ -115,24 +131,7 @@
 	}
 
 	const scope = $derived(session.current);
-	function isDataError(error: unknown): error is DataError {
-		return typeof error === 'object' && error !== null && 'kind' in error;
-	}
-	function mensaError(error: unknown, fallback: string = m.mensa_order_failed()): string {
-		if (error instanceof CompassError) {
-			const clean = cleanServerMessage(error.serverMessage);
-			if (clean) return clean;
-		}
-		if (isDataError(error)) {
-			if ((error.kind === 'rejected' || error.kind === 'forbidden') && error.message) {
-				const clean = cleanServerMessage(error.message);
-				if (clean) return clean;
-			}
-			return errorMessage(error);
-		}
-		if (error instanceof Error && error.message.trim()) return error.message.trim();
-		return fallback;
-	}
+	const mensaError = mensaErrorText;
 
 	let menuId = $state<number | undefined>(400);
 	let placeId = $state<MensaPlace['id']>('canteen-u12');
@@ -167,6 +166,14 @@
 	let allergenIds = $state<number[]>([]);
 	let hideMatchingDishes = $state(false);
 	let favoriteDishes = $state<FavoriteDish[]>([]);
+	/** The preferences above were read: until then nothing chosen is written over what is stored. */
+	let preferencesRead = $state(false);
+	/** Reads them again; how many times the student changed them; and the changes still being kept. */
+	let readPreferences: () => Promise<void> = async () => undefined;
+	let changes = 0;
+	let keeping = 0;
+	/** One was not known to be kept: read again once none is under way. */
+	let readAgain = false;
 	let pickupPoints = $state<Record<number, string>>({});
 	let selectedDetail = $state<CompassDishDetail | undefined>();
 	let detailLoading = $state(false);
@@ -184,6 +191,70 @@
 	const account = query(() => (scope ? accountOptions(scope) : undefined));
 	const services = query(() => (scope && account.data ? serviceOptions(scope) : undefined));
 	const orders = query(() => (scope && account.data ? reservationOptions(scope) : undefined));
+	const ended = $derived(isLinkEnded(account.error));
+	const offline = $derived(account.error?.kind === 'offline');
+	/** The student chose to link the account again, though it isn't sure that the link has ended. */
+	let relinking = $state(false);
+	/** Without a link that works nothing can be ordered or changed; what was last read stays. */
+	const linked = $derived(Boolean(account.data) && !ended);
+
+	$effect(() => (scope ? followLink(scope) : undefined));
+	$effect(() => {
+		if (!account.error) relinking = false;
+	});
+
+	/** Orders that got no answer, until the canteen's list shows them or their day is over. */
+	let unclear = $state.raw<readonly Sent<OrderSummary>[]>([]);
+	/** The order dialog shows what may have been sent, in place of the order. */
+	let unclearShown = $state(false);
+	/** One was under way elsewhere: another can't be sent anyway. */
+	let underway = $state(false);
+	/** What it shows: only these the student was told of. */
+	let shown = $state.raw<readonly Sent<OrderSummary>[]>([]);
+
+	/** What the canteen said of it, in its own words. */
+	let said = $state<string>();
+	/** One reading after the other: each settles what the next must not find again. */
+	let reading: Promise<unknown> = Promise.resolve();
+	/** The account whose last order was sent from the open dialog, while the list is asked about it. */
+	let asking: string | undefined;
+
+	/** Reads the orders without an answer again, and settles those the canteen's list tells of. */
+	function readUnclear(id: string): Promise<void> {
+		const read = async () => {
+			const open = await sentOrders.unanswered(id);
+			if (id !== scope?.account.id) return;
+			const { data, updatedAt } = orders;
+			const fates =
+				data && updatedAt !== undefined
+					? await settleOrders(id, open, data, updatedAt, (raw) => dateKey(parseMensaDate(raw)))
+					: [];
+			if (id !== scope?.account.id) return;
+			unclear = open.filter((sent) => !fates.some((fate) => fate.sent === sent));
+			for (const { sent, order } of fates) {
+				// The bag is that order's only while the student is still at it.
+				const inBag = asking === id ? sent === open[open.length - 1] : orderOpen && unclearShown;
+				if (order) orderPlaced(order.id, sent.what.place, inBag);
+			}
+			if (unclear.length === 0) unclearShown = false;
+		};
+		const next = reading.then(read).catch(() => undefined);
+		reading = next;
+		return next;
+	}
+
+	$effect(() => {
+		void scope?.account.id;
+		unclear = [];
+		unclearShown = false;
+	});
+
+	$effect(() => {
+		const id = scope?.account.id;
+		void orders.updatedAt;
+		if (id !== undefined) untrack(() => void readUnclear(id));
+	});
+
 	const catalog = query(() => (scope && view === 'catalog' ? catalogOptions(scope) : undefined));
 	const schedule = query(() =>
 		scope && menuId !== undefined ? scheduleOptions(scope, menuId) : undefined
@@ -365,10 +436,8 @@
 		)
 	);
 	const hiddenMenuDishCount = $derived(totalMealDishCount - dishCount);
-	const featuredDish = $derived(
-		visibleCourseEntries.flatMap((entry) => entry.dishes)[0] ??
-			courses.flatMap((course) => course.dishes)[0]
-	);
+	/* None where every dish is hidden for its allergens: the picture would offer one of them. */
+	const featuredDish = $derived(visibleCourseEntries.flatMap((entry) => entry.dishes)[0]);
 	const onePerCourse = $derived(isOnePerCourse(menuId, currentMenu?.name));
 
 	const selectedItems = $derived(selectedCartDishes(currentMeal, cart));
@@ -502,6 +571,8 @@
 								}
 							: undefined)
 	);
+	/** By the menu and by the dish's own details, once they are there. */
+	const currentDishAllergens = $derived(dishAllergens(currentDish, selectedDetail));
 
 	$effect(() => {
 		if (!menus.data?.length) return;
@@ -538,8 +609,10 @@
 		const accountId = scope?.account.id;
 		if (!accountId) return;
 		let live = true;
-		void accountStore.secrets(accountId).then((secrets) => {
+		preferencesRead = false;
+		const take = (secrets: Partial<Secrets>) => {
 			if (!live) return;
+			preferencesRead = true;
 			allergenIds = secrets.mensaAllergenIds ?? [];
 			hideMatchingDishes = Boolean(secrets.mensaHideAllergenDishes);
 			pickupPoints = secrets.mensaPickupPoints ?? {};
@@ -551,7 +624,19 @@
 				}
 			}
 			favoriteDishes = combined;
-		});
+		};
+		const read = async (): Promise<void> => {
+			const at = changes;
+			try {
+				const secrets = await accountStore.secrets(accountId);
+				// Something else was chosen meanwhile, and is being kept: that is what counts.
+				if (at === changes) take(secrets ?? {});
+			} catch (error) {
+				if (live && silent(error)) void storageAnswered().then(() => (live ? read() : undefined));
+			}
+		};
+		readPreferences = read;
+		void read();
 		return () => {
 			live = false;
 		};
@@ -679,7 +764,7 @@
 	let pricingSeq = 0;
 	$effect(() => {
 		const currentScope = scope;
-		const signedIn = Boolean(account.data);
+		const signedIn = linked;
 		const service = currentService;
 		const items = selectedItems;
 		if (!currentScope || !signedIn || !canBuildOrder || !service || items.length === 0) {
@@ -755,8 +840,6 @@
 		const parsed = parseMensaDate(raw);
 		return parsed ? new Intl.DateTimeFormat(strings, { day: 'numeric' }).format(parsed) : '';
 	};
-	const allergenNames = (items: CompassAllergen[]) =>
-		items.map((item) => localizeAllergenLabel(item, getLocale())).join(', ');
 	const visibleAllergens = $derived((allergens.data ?? []).filter((item) => !isFrozenNotice(item)));
 	const allergyOptions = $derived(
 		visibleAllergens.filter((item) => allergenKind(item) === 'allergen')
@@ -767,12 +850,40 @@
 	const money = (value: number) =>
 		new Intl.NumberFormat(strings, { style: 'currency', currency: 'EUR' }).format(value);
 
+	/**
+	 * Keeps what the student chose, and says so when it is not known to be kept: the page then shows what
+	 * is stored, which may be this very choice, kept late.
+	 */
+	function persist(accountId: string, chosen: Partial<Secrets>): Promise<boolean> {
+		changes++;
+		keeping++;
+		const ended = () => {
+			keeping--;
+			if (!readAgain || keeping > 0) return;
+			readAgain = false;
+			void readPreferences();
+		};
+		return accountStore
+			.updateSecrets(accountId, (saved) => ({ ...saved, ...chosen }))
+			.then(
+				() => {
+					ended();
+					return true;
+				},
+				(error: unknown) => {
+					tellUnsaved();
+					readAgain = true;
+					void (silent(error) ? storageAnswered() : Promise.resolve()).then(ended);
+					return false;
+				}
+			);
+	}
+
 	async function persistFavorites(accountId: string, list: FavoriteDish[]) {
-		await accountStore.updateSecrets(accountId, (saved) => ({
-			...saved,
+		await persist(accountId, {
 			mensaFavoriteDishIds: list.map((item) => item.id),
 			mensaFavoriteDishes: list
-		}));
+		});
 	}
 
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -792,11 +903,16 @@
 		signingIn = true;
 		loginError = '';
 		try {
+			const { id } = scope.account;
 			await signInMensa(scope, email, password);
+			// Those of another canteen account went with it.
+			void readUnclear(id);
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
 			password = '';
 		} catch (error) {
-			loginError = mensaError(error, m.mensa_sign_in_failed());
+			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
+			// Its token was perhaps kept late: signed in after all.
+			if (silent(error)) void storageAnswered().then(() => account.refresh());
 		} finally {
 			signingIn = false;
 		}
@@ -805,6 +921,8 @@
 	async function logout() {
 		if (!scope) return;
 		await signOutMensa(scope);
+		unclear = [];
+		unclearShown = false;
 		invalidate(accountKey(scope.account, 'mensa'));
 		clearCart();
 		view = 'menu';
@@ -828,6 +946,7 @@
 	}
 
 	async function toggleDishFavorite(dishId: number, dishName = '') {
+		if (scope && !preferencesRead) return tellUnsaved();
 		const clean = stripDishPlaceNote(dishName);
 		const exists = favoriteDishes.some((item) => item.id === dishId);
 		const next = exists
@@ -838,15 +957,15 @@
 	}
 
 	async function persistAllergenPrefs(nextIds: number[], nextHide: boolean, showToast = false) {
+		if (scope && !preferencesRead) return tellUnsaved();
 		allergenIds = nextIds;
 		hideMatchingDishes = nextHide;
 		if (!scope) return;
-		await accountStore.updateSecrets(scope.account.id, (saved) => ({
-			...saved,
+		const saved = await persist(scope.account.id, {
 			mensaAllergenIds: nextIds,
 			mensaHideAllergenDishes: nextHide
-		}));
-		if (showToast) {
+		});
+		if (saved && showToast) {
 			placedOrderId = null;
 			flashNotice(m.mensa_saved());
 		}
@@ -872,7 +991,7 @@
 			await signInMensa(scope, activatedEmail, activatedPassword);
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
 		} catch (error) {
-			loginError = mensaError(error, m.mensa_sign_in_failed());
+			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
 		} finally {
 			signingIn = false;
 		}
@@ -886,17 +1005,38 @@
 	}
 
 	function reviewOrder() {
-		if (!scope || !account.data || !canBuildOrder || !currentService || selectedDishCount === 0) {
+		if (!scope || !linked || !canBuildOrder || !currentService || selectedDishCount === 0) {
 			return;
 		}
 		orderError = '';
+		unclearShown = false;
 		orderOpen = true;
 		if (!selectedPlace || !pickupPlaces.some((p) => p.id === selectedPlace)) {
 			selectedPlace = pickupLocationForPlace(currentService, selectedPlaceOption)?.id;
 		}
 	}
 
-	async function placeOrder() {
+	/** The order is the canteen's now, and shown among the orders; the bag it was in is emptied. */
+	function orderPlaced(id: number | null, place: string, inBag: boolean) {
+		if (id !== null && scope) {
+			const nextPoints = { ...pickupPoints, [id]: place };
+			pickupPoints = nextPoints;
+			void persist(scope.account.id, { mensaPickupPoints: nextPoints });
+			placedOrderId = id;
+		}
+		if (inBag) {
+			clearCart();
+			orderNote = '';
+			orderOpen = false;
+			unclearShown = false;
+		}
+		flashNotice(m.mensa_order_sent(), false);
+	}
+
+	/** How long the student waits for the list once an order got no answer. */
+	const LIST_MS = 6_000;
+
+	async function placeOrder(told: readonly Sent<OrderSummary>[] = []) {
 		if (
 			!scope ||
 			!currentService ||
@@ -910,59 +1050,87 @@
 		}
 		placingOrder = true;
 		orderError = '';
-		const activePayload = JSON.stringify(
-			Object.fromEntries(selectedItems.map((dish) => [dish.id, cart[dish.id] ?? 1]))
-		);
 		const pickupLabel =
 			pickupPlaces.find((p) => p.id === selectedPlace)?.name ?? selectedPlaceOption.label;
+		const sender = scope;
 		const timing = telemetry.start('mensa_order');
+		let outcome: OrderOutcome;
 		try {
-			const result = await withMensaAuth(scope, (auth) =>
-				scope.api.compass.takeaway.submitTakeawayOrder(
-					selectedSlot!,
-					date,
-					currentService.menu?.id ?? menuId!,
-					activePayload,
-					auth,
-					{
-						mealTypeId: currentOrderMeal.id,
-						serviceId: currentService.id,
-						placeId: selectedPlace,
-						userNote: userRequestsEnabled(currentService)
-							? orderNote.trim() || undefined
-							: undefined
-					}
-				)
+			outcome = await sendOrder(
+				sender,
+				{
+					slotId: selectedSlot,
+					day: date,
+					menuId: currentService.menu?.id ?? menuId!,
+					dishes: Object.fromEntries(selectedItems.map((dish) => [dish.id, cart[dish.id] ?? 1])),
+					mealTypeId: currentOrderMeal.id,
+					serviceId: currentService.id,
+					placeId: selectedPlace,
+					note: userRequestsEnabled(currentService) ? orderNote.trim() || undefined : undefined
+				},
+				{
+					day: date,
+					when: turns.find((slot) => slot.id === selectedSlot)?.name ?? '',
+					place: pickupLabel,
+					dishes: selectedItems.map((dish) => formatDishName(dish.name)),
+					known: orders.data?.map((order) => order.id) ?? null
+				},
+				told
 			);
-			if (
-				result.status &&
-				result.status.toLowerCase() !== 'success' &&
-				result.reservationId == null
-			) {
-				timing.stop('rejected');
-				throw new Error(result.messaggio || m.mensa_order_failed());
-			}
-			timing.stop('ok');
-			if (result.reservationId != null) {
-				const nextPoints = { ...pickupPoints, [result.reservationId]: pickupLabel };
-				pickupPoints = nextPoints;
-				void accountStore.updateSecrets(scope.account.id, (saved) => ({
-					...saved,
-					mensaPickupPoints: nextPoints
-				}));
-				placedOrderId = result.reservationId;
-			}
-			clearCart();
-			orderNote = '';
-			orderOpen = false;
-			flashNotice(m.mensa_order_sent(), false);
-			await orders.refresh();
 		} catch (error) {
 			timing.fail(error);
-			orderError = mensaError(error);
+			// The student moved to another account meanwhile: nothing of this is that one's.
+			if (sender.account.id !== scope?.account.id) return;
+			if (error instanceof SentAlreadyError) {
+				const sent = error.sent as readonly Sent<OrderSummary>[];
+				if (!error.underway) unclear = sent;
+				shown = sent;
+				said = undefined;
+				underway = error.underway;
+				unclearShown = true;
+			} else {
+				unclearShown = false;
+				orderError = mensaError(error);
+			}
+			return;
 		} finally {
 			placingOrder = false;
 		}
+		// Taken or not, what follows changes nothing of it: a failure below is not the order's.
+		if (outcome.state === 'placed') timing.stop('ok');
+		else timing.fail(outcome.error);
+		if (sender.account.id !== scope?.account.id) return;
+		if (outcome.state === 'placed') {
+			orderPlaced(outcome.id, pickupLabel, true);
+			await orders.refresh();
+		} else {
+			// The canteen's own list may tell at once what became of it.
+			placingOrder = true;
+			asking = sender.account.id;
+			try {
+				await atMost(orders.refresh(), LIST_MS).catch(() => undefined);
+				if (sender.account.id !== scope?.account.id) return;
+				const read = await atMost(readUnclear(sender.account.id), LIST_MS);
+				if (sender.account.id !== scope?.account.id || !orderOpen) return;
+				// Found in the list, by this reading or the one the list itself set off: the dialog has closed.
+				if (read.ended && unclear.length === 0) return;
+				shown = unclear;
+				said = outcome.said;
+				underway = false;
+				unclearShown = true;
+			} finally {
+				asking = undefined;
+				placingOrder = false;
+			}
+		}
+	}
+
+	function showOrders() {
+		orderOpen = false;
+		unclearShown = false;
+		view = 'orders';
+		ordersTab = 'active';
+		void orders.refresh();
 	}
 
 	function requestCancelOrder(order: CompassTakeawayReservation) {
@@ -972,7 +1140,7 @@
 
 	async function confirmCancelOrder() {
 		const target = cancelCandidate;
-		if (!scope || !account.data || !target?.status?.deletable) return;
+		if (!scope || !linked || !target?.status?.deletable) return;
 		orderError = '';
 		await telemetry.trace('mensa_cancel', () =>
 			withMensaAuth(scope, (auth) =>
@@ -1036,6 +1204,52 @@
 <svelte:head>
 	<title>{m.mensa_title()} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet signInCard(reason?: string)}
+	<section class="panel login-card" id="mensa-sign-in">
+		<h2>{m.mensa_sign_in()}</h2>
+		{#if reason}<Banner tone="warning" role="status" message={reason} />{/if}
+		{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
+		<form onsubmit={login}>
+			<TextField
+				label={m.mensa_email()}
+				icon={IconEnvelope}
+				type="text"
+				inputmode="email"
+				placeholder={m.mensa_email_placeholder()}
+				bind:value={email}
+				autocomplete="username"
+				autocapitalize="off"
+				autocorrect="off"
+				spellcheck={false}
+				required
+			/>
+			<PasswordField
+				label={m.mensa_password()}
+				bind:value={password}
+				autocomplete="current-password"
+				required
+			/>
+			<Button variant="solid" type="submit" disabled={signingIn}
+				>{signingIn ? m.mensa_signing_in() : m.mensa_sign_in()}</Button
+			>
+		</form>
+		{#if __DEMO__}<p class="muted">{m.mensa_demo_sign_in_hint()}</p>{/if}
+		<div class="register-link">
+			<p>{m.mensa_register_hint()}</p>
+			<Button variant="outline" size="sm" onclick={() => (signUpOpen = true)}>
+				{m.mensa_register()}
+			</Button>
+		</div>
+	</section>
+{/snippet}
+
+{#snippet sentOrder(what: OrderSummary)}
+	<p class="muted">
+		{[formattedDate(what.day), what.when, what.place].filter(Boolean).join(' · ')}
+	</p>
+	<p class="muted">{what.dishes.join(', ')}</p>
+{/snippet}
 
 {#snippet dishDetailBody(showHeading: boolean)}
 	{#if detailDishId !== undefined && currentDish}
@@ -1193,23 +1407,14 @@
 		{/if}
 		{@const detailDescription = cleanDishDescription(selectedDetail?.description)}
 		{#if detailDescription}<p>{detailDescription}</p>{/if}
-		{@const majorAllergens = currentDish.majorAllergens.filter((item) => !isFrozenNotice(item))}
-		{@const traceAllergens = currentDish.traceAllergens.filter((item) => !isFrozenNotice(item))}
-		{@const matchedMajor = majorAllergens.filter((item) => allergenIds.includes(item.id))}
-		{@const matchedTrace = traceAllergens.filter((item) => allergenIds.includes(item.id))}
-		{#if matchedMajor.length || matchedTrace.length}
-			<div class="detail-flags">
-				{#if matchedMajor.length}
-					<small class="warning-badge contains">
-						{m.mensa_allergen_contains({ list: allergenNames(matchedMajor) })}
-					</small>
-				{/if}
-				{#if matchedTrace.length}
-					<small class="warning-badge trace">
-						{m.mensa_allergen_traces({ list: allergenNames(matchedTrace) })}
-					</small>
-				{/if}
-			</div>
+		{@const majorAllergens = currentDishAllergens.majorAllergens.filter(
+			(item) => !isFrozenNotice(item)
+		)}
+		{@const traceAllergens = currentDishAllergens.traceAllergens.filter(
+			(item) => !isFrozenNotice(item)
+		)}
+		{#if dishAllergenSeverity(currentDishAllergens, allergenIds) !== 'none'}
+			<div class="detail-flags"><AllergenWarnings dish={currentDishAllergens} {allergenIds} /></div>
 		{/if}
 		{#if majorAllergens.length}
 			<div class="detail-allergens">
@@ -1276,6 +1481,7 @@
 						<div
 							class="gda-track"
 							role="progressbar"
+							aria-label={plainMensaHtml(item.name)}
 							aria-valuenow={Math.round(pct)}
 							aria-valuemin={0}
 							aria-valuemax={100}
@@ -1293,7 +1499,7 @@
 	{#each selectedItems as dish (dish.id)}
 		{@const dishTitle = formatDishName(dish.name)}
 		<div class="cart-row">
-			<span>{dishTitle}</span>
+			<span>{dishTitle}<AllergenWarnings {dish} {allergenIds} /></span>
 			<div>
 				{#if onePerCourse}
 					<button
@@ -1362,6 +1568,43 @@
 			onclick={() => selectView('preferences')}>{m.mensa_preferences()}</button
 		>
 	</div>
+
+	{#if scope && account.error && (account.data || !ended)}
+		<div class="link-notice">
+			{#if account.data && (ended || relinking)}
+				{@render signInCard(ended ? m.mensa_link_ended() : undefined)}
+			{:else}
+				{#snippet again()}
+					<Button variant="ghost" size="sm" onclick={() => (relinking = true)}>
+						{m.common_link_again()}
+					</Button>
+				{/snippet}
+				<ErrorState
+					variant="stale"
+					message={offline ? errorMessage(account.error) : m.common_link_unclear()}
+					updatedAt={account.updatedAt ? new Date(account.updatedAt) : undefined}
+					onretry={() => account.refresh()}
+					retrying={account.refreshing}
+					action={!offline && account.data ? again : undefined}
+				/>
+			{/if}
+		</div>
+	{/if}
+
+	{#if unclear.length > 0 && !(orderOpen && unclearShown)}
+		<Banner
+			tone="warning"
+			title={m.mensa_order_unclear_title()}
+			message={m.mensa_order_unclear_body()}
+			role="status"
+		>
+			{#snippet actions()}
+				{#if view !== 'orders'}
+					<Button size="sm" variant="tonal" onclick={showOrders}>{m.mensa_orders()}</Button>
+				{/if}
+			{/snippet}
+		</Banner>
+	{/if}
 
 	{#if notice}
 		<Banner
@@ -1501,6 +1744,7 @@
 												>{m.mensa_tomorrow()}</span
 											>{/if}{#if canBookDay}<span
 												class="day-bookable-dot"
+												role="img"
 												title={m.mensa_day_bookable()}
 												aria-label={m.mensa_day_bookable()}><IconBasket /></span
 											>{/if}</span
@@ -1527,37 +1771,42 @@
 					</section>
 				{/if}
 
-				{#if orderAvailability.kind === 'already_booked'}
-					<Banner tone="info" message={m.mensa_order_already_booked()}>
-						{#snippet actions()}
-							<Button
-								size="sm"
-								variant="tonal"
-								onclick={() => openReservationDetail(orderAvailability.reservation)}
-								>{m.mensa_orders_view_order()}</Button
-							>
-						{/snippet}
-					</Banner>
-				{:else if orderAvailability.kind === 'signed_out'}
-					<div class="sign-in-banner">
-						<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+				<!-- The day and meal pickers above come with the schedule: the order's banner waits for it
+				     too, or the pickers would push it down as they arrive. No schedule coming (it failed):
+				     no pickers to wait for. -->
+				{#if schedule.data || schedule.error}
+					{#if orderAvailability.kind === 'already_booked'}
+						<Banner tone="info" message={m.mensa_order_already_booked()}>
 							{#snippet actions()}
-								<Button size="sm" variant="tonal" onclick={scrollToSignIn}
-									>{m.mensa_sign_in()}</Button
+								<Button
+									size="sm"
+									variant="tonal"
+									onclick={() => openReservationDetail(orderAvailability.reservation)}
+									>{m.mensa_orders_view_order()}</Button
 								>
 							{/snippet}
 						</Banner>
-					</div>
-				{:else if orderAvailability.kind === 'services_error'}
-					<Banner tone="warning" message={m.mensa_order_failed()}>
-						{#snippet actions()}
-							<Button size="sm" variant="outline" onclick={() => services.refresh()}
-								>{m.mensa_refresh()}</Button
-							>
-						{/snippet}
-					</Banner>
-				{:else if orderAvailability.kind === 'unavailable' && currentDay}
-					<Banner tone="neutral" message={m.mensa_order_unavailable()} />
+					{:else if orderAvailability.kind === 'signed_out'}
+						<div class="sign-in-banner">
+							<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+								{#snippet actions()}
+									<Button size="sm" variant="tonal" onclick={scrollToSignIn}
+										>{m.mensa_sign_in()}</Button
+									>
+								{/snippet}
+							</Banner>
+						</div>
+					{:else if orderAvailability.kind === 'services_error'}
+						<Banner tone="warning" message={m.mensa_order_failed()}>
+							{#snippet actions()}
+								<Button size="sm" variant="outline" onclick={() => services.refresh()}
+									>{m.mensa_refresh()}</Button
+								>
+							{/snippet}
+						</Banner>
+					{:else if orderAvailability.kind === 'unavailable' && currentDay}
+						<Banner tone="neutral" message={m.mensa_order_unavailable()} />
+					{/if}
 				{/if}
 
 				{#if schedule.error && !schedule.data}
@@ -1691,12 +1940,6 @@
 													selectedPlaceOption
 												)}
 												{@const severity = dishAllergenSeverity(dish, allergenIds)}
-												{@const matchedMajor = dish.majorAllergens.filter(
-													(item) => !isFrozenNotice(item) && allergenIds.includes(item.id)
-												)}
-												{@const matchedTrace = dish.traceAllergens.filter(
-													(item) => !isFrozenNotice(item) && allergenIds.includes(item.id)
-												)}
 												{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
 												{@const thumbUrl = realDishImageUrl(dish.image, true)}
 												{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, course.id)}
@@ -1773,19 +2016,7 @@
 																>{m.mensa_dish_not_for_takeaway()}</small
 															>
 														{/if}
-														{#if matchedMajor.length}
-															<small class="warning-badge contains"
-																>{m.mensa_allergen_contains({
-																	list: allergenNames(matchedMajor)
-																})}</small
-															>
-														{:else if matchedTrace.length}
-															<small class="warning-badge trace"
-																>{m.mensa_allergen_traces({
-																	list: allergenNames(matchedTrace)
-																})}</small
-															>
-														{/if}
+														<AllergenWarnings {dish} {allergenIds} />
 														{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}<span
 																class="allergen-list"
 																><small>{m.mensa_allergens()}:</small><AllergenIcons
@@ -1840,7 +2071,7 @@
 				{/if}
 
 				{#if account.data}
-					<section class="panel account-card" id="mensa-sign-in">
+					<section class="panel account-card" id={ended || relinking ? undefined : 'mensa-sign-in'}>
 						<div class="panel-heading">
 							<div>
 								<p class="eyebrow">{m.mensa_account()}</p>
@@ -1868,40 +2099,7 @@
 						</Button>
 					</section>
 				{:else}
-					<section class="panel login-card" id="mensa-sign-in">
-						<h2>{m.mensa_sign_in()}</h2>
-						{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
-						<form onsubmit={login}>
-							<TextField
-								label={m.mensa_email()}
-								icon={IconEnvelope}
-								type="text"
-								inputmode="email"
-								placeholder={m.mensa_email_placeholder()}
-								bind:value={email}
-								autocomplete="username"
-								autocapitalize="off"
-								spellcheck={false}
-								required
-							/>
-							<PasswordField
-								label={m.mensa_password()}
-								bind:value={password}
-								autocomplete="current-password"
-								required
-							/>
-							<Button variant="solid" type="submit" disabled={signingIn}
-								>{signingIn ? m.mensa_signing_in() : m.mensa_sign_in()}</Button
-							>
-						</form>
-						{#if __DEMO__}<p class="muted">{m.mensa_demo_sign_in_hint()}</p>{/if}
-						<div class="register-link">
-							<p>{m.mensa_register_hint()}</p>
-							<Button variant="outline" size="sm" onclick={() => (signUpOpen = true)}>
-								{m.mensa_register()}
-							</Button>
-						</div>
-					</section>
+					{@render signInCard(ended ? m.mensa_link_ended() : undefined)}
 				{/if}
 
 				{#if account.data && services.data?.length}
@@ -2045,6 +2243,7 @@
 									><input
 										type="checkbox"
 										checked={allergenIds.includes(allergen.id)}
+										disabled={scope !== undefined && !preferencesRead}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img
 										class="allergen-option-icon"
@@ -2063,6 +2262,7 @@
 									><input
 										type="checkbox"
 										checked={allergenIds.includes(allergen.id)}
+										disabled={scope !== undefined && !preferencesRead}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img
 										class="allergen-option-icon"
@@ -2081,7 +2281,9 @@
 			{#if scope}
 				<section class="panel preferences-panel">
 					<SectionHeader title={m.mensa_favorite_dishes()} />
-					{#if favoriteDishes.length === 0}
+					{#if !preferencesRead}
+						<p class="muted">{m.mensa_loading()}</p>
+					{:else if favoriteDishes.length === 0}
 						<EmptyState
 							icon={IconStar}
 							title={m.mensa_favorite_dishes_empty()}
@@ -2270,7 +2472,7 @@
 </Page>
 
 {#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
-	<div class="mobile-cart-bar">
+	<div class="mobile-cart-bar" {@attach pinIfRoom(12)}>
 		<div class="mobile-cart-meta">
 			<strong>{selectedDishCount} · {m.mensa_order_heading()}</strong>
 			{#if pricingBusy}
@@ -2326,103 +2528,127 @@
 		bind:open={orderOpen}
 		title={m.mensa_review_order()}
 		size="md"
+		readFirst
 		dismissible={!placingOrder}
 		onclose={() => (orderOpen = false)}
 	>
-		<div class="order-dialog-body">
-			{@render cartRows()}
-			{#if turns.length === 1}
-				<p class="summary-kv">
-					<span class="muted">{m.mensa_pickup_time()}</span>
-					<strong>
-						{turns[0].name || m.mensa_pickup_time()}{!turns[0].bookable
-							? ` · ${m.mensa_takeaway_slot_full()}`
-							: ''}
-					</strong>
-				</p>
-			{:else if turns.length > 1}
-				<div class="select-control">
-					<span>{m.mensa_pickup_time()}</span>
-					<div class="slot-list" role="radiogroup" aria-label={m.mensa_pickup_time()}>
-						{#each turns as slot (slot.id)}
-							<button
-								type="button"
-								class:active={selectedSlot === slot.id}
-								role="radio"
-								aria-checked={selectedSlot === slot.id}
-								disabled={!slot.bookable || placingOrder}
-								onclick={() => (selectedSlot = slot.id)}
-							>
-								<span>{slot.name || m.mensa_pickup_time()}</span>
-								{#if !slot.bookable}
-									<small>{m.mensa_takeaway_slot_full()}</small>
-								{/if}
-							</button>
-						{/each}
+		{#if unclearShown}
+			<Outcome
+				icon={IconWarning}
+				tone="warning"
+				title={m.mensa_order_unclear_title()}
+				body={m.mensa_order_unclear_body()}
+			>
+				{#each shown as sent (sent.at)}{@render sentOrder(sent.what)}{/each}
+				{#if said}<p>«{said}»</p>{/if}
+			</Outcome>
+		{:else}
+			<div class="order-dialog-body">
+				{@render cartRows()}
+				{#if turns.length === 1}
+					<p class="summary-kv">
+						<span class="muted">{m.mensa_pickup_time()}</span>
+						<strong>
+							{turns[0].name || m.mensa_pickup_time()}{!turns[0].bookable
+								? ` · ${m.mensa_takeaway_slot_full()}`
+								: ''}
+						</strong>
+					</p>
+				{:else if turns.length > 1}
+					<div class="select-control">
+						<span>{m.mensa_pickup_time()}</span>
+						<div class="slot-list" role="radiogroup" aria-label={m.mensa_pickup_time()}>
+							{#each turns as slot (slot.id)}
+								<button
+									type="button"
+									class:active={selectedSlot === slot.id}
+									role="radio"
+									aria-checked={selectedSlot === slot.id}
+									disabled={!slot.bookable || placingOrder}
+									onclick={() => (selectedSlot = slot.id)}
+								>
+									<span>{slot.name || m.mensa_pickup_time()}</span>
+									{#if !slot.bookable}
+										<small>{m.mensa_takeaway_slot_full()}</small>
+									{/if}
+								</button>
+							{/each}
+						</div>
 					</div>
-				</div>
-			{/if}
-			{#if pickupPlaces.length === 1}
-				<p class="summary-kv">
-					<span class="muted">{m.mensa_pickup_place()}</span>
-					<strong>{pickupPlaces[0].name}</strong>
-				</p>
-			{:else if pickupPlaces.length > 1}
-				<label class="select-control"
-					><span>{m.mensa_pickup_place()}</span><select bind:value={selectedPlace}
-						>{#each pickupPlaces as place (place.id)}<option value={place.id}>{place.name}</option
-							>{/each}</select
-					></label
-				>
-			{/if}
-			{#if userRequestsEnabled(currentService)}
-				<label class="select-control"
-					><span>{m.mensa_order_note()}</span><textarea
-						bind:value={orderNote}
-						rows="3"
-						maxlength="300"
-					></textarea></label
-				>
-			{/if}
-			{#if pricingBusy}
-				<p class="muted">{m.mensa_pricing_checking()}</p>
-			{:else if total !== undefined && total > 0 && currentService.payments?.viewPrices === true}
-				<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
-			{/if}
-			{#if cfpSummary?.sum}
-				<p class="cfp-row">
-					<IconLeaf aria-hidden="true" />
-					<span>
-						<strong>{m.mensa_cfp_label()}:</strong>
-						{[
-							plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
-							plainMensaHtml(cfpSummary.equivalentPhrase)
-						]
-							.filter(Boolean)
-							.join(' · ')}
-					</span>
-				</p>
-			{/if}
-			<p class="muted">{m.mensa_takeaway_pay_at_till()}</p>
-			{#if cartPricingError}
-				<Banner tone="danger" role="alert" message={cartPricingError} />
-			{/if}
-			{#if orderError}<Banner tone="danger" role="alert" message={orderError} />{/if}
-		</div>
+				{/if}
+				{#if pickupPlaces.length === 1}
+					<p class="summary-kv">
+						<span class="muted">{m.mensa_pickup_place()}</span>
+						<strong>{pickupPlaces[0].name}</strong>
+					</p>
+				{:else if pickupPlaces.length > 1}
+					<label class="select-control"
+						><span>{m.mensa_pickup_place()}</span><select bind:value={selectedPlace}
+							>{#each pickupPlaces as place (place.id)}<option value={place.id}>{place.name}</option
+								>{/each}</select
+						></label
+					>
+				{/if}
+				{#if userRequestsEnabled(currentService)}
+					<label class="select-control"
+						><span>{m.mensa_order_note()}</span><textarea
+							bind:value={orderNote}
+							rows="3"
+							maxlength="300"
+						></textarea></label
+					>
+				{/if}
+				{#if pricingBusy}
+					<p class="muted">{m.mensa_pricing_checking()}</p>
+				{:else if total !== undefined && total > 0 && currentService.payments?.viewPrices === true}
+					<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
+				{/if}
+				{#if cfpSummary?.sum}
+					<p class="cfp-row">
+						<IconLeaf aria-hidden="true" />
+						<span>
+							<strong>{m.mensa_cfp_label()}:</strong>
+							{[
+								plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
+								plainMensaHtml(cfpSummary.equivalentPhrase)
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+					</p>
+				{/if}
+				<p class="muted">{m.mensa_takeaway_pay_at_till()}</p>
+				{#if cartPricingError}
+					<Banner tone="danger" role="alert" message={cartPricingError} />
+				{/if}
+				{#if orderError}<Banner tone="danger" role="alert" message={orderError} />{/if}
+			</div>
+		{/if}
 		{#snippet footer()}
-			<Button variant="outline" disabled={placingOrder} onclick={() => (orderOpen = false)}
-				>{m.ui_close()}</Button
-			>
-			<Button
-				variant="solid"
-				loading={placingOrder}
-				disabled={placingOrder ||
-					pricingBusy ||
-					Boolean(cartPricingError) ||
-					selectedSlot === undefined ||
-					!turns.some((slot) => slot.id === selectedSlot && slot.bookable)}
-				onclick={placeOrder}>{m.mensa_place_order()}</Button
-			>
+			{#if unclearShown}
+				{#if !underway}
+					<Button variant="ghost" loading={placingOrder} onclick={() => placeOrder(shown)}
+						>{m.mensa_order_send_anyway()}</Button
+					>
+				{/if}
+				<Button variant="solid" disabled={placingOrder} onclick={showOrders}
+					>{m.mensa_orders()}</Button
+				>
+			{:else}
+				<Button variant="outline" disabled={placingOrder} onclick={() => (orderOpen = false)}
+					>{m.ui_close()}</Button
+				>
+				<Button
+					variant="solid"
+					loading={placingOrder}
+					disabled={placingOrder ||
+						pricingBusy ||
+						Boolean(cartPricingError) ||
+						selectedSlot === undefined ||
+						!turns.some((slot) => slot.id === selectedSlot && slot.bookable)}
+					onclick={() => placeOrder()}>{m.mensa_place_order()}</Button
+				>
+			{/if}
 		{/snippet}
 	</Dialog>
 {/if}
@@ -2803,11 +3029,6 @@
 		opacity: 0.8;
 	}
 	.photo-label strong {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font: var(--type-label);
 	}
 	.day-header {
@@ -3006,6 +3227,7 @@
 		align-items: center;
 		gap: var(--sp-2);
 		flex: 0 0 auto;
+		max-inline-size: 100%;
 		padding: var(--sp-2) var(--sp-3);
 		border: 1px solid var(--hairline);
 		border-radius: 999px;
@@ -3021,7 +3243,6 @@
 	}
 	.course-filter small {
 		font-variant-numeric: tabular-nums;
-		opacity: 0.75;
 	}
 	.course-grid {
 		display: grid;
@@ -3103,8 +3324,16 @@
 	.course li.allergen-trace {
 		border-inline-start: 3px solid var(--warning);
 	}
-	.course li.dish-unavailable {
+	/*
+	 * A dish that cannot be ordered recedes: its picture and actions fade, its words take the muted
+	 * ink, which still reads at 4.5:1.
+	 */
+	.course li.dish-unavailable > .dish-photo,
+	.course li.dish-unavailable > .dish-actions {
 		opacity: 0.62;
+	}
+	.course li.dish-unavailable > .dish-name {
+		color: var(--text-muted);
 	}
 	.dish-name {
 		display: grid;
@@ -3119,12 +3348,8 @@
 		font: var(--type-body);
 		cursor: pointer;
 	}
+	/* Whole, however long: who cannot eat something looks for it in the name. */
 	.dish-name strong {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font-weight: 620;
 	}
 	.dish-photo {
@@ -3184,22 +3409,6 @@
 	.allergen-list > small {
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-	.warning-badge {
-		inline-size: fit-content;
-		max-width: 100%;
-		padding: 2px var(--sp-2);
-		border-radius: var(--r-xs);
-		font: var(--type-meta);
-		font-weight: 650;
-	}
-	.warning-badge.contains {
-		background: var(--danger-container);
-		color: var(--on-danger-container);
-	}
-	.warning-badge.trace {
-		background: var(--warning-container);
-		color: var(--on-warning-container);
 	}
 	.dish-actions {
 		display: flex;
@@ -3355,6 +3564,9 @@
 		border-bottom: 1px solid var(--hairline);
 	}
 	.cart-row > span {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 3px;
 		min-width: 0;
 		flex: 1;
 	}
@@ -3686,9 +3898,17 @@
 		place-items: center;
 		color: var(--text-muted);
 	}
+	/* One column: what stands under the menu waits out of sight, or the menu would push it down as it arrives. */
+	@container page (width < 740px) {
+		.menu-column > .loading {
+			place-items: start center;
+			min-block-size: 100vh;
+			padding-block-start: 96px;
+		}
+	}
 	.mobile-cart-bar {
 		position: fixed;
-		inset-inline: var(--sp-4);
+		inset-inline: calc(var(--sp-4) + var(--safe-left)) calc(var(--sp-4) + var(--safe-right));
 		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
 		z-index: 18;
 		display: flex;
@@ -3700,6 +3920,12 @@
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-3);
+	}
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.mobile-cart-bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+		margin-inline: var(--sp-4);
 	}
 	.mobile-cart-meta {
 		display: grid;
@@ -3758,6 +3984,73 @@
 			inset-inline: var(--sp-2);
 			inset-block-end: var(--sp-2);
 			padding: var(--sp-2);
+		}
+	}
+
+	/* Between its picture and its star a dish has a letter's width on a zoomed page: its words go under both. */
+	@media (width < 320px) {
+		.course li {
+			grid-template-columns: 58px minmax(0, 1fr);
+		}
+
+		.dish-name {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.dish-actions {
+			justify-self: end;
+		}
+
+		.place-picker strong {
+			white-space: normal;
+		}
+
+		.day-header {
+			flex-wrap: wrap;
+		}
+
+		.course-heading h3 {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+
+		/* The menu's name goes under the booklet where a word does not fit beside it. */
+		.intro-kicker-row {
+			flex-wrap: wrap;
+		}
+
+		.intro-kicker-row > div {
+			flex: 1 1 6rem;
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* Whole names: wider days, and a dish's buttons under it on a phone. */
+	:global(html[data-large-text]) .day-strip button {
+		flex-basis: max(156px, 8rem);
+	}
+
+	:global(html[data-large-text]) .day-strip button > small {
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .place-picker strong {
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .course-filter button {
+		flex-shrink: 1;
+	}
+
+	@media (width < 600px) {
+		:global(html[data-large-text]) .course li {
+			grid-template-columns: 58px minmax(0, 1fr);
+		}
+
+		:global(html[data-large-text]) .dish-actions {
+			grid-column: 1 / -1;
+			justify-self: end;
 		}
 	}
 </style>

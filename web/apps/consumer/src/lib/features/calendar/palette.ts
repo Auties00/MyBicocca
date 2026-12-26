@@ -1,3 +1,4 @@
+import { lightDark } from '#lib/ui/lightDark.ts';
 import type { CalendarEvent, SystemSource } from './model.ts';
 
 /**
@@ -91,7 +92,29 @@ export function eventSwatch(
  * gradient over the course colours). The same formula as `--sw-accent` in swatch.css.
  */
 export function swatchAccent({ hue, chroma }: Swatch): string {
-	return `light-dark(oklch(60% ${0.16 * chroma} ${hue}), oklch(74% ${0.14 * chroma} ${hue}))`;
+	return lightDark(oklch(60, 0.16 * chroma, hue), oklch(74, 0.14 * chroma, hue));
+}
+
+/* Chrome before 111 has no oklch(): there the same colour as sRGB. */
+const oklchSupported = typeof CSS === 'undefined' || CSS.supports('color', 'oklch(50% 0.1 10)');
+
+/** `oklch()` of a lightness in percent, or the sRGB colour nearest it where the browser lacks it. */
+function oklch(percent: number, chroma: number, hue: number): string {
+	if (oklchSupported) return `oklch(${percent}% ${chroma} ${hue})`;
+	const lightness = percent / 100;
+	const a = chroma * Math.cos((hue * Math.PI) / 180);
+	const b = chroma * Math.sin((hue * Math.PI) / 180);
+	const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	const channel = (linear: number) => {
+		const encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
+		return Math.round(Math.min(1, Math.max(0, encoded)) * 255);
+	};
+	const red = channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+	const green = channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+	const blue = channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+	return `rgb(${red}, ${green}, ${blue})`;
 }
 
 /** Three colours of the pool, standing for the per-course colours of lessons. */

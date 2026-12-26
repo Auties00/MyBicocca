@@ -1,3 +1,4 @@
+import { anySignal } from '#lib/api/signals.ts';
 import {
 	RelayHeader,
 	decodeSetCookies,
@@ -7,6 +8,7 @@ import {
 import { moodleAutologin } from './auth/moodleAutologin.ts';
 import { CookieJar } from './cookies.ts';
 import { NetworkError, RelayError } from './errors.ts';
+import { askHealth, type CheckedService, type HealthReport } from './health.ts';
 import { RateBudget } from './rateBudget.ts';
 import { routeOf } from './routes.ts';
 
@@ -51,11 +53,14 @@ export interface Transport {
 	fetch(options?: TransportOptions): typeof fetch;
 	/** Mints a fresh `MoodleSession` from the mobile tokens; throws `MoodleSessionRenewalError` on refusal. */
 	autologin(request: AutologinRequest): Promise<string>;
+	/** Whether `service` is up, asked anew; for `serviceHealth` (data/serviceHealth.ts), which shares it. */
+	health(service: CheckedService): Promise<HealthReport>;
 }
 
 export const liveTransport: Transport = {
 	fetch: (options) => createFetch(options),
-	autologin: (request) => moodleAutologin(request)
+	autologin: (request) => moodleAutologin(request),
+	health: askHealth
 };
 
 const MAX_REDIRECTS = 10;
@@ -66,6 +71,9 @@ const MAX_REDIRECTS = 10;
  * Affluences answers with a 403.
  */
 const FORBIDDEN = ['cookie', 'origin', 'user-agent', 'referer'] as const;
+
+/** The headers that carry a key: `user-identifier` is the library account's. */
+const KEYS = ['authorization', 'user-identifier'] as const;
 
 const ESSE3_HOST = 's3w.si.unimib.it';
 
@@ -120,7 +128,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		);
 		/* The timeout starts once the request may leave: a wait for the quota isn't the server's. */
 		const attempt = () =>
-			admitted(url.hostname, AbortSignal.any(callerSignals), () =>
+			admitted(url.hostname, anySignal(callerSignals), () =>
 				chain(
 					send,
 					url,
@@ -130,7 +138,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 						jar,
 						follow,
 						lane: options.lane,
-						signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...callerSignals])
+						signal: anySignal(callerSignals, timeoutMs)
 					}
 				)
 			);
@@ -139,7 +147,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		if (method !== 'GET' || !RETRIED_STATUSES.has(response.status) || carriesPassword(headers))
 			return response;
 		await response.body?.cancel();
-		await pause(RETRY_DELAY_MS, AbortSignal.any(callerSignals));
+		await pause(RETRY_DELAY_MS, callerSignals);
 		return attempt();
 	};
 }
@@ -190,6 +198,10 @@ async function chain(
 			body = undefined;
 			headers.delete('content-type');
 		}
+		// A key is for the host it was sent to; `fetch` drops only the first of them.
+		if (next.origin !== url.origin) {
+			for (const name of KEYS) headers.delete(name);
+		}
 		url = next;
 	}
 }
@@ -197,6 +209,21 @@ async function chain(
 /** A sign-in's own request: sending it twice would count as two failed attempts at the IdP. */
 function carriesPassword(headers: Headers): boolean {
 	return headers.get('authorization')?.startsWith('Basic ') === true;
+}
+
+/**
+ * Whether the relay must not send this on twice, should the browser repeat it by itself: whatever may
+ * change something, and a password, which counts as a try each time. The timetable only reads by POST.
+ */
+function goesOnce(method: string | undefined, url: URL, headers: Headers): boolean {
+	if (method === 'GET' || method === undefined) return carriesPassword(headers);
+	return !url.pathname.startsWith('/PortaleStudentiUnimib/');
+}
+
+/** Of random bytes: `crypto.randomUUID` is missing in Chrome 91. */
+function randomKey(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** The bytes `body` sends, as far as they are known before sending it. */
@@ -214,21 +241,27 @@ function bodySize(body: BodyInit | null | undefined): number {
 	return 0;
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+/** Waits `ms`, unless one of `signals` aborts first; its listeners leave them either way. */
+function pause(ms: number, signals: AbortSignal[]): Promise<void> {
 	return new Promise((resolve, reject) => {
-		if (signal.aborted) {
-			reject(signal.reason);
+		const aborted = signals.find((signal) => signal.aborted);
+		if (aborted) {
+			reject(aborted.reason);
 			return;
 		}
-		const timer = setTimeout(resolve, ms);
-		signal.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timer);
-				reject(signal.reason);
-			},
-			{ once: true }
-		);
+		const settle = () => {
+			clearTimeout(timer);
+			for (const signal of signals) signal.removeEventListener('abort', onAbort);
+		};
+		function onAbort(this: AbortSignal) {
+			settle();
+			reject(this.reason);
+		}
+		const timer = setTimeout(() => {
+			settle();
+			resolve();
+		}, ms);
+		for (const signal of signals) signal.addEventListener('abort', onAbort);
 	});
 }
 
@@ -253,6 +286,7 @@ async function relayed(
 		const value = tunneled.get(name);
 		if (value !== undefined) headers.set(`${RelayHeader.tunneled}${name}`, value);
 	}
+	if (goesOnce(init.method, url, headers)) headers.set(RelayHeader.once, randomKey());
 	const response = await limited(
 		url.hostname,
 		() => network(() => send(relayPath(url), { ...init, headers, credentials: 'omit' })),

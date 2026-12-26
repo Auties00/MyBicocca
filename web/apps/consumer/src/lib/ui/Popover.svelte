@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	export type PopoverPlacement =
 		'bottom-start' | 'bottom-end' | 'top-start' | 'top-end' | 'right-start' | 'right-end';
 
@@ -14,6 +15,12 @@
 
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
+	import { afterPress, followPresses } from './afterPress.ts';
+	import { focusBackIfFallen } from './opener.ts';
+	import { tabOut } from './tabOut.ts';
+	import { tapOnlyCloses } from './tapBeside.ts';
+	import { closeOnEscape, roomIn, topHolder, type Room } from './topHolder.ts';
+	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
 	interface Props {
 		/** Renders the opener; spread the given props on it. */
@@ -44,15 +51,38 @@
 
 	const id = $props.id();
 	const anchor = `--popover-${id}`;
-	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Chrome 125 to 128 anchor but call the placement inset-area: those are placed by hand. */
+	const anchored =
+		typeof CSS !== 'undefined' &&
+		CSS.supports('anchor-name', '--a') &&
+		CSS.supports('position-area', 'block-end');
+	/* The placement on the other side, up or down, of the trigger. */
+	const ACROSS: Record<PopoverPlacement, PopoverPlacement> = {
+		'bottom-start': 'top-start',
+		'bottom-end': 'top-end',
+		'top-start': 'bottom-start',
+		'top-end': 'bottom-end',
+		'right-start': 'right-end',
+		'right-end': 'right-start'
+	};
+	/* Without a top layer the polyfill leaves it in its place, under whatever is drawn after. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
 	let surface = $state<HTMLElement>();
 	/* The content is built on first open and kept: a row's menu costs nothing until it opens. */
 	let built = $state(false);
 	let opener: HTMLElement | null = null;
 	let closedAt = 0;
+	/* Whether the focus was in it as it began to close (Escape), rather than gone elsewhere (a press). */
+	let focusWasInside = false;
+	/* In the window. */
 	let x = $state<number>();
 	let y = $state<number>();
+	let origin = $state.raw<Room['origin']>({ x: 0, y: 0 });
+	let byHand = $state(!anchored);
+	/* On the other side of the trigger than `placement` says. */
+	let turned = $state(false);
+	const side = $derived(turned ? ACROSS[placement] : placement);
 
 	/* A click on the trigger first light-dismisses the open popover; don't reopen it right after. */
 	const reopenGuard = 250;
@@ -70,46 +100,150 @@
 			built = true;
 			flushSync();
 		}
-		showFrom(opener);
+		const source = opener;
+		afterPress(event, () => showFrom(source));
 	}
 
 	function showFrom(source: HTMLElement | null) {
 		if (!surface) return;
+		const holder = layered ? undefined : topHolder(source);
+		holder?.append(surface);
+		setSide(surface, false);
+		setByHand(surface, !anchored);
+		const room = roomIn(holder);
+		origin = room.origin;
+		if (holder) {
+			surface.style.setProperty('--room-wide', `${room.right - room.left}px`);
+			surface.style.setProperty('--room-high', `${room.bottom - room.top}px`);
+		}
 		if (!anchored && source) place(source);
 		try {
 			surface.showPopover(source ? { source } : undefined);
 		} catch {
 			surface.showPopover();
 		}
+		if (anchored && source) {
+			/*
+			 * Safari 26.5 leaves it under a button low in the window, whatever `position-try-order` says:
+			 * the first of two entries showed, and nothing told of the second.
+			 */
+			if (squeezed(surface, source)) setSide(surface, true);
+			/* In a zoomed page it takes the window for taller: the last entries were out of reach below. */
+			if (leavesWindow(untransformed(surface))) {
+				setByHand(surface, true);
+				place(source);
+			}
+		}
+		if (byHand) keepInside(surface, room);
 	}
 
-	/* Without CSS anchor positioning: place it once from the trigger's box. */
+	/* In the DOM at once, for what is measured next. */
+	function setSide(box: HTMLElement, value: boolean) {
+		turned = value;
+		box.dataset.side = side;
+	}
+
+	function setByHand(box: HTMLElement, value: boolean) {
+		byHand = value;
+		box.classList.toggle('manual', value);
+	}
+
+	/* Without CSS anchor positioning, or where that fails: place it once from the trigger's box. */
 	function place(source: HTMLElement) {
 		if (!surface) return;
 		const r = source.getBoundingClientRect();
 		const gap = 6;
-		const [side, align] = placement.split('-');
-		if (side === 'bottom') y = r.bottom + gap;
-		else if (side === 'top') y = r.top - gap;
+		const [edge, align] = side.split('-');
+		if (edge === 'bottom') y = r.bottom + gap;
+		else if (edge === 'top') y = r.top - gap;
 		else y = align === 'start' ? r.top : r.bottom;
-		if (side === 'right') x = r.right + gap;
+		if (edge === 'right') x = r.right + gap;
 		else x = align === 'start' ? r.left : r.right;
+	}
+
+	/* What anchor positioning does by itself: back from an edge of its room it would cross. */
+	function keepInside(box: HTMLElement, room: Room) {
+		if (x === undefined || y === undefined) return;
+		const margin = 8;
+		const [edge, align] = side.split('-');
+		const { offsetWidth: w, offsetHeight: h } = box;
+		const left = edge !== 'right' && align === 'end' ? x - w : x;
+		const top = edge === 'top' || (edge === 'right' && align === 'end') ? y - h : y;
+		x += Math.max(room.left + margin, Math.min(left, room.right - w - margin)) - left;
+		y += Math.max(room.top + margin, Math.min(top, room.bottom - h - margin)) - top;
+	}
+
+	$effect(followPresses);
+
+	/* Moved to open, it is no longer where Svelte would find it to remove. */
+	$effect(() => {
+		const moved = surface;
+		return () => {
+			if (!layered) moved?.remove();
+		};
+	});
+
+	/* Tab past its first or last control closes it: the focus never sits outside it while it is open. */
+	function keydown(event: KeyboardEvent) {
+		if (!surface || !isPopoverOpen(surface)) return;
+		/* A dialog opened from inside it keeps its own Tab. */
+		const dialog = event.target instanceof Element ? event.target.closest('dialog') : null;
+		if (dialog && surface.contains(dialog)) return;
+		const anchor =
+			opener ?? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`);
+		const out = tabOut(event, surface, anchor);
+		if (!out) return;
+		event.preventDefault();
+		/*
+		 * Closed first, then moved: closing puts the focus back on the trigger, natively when it is
+		 * still inside and always with the polyfill (Chrome 91 to 113, Safari 15.5 to 16), which
+		 * would undo a move made before it.
+		 */
+		surface.hidePopover();
+		out.to?.focus();
+	}
+
+	/* Without close requests of its own, Escape would close the dialog it stands in as well. */
+	$effect(() => {
+		if (open && surface && !layered) return closeOnEscape(surface);
+	});
+
+	function onbeforetoggle(event: ToggleEvent) {
+		if (event.newState === 'closed') focusWasInside = !!surface?.contains(document.activeElement);
 	}
 
 	function ontoggle(event: ToggleEvent) {
 		open = event.newState === 'open';
 		if (open && surface) onopen?.(surface);
-		else closedAt = performance.now();
+		else {
+			closedAt = performance.now();
+			if (focusWasInside) restore();
+		}
+		focusWasInside = false;
+	}
+
+	/*
+	 * Closing puts the focus back on what had it as it opened; in Safari, which does not focus a
+	 * button that is clicked, that is the page or what holds the trigger (see focusFell): the trigger
+	 * takes it, unless the focus has moved on.
+	 */
+	function restore() {
+		const back = opener;
+		requestAnimationFrame(() => focusBackIfFallen(back));
 	}
 
 	$effect(() => {
 		if (!surface) return;
-		const shown = surface.matches(':popover-open');
+		const shown = isPopoverOpen(surface);
 		if (open && !shown) {
 			/* Opened from outside: build the content first, and show it once that has rendered. */
 			if (built) showFrom(opener);
 			else built = true;
 		} else if (!open && shown) surface.hidePopover();
+	});
+
+	$effect(() => {
+		if (open && surface) return tapOnlyCloses(surface);
 	});
 
 	const triggerProps: PopoverTriggerProps = $derived({
@@ -123,30 +257,47 @@
 
 {@render trigger(triggerProps)}
 
-<div
-	bind:this={surface}
-	{id}
-	class={['popover', placement, { manual: !anchored }]}
-	popover="auto"
-	role={kind === 'menu' ? 'presentation' : 'dialog'}
-	aria-label={kind === 'menu' ? undefined : label}
-	style:position-anchor={anchor}
-	style:inline-size={width}
-	style:--x={x === undefined ? undefined : `${x}px`}
-	style:--y={y === undefined ? undefined : `${y}px`}
-	{ontoggle}
->
-	{#if built}{@render children()}{/if}
+<!--
+	The wrapper stays where Svelte put it when the surface moves. No class of the surface may be part of
+	a value that changes: Svelte then writes them all, without the one the polyfill keeps it open by.
+-->
+<div class="place">
+	<div
+		bind:this={surface}
+		{id}
+		class="popover"
+		class:manual={byHand}
+		data-side={side}
+		popover="auto"
+		role={kind === 'menu' ? 'presentation' : 'dialog'}
+		aria-label={kind === 'menu' ? undefined : label}
+		style:position-anchor={anchor}
+		style:inline-size={width}
+		style:--x={x === undefined ? undefined : `${x - origin.x}px`}
+		style:--y={y === undefined ? undefined : `${y - origin.y}px`}
+		{onbeforetoggle}
+		{ontoggle}
+		onkeydown={keydown}
+	>
+		{#if built}{@render children()}{/if}
+	</div>
 </div>
 
 <style>
+	.place {
+		display: contents;
+	}
+
 	.popover {
 		position: fixed;
 		inset: auto;
 		margin: 6px;
-		min-inline-size: 220px;
-		max-inline-size: min(360px, calc(100vw - 16px));
-		max-block-size: calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom));
+		min-inline-size: min(220px, calc(var(--room-wide, 100vw) - 16px));
+		max-inline-size: min(360px, calc(var(--room-wide, 100vw) - 16px));
+		max-block-size: min(
+			calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom)),
+			calc(var(--room-high, 100vh) - 16px)
+		);
 		overflow: auto;
 		overscroll-behavior: contain;
 		padding: 6px;
@@ -155,6 +306,9 @@
 		color: var(--text);
 		box-shadow: var(--elev-3), var(--inner-light);
 		position-try-fallbacks: flip-block, flip-inline;
+		/* The side with more room, and no taller than that room: a menu above a player's bottom bar in a
+		   low window would otherwise rise past the top of the screen, out of reach. It scrolls instead. */
+		position-try-order: most-block-size;
 		opacity: 0;
 		transform: scale(0.97) translateY(var(--from-y, -4px));
 		transform-origin: var(--origin, top left);
@@ -179,54 +333,79 @@
 		}
 	}
 
-	.bottom-start {
+	@supports (position-area: block-end) {
+		.popover:not(.manual) {
+			/* Clear of the system's edge as well, whichever side it opens to. */
+			max-block-size: min(
+				calc(100dvh - 32px),
+				calc(100% - 12px - max(var(--safe-top), var(--safe-bottom)))
+			);
+		}
+	}
+
+	/*
+	 * Safari 26.0 and 26.1 cancel the opening transition of a box with `position-try-fallbacks` and
+	 * leave it at its start: open, and invisible. They are the ones that anchor and do not know
+	 * `position-visibility` (Safari 26.2, Chrome 125, Firefox 147): there it opens at once.
+	 */
+	@supports (position-area: block-end) and (not (position-visibility: always)) {
+		.popover:not(.manual) {
+			transition: none;
+		}
+	}
+
+	[data-side='bottom-start'] {
 		position-area: block-end span-inline-end;
 	}
 
-	.bottom-end {
+	[data-side='bottom-end'] {
 		position-area: block-end span-inline-start;
 		--origin: top right;
 	}
 
-	.top-start {
+	[data-side='top-start'] {
 		position-area: block-start span-inline-end;
 		--origin: bottom left;
 		--from-y: 4px;
 	}
 
-	.top-end {
+	[data-side='top-end'] {
 		position-area: block-start span-inline-start;
 		--origin: bottom right;
 		--from-y: 4px;
 	}
 
-	.right-start {
+	[data-side='right-start'] {
 		position-area: inline-end span-block-end;
 	}
 
-	.right-end {
+	[data-side='right-end'] {
 		position-area: inline-end span-block-start;
 		--origin: bottom left;
 		--from-y: 4px;
 	}
 
 	.manual {
+		position-area: none;
+		position-try-fallbacks: none;
 		margin: 0;
+		/* Not the room beside the place it had: it is measured before it gets its new one. */
+		inline-size: max-content;
 		inset: var(--y) auto auto var(--x);
 	}
 
-	.manual.bottom-end,
-	.manual.top-end {
+	.manual[data-side='bottom-end'],
+	.manual[data-side='top-end'] {
 		translate: -100% 0;
 	}
 
-	.manual.top-start,
-	.manual.top-end,
-	.manual.right-end {
+	.manual[data-side='top-start'],
+	.manual[data-side='top-end'],
+	.manual[data-side='right-end'] {
 		translate: var(--tx, 0) -100%;
 	}
 
-	.manual.top-end {
+	.manual[data-side='top-end'] {
 		--tx: -100%;
 	}
 </style>

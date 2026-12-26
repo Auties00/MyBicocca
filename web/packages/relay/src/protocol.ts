@@ -9,12 +9,20 @@ export const RELAY_PREFIX = '/relay/';
 /** Moodle's autologin, which must ask for the key and spend it from one IP within a minute. */
 export const AUTOLOGIN_PATH = `${RELAY_PREFIX}x/moodle-autologin`;
 
+/** Whether E-Learning is up, or was a few seconds ago (`moodleHealth.ts`); a POST that takes nothing. */
+export const MOODLE_HEALTH_PATH = `${RELAY_PREFIX}x/moodle-health`;
+
 /** Remote browser session endpoints for Moodle SSO login (Cloudflare Browser Run + Durable Objects). */
 export const MOODLE_BROWSER_PREFIX = `${RELAY_PREFIX}x/moodle-browser`;
 
 export const RelayHeader = {
 	/** Prefixes a request header browsers refuse to send, such as `cookie`; the relay sends it unprefixed. */
 	tunneled: 'x-relay-h-',
+	/**
+	 * A random key on a request that changes something, the same when the browser repeats it by itself:
+	 * the relay sends each on once (`sentOnce.ts`).
+	 */
+	once: 'x-relay-once',
 	/** The upstream status, on every relayed response; a redirect reaches the browser as a 200. */
 	status: 'x-relay-status',
 	/** The absolute `Location` of a redirect, left as is for other schemes (`moodlemobile:`). */
@@ -35,6 +43,8 @@ export type RelayErrorCode =
 	| 'body_too_large'
 	| 'upstream_timeout'
 	| 'upstream_unreachable'
+	/** The browser repeated a request that was already sent on; what became of it, nobody here knows. */
+	| 'already_sent'
 	| 'autologin_refused'
 	| 'autologin_too_soon'
 	/** A caller sent more than the relay accepts from it per minute. */
@@ -275,6 +285,16 @@ export interface AutologinRequest {
 export interface AutologinResponse {
 	/** The new `MoodleSession` cookie value. */
 	moodleSession: string;
+}
+
+/** `unknown`: Moodle answers, but not this question, which then says nothing about it. */
+export type MoodleHealth = 'up' | 'down' | 'unknown';
+
+/** The answer at {@link MOODLE_HEALTH_PATH}. */
+export interface MoodleHealthResponse {
+	health: MoodleHealth;
+	/** How long before this request Moodle was asked, in milliseconds; 0 where it was asked for it. */
+	age: number;
 }
 
 /**

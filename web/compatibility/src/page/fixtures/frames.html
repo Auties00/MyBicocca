@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Frames</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	main { padding: 16px; }
+	button { display: block; width: 160px; height: 48px; margin: 8px 0; }
+	/* Placed so that the frame's own box, border and padding all move what is inside it. */
+	iframe { position: absolute; top: 140px; left: 40px; width: 400px; height: 300px; border: 5px solid #888; padding: 7px; }
+	::view-transition-old(root), ::view-transition-new(root) { animation-duration: 1.5s; }
+</style>
+</head>
+<body>
+<main>
+	<h1>Frames</h1>
+	<button id="page-button">On the page</button>
+	<button id="busy" aria-busy="true">Saving</button>
+	<button id="both">Twice</button>
+	<!-- A sign-in page mirrored as the relay's remote browser does: same origin, no scripts of its own. -->
+	<iframe id="mirror" title="Sign-in" sandbox="allow-same-origin" srcdoc='<!doctype html><style>body{margin:0;font:16px sans-serif} form{padding:20px} input,button{display:block;width:200px;height:32px;margin:10px 0}</style><form><input name="j_username" aria-label="User"><input name="j_password" type="password" aria-label="Password"><button type="button" id="inner">Accedi</button><button type="button" id="both">Twice</button><p class="error">Wrong password</p></form>'></iframe>
+</main>
+</body>
+</html>

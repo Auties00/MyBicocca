@@ -20,9 +20,11 @@
 	interface Props {
 		scope: SessionScope;
 		tagUid: string | null;
+		/** The link has ended: the tag stands, with nothing to do with it. */
+		ended: boolean;
 	}
 
-	let { scope, tagUid }: Props = $props();
+	let { scope, tagUid, ended }: Props = $props();
 
 	let linkDialog = $state<LinkTagDialog>();
 	let unlinkOpen = $state(false);
@@ -42,14 +44,16 @@
 				<p class="code">{formatTagUid(tagUid)}</p>
 			</div>
 		</div>
-		<div class="actions">
-			<Button variant="tonal" size="sm" icon={IconSwap} onclick={link}
-				>{m.coffeecapp_tag_change()}</Button
-			>
-			<Button variant="ghost" size="sm" icon={IconTrash} onclick={() => (unlinkOpen = true)}
-				>{m.coffeecapp_unlink_tag()}</Button
-			>
-		</div>
+		{#if !ended}
+			<div class="actions">
+				<Button variant="tonal" size="sm" icon={IconSwap} onclick={link}
+					>{m.coffeecapp_tag_change()}</Button
+				>
+				<Button variant="ghost" size="sm" icon={IconTrash} onclick={() => (unlinkOpen = true)}
+					>{m.coffeecapp_unlink_tag()}</Button
+				>
+			</div>
+		{/if}
 	{:else}
 		<EmptyState
 			size="panel"
@@ -58,7 +62,9 @@
 			body={m.coffeecapp_tag_none_body()}
 		>
 			{#snippet action()}
-				<Button variant="tonal" icon={IconPlus} onclick={link}>{m.coffeecapp_link_tag()}</Button>
+				{#if !ended}
+					<Button variant="tonal" icon={IconPlus} onclick={link}>{m.coffeecapp_link_tag()}</Button>
+				{/if}
 			{/snippet}
 		</EmptyState>
 	{/if}

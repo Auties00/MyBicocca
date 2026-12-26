@@ -1,3 +1,5 @@
+import { v4 as randomUUID } from 'uuid';
+import { romeDate, romeInstant } from '#lib/format/rome.ts';
 import { days } from '../../dates.ts';
 import { DemoStudent } from '../../persona.ts';
 import { json, route, type DemoRequest } from '../../router.ts';
@@ -59,7 +61,9 @@ const HALF_HOUR_MS = 30 * 60_000;
  * its emailed confirmation, and two that the list leaves out (past, cancelled).
  */
 function initialReservations(): DemoReservation[] {
-	const started = new Date(Math.floor(Date.now() / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS);
+	const started = romeDate(Math.floor(Date.now() / HALF_HOUR_MS) * HALF_HOUR_MS - HALF_HOUR_MS);
+	/** The library's clock is Rome's, whatever the device's. */
+	const instant = (wall: Date) => new Date(romeInstant(wall)).toISOString();
 	const booking = (
 		id: number,
 		library: (typeof DemoLibraries)[keyof typeof DemoLibraries],
@@ -79,9 +83,9 @@ function initialReservations(): DemoReservation[] {
 		cancellation_token: `demo-cancel-${id}`,
 		person_count: 1,
 		note: DemoStudent.fullName,
-		reservation_start_datetime: start.toISOString(),
-		reservation_end_datetime: end.toISOString(),
-		request_datetime: days(-3, 18, 12).toISOString(),
+		reservation_start_datetime: instant(start),
+		reservation_end_datetime: instant(end),
+		request_datetime: instant(days(-3, 18, 12)),
 		state,
 		validated: state === 'PAST',
 		confirmation_mandatory: state === 'AWAITING_CONFIRMATION',
@@ -177,7 +181,7 @@ export const routes = [
 	route(`POST ${APP}/apps/checkin`, () =>
 		json({
 			data: {
-				apiKey: `demo-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
+				apiKey: `demo-${randomUUID().replace(/-/g, '').slice(0, 24)}`,
 				latestVersion: '202605190',
 				buildExpired: false
 			}
@@ -188,7 +192,7 @@ export const routes = [
 		if (!email || !request.headers.get('user-identifier')) {
 			return affluencesError(400, 'invalid_token', 'No user found for this token.');
 		}
-		const uuid = crypto.randomUUID();
+		const uuid = randomUUID();
 		validations().set(uuid, { email, sentAt: Date.now() });
 		return json({ message: 'Email sent', request_uuid: uuid });
 	}),
@@ -197,7 +201,7 @@ export const routes = [
 		if (sent === undefined || Date.now() - sent.sentAt < LINK_OPENED_AFTER_MS) {
 			return affluencesError(404, 'does_not_exist', 'The request has not been validated yet.');
 		}
-		return json({ auth_token: `demo-${crypto.randomUUID()}`, message: 'Validated' });
+		return json({ auth_token: `demo-${randomUUID()}`, message: 'Validated' });
 	}),
 	route(
 		`GET ${RESERVATION}/myreservations`,

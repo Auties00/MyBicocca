@@ -196,5 +196,9 @@
 	"mensa_temporary_password_body": "Hai effettuato l'accesso con la password temporanea ricevuta via email. Sostituiscila ora con una tua.",
 	"mensa_temporary_password_change": "Cambia password",
 	"mensa_temporary_password_keep": "Non ora",
-	"mensa_temporary_password_failed": "Non siamo riusciti a cambiare la password. Riprova."
+	"mensa_temporary_password_failed": "Non siamo riusciti a cambiare la password. Riprova.",
+	"mensa_link_ended": "Il collegamento con la mensa è terminato. Accedi di nuovo per aggiornare gli ordini e ordinare.",
+	"mensa_order_unclear_title": "L’ordine potrebbe essere già stato inviato",
+	"mensa_order_unclear_body": "La mensa non ci ha risposto. Prima di inviarlo di nuovo, controlla se lo trovi tra i tuoi ordini.",
+	"mensa_order_send_anyway": "Invia comunque"
 }

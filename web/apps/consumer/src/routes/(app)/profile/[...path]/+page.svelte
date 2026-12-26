@@ -48,6 +48,13 @@
 	}
 </script>
 
+<!-- A course names the page itself (CourseDetail); beside the rail the calendar's title stays. -->
+<svelte:head>
+	{#if profileIsPage() && route.name !== 'course'}
+		<title>{profileTitle(route)} · {m.app_name()}</title>
+	{/if}
+</svelte:head>
+
 {#if profileIsPage()}
 	<Page width="dashboard">
 		<!-- A course draws its own header, with Back to the libretto. -->

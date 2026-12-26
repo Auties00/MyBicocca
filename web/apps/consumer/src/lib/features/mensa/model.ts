@@ -612,6 +612,35 @@ export function userRequestsEnabled(service: CompassTakeawayService | undefined)
 	return (service.userRequests.enabled ?? service.userRequests.enabledPascal) === true;
 }
 
+type DishAllergens = Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'>;
+
+/**
+ * What a dish holds by all that is known of it, the menu's entry and the dish's own details: where
+ * they differ, an allergen only one of them names is still named. Contained in one, it is contained.
+ */
+export function dishAllergens(...sources: readonly (DishAllergens | undefined)[]): DishAllergens {
+	const contained = new Map<number, CompassAllergen>();
+	const traces = new Map<number, CompassAllergen>();
+	for (const source of sources)
+		for (const item of source?.majorAllergens ?? [])
+			if (!contained.has(item.id)) contained.set(item.id, item);
+	for (const source of sources)
+		for (const item of source?.traceAllergens ?? [])
+			if (!contained.has(item.id) && !traces.has(item.id)) traces.set(item.id, item);
+	return { majorAllergens: [...contained.values()], traceAllergens: [...traces.values()] };
+}
+
+/** Every one of the person's own allergens a dish holds: those it contains and those it may have traces of. */
+export function dishAllergenMatches(
+	dish: DishAllergens,
+	selectedAllergenIds: readonly number[]
+): { contains: CompassAllergen[]; traces: CompassAllergen[] } {
+	const own = (item: CompassAllergen) =>
+		!isFrozenNotice(item) && selectedAllergenIds.includes(item.id);
+	const { majorAllergens, traceAllergens } = dishAllergens(dish);
+	return { contains: majorAllergens.filter(own), traces: traceAllergens.filter(own) };
+}
+
 export type AllergenSeverity = 'contains' | 'trace' | 'none';
 
 export function dishAllergenSeverity(

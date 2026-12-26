@@ -111,8 +111,10 @@
 		if (!quiz) return [];
 		const max = maxAttempts(quiz);
 		const used = own.length;
-		const list: Fact[] = [
-			{
+		const list: Fact[] = [];
+		/* Attempts that didn't load are not none taken: only that there is no limit stays true. */
+		if (attempts.data || max === null) {
+			list.push({
 				label: m.quiz_attempts_label(),
 				icon: IconRepeat,
 				value:
@@ -121,16 +123,16 @@
 						: used === 0
 							? m.quiz_attempts_unlimited()
 							: m.quiz_attempts_used_unlimited({ count: used })
-			},
-			{
-				label: m.quiz_time_label(),
-				icon: IconTimer,
-				value:
-					(quiz.timeLimit ?? 0) > 0
-						? m.quiz_minutes_long({ count: Math.floor((quiz.timeLimit ?? 0) / 60) })
-						: m.quiz_no_time_limit()
-			}
-		];
+			});
+		}
+		list.push({
+			label: m.quiz_time_label(),
+			icon: IconTimer,
+			value:
+				(quiz.timeLimit ?? 0) > 0
+					? m.quiz_minutes_long({ count: Math.floor((quiz.timeLimit ?? 0) / 60) })
+					: m.quiz_no_time_limit()
+		});
 		const schedule = scheduleOf(quiz, now);
 		if (schedule?.kind === 'opens') {
 			list.push({
@@ -166,26 +168,81 @@
 
 	const subtitle = $derived(quiz ? quizStatusLine({ quiz, module }, now) : undefined);
 	const intro = $derived(quiz && isRenderableHtml(quiz.intro) ? quiz.intro : null);
-	const gate = new LoadingGate(() => quiz === undefined && quizzes.status !== 'error');
+	/*
+	 * The page waits for the grade, the attempts and whether the grade has feedback, each an answer or
+	 * a failure: shown before them it says there is no grade yet, then moves twice as they come.
+	 */
+	const answered = $derived(
+		best.status !== 'pending' &&
+			attempts.status !== 'pending' &&
+			(bestGrade === undefined || combined.ready)
+	);
+	/* Once shown it stays, whatever a newer list of quizzes asks again: a start may be under way. */
+	let shownFor = $state<number>();
+	$effect(() => {
+		if (answered) shownFor = quizId;
+		else if (quiz === undefined) shownFor = undefined;
+	});
+	const ready = $derived(answered || shownFor === quizId);
+	const gate = new LoadingGate(() => (quiz === undefined ? quizzes.status !== 'error' : !ready));
 	const back = $derived({ href: quizzesPath(course.id), label: m.quiz_back_quizzes() });
-	const updatedAt = $derived(attempts.updatedAt ? new Date(attempts.updatedAt) : undefined);
 	const failure = $derived(quizzes.error ?? attempts.error);
 	/* The browser may claim a connection that Moodle can't reach: the last failure says so too. */
 	const online = $derived(network.online && failure?.kind !== 'offline');
-	/* Data kept from before a failed refresh; attempts that never loaded say so in the action. */
-	const staleFailure = $derived(
-		(quizzes.data ? quizzes.error : undefined) ?? (attempts.data ? attempts.error : undefined)
-	);
+	/* Data kept from before a failed refresh; a grade or attempts that never loaded say so themselves. */
+	const stale = $derived([quizzes, attempts, best].filter((answer) => answer.data && answer.error));
+	const staleFailure = $derived(stale[0]?.error);
+	const updatedAt = $derived.by(() => {
+		const oldest = Math.min(...stale.map((answer) => answer.updatedAt ?? Infinity));
+		return Number.isFinite(oldest) ? new Date(oldest) : undefined;
+	});
 </script>
 
 <svelte:head>
 	<title>{name ?? m.quiz_title()} · {course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet coming()}
+	<div class="layout" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
+		{#if gate.visible}
+			<div class="summary">
+				<div class="grade skeleton-grade">
+					<Skeleton variant="text" width="90px" />
+					<span class="skeleton-numeral"><Skeleton variant="text" width="120px" /></span>
+					<Skeleton height="8px" radius="var(--r-pill)" />
+				</div>
+				<div class="facts">
+					<Skeleton width="100%" height="var(--facts-h)" radius="var(--r-lg)" />
+				</div>
+			</div>
+			<div class="side">
+				<div class="action">
+					<Skeleton width="100%" height="122px" radius="var(--r-lg)" />
+				</div>
+				<div class="attempts">
+					<Skeleton width="100%" height="200px" radius="var(--r-lg)" />
+				</div>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 <Page width="dashboard">
 	<div class="quiz" data-course={course.slot}>
 		{#if quiz && name}
-			<PageHeader eyebrow={course.title} title={name} {subtitle} {back} sans />
+			<!-- The course's name can come after the quiz's: its line held while it is asked for, or the
+			     title moves; with both answers in and no name, no line. -->
+			<PageHeader
+				eyebrow={course.title}
+				loading={course.title === undefined &&
+				(course.enrolled.status === 'pending' || course.record.status === 'pending')
+					? { subtitle: false }
+					: false}
+				title={name}
+				{subtitle}
+				{back}
+				sans
+			/>
 
 			{#if staleFailure}
 				<ErrorState
@@ -197,103 +254,116 @@
 						void attempts.refresh();
 						void best.refresh();
 					}}
-					retrying={quizzes.refreshing || attempts.refreshing}
+					retrying={quizzes.refreshing || attempts.refreshing || best.refreshing}
 				/>
 			{/if}
 
-			<div class="layout">
-				<section class="summary" aria-label={m.quiz_overview_label()}>
-					<div class="grade">
-						{#if bestGrade !== undefined}
-							<Stat
-								label={m.quiz_best_grade()}
-								value={formatScore(bestGrade, quiz)}
-								unit={quiz.grade !== null ? `/ ${formatScore(quiz.grade, quiz)}` : undefined}
-								caption={gradingMethodLabel(quiz.gradeMethod) ?? undefined}
-								size="lg"
-							/>
-							{#if quiz.grade}
-								<Meter
-									value={bestGrade}
-									max={quiz.grade}
+			{#if ready}
+				<div class="layout">
+					<section class="summary" aria-label={m.quiz_overview_label()}>
+						<div class="grade">
+							{#if bestGrade !== undefined}
+								<Stat
 									label={m.quiz_best_grade()}
-									valueText={m.quiz_score_of({
-										score: formatScore(bestGrade, quiz),
-										max: formatScore(quiz.grade, quiz)
-									})}
-									marks={pass !== undefined ? [pass] : []}
-									hideLabel
+									value={formatScore(bestGrade, quiz)}
+									unit={quiz.grade !== null ? `/ ${formatScore(quiz.grade, quiz)}` : undefined}
+									caption={gradingMethodLabel(quiz.gradeMethod) ?? undefined}
+									size="lg"
 								/>
+								{#if quiz.grade}
+									<Meter
+										value={bestGrade}
+										max={quiz.grade}
+										label={m.quiz_best_grade()}
+										valueText={m.quiz_score_of({
+											score: formatScore(bestGrade, quiz),
+											max: formatScore(quiz.grade, quiz)
+										})}
+										marks={pass !== undefined ? [pass] : []}
+										hideLabel
+									/>
+								{/if}
+								{#if feedbackShown}
+									<GradeFeedback quizId={quiz.id} grade={bestGrade} />
+								{/if}
+							{:else}
+								<p class="grade-label">{m.quiz_best_grade()}</p>
+								{#if best.data}
+									<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+								{:else}
+									<div class="grade-failed">
+										{#if best.error}<p>{errorMessage(best.error)}</p>{/if}
+										<Button
+											variant="tonal"
+											size="sm"
+											loading={best.refreshing}
+											onclick={best.refresh}
+										>
+											{m.common_retry()}
+										</Button>
+									</div>
+								{/if}
 							{/if}
-							{#if feedbackShown}
-								<GradeFeedback quizId={quiz.id} grade={bestGrade} />
-							{/if}
-						{:else}
-							<p class="grade-label">{m.quiz_best_grade()}</p>
-							<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+						</div>
+						<div class={['facts', { even: facts.length % 2 === 0, three: facts.length === 3 }]}>
+							<Facts items={facts} />
+						</div>
+					</section>
+
+					<div class="side">
+						<div class="action">
+							<Card padding="lg">
+								{#if attempts.data}
+									<QuizAction
+										{quiz}
+										attempts={attempts.data.attempts}
+										access={access.data}
+										attemptAccess={attemptAccess.data}
+										courseId={course.id}
+										{online}
+										{now}
+									/>
+								{:else}
+									<!-- Without the attempts, starting could clash with one in progress or one too many. -->
+									<div class="action-failed">
+										<Button variant="tonal" size="lg" full disabled>{m.quiz_start()}</Button>
+										<p class="hint">{m.quiz_attempts_unknown()}</p>
+										<Button
+											variant="ghost"
+											size="sm"
+											loading={attempts.refreshing}
+											onclick={attempts.refresh}
+										>
+											{m.common_retry()}
+										</Button>
+									</div>
+								{/if}
+							</Card>
+						</div>
+						{#if own.length > 0}
+							<div class="attempts">
+								<AttemptList
+									{quiz}
+									attempts={own}
+									courseId={course.id}
+									reviewable={access.data?.canReviewMyAttempts !== false}
+									{online}
+								/>
+							</div>
 						{/if}
 					</div>
-					<div class={['facts', { even: facts.length % 2 === 0, three: facts.length === 3 }]}>
-						<Facts items={facts} />
-					</div>
-				</section>
 
-				<div class="side">
-					<div class="action">
-						<Card padding="lg">
-							{#if attempts.data}
-								<QuizAction
-									{quiz}
-									attempts={attempts.data.attempts}
-									access={access.data}
-									attemptAccess={attemptAccess.data}
-									courseId={course.id}
-									{online}
-									{now}
-								/>
-							{:else if attempts.status === 'error'}
-								<!-- Without the attempts, starting could clash with one in progress or one too many. -->
-								<div class="action-failed">
-									<Button variant="tonal" size="lg" full disabled>{m.quiz_start()}</Button>
-									<p class="hint">{m.quiz_attempts_unknown()}</p>
-									<Button
-										variant="ghost"
-										size="sm"
-										loading={attempts.refreshing}
-										onclick={attempts.refresh}
-									>
-										{m.common_retry()}
-									</Button>
-								</div>
-							{:else}
-								<div class="action-skeleton" aria-hidden="true">
-									<Skeleton width="100%" height="var(--control-h-lg)" radius="var(--r-pill)" />
-									<Skeleton width="60%" height="0.8em" />
-								</div>
-							{/if}
-						</Card>
-					</div>
-					{#if own.length > 0}
-						<div class="attempts">
-							<AttemptList
-								{quiz}
-								attempts={own}
-								courseId={course.id}
-								reviewable={access.data?.canReviewMyAttempts !== false}
-								{online}
-							/>
-						</div>
+					{#if intro}
+						<section class="intro">
+							<Card title={m.quiz_instructions()} level={2} padding="lg">
+								<TeacherHtml html={intro} />
+							</Card>
+						</section>
 					{/if}
 				</div>
-
-				{#if intro}
-					<section class="intro">
-						<Card title={m.quiz_instructions()} level={2} padding="lg">
-							<TeacherHtml html={intro} />
-						</Card>
-					</section>
-				{/if}
-			</div>
+			{:else}
+				{@render coming()}
+			{/if}
 		{:else if quizzes.status === 'error' && quizzes.error && !quizzes.data}
 			<PageHeader title={m.quiz_title()} {back} sans />
 			<ErrorState
@@ -317,28 +387,7 @@
 			</EmptyState>
 		{:else}
 			<PageHeader title="" {back} loading={{ title: 1 }} sans />
-			<div class="layout" aria-busy="true" aria-label={m.quiz_loading()}>
-				{#if gate.visible}
-					<div class="summary">
-						<div class="grade skeleton-grade">
-							<Skeleton variant="text" width="90px" />
-							<span class="skeleton-numeral"><Skeleton variant="text" width="120px" /></span>
-							<Skeleton height="8px" radius="var(--r-pill)" />
-						</div>
-						<div class="facts">
-							<Skeleton width="100%" height="var(--facts-h)" radius="var(--r-lg)" />
-						</div>
-					</div>
-					<div class="side">
-						<div class="action">
-							<Skeleton width="100%" height="122px" radius="var(--r-lg)" />
-						</div>
-						<div class="attempts">
-							<Skeleton width="100%" height="200px" radius="var(--r-lg)" />
-						</div>
-					</div>
-				{/if}
-			</div>
+			{@render coming()}
 		{/if}
 	</div>
 </Page>
@@ -452,6 +501,13 @@
 		letter-spacing: var(--track-title-m);
 	}
 
+	.grade-failed {
+		display: grid;
+		justify-items: start;
+		gap: 12px;
+		margin-block-start: -10px;
+	}
+
 	.grade :global(.track) {
 		background: color-mix(in oklch, var(--course-bar) 18%, var(--surface));
 	}
@@ -481,12 +537,6 @@
 		letter-spacing: var(--track-meta);
 		text-align: center;
 		text-wrap: balance;
-	}
-
-	.action-skeleton {
-		display: grid;
-		justify-items: center;
-		gap: 12px;
 	}
 
 	.skeleton-grade {

@@ -88,6 +88,8 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.3.3")
 
     testImplementation(kotlin("test"))
+    testImplementation("io.ktor:ktor-client-mock:3.3.3")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation(platform("org.junit:junit-bom:6.0.1"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

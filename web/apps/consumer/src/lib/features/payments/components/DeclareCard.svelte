@@ -82,4 +82,11 @@
 			grid-column: 2;
 		}
 	}
+
+	/* On a zoomed page the words go under the icon. */
+	@media (width < 280px) {
+		.declare {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

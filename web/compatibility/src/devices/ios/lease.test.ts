@@ -1,0 +1,306 @@
+// Leases end at the device's edge: an abandoned scenario's close, film, liveness check, installed app
+// and host commands on the simulator's files all stop before doing anything. Built around a stand-in
+// driver and a film process that only records what reaches it; no simulator.
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Abandoned, type DeviceInfo } from '../device.ts';
+import { Mappings, internals, offsetAlone } from './device.ts';
+import { desktopAgent, zoomed } from './settings.ts';
+import { Token } from './lease.ts';
+import { SAFARI_TAB_FILES, cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
+import type { IosTarget } from './versions.ts';
+
+const target: IosTarget = {
+	kind: 'ios',
+	id: 'ios-18.7-phone-2',
+	runner: 'macos-15',
+	reportOnly: false,
+	browser: 'safari',
+	version: '18.7',
+	family: 'phone',
+	device: 'iPhone 16',
+	screen: { text: 1, dark: false, turned: false, bars: 'bottom' }
+};
+const info: DeviceInfo = { platform: 'ios', browser: 'safari', browserVersion: '18.7', system: 'iOS 18.7', device: 'iPhone 16', screen: '', touch: true };
+
+function setup() {
+	const sent: string[] = [];
+	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
+	core.browser = {
+		sessionId: 'S',
+		async deleteSession() {
+			sent.push('deleteSession');
+		},
+		async execute(script: string) {
+			sent.push(script);
+			return 1;
+		}
+	} as unknown as WebdriverIO.Browser;
+	core.appium.stop = async () => void sent.push('appium.stop');
+	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	return { core, device, sent };
+}
+
+/** A recorder that is still recording, and says what was done to it. */
+function recording(sent: string[]) {
+	const child = Object.assign(new EventEmitter(), {
+		exitCode: null,
+		signalCode: null,
+		kill: (signal: string) => void sent.push(`kill ${signal}`)
+	});
+	return { child: child as never, raw: '/tmp/raw.mp4', out: '/tmp/film.mp4', landscape: false };
+}
+
+test("an abandoned lease cannot end the session the next scenario uses", async () => {
+	const { device, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.close(), Abandoned);
+	assert.deepEqual(sent, []);
+	// The device itself still closes.
+	await device.close();
+	assert.deepEqual(sent, ['deleteSession', 'appium.stop']);
+});
+
+test("an abandoned lease cannot end the next scenario's film", async () => {
+	const { core, device, sent } = setup();
+	const film = recording(sent);
+	core.film = film;
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.film.stop(), Abandoned);
+	assert.deepEqual(sent, []);
+	assert.equal(core.film, film);
+});
+
+test('an abandoned lease does not check liveness, nor reach the page', async () => {
+	const { device, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.alive(), Abandoned);
+	await assert.rejects(copy.reset(), Abandoned);
+	await assert.rejects(copy.press({ css: 'button' }), Abandoned);
+	await assert.rejects(copy.call('url', []), Abandoned);
+	assert.deepEqual(sent, []);
+});
+
+test("an installed app of an abandoned lease does not press Home on the next scenario's browser", async () => {
+	const { core, sent } = setup();
+	const token = new Token('lease');
+	const app = new internals.IosDevice(core, info, () => true, token, undefined, async () => void sent.push('home'));
+	token.abandon();
+	await assert.rejects(app.close(), Abandoned);
+	assert.deepEqual(sent, []);
+});
+
+test("host commands on the simulator's files stop before running for an abandoned lease", async () => {
+	const token = new Token('lease');
+	token.abandon();
+	await assert.rejects(clearSafariTabs('UDID', token), Abandoned);
+	await assert.rejects(removeWebClips('UDID', token), Abandoned);
+	await assert.rejects(cameraDenied('UDID', true, token), Abandoned);
+	await assert.rejects(cameraIsDenied('UDID', token), Abandoned);
+	await assert.rejects(writeBars('UDID', target, 'bottom', token), Abandoned);
+	await assert.rejects(unwriteBars('UDID', target, 'bottom', token), Abandoned);
+	await assert.rejects(readDefault('UDID', '/plist', 'Key', token), Abandoned);
+	await assert.rejects(reboot('UDID', target, token), Abandoned);
+});
+
+test("Safari's tabs go from the simulator's own Library/Safari, and nothing else of Safari's there", async () => {
+	const set = await mkdtemp(join(tmpdir(), 'devices-'));
+	const before = process.env.SIMCTL_DEVICE_SET;
+	process.env.SIMCTL_DEVICE_SET = set;
+	try {
+		const safari = join(set, 'UDID/data/Library/Safari');
+		await mkdir(safari, { recursive: true });
+		for (const name of [...SAFARI_TAB_FILES, 'Bookmarks.db']) await writeFile(join(safari, name), '');
+		await clearSafariTabs('UDID');
+		assert.deepEqual(await readdir(safari), ['Bookmarks.db']);
+	} finally {
+		if (before === undefined) delete process.env.SIMCTL_DEVICE_SET;
+		else process.env.SIMCTL_DEVICE_SET = before;
+		await rm(set, { recursive: true, force: true });
+	}
+});
+
+test('page-side proofs: the desktop site is a Mac, Page Zoom narrows the viewport', () => {
+	assert.equal(desktopAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Safari/605.1.15'), true);
+	assert.equal(desktopAgent('Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1'), false);
+	assert.equal(desktopAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15'), false);
+	// 390 CSS pixels at 100% are 260 at 150%.
+	assert.equal(zoomed(260, (390 * 100) / 150), true);
+	assert.equal(zoomed(390, (390 * 100) / 150), false);
+	assert.equal(zoomed(1170, (390 * 100) / 50 + 300), false);
+});
+
+test("desktop font settings are refused unless at their defaults", async () => {
+	const { device, sent } = setup();
+	await assert.rejects(device.apply({ fontSize: 20 }), /no default font size/);
+	await assert.rejects(device.apply({ minimumFontSize: 9 }), /no minimum font size/);
+	await device.apply({ fontSize: 16, minimumFontSize: 0 });
+	assert.deepEqual(sent, []);
+});
+
+test('opened(): the lease is checked, and what cannot open a second window says so', async () => {
+	const { device, core, sent } = setup();
+	const copy = device.lease();
+	copy.abandon();
+	await assert.rejects(copy.opened(), Abandoned);
+	// Nothing was pressed or opened yet on this device.
+	await assert.rejects(device.opened(), /No press or navigation came before/);
+	const web = new internals.IosDevice(
+		new internals.Core({ ...target, browser: 'wkwebview' }, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results'),
+		info,
+		() => true,
+		new Token()
+	);
+	await assert.rejects(web.opened(), /loads window\.open into its one web view/);
+	assert.deepEqual(sent, []);
+	void core;
+});
+
+test('a page the inspector newly lists does not take the context the suite chose', async () => {
+	const { core, device } = setup();
+	const switched: string[] = [];
+	let listed = [{ id: 'NATIVE_APP' }, { id: 'WEBVIEW_1.1', url: 'http://127.0.0.1:4000/login' }];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => listed,
+		switchAppiumContext: async (id: string) => void switched.push(id)
+	});
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1']);
+	// A window the page opened: Appium may now answer from it under WEBVIEW_1.1's name.
+	listed = [...listed, { id: 'WEBVIEW_1.2', url: 'http://127.0.0.1:4000/login/moodle-remote' }];
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+	// Seen once: no switch on every call after.
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+});
+
+test('two blank pages are only Safari starting; the page is taken once it says its address', async () => {
+	const { core, device } = setup();
+	const switched: string[] = [];
+	const page = { id: 'WEBVIEW_2.1', url: 'http://127.0.0.1:4000/services/coffeecapp' };
+	// iOS 15.5, Safari opened anew: nothing, two pages at about:blank, then the one page there was.
+	const answers = [[], [{ id: 'WEBVIEW_2.1', url: 'about:blank' }, { id: 'WEBVIEW_2.2', url: 'about:blank' }], [page]];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+		switchAppiumContext: async (id: string) => void switched.push(id)
+	});
+	core.expected = page.url;
+	await device.toWeb();
+	assert.deepEqual(switched, ['WEBVIEW_2.1']);
+});
+
+test('blank pages that stay blank are named, and two pages with addresses at once', async () => {
+	const blank = (id: string) => ({ id, url: 'about:blank' });
+	const { core, device } = setup();
+	Object.assign(core.browser, { getAppiumContexts: async () => [blank('WEBVIEW_2.1'), blank('WEBVIEW_2.2')] });
+	core.expected = 'http://127.0.0.1:4000/services';
+	const began = Date.now();
+	await assert.rejects(device.toWeb(), /2 pages could be the browser's \(about:blank, about:blank\), 0 of them at/);
+	assert.ok(Date.now() - began >= 9000, `after ${Date.now() - began} ms`);
+	const two = setup();
+	Object.assign(two.core.browser, { getAppiumContexts: async () => ['/a', '/b'].map((path, i) => ({ id: `WEBVIEW_2.${i + 1}`, url: `http://127.0.0.1:4000${path}` })) });
+	two.core.expected = 'http://127.0.0.1:4000/services';
+	const then = Date.now();
+	await assert.rejects(two.device.toWeb(), /2 pages could be the browser's/);
+	assert.ok(Date.now() - then < 900, `after ${Date.now() - then} ms`);
+});
+
+test("iOS 15: a control outside the visible part by Safari's offset alone is looked for on the screen; one really outside is not", () => {
+	const outside = 'Control outside visible viewport';
+	// CI run 51320866412, iOS 15.5: the PIN field drawn whole above the keys, by the screen.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 58, 507.5, 102] }), true);
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 203, width: 667, height: 116.5, rect: [185.5, 66.5, 507.5, 110.5] }), true);
+	// Below the visible height, or beside it: outside whatever the offset.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 90, 507.5, 134] }), false);
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 133.5, width: 667, height: 107.5, rect: [600, 58, 700, 102] }), false);
+	// No offset to blame, or another violation: the page's word stands.
+	assert.equal(offsetAlone({ violation: outside, left: 0, top: 0, width: 667, height: 107.5, rect: [185.5, 120, 507.5, 160] }), false);
+	assert.equal(offsetAlone({ violation: 'Horizontal page overflow', left: 0, top: 133.5, width: 667, height: 107.5, rect: [185.5, 58, 507.5, 102] }), false);
+});
+
+/** A stand-in session over a page: what covers it, whether the keyboard is up, whether the web view takes touches. */
+function covered(state: { covers: Record<string, string>; keyboard: boolean; hittable: boolean; title?: string }) {
+	const { core, device } = setup();
+	const clicks: string[] = [];
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => state.keyboard,
+		findElements: async (using: string, value: string) => {
+			if (using === '-ios class chain') return value.includes('WebView/**') ? [] : [{ ELEMENT: 'webview' }];
+			if (value.includes('PopoverDismissRegion') && value.includes('Alert')) return Object.keys(state.covers).map((ELEMENT) => ({ ELEMENT }));
+			if (value.includes('NavigationBar')) return state.title ? [{ ELEMENT: 'bar' }] : [];
+			return [];
+		},
+		isElementDisplayed: async () => true,
+		getElementAttribute: async (id: string, name: string) =>
+			name === 'hittable' ? String(state.hittable) : name === 'label' ? (id === 'bar' ? state.title : state.covers[id]) ?? '' : null,
+		elementClick: async (id: string) => void clicks.push(id)
+	});
+	return { device, clicks };
+}
+
+test("a sheet in the keyboard's place is declined and the field pressed again, which brings the keys", async () => {
+	const { core, device } = setup();
+	const clicks: string[] = [];
+	const wanted: Record<string, string> = { 'Never Forget a Password Again': 'sheet', 'Not Now': 'not-now' };
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => clicks.includes('the field'),
+		findElements: async (using: string, value: string) => {
+			if (using === '-ios class chain' || clicks.length) return [];
+			return Object.entries(wanted).flatMap(([label, ELEMENT]) => (value.includes(`"${label}"`) ? [{ ELEMENT }] : []));
+		},
+		isElementDisplayed: async () => true,
+		getElementAttribute: async () => '',
+		elementClick: async (id: string) => void clicks.push(id)
+	});
+	const field = device as unknown as { keysUp(css: string): Promise<void>; press(what: { css: string }): Promise<void> };
+	field.press = async ({ css }) => void clicks.push(css === 'input' ? 'the field' : css);
+	await field.keysUp('input');
+	assert.deepEqual(clicks, ['not-now', 'the field']);
+});
+
+test("what of the browser's own covers the page is named: an alert, a sheet or menu, or a modal over an untouchable page", async () => {
+	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: true }).device.popups.windows(), []);
+	assert.deepEqual(await covered({ covers: { a: 'Enable Translation?' }, keyboard: false, hittable: true }).device.popups.windows(), ['Enable Translation?']);
+	// iPadOS 15's site settings over Safari (CI run 51320866412): no alert, the page takes no touch.
+	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: false, title: 'Settings for 127.0.0.1' }).device.popups.windows(), [
+		'Settings for 127.0.0.1 over the page, which takes no touch'
+	]);
+	// The keys over the page's middle are not something left over it.
+	assert.deepEqual(await covered({ covers: {}, keyboard: true, hittable: false }).device.popups.windows(), []);
+});
+
+test('a calibration is kept for its shape only while nothing moves the page on the screen', () => {
+	const mapping = { offsetX: 0, offsetY: 60, pixelRatioX: 1, pixelRatioY: 1 } as never;
+	const maps = new Mappings();
+	maps.set('P 390x664', mapping, true);
+	assert.ok(maps.calibrated.has('P 390x664'));
+	// Another shape (turned, zoomed, another window) has a key of its own, not calibrated.
+	assert.ok(!maps.calibrated.has('L 844x290'));
+	// A mapping the markers taught replaces the calibration's: the next reset measures again.
+	maps.set('P 390x664', mapping);
+	assert.ok(!maps.calibrated.has('P 390x664'));
+	maps.set('P 390x664', mapping, true);
+	// The bars folded: guesses go, the calibration of the blank page stays.
+	maps.set('P 390x720', mapping);
+	maps.dropGuesses();
+	assert.deepEqual([...maps.keys()], ['P 390x664']);
+	assert.ok(maps.calibrated.has('P 390x664'));
+	// Bars placed, a page zoom, a window, a turn, a new session: all of it goes.
+	maps.clear();
+	assert.equal(maps.size, 0);
+	assert.equal(maps.calibrated.size, 0);
+});
+
+test("Safari's tabs are cleared from both of its databases: before Safari 15, and from it", () => {
+	for (const db of ['BrowserState.db', 'SafariTabs.db']) for (const end of ['', '-wal', '-shm']) assert.ok(SAFARI_TAB_FILES.includes(db + end), db + end);
+});

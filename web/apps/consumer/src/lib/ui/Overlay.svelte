@@ -3,9 +3,14 @@
 	import IconX from '~icons/ph/x';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepFieldInSight } from './fieldInSight.ts';
 	import IconButton from './IconButton.svelte';
 	import { modal } from './modal.svelte.ts';
+	import { noticeInSight } from './noticeInSight.ts';
 	import { compact } from './media.ts';
+	import { roomOverKeyboard, tooLow } from './pulledPage.ts';
+	import { scrollStop } from './scrollStop.ts';
+	import { onViewportChange, pinched, shownHeight, visiblePart } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -96,6 +101,7 @@
 	function pointerdown(event: PointerEvent) {
 		if (!compact.current || !dismissible || closing || pointer !== undefined || event.button !== 0)
 			return;
+		if (pinched()) return;
 		if (
 			event.target instanceof Element &&
 			event.target.closest('button, a, input, select, textarea')
@@ -146,17 +152,84 @@
 			header.removeEventListener('lostpointercapture', pointerup);
 		};
 	}
+
+	/*
+	 * Where a pinned header and footer leave the body less than this (a phone on its side with its
+	 * keyboard up: 119 px visible on an iPhone SE on iOS 18.6, CI run 51411820906), the actions fall
+	 * below the keys. Then the whole dialog scrolls, header and actions with it. Judged by the room
+	 * left for the body, not by the window alone: at a large text size the header and footer grow.
+	 */
+	const BODY_ROOM = 96;
+
+	/** Marks the dialog `data-short` while its body would have less than BODY_ROOM, following it. */
+	function short(dialog: HTMLDialogElement) {
+		const pinned = () =>
+			[
+				...dialog.querySelectorAll<HTMLElement>(
+					':scope > .head, :scope > .subheader, :scope > .foot'
+				)
+			]
+				.map((part) => part.offsetHeight)
+				.reduce((sum, height) => sum + height, 0);
+		const room = roomOverKeyboard();
+		const follow = () => {
+			const { clientHeight, clientWidth } = document.documentElement;
+			const height = shownHeight();
+			const kept = room({
+				height,
+				top: visiblePart().offsetTop,
+				windowHeight: clientHeight,
+				windowWidth: clientWidth
+			});
+			/* 8 px kept free round it, as the short dialog's own height keeps. */
+			const free = pinned() + 8;
+			dialog.toggleAttribute('data-short', tooLow(kept - free, height - free, BODY_ROOM));
+		};
+		follow();
+		const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
+		/* The pinned parts as they come and go (a subheader of tabs that shows later), each followed. */
+		const watch = () => {
+			resize?.disconnect();
+			for (const part of dialog.querySelectorAll(
+				':scope > .head, :scope > .subheader, :scope > .foot'
+			))
+				resize?.observe(part);
+			follow();
+		};
+		watch();
+		const parts = new MutationObserver(watch);
+		parts.observe(dialog, { childList: true });
+		const stop = onViewportChange(follow);
+		return () => {
+			resize?.disconnect();
+			parts.disconnect();
+			stop();
+		};
+	}
+
+	/* After `short`, which decides what scrolls: the body, or the dialog as a whole. */
+	function fieldInSight(dialog: HTMLDialogElement) {
+		return keepFieldInSight(dialog, () =>
+			dialog.hasAttribute('data-short')
+				? dialog
+				: dialog.querySelector<HTMLElement>(':scope > .body')
+		);
+	}
 </script>
 
 <dialog
 	bind:this={sheet}
+	{@attach short}
+	{@attach fieldInSight}
+	{@attach open ? noticeInSight : undefined}
 	class={[
 		'overlay',
 		`wide-${wide}`,
 		size,
-		{ dragging, closing, 'instant-entrance': instantEntrance }
+		{ dragging, closing, footless: !footer, 'instant-entrance': instantEntrance }
 	]}
 	aria-labelledby="{id}-title"
+	aria-describedby={subtitle ? `${id}-subtitle` : undefined}
 	inert={closing}
 	style:--drag="{drag}px"
 	{@attach modal({
@@ -174,7 +247,7 @@
 		{/if}
 		<div class="heading">
 			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
+			{#if subtitle}<p id="{id}-subtitle" class="subtitle">{subtitle}</p>{/if}
 		</div>
 		<div class="actions">
 			{#if actions}{@render actions()}{/if}
@@ -184,7 +257,7 @@
 		</div>
 	</header>
 	{#if subheader}<div class="subheader">{@render subheader()}</div>{/if}
-	<div class="body">{@render children()}</div>
+	<div class="body" {@attach scrollStop(() => `${id}-title`)}>{@render children()}</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -207,8 +280,19 @@
 		flex-direction: column;
 	}
 
+	/*
+	 * An open modal dialog scrolls by the browser's own style. The body is the scroller: what leaks out
+	 * of it (the badge's 3D card, in perspective) must not scroll the dialog and take its header away.
+	 * Before Safari 16 there is no clip: hidden keeps a finger from scrolling it.
+	 */
+	.overlay[open]:not([data-short]) {
+		overflow: hidden;
+		overflow: clip;
+	}
+
 	.overlay::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity var(--dur-slow) var(--ease-out),
@@ -241,8 +325,9 @@
 	.head {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 8px;
+		gap: 0 8px;
 		padding: 18px 12px 12px 24px;
 		user-select: none;
 	}
@@ -264,7 +349,8 @@
 	}
 
 	.heading {
-		flex: 1;
+		/* The buttons go under a title they would leave no room for a word (a page at 200%). */
+		flex: 1 1 min(6.5rem, 100%);
 		display: grid;
 		gap: 2px;
 		min-inline-size: 0;
@@ -272,18 +358,23 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
 
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 4px;
+		margin-inline-start: auto;
 	}
 
 	.head:has(+ .subheader) {
@@ -299,11 +390,26 @@
 	}
 
 	.body {
-		flex: 1;
+		/* As in Dialog: Safari resolves a zero basis before it sizes the fit-content sheet, and kept
+		   nothing of the body but what the header covered. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
+		/*
+		 * Nothing drawn in it reaches outside it: the badge's 3D card, in perspective, otherwise leaks
+		 * out, and Safari before 16, which has no overflow: clip on the dialog (hidden there), scrolls
+		 * the dialog to it on Tab and carries the header away (24 px in WebKit at 667x375). What is
+		 * fixed inside it is in the top layer (menus, dialogs) or moved out (the popover polyfill).
+		 */
+		contain: paint;
+	}
+
+	/* Its own Tab stop while it scrolls with only text in it (scrollStop). */
+	.body:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
 	}
 
 	.subheader + .body {
@@ -325,7 +431,8 @@
 			inset: auto 0 var(--dialog-vv-bottom, var(--vv-bottom));
 			inline-size: 100%;
 			max-inline-size: 100%;
-			max-block-size: calc(var(--vv-height, 100dvh) - var(--viewport-inset-top) - 20px);
+			/* The visible height already leaves out what is above it (--vv-top). */
+			max-block-size: calc(var(--vv-height, 100dvh) - var(--safe-top) - 20px);
 			border-radius: var(--r-xl) var(--r-xl) 0 0;
 			transform: translateY(100%);
 			transition:
@@ -359,7 +466,7 @@
 		.head {
 			padding-block-start: 22px;
 			padding-inline: calc(16px + var(--safe-left)) calc(12px + var(--safe-right));
-			touch-action: none;
+			touch-action: var(--touch-grip);
 			cursor: grab;
 		}
 
@@ -383,6 +490,12 @@
 			flex: 1 1 auto;
 		}
 
+		/* It has nothing to scroll: a finger drawn over it would pull the page behind the sheet, on
+		   iOS with the keyboard up as far as past its end. */
+		.overlay:not([data-short]) .foot {
+			touch-action: var(--touch-grip);
+		}
+
 		.dragging .head {
 			cursor: grabbing;
 		}
@@ -391,7 +504,7 @@
 			display: block;
 		}
 
-		.overlay:not(:has(.foot)) .body,
+		.footless .body,
 		.foot {
 			padding-block-end: calc(16px + var(--dialog-safe-bottom, var(--sheet-safe-bottom)));
 		}
@@ -399,12 +512,19 @@
 
 	@media (width >= 600px) {
 		.wide-dialog {
+			/* The home indicator's room, less what the keyboard covers of it. */
+			--free-bottom: max(0px, var(--safe-bottom) - var(--vv-bottom));
 			inset: var(--vv-top) 0 var(--vv-bottom);
 			margin: auto;
 			inline-size: min(100% - 48px, var(--w));
 			block-size: fit-content;
+			/* Its margins give way on a visible height too small for them (a phone on its side, its
+			   keyboard up): half of it stays the dialog's. */
 			max-block-size: min(
-				var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--safe-bottom),
+				max(
+					var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--free-bottom),
+					var(--vv-height, 100dvh) / 2
+				),
 				800px
 			);
 			border-radius: var(--r-xl);
@@ -418,7 +538,10 @@
 		}
 
 		.wide-dialog.xl {
-			max-block-size: calc(var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--safe-bottom));
+			max-block-size: max(
+				var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--free-bottom),
+				var(--vv-height, 100dvh) / 2
+			);
 		}
 
 		.wide-dialog[open] {
@@ -463,5 +586,25 @@
 				transform: translateX(calc(100% + 16px));
 			}
 		}
+	}
+
+	/*
+	 * Too little room for the body under a pinned header and footer (BODY_ROOM): the whole dialog is the scroller, so
+	 * the title, the fields, the actions and the way out are each reached by scrolling inside it.
+	 * It stays a flex column, its parts at their full height: from flex to block, Safari's engine kept the
+	 * body a while as low as it had been squeezed, and drew the actions over the form.
+	 */
+	.overlay[open]:global([data-short]) {
+		overflow-y: auto;
+		max-block-size: calc(var(--vv-height, 100dvh) - 8px);
+	}
+
+	.overlay:global([data-short]) > :global(*) {
+		flex: none;
+	}
+
+	.overlay:global([data-short]) .body {
+		overflow: visible;
+		contain: none;
 	}
 </style>

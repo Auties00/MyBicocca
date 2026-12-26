@@ -18,15 +18,18 @@ import {
  * which `quiz.elearning.ts` answers): Algorithms has two graded attempts, Databases one running
  * against the clock, Statistics and Programming finished ones, the rest none. Starting, saving
  * and submitting change them, and a submitted quiz counts as completed on the course page. Each
- * quiz words a band of grades with the teacher's overall feedback.
+ * quiz words a band of grades with the teacher's overall feedback. The quiz still to open
+ * (`laterQuiz`) has no attempts, and takes none.
  */
 
 const SERVER = 'https://elearning.unimib.it/webservice/rest/server.php';
 /** As the quiz list says: every persona quiz runs 30 minutes and is out of 10. */
 const TIME_LIMIT = 1800;
 const GRADE = 10;
-/** How long Moodle still takes answers once time is up, before its cron closes the attempt. */
+/** How long Moodle still takes a submission's answers once time is up. */
 const GRACE_SECONDS = 60;
+/** How long after the end its cron has closed an attempt nobody asked about. */
+const CRON_SECONDS = 600;
 /**
  * How long an overdue attempt (a quiz with a grace period whose time ran out) waits to be
  * submitted before Moodle abandons it. The persona's quizzes submit on time, so an attempt is
@@ -48,6 +51,8 @@ interface DemoAttempt {
 	state: AttemptState;
 	timeStart: number;
 	timeFinish: number;
+	/** Its last step, by E-Learning's clock. */
+	timeModified: number;
 	currentPage: number;
 	/** By slot - 1. */
 	responses: DemoResponse[];
@@ -58,7 +63,22 @@ interface DemoAttempt {
 	manual: Map<number, ManualGrade>;
 }
 
-const now = () => epochSeconds(new Date());
+/**
+ * Set in `sessionStorage`, by how many seconds E-Learning's clock is ahead of the device's: a
+ * device whose own is slow, or fast when negative.
+ */
+const CLOCK_KEY = 'mybicocca:demo-moodle-clock';
+
+function now(): number {
+	let ahead = 0;
+	try {
+		ahead = Number(sessionStorage.getItem(CLOCK_KEY)) || 0;
+	} catch {
+		// Without storage, the device's clock.
+	}
+	return epochSeconds(new Date()) + ahead;
+}
+
 const quizIdOf = (course: DemoCourse) => DemoElearning.quizId(course);
 const usageOf = (attempt: DemoAttempt) => 7000 + attempt.id;
 const prefixOf = (attempt: DemoAttempt, slot: number) => `q${usageOf(attempt)}:${slot}_`;
@@ -81,6 +101,7 @@ function attempt(
 		state,
 		timeStart,
 		timeFinish: state === 'finished' ? timeStart + minutes * 60 : 0,
+		timeModified: timeStart + minutes * 60,
 		currentPage: 0,
 		responses: bank.map((_, index) => ({ ...responses[index] })),
 		flagged: new Set(),
@@ -95,7 +116,7 @@ function initialAttempts(): DemoAttempt[] {
 		databases,
 		1,
 		'inprogress',
-		new Date(Date.now() - (TIME_LIMIT - 8 * 60) * 1000),
+		new Date((now() - (TIME_LIMIT - 8 * 60)) * 1000),
 		0,
 		[{ answer: '1' }, { choice0: '1', choice1: '0', choice2: '1' }]
 	);
@@ -230,13 +251,20 @@ function attempts(): DemoAttempt[] {
 	// Moodle's cron closes attempts whose time ran out: the quiz submits them as they are, and
 	// abandons overdue ones never submitted.
 	for (const item of all) {
-		if (item.state === 'inprogress' && now() > deadlineOf(item) + GRACE_SECONDS) {
+		if (item.state === 'inprogress' && now() > deadlineOf(item) + CRON_SECONDS) {
 			finish(item, deadlineOf(item));
 		} else if (item.state === 'overdue' && now() > deadlineOf(item) + OVERDUE_SECONDS) {
 			item.state = 'abandoned';
 		}
 	}
 	return all;
+}
+
+/** What Moodle does first when asked for or to save an attempt: time up, it submits it as it stands. */
+function checkTime(item: DemoAttempt): void {
+	if (item.state !== 'inprogress' || now() < deadlineOf(item)) return;
+	finish(item, deadlineOf(item));
+	persist();
 }
 
 function deadlineOf(item: DemoAttempt): number {
@@ -252,6 +280,7 @@ function complete(item: DemoAttempt): void {
 function finish(item: DemoAttempt, at = now()): void {
 	item.state = 'finished';
 	item.timeFinish = at;
+	item.timeModified = now();
 	item.sequence = item.sequence.map((value) => value + 1);
 	complete(item);
 }
@@ -296,7 +325,7 @@ function wireAttempt(item: DemoAttempt) {
 		state: item.state,
 		timestart: item.timeStart,
 		timefinish: item.timeFinish,
-		timemodified: item.timeFinish || item.timeStart,
+		timemodified: item.timeModified,
 		timemodifiedoffline: 0,
 		timecheckstate: open
 			? deadlineOf(item) + (item.state === 'overdue' ? OVERDUE_SECONDS : 0)
@@ -484,7 +513,7 @@ function applyData(item: DemoAttempt, form: URLSearchParams, steps: boolean): Re
 		const check = values.get(':sequencecheck');
 		if (check !== undefined && Number(check) !== item.sequence[slot - 1]) {
 			return moodleError(
-				'submissionoutofsequence',
+				steps ? 'submissionoutofsequencefriendlymessage' : 'submissionoutofsequence',
 				'Accesso a un tentativo non nella sequenza attesa'
 			);
 		}
@@ -535,7 +564,24 @@ export const routes = [
 		});
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_quiz_access_information`, async (request) => {
-		const course = courseOfQuiz(Number((await request.form()).get('quizid')));
+		const quizId = Number((await request.form()).get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id) {
+			const opens = DemoElearning.laterQuiz.opensAt();
+			return json({
+				canattempt: true,
+				canmanage: false,
+				canpreview: false,
+				canreviewmyattempts: true,
+				canviewreports: false,
+				accessrules: [
+					`Il quiz aprirà il ${opens.toLocaleString('it-IT', { dateStyle: 'full', timeStyle: 'short' })}`
+				],
+				activerulenames: ['quizaccess_openclosedate'],
+				preventaccessreasons: ['Questo quiz al momento non è disponibile'],
+				warnings: []
+			});
+		}
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		const closes = DemoElearning.quizClosesAt(course);
 		return json({
@@ -559,7 +605,10 @@ export const routes = [
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_attempt_access_information`, async (request) => {
 		const form = await request.form();
-		const course = courseOfQuiz(Number(form.get('quizid')));
+		const quizId = Number(form.get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id)
+			return json({ isfinished: false, preventnewattemptreasons: [], warnings: [] });
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		const own = attempts().filter((item) => item.course === course);
 		const requested = Number(form.get('attemptid') ?? 0);
@@ -567,10 +616,7 @@ export const routes = [
 		if (requested > 0 && asked === undefined) return notFound();
 		const unfinished = own.find((item) => item.state === 'inprogress' || item.state === 'overdue');
 		// Asking runs Moodle's time check: an attempt whose time ran out is submitted as it stands.
-		if (unfinished?.state === 'inprogress' && now() >= deadlineOf(unfinished)) {
-			finish(unfinished, deadlineOf(unfinished));
-			persist();
-		}
+		if (unfinished !== undefined) checkTime(unfinished);
 		const checked = asked ?? unfinished ?? own.at(-1);
 		return json({
 			isfinished: false,
@@ -583,7 +629,9 @@ export const routes = [
 		});
 	}),
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_combined_review_options`, async (request) => {
-		const course = courseOfQuiz(Number((await request.form()).get('quizid')));
+		const quizId = Number((await request.form()).get('quizid'));
+		if (quizId === DemoElearning.laterQuiz.id) return json(combinedReview([]));
+		const course = courseOfQuiz(quizId);
 		if (course === undefined) return notFound();
 		return json(combinedReview(attempts().filter((item) => item.course === course)));
 	}),
@@ -614,6 +662,7 @@ export const routes = [
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_attempt_data`, async (request) => {
 		const item = await attemptOf(request);
 		if (item === undefined) return notFound();
+		checkTime(item);
 		if (item.state === 'overdue') return overdue();
 		if (item.state !== 'inprogress') return closed();
 		const page = Number((await request.form()).get('page'));
@@ -634,6 +683,8 @@ export const routes = [
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_attempt_summary`, async (request) => {
 		const item = await attemptOf(request);
 		if (item === undefined) return notFound();
+		checkTime(item);
+		if (item.state !== 'inprogress' && item.state !== 'overdue') return closed();
 		const questions = questionsOf(item, false, false);
 		return json({
 			questions,
@@ -646,8 +697,9 @@ export const routes = [
 	route(`POST ${SERVER}?wsfunction=mod_quiz_save_attempt`, async (request) => {
 		const item = await attemptOf(request);
 		if (item === undefined) return notFound();
+		checkTime(item);
 		if (item.state === 'overdue') return overdue();
-		if (item.state !== 'inprogress' || now() > deadlineOf(item) + GRACE_SECONDS) return closed();
+		if (item.state !== 'inprogress') return closed();
 		const refused = applyData(item, await request.form(), false);
 		persist();
 		return refused ?? json({ status: true, warnings: [] });
@@ -657,11 +709,14 @@ export const routes = [
 		if (item === undefined) return notFound();
 		if (item.state !== 'inprogress' && item.state !== 'overdue') return closed();
 		const form = await request.form();
-		const refused = item.state === 'overdue' ? null : applyData(item, form, true);
+		// Too late, it finishes the attempt all the same, without the answers sent.
+		const end = deadlineOf(item);
+		const taken = item.state === 'inprogress' && now() <= end + GRACE_SECONDS;
+		const refused = taken ? applyData(item, form, true) : null;
 		if (refused) return refused;
-		if (form.get('finishattempt') === '1') {
-			finish(item, form.get('timeup') === '1' ? Math.min(now(), deadlineOf(item)) : now());
-		}
+		item.timeModified = now();
+		// Its own clock says whether time is up, not the app's: from two seconds before the end.
+		if (form.get('finishattempt') === '1' || now() > end - 2) finish(item, Math.min(now(), end));
 		persist();
 		return json({ state: item.state, warnings: [] });
 	}),

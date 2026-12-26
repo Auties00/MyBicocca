@@ -32,13 +32,17 @@
 				: { label: m.payments_isee_threshold(), value: formatCurrency(year.threshold) },
 			year.exemption === null
 				? null
-				: { label: m.payments_isee_exemption(), value: year.exemption },
+				: { label: m.payments_isee_exemption(), value: year.exemption, lang: 'it' },
 			year.course === null
 				? null
-				: { label: m.payments_isee_course(), value: careerTitle({ description: year.course }) },
+				: {
+						label: m.payments_isee_course(),
+						value: careerTitle({ description: year.course }),
+						lang: 'it'
+					},
 			year.enrollmentType === null
 				? null
-				: { label: m.payments_isee_enrollment(), value: year.enrollmentType },
+				: { label: m.payments_isee_enrollment(), value: year.enrollmentType, lang: 'it' },
 			year.courseYear === null
 				? null
 				: { label: m.payments_isee_course_year(), value: formatNumber(year.courseYear) }
@@ -106,7 +110,9 @@
 	.value {
 		margin-block-end: var(--sp-2);
 		font: var(--type-numeral-xl);
+		font-size: clamp(2rem, 12vw, 3.5rem);
 		font-size: clamp(2.5rem, 2rem + 4cqi, 3.5rem);
+		overflow-wrap: anywhere;
 		letter-spacing: var(--track-numeral);
 		font-variant-numeric: lining-nums tabular-nums;
 	}
@@ -114,5 +120,10 @@
 	.facts {
 		display: grid;
 		gap: var(--sp-3);
+	}
+
+	/* The amount stays on one line. */
+	:global(html[data-large-text]) .value {
+		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 11vw, 79px);
 	}
 </style>

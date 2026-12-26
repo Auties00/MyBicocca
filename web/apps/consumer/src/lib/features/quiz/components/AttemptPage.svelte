@@ -6,7 +6,7 @@
 	import IconLockKey from '~icons/ph/lock-key-duotone';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import { network } from '#lib/data/network.svelte.ts';
-	import { query } from '#lib/data/query.svelte.ts';
+	import { cache, query, type QueryOptions } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { displayName } from '#lib/features/course/content.ts';
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
@@ -25,7 +25,7 @@
 	import { AttemptSession, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
 	import { AttemptEnding } from '../ending.svelte.ts';
-	import { errorCode, quizErrorMessage } from '../format.ts';
+	import { errorCode, isOutOfSequence, quizErrorMessage } from '../format.ts';
 	import { moodleAttemptUrl, quizPath } from '../links.ts';
 	import {
 		asksCheck,
@@ -66,16 +66,19 @@
 
 	const course = getCourse();
 	const quizzes = query(() => session.current && courseQuizzesQuery(session.current, course.id));
-	const attempts = query(() => session.current && attemptsQuery(session.current, quizId));
+	const attempts = query(() => session.current && held(attemptsQuery(session.current, quizId)));
 	const quiz = $derived(quizzes.data?.quizzes.find((candidate) => candidate.id === quizId));
 	const listed = $derived(attempts.data?.attempts.find((candidate) => candidate.id === attemptId));
 	const name = $derived(quiz ? displayName(quiz.name, course.language) || quiz.name : undefined);
 
 	const ids = untrack(() => ({ courseId: course.id, quizId, attemptId }));
-	const attempt = new AttemptSession({
+	const attempt: AttemptSession = new AttemptSession({
 		...ids,
 		scope: () => session.current,
-		autoSavePeriod: () => quiz?.autoSavePeriod ?? null
+		autoSavePeriod: () => quiz?.autoSavePeriod ?? null,
+		deadline: () => deadline,
+		renewDeadline: () => access.refresh(),
+		onover: (result) => ending.settle(result)
 	});
 	$effect(() => () => attempt.dispose());
 
@@ -94,8 +97,23 @@
 
 	let navigatorOpen = $state(false);
 
-	const ending = new AttemptEnding({
-		submit: (timeUp) => attempt.submit(timeUp),
+	/**
+	 * `options`, whose reloads (on focus, on reconnecting) give back the answer there is while
+	 * nothing but the submission may be sent.
+	 */
+	function held<T>(options: QueryOptions<T>): QueryOptions<T> {
+		const load = () => {
+			const { data } = cache.peek<T>(options.key);
+			const hold = data !== undefined && untrack(() => attempt.onlySubmits);
+			return hold ? Promise.resolve(data) : options.load();
+		};
+		return { ...options, load };
+	}
+
+	const ending: AttemptEnding = new AttemptEnding({
+		submit: () => attempt.submit(),
+		handIn: () => attempt.handIn(),
+		goesOn: () => clock.again(),
 		interrupt: () => {
 			guard.open = false;
 			submitCheck.close();
@@ -103,6 +121,15 @@
 		},
 		leave: (to) => {
 			guard.release();
+			/*
+			 * These answers may not have arrived. A submission that went well (`saved`) can leave a save
+			 * of the same ones on its way.
+			 */
+			const closed = attempt.dirty && attempt.saveState !== 'saved';
+			if (to === 'review' && (attempt.late || closed)) {
+				const message = attempt.late ? m.quiz_late_check() : m.quiz_closed_check();
+				toast.show({ message, tone: 'warning', duration: WARNING_MS });
+			}
 			void leaveAttempt(ids, to, depth);
 		}
 	});
@@ -113,11 +140,14 @@
 	/* The page being left asks no more: a submission changes what Moodle answers. */
 	const access = query(
 		() =>
-			session.current && !ending.finished && attemptAccessQuery(session.current, quizId, attemptId)
+			session.current &&
+			!ending.finished &&
+			held(attemptAccessQuery(session.current, quizId, attemptId))
 	);
 
 	const loadCode = $derived(errorCode(attempt.loadError));
 	const saveCode = $derived(errorCode(attempt.saveError));
+	const outOfSequence = $derived(isOutOfSequence(attempt.saveError));
 	const closed = $derived(
 		loadCode === 'attemptalreadyclosed' || saveCode === 'attemptalreadyclosed'
 	);
@@ -151,14 +181,23 @@
 
 	/* The timer: Moodle's end time, a warning at five minutes and one, a submit when time's up. */
 	const deadline = $derived(record ? attemptDeadline(record, access.data) : null);
-	const clock = new AttemptClock({
+	const clock: AttemptClock = new AttemptClock({
 		deadline: () => deadline,
+		time: () => attempt.now(),
 		timeLimit: () => quiz?.timeLimit ?? null,
 		running: () => quiz !== undefined && !ending.finished && !over,
 		onphase
 	});
 
+	/* The countdown goes by Moodle's clock: asked for as the page opens, and again until it is known. */
+	$effect(() => {
+		if (deadline === null || attempt.data === undefined || attempt.ahead !== undefined) return;
+		if (!over && !ending.finished) untrack(() => void ending.check());
+	});
+
 	function onphase(phase: TimerPhase) {
+		// While Moodle is asked whether time is up, the time left is a guess.
+		if (ending.timeUp && phase !== 'expired') return;
 		if (phase === 'warning') {
 			toast.show({ message: m.quiz_time_warning(), tone: 'warning', duration: WARNING_MS });
 		} else if (phase === 'danger') {
@@ -200,7 +239,7 @@
 		const target = requested;
 		if (target === undefined) return;
 		untrack(async () => {
-			if (ending.finished || overdue || onSite) return;
+			if (ending.finished || overdue || onSite || attempt.onlySubmits) return;
 			await attempt.load(target);
 			if (attempt.loadError) return handleLoadError();
 			void attempt.summarize().catch(() => undefined);
@@ -249,9 +288,14 @@
 		}
 	}
 
+	/* Leaving would lose answers: they couldn't be saved, or time ran out before they were sent. */
+	const unsaved = $derived(
+		attempt.saveState === 'offline' ||
+			attempt.saveState === 'error' ||
+			(attempt.dirty && (ending.timeUp || guard.refused))
+	);
 	/* The time left reads as it runs down, however long the confirmation stays open. */
 	const leaveMessage = $derived.by(() => {
-		const unsaved = attempt.saveState === 'offline' || attempt.saveState === 'error';
 		if (unsaved) return m.quiz_leave_unsaved();
 		if (clock.left !== null && (quiz?.timeLimit ?? 0) > 0) {
 			return m.quiz_leave_timed({ left: formatClockLong(Math.ceil(clock.left / 1000)) });
@@ -264,7 +308,7 @@
 	async function retrySave() {
 		retrying = true;
 		try {
-			if (saveCode === 'submissionoutofsequence') await attempt.resync();
+			if (outOfSequence) await attempt.resync();
 			else await attempt.flush();
 		} catch {
 			// The failure shows where the save status does.
@@ -294,7 +338,8 @@
 
 <svelte:window
 	ononline={() => {
-		if (attempt.dirty) void attempt.flush().catch(() => undefined);
+		if (ending.timeUp) void ending.expire();
+		else if (attempt.dirty) void attempt.flush().catch(() => undefined);
 	}}
 />
 <svelte:document
@@ -390,7 +435,7 @@
 					</Button>
 				</div>
 			{:else if attempt.questions.length === 0}
-				<div class="questions" aria-busy="true" aria-label={m.quiz_loading_attempt()}>
+				<div class="questions" role="status" aria-busy="true" aria-label={m.quiz_loading_attempt()}>
 					{#if gate.visible}
 						{#each { length: 2 }, index (index)}
 							<div class="question-skeleton">
@@ -412,7 +457,7 @@
 						retrying={attempt.loading}
 					/>
 				{/if}
-				{#if saveCode === 'submissionoutofsequence'}
+				{#if outOfSequence}
 					<ErrorState
 						variant="stale"
 						message={m.quiz_error_out_of_sequence()}
@@ -518,14 +563,20 @@
 	message={leaveMessage}
 	confirmLabel={m.quiz_leave()}
 	cancelLabel={m.quiz_stay()}
-	onconfirm={() => guard.leave()}
+	onconfirm={() => guard.leave(unsaved)}
+	errorMessage={() =>
+		attempt.saveError ? quizErrorMessage(attempt.saveError) : m.quiz_save_failed()}
 />
 
 <TimeUpDialog
 	open={ending.timeUp}
 	error={ending.timeUpError}
 	onretry={() => void ending.expire()}
-	onback={() => ending.finish('quiz')}
+	onback={() => {
+		const back = () => ending.finish('quiz');
+		if (attempt.dirty) guard.ask(back);
+		else back();
+	}}
 />
 
 <style>

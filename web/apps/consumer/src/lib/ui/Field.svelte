@@ -11,9 +11,12 @@
 	import type { Snippet } from 'svelte';
 	import IconWarningCircle from '~icons/ph/warning-circle-fill';
 	import { m } from '#lib/paraglide/messages.js';
+	import { messageInSight } from './messageInSight.ts';
 
 	interface Props {
 		label: string;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		/** Helper text under the control. */
 		description?: string;
 		/** Validation message under the control; also marks the control invalid. */
@@ -30,6 +33,7 @@
 
 	let {
 		label,
+		labelLang,
 		description,
 		error,
 		hideLabel = false,
@@ -47,22 +51,32 @@
 	);
 </script>
 
-<div class="field">
+<div class="field" data-field-box>
 	<div class={['top', { 'sr-only': hideLabel }]}>
 		<label class="label" for={id}>
-			{label}
+			{#if labelLang}<span lang={labelLang}>{label}</span>{:else}{label}{/if}
 			{#if optional}<span class="optional">{m.ui_optional()}</span>{/if}
 		</label>
 		{#if aside}<span class="aside">{@render aside()}</span>{/if}
 	</div>
 	{@render children({ id, describedby, invalid: !!error })}
 	{#if description}<p class="description" id="{id}-description">{description}</p>{/if}
-	{#if error}
-		<p class="error" id="{id}-error">
-			<IconWarningCircle aria-hidden="true" />
-			{error}
-		</p>
-	{/if}
+	<!--
+		Always in the page, so that a message set while the control has the focus (a PIN that does not
+		match, refused) is read out. Empty, it is out of the flow and leaves no gap.
+	-->
+	<div
+		class={['alerts', { idle: !error }]}
+		aria-live="polite"
+		{@attach messageInSight(() => error)}
+	>
+		{#if error}
+			<p class="error" id="{id}-error">
+				<IconWarningCircle aria-hidden="true" />
+				{error}
+			</p>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -100,6 +114,10 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
+	}
+
+	.alerts.idle {
+		position: absolute;
 	}
 
 	.error {

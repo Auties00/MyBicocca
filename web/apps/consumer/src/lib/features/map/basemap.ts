@@ -1,5 +1,5 @@
 import { Map as MapLibreMap, setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import workerUrl from './map.worker.ts?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { mapAssetsBase, mapTiles } from 'virtual:map-assets';
 import { campus } from './catalog.ts';

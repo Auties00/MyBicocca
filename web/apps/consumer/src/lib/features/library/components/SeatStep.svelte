@@ -149,7 +149,7 @@
 
 	.seats {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 116px), 1fr));
 		gap: var(--sp-2);
 		margin: 0;
 		padding: 0;

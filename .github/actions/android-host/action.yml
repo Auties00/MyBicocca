@@ -1,0 +1,143 @@
+name: Android host
+description: >-
+  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, Appium with its
+  UiAutomator2 driver, ffmpeg, the JDK the driver needs, and the target's pinned APKs, each cached
+  across jobs and runs under its own SHA-256.
+inputs:
+  appium:
+    description: The Appium version.
+    required: true
+  uiautomator2:
+    description: The UiAutomator2 driver version.
+    required: true
+  test-app:
+    description: >-
+      'true' for a job that builds the suite's own test app (the WebView and Custom Tabs targets and
+      prototypes): Gradle's downloads are cached for it.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Allow the emulator to use KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # The image's command-line tools (12.0) predate the Pixel Fold: their avdmanager has no
+    # `pixel_fold` profile, which the foldables' hinge needs. A pinned newer release (sdkmanager checks
+    # it against Google's repository) takes the place of `latest`, which the emulator action and
+    # src/devices/android/emulator.ts both use.
+    - name: Command-line tools that know the Pixel Fold
+      shell: bash
+      run: |
+        sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        # The shell runs with pipefail: `yes` ends on a broken pipe once sdkmanager stops reading.
+        (yes || true) | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0' >/dev/null
+        sudo rm -rf "$sdk/cmdline-tools/latest"
+        sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
+        devices=$("$sdk/cmdline-tools/latest/bin/avdmanager" list device -c)
+        grep -qx pixel_fold <<<"$devices" || { echo "avdmanager has no pixel_fold: $devices" >&2; exit 1; }
+    - name: Cache Appium
+      id: appium
+      uses: actions/cache@v4
+      with:
+        path: ~/.appium
+        key: appium-${{ inputs.appium }}-uiautomator2-${{ inputs.uiautomator2 }}
+    # ffmpeg on PATH: the driver's screen recorder joins its 3-minute pieces with it (films longer
+    # than 3 minutes fail without it). It comes from Ubuntu's archive, so only Ubuntu's own sources
+    # are refreshed (`sources.list` up to 22.04, `ubuntu.sources` from 24.04): a third-party source
+    # the image carries fails `apt-get update` with it (CI run 50856409011: packages.microsoft.com
+    # answered 403 for noble's InRelease, exit code 100).
+    - name: Install Appium
+      shell: bash
+      env:
+        APPIUM: ${{ inputs.appium }}
+        UIAUTOMATOR2: ${{ inputs.uiautomator2 }}
+        CACHED: ${{ steps.appium.outputs.cache-hit }}
+      run: |
+        npm install -g "appium@$APPIUM"
+        if [ "$CACHED" != true ]; then appium driver install "uiautomator2@$UIAUTOMATOR2"; fi
+        # The driver's link to Appium is in the cache, the Appium it leads to is not: made anew each
+        # time, to this runner's (src/devices/appiumLink.ts).
+        node web/compatibility/src/devices/appiumLink.ts
+        for list in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+          [ -f "$list" ] || continue
+          sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0
+        done
+        sudo apt-get install -y -qq ffmpeg >/dev/null
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    # The test app's Gradle downloads (the wrapper's distribution and the plugins' and libraries'
+    # artifacts), kept across jobs and runs: every job that built it fetched them all from Maven
+    # Central, which answered GitHub's runners with HTTP 429 Too Many Requests (CI run 51154186076's
+    # Custom Tabs prototype, "Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.2.21"). One
+    # entry for all those jobs, a few hundred MB of the repository's 10 GB, replaced only when the
+    # wrapper or the build files change. Gradle's own caches of compiled build scripts and of the
+    # transformed artifacts stay out: they are larger, and the build makes them again quickly.
+    - name: Cache the test app's Gradle downloads
+      if: inputs.test-app == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: gradle-test-app-${{ runner.os }}-${{ hashFiles('web/compatibility/src/devices/android/apps/gradle/wrapper/gradle-wrapper.properties', 'web/compatibility/src/devices/android/apps/**/*.gradle.kts', 'web/compatibility/src/devices/android/apps/gradle.properties') }}
+    # The target's pinned APKs, one cache entry per pin keyed by its SHA-256 (a Google Play pin's base
+    # APK and splits share one entry, a folder, keyed by a hash over theirs), so the mirror or
+    # APKMirror is asked once per pin, not once per job (every job installing the same Chrome shares
+    # its entry). The
+    # target comes from the emulator step before this action (MYBICOCCA_TARGET, written by
+    # src/devices/android/emulator.ts); a job without it (the prototypes) skips all of this.
+    # Downloaded here, before the emulator boots, and saved at once: a job that fails later still
+    # leaves its files to the next. A file that cannot be had now is left to provisioning, which tries
+    # again and reports why in the target's results.
+    - name: The pinned APKs the target installs
+      id: pins
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/devices/android/download.ts plan
+    - id: pin1
+      if: steps.pins.outputs.key1 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path1 }}
+        key: ${{ steps.pins.outputs.key1 }}
+    - id: pin2
+      if: steps.pins.outputs.key2 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path2 }}
+        key: ${{ steps.pins.outputs.key2 }}
+    - id: pin3
+      if: steps.pins.outputs.key3 != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.pins.outputs.path3 }}
+        key: ${{ steps.pins.outputs.key3 }}
+    - name: Download the pinned APKs the cache did not have
+      id: fetch
+      if: steps.pins.outputs.count != '0'
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/devices/android/download.ts fetch
+    - if: steps.fetch.outputs.have1 == 'true' && steps.pin1.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path1 }}
+        key: ${{ steps.pins.outputs.key1 }}
+    - if: steps.fetch.outputs.have2 == 'true' && steps.pin2.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path2 }}
+        key: ${{ steps.pins.outputs.key2 }}
+    - if: steps.fetch.outputs.have3 == 'true' && steps.pin3.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.pins.outputs.path3 }}
+        key: ${{ steps.pins.outputs.key3 }}

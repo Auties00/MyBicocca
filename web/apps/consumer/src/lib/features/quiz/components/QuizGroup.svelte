@@ -93,7 +93,7 @@
 		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
-		scroll-margin-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 16px);
+		scroll-margin-block-start: calc(var(--shell-inset-top) + var(--control-h-lg) + 16px);
 	}
 
 	:global(li:first-child) > .group {
@@ -108,7 +108,7 @@
 
 	.deferred {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 76px;
+		contain-intrinsic-block-size: auto 76px;
 	}
 
 	.heading {
@@ -257,5 +257,11 @@
 		.open .rows {
 			animation: none;
 		}
+	}
+
+	/* The number's line is no taller than its square. */
+	:global(html[data-large-text]) .digit {
+		font-size: min(0.875rem, 24px);
+		line-height: 1;
 	}
 </style>

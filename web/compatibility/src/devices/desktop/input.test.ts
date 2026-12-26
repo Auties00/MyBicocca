@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { PNG } from 'pngjs';
+import { MARKERS } from '../../page/contract.ts';
+import { locate, swipe } from './input.ts';
+import { BrowserSettings } from './settings.ts';
+
+/** A 1280×960 still of the window with the control's three markers centred at (x, y), 10×6 each. */
+function still(x: number, y: number) {
+	const png = new PNG({ width: 1280, height: 960 });
+	png.data.fill(245);
+	MARKERS.forEach((hex, i) => {
+		const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+		for (let py = y + (i - 1) * 20 - 3; py < y + (i - 1) * 20 + 3; py++)
+			for (let px = x - 5; px < x + 5; px++) png.data.set([r, g, b, 255], 4 * (py * 1280 + px));
+	});
+	return PNG.sync.write(png);
+}
+
+/** A window whose page really starts 57 at the left (a sidebar there only) and 119 at the top. */
+function window(bars = { left: 31, top: 88 }) {
+	const actions: unknown[] = [];
+	const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+	const w = {
+		engine: 'chromium' as const,
+		headless: false,
+		scale: 1,
+		isWindowOfOwner: false,
+		viewport: { width: 390, height: 844 },
+		settings,
+		viewportOffset: bars,
+		on: async () =>
+			({ performActions: async (a: unknown[]) => actions.push(...a), releaseActions: async () => {} }) as never,
+		callPage: async (name: string) =>
+			name === 'seek'
+				? 'found'
+				: name === 'target'
+					? { rect: { x: 100, y: 300, width: 40, height: 40 }, viewport: { devicePixelRatio: 1 } }
+					: undefined,
+		snapshotWindows: async () => {},
+		screenshot: async () => still(57 + 120, 119 + 320)
+	};
+	return { w, actions };
+}
+
+const moves = (actions: unknown[]) =>
+	(actions[0] as { actions: { type: string; x?: number; y?: number }[] }).actions
+		.filter((a) => a.type === 'pointerMove')
+		.map((a) => [a.x, a.y]);
+
+/** As on GitHub's runners, the only place the real screen may be pictured (film.ts). */
+function onGitHub() {
+	const kept = { actions: process.env.GITHUB_ACTIONS, runner: process.env.RUNNER_ENVIRONMENT };
+	before(() => {
+		process.env.GITHUB_ACTIONS = 'true';
+		process.env.RUNNER_ENVIRONMENT = 'github-hosted';
+	});
+	after(() => {
+		for (const [name, value] of [
+			['GITHUB_ACTIONS', kept.actions],
+			['RUNNER_ENVIRONMENT', kept.runner]
+		] as const)
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+	});
+}
+
+describe('a control on a window off GitHub', () => {
+	it('is taken at its centre, as headless, with no picture of the screen', async () => {
+		const kept = { actions: process.env.GITHUB_ACTIONS, runner: process.env.RUNNER_ENVIRONMENT };
+		delete process.env.GITHUB_ACTIONS;
+		try {
+			const { w } = window();
+			let pictured = false;
+			w.screenshot = async () => ((pictured = true), still(0, 0));
+			// The centre the bars formula gives: 31 + 120 and 88 + 320.
+			assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 151, y: 408 });
+			assert.equal(pictured, false, 'the screen was not pictured');
+		} finally {
+			if (kept.actions !== undefined) process.env.GITHUB_ACTIONS = kept.actions;
+			if (kept.runner !== undefined) process.env.RUNNER_ENVIRONMENT = kept.runner;
+		}
+	});
+});
+
+describe('a swipe in screen pixels on a window', () => {
+	onGitHub();
+	it('is refused until a control found by its markers told where the page is', async () => {
+		const { w } = window();
+		await assert.rejects(swipe(w as never, { x: 300, y: 700 }, { x: 300, y: 400 }, 300), /only a control found by its markers tells exactly/);
+	});
+
+	it('goes where the page is, not where the bars formula puts it beside a side panel', async () => {
+		const { w, actions } = window();
+		// The formula says 31 and 88; the markers are found 26 and 31 pixels further.
+		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 177, y: 439 });
+		await swipe(w as never, { x: 257, y: 819 }, { x: 257, y: 519 }, 300);
+		assert.deepEqual(moves(actions), [
+			[200, 700],
+			[200, 400]
+		]);
+	});
+
+	it('is refused again once the bars were measured again (the window sized for another viewport)', async () => {
+		const { w } = window();
+		await locate(w as never, { css: 'button' });
+		w.viewportOffset = { left: 31, top: 121 };
+		await assert.rejects(swipe(w as never, { x: 300, y: 700 }, { x: 300, y: 400 }, 300), /none was/);
+	});
+});

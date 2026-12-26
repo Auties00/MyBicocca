@@ -1,20 +1,44 @@
 import type { Esse3Jwt } from '#lib/api/auth/esse3Token.ts';
+import type { Refusal } from '#lib/api/auth/refusal.ts';
 import type { Cookie } from '#lib/api/cookies.ts';
 import type { Account } from './account.ts';
-import { idbGet, idbPut } from './idb.ts';
+import { idbGet, idbKeys, idbPut, visit } from './idb.ts';
+import { HOLD_WAIT_MS, holdAccount, releaseAccount } from './accountWrites.ts';
+import { forgetSent } from './sendOnce.ts';
 import { vault } from './vault.ts';
 
 /** What an account needs to call the services, kept encrypted in the vault. */
 export interface Secrets {
-	/** Only with "remember on this device": Esse3 tokens lapse after five minutes unused. */
-	password?: string;
+	/** Esse3 tokens lapse after five minutes unused: the password mints the next one. */
+	password: string;
 	esse3Jwt?: Esse3Jwt;
-	wsToken?: string;
-	privateToken?: string | null;
+	/** What became of the password, once Esse3 refused it. */
+	esse3Refusal?: Refusal;
+	/** When Esse3 last refused a password the student typed for this account, in epoch milliseconds. */
+	esse3TypedAt?: number;
+	/** E-Learning's key, and the private token that opens its pages: two of one sign-in. */
+	wsToken: string;
+	privateToken: string;
+	/** What became of each, once E-Learning refused it. */
+	keyRefusal?: Refusal;
+	pagesRefusal?: Refusal;
+	/** When Moodle was last asked for a web session: it counts for the user, whatever they signed in with. */
+	autologinAt?: number;
+	/** What E-Learning last said of its key when asked, and when, in epoch milliseconds. */
+	keyChecked?: { works: boolean; at: number };
 	/** Compass canteen token, separate from the university sign-in and encrypted with the account. */
 	compassToken?: string;
+	/** What became of it, once the canteen refused it, and when it last worked, in epoch milliseconds. */
+	compassRefusal?: Refusal;
+	compassChecked?: { works: boolean; at: number };
 	/** CoffeecApp OAuth tokens and user id, separate from the university sign-in. */
-	coffeecApp?: { uid: string; accessToken: string; refreshToken: string | null };
+	coffeecApp?: {
+		uid: string;
+		accessToken: string;
+		refreshToken: string | null;
+		/** CoffeecApp refused to renew it: nothing is asked with it again, until the next sign-in. */
+		ended?: true;
+	};
 	/** Food preferences and saved dishes for the Mensa menu, kept in the encrypted account vault. */
 	mensaAllergenIds?: number[];
 	mensaHideAllergenDishes?: boolean;
@@ -26,31 +50,88 @@ export interface Secrets {
 /** The cookie jars an account keeps across reloads; Esse3's REST jar stays in memory. */
 export type JarName = 'moodleWeb';
 
+/** The two services of an account only its student can sign in to again. */
+export type SignInNeed = 'esse3' | 'moodle';
+
+export interface StoredAccounts {
+	accounts: Account[];
+	/** The sign-ins that ended, by account, Esse3's first; none for one whose sign-ins work. */
+	needs: Record<string, readonly SignInNeed[]>;
+	incomplete: string[];
+}
+
+function signInNeeds({ esse3Refusal, keyRefusal, pagesRefusal }: Partial<Secrets>): SignInNeed[] {
+	const needs: SignInNeed[] = [];
+	if (esse3Refusal?.ended) needs.push('esse3');
+	if (keyRefusal?.ended || pagesRefusal?.ended) needs.push('moodle');
+	return needs;
+}
+
 const prefix = (accountId: string) => `acct/${accountId}/`;
 const ACCOUNT = 'account';
 const updates = new Map<string, Promise<unknown>>();
 
 /** Accounts, their secrets and cookie jars, all under `acct/{id}/` so one prefix wipes an account. */
 export const accountStore = {
-	async accounts(): Promise<Account[]> {
-		const entries = await vault.entries<Account>('acct/');
-		return entries.filter(([key]) => key.endsWith(`/${ACCOUNT}`)).map(([, account]) => account);
+	/**
+	 * The accounts stored, with what each needs its student for. One without its password or either of its
+	 * E-Learning tokens (of a version that let it) is no account: it is left out, and named `incomplete`.
+	 */
+	async accounts(): Promise<StoredAccounts> {
+		const entries = await vault.entries<unknown>('acct/');
+		const records = new Map(entries);
+		// Secrets that are there but no longer open: such an account is left out, not taken for incomplete.
+		const kept = new Set(await idbKeys('vault', 'acct/'));
+		const found: StoredAccounts = { accounts: [], needs: {}, incomplete: [] };
+		for (const [key, record] of entries) {
+			if (!key.endsWith(`/${ACCOUNT}`)) continue;
+			const account = record as Account;
+			const secretsKey = `${prefix(account.id)}secrets`;
+			const secrets = records.get(secretsKey) as Partial<Secrets> | undefined;
+			if (secrets?.password && secrets.wsToken && secrets.privateToken) {
+				found.accounts.push(account);
+				const needs = signInNeeds(secrets);
+				if (needs.length > 0) found.needs[account.id] = needs;
+			} else if (secrets !== undefined || !kept.has(secretsKey)) {
+				found.incomplete.push(account.id);
+			}
+		}
+		return found;
+	},
+
+	/** Removes the records of incomplete accounts; the sweep takes what else is kept of them (orphans.ts). */
+	async forgetIncomplete(): Promise<void> {
+		for (const id of (await this.accounts()).incomplete) {
+			await vault.delete(`${prefix(id)}${ACCOUNT}`);
+		}
 	},
 
 	saveAccount(account: Account): Promise<void> {
 		return vault.set(`${prefix(account.id)}${ACCOUNT}`, account);
 	},
 
-	async secrets(accountId: string): Promise<Secrets> {
-		return (await vault.get<Secrets>(`${prefix(accountId)}secrets`)) ?? {};
+	/** What is kept for the account; undefined for one that isn't here (any more). */
+	secrets(accountId: string): Promise<Secrets | undefined> {
+		return vault.get<Secrets>(`${prefix(accountId)}secrets`);
 	},
 
-	/** Applies `update` after the account's earlier updates, so concurrent renewals don't lose writes. */
-	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<Secrets> {
+	/**
+	 * Applies `update` to what is kept for the account, after its earlier updates, so concurrent
+	 * renewals don't lose writes. Nothing is written for an account that isn't here (any more).
+	 */
+	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<void> {
+		return this.signInSecrets(accountId, (current) => current && update(current));
+	},
+
+	/** As `updateSecrets`, also for an account signing in for the first time, with nothing kept yet. */
+	signInSecrets(
+		accountId: string,
+		update: (secrets: Secrets | undefined) => Secrets | undefined
+	): Promise<void> {
 		const run = (updates.get(accountId) ?? Promise.resolve()).then(async () => {
+			const since = visit();
 			const next = update(await this.secrets(accountId));
-			await vault.set(`${prefix(accountId)}secrets`, next);
-			return next;
+			if (next !== undefined) await vault.set(`${prefix(accountId)}secrets`, next, since);
 		});
 		updates.set(
 			accountId,
@@ -67,8 +148,28 @@ export const accountStore = {
 		return vault.set(`${prefix(accountId)}jar/${name}`, cookies);
 	},
 
+	/**
+	 * Stops every write of the account's (it is signing out) and waits for those under way, its
+	 * secrets' updates among them, 5 s at most: none lands after the wipe (accountWrites.ts).
+	 */
+	async retire(accountId: string): Promise<void> {
+		await holdAccount(accountId);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		await Promise.race([
+			updates.get(accountId),
+			new Promise<void>((done) => (timer = setTimeout(done, HOLD_WAIT_MS)))
+		]);
+		clearTimeout(timer);
+	},
+
+	/** Lets the account's writes through again: a sign-out that failed, a new sign-in. */
+	restore(accountId: string): void {
+		releaseAccount(accountId);
+	},
+
 	/** Forgets everything the vault holds for the account. */
 	wipe(accountId: string): Promise<void> {
+		forgetSent(accountId);
 		return vault.deletePrefix(prefix(accountId));
 	}
 };

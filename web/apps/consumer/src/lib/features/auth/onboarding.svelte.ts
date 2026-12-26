@@ -1,14 +1,18 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the courses map is replaced whole; the others are bookkeeping nothing renders */
 import { SvelteSet } from 'svelte/reactivity';
+import { v4 as randomUUID } from 'uuid';
+import { ACCOUNTS_LOCK, holdOnboarding } from '#lib/data/orphans.ts';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import type { CoffeecAppApi } from '@mybicocca/data-api/coffeecapp';
-import { openRemoteMoodleLoginPopup, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import type { ElearningErrorCode, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
 import { isOpenCareer, orderedCareers } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
+import { accountStore } from '#lib/data/accountStore.ts';
+import { withLock } from '#lib/data/locks.ts';
 import { accountPrefix } from '#lib/data/keys.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import {
@@ -18,7 +22,9 @@ import {
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
 import { toDataError } from '#lib/data/errors.ts';
+import { silent } from '#lib/data/silent.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	CourseSelectionController,
 	ElearningCoursesController,
@@ -41,6 +47,8 @@ import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
 import { toIsoDate } from '#lib/format/days.ts';
+import { MoodleSignIn } from './moodleSignIn.ts';
+import { settleTaken } from './moodleHandoffStore.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -99,6 +107,35 @@ export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
 	'optional_services'
 ];
 
+/**
+ * The shape of `MoodleResumeProgress`: a page of another build (one deployed while a sign-in was
+ * open) leaves a progress this page can't read, which it then ignores. One more on every change.
+ */
+const MOODLE_PROGRESS_VERSION = 2;
+
+/**
+ * What the onboarding keeps over the E-Learning sign-in, for a tab that loads it again (see
+ * `moodleHandoffStore.ts`): the Esse3 sign-in, the careers and the courses picked, the years on screen.
+ */
+export interface MoodleResumeProgress {
+	version: typeof MOODLE_PROGRESS_VERSION;
+	mode: OnboardingMode;
+	accountId: string;
+	esse3Email: string;
+	esse3: VerifiedEsse3Session;
+	picked: number[];
+	coursesCareerId: number | null;
+	courseYears: Record<number, number>;
+	/** Each picked career's selection, and the years of it that were read. */
+	courses: Record<number, { selection: SavedCourse[]; years: number[] }>;
+}
+
+/**
+ * How a load that came back from the E-Learning sign-in went; `elsewhere`, the sign-in (and the setup
+ * with it) ended in another tab.
+ */
+export type MoodleResume = 'none' | 'restored' | 'failed' | 'elsewhere';
+
 /** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
 export interface StagedCalendar {
 	/** The link's fragment: the same link twice is one calendar. */
@@ -136,6 +173,20 @@ async function deviceTransport(): Promise<Transport> {
 	return __DEMO__ ? (await import('#lib/demo/transport.ts')).demoTransport : liveTransport;
 }
 
+/**
+ * Forgets what a staged account left in the cache, unless an account of that id has been committed
+ * meanwhile: the same setup finished in another tab, whose account's pages these are now. Read and
+ * removed under the lock commits take, so no commit lands between the two. Storage that fails or gives
+ * no answer, or a lock not had, keeps them; what no account owns goes at a later start (orphans.ts).
+ */
+async function forgetStaged(accountId: string): Promise<void> {
+	await withLock(ACCOUNTS_LOCK, async () => {
+		const { accounts, incomplete } = await accountStore.accounts();
+		if (incomplete.includes(accountId) || accounts.some(({ id }) => id === accountId)) return;
+		await cache.remove(accountPrefix(accountId));
+	}).catch(() => undefined);
+}
+
 export class OnboardingController {
 	readonly mode: OnboardingMode;
 	readonly steps: readonly OnboardingStep[];
@@ -152,7 +203,6 @@ export class OnboardingController {
 	// ESSE3 staged state
 	esse3Email = $state('');
 	esse3Password = $state('');
-	esse3Remember = $state(true);
 	esse3EmailInvalid = $state(false);
 	esse3Status = $state<ServiceStepStatus>('idle');
 	esse3Failure = $state<SignInFailure | null>(null);
@@ -169,7 +219,9 @@ export class OnboardingController {
 	readonly #noCourses = new CourseSelectionController();
 	readonly spaces = new ElearningCoursesController();
 	/** The id the account is staged under and committed with, so its cached reads carry over. */
-	#accountId = crypto.randomUUID();
+	#accountId = randomUUID();
+	/** Ends the mark that the staged account is under way, which every tab's sweep spares (orphans.ts). */
+	#releaseStaged = holdOnboarding(this.#accountId);
 	readonly #scopes = new Map<number, Promise<CareerScope | undefined>>();
 	/** Each career's courses as they load, so a career is read once unless asked again. */
 	readonly #loads = new Map<number, Promise<void>>();
@@ -182,7 +234,7 @@ export class OnboardingController {
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
-	elearningError = $state<string | null>(null);
+	elearningError = $state<SignInFailure | ElearningErrorCode | null>(null);
 	verifiedElearning = $state.raw<VerifiedElearningSession | null>(null);
 
 	// Affluences staged state
@@ -232,8 +284,13 @@ export class OnboardingController {
 	// Active modal sheets
 	esse3ModalOpen = $state(false);
 	moodleModalOpen = $state(false);
-	/** Popup launched synchronously on user click when local protocol login is already confirmed. */
+	/** The sign-in's tab, opened inside the user's click. */
 	moodlePopup: Window | null = null;
+	/** This tab's E-Learning sign-ins, the progress kept for each; with no window, the sheet says so. */
+	readonly moodle = new MoodleSignIn(
+		() => this.moodleProgress(),
+		() => this.#noWindow()
+	);
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
@@ -340,8 +397,11 @@ export class OnboardingController {
 		return chosen !== undefined && years.includes(chosen) ? chosen : years[0];
 	}
 
+	/** Before the plan is read any year is kept: `shownCourseYear` drops one the plan doesn't have. */
 	showCourseYear(year: number, careerId: number | null = this.coursesCareerId): void {
-		if (this.courseYearsOf(careerId).includes(year)) this.courseYears[careerId ?? 0] = year;
+		const unread = this.coursesOf(careerId).plan === undefined;
+		if (unread || this.courseYearsOf(careerId).includes(year))
+			this.courseYears[careerId ?? 0] = year;
 	}
 
 	/** The years of the picked courses the e-learning step goes through. */
@@ -380,6 +440,11 @@ export class OnboardingController {
 		);
 	}
 
+	/** The steps this run shows on the way to `step`, as the student came through them. */
+	stepsBefore(step: OnboardingStep): OnboardingStep[] {
+		return this.steps.slice(0, Math.max(0, this.steps.indexOf(step))).filter((s) => this.#shows(s));
+	}
+
 	next(): void {
 		let index = this.stepIndex + 1;
 		while (index < this.steps.length - 1 && !this.#shows(this.steps[index])) index += 1;
@@ -387,6 +452,13 @@ export class OnboardingController {
 			this.direction = 1;
 			this.stepIndex = index;
 			this.#entered();
+		}
+	}
+
+	/** The E-Learning sheet, and a failure it shows, belong to its step: they close as it is left. */
+	#leftStep(): void {
+		if (this.step !== 'elearning' && this.moodleModalOpen && this.elearningStatus !== 'loading') {
+			this.moodleModalOpen = false;
 		}
 	}
 
@@ -409,6 +481,7 @@ export class OnboardingController {
 		if (index >= 0) {
 			this.direction = -1;
 			this.stepIndex = index;
+			this.#leftStep();
 			/* Back into the theme step: on its last page, as Android comes back to it. */
 			if (this.step === 'theme') this.themeStage = 'brightness';
 		}
@@ -427,6 +500,9 @@ export class OnboardingController {
 		if (this.step === 'theme' && this.direction === 1) this.themeStage = 'palette';
 		if (this.step === 'courses') void this.loadCourses();
 		else if (this.step === 'elearning_courses') void this.loadSpaces();
+		/* Whether the sign-in's state can be kept is known by the time it is opened. */
+		else if (this.step === 'elearning') this.moodle.prepare();
+		this.#leftStep();
 	}
 
 	/** The staged account as a scope for one of its careers, its clients built once per career. */
@@ -574,9 +650,25 @@ export class OnboardingController {
 		this.sharedCalendars = this.sharedCalendars.filter((item) => item.fragment !== fragment);
 	}
 
-	/** Forgets what a sign-in never committed left in the cache. */
+	/** Stages the account under another id: the mark moves with it. */
+	#stage(accountId: string): void {
+		this.#releaseStaged();
+		this.#accountId = accountId;
+		this.#releaseStaged = holdOnboarding(accountId);
+	}
+
+	/**
+	 * Forgets what a sign-in never committed left in the cache, and the progress kept for the sign-in;
+	 * not while this tab is at the sign-in itself, which comes back to both.
+	 */
 	dispose(): void {
-		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
+		if (!this.#committed && !this.moodle.leaving) {
+			void forgetStaged(this.#accountId);
+			/* Given up: a tab waiting on this setup waits for nothing. */
+			void settleTaken(false);
+		}
+		this.#releaseStaged();
+		this.moodle.finished();
 	}
 
 	async submitEsse3(): Promise<boolean> {
@@ -603,8 +695,9 @@ export class OnboardingController {
 
 		// Clear downstream sessions if the student went back and signed in with a different identity.
 		if (previousUsername && previousUsername !== result.session.username) {
-			void cache.remove(accountPrefix(this.#accountId));
-			this.#accountId = crypto.randomUUID();
+			void forgetStaged(this.#accountId);
+			this.#stage(randomUUID());
+			this.moodle.finished();
 			this.#scopes.clear();
 			this.#loads.clear();
 			this.#courses = new Map();
@@ -668,8 +761,123 @@ export class OnboardingController {
 			);
 			return;
 		}
-		this.moodlePopup = openRemoteMoodleLoginPopup();
+		this.moodlePopup = this.moodle.launch();
 		this.moodleModalOpen = true;
+	}
+
+	/** A sign-in that failed, or whose tokens could not be taken: its states forgotten, said by code. */
+	failMoodle(code: ElearningErrorCode | 'unknown'): void {
+		this.moodlePopup = null;
+		this.moodle.forget();
+		this.elearningStatus = 'idle';
+		this.elearningError = code;
+		this.moodleModalOpen = true;
+	}
+
+	/** No window for the sign-in, and nothing kept for this tab to go there itself: said plainly. */
+	#noWindow(): void {
+		this.moodlePopup = null;
+		this.elearningStatus = 'idle';
+		this.elearningError = 'no_window';
+		this.moodleModalOpen = true;
+	}
+
+	/** What a tab loading the onboarding again needs to go on from the E-Learning step. */
+	moodleProgress(): MoodleResumeProgress | undefined {
+		const esse3 = this.verifiedEsse3;
+		if (esse3 === null) return undefined;
+		return {
+			version: MOODLE_PROGRESS_VERSION,
+			mode: this.mode,
+			accountId: this.#accountId,
+			esse3Email: this.esse3Email,
+			esse3,
+			picked: [...this.#picked],
+			coursesCareerId: this.coursesCareerId,
+			courseYears: { ...this.courseYears },
+			courses: Object.fromEntries(
+				this.pickedCareers.map((career) => {
+					const courses = this.coursesOf(career.id);
+					return [
+						career.id,
+						{ selection: courses.selection, years: [...courses.loadedYears] }
+					] as const;
+				})
+			)
+		};
+	}
+
+	/**
+	 * Goes on from where a sign-in left this tab (`state`, from the address): it takes the progress
+	 * sealed under the state and puts the onboarding back on the E-Learning step as it was; then the
+	 * failure the sign-in reported (`error`), or the tokens it left, finishing the step as the channel
+	 * would. Each is taken once: loading again with nothing left is an onboarding like any other.
+	 */
+	async resumeMoodle(state: string | null, errorCode: string | null = null): Promise<MoodleResume> {
+		if (!state) return 'none';
+		this.moodleModalOpen = true;
+		this.elearningStatus = 'loading';
+		const { progress, tokens, error, elsewhere } = await this.moodle.resume(
+			state,
+			errorCode,
+			(kept) => kept.version === MOODLE_PROGRESS_VERSION && kept.mode === this.mode
+		);
+		/* Nothing is staged here: the account is the other tab's, and so are its pages. */
+		if (elsewhere) {
+			this.elearningStatus = 'idle';
+			this.moodleModalOpen = false;
+			return 'elsewhere';
+		}
+		if (progress === undefined) {
+			this.elearningStatus = 'idle';
+			this.moodleModalOpen = error !== null;
+			this.elearningError = error;
+			return 'none';
+		}
+		this.#restoreProgress(progress);
+		if (tokens === undefined) {
+			/* Back from the sign-in without signing in: the step as it was, its sheet closed. */
+			this.elearningStatus = 'idle';
+			this.elearningError = error;
+			this.moodleModalOpen = error !== null;
+			return error === null ? 'restored' : 'failed';
+		}
+		void this.completeElearning(tokens);
+		return 'restored';
+	}
+
+	/**
+	 * Takes the tokens a sign-in sealed for a state this onboarding opened: woken by the sign-in, or
+	 * on coming back to the tab. Once only, whichever comes first.
+	 */
+	async claimMoodleTokens(): Promise<boolean> {
+		if (this.elearningStatus === 'connected' || this.elearningStatus === 'loading') return false;
+		const tokens = await this.moodle.claim();
+		if (tokens === undefined) return false;
+		if (tokens === 'failed') {
+			this.failMoodle('signin_failed');
+			return false;
+		}
+		this.moodleModalOpen = true;
+		void this.completeElearning(tokens);
+		return true;
+	}
+
+	#restoreProgress(progress: MoodleResumeProgress): void {
+		this.#stage(progress.accountId);
+		this.esse3Email = progress.esse3Email;
+		this.#picked.clear();
+		for (const id of progress.picked) this.#picked.add(id);
+		this.useEsse3(progress.esse3);
+		this.esse3Status = 'connected';
+		if (progress.coursesCareerId !== null && this.#picked.has(progress.coursesCareerId)) {
+			this.coursesCareerId = progress.coursesCareerId;
+		}
+		this.courseYears = { ...progress.courseYears };
+		for (const [id, { selection, years }] of Object.entries(progress.courses)) {
+			this.coursesOf(Number(id)).restore(selection, years);
+		}
+		this.jumpTo('elearning');
 	}
 
 	async completeElearning(tokens: MoodleTokens): Promise<boolean> {
@@ -677,6 +885,7 @@ export class OnboardingController {
 		this.elearningStatus = 'loading';
 		this.elearningError = null;
 		const result = await session.verifyElearning(tokens);
+		this.moodle.forget();
 		if (!result.ok) {
 			this.elearningStatus = 'idle';
 			this.elearningError = result.reason;
@@ -1062,13 +1271,15 @@ export class OnboardingController {
 			const committed = await session.completeOnboarding({
 				esse3: this.verifiedEsse3,
 				elearning: this.verifiedElearning,
-				remember: this.esse3Remember,
 				accountId: this.#accountId,
 				affluences: this.affluencesLinked,
 				compassToken: this.compassToken,
 				coffeecApp: this.coffeecAppTokens
 			});
 			this.#committed = true;
+			/* A second tab waiting on this setup (`takenState`) may now open the app with the account. */
+			void settleTaken(true);
+			this.moodle.finished();
 			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
 			await Promise.all(
 				this.pickedCareers.map(async (career) => {
@@ -1086,7 +1297,11 @@ export class OnboardingController {
 			this.protectionPin = '';
 			return { ok: true };
 		} catch (err) {
-			this.commitError = err instanceof Error ? err.message : 'Unable to complete setup.';
+			this.commitError = silent(err)
+				? m.common_error_storage_not_answering()
+				: err instanceof Error
+					? err.message
+					: 'Unable to complete setup.';
 			return { ok: false };
 		} finally {
 			this.committing = false;

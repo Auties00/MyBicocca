@@ -11,6 +11,8 @@ export class ExternalCalendarsStore extends ExternalCalendarRecords {
 	views = $state.raw<ViewSettings[]>([]);
 	/** Whether the stored records have been read. */
 	loaded = $state(false);
+	/** Whether {@link load} is done: the records read, and in the demo its calendars added. */
+	settled = $state(false);
 	/** Whether what is saved here ends with the tab, IndexedDB being unavailable. */
 	volatile = $state(false);
 
@@ -18,6 +20,14 @@ export class ExternalCalendarsStore extends ExternalCalendarRecords {
 	readonly calendars: ExternalCalendar[] = $derived(
 		this.all.filter(alive).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
 	);
+
+	override async load(): Promise<void> {
+		try {
+			await super.load();
+		} finally {
+			this.settled = true;
+		}
+	}
 
 	protected changed(view: RecordsView): void {
 		this.all = view.calendars;

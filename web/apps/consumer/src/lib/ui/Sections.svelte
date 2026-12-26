@@ -18,7 +18,7 @@
 	import { untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { compact } from './media.ts';
+	import { compact, printed } from './media.ts';
 	import SectionHeader from './SectionHeader.svelte';
 	import Tabs from './Tabs.svelte';
 
@@ -64,7 +64,8 @@
 	}
 </script>
 
-{#if compact.current && sections.length > 1}
+<!-- A sheet of paper has no tabs to press: it gets every section. -->
+{#if compact.current && !printed.current && sections.length > 1}
 	<div class="sections">
 		<Tabs {items} value={open} {label} fill onchange={pick}>
 			{#snippet panel(id)}
@@ -97,12 +98,14 @@
 <style>
 	.sections {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-6);
 		min-inline-size: 0;
 	}
 
 	.section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
 		min-inline-size: 0;
 	}

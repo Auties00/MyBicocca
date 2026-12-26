@@ -277,4 +277,54 @@
 		display: grid;
 		place-items: center;
 	}
+
+	/* A label longer than the button takes a second line. */
+	:global(html[data-large-text]) .btn {
+		padding-block: 8px;
+		-webkit-hyphens: manual;
+		hyphens: manual;
+		white-space: normal;
+		text-align: center;
+	}
+
+	:global(html[data-large-text]) .btn.icon-only {
+		padding-block: 0;
+	}
+
+	:global(html[data-large-text]) .text {
+		min-inline-size: 0;
+	}
+
+	/* So does one in a page zoomed to 200% or 300%, where nothing may be wider than the window. */
+	@media (width < 320px) {
+		.btn:not(.icon-only) {
+			max-inline-size: 100%;
+			padding: 8px 12px;
+			-webkit-hyphens: manual;
+			hyphens: manual;
+			white-space: normal;
+			text-align: center;
+		}
+
+		.text {
+			min-inline-size: 0;
+		}
+	}
+
+	/* 130 px: "appuntamento" is wider than any button there. A hyphen, or a break without a dictionary. */
+	@media (width < 200px) {
+		.text {
+			-webkit-hyphens: auto;
+			hyphens: auto;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: the label goes under the icon where the two do not fit side by side. */
+	@media (width < 160px) {
+		.btn:not(.icon-only) {
+			flex-wrap: wrap;
+			gap: 4px 6px;
+		}
+	}
 </style>

@@ -5,6 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import { keepOpener, replacePage } from '#lib/ui/leavePage.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
@@ -15,12 +16,15 @@
 	const wide = $derived(forum.wide);
 	const forumHref = $derived(coursePath(forum.courseId, 'forum', forum.id));
 
+	/* The discussion takes this page's place: deleted at once, it is left for the forum. */
+	keepOpener();
+
 	function submitted(result: ComposerResult) {
 		if (result.kind !== 'new') return;
 		const id = result.discussionId;
 		toast.show({ message: m.forum_discussion_posted(), tone: 'success' });
 		forum.arrival = id;
-		void goto(coursePath(forum.courseId, 'forum', forum.id, id), { replace: true });
+		void replacePage(coursePath(forum.courseId, 'forum', forum.id, id));
 	}
 
 	/* Opened from the forum, cancelling goes back to where the student was. */
@@ -97,6 +101,7 @@
 	}
 
 	.head {
+		min-inline-size: 0;
 		display: grid;
 		gap: 4px;
 	}
@@ -107,6 +112,7 @@
 	}
 
 	.where {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		font-size: 0.875rem;

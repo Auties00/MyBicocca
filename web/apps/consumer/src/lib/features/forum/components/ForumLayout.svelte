@@ -20,6 +20,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import { replacePage } from '#lib/ui/leavePage.ts';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Fab from '#lib/ui/Fab.svelte';
@@ -96,7 +97,7 @@
 	/* j and k move through the discussions, n starts a new one. */
 	async function keydown(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || writing) return;
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		const key = event.key.toLowerCase();
 		if (key === 'n' && record?.canCreateDiscussions) {
 			event.preventDefault();
@@ -114,10 +115,9 @@
 				: ids[Math.max(0, index === -1 ? 0 : index - 1)];
 		if (next === selected) return;
 		forum.arrival = undefined;
-		await goto(coursePath(courseId, 'forum', forumId, next), {
-			reset: false,
-			replace: selected !== undefined
-		});
+		const href = coursePath(courseId, 'forum', forumId, next);
+		if (selected === undefined) await goto(href, { reset: false });
+		else await replacePage(href, { reset: false });
 		await tick();
 		const row = document.querySelector<HTMLElement>(`a[data-discussion="${next}"]`);
 		row?.focus({ preventScroll: true });
@@ -221,7 +221,7 @@
 					retrying={forum.forums.refreshing}
 				/>
 			{:else if settling}
-				<div class="settling" aria-busy="true" aria-label={m.forum_loading()}>
+				<div class="settling" role="status" aria-busy="true" aria-label={m.forum_loading()}>
 					{#if gate.visible}
 						<Skeleton variant="text" width="45%" height="0.75em" />
 						<Skeleton width="75%" height="2.25rem" radius="var(--r-sm)" />

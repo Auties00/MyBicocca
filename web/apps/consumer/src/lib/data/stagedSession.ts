@@ -7,6 +7,7 @@ import { ReauthRequiredError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { AccountApi } from './accountSession.ts';
+import { serviceHealth } from './serviceHealth.ts';
 import type { VerifiedElearningSession, VerifiedEsse3Session } from './signIn.ts';
 
 /**
@@ -23,7 +24,8 @@ export function stagedApi(
 	const token = new Esse3Token(
 		{
 			send: transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000 }),
-			credentials: async () => ({ username: esse3.username, password: esse3.password })
+			credentials: async () => ({ username: esse3.username, password: esse3.password }),
+			health: (refusedAt) => serviceHealth('esse3', transport, refusedAt)
 		},
 		esse3.esse3Jwt
 	);

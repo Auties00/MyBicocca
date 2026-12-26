@@ -156,7 +156,11 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000);
-		mask-composite: intersect;
+		/*
+		 * The last layer composites onto nothing: `add` keeps it. Safari 15 applies `intersect` there
+		 * too, which empties the mask and hides the ticket.
+		 */
+		mask-composite: intersect, add;
 	}
 
 	.stub {
@@ -170,7 +174,11 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000);
-		mask-composite: intersect;
+		/*
+		 * The last layer composites onto nothing: `add` keeps it. Safari 15 applies `intersect` there
+		 * too, which empties the mask and hides the ticket.
+		 */
+		mask-composite: intersect, add;
 	}
 
 	.stub.no-qr {
@@ -417,6 +425,38 @@
 	@media (prefers-reduced-motion: reduce) {
 		.qr {
 			transition: none;
+		}
+	}
+
+	/* One fact under the other once a column holds few words. */
+	@container (width < 17rem) {
+		:global(html[data-large-text]) .top {
+			flex-wrap: wrap;
+		}
+
+		:global(html[data-large-text]) .big,
+		:global(html[data-large-text]) .stub {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		:global(html[data-large-text]) .big {
+			gap: var(--sp-4);
+		}
+
+		:global(html[data-large-text]) .cell + .cell {
+			padding-inline-start: 0;
+			border-inline-start: 0;
+		}
+
+		:global(html[data-large-text]) .qr {
+			justify-self: center;
+		}
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.top {
+			flex-wrap: wrap;
 		}
 	}
 </style>

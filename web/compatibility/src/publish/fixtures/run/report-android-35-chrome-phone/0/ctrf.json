@@ -1,0 +1,75 @@
+{
+	"reportFormat": "CTRF",
+	"specVersion": "0.3.0",
+	"generatedBy": "mybicocca-compatibility",
+	"results": {
+		"tool": {
+			"name": "node:test",
+			"version": "v24.12.0"
+		},
+		"summary": {
+			"tests": 3,
+			"passed": 1,
+			"failed": 2,
+			"skipped": 0,
+			"pending": 0,
+			"other": 0,
+			"start": 1797724800000,
+			"stop": 1797726500000
+		},
+		"tests": [
+			{
+				"name": "the browser starts",
+				"status": "passed",
+				"duration": 4000,
+				"extra": {
+					"notes": [],
+					"film": "films/001-start.mp4",
+					"filmAt": 0
+				}
+			},
+			{
+				"name": "the exam dialog fits 320x568",
+				"status": "failed",
+				"duration": 4000,
+				"extra": {
+					"notes": [],
+					"film": "films/002-dialog.mp4",
+					"filmAt": 0,
+					"kind": "product"
+				},
+				"message": "The dialog overflows the viewport by 31 px"
+			},
+			{
+				"name": "the map draws",
+				"status": "failed",
+				"duration": 4000,
+				"extra": {
+					"notes": [],
+					"film": "films/003-map.mp4",
+					"filmAt": 0,
+					"kind": "unknown"
+				},
+				"message": "The browser stopped answering"
+			}
+		],
+		"environment": {
+			"testEnvironment": "android-35-chrome-phone",
+			"extra": {
+				"target": "android-35-chrome-phone",
+				"platform": "android",
+				"device": "Pixel 5",
+				"browser": "chrome",
+				"browserVersion": "143.0.7499.52",
+				"system": "Android 15 (API 35)",
+				"screen": "1080x2400, 420 dpi, gestures, text 100%, light",
+				"started": 1797724800000,
+				"ended": 1797726500000,
+				"died": [
+					"the map draws: The browser stopped answering"
+				],
+				"unprevented": []
+			}
+		}
+	}
+}

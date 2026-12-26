@@ -1,0 +1,316 @@
+// Native taps on phones: the page paints three marker pixels (MARKERS in src/page/contract.ts) on
+// the control; these find them in a screenshot, so a tap goes where the control is drawn, not where
+// the layout says it should be.
+//
+// The three markers sit in one column, top to bottom, the middle one halfway between the others
+// (src/page's `paint`). Each is drawn at the page's device pixel ratio, so in the screenshot it is a
+// small blob of pixels rather than one: blobs are found per colour, and a set is a magenta blob above
+// a green one above a blue one, in one column, evenly spaced, of about the same size. The tap goes to
+// the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
+// something (a bar, the keyboard, another layer) and does not count.
+import { PNG } from 'pngjs';
+import { MARKERS, type Rect, type Viewport } from '../page/contract.ts';
+import type { Point } from './device.ts';
+
+/** What a search for the markers found. The reasons feed the step's error message. */
+export type Markers =
+	| { found: Point }
+	| { missing: true; screen: { width: number; height: number } }
+	/** Some colours seen, not all three in a column: something covers part of the control. */
+	| { covered: true; seen: number }
+	/** More than one set: the screenshot holds two copies of the control. */
+	| { ambiguous: true; count: number };
+
+/** Why a search found no control to press, for the step's error message. */
+export function explainMarkers(markers: Markers): string {
+	if ('missing' in markers)
+		return `no marker on the ${markers.screen.width}×${markers.screen.height} screen: something hides the control (the keyboard, a bar, another window)`;
+	if ('covered' in markers) return `partly covered: ${markers.seen} of the 3 marker colours seen, not a whole set in one column`;
+	if ('ambiguous' in markers) return `ambiguous: ${markers.count} copies of the control on screen`;
+	return 'found';
+}
+
+/**
+ * Whether a control whose markers no screenshot showed has left the place it was marked at: something
+ * came into the page above it. Only then may it be sought again. One still in its place is hidden, and
+ * one that is gone (`now` undefined) was taken away: both fail.
+ */
+export function leftItsPlace(marked: Rect, now: Rect | undefined): boolean {
+	return !!now && (Math.abs(now.x - marked.x) > 1 || Math.abs(now.y - marked.y) > 1);
+}
+
+/**
+ * Whether a control moved only because the page scrolled under it, by just as much: thrown back by the
+ * browser, or scrolled by somebody. One that moved in a page that stood still was moved by the app.
+ */
+export function wentWithPage(before: { rect: Rect; viewport: Viewport }, after: { rect: Rect; viewport: Viewport }): boolean {
+	const scrolled = after.viewport.scrollY - before.viewport.scrollY;
+	return Math.abs(scrolled) > 1 && Math.abs(after.rect.y - before.rect.y + scrolled) <= 1 && Math.abs(after.rect.x - before.rect.x) <= 1;
+}
+
+/** A control the page has marked: its box, and the window it stands in. */
+export interface Placed {
+	rect: Rect;
+	viewport: Viewport;
+}
+
+/** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
+export function viewMoved(a: Viewport, b: Viewport) {
+	return (
+		Math.abs(a.visual.offsetTop - b.visual.offsetTop) > 1 ||
+		Math.abs(a.visual.height - b.visual.height) > 1 ||
+		Math.abs(a.innerHeight - b.innerHeight) > 1
+	);
+}
+export const viewText = (v: Viewport) => `${Math.round(v.innerHeight)} high, visual ${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetTop)}`;
+
+/** Where a control stands, and in which page, for an error. */
+export const standing = (at: Placed) => `${Math.round(at.rect.x)},${Math.round(at.rect.y)} in a page scrolled ${Math.round(at.viewport.scrollY)}`;
+
+/** How far above the bottom of what shows a control is scrolled before a second look (`liftFromBottom`). */
+export const LIFT_EDGE = 48;
+
+/** The time between two looks at a control that moved or was half covered, to see it hold still. */
+const SETTLE = 600;
+/** How long a control that moved or was half covered may take to hold still before it fails. */
+const SETTLE_LIMIT = 5000;
+
+/**
+ * Waits, up to SETTLE_LIMIT ms, until the marked control's box and the page view are the same in two
+ * looks SETTLE ms apart. False where they never are: that control fails.
+ */
+export async function holdsStill(
+	target: () => Promise<Placed | null>,
+	sleep: (ms: number) => Promise<unknown>,
+	clock: () => number = Date.now
+): Promise<boolean> {
+	const end = clock() + SETTLE_LIMIT;
+	let last = await target();
+	while (clock() < end) {
+		await sleep(SETTLE);
+		const now = await target();
+		if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1 && !viewMoved(last.viewport, now.viewport))
+			return true;
+		last = now;
+	}
+	return false;
+}
+
+/** The time between two looks at a dialog that is open and not drawn, and how long it may stay so. */
+const UNSEEN_LOOK = 200;
+const UNSEEN_LIMIT = 5000;
+
+/**
+ * Whether what keeps a control from a press (`unseen`) is the dialog around it, open and still at opacity
+ * 0, or nothing any more: drawn between the look that missed it and the question why.
+ */
+export const notDrawnYet = (why: string) => /\bopacity 0 on dialog\b|: pressable now\b/.test(why);
+
+/**
+ * Looks again, up to UNSEEN_LIMIT ms, at a control whose dialog is open and still at opacity 0. Firefox
+ * draws no frames while the keyboard comes up, and the page's clock stands still with them: a dialog that
+ * opens with the cursor in a field stayed at the start of its fade for up to 1.9 s (37 openings on a closed
+ * foldable, API 36, run 51942641034). One that stays unseen for longer fails. Returns the last look, and
+ * how long the dialog was seen to stay unseen.
+ */
+export async function untilDrawn<Look extends { why: string }>(
+	first: Look,
+	look: () => Promise<Look>,
+	sleep: (ms: number) => Promise<unknown>,
+	clock: () => number = Date.now
+): Promise<{ last: Look; ms: number }> {
+	const start = clock();
+	let last = first;
+	while (notDrawnYet(last.why) && clock() - start < UNSEEN_LIMIT) {
+		await sleep(UNSEEN_LOOK);
+		last = await look();
+	}
+	return { last, ms: clock() - start };
+}
+
+/**
+ * How far each channel may be from a marker's colour. Screens draw the markers exactly, but the
+ * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.
+ */
+const TOLERANCE = 20;
+/** The top and bottom blobs must each have at least this share of the largest blob's pixels. */
+const WHOLE = 0.6;
+
+const COLOURS = MARKERS.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+
+interface Blob {
+	colour: number;
+	x: number;
+	y: number;
+	count: number;
+	width: number;
+	height: number;
+}
+
+interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+/**
+ * Searches a PNG screenshot for the markers. `near` narrows the search to a box around the predicted
+ * point first, then the whole screen. Only the box searched is classified, so the first look costs
+ * little beyond decoding the PNG.
+ */
+export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
+	const image = PNG.sync.read(png);
+	if (near) {
+		const box = around(near, image);
+		if (box) {
+			const local = judge(blobs(image, box), image);
+			// The prediction tells two copies apart: one whole set where the control should be wins.
+			if ('found' in local) return local;
+		}
+	}
+	return judge(blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }), image);
+}
+
+/** Where each marker colour shows in a PNG screenshot, the larger blobs first: colour, middle, pixels. */
+export function markerBlobs(png: Buffer): { colour: number; x: number; y: number; count: number }[] {
+	const image = PNG.sync.read(png);
+	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height })
+		.sort((a, b) => b.count - a.count)
+		.map(({ colour, x, y, count }) => ({ colour, x, y, count }));
+}
+
+/**
+ * Whether no marker pixel is left in the screenshot: anywhere, or with `near`, in the box around the
+ * place the set was found (the rest of the screen may hold a copy of the control, or the app's own
+ * colours, which say nothing about this control's markers).
+ */
+export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
+	const image = PNG.sync.read(png);
+	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
+	if (!box) return true;
+	const { data, width } = image;
+	for (let y = box.top; y < box.bottom; y++)
+		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
+	return true;
+}
+
+/** The box `radius` pixels around a point, cut to the image; null when nothing of it is on screen. */
+function around(near: { at: Point; radius: number }, image: { width: number; height: number }): Box | null {
+	const r = Math.max(1, Math.round(near.radius));
+	const box = {
+		left: clamp(Math.round(near.at.x) - r, 0, image.width),
+		top: clamp(Math.round(near.at.y) - r, 0, image.height),
+		right: clamp(Math.round(near.at.x) + r + 1, 0, image.width),
+		bottom: clamp(Math.round(near.at.y) + r + 1, 0, image.height)
+	};
+	return box.right > box.left && box.bottom > box.top ? box : null;
+}
+
+function clamp(value: number, low: number, high: number) {
+	return Math.min(high, Math.max(low, value));
+}
+
+/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none. */
+function colourAt(data: Buffer, i: number): number {
+	if (data[i + 3] < 128) return -1;
+	for (let c = 0; c < COLOURS.length; c++) {
+		const [r, g, b] = COLOURS[c];
+		if (
+			Math.abs(data[i] - r) <= TOLERANCE &&
+			Math.abs(data[i + 1] - g) <= TOLERANCE &&
+			Math.abs(data[i + 2] - b) <= TOLERANCE
+		)
+			return c;
+	}
+	return -1;
+}
+
+/** Connected blobs (8 neighbours) of each marker colour inside the box; only the box is classified. */
+function blobs(image: PNG, box: Box): Blob[] {
+	const w = box.right - box.left,
+		h = box.bottom - box.top;
+	// One byte per pixel of the box: 0 for none, 1 + the marker colour otherwise.
+	const mask = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) mask[y * w + x] = colourAt(image.data, 4 * ((y + box.top) * image.width + x + box.left)) + 1;
+	const found: Blob[] = [];
+	const stack: number[] = [];
+	for (let start = 0; start < mask.length; start++) {
+		const colour = mask[start];
+		if (!colour) continue;
+		mask[start] = 0;
+		stack.push(start);
+		let count = 0,
+			sx = 0,
+			sy = 0,
+			left = w,
+			right = -1,
+			top = h,
+			bottom = -1;
+		while (stack.length) {
+			const p = stack.pop()!;
+			const px = p % w,
+				py = (p - px) / w;
+			count++;
+			sx += px;
+			sy += py;
+			if (px < left) left = px;
+			if (px > right) right = px;
+			if (py < top) top = py;
+			if (py > bottom) bottom = py;
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					const nx = px + dx,
+						ny = py + dy;
+					if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+					const q = ny * w + nx;
+					if (mask[q] === colour) {
+						mask[q] = 0;
+						stack.push(q);
+					}
+				}
+		}
+		found.push({
+			colour: colour - 1,
+			x: box.left + sx / count,
+			y: box.top + sy / count,
+			count,
+			width: right - left + 1,
+			height: bottom - top + 1
+		});
+	}
+	return found;
+}
+
+/** Whole sets among the blobs, and what that means for the tap. */
+function judge(found: Blob[], image: PNG): Markers {
+	if (!found.length) return { missing: true, screen: { width: image.width, height: image.height } };
+	const [tops, middles, bottoms] = [0, 1, 2].map((c) => found.filter((b) => b.colour === c));
+	const sets: Blob[] = [];
+	for (const middle of middles) {
+		let best: { top: Blob; bottom: Blob; error: number } | undefined;
+		for (const top of tops) {
+			if (top.y >= middle.y || !column(top, middle)) continue;
+			for (const bottom of bottoms) {
+				if (bottom.y <= middle.y || !column(bottom, middle)) continue;
+				const span = bottom.y - top.y;
+				const error = Math.abs((top.y + bottom.y) / 2 - middle.y);
+				// Evenly spaced: the middle within a sixth of the span (and a few pixels) of halfway.
+				if (error > Math.max(3, span / 6)) continue;
+				if (!best || error < best.error) best = { top, bottom, error };
+			}
+		}
+		if (!best) continue;
+		const largest = Math.max(best.top.count, middle.count, best.bottom.count);
+		if ([best.top, middle, best.bottom].every((b) => b.count >= WHOLE * largest)) sets.push(middle);
+	}
+	if (sets.length === 1) return { found: { x: Math.round(sets[0].x), y: Math.round(sets[0].y) } };
+	if (sets.length > 1) return { ambiguous: true, count: sets.length };
+	return { covered: true, seen: new Set(found.map((b) => b.colour)).size };
+}
+
+/** Whether two blobs are in one column: their middles closer than either is wide, and a few pixels. */
+function column(a: Blob, b: Blob) {
+	return Math.abs(a.x - b.x) <= Math.max(3, Math.max(a.width, b.width) * 0.6);
+}

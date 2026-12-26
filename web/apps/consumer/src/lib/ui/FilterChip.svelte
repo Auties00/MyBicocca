@@ -4,6 +4,15 @@
 
 	interface Props {
 		label: string;
+		/**
+		 * Before the label, "Name · label": a name that is not the app's own, such as a calendar's.
+		 */
+		owner?: string;
+		/**
+		 * The owner name's language: "it" for the university's data (a career's programme), or, by
+		 * default, "" for a name as someone wrote it, in a language the app does not know.
+		 */
+		ownerLang?: string;
 		selected?: boolean;
 		icon?: Icon;
 		/** Shown after the label, e.g. how many items the filter matches. */
@@ -14,12 +23,16 @@
 
 	let {
 		label,
+		owner,
+		ownerLang = '',
 		selected = $bindable(false),
 		icon: LeadingIcon,
 		count,
 		disabled = false,
 		onchange
 	}: Props = $props();
+
+	const SEPARATOR = ' · ';
 
 	function toggle() {
 		selected = !selected;
@@ -39,7 +52,9 @@
 	{:else if LeadingIcon}
 		<LeadingIcon aria-hidden="true" />
 	{/if}
-	<span class="text">{label}</span>
+	<span class="text"
+		>{#if owner}<span lang={ownerLang}>{owner}</span>{SEPARATOR}{/if}{label}</span
+	>
 	{#if count !== undefined}<span class="count">{count}</span>{/if}
 </button>
 
@@ -48,6 +63,8 @@
 		--h: 32px;
 		position: relative;
 		display: inline-flex;
+		/* In a row that scrolls Safari 15.5 made it narrower than what it holds: the count ran out of it. */
+		flex: none;
 		align-items: center;
 		gap: 6px;
 		block-size: var(--h);

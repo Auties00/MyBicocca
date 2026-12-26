@@ -1,4 +1,6 @@
 name: Web App
+# The second wave's runs by name (SECOND_RUN in web/compatibility/src/config/selection.ts); else GitHub's own.
+run-name: "${{ inputs.selection == 'second' && 'Web App: second wave' || '' }}"
 
 on:
   push:
@@ -9,36 +11,110 @@ on:
       - 'web/package.json'
       - 'web/package-lock.json'
       - 'web/tsconfig.base.json'
+      - 'web/eslint.config.js'
+      - 'web/prettier.config.js'
+      - 'web/.npmrc'
+      - 'web/compatibility/**'
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
-  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
+      - '.github/workflows/web-compatibility-group.yml'
+      - '.github/workflows/web-compatibility-prototypes.yml'
+      - '.github/actions/**'
+  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too. Every PR
+  # starts the workflow, so its gate can be a required check; the first job decides whether the web
+  # app is touched at all.
   pull_request:
+    # Closed too, for the previews' cleanup; nothing else runs then.
     types: [opened, synchronize, reopened, closed]
-    paths:
-      - 'web/apps/**'
-      - 'web/packages/**'
-      - 'web/package.json'
-      - 'web/package-lock.json'
-      - 'web/tsconfig.base.json'
-      - 'android/feature/map/src/main/assets/map/**'
-      - 'common/telemetry/**'
-      - '.github/workflows/web-app.yml'
+  # Also started by the screenshot bot on a pull request's branch (its token starts no pull_request
+  # run): `pr` names the pull request, so the run reports and gates as that pull request's.
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request this run is for (empty for none)
+        required: false
+        default: ''
+      selection:
+        description: Which compatibility targets run (web/compatibility/src/config/selection.ts)
+        type: choice
+        options: [first, second, all]
+        default: first
+
+env:
+  # Pull requests and pushes to main run the first wave, about a day; the second, every other target,
+  # or all of them only when started by hand.
+  MYBICOCCA_SELECTION: ${{ inputs.selection || 'first' }}
 
 permissions:
   contents: read
 
+# A run takes hours: one that started finishes, and the newest commit gets the next full run. A
+# closed pull request's run stops, so its previews are deleted at once and stay deleted. The second
+# wave has a queue of its own: the next commit doesn't wait for its end, and it goes on when the pull
+# request is closed. It does take up to 18 of the 20 machines GitHub gives at once, so a first wave
+# started meanwhile, and a release after it, take longer.
 concurrency:
-  group: web-app-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
+  group: web-app-${{ inputs.selection == 'second' && format('second-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
+  cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 jobs:
-  check:
-    name: Check, test & build
+  changes:
+    name: Web app touched
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      # The compatibility matrix tests the student app only.
+      compat: ${{ steps.diff.outputs.compat }}
+      # The pinned tool versions, from the suite's TypeScript pins. Emitted here, not by `check`, so
+      # the Firefox for iOS build need not wait for the checks.
+      appium: ${{ steps.versions.outputs.appium }}
+      uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      xcuitest: ${{ steps.versions.outputs.xcuitest }}
+      firefox-tag: ${{ steps.versions.outputs.firefox-tag }}
+      firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "$BASE...HEAD")
+          # The same paths as `on.push.paths` above.
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
+          if grep -qE "$paths" <<< "$changed"; then
+            echo web=true >> "$GITHUB_OUTPUT"
+          else
+            echo web=false >> "$GITHUB_OUTPUT"
+          fi
+          if grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE "$paths"; then
+            echo compat=true >> "$GITHUB_OUTPUT"
+          else
+            echo compat=false >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: versions
+        working-directory: web/compatibility
+        run: node src/cli/versions.ts
+
+  check:
+    name: Check, test & build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    outputs:
+      groups: ${{ steps.coverage.outputs.groups }}
+      groups-macos: ${{ steps.coverage.outputs.groups-macos }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,7 +124,36 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            web/compatibility/package-lock.json
+
+      - name: Install the compatibility suite's dependencies
+        working-directory: web/compatibility
+        run: npm ci
+
+      - name: Type-check the compatibility suite
+        working-directory: web/compatibility
+        run: npm run typecheck
+
+      - name: Compatibility suite unit tests
+        working-directory: web/compatibility
+        run: npm test
+
+      # Ubuntu forbids the sandbox of browsers it did not install, Edge among them: the target jobs
+      # lift it as they provision (devices/desktop/provision.ts), and so must the tests here.
+      - name: Let the runner's browsers start their sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Compatibility suite browser tests
+        working-directory: web/compatibility
+        timeout-minutes: 25
+        run: npm run test:browsers
+
+      - name: Write the compatibility matrix
+        id: coverage
+        working-directory: web/compatibility
+        run: node src/cli/matrix.ts
 
       - name: Install dependencies
         working-directory: web
@@ -74,6 +179,14 @@ jobs:
         working-directory: web
         run: npm run build
 
+      # The compatibility suite's own demo: its lessons play the recording the test site serves, so
+      # no job needs the Internet for them. The public preview below keeps the open stream.
+      - name: Build the demo for the compatibility suite
+        working-directory: web
+        run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+
       - name: Build demo bundle
         if: github.event_name == 'pull_request'
         working-directory: web
@@ -84,22 +197,453 @@ jobs:
         run: npx wrangler versions upload --dry-run
 
       - name: Upload built app
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: web-app-build
           path: web/apps/consumer/build
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
 
       - name: Upload built demo app
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-build
           path: web/apps/consumer/build-demo
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
+          overwrite: true
+
+      # The suite's Android test app (the WebView and Custom Tabs targets), built once for all their
+      # jobs: each building it fetched the same libraries from Maven Central, which answered some with
+      # 429 Too Many Requests (CI runs 51154186076 and 51320866412). A job without it builds its own, so
+      # a failure here is only a warning.
+      - uses: actions/setup-java@v4
+        if: needs.changes.outputs.compat == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache the test app's Gradle downloads
+        if: needs.changes.outputs.compat == 'true'
+        uses: actions/cache@v4
+        with:
+          # As .github/actions/android-host has it.
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-test-app-${{ runner.os }}-${{ hashFiles('web/compatibility/src/devices/android/apps/gradle/wrapper/gradle-wrapper.properties', 'web/compatibility/src/devices/android/apps/**/*.gradle.kts', 'web/compatibility/src/devices/android/apps/gradle.properties') }}
+      - name: Build the suite's Android test app
+        if: needs.changes.outputs.compat == 'true'
+        continue-on-error: true
+        working-directory: web/compatibility
+        run: node -e "import('./src/devices/android/apps/build.ts').then((m) => m.testApp()).then(console.log)"
+      - name: Upload the suite's Android test app
+        if: needs.changes.outputs.compat == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-app
+          path: web/compatibility/src/devices/android/apps/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+
+      - name: Upload the compatibility suite's demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-app-demo-ci-build
+          path: web/apps/consumer/build-demo-ci
+          include-hidden-files: true
+          retention-days: 14
+          overwrite: true
+
+  # Firefox for iOS has no simulator build to download: built from source once per release, on the
+  # image whose Xcode the release needs, and shared with the iOS jobs that run it.
+  firefox-ios:
+    name: Build Firefox for iOS
+    needs: changes
+    if: needs.changes.outputs.compat == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 180
+    outputs:
+      # Whether a Mac took the job: `firefox-ios-again` runs when none did.
+      taken: ${{ steps.taken.outputs.taken }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - id: taken
+        working-directory: .
+        run: echo taken=true >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/firefox
+          # arm64: firefox.sh builds only that architecture.
+          key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
+      - name: Build it
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          TAG: ${{ needs.changes.outputs.firefox-tag }}
+          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
+        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}/Fennec.tgz
+          retention-days: 14
+          overwrite: true
+
+  # The same build when no Mac took the first job (GitHub cancels a hosted job no runner takes within
+  # about an hour: "The job was not acquired by Runner of type hosted even after multiple attempts",
+  # CI run 51154186076). Such a job is `cancelled` in the API but not in `needs` (this one was skipped
+  # in CI run 51320866412): what tells is that none of its steps ran. It uploads the same artifact.
+  firefox-ios-again:
+    name: Build Firefox for iOS (again)
+    needs: [changes, firefox-ios]
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.taken != 'true' }}
+    runs-on: xcode-27
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/firefox
+          key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
+      - name: Build it
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          TAG: ${{ needs.changes.outputs.firefox-tag }}
+          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
+        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}/Fennec.tgz
+          retention-days: 14
+          overwrite: true
+
+  # The groups the targets are listed in (src/config/groups.ts), one call each: GitHub folds a call's
+  # jobs under its name. Each has slots of its own (src/config/plan.ts), which together keep to the
+  # account's concurrent-job limit.
+  compatibility:
+    name: ${{ matrix.group }}
+    needs: [changes, check]
+    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.groups != ''
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.groups) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  compatibility-macos:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again]
+    # Firefox for iOS failing to build fails only the jobs that run it, which say why.
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 2: the macOS targets no runner took in the waves before (src/cli/waves.ts), with their
+  # groups' slots. A Mac's queue is not ours to shorten: GitHub cancels a job no Mac takes within
+  # about an hour, whatever its place in the matrix (26 of 44 in CI run 51154186076, while as few as 2
+  # of the 5 slots ran). Nothing of such a target ran; a target no wave runs is reported as not run.
+  macos-wave-2:
+    name: macOS targets left for wave 2
+    needs: [check, compatibility-macos]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-2:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-2]
+    if: ${{ !cancelled() && needs.macos-wave-2.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-2.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 3: as wave 2, for what no runner took in waves 1 to 2.
+  macos-wave-3:
+    name: macOS targets left for wave 3
+    needs: [check, compatibility-macos-2]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-3:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-3]
+    if: ${{ !cancelled() && needs.macos-wave-3.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-3.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Wave 4: as wave 2, for what no runner took in waves 1 to 3.
+  macos-wave-4:
+    name: macOS targets left for wave 4
+    needs: [check, compatibility-macos-3]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups-macos }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts
+
+  compatibility-macos-4:
+    name: ${{ matrix.group }}
+    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-4]
+    if: ${{ !cancelled() && needs.macos-wave-4.outputs.groups-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.macos-wave-4.outputs.groups-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Not judged by the gate.
+  prototypes:
+    name: Prototypes
+    needs: [changes, check]
+    if: needs.changes.outputs.compat == 'true'
+    uses: ./.github/workflows/web-compatibility-prototypes.yml
+    with:
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+
+  # Reads every target's results (no browser runs here): the PR comment, the full report and films
+  # on R2, the comparison of pictures with main's, and visual.json for the gate.
+  report:
+    name: Publish the compatibility report
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
+    # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci --ignore-scripts
+      # Publish reads the targets' results itself, a few at a time: all of them fill the runner's disk.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            node src/cli/publish.ts reports --download --reference
+          else
+            node src/cli/publish.ts reports --download --post
+          fi
+      - name: Keep visual.json for the gate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual
+          path: web/compatibility/reports/visual.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Keep the measured durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations
+          path: web/compatibility/reports/durations.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+
+  # The required check. Nothing needs it, so approving pictures (ticking them in the bot's comment,
+  # then re-running this job) re-runs nothing else.
+  verified:
+    # A name of its own for the second wave, so that it never passes for the first one's check.
+    name: Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || '' }}
+    if: always() && github.event.action != 'closed'
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      # Without this, a failed first job would leave no step to run and the gate would pass.
+      - name: Require the change check
+        working-directory: .
+        run: test "${{ needs.changes.result }}" = success
+      - name: Nothing of the web app changed
+        if: needs.changes.outputs.web == 'false'
+        working-directory: .
+        run: echo "This pull request does not touch the web app." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.web == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.web == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - if: needs.changes.outputs.web == 'true'
+        run: npm ci --ignore-scripts
+      - name: The comparison of pictures
+        if: needs.changes.outputs.web == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: visual
+          path: web/compatibility
+      - name: Require the build, every target and every changed page approved
+        if: needs.changes.outputs.web == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPAT: ${{ needs.changes.outputs.compat }}
+        run: |
+          test "${{ needs.check.result }}" = success
+          if [ "$COMPAT" != true ]; then
+            echo "Only the admin app changed: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The gate reads the run's jobs, decides whether this run is a pull request's (its event,
+          # the dispatch's pr input, or an open pull request whose head is this commit) and then
+          # requires visual.json.
+          node src/cli/gate.ts --visual visual.json
 
   preview:
     name: Deploy & verify PR previews
@@ -294,8 +838,10 @@ jobs:
 
   release:
     name: Deploy & verify web.mybicocca.it
-    needs: check
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: verified
+    # Only a push to main, after its own first wave's gate: a run started by hand releases nothing,
+    # whatever it ran and however it ended. To release again, re-run the push's run.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

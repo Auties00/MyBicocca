@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import IconArmchair from '~icons/ph/armchair-duotone';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
-	import IconEnvelope from '~icons/ph/envelope-simple';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
@@ -9,26 +9,18 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { rememberLibrary } from '../catalog.ts';
 	import type { IsoDate } from '#lib/format/days.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { libraryLinks } from '../account.svelte.ts';
-	import { siteDate, slotRange } from '../format.ts';
-	import {
-		bookHref,
-		bookedHref,
-		homeHref,
-		libraryHref,
-		loginHref,
-		reservationHref
-	} from '../links.ts';
+	import { slotRange } from '../format.ts';
+	import { bookHref, bookedHref, bookingsHref, libraryHref, reservationHref } from '../links.ts';
 	import { bookableLibraries, cleanPlace, isFreeAt, openDays, toSeats, toZone } from '../model.ts';
 	import {
 		agreementsQuery,
@@ -39,8 +31,15 @@
 		siteQuery
 	} from '../queries.ts';
 	import { WIZARD_STEPS, choicesBefore, stepOf, type WizardChoices } from '../wizard.ts';
+	import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
+	import type { BookedSeat } from '../bookings.ts';
+	import { linkedReservations, unclearBookings } from '../live.svelte.ts';
+	import type { BookingOutcome } from '../writes.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
+	import AwaitingPanel from './AwaitingPanel.svelte';
 	import BookedPanel, { type Booked } from './BookedPanel.svelte';
 	import ConfirmStep from './ConfirmStep.svelte';
+	import LinkUnanswered from './LinkUnanswered.svelte';
 	import SeatStep from './SeatStep.svelte';
 	import Stepper, { type StepItem } from './Stepper.svelte';
 	import WhenStep from './WhenStep.svelte';
@@ -55,7 +54,24 @@
 
 	const clock = new Clock(60_000);
 	const today = $derived(romeWallClock(clock.now).date);
-	const link = $derived(session.current && libraryLinks.of(session.current.account));
+	const own = linkedReservations();
+	const link = $derived(own.link);
+	/* Before another is booked, the student is told of any that got no answer, a page closed on the way too. */
+	const unclear = unclearBookings(own);
+	let told = $state.raw<readonly Sent<BookedSeat>[]>([]);
+	/* Asked for here and not sent; of no matter once another seat or time is chosen. */
+	let refused = $state.raw<{ error: SentAlreadyError; choices: WizardChoices }>();
+	const already = $derived(refused?.choices === choices ? refused.error : undefined);
+	const untold = $derived(
+		(already?.sent as readonly Sent<BookedSeat>[] | undefined) ??
+			unclear.sent.filter(({ at }) => !told.some((known) => known.at === at))
+	);
+
+	function bookAnyway() {
+		// The one that was shown; another still open is shown next.
+		told = [...told, ...untold.slice(0, 1)];
+		refused = undefined;
+	}
 
 	const site = query(() => session.current && siteQuery(session.current, siteId));
 	const libraries = query(() => session.current && librariesQuery(session.current));
@@ -147,15 +163,15 @@
 
 	/* A booking made here keeps its outcome on this URL; reloaded, the booking itself is shown. */
 	const bookedMarker = $derived(page.url.searchParams.get('booked'));
-	let booked = $state<{ marker: string; booking: Booked }>();
+	let booked = $state<{ marker: string; booking: Booked; outcome: BookingOutcome }>();
 	const done = $derived(
-		booked !== undefined && bookedMarker === booked.marker ? booked.booking : undefined
+		booked !== undefined && bookedMarker === booked.marker ? booked : undefined
 	);
 
 	$effect(() => {
 		if (bookedMarker === null || done) return;
 		const id = Number(bookedMarker);
-		void goto(Number.isSafeInteger(id) && id > 0 ? reservationHref(id) : homeHref(), {
+		void goto(Number.isSafeInteger(id) && id > 0 ? reservationHref(id) : bookingsHref(), {
 			replace: true
 		});
 	});
@@ -169,20 +185,21 @@
 	const seatHref = (seatId: number): ResolvedPathname =>
 		bookHref(siteId, { zone: choices.zone, day, duration, start: choices.start, seat: seatId });
 
-	function markBooked(reservation: number | null) {
-		if (!zone || !chosen || !day || choices.start === undefined || !duration) return;
+	let gone = false;
+	onDestroy(() => (gone = true));
+
+	function markBooked(outcome: BookingOutcome, what: BookedSeat) {
+		const reservation = outcome.state === 'booked' ? outcome.id : null;
+		if (gone) {
+			// The student went on to another page: it stays. One that isn't clear is told of on the library's.
+			if (outcome.state === 'booked') toast.success(m.library_booked());
+			return;
+		}
+		if (session.current) rememberLibrary(session.current.account.id, siteId);
 		booked = {
 			marker: String(reservation ?? 'yes'),
-			booking: {
-				id: reservation,
-				library: library.name,
-				place: library.place,
-				zone: zone.name ?? m.library_zone_fallback(),
-				seat: chosen.short,
-				start: siteDate(day, choices.start),
-				end: siteDate(day, choices.start + duration),
-				duration
-			}
+			outcome,
+			booking: { id: reservation, ...what }
 		};
 		void goto(bookedHref(siteId, choices, reservation), { replace: true, reset: false });
 	}
@@ -201,22 +218,15 @@
 		loading={!placeKnown && library.place === null}
 	/>
 
-	{#if done}
-		<BookedPanel booked={done} />
+	{#if done?.outcome.state === 'booked'}
+		<BookedPanel booked={done.booking} />
+	{:else if done}
+		<AwaitingPanel booked={done.booking} outcome={done.outcome} />
 	{:else if bookedMarker === null}
 		<Stepper steps={stepItems} current={stepIndex} />
 
-		{#if link && !link.auth && step !== 'confirm'}
-			<Banner tone="info" icon={IconEnvelope} message={m.library_verify_email_body()}>
-				{#snippet actions()}
-					<Button
-						size="sm"
-						href={loginHref(`${page.url.pathname}${page.url.search}` as ResolvedPathname)}
-					>
-						{m.library_verify()}
-					</Button>
-				{/snippet}
-			</Banner>
+		{#if link === undefined}
+			<LinkUnanswered />
 		{/if}
 
 		{#if slotGone}
@@ -280,6 +290,19 @@
 						</Button>
 					{/snippet}
 				</EmptyState>
+			{:else if already && already.sent.length === 0}
+				<ErrorState
+					title={m.library_booking_failed()}
+					message={m.library_retry_soon()}
+					onretry={() => (refused = undefined)}
+				/>
+			{:else if untold.length > 0}
+				{@const { what } = untold[0]}
+				<AwaitingPanel
+					booked={what}
+					outcome={{ state: 'unclear', email: what.email, linked: what.linked }}
+					onanyway={already?.underway ? undefined : bookAnyway}
+				/>
 			{:else}
 				<ConfirmStep
 					{siteId}
@@ -294,6 +317,8 @@
 					agreements={agreements.data ?? []}
 					seatsHref={bookHref(siteId, choicesBefore(choices, 'seat'))}
 					onbooked={markBooked}
+					{told}
+					onalready={(error) => (refused = { error, choices })}
 					onfailed={() => void seats.refresh()}
 				/>
 			{/if}

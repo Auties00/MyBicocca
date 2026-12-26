@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { overPage } from '#lib/ui/overPage.ts';
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
+	import { tabOut } from '#lib/ui/tabOut.ts';
+	import { systemEdges } from '#lib/ui/windowRoom.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { displayTitle } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import DetailPanel from './DetailPanel.svelte';
+	import { followWhileOpen, notBeside, placeBeside } from './eventPlacement.ts';
 
 	interface Props {
 		/** The open event's id: the card carrying it is the anchor. Null when closed. */
@@ -17,7 +22,24 @@
 
 	let { eventId, event, courses, onclose }: Props = $props();
 
-	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Chrome 125 to 128 anchor but call the placement inset-area: placed by hand there (see Popover). */
+	const anchored =
+		typeof CSS !== 'undefined' &&
+		CSS.supports('anchor-name', '--a') &&
+		CSS.supports('position-area', 'block-end');
+
+	/* Without a top layer the page's container holds it (overPage.ts): in Firefox 115, 256 px beside. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
+
+	/*
+	 * Browsers that anchor do not all anchor well where the week strip scrolls under the cards:
+	 * Chrome 133 to 138 put the details a week's width to the right, out of the window (136: the
+	 * card at x 490, the details at 1570), and Firefox 162 some 520 px too far right, part of them
+	 * out of it (4 of 10 events, one with 22 of its 380 px showing). Details that cross the window's
+	 * edge or stand away from their card are placed by hand, from then on.
+	 */
+	let misplaced = $state(false);
+	const manual = $derived(!anchored || misplaced);
 
 	let surface = $state<HTMLElement>();
 	let x = $state<number>();
@@ -26,20 +48,22 @@
 	const card = (id: string) =>
 		document.querySelector<HTMLElement>(`[data-event="${CSS.escape(id)}"]`);
 
-	/* Without CSS anchor positioning: beside the card, inside the window. */
+	/* By hand: beside the card, inside the window (eventPlacement.ts). */
 	function place(id: string) {
 		const rect = card(id)?.getBoundingClientRect();
 		if (!rect || !surface) return;
-		const width = surface.offsetWidth;
-		const right = rect.right + 8 + width <= window.innerWidth;
-		x = right ? rect.right + 8 : Math.max(8, rect.left - 8 - width);
-		y = Math.min(Math.max(8, rect.top), window.innerHeight - surface.offsetHeight - 8);
+		({ x, y } = placeBeside(
+			rect,
+			{ width: surface.offsetWidth, height: surface.offsetHeight },
+			{ width: window.innerWidth, height: window.innerHeight },
+			systemEdges()
+		));
 	}
 
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
 	$effect(() => {
 		if (!surface) return;
-		const shown = surface.matches(':popover-open');
+		const shown = isPopoverOpen(surface);
 		const id = event ? eventId : null;
 		const source = id ? card(id) : null;
 		if (id && source) {
@@ -47,10 +71,47 @@
 				surface.showPopover({ source });
 				surface.focus({ preventScroll: true });
 			}
-			if (!anchored) place(id);
+			if (manual) place(id);
+			else {
+				const open = surface;
+				requestAnimationFrame(() => {
+					if (isPopoverOpen(open) && notBeside(open, source)) misplaced = true;
+				});
+			}
 		} else if (shown) {
 			surface.hidePopover();
 		}
+	});
+
+	/*
+	 * Placed by hand, the details follow their card while they are open: as the page or the week
+	 * strip scrolls, and as the window changes size. Anchored ones follow by themselves.
+	 */
+	$effect(() => {
+		const id = event ? eventId : null;
+		const open = surface;
+		if (!id || !manual || !open) return;
+		return followWhileOpen(() => {
+			if (isPopoverOpen(open)) place(id);
+		});
+	});
+
+	/*
+	 * And as they grow, once open: larger text can take them past the window's edge, and anchored ones
+	 * into what the system keeps of it.
+	 */
+	$effect(() => {
+		const id = event ? eventId : null;
+		const open = surface;
+		if (!id || !open) return;
+		const grown = new ResizeObserver(() => {
+			if (!isPopoverOpen(open)) return;
+			const source = card(id);
+			if (manual) place(id);
+			else if (source && notBeside(open, source)) misplaced = true;
+		});
+		grown.observe(open);
+		return () => grown.disconnect();
 	});
 
 	/*
@@ -62,7 +123,7 @@
 			document,
 			'pointerdown',
 			(pointer) => {
-				if (!eventId || !element.matches(':popover-open')) return;
+				if (!eventId || !isPopoverOpen(element)) return;
 				if (!(pointer.target instanceof Node)) return;
 				if (element.contains(pointer.target)) return;
 				if (pointer.target instanceof Element && pointer.target.closest('[data-event]')) return;
@@ -75,39 +136,25 @@
 	/* Escape closes the details wherever focus went, the body included. */
 	function keydown(key: KeyboardEvent) {
 		if (key.key !== 'Escape' || key.defaultPrevented || !eventId) return;
-		if (!surface?.matches(':popover-open')) return;
+		if (!surface || !isPopoverOpen(surface)) return;
 		key.preventDefault();
 		onclose(true);
 	}
 
-	const focusable =
-		'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
-
 	/**
-	 * The details sit at the end of the document, so Tab carries on from the event's card: back
-	 * to it before the first control, on to what follows it after the last.
+	 * The details sit at the end of the document, so Tab carries on from the event's card: back to
+	 * it before the first control, on to what follows it after the last. Either way they close: the
+	 * focus never sits outside them while they are open.
 	 */
 	function tabbing(key: KeyboardEvent) {
-		if (key.key !== 'Tab' || !surface || !eventId) return;
+		if (!surface || !eventId) return;
 		const source = card(eventId);
-		const inside = [...surface.querySelectorAll<HTMLElement>(focusable)].filter((element) =>
-			element.checkVisibility()
-		);
-		const active = document.activeElement;
 		if (!source) return;
-		if (key.shiftKey && (active === surface || active === inside[0])) {
-			key.preventDefault();
-			source.focus();
-		} else if (!key.shiftKey && (inside.length === 0 || active === inside[inside.length - 1])) {
-			const order = [...document.querySelectorAll<HTMLElement>(focusable)].filter(
-				(element) => !surface?.contains(element) && element.checkVisibility()
-			);
-			const after = order[order.indexOf(source) + 1];
-			if (after) {
-				key.preventDefault();
-				after.focus();
-			}
-		}
+		const out = tabOut(key, surface, source);
+		if (!out) return;
+		key.preventDefault();
+		(out.to ?? source).focus();
+		onclose(false);
 	}
 </script>
 
@@ -115,8 +162,9 @@
 
 <div
 	bind:this={surface}
-	class={['popover', { manual: !anchored }]}
+	class={['popover', { manual }]}
 	popover="manual"
+	data-event-details
 	role="dialog"
 	aria-label={event ? displayTitle(event) : m.calendar_detail_title_fallback()}
 	tabindex="-1"
@@ -124,6 +172,7 @@
 	style:--x={x === undefined ? undefined : `${x}px`}
 	style:--y={y === undefined ? undefined : `${y}px`}
 	{@attach dismiss}
+	{@attach layered ? undefined : overPage}
 >
 	{#if eventId && event}
 		<DetailPanel {event} {courses} onclose={() => onclose(true)} dense />
@@ -178,8 +227,17 @@
 		}
 	}
 
+	/* Safari 26.0 and 26.1 would leave it at the start of its transition, invisible (see Popover). */
+	@supports (position-area: block-end) and (not (position-visibility: always)) {
+		.popover:not(.manual) {
+			transition: none;
+		}
+	}
+
 	.manual {
 		margin: 0;
 		inset: var(--y) auto auto var(--x);
+		position-area: none;
+		position-try-fallbacks: none;
 	}
 </style>

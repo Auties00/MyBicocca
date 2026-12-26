@@ -34,8 +34,9 @@ export class BookingRefused extends Error {
 }
 
 /**
- * The portal held the slot but couldn't confirm it. `cause` is why; `released` tells whether
- * the hold was then let go, or still blocks the slot until it lapses, within half an hour.
+ * The portal held the slot but didn't say it confirmed it. `cause` is why; `released` tells whether
+ * the booking was then surely let go. If not, a refused one blocks the slot until it lapses, within
+ * half an hour, and one whose answer was lost may be confirmed.
  */
 export class ConfirmationFailed extends Error {
 	override readonly name = 'ConfirmationFailed';
@@ -173,13 +174,16 @@ async function book(
 	if (entryId !== null) {
 		onStep('confirming');
 		try {
-			await planning.reservations.confirmReservation(entryId);
+			const { success } = await planning.reservations.confirmReservation(entryId);
+			// What it means isn't documented: surely not a booking to show, nor surely a refusal.
+			if (!success) throw new Error('A confirmation answered without success');
 		} catch (error) {
 			const released = await planning.reservations
 				.deleteReservation(code, { force: true }, email)
 				.then(
-					() => true,
-					() => false
+					({ success }) => success,
+					// A forced release is for a booking never confirmed: not found, this one may have been.
+					(gone: unknown) => isUnconfirmed(error) && toDataError(gone).kind === 'not_found'
 				);
 			throw new ConfirmationFailed(error, released);
 		}
@@ -193,14 +197,22 @@ export function isRefusal(error: unknown): boolean {
 	return kind === 'rejected' || kind === 'forbidden' || kind === 'not_found';
 }
 
+/** The confirmation surely didn't go through: the portal said no, or nothing reached it. */
+function isUnconfirmed(cause: unknown): boolean {
+	const error = toDataError(cause);
+	// 408 and 499 only say that nobody waited longer.
+	if (error.kind === 'rejected') return error.status !== 408 && error.status !== 499;
+	return isRefusal(cause) || error.kind === 'auth' || error.kind === 'relay';
+}
+
 /** What a failed booking leaves the student with, for the page to tell. */
 export interface FailureOutcome {
 	/** Why it failed: the error, or what the portal threw while confirming. */
 	cause: unknown;
 	/** Someone else has the time: say that rather than the cause. */
 	taken: boolean;
-	/** What became of the slot. */
-	note: 'released' | 'held' | 'pick_another' | null;
+	/** What became of the slot; `unclear` when the appointment may be confirmed after all. */
+	note: 'released' | 'held' | 'pick_another' | 'unclear' | null;
 	/** Booking the same time again may work. */
 	retry: boolean;
 }
@@ -208,12 +220,14 @@ export interface FailureOutcome {
 /**
  * Reads a failure against the day reloaded after it. A time still free may be booked again; one
  * gone would fail again, so another must be picked. A hold the portal kept makes the time look
- * taken too, by this very booking, and is said so rather than blamed on someone else.
+ * taken too, by this very booking, and is said so rather than blamed on someone else. When neither
+ * the confirmation nor the release was answered there may be an appointment: it isn't booked again.
  */
 export function failureOutcome(error: unknown, stillFree: boolean): FailureOutcome {
 	const confirmation = error instanceof ConfirmationFailed ? error : undefined;
 	const cause = confirmation ? confirmation.cause : error;
 	const held = confirmation !== undefined && !confirmation.released;
+	if (held && !isUnconfirmed(cause)) return { cause, taken: false, note: 'unclear', retry: false };
 	if (stillFree) {
 		const note = confirmation ? (held ? 'held' : 'released') : null;
 		return { cause, taken: false, note, retry: true };

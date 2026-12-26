@@ -1,14 +1,18 @@
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { accountFailure, tagFailure } from './model.ts';
+import type { DispenserError } from './dispenserSession.svelte.ts';
+import { CardsPausedError, accountFailure, tagFailure } from './model.ts';
+import { isLinkEnded } from './session.ts';
 
 /** A failed CoffeecApp action in a sentence: the data layer's wording, else a generic retry. */
 export function describeError(
 	error: unknown,
 	fallback: string = m.coffeecapp_action_failed()
 ): string {
+	if (error instanceof CardsPausedError) return m.coffeecapp_cards_paused();
 	const data = toDataError(error);
+	if (isLinkEnded(data)) return m.coffeecapp_link_ended();
 	return data.kind === 'unknown' || data.kind === 'rejected' ? fallback : errorMessage(data);
 }
 
@@ -34,5 +38,55 @@ export function describeTagError(error: unknown): string {
 			return m.coffeecapp_tag_in_use();
 		case 'other':
 			return describeError(error, m.coffeecapp_tag_link_failed());
+	}
+}
+
+/** What became of paying at a machine, as its dialog says it, or a toast once that is gone. */
+export function dispenserErrorText(kind: DispenserError): { title: string; body: string } {
+	switch (kind) {
+		case 'invalid_qr':
+			return {
+				title: m.coffeecapp_dispenser_invalid_title(),
+				body: m.coffeecapp_dispenser_invalid()
+			};
+		case 'bill_qr':
+			return {
+				title: m.coffeecapp_dispenser_invalid_title(),
+				body: m.coffeecapp_dispenser_bill()
+			};
+		case 'low_balance':
+			return { title: m.coffeecapp_dispenser_low_title(), body: m.coffeecapp_wallet_low() };
+		case 'rejected':
+			return {
+				title: m.coffeecapp_dispenser_rejected_title(),
+				body: m.coffeecapp_dispenser_rejected()
+			};
+		case 'bluetooth_unsupported':
+			return {
+				title: m.coffeecapp_dispenser_offline_title(),
+				body: m.coffeecapp_dispenser_bluetooth_unsupported()
+			};
+		case 'bluetooth_off':
+			return {
+				title: m.coffeecapp_dispenser_offline_title(),
+				body: m.coffeecapp_dispenser_bluetooth_off()
+			};
+		case 'offline_failed':
+			return {
+				title: m.coffeecapp_dispenser_offline_failed_title(),
+				body: m.coffeecapp_dispenser_offline_failed()
+			};
+		case 'unconfirmed':
+			return {
+				title: m.coffeecapp_dispenser_offline_failed_title(),
+				body: m.coffeecapp_dispenser_unconfirmed()
+			};
+		case 'unclear':
+			return {
+				title: m.coffeecapp_dispenser_unclear_title(),
+				body: m.coffeecapp_dispenser_unclear()
+			};
+		case 'lost':
+			return { title: m.coffeecapp_dispenser_lost_title(), body: m.coffeecapp_dispenser_lost() };
 	}
 }

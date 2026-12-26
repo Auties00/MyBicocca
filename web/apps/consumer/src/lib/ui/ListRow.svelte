@@ -4,6 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconChip from './IconChip.svelte';
+	import { descriptionLines, titleLines as titleClamp } from './rowLines.ts';
 	import {
 		externalHref,
 		internalHref,
@@ -22,7 +23,7 @@
 		title: string;
 		/** Language of the title when it differs from the UI's (Esse3's Italian names in English). */
 		titleLang?: string;
-		/** Max lines for the title; `all` shows it whole (long office names). */
+		/** Max lines for the title; `all` shows it whole (long office names), as a `control` row does. */
 		titleLines?: 1 | 2 | 3 | 'all';
 		/** Beside the title: a Badge that neither squeezes the description nor grows the row. */
 		badge?: Snippet;
@@ -30,6 +31,8 @@
 		spoken?: string;
 		/** Supporting text under the title; a snippet can colour part of it (a status word). */
 		description?: string | Snippet;
+		/** Language of the description when it differs from the UI's (a teacher's or Esse3's text). */
+		descriptionLang?: string;
 		/** Right-aligned secondary value: a date, an amount, a count. */
 		meta?: string;
 		/** Keeps `meta` on the right in narrow rows too, where it otherwise drops under the title. */
@@ -67,7 +70,7 @@
 		disabled?: boolean;
 		/** 0–1: paints a tonal fill from the left behind the row (attendance, completion). */
 		progress?: number;
-		/** Max lines for the description. */
+		/** Max lines for the description; a row with a `control` shows it whole (rowLines.ts). */
 		lines?: 1 | 2 | 3;
 		/**
 		 * A list beside an open detail: one line each for title and description, `meta` kept on
@@ -85,6 +88,7 @@
 		badge,
 		spoken,
 		description,
+		descriptionLang,
 		meta,
 		metaEnd = false,
 		icon,
@@ -112,11 +116,20 @@
 	const internal = $derived(disabled ? undefined : internalHref(href));
 	const external = $derived(disabled ? undefined : externalHref(href));
 	const interactive = $derived(!!(internal || external || onclick || control));
-	const classes = $derived(['inner', { interactive, 'meta-end': metaEnd || dense }]);
+	const classes = $derived([
+		'inner',
+		{
+			interactive,
+			'has-meta': !!meta,
+			'meta-end': metaEnd || dense,
+			'has-trailing': !!(trailing || (control && !controlStart))
+		}
+	]);
 	const caret = $derived(
 		!dense && chevron !== false && !external && !!(internal || onclick) && (chevron || !trailing)
 	);
-	const clamp = $derived(dense ? 1 : titleLines === 'all' ? 'none' : titleLines);
+	const clamp = $derived(titleClamp({ control: !!control, dense, titleLines }));
+	const descriptionClamp = $derived(descriptionLines({ control: !!control, dense, lines }));
 </script>
 
 {#snippet content()}
@@ -134,7 +147,12 @@
 		</span>
 		{#if spoken}<span class="sr-only">{spoken}</span>{/if}
 		{#if description}
-			<span class="description" style:--lines={dense ? 1 : lines}>
+			<span
+				class="description"
+				lang={descriptionLang}
+				style:--lines={descriptionClamp}
+				style:--lines-on-phone={descriptionClamp === 'none' ? 'none' : 3}
+			>
 				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
 			</span>
 		{/if}
@@ -161,7 +179,8 @@
 			muted,
 			disabled,
 			'has-progress': progress !== undefined,
-			'has-actions': !!actions
+			'has-actions': !!actions,
+			'has-leading': !!(icon || leading || (control && controlStart))
 		}
 	]}
 	style:--progress={progress === undefined ? undefined : Math.min(1, Math.max(0, progress))}
@@ -242,6 +261,7 @@
 
 	.inner {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 		grid-template-areas: 'leading main meta trailing chevron';
@@ -295,12 +315,25 @@
 
 	@media (hover: hover) {
 		.has-actions:not(.selected):has(> .interactive:hover) {
-			background-image: linear-gradient(var(--state-hover));
+			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 		}
 	}
 
 	.has-actions:not(.selected):has(> .interactive:active) {
-		background-image: linear-gradient(var(--state-press));
+		background-image: linear-gradient(var(--state-press), var(--state-press));
+	}
+
+	/* Chrome before 105 and Firefox before 121 have no :has(): the link alone takes the fills. */
+	@supports not selector(:has(*)) {
+		@media (hover: hover) {
+			.has-actions:not(.selected) > .interactive:hover {
+				background: var(--state-hover);
+			}
+		}
+
+		.has-actions:not(.selected) > .interactive:active {
+			background: var(--state-press);
+		}
 	}
 
 	.actions {
@@ -428,7 +461,7 @@
 
 	/* A narrow row moves its value under the title; one without a value keeps one line. */
 	@container (width < 380px) {
-		.inner:not(.meta-end):has(> .meta) {
+		.inner.has-meta:not(.meta-end) {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 			grid-template-areas:
 				'leading main trailing chevron'
@@ -439,6 +472,151 @@
 			justify-self: start;
 			margin-block: -4px 4px;
 			font: var(--type-meta);
+		}
+	}
+
+	/* A 320 px window with a scrollbar: at the usual gaps "Programmazione" was 2 to 12 px short of room. */
+	@container (width < 288px) {
+		.inner {
+			column-gap: 8px;
+		}
+	}
+
+	/*
+	 * A phone less than 390 px wide has two short lines for "Laboratorio di Programmazione Web", and one for
+	 * a time and its room: names stay whole there, and what stands under them has three lines.
+	 */
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.description {
+			-webkit-line-clamp: var(--lines-on-phone);
+			line-clamp: var(--lines-on-phone);
+		}
+	}
+
+	/* Nothing is cut short: a row grows. (WebKit would keep the lines it has cut, but for `none`.) */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .description {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	/* What stands beside the text goes under it once a row holds few words. */
+	@container (width < 14rem) {
+		:global(html[data-large-text]) .inner {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+		}
+
+		:global(html[data-large-text]) .meta,
+		:global(html[data-large-text]) .trailing {
+			justify-self: start;
+		}
+	}
+
+	/*
+	 * Between an icon and a switch "Disattivandolo" has no room (a phone's page zoomed to 150%): the switch
+	 * goes under the text. And a row this narrow grows, as in enlarged text: names lost their letters.
+	 */
+	@container (width < 248px) {
+		.title,
+		.description {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.has-leading > .has-trailing,
+		.has-leading > .has-trailing:not(.meta-end) {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+		}
+
+		.has-leading > .has-trailing :is(.meta, .trailing) {
+			justify-self: start;
+		}
+	}
+
+	/*
+	 * Beside an icon, a switch or an arrow a row this narrow leaves its text a word's width or less (a
+	 * phone's page zoomed to 200%): the text takes the whole row, under the icon where there is one.
+	 */
+	@container (width < 200px) {
+		.row > .inner,
+		.row > .inner:not(.meta-end),
+		:global(html[data-large-text]) .row > .inner {
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-areas: 'main main main' 'meta meta meta' 'leading trailing chevron';
+		}
+
+		.has-leading > .inner,
+		.has-leading > .inner:not(.meta-end),
+		:global(html[data-large-text]) .has-leading > .inner {
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+		}
+	}
+
+	/* Safari 15 and Chrome 91 know no container queries: the same by the window, 32 px wider than a row. */
+	@supports not (container-type: inline-size) {
+		@media (width < 336px) {
+			.inner {
+				column-gap: 8px;
+			}
+		}
+
+		@media (width < 280px) {
+			.title,
+			.description {
+				display: block;
+				-webkit-line-clamp: none;
+				line-clamp: none;
+			}
+
+			.inner.has-meta:not(.meta-end) {
+				grid-template-columns: auto minmax(0, 1fr) auto auto;
+				grid-template-areas:
+					'leading main trailing chevron'
+					'leading meta trailing chevron';
+			}
+
+			.inner:not(.meta-end) .meta {
+				justify-self: start;
+				margin-block: -4px 4px;
+				font: var(--type-meta);
+			}
+
+			.has-leading > .has-trailing,
+			.has-leading > .has-trailing:not(.meta-end) {
+				grid-template-columns: auto minmax(0, 1fr) auto;
+				grid-template-areas: 'leading main chevron' 'leading meta chevron' 'leading trailing chevron';
+			}
+
+			.has-leading > .has-trailing :is(.meta, .trailing) {
+				justify-self: start;
+			}
+		}
+
+		@media (width < 232px) {
+			.row > .inner,
+			.row > .inner:not(.meta-end),
+			:global(html[data-large-text]) .row > .inner {
+				grid-template-columns: minmax(0, 1fr) auto auto;
+				grid-template-areas: 'main main main' 'meta meta meta' 'leading trailing chevron';
+			}
+
+			.has-leading > .inner,
+			.has-leading > .inner:not(.meta-end),
+			:global(html[data-large-text]) .has-leading > .inner {
+				grid-template-columns: minmax(0, 1fr) auto auto;
+				grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+			}
 		}
 	}
 </style>

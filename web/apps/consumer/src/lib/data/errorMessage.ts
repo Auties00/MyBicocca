@@ -32,7 +32,10 @@ export function errorMessage(error: DataError): string {
 		case 'decode':
 			return m.common_error_site_changed();
 		case 'relay':
-		case 'unknown':
 			return m.common_error_unexpected();
+		case 'unknown':
+			return error.storageNotAnswering
+				? m.common_error_storage_not_answering()
+				: m.common_error_unexpected();
 	}
 }

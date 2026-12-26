@@ -1,0 +1,115 @@
+// Commands on the Mac. Never synchronous: the same process serves the site, and a blocked event loop
+// would leave the browser waiting for a page while the command waits for the browser.
+import { execFile, spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Simctl } from 'node-simctl';
+import { Abandoned, DeviceDied } from '../device.ts';
+import { messageOf } from '../../errors.ts';
+
+export interface RunOptions {
+	timeout?: number;
+	env?: NodeJS.ProcessEnv;
+	cwd?: string;
+	/** Prints the output as it comes (long builds), instead of only keeping it. */
+	stream?: boolean;
+}
+
+class CommandFailed extends Error {
+	override name = 'CommandFailed';
+	readonly stdout: string;
+	readonly stderr: string;
+	constructor(message: string, stdout: string, stderr: string) {
+		super(message);
+		this.stdout = stdout;
+		this.stderr = stderr;
+	}
+}
+
+/** Runs a program and returns its standard output; throws with the end of its errors. */
+export function run(program: string, args: string[], options: RunOptions = {}): Promise<string> {
+	const timeout = options.timeout ?? 120000;
+	if (options.stream)
+		return new Promise((resolve, reject) => {
+			const child = spawn(program, args, {
+				cwd: options.cwd,
+				env: options.env ?? process.env,
+				stdio: ['ignore', 'pipe', 'pipe']
+			});
+			let out = '';
+			let err = '';
+			const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
+			child.stdout.on('data', (chunk: Buffer) => {
+				process.stdout.write(chunk);
+				out = (out + chunk.toString()).slice(-1_000_000);
+			});
+			child.stderr.on('data', (chunk: Buffer) => {
+				process.stderr.write(chunk);
+				err = (err + chunk.toString()).slice(-20_000);
+			});
+			child.on('error', reject);
+			child.on('close', (code, signal) => {
+				clearTimeout(timer);
+				if (code === 0) resolve(out);
+				else reject(new CommandFailed(`${program} ${args.join(' ')} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
+			});
+		});
+	return new Promise((resolve, reject) =>
+		execFile(
+			program,
+			args,
+			{
+				encoding: 'utf8',
+				timeout,
+				killSignal: 'SIGKILL',
+				maxBuffer: 64 * 1024 * 1024,
+				env: options.env ?? process.env,
+				cwd: options.cwd
+			},
+			(error, stdout, stderr) => {
+				if (error)
+					reject(new CommandFailed(`${program} ${args.join(' ')}: ${(stderr || error.message).slice(-2000)}`, stdout, stderr));
+				else resolve(stdout);
+			}
+		)
+	);
+}
+
+export const xcrun = (args: string[], options?: RunOptions) => run('xcrun', args, options);
+
+/** Errors a wait or a retry never waits through: the lease was abandoned, or the browser died. */
+const final = (error: unknown) => error instanceof Abandoned || error instanceof DeviceDied;
+
+/** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. */
+export async function retry<T>(times: number, pause: number, work: () => Promise<T>): Promise<T> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await work();
+		} catch (error) {
+			if (attempt >= times || final(error)) throw error;
+			await delay(pause);
+		}
+	}
+}
+
+/** Waits until the check holds, or throws with what it waited for. */
+export async function until(what: string, timeout: number, check: () => Promise<boolean>, every = 500) {
+	const end = Date.now() + timeout;
+	let last: unknown;
+	for (;;) {
+		try {
+			if (await check()) return;
+			last = undefined;
+		} catch (error) {
+			if (final(error)) throw error;
+			last = error;
+		}
+		if (Date.now() > end)
+			throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
+		await delay(every);
+	}
+}
+
+/** node-simctl for one simulator. */
+export function simctl(udid: string | null = null) {
+	return new Simctl({ udid, execTimeout: 120000, logErrors: true });
+}

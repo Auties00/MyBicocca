@@ -14,6 +14,7 @@
 	import IconArrowsLeftRight from '~icons/ph/arrows-left-right';
 	import IconUserPlus from '~icons/ph/user-plus';
 	import IconSignOut from '~icons/ph/sign-out';
+	import { AnotherTabSilent } from '#lib/data/silentTabs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -172,6 +173,8 @@
 		message={m.shell_sign_out_message()}
 		confirmLabel={m.shell_sign_out()}
 		tone="danger"
+		errorMessage={(error) =>
+			error instanceof AnotherTabSilent ? m.shell_sign_out_other_tab() : m.ui_error_generic()}
 		onconfirm={async () => {
 			await model.signOut(active.id);
 			close();
@@ -230,6 +233,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		font-size: 1rem;
 		letter-spacing: var(--track-title-s);
@@ -246,7 +250,7 @@
 	.mark {
 		display: grid;
 		place-items: center;
-		inline-size: 20px;
+		inline-size: calc(20px * var(--icon-scale));
 		flex-shrink: 0;
 	}
 
@@ -323,5 +327,50 @@
 	.danger,
 	.danger :global(svg) {
 		color: var(--danger);
+	}
+
+	/*
+	 * A phone's page zoomed to 200% or 300% leaves the text a word beside the picture and the arrow, or
+	 * nothing: it takes the whole card under them, and an address longer than that goes on below.
+	 */
+	@media (width < 260px) {
+		.active,
+		.other {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.active .names,
+		.other .names {
+			flex: 1 0 100%;
+			order: 1;
+		}
+
+		.name,
+		.email {
+			overflow-wrap: anywhere;
+			white-space: normal;
+		}
+	}
+
+	/* A page zoomed to 300%: as wide as the sheet, and the links' room is their words'. */
+	@media (width < 200px) {
+		.menu {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		/* The picture and the arrow keep to one line. */
+		.active,
+		.other {
+			column-gap: 8px;
+		}
+
+		.link {
+			padding-inline: 0;
+		}
+
+		.link :global(svg) {
+			display: none;
+		}
 	}
 </style>

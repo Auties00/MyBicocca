@@ -332,4 +332,32 @@
 			display: none;
 		}
 	}
+
+	/* The choice goes under the kind of file where it would leave it few words. */
+	:global(html[data-large-text]) .kind {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .text {
+		flex-basis: 8rem;
+	}
+
+	:global(html[data-large-text]) .value {
+		padding-inline-start: 0;
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.kind {
+			flex-wrap: wrap;
+		}
+
+		.text {
+			flex-basis: 8rem;
+		}
+
+		.value {
+			padding-inline-start: 0;
+		}
+	}
 </style>

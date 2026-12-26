@@ -44,7 +44,7 @@
 	{#each options as option (option.value)}
 		<label class={['segment', { selected: option.value === value }]}>
 			<input
-				class="sr-only"
+				class="over-label"
 				type="radio"
 				{name}
 				value={option.value}
@@ -113,6 +113,7 @@
 
 	.segment {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		place-content: center;
 		justify-items: center;
@@ -129,11 +130,10 @@
 		transition: color var(--dur-fast) var(--ease-out);
 	}
 
-	.segment::after {
-		content: '';
-		position: absolute;
-		inset-block: min(0px, calc((var(--h) - 2 * var(--pad) - var(--hit-min)) / 2));
-		inset-inline: 0;
+	.segment input {
+		--out: min(0px, calc((var(--h) - 2 * var(--pad) - var(--hit-min)) / 2));
+		inset-block: var(--out);
+		block-size: calc(100% - 2 * var(--out));
 	}
 
 	.label {
@@ -149,7 +149,7 @@
 
 	.caption {
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
 	}
@@ -171,8 +171,90 @@
 		outline-offset: 0;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
+	@supports not selector(:has(*)) {
+		.segment input:focus-visible {
+			--out: 0px;
+			border: 0;
+			border-radius: inherit;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: 0;
+		}
+	}
+
 	.segment:has(:disabled) {
 		opacity: 0.4;
 		cursor: not-allowed;
+	}
+
+	/*
+	 * The calendar's views: "September", the longest month and 5.3 times as wide as its letters are
+	 * high, and "Settimana" over it, 6.5 times, stand whole in a third of the row, however far the page
+	 * is zoomed.
+	 */
+	.captioned .segment,
+	:global(html[data-large-text]) .captioned .segment {
+		font-size: min(0.875rem, calc((100vw - 66px) / 16));
+	}
+
+	.captioned .caption {
+		font-size: min(0.6875rem, calc((100vw - 42px) / 20.7));
+	}
+
+	:global(html[data-large-text]) .captioned .segment {
+		padding-inline: 3px;
+	}
+
+	:global(html[data-large-text]) .captioned .caption {
+		font-size: min(0.6875rem, 3.6vw, calc((100vw - 42px) / 20.7));
+	}
+
+	/* The segment's own padding would break "Settimana", which fits its third without it. */
+	@media (width < 240px) {
+		:global(html[data-large-text]) .captioned .caption {
+			white-space: nowrap;
+		}
+	}
+
+	/* The segments share a row of a fixed width: less room beside their labels, and a second line. */
+	:global(html[data-large-text]) .segment {
+		font-size: min(0.875rem, 6vw);
+		padding: 4px 6px;
+		white-space: normal;
+		text-align: center;
+	}
+
+	:global(html[data-large-text]) .caption {
+		font-size: min(0.6875rem, 3.6vw);
+		letter-spacing: 0;
+	}
+
+	/*
+	 * On a zoomed page the choices stand one under the other: side by side their names ran into each
+	 * other. The calendar's views have their own sizes.
+	 */
+	@media (width < 200px) {
+		.segmented:not(.captioned) {
+			grid-template-columns: minmax(0, 1fr);
+			grid-auto-flow: row;
+			grid-auto-rows: 1fr;
+			border-radius: var(--r-lg);
+		}
+
+		/* Each choice answers in its own row alone. */
+		.segmented:not(.captioned) .segment::after {
+			inset-block: 0;
+		}
+
+		.segmented:not(.captioned) .thumb {
+			inset-block: var(--pad) auto;
+			inline-size: calc(100% - 2 * var(--pad));
+			block-size: calc((100% - 2 * var(--pad)) / var(--count));
+			border-radius: var(--r-md);
+			transform: translateY(calc(var(--index) * 100%));
+		}
 	}
 </style>

@@ -1,0 +1,363 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { styles } from '#lib/testing/styles.ts';
+
+const css = (component: string) => {
+	const source = readFileSync(new URL(`../${component}`, import.meta.url), 'utf8');
+	return source
+		.slice(source.indexOf('<style>'))
+		.replaceAll(/\/\*[^]*?\*\//g, '')
+		.replaceAll(/\s+/g, ' ');
+};
+/** The rules for a page zoomed to 300%, 130 px wide on an iPhone: nothing changes on a wider one. */
+const narrow = (component: string) => css(component).split('@media (width < 200px)')[1];
+
+it('the actions of a question are no wider than its dialog', () => {
+	const rules = narrow('ui/ConfirmDialog.svelte');
+	expect(rules).toMatch(/\.buttons \{ min-inline-size: 0;/);
+	// "prenotazione" is 88 px: the dialog, its margins and its padding, less the button's own.
+	const [, aside] = /margin-inline: -(\d+)px;/.exec(rules)!;
+	const [, own] = /:not\(\.icon-only\)\) \{ padding-inline: (\d+)px;/.exec(rules)!;
+	expect(130 - 16 - 24 + 2 * Number(aside) - 2 * Number(own)).toBeGreaterThanOrEqual(88);
+	// "appuntamento" is 99 px and fits no button there.
+	expect(narrow('ui/Button.svelte')).toMatch(
+		/\.text \{[^}]* hyphens: auto; overflow-wrap: anywhere;/
+	);
+});
+
+it('a menu fits the page, and keeps its 220 px where there is room', () => {
+	const [, least, beside] =
+		/min-inline-size: min\((\d+)px, calc\(var\(--room-wide, 100vw\) - (\d+)px\)\);/.exec(
+			css('ui/Popover.svelte')
+		)!;
+	const width = (page: number) => Math.min(Number(least), page - Number(beside));
+	expect([130, 195, 260, 390].map(width)).toEqual([114, 179, 220, 220]);
+});
+
+it('what a sheet lists takes its width from the sheet, not from its longest word', () => {
+	expect(narrow('shell/AccountMenu.svelte')).toMatch(
+		/\.menu \{ grid-template-columns: minmax\(0, 1fr\);/
+	);
+	const event = narrow('features/calendar/components/EventDetail.svelte');
+	expect(event).toMatch(/\.detail, \.rows \{ grid-template-columns: minmax\(0, 1fr\);/);
+	expect(event).toMatch(/\.row, \.link \{ flex-wrap: wrap;/);
+	expect(event).toMatch(/\.link \.text \{ flex: 1 1 100%;/);
+});
+
+it('the cards of the releases are as wide as the page, not as their words', () => {
+	expect(css('features/settings/components/about/ReleasesPage.svelte')).toMatch(
+		/\.list \{[^}]*grid-template-columns: minmax\(0, 1fr\);/
+	);
+	expect(css('features/settings/components/about/ReleaseNotes.svelte')).toMatch(
+		/\.notes \{[^}]*overflow-wrap: anywhere;/
+	);
+});
+
+it('the title of the deadlines’ card stays whole in enlarged text, on the smallest phones too', () => {
+	const rules = css('features/services/components/DeadlinesCard.svelte');
+	expect(rules).toMatch(
+		/@media \(width < 600px\) \{ :global\(html\[data-large-text\]\) \.go \{ display: none; \} \}/
+	);
+	expect(rules).toMatch(/@media \(width < 340px\) \{ \.go \{ display: none; \} \}/);
+	expect(rules).toMatch(/\.banner \.head \{ flex-wrap: wrap;/);
+	// "Scadenze" is 5.3rem: beside the tile there is that much, or the text goes under it.
+	const [, least] = /\.banner \.text \{ flex-basis: ([\d.]+)rem;/.exec(rules)!;
+	expect(Number(least)).toBeGreaterThan(5.3);
+	const [, gap] = /\.card \{[^}]*gap: (\d+)px; padding: 16px 16px 16px 14px;/.exec(rules)!;
+	const [, tile] = /\.tile \{[^}]*inline-size: (\d+)px;/.exec(rules)!;
+	for (const [page, rem] of [
+		[320, 31],
+		[320, 38],
+		[390, 47]
+	]) {
+		const card = page - 32 - 30;
+		const beside = card - Number(tile) - Number(gap);
+		const room = beside >= Number(least) * rem ? beside : card;
+		expect(room).toBeGreaterThanOrEqual(5.3 * rem);
+	}
+});
+
+/*
+ * A page zoomed to 200% is 195 px wide. What may not wrap there (a label, a button, a row of bars) made
+ * the page wider than its window.
+ */
+it.each([
+	[
+		'ui/Button.svelte',
+		320,
+		/\.btn:not\(\.icon-only\) \{[^}]*max-inline-size: 100%;[^}]*white-space: normal;/
+	],
+	['ui/Badge.svelte', 320, /\.badge \{[^}]*max-inline-size: 100%;[^}]*white-space: normal;/],
+	['ui/StatusChip.svelte', 320, /\.status \{[^}]*max-inline-size: 100%;[^}]*white-space: normal;/],
+	[
+		'shell/OfflineBand.svelte',
+		187,
+		/\.anchor \{ padding-inline: 4px; \} \.band \{ padding-inline: 8px; \}/
+	],
+	['features/exams/components/CallDetail.svelte', 320, /\.when \{ flex-wrap: wrap; \}/],
+	[
+		'features/results/components/PendingCard.svelte',
+		260,
+		/\.card \{ grid-template-columns: minmax\(0, 1fr\);/
+	],
+	['features/settings/components/Colophon.svelte', 320, /\.part \{ white-space: normal; \}/],
+	[
+		'features/library/components/LoginPage.svelte',
+		320,
+		/\.outcome \{[^}]*overflow-wrap: anywhere;/
+	],
+	[
+		'features/mensa/components/CatalogView.svelte',
+		320,
+		/\.course-filter button \{[^}]*max-inline-size: 100%;/
+	],
+	['features/quiz/components/ClozeAnswer.svelte', 320, /\.marked\) \{ flex-wrap: wrap;/],
+	[
+		'features/calendar/components/FollowProgramme.svelte',
+		320,
+		/\.filters \{ grid-template-columns: minmax\(0, 1fr\); \}/
+	]
+] as const)('in a zoomed page %s fits its card', (component, width, rule) => {
+	const at = css(component).split(`@media (width < ${width}px) {`);
+	expect(at.length).toBeGreaterThan(1);
+	expect(at.slice(1).some((block) => rule.test(block))).toBe(true);
+});
+
+it('a badge in a row is never narrower than its longest word', () => {
+	for (const component of ['ui/Badge.svelte', 'ui/StatusChip.svelte']) {
+		const narrow = css(component).split('@media (width < 320px) {')[1];
+		expect(narrow).toContain('overflow-wrap: break-word;');
+		expect(narrow).not.toMatch(/min-inline-size: 0|overflow-wrap: anywhere/);
+	}
+});
+
+it('how many videos were watched goes under the title of the list where a line does not hold both', () => {
+	expect(css('features/course/components/video/Playlist.svelte')).toMatch(
+		/ \.head \{ display: flex; flex-wrap: wrap;/
+	);
+});
+
+it('a page zoomed to 200% gives a figure its own row, and an amount a line under its date', () => {
+	const profile = css('features/profile/components/ProfileHome.svelte');
+	// "27,13" and its label need more than half of the 163 px there.
+	for (const query of [
+		'@container board (width < 16rem)',
+		'@supports not (container-type: inline-size) { @media (width < 288px)'
+	])
+		expect(profile).toContain(`${query} { .tiles { grid-template-columns: minmax(0, 1fr); }`);
+	expect(css('features/payments/components/InvoiceTicket.svelte')).toMatch(
+		/@media \(width < 320px\) \{ \.top, \.bottom \{ flex-wrap: wrap;/
+	);
+	// "Pane e Prodotti da forno" takes two lines rather than more than the page.
+	expect(css('features/mensa/components/MensaPage.svelte')).toMatch(
+		/\.course-filter button \{[^}]* max-inline-size: 100%;/
+	);
+});
+
+/*
+ * Beside an icon, a stamp or a choice the words of a page 195 px wide stood a letter to a line: they
+ * have a row of their own there, and from 320 px the design's places.
+ */
+it.each([
+	['features/payments/components/Receipt.svelte', '.head', { 'flex-wrap': 'wrap' }],
+	[
+		'features/payments/components/Receipt.svelte',
+		'.item',
+		{ 'grid-template-columns': 'minmax(0, 1fr)' }
+	],
+	[
+		'features/payments/components/DeclareCard.svelte',
+		'.declare',
+		{ 'grid-template-columns': 'minmax(0, 1fr)' }
+	],
+	['features/settings/components/files/FilesPage.svelte', '.kind', { 'flex-wrap': 'wrap' }],
+	['features/settings/components/files/FilesPage.svelte', '.text', { 'flex-basis': '8rem' }],
+	['features/settings/components/language/LanguagePage.svelte', '.text', { 'flex-basis': '100%' }],
+	['features/settings/components/legal/LicencesPage.svelte', '.titles', { 'flex-basis': '8rem' }],
+	[
+		'features/settings/components/legal/PrivacyPage.svelte',
+		'.topic',
+		{ 'grid-template-columns': 'minmax(0, 1fr)' }
+	],
+	['features/exams/components/Ticket.svelte', '.top', { 'flex-wrap': 'wrap' }],
+	['features/appointments/components/Pass.svelte', '.top', { 'flex-wrap': 'wrap' }],
+	['features/attendance/components/CourseDetail.svelte', '.compact-text', { flex: '1 1 8rem' }],
+	['features/quiz/components/ReviewPage.svelte', '.figure', { 'flex-wrap': 'wrap' }],
+	['features/quiz/components/ChoiceAnswer.svelte', '.label', { 'grid-area': '2 / 1 / 3 / -1' }],
+	['features/assignment/components/FileList.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
+	['features/assignment/components/DraftFiles.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
+	[
+		'features/course/components/content/FolderDialog.svelte',
+		'.text',
+		{ 'grid-area': '2 / 1 / 3 / -1' }
+	],
+	['features/course/components/ContinueWatching.svelte', '.actions', { 'flex-wrap': 'wrap' }]
+])('in a zoomed page the words of %s %s have room', (component, name, rule) => {
+	expect(styles(component, name, 195)).toMatchObject(rule);
+	expect(styles(component, name, 320)).not.toMatchObject(rule);
+});
+
+/* "Bicocca" and "frequentate" lost a letter there, or ran into the words beside them. */
+it('in a zoomed page a menu has its name whole, and each figure of an attendance its own row', () => {
+	const menu = (name: string, width: number) =>
+		styles('features/mensa/components/MensaPage.svelte', name, width);
+	expect(menu('.intro-kicker-row', 195)['flex-wrap']).toBe('wrap');
+	expect(menu('.intro-kicker-row', 320)).not.toHaveProperty('flex-wrap');
+	expect(menu('.intro-kicker-row > div', 195)).toEqual({
+		flex: '1 1 6rem',
+		'min-inline-size': '0',
+		'overflow-wrap': 'anywhere'
+	});
+	const columns = (width: number) =>
+		styles('features/attendance/components/CourseDetail.svelte', '.stats', width)[
+			'grid-template-columns'
+		];
+	expect(columns(195)).toBe('minmax(0, 1fr)');
+	expect(columns(320)).toBe('repeat(2, minmax(0, 1fr))');
+});
+
+it.each([
+	['features/profile/components/CourseDetail.svelte', '.outcome', '.when'],
+	['features/library/components/ZoneStep.svelte', '.zone', '.text'],
+	['features/appointments/components/MonthCalendar.svelte', '.switcher', '.title'],
+	['features/library/components/MonthPicker.svelte', '.switcher', '.title'],
+	['features/appointments/components/BookingPage.svelte', '.bar', '.bar-text']
+])(
+	'in a zoomed page the words in the row of %s %s have a line of their own',
+	(page, row, words) => {
+		const least = (width: number) => {
+			const { flex = '', 'flex-basis': basis = flex.split(' ')[2] } = styles(page, words, width);
+			return basis;
+		};
+		expect(styles(page, row, 195)).toMatchObject({ display: 'flex', 'flex-wrap': 'wrap' });
+		// 195 px less the page's edges and the card's leave about 130.
+		expect(['100%', '8rem']).toContain(least(195));
+		// A word wider than the line breaks instead of leaving the card ("settembre" at 130 px).
+		expect(styles(page, words, 130)['min-inline-size']).toBe('0');
+		expect(styles(page, row, 320)['flex-wrap']).toBeUndefined();
+		expect(least(320)).toBeUndefined();
+	}
+);
+
+it('two buttons of a decision stand one above the other where a word fits neither', () => {
+	const at = (width: number) =>
+		styles('features/results/components/DecisionCard.svelte', '.actions', width);
+	expect(at(319)['grid-template-columns']).toContain('auto-fit');
+	expect(at(320)['grid-template-columns']).not.toContain('auto-fit');
+});
+
+it('a fact goes under its icon in a narrow card, where container queries are unknown too', () => {
+	const facts = css('ui/Facts.svelte');
+	for (const query of [
+		'@container (width < 200px)',
+		'@supports not (container-type: inline-size) { @media (width < 260px)'
+	])
+		expect(facts).toContain(
+			`${query} { .fact.with-icon { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'icon' 'label' 'value';`
+		);
+});
+
+it('a long word widens no page: a release keeps its name whole, a building breaks', () => {
+	// The smallest width of a flex item is its columns' too, which a zoomed page lets go to nothing.
+	expect(css('features/settings/components/about/ReleaseCard.svelte')).toMatch(
+		/\.titles \{ display: grid; grid-auto-columns: auto;/
+	);
+	expect(css('features/library/components/LibraryCard.svelte')).toMatch(
+		/\.place > span \{ min-inline-size: 0; overflow-wrap: anywhere;/
+	);
+	// Its name and its building share a column, at every width: an upright iPad's cards are 310 px.
+	expect(styles('features/library/components/LibraryCard.svelte', '.text', 810)).toMatchObject({
+		display: 'grid',
+		'grid-template-columns': 'minmax(0, 1fr)'
+	});
+	// "Sistema", "Chiaro" and "Scuro" stand three to a row.
+	expect(styles('features/settings/components/ChoiceCard.svelte', '.text', 319)).toMatchObject({
+		'grid-auto-columns': 'auto'
+	});
+});
+
+/* Safari 15.5 at 300%: two cards kept their columns, and "Disattivato" made the page 157 px wide in 125. */
+it('the choices of a zoomed page stand under each other, where container queries are unknown too', () => {
+	const group = css('features/settings/components/ChoiceGroup.svelte');
+	const two = '.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }';
+	const under = '.cards { grid-template-columns: minmax(0, 150px); }';
+	expect(group).toContain(
+		`@container page (width < 260px) { ${two} } @container page (width < 236px) { ${under} }`
+	);
+	expect(group).toContain(
+		`@media (width < 292px) { ${two} } @media (width < 268px) { ${under} } }`
+	);
+	const card = css('features/settings/components/ChoiceCard.svelte');
+	expect(card).toContain(
+		'@media (width < 292px) { :global(html[data-large-text]) .label { font-size: min(0.875rem, 15vw, 18px); } }'
+	);
+});
+
+/* Three cards to a row of 320 px are 95 px wide: enlarged, "Sistema" ran into the card beside it. */
+it('an enlarged name stays on its card, where container queries are unknown too', () => {
+	const card = css('features/settings/components/ChoiceCard.svelte');
+	const large = ':global(html[data-large-text])';
+	const under = `${large} .caption { flex-direction: column; gap: 4px; } ${large} .label { font-size: min(0.875rem,`;
+	expect(card).toContain(`@container (width < 9rem) { ${under} 15cqi); }`);
+	expect(card).toContain(
+		`@supports not (container-type: inline-size) { @media (width < 600px) { ${under} calc(((100vw - 36px) / var(--columns) - 12px) * 0.15)); }`
+	);
+	// How many share a row comes from the group.
+	const group = readFileSync(
+		new URL('../features/settings/components/ChoiceGroup.svelte', import.meta.url),
+		'utf8'
+	);
+	expect(group).toContain('style:--columns={columns}');
+	// The second line goes where a card, 6 px in on each side, has less than 160 px for it.
+	const rules = css('features/settings/components/ChoiceGroup.svelte');
+	expect(card).toContain('@container (width < 160px) { .description { display: none; } }');
+	const alone = ':global(.card .description) { display: none; }';
+	expect(rules).toContain(
+		`@supports not (container-type: inline-size) { @media (width < 552px) { .three ${alone} } @media (width < 372px) { .cards ${alone} }`
+	);
+	const inside = (page: number, columns: number) =>
+		(page - 32 + 12 - 8 * (columns - 1)) / columns - 12;
+	expect(inside(552, 3)).toBeGreaterThanOrEqual(160);
+	expect(inside(372, 2)).toBeGreaterThanOrEqual(160);
+});
+
+it('"Programmazione" stands whole in a row between its icon, its grade and its arrow', () => {
+	const row = css('ui/ListRow.svelte');
+	const narrow = '.inner { column-gap: 8px; }';
+	expect(row).toContain(`@container (width < 288px) { ${narrow} }`);
+	// Where a browser knows no container queries the window decides, scrollbar and all.
+	expect(row).toMatch(
+		/@supports not \(container-type: inline-size\) \{ @media \(width < 336px\) \{ \.inner \{ column-gap: 8px; \} \}/
+	);
+	// A 320 px window's row beside a scrollbar is 273 px: five columns, one or two of them empty.
+	const name = (gap: number) => 273 - 2 * 16 - 44 - 27 - 18 + 4 - 4 * gap;
+	expect(name(12)).toBeLessThan(121);
+	expect(name(8)).toBeGreaterThanOrEqual(121);
+});
+
+it("a library's picture has no part in its card's height, which its box's shape gives", () => {
+	const at = (name: string) => styles('features/library/components/LibraryCard.svelte', name, 1024);
+	expect(at('.photo')).toMatchObject({ position: 'relative', 'aspect-ratio': '2 / 1' });
+	for (const picture of ['img', '.placeholder'])
+		expect(at(picture)).toMatchObject({ position: 'absolute', inset: '0' });
+});
+
+it('in a page Firefox enlarged, a dialog has the room of one in a page as narrow', () => {
+	const source = readFileSync(new URL('./Dialog.svelte', import.meta.url), 'utf8');
+	const rules = css('ui/Dialog.svelte');
+	const page =
+		/@media \(width < (\d+)px\) \{ \.dialog:not\(:global\(\[data-zoomed\]\)\) \{ inline-size: min\(100% - (\d+)px, var\(--w\)\); \} \.head, \.body, \.foot \{ padding-inline: (\d+)px;/.exec(
+			rules
+		)!;
+	const [, least, margins, padding] = page.map(Number);
+	expect(source).toContain(`const NARROW = ${least};`);
+	const enlarged = rules.slice(rules.indexOf('.dialog:global([data-narrow]) {'));
+	expect(enlarged).toContain(`inline-size: min(var(--visible-width) - ${margins}px, var(--w));`);
+	expect(enlarged).toContain(`:is(.head, .body, .foot) { padding-inline: ${padding}px;`);
+	// After the rules it replaces, which weigh as much.
+	expect(rules.indexOf('.dialog:global([data-narrow]) {')).toBeGreaterThan(
+		rules.indexOf('.dialog:global([data-zoomed]) {')
+	);
+	// "Annulla" at 200% is 102 px of the 208 a Pixel 2 shows then; a button keeps 16 px beside its word.
+	expect(208 - margins! - 2 * padding! - 2 * 16).toBeGreaterThanOrEqual(102);
+});

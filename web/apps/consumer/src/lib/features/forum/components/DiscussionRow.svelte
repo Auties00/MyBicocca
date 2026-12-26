@@ -55,7 +55,7 @@
 			{discussion.subject || discussion.name}
 		</span>
 		<span class="when"><PostTime at={lastActivity(discussion)} /></span>
-		{#if preview}<span class="preview">{preview}</span>{/if}
+		{#if preview}<span class="preview" lang="">{preview}</span>{/if}
 		<span class="who" title={byline}>{byline}</span>
 		<span class="facts">
 			{#if unread > 0}
@@ -242,6 +242,54 @@
 	@media (prefers-reduced-motion: reduce) {
 		.row {
 			transition: none;
+		}
+	}
+
+	/* The time goes over the subject, which is not cut short. */
+	:global(html[data-large-text]) .main {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:global(html[data-large-text]) .unread-badge {
+		min-inline-size: max(20px, 1.125rem);
+		block-size: max(20px, 1.125rem);
+	}
+
+	:global(html[data-large-text]) .when {
+		order: -1;
+	}
+
+	:global(html[data-large-text]) .subject {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .who {
+		white-space: normal;
+	}
+
+	/* The same on a phone less than 390 px wide; the time goes over the subject where both have few letters. */
+	@media (width < 390px) {
+		.subject {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* Two names do not fit one line of a phone either. */
+	@media (width < 600px) {
+		.who {
+			white-space: normal;
+		}
+	}
+
+	@media (width < 280px) {
+		.main {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.when {
+			order: -1;
 		}
 	}
 </style>

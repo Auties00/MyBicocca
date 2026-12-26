@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRelay } from './handler.ts';
-import { AUTOLOGIN_PATH, decodeSetCookies, RelayHeader, TELEMETRY_PATH } from './protocol.ts';
+import {
+	AUTOLOGIN_PATH,
+	decodeSetCookies,
+	MOODLE_HEALTH_PATH,
+	RelayHeader,
+	TELEMETRY_PATH
+} from './protocol.ts';
 
 type Upstream = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -282,6 +288,124 @@ describe('moodle autologin', () => {
 			request(AUTOLOGIN_PATH, { method: 'POST', body: '{"wstoken":"x","userid":1}' })
 		);
 		expect(bad.headers.get(RelayHeader.error)).toBe('bad_request');
+	});
+});
+
+describe('E-Learning health', () => {
+	const config = { maintenanceenabled: 0, enablewebservices: 1, enablemobilewebservice: 1 };
+	const answers = (data: object) => () => Response.json([{ error: false, data }]);
+	const ask = (init: RequestInit = {}) => request(MOODLE_HEALTH_PATH, { method: 'POST', ...init });
+	const health = async (upstream: Upstream) =>
+		((await (await relayWith(upstream).handle(ask())).json()) as { health: string }).health;
+
+	it('asks Moodle one fixed thing, whatever the caller sends', async () => {
+		const { handle, calls } = relayWith(answers(config));
+		const response = await handle(
+			ask({
+				body: JSON.stringify([{ index: 0, methodname: 'core_user_delete_users', args: { x: 1 } }]),
+				headers: { authorization: 'Bearer x', 'x-relay-h-cookie': 'MoodleSession=x' }
+			})
+		);
+		expect(await response.json()).toEqual({ health: 'up', age: 0 });
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url.origin + calls[0].url.pathname).toBe(
+			'https://elearning.unimib.it/lib/ajax/service-nologin.php'
+		);
+		expect(calls[0].init.body).toBe(
+			JSON.stringify([{ index: 0, methodname: 'tool_mobile_get_public_config', args: {} }])
+		);
+		expect([...new Headers(calls[0].init.headers).keys()].sort()).toEqual([
+			'accept',
+			'content-type'
+		]);
+	});
+
+	it('asks Moodle once in 15 seconds, for a whole campus behind one address', async () => {
+		let now = 1_000;
+		let maintenance = 0;
+		const { handle, calls } = relayWith(
+			async () => {
+				await new Promise((done) => setTimeout(done, 30));
+				return answers({ ...config, maintenanceenabled: maintenance })();
+			},
+			() => now
+		);
+		const rush = await Promise.all(
+			Array.from({ length: 300 }, () =>
+				handle(ask({ headers: { 'cf-connecting-ip': '192.0.2.1' } }))
+			)
+		);
+		expect(new Set(rush.map(({ status }) => status))).toEqual(new Set([200]));
+		for (const response of rush) expect(await response.json()).toEqual({ health: 'up', age: 0 });
+		expect(calls).toHaveLength(1);
+		maintenance = 1;
+		now += 14_999;
+		// Says how old it is: Moodle went down since.
+		expect(await (await handle(ask())).json()).toEqual({ health: 'up', age: 14_999 });
+		now += 1;
+		expect(await (await handle(ask())).json()).toEqual({ health: 'down', age: 0 });
+		expect(calls).toHaveLength(2);
+	});
+
+	it('waits no longer than Moodle may take for a caller that went away while asking', async () => {
+		let now = 1_000;
+		let first = true;
+		const { handle, calls } = relayWith(
+			() => {
+				if (!first) return answers(config)();
+				first = false;
+				return new Promise<Response>(() => undefined);
+			},
+			() => now
+		);
+		void handle(ask());
+		const second = handle(ask());
+		await new Promise((done) => setTimeout(done, 30));
+		expect(calls).toHaveLength(1);
+		now += 6_000;
+		expect(await (await second).json()).toEqual({ health: 'up', age: 0 });
+		expect(calls).toHaveLength(2);
+	});
+
+	it('is kept by no browser and nothing on the way: a POST, never stored', async () => {
+		const { handle, calls } = relayWith(answers(config));
+		expect((await handle(ask())).headers.get('cache-control')).toBe('no-store');
+		expect(calls[0].init.method).toBe('POST');
+		expect((await handle(request(MOODLE_HEALTH_PATH))).status).toBe(405);
+	});
+
+	it('is down in maintenance, on a server failure, a page instead of an answer, or none at all', async () => {
+		expect(await health(answers({ ...config, maintenanceenabled: 1 }))).toBe('down');
+		expect(await health(answers({ ...config, enablemobilewebservice: 0 }))).toBe('down');
+		expect(await health(() => new Response('<h1>x</h1>', { status: 503 }))).toBe('down');
+		expect(await health(() => new Response('<h1>Manutenzione</h1>'))).toBe('down');
+		expect(
+			await health(() =>
+				Response.json([{ error: true, exception: { errorcode: 'sitemaintenance' } }])
+			)
+		).toBe('down');
+		expect(
+			await health(() => {
+				throw new TypeError('no route');
+			})
+		).toBe('down');
+	});
+
+	it('cannot tell where Moodle answers, but not this question', async () => {
+		expect(await health(() => new Response('no', { status: 403 }))).toBe('unknown');
+		expect(await health(() => new Response(null, { status: 302 }))).toBe('unknown');
+		expect(
+			await health(() =>
+				Response.json([{ error: true, exception: { errorcode: 'servicenotavailable' } }])
+			)
+		).toBe('unknown');
+	});
+
+	it('is for the app alone', async () => {
+		const { handle, calls } = relayWith(answers(config));
+		const response = await handle(ask({ headers: { 'sec-fetch-site': 'cross-site' } }));
+		expect(response.status).toBe(403);
+		expect(calls).toHaveLength(0);
 	});
 });
 

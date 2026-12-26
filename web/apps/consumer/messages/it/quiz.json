@@ -283,6 +283,8 @@
 	"quiz_review_unavailable_title": "Revisione non disponibile.",
 	"quiz_error_out_of_sequence": "Il tentativo è stato modificato in un’altra finestra o su un altro dispositivo: riprova per salvarci sopra le tue risposte.",
 	"quiz_error_closed": "Questo tentativo è già stato chiuso.",
+	"quiz_closed_check": "Il tentativo era già chiuso: controlla che le ultime risposte ci siano.",
+	"quiz_late_check": "La consegna è arrivata a tempo scaduto: controlla che le ultime risposte ci siano.",
 	"quiz_error_in_progress": "Hai già un tentativo in corso: riprendilo dalla pagina del quiz.",
 	"quiz_error_no_review": "Il docente non mostra ancora la revisione di questo tentativo.",
 	"quiz_error_access": "Il quiz richiede un accesso che l’app non gestisce, come una password: aprilo dal sito e-learning.",

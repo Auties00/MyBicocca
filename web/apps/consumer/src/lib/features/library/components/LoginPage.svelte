@@ -5,7 +5,6 @@
 	import IconEnvelopeOpen from '~icons/ph/envelope-simple-open';
 	import IconLockOpen from '~icons/ph/lock-simple-open';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
-	import { goto } from '$app/navigation';
 	import type { ResolvedPathname } from '$app/types';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
@@ -14,12 +13,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import { pageLeaver } from '#lib/ui/leavePage.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { libraryLinks } from '../account.svelte.ts';
 	import { homeHref } from '../links.ts';
-	import { pollLink, requestLink } from '../writes.ts';
+	import { forgetSentLink, keepSentLink, readSentLink, type SentLink } from '../sentLink.ts';
+	import { linkFailure, pollLink, requestLink } from '../writes.ts';
+	import LinkUnanswered from './LinkUnanswered.svelte';
 
 	interface Props {
 		/** Where to go once the email is verified. */
@@ -32,30 +34,7 @@
 	const POLL_MS = 4_000;
 	/** After this, only the button checks: the link is likely forgotten. */
 	const POLL_FOR_MS = 10 * 60_000;
-	/** A sent link is resumed after a reload while it is this fresh. */
-	const REQUEST_TTL_MS = 30 * 60_000;
 	const SUCCESS_MS = 1_500;
-
-	interface SentLink {
-		uuid: string;
-		email: string;
-		sentAt: number;
-	}
-
-	const storageKey = (accountId: string) => `mybicocca:library-login:${accountId}`;
-
-	function readSent(accountId: string, email: string): SentLink | undefined {
-		try {
-			const sent = JSON.parse(
-				sessionStorage.getItem(storageKey(accountId)) ?? 'null'
-			) as SentLink | null;
-			return sent && sent.email === email && Date.now() - sent.sentAt < REQUEST_TTL_MS
-				? sent
-				: undefined;
-		} catch {
-			return undefined;
-		}
-	}
 
 	const scope = $derived(session.current);
 	const accountId = $derived(scope?.account.id);
@@ -66,12 +45,12 @@
 	let phase = $state<'idle' | 'sending' | 'waiting' | 'done'>('idle');
 	let checking = $state(false);
 	let notOpened = $state(false);
-	let failure = $state<string>();
+	let failure = $state<{ title: string; body: string }>();
 	let now = $state(Date.now());
 
 	$effect(() => {
 		if (accountId && phase === 'idle' && sent === undefined) {
-			const resumed = readSent(accountId, email);
+			const resumed = readSentLink(accountId, email);
 			if (resumed) {
 				sent = resumed;
 				phase = 'waiting';
@@ -101,14 +80,10 @@
 			const uuid = await requestLink(scope, email);
 			sent = { uuid, email, sentAt: Date.now() };
 			now = sent.sentAt;
-			try {
-				sessionStorage.setItem(storageKey(scope.account.id), JSON.stringify(sent));
-			} catch {
-				// Private windows may refuse: the link then lasts as long as the page.
-			}
+			keepSentLink(scope.account.id, sent);
 			phase = 'waiting';
 		} catch (error) {
-			failure = `${m.library_send_failed()} ${errorMessage(toDataError(error))}`;
+			failure = linkFailure(error, email);
 			phase = sent ? 'waiting' : 'idle';
 		}
 	}
@@ -122,7 +97,9 @@
 			if (linked) return succeed(scope.account.id);
 			if (manual) notOpened = true;
 		} catch (error) {
-			if (manual) failure = `${m.library_login_failed()} ${errorMessage(toDataError(error))}`;
+			if (manual) {
+				failure = { title: m.library_login_failed(), body: errorMessage(toDataError(error)) };
+			}
 		} finally {
 			checking = false;
 		}
@@ -130,17 +107,15 @@
 
 	function succeed(accountId: string) {
 		phase = 'done';
-		try {
-			sessionStorage.removeItem(storageKey(accountId));
-		} catch {
-			// Storage refused: the request was never kept either.
-		}
+		forgetSentLink(accountId);
 	}
+
+	const leave = pageLeaver();
 
 	/* The success shows a moment, then the page moves on, unless the student already left it. */
 	$effect(() => {
 		if (phase !== 'done') return;
-		const timer = setTimeout(() => void goto(next ?? homeHref(), { replace: true }), SUCCESS_MS);
+		const timer = setTimeout(() => void leave(next ?? homeHref()), SUCCESS_MS);
 		return () => clearTimeout(timer);
 	});
 </script>
@@ -162,7 +137,9 @@
 		back={{ href: homeHref(), label: m.library_title() }}
 	/>
 
-	<div class="panel">
+	<LinkUnanswered />
+	<!-- Until the link is read, nobody linked is asked to verify the email again. -->
+	<div class="panel" hidden={link === undefined && phase === 'idle' && sent === undefined}>
 		{#if phase === 'done' || (phase === 'idle' && link?.auth && sent === undefined)}
 			<div class="outcome" role="status">
 				<span class="hero success"><IconCheck aria-hidden="true" /></span>
@@ -197,7 +174,9 @@
 			</div>
 
 			{#if failure}
-				<div class="notice"><Banner tone="danger" message={failure} role="alert" /></div>
+				<div class="notice">
+					<Banner tone="danger" title={failure.title} message={failure.body} role="alert" />
+				</div>
 			{/if}
 			{#if !network.online}
 				<div class="notice"><Banner tone="warning" message={m.common_error_offline()} /></div>
@@ -401,6 +380,22 @@
 		.hero.success,
 		.hero.waiting::after {
 			animation: none;
+		}
+	}
+
+	/* An address longer than the page wraps. */
+	:global(html[data-large-text]) .outcome {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	/* An address is one long word. */
+	@media (width < 320px) {
+		.outcome {
+			min-inline-size: 0;
+			max-inline-size: 100%;
+			overflow-wrap: anywhere;
 		}
 	}
 </style>

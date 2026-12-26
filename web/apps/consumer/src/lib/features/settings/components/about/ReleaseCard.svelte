@@ -25,7 +25,7 @@
 
 {#snippet head()}
 	<span class="titles">
-		<h2 class="title" id="{id}-title">{release.title}</h2>
+		<h2 class="title" id="{id}-title" lang="en">{release.title}</h2>
 		{#if published}
 			<time class="meta" datetime={published.toISOString()}>{formatDate(published)}</time>
 		{/if}
@@ -66,11 +66,12 @@
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 96px;
+		contain-intrinsic-block-size: auto 96px;
 	}
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 18px 20px;
@@ -103,11 +104,16 @@
 		border-end-end-radius: 0;
 	}
 
+	/* No narrower than its longest word: on a narrow screen the badge goes below rather than the
+	   name breaking in two. A flex item's automatic minimum is that width, held to its maximum: a
+	   word wider than the card still fits it. */
 	.titles {
 		display: grid;
+		grid-auto-columns: auto;
 		flex: 1;
 		gap: 2px;
-		min-inline-size: 0;
+		min-inline-size: auto;
+		max-inline-size: 100%;
 	}
 
 	.title {

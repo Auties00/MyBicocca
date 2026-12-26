@@ -66,7 +66,7 @@
 		{@const selected = option.token === value}
 		<label class={['chip', { selected }]}>
 			<input
-				class="sr-only"
+				class="over-label"
 				type="radio"
 				{name}
 				value={option.token}
@@ -141,6 +141,7 @@
 	.chip {
 		--h: 36px;
 		position: relative;
+		isolation: isolate;
 		display: inline-flex;
 		flex: none;
 		align-items: center;
@@ -189,6 +190,19 @@
 		outline-offset: -2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
+	@supports not selector(:has(*)) {
+		.chip input:focus-visible {
+			border: 0;
+			border-radius: inherit;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
+	}
+
 	.glyph {
 		display: grid;
 	}
@@ -204,6 +218,29 @@
 
 	.text {
 		text-box: trim-both cap alphabetic;
+	}
+
+	/* Where the chips wrap, one longer than the row wraps inside: nothing scrolls to its end. */
+	@media (width >= 1024px) {
+		.chip {
+			max-inline-size: 100%;
+			block-size: auto;
+			min-block-size: var(--h);
+			padding-block: 6px;
+			border-radius: max(calc(var(--h) / 2), 1.1em);
+			white-space: normal;
+		}
+
+		.text {
+			min-inline-size: 0;
+		}
+
+		/* The text is cut to its letters: the padding alone keeps a second line clear of the edge. */
+		@supports (text-box: trim-both cap alphabetic) {
+			.chip {
+				padding-block: 9px;
+			}
+		}
 	}
 
 	.selected {

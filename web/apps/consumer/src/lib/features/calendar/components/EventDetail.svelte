@@ -302,6 +302,8 @@
 	/* Rows sit a step above the sheet in both themes; their icon tiles a step above the rows. */
 	.row {
 		--row-bg: light-dark(var(--g3), var(--g4));
+		/* A solid step up, not a wash of the text: muted text keeps 4.5:1 (4.90 at worst, light). */
+		--row-hover: light-dark(var(--g4), var(--g5));
 		--tile-bg: light-dark(var(--surface-raised), var(--g6));
 		display: flex;
 		align-items: center;
@@ -331,6 +333,7 @@
 
 	.inset .row {
 		--row-bg: light-dark(var(--surface), var(--g4));
+		--row-hover: light-dark(var(--g3), var(--g5));
 		--tile-bg: light-dark(var(--g3), var(--g6));
 	}
 
@@ -348,7 +351,7 @@
 
 	@media (hover: hover) {
 		.link:hover {
-			background: var(--state-hover);
+			background: var(--row-hover);
 		}
 	}
 
@@ -406,5 +409,28 @@
 
 	.actions.dense {
 		--action-min: 8rem;
+	}
+
+	/* A page zoomed to 300%: no wider than the sheet, the words under their icon. */
+	@media (width < 200px) {
+		.detail,
+		.rows {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.row,
+		.link {
+			flex-wrap: wrap;
+		}
+
+		.text,
+		.link .text {
+			flex: 1 1 100%;
+			order: 1;
+		}
+
+		.link :global(.go) {
+			margin-inline-start: auto;
+		}
 	}
 </style>

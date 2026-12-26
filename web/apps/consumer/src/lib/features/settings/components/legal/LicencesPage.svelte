@@ -126,8 +126,10 @@
 		margin-block-start: 8px;
 	}
 
+	/* Columns no wider than the page: a licence's longest line must not widen them (it scrolls). */
 	.packages {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-4);
 	}
 
@@ -158,6 +160,7 @@
 
 	.list {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 	}
 
@@ -166,7 +169,7 @@
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 56px;
+		contain-intrinsic-block-size: auto 56px;
 		interpolate-size: allow-keywords;
 	}
 
@@ -262,8 +265,10 @@
 		transform: rotate(180deg);
 	}
 
+	/* One column no wider than the licence: what does not wrap in the text scrolls inside it. */
 	.body {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		padding: 0 16px 16px;
 	}
@@ -311,6 +316,17 @@
 		.source:hover {
 			text-decoration: underline;
 			text-underline-offset: 0.18em;
+		}
+	}
+
+	/* On a zoomed page the licence goes under the library's name. */
+	@media (width < 320px) {
+		.summary {
+			flex-wrap: wrap;
+		}
+
+		.titles {
+			flex-basis: 8rem;
 		}
 	}
 </style>

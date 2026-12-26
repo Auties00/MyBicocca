@@ -153,4 +153,54 @@
 	.pending {
 		font-weight: 600;
 	}
+
+	/* The status goes under the text, and nothing is cut short. */
+	:global(html[data-large-text]) .main {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .text {
+		flex-basis: 7rem;
+	}
+
+	:global(html[data-large-text]) .title {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .when {
+		flex: 0 1 auto;
+	}
+
+	:global(html[data-large-text]) .subtitle,
+	:global(html[data-large-text]) .place span,
+	:global(html[data-large-text]) .when {
+		white-space: normal;
+	}
+
+	/* Nor on a phone less than 390 px wide: the room of an exam lost its letters beside the time. */
+	@media (width < 390px) {
+		.main {
+			flex-wrap: wrap;
+		}
+
+		.text {
+			flex-basis: 7rem;
+		}
+
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.when {
+			flex: 0 1 auto;
+		}
+
+		.subtitle,
+		.place span,
+		.when {
+			white-space: normal;
+		}
+	}
 </style>

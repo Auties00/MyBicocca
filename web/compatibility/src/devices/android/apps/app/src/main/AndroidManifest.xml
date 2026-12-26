@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<uses-permission android:name="android.permission.INTERNET" />
+	<!-- Which apps provide Custom Tabs: needed to address one from API 30 on. -->
+	<queries>
+		<intent>
+			<action android:name="android.support.customtabs.action.CustomTabsService" />
+		</intent>
+	</queries>
+	<!-- The site is served from 127.0.0.1 over plain HTTP, through adb reverse. -->
+	<application
+		android:label="MyBicocca CI"
+		android:theme="@style/Theme.Compat"
+		android:usesCleartextTraffic="true">
+		<!-- Turning the device keeps the page, as apps that show the web in a view do. Dark mode, the
+		     display size and the font size build the activity again, as in an app that declares no such
+		     change: its WebView, made anew, takes them, and the page comes back from the saved state. A
+		     WebView kept through them went on with the old ones (CI run 51320866412: text 68.0 px before
+		     and after a font size of 2). Reduced motion is no change of the configuration and builds
+		     nothing again: whether the WebView sees it is for a run to show. -->
+		<activity
+			android:name=".WebViewActivity"
+			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+			android:exported="true"
+			android:launchMode="singleTask"
+			android:resizeableActivity="true"
+			android:windowSoftInputMode="adjustResize" />
+		<activity
+			android:name=".CustomTabsActivity"
+			android:exported="true"
+			android:launchMode="singleTask"
+			android:resizeableActivity="true" />
+	</application>
+</manifest>

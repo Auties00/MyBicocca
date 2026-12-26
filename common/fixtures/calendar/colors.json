@@ -8,12 +8,14 @@
         "light": {
           "accent": "#FFEA580C",
           "container": "#FFFED7AA",
-          "onContainer": "#FF9A3412"
+          "onContainer": "#FF9A3412",
+          "containerHover": "#FFFCCC93"
         },
         "dark": {
           "accent": "#FFFB923C",
           "container": "#FF3B1A0E",
-          "onContainer": "#FFFED7AA"
+          "onContainer": "#FFFED7AA",
+          "containerHover": "#FF482012"
         }
       },
       "web": {
@@ -29,12 +31,14 @@
         "light": {
           "accent": "#FFD97706",
           "container": "#FFFDE68A",
-          "onContainer": "#FF92400E"
+          "onContainer": "#FF92400E",
+          "containerHover": "#FFF9DC63"
         },
         "dark": {
           "accent": "#FFFBBF24",
           "container": "#FF3F1D08",
-          "onContainer": "#FFFDE68A"
+          "onContainer": "#FFFDE68A",
+          "containerHover": "#FF4C2309"
         }
       },
       "web": {
@@ -50,12 +54,14 @@
         "light": {
           "accent": "#FFCA8A04",
           "container": "#FFFEF08A",
-          "onContainer": "#FF854D0E"
+          "onContainer": "#FF854D0E",
+          "containerHover": "#FFF9E75F"
         },
         "dark": {
           "accent": "#FFFACC15",
           "container": "#FF3F1F0E",
-          "onContainer": "#FFFEF08A"
+          "onContainer": "#FFFEF08A",
+          "containerHover": "#FF4C2611"
         }
       },
       "web": {
@@ -71,12 +77,14 @@
         "light": {
           "accent": "#FF65A30D",
           "container": "#FFD9F99D",
-          "onContainer": "#FF3F6212"
+          "onContainer": "#FF3F6212",
+          "containerHover": "#FFCCF27D"
         },
         "dark": {
           "accent": "#FFA3E635",
           "container": "#FF1A2E05",
-          "onContainer": "#FFD9F99D"
+          "onContainer": "#FFD9F99D",
+          "containerHover": "#FF203805"
         }
       },
       "web": {
@@ -92,12 +100,14 @@
         "light": {
           "accent": "#FF16A34A",
           "container": "#FFBBF7D0",
-          "onContainer": "#FF166534"
+          "onContainer": "#FF166534",
+          "containerHover": "#FFA6F1C1"
         },
         "dark": {
           "accent": "#FF4ADE80",
           "container": "#FF0A2E1E",
-          "onContainer": "#FFBBF7D0"
+          "onContainer": "#FFBBF7D0",
+          "containerHover": "#FF0C3825"
         }
       },
       "web": {
@@ -113,12 +123,14 @@
         "light": {
           "accent": "#FF0D9488",
           "container": "#FF99F6E4",
-          "onContainer": "#FF115E59"
+          "onContainer": "#FF115E59",
+          "containerHover": "#FF77F1DC"
         },
         "dark": {
           "accent": "#FF2DD4BF",
           "container": "#FF082F2E",
-          "onContainer": "#FF99F6E4"
+          "onContainer": "#FF99F6E4",
+          "containerHover": "#FF083938"
         }
       },
       "web": {
@@ -134,12 +146,14 @@
         "light": {
           "accent": "#FF0891B2",
           "container": "#FFA5F3FC",
-          "onContainer": "#FF155E75"
+          "onContainer": "#FF155E75",
+          "containerHover": "#FF88EDF8"
         },
         "dark": {
           "accent": "#FF22D3EE",
           "container": "#FF083344",
-          "onContainer": "#FFA5F3FC"
+          "onContainer": "#FFA5F3FC",
+          "containerHover": "#FF063D51"
         }
       },
       "web": {
@@ -155,12 +169,14 @@
         "light": {
           "accent": "#FF0284C7",
           "container": "#FFBAE6FD",
-          "onContainer": "#FF075985"
+          "onContainer": "#FF075985",
+          "containerHover": "#FFA7DEFB"
         },
         "dark": {
           "accent": "#FF38BDF8",
           "container": "#FF082F49",
-          "onContainer": "#FFBAE6FD"
+          "onContainer": "#FFBAE6FD",
+          "containerHover": "#FF073858"
         }
       },
       "web": {
@@ -176,12 +192,14 @@
         "light": {
           "accent": "#FF2563EB",
           "container": "#FFBFDBFE",
-          "onContainer": "#FF1E40AF"
+          "onContainer": "#FF1E40AF",
+          "containerHover": "#FFB0D2FD"
         },
         "dark": {
           "accent": "#FF60A5FA",
           "container": "#FF172554",
-          "onContainer": "#FFBFDBFE"
+          "onContainer": "#FFBFDBFE",
+          "containerHover": "#FF1C2D65"
         }
       },
       "web": {
@@ -197,12 +215,14 @@
         "light": {
           "accent": "#FF4F46E5",
           "container": "#FFC7D2FE",
-          "onContainer": "#FF3730A3"
+          "onContainer": "#FF3730A3",
+          "containerHover": "#FFBBC8FE"
         },
         "dark": {
           "accent": "#FF818CF8",
           "container": "#FF1E1B4B",
-          "onContainer": "#FFC7D2FE"
+          "onContainer": "#FFC7D2FE",
+          "containerHover": "#FF26225C"
         }
       },
       "web": {
@@ -218,12 +238,14 @@
         "light": {
           "accent": "#FF7C3AED",
           "container": "#FFDDD6FE",
-          "onContainer": "#FF5B21B6"
+          "onContainer": "#FF5B21B6",
+          "containerHover": "#FFD4CBFC"
         },
         "dark": {
           "accent": "#FFA78BFA",
           "container": "#FF2E1065",
-          "onContainer": "#FFDDD6FE"
+          "onContainer": "#FFDDD6FE",
+          "containerHover": "#FF38127A"
         }
       },
       "web": {
@@ -239,12 +261,14 @@
         "light": {
           "accent": "#FF9333EA",
           "container": "#FFE9D5FF",
-          "onContainer": "#FF6B21A8"
+          "onContainer": "#FF6B21A8",
+          "containerHover": "#FFE2C9FD"
         },
         "dark": {
           "accent": "#FFC084FC",
           "container": "#FF3B0764",
-          "onContainer": "#FFE9D5FF"
+          "onContainer": "#FFE9D5FF",
+          "containerHover": "#FF470478"
         }
       },
       "web": {
@@ -260,12 +284,14 @@
         "light": {
           "accent": "#FFC026D3",
           "container": "#FFF5D0FE",
-          "onContainer": "#FF86198F"
+          "onContainer": "#FF86198F",
+          "containerHover": "#FFF1C3FC"
         },
         "dark": {
           "accent": "#FFE879F9",
           "container": "#FF4A044E",
-          "onContainer": "#FFF5D0FE"
+          "onContainer": "#FFF5D0FE",
+          "containerHover": "#FF59005D"
         }
       },
       "web": {
@@ -281,12 +307,14 @@
         "light": {
           "accent": "#FFDB2777",
           "container": "#FFFBCFE8",
-          "onContainer": "#FF9D174D"
+          "onContainer": "#FF9D174D",
+          "containerHover": "#FFF8C2E1"
         },
         "dark": {
           "accent": "#FFF472B6",
           "container": "#FF500724",
-          "onContainer": "#FFFBCFE8"
+          "onContainer": "#FFFBCFE8",
+          "containerHover": "#FF60062C"
         }
       },
       "web": {
@@ -302,12 +330,14 @@
         "light": {
           "accent": "#FF57534E",
           "container": "#FFE7E5E4",
-          "onContainer": "#FF44403C"
+          "onContainer": "#FF44403C",
+          "containerHover": "#FFDEDCDA"
         },
         "dark": {
           "accent": "#FFA8A29E",
           "container": "#FF1C1917",
-          "onContainer": "#FFE7E5E4"
+          "onContainer": "#FFE7E5E4",
+          "containerHover": "#FF25211F"
         }
       },
       "web": {
@@ -323,12 +353,14 @@
         "light": {
           "accent": "#FF52525B",
           "container": "#FFE4E4E7",
-          "onContainer": "#FF3F3F46"
+          "onContainer": "#FF3F3F46",
+          "containerHover": "#FFDBDBDE"
         },
         "dark": {
           "accent": "#FFA1A1AA",
           "container": "#FF18181B",
-          "onContainer": "#FFE4E4E7"
+          "onContainer": "#FFE4E4E7",
+          "containerHover": "#FF202024"
         }
       },
       "web": {
@@ -344,12 +376,14 @@
         "light": {
           "accent": "#FF10B981",
           "container": "#FFD1FAE5",
-          "onContainer": "#FF065F46"
+          "onContainer": "#FF065F46",
+          "containerHover": "#FFC0F3DA"
         },
         "dark": {
           "accent": "#FF34D399",
           "container": "#FF064E3B",
-          "onContainer": "#FFA7F3D0"
+          "onContainer": "#FFA7F3D0",
+          "containerHover": "#FF005943"
         }
       },
       "web": {
@@ -363,12 +397,14 @@
         "light": {
           "accent": "#FFDC2626",
           "container": "#FFFECACA",
-          "onContainer": "#FF991B1B"
+          "onContainer": "#FF991B1B",
+          "containerHover": "#FFFDBDBD"
         },
         "dark": {
           "accent": "#FFF87171",
           "container": "#FF450A0A",
-          "onContainer": "#FFFECACA"
+          "onContainer": "#FFFECACA",
+          "containerHover": "#FF540C0D"
         }
       },
       "web": {
@@ -382,12 +418,14 @@
         "light": {
           "accent": "#FFB45309",
           "container": "#FFFEF3C7",
-          "onContainer": "#FF78350F"
+          "onContainer": "#FF78350F",
+          "containerHover": "#FFF7EAB3"
         },
         "dark": {
           "accent": "#FFFBBF24",
           "container": "#FF451A03",
-          "onContainer": "#FFFDE68A"
+          "onContainer": "#FFFDE68A",
+          "containerHover": "#FF531F02"
         }
       },
       "web": {
@@ -401,12 +439,14 @@
         "light": {
           "accent": "#FF4338CA",
           "container": "#FFE0E7FF",
-          "onContainer": "#FF312E81"
+          "onContainer": "#FF312E81",
+          "containerHover": "#FFD5DEFB"
         },
         "dark": {
           "accent": "#FF818CF8",
           "container": "#FF1E1B4B",
-          "onContainer": "#FFC7D2FE"
+          "onContainer": "#FFC7D2FE",
+          "containerHover": "#FF26225C"
         }
       },
       "web": {
@@ -420,12 +460,14 @@
         "light": {
           "accent": "#FF0F766E",
           "container": "#FFCCFBF1",
-          "onContainer": "#FF134E4A"
+          "onContainer": "#FF134E4A",
+          "containerHover": "#FFB9F4E8"
         },
         "dark": {
           "accent": "#FF2DD4BF",
           "container": "#FF042F2E",
-          "onContainer": "#FF99F6E4"
+          "onContainer": "#FF99F6E4",
+          "containerHover": "#FF033938"
         }
       },
       "web": {

@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { PNG } from 'pngjs';
+import { MARKERS } from '../page/contract.ts';
+import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, untilDrawn, wentWithPage, type Placed } from './native.ts';
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** A screenshot: a background, then rectangles drawn in order. */
+function picture(width: number, height: number, shapes: Array<{ x: number; y: number; w: number; h: number; colour: string }>, background = '#f5f5f5') {
+	const png = new PNG({ width, height });
+	const fill = (x0: number, y0: number, w: number, h: number, colour: string) => {
+		const [r, g, b] = rgb(colour);
+		for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++)
+			for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) {
+				const i = 4 * (y * width + x);
+				png.data[i] = r;
+				png.data[i + 1] = g;
+				png.data[i + 2] = b;
+				png.data[i + 3] = 255;
+			}
+	};
+	fill(0, 0, width, height, background);
+	for (const s of shapes) fill(s.x, s.y, s.w, s.h, s.colour);
+	return PNG.sync.write(png);
+}
+
+/** The three markers as `paint` draws them on a control: 10×6 CSS px at 3× pixel ratio. */
+function markers(cx: number, top: number, bottom: number, dpr = 3) {
+	const w = 10 * dpr,
+		h = 6 * dpr;
+	return [
+		{ x: cx - w / 2, y: top - h / 2, w, h, colour: MARKERS[0] },
+		{ x: cx - w / 2, y: (top + bottom) / 2 - h / 2, w, h, colour: MARKERS[1] },
+		{ x: cx - w / 2, y: bottom - h / 2, w, h, colour: MARKERS[2] }
+	];
+}
+
+const control = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, colour: '#1565c0' });
+
+test('finds one set of markers and taps its middle', () => {
+	const png = picture(1080, 2340, [control(100, 1000, 600, 150), ...markers(400, 1012, 1138)]);
+	assert.deepEqual(findMarkers(png), { found: { x: 400, y: 1075 } });
+});
+
+test('finds markers at a fractional pixel ratio, with blended edges', () => {
+	const shapes = [control(100, 500, 400, 120), ...markers(300, 510, 610, 2.625)].map((s) => ({
+		...s,
+		x: Math.round(s.x),
+		y: Math.round(s.y),
+		w: Math.round(s.w),
+		h: Math.round(s.h)
+	}));
+	// A ring around each marker, halfway between its colour and the control's.
+	const rings = shapes.slice(1).map((s) => {
+		const [r, g, b] = rgb(s.colour).map((c, i) => Math.round((c + rgb('#1565c0')[i]) / 2));
+		return { x: s.x - 1, y: s.y - 1, w: s.w + 2, h: s.h + 2, colour: '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('') };
+	});
+	const png = picture(720, 1280, [shapes[0], ...rings, ...shapes.slice(1)]);
+	const result = findMarkers(png);
+	assert.ok('found' in result, JSON.stringify(result));
+	assert.ok(Math.abs(result.found.x - 300) <= 1 && Math.abs(result.found.y - 560) <= 1);
+});
+
+test('missing: no marker anywhere, with the screen size for the message', () => {
+	const png = picture(720, 1280, [control(100, 500, 400, 120)]);
+	assert.deepEqual(findMarkers(png), { missing: true, screen: { width: 720, height: 1280 } });
+});
+
+test('covered: the bottom marker under a bar', () => {
+	// A bottom bar over the lower half of the blue marker.
+	const png = picture(1080, 2340, [control(100, 2100, 600, 150), ...markers(400, 2112, 2238), { x: 0, y: 2238, w: 1080, h: 102, colour: '#202124' }]);
+	const result = findMarkers(png);
+	assert.equal('covered' in result && result.seen, 3);
+});
+
+test('covered: only some colours seen', () => {
+	const png = picture(1080, 2340, markers(400, 1012, 1138).slice(0, 2));
+	assert.deepEqual(findMarkers(png), { covered: true, seen: 2 });
+});
+
+test('covered: markers out of order are not a set', () => {
+	const [top, mid, bottom] = markers(400, 1012, 1138);
+	const png = picture(1080, 2340, [{ ...top, y: bottom.y }, mid, { ...bottom, y: top.y }]);
+	assert.ok('covered' in findMarkers(png));
+});
+
+test('covered: markers not in one column are not a set', () => {
+	const [top, mid, bottom] = markers(400, 1012, 1138);
+	const png = picture(1080, 2340, [top, { ...mid, x: mid.x + 120 }, bottom]);
+	assert.ok('covered' in findMarkers(png));
+});
+
+test('ambiguous: two copies of the control, without a prediction', () => {
+	const png = picture(1080, 2340, [...markers(300, 600, 700), ...markers(300, 1600, 1700)]);
+	assert.deepEqual(findMarkers(png), { ambiguous: true, count: 2 });
+});
+
+test('the prediction picks the copy where the control should be', () => {
+	const png = picture(1080, 2340, [...markers(300, 600, 700), ...markers(300, 1600, 1700)]);
+	assert.deepEqual(findMarkers(png, { at: { x: 310, y: 1640 }, radius: 120 }), { found: { x: 300, y: 1650 } });
+});
+
+test('a near miss: a wrong prediction falls back to the whole screen', () => {
+	const png = picture(1080, 2340, markers(800, 300, 400));
+	assert.deepEqual(findMarkers(png, { at: { x: 200, y: 1800 }, radius: 100 }), { found: { x: 800, y: 350 } });
+});
+
+test('a prediction that cuts the set in half still finds it on the whole screen', () => {
+	const png = picture(1080, 2340, markers(500, 900, 1100));
+	assert.deepEqual(findMarkers(png, { at: { x: 500, y: 920 }, radius: 60 }), { found: { x: 500, y: 1000 } });
+});
+
+test('a prediction outside the screen is harmless', () => {
+	const png = picture(720, 1280, markers(360, 600, 680));
+	assert.deepEqual(findMarkers(png, { at: { x: -500, y: 5000 }, radius: 40 }), { found: { x: 360, y: 640 } });
+});
+
+test('markersGone: true with no marker colour on screen, false with any one left', () => {
+	assert.equal(markersGone(picture(720, 1280, [control(100, 500, 400, 120)])), true);
+	assert.equal(markersGone(picture(720, 1280, [{ x: 10, y: 10, w: 1, h: 1, colour: MARKERS[2] }])), false);
+});
+
+test('markersGone near the set looks only there', () => {
+	// A marker colour far away (the app's own, or a copy of the control) does not count ...
+	const png = picture(720, 1280, [{ x: 10, y: 10, w: 4, h: 4, colour: MARKERS[0] }]);
+	assert.equal(markersGone(png, { at: { x: 360, y: 900 }, radius: 100 }), true);
+	// ... one left where the set was does.
+	assert.equal(markersGone(picture(720, 1280, [{ x: 350, y: 880, w: 4, h: 4, colour: MARKERS[1] }]), { at: { x: 360, y: 900 }, radius: 100 }), false);
+});
+
+test('a control is sought again only when it left its place: a hidden one fails', () => {
+	const marked = { x: 16, y: 190, width: 288, height: 44 };
+	assert.equal(leftItsPlace(marked, { ...marked }), false, 'hidden where it stands');
+	assert.equal(leftItsPlace(marked, { ...marked, y: 190.6 }), false, 'the same place, a fraction of a pixel off');
+	assert.equal(leftItsPlace(marked, undefined), false, 'taken off the page');
+	assert.equal(leftItsPlace(marked, { ...marked, y: 1260 }), true, 'pushed down by a list that came in above it');
+});
+
+test('a control went with the page only when the scroll moved it, by as much', () => {
+	const at = (y: number, scrollY: number, x = 17) => ({
+		rect: { x, y, width: 460, height: 52 },
+		viewport: { innerWidth: 494, innerHeight: 249, devicePixelRatio: 2, visual: { offsetLeft: 0, offsetTop: 0, width: 494, height: 249, scale: 1 }, scrollX: 0, scrollY }
+	});
+	assert.equal(wentWithPage(at(181, 72), at(231, 22.2)), true, 'thrown back from 72 to 22 (Firefox 115, a phone on its side)');
+	assert.equal(wentWithPage(at(181, 72), at(231, 72)), false, 'pushed down in a page that stood still');
+	assert.equal(wentWithPage(at(181, 72), at(281, 22)), false, 'moved by more than the page');
+	assert.equal(wentWithPage(at(181, 72), at(181, 22)), false, 'fixed: it did not move');
+	assert.equal(wentWithPage(at(181, 72), at(231, 22, 40)), false, 'moved across as well');
+});
+
+test('a control is sought again only once it and the window hold still in two looks', async () => {
+	const at = (y: number, high: number) =>
+		({ rect: { x: 20, y, width: 80, height: 40 }, viewport: { innerHeight: high, visual: { offsetTop: 0, height: high } } }) as unknown as Placed;
+	const watch = async (looks: (Placed | null)[]) => {
+		let now = 0;
+		let seen = 0;
+		const still = await holdsStill(
+			async () => looks[Math.min(seen++, looks.length - 1)] ?? null,
+			async (ms) => void (now += ms),
+			() => now
+		);
+		return { still, seen, now };
+	};
+	assert.deepEqual(await watch([at(500, 540)]), { still: true, seen: 2, now: 600 }, 'still from the start');
+	// The keyboard leaves: the control keeps its place, the window grows.
+	assert.deepEqual(await watch([at(500, 330), at(500, 480), at(500, 540), at(500, 540)]), { still: true, seen: 4, now: 1800 }, 'the window first');
+	assert.equal((await watch([at(500, 540), null])).still, false, 'taken off the page');
+	let y = 0;
+	const moving = await watch(Array.from({ length: 30 }, () => at((y += 5), 540)));
+	assert.equal(moving.still, false, 'never still');
+	assert.ok(moving.now >= 5000 && moving.now < 6000, `given up after ${moving.now} ms`);
+});
+
+test('a control in an open dialog not drawn yet is looked for again, for 5 s at most', async () => {
+	const unseen = '1 matching, input "PIN": opacity 0 on dialog.dialog.sm "Scegli un PIN"';
+	const watch = async (looks: string[]) => {
+		let now = 0;
+		let seen = 0;
+		const { last, ms } = await untilDrawn(
+			{ why: looks[0]! },
+			async () => ({ why: looks[Math.min(++seen, looks.length - 1)]! }),
+			async (time) => void (now += time),
+			() => now
+		);
+		return { why: last.why, seen, ms };
+	};
+	assert.deepEqual(await watch([unseen, unseen, unseen, '']), { why: '', seen: 3, ms: 600 }, 'drawn at the third look');
+	assert.deepEqual(await watch([unseen]), { why: unseen, seen: 25, ms: 5000 }, 'never drawn: it still fails');
+	assert.deepEqual(await watch([unseen, '1 matching, input "PIN": pressable now', '']), { why: '', seen: 2, ms: 400 }, 'drawn between a look and its reason');
+	const elsewhere = '1 matching, button "Esci": opacity 0 on div.menu';
+	assert.deepEqual(await watch([elsewhere]), { why: elsewhere, seen: 0, ms: 0 }, 'a menu that opened invisible fails at once');
+	assert.deepEqual(await watch([unseen, elsewhere]), { why: elsewhere, seen: 1, ms: 200 }, 'another reason ends the looking');
+	assert.equal(notDrawnYet('1 matching, button "OK": no box (0x0 at 0,0) in dialog.sm'), false);
+});

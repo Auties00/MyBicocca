@@ -117,4 +117,29 @@
 		--s-fg: var(--on-gold-container);
 		--s-icon: var(--gold);
 	}
+
+	/* A long status takes a second line. */
+	:global(html[data-large-text]) .status {
+		block-size: auto;
+		min-block-size: 26px;
+		padding-block: max(4px, 0.35em);
+		white-space: normal;
+	}
+
+	/* In a zoomed page its words wrap, or it would be wider than its card. */
+	@media (width < 320px) {
+		.status {
+			block-size: auto;
+			min-block-size: 22px;
+			max-inline-size: 100%;
+			padding-block: 3px;
+			line-height: 1.2;
+			white-space: normal;
+			overflow-wrap: break-word;
+		}
+
+		.status :global(svg) {
+			flex: none;
+		}
+	}
 </style>

@@ -37,16 +37,48 @@
 	"calendar_free_week": "Settimana libera.",
 	"calendar_next_event": "Prossimo impegno: {date}",
 	"calendar_more_events": "+{count}",
-	"calendar_more_events_label": [
+	"calendar_more_events_range_label": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Ancora 1 impegno",
-				"countPlural=other": "Ancora {count} impegni"
+				"countPlural=one": "+1 altro, dalle {start} alle {end}",
+				"countPlural=other": "+{count} altri, dalle {start} alle {end}"
 			}
 		}
 	],
+	"calendar_more_events_at_label": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "+1 altro, alle {time}",
+				"countPlural=other": "+{count} altri, alle {time}"
+			}
+		}
+	],
+	"calendar_stack_member_label": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{name}, {position} di 1 impegno: mostra tutti",
+				"countPlural=other": "{name}, {position} di {count} impegni: mostra tutti"
+			}
+		}
+	],
+	"calendar_stack_subtitle": "{date} · {range}",
+	"calendar_more_events_short": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "+1 altro",
+				"countPlural=other": "+{count} altri"
+			}
+		}
+	],
+	"calendar_list_open_day": "Apri giorno",
 	"calendar_agenda_today": "Oggi",
 	"calendar_agenda_selected": "Selezionato",
 	"calendar_agenda_expand": "Espandi l’agenda",

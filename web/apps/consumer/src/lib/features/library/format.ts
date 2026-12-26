@@ -10,12 +10,15 @@ import { capitalize } from '#lib/format/names.ts';
 import { formatPercent } from '#lib/format/numbers.ts';
 import { romeDate } from '#lib/format/rome.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { bookingZone, compactLibraryName } from './catalog.ts';
 import {
+	checkInPhase,
 	durationParts,
 	occupancyLevel,
 	type LiveStatus,
 	type OccupancyLevel,
-	type Reservation
+	type Reservation,
+	type ZoneColor
 } from './model.ts';
 
 /** Word joiners around the dash, so "14:30–16:30" never breaks across lines. */
@@ -38,6 +41,56 @@ export function relativeDay(date: Date, now: number): string {
 	if (distance === 0) return m.library_today();
 	if (distance === 1) return m.library_tomorrow();
 	return capitalize(formatWeekday(date, 'short').replace('.', ''));
+}
+
+/** "Oggi", "Domani", else "Gio 29 ott"; `date` is on the library's wall clock. */
+export function bookingDay(date: Date, now: number): string {
+	const distance = calendarDays(romeDate(now), date);
+	return distance === 0 || distance === 1
+		? relativeDay(date, now)
+		: capitalize(formatDate(date, 'weekdayDayMonth').replace('.', ''));
+}
+
+/** "16:00–18:30", never broken across lines. */
+export function bookingTime(reservation: Reservation): string {
+	return timeRange(reservation.start, reservation.end);
+}
+
+/** "Posto R 42", unless the seat's own name already says what it is ("Posto 101", "Carrel 3"). */
+export function seatLabel(seatShort: string): string {
+	return /^(?:posto |seat |carrel)/i.test(seatShort) || seatShort === ''
+		? seatShort
+		: m.library_seat_number({ seat: seatShort });
+}
+
+/** "Posto R 42 · Centrale". */
+export function seatAndLibrary(reservation: Reservation): string {
+	return [seatLabel(reservation.seatShort), compactLibraryName(reservation)]
+		.filter(Boolean)
+		.join(' · ');
+}
+
+const zoneNames: Partial<Record<ZoneColor, () => string>> = {
+	red: m.library_zone_red,
+	yellow: m.library_zone_yellow,
+	green: m.library_zone_green,
+	lilac: m.library_zone_lilac,
+	blue: m.library_zone_blue,
+	orange: m.library_zone_orange
+};
+
+/** "Zona Rossa", where the seat tells its zone. */
+export function bookingZoneName(reservation: Reservation): string | undefined {
+	const zone = bookingZone(reservation);
+	return zone && zoneNames[zone]?.();
+}
+
+/** Where a booking stands, in a word or two. */
+export function bookingStatus(reservation: Reservation, now: number): string {
+	const phase = checkInPhase(reservation, now);
+	if (phase === 'ended') return m.library_booking_ended();
+	if (reservation.startsAt <= now) return m.library_ongoing();
+	return phase === 'open' ? m.library_starting_soon() : m.library_bookings_upcoming();
 }
 
 /** "domani alle 08:50", inside a sentence; `date` is on the library's wall clock. */

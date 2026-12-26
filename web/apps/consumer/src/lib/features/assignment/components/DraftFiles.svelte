@@ -104,4 +104,28 @@
 		color: var(--course-ink);
 		font-weight: 600;
 	}
+
+	/* A file is told by the end of its name: in enlarged text and on a phone less than 390 px wide it is whole. */
+	:global(html[data-large-text]) .name {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	@media (width < 390px) {
+		.name {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* On a zoomed page the name goes under the icon and the button: between them it had three letters' width. */
+	@media (width < 280px) {
+		.text {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.file > :global(:last-child) {
+			grid-column: 3;
+		}
+	}
 </style>

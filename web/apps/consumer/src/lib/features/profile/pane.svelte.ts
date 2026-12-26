@@ -4,7 +4,7 @@ import { page } from '$app/state';
 import { careerInView } from '#lib/data/careerInView.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { shell } from '#lib/shell/shell.svelte.ts';
-import { compact, expanded } from '#lib/ui/media.ts';
+import { UprightQuery, compact, expanded, panesSplit } from '#lib/ui/media.ts';
 
 /*
  * Beside the navigation rail the Profile is a pane over the page the student is on: opening it,
@@ -35,6 +35,21 @@ export function profileIsPage(): boolean {
 /** Whether `url` is an address of the Profile. */
 export function isProfileUrl(url: Pick<URL, 'pathname'>): boolean {
 	return url.pathname === ROOT || url.pathname.startsWith(`${ROOT}/`);
+}
+
+/*
+ * As `min-width`: Chrome before 104 matches no range (`width >= …`), and the build rewrites the style
+ * sheets' ranges, not this one.
+ */
+const roomBeside = new UprightQuery('(min-width: 1280px)', false);
+
+/**
+ * Whether the course at `url` opens beside the libretto rather than on a page of its own: where the
+ * Profile's page is wide enough to hold both (from 1280 px, beside the sidebar) and the panes split at
+ * all. Never one opened from elsewhere: a course of the study plan stays in the study plan.
+ */
+export function opensBesideLibretto(url: Pick<URL, 'pathname'>): boolean {
+	return isProfileUrl(url) && panesSplit && roomBeside.current && profileIsPage();
 }
 
 function profileState(): ProfileState | undefined {

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import Kbd from './Kbd.svelte';
+	import { roomIn, topHolder } from './topHolder.ts';
 	import { tooltipId, tooltipState } from './tooltip.svelte.ts';
 
 	let el = $state<HTMLElement>();
@@ -9,14 +11,50 @@
 	const gap = 8;
 	const margin = 8;
 
+	/* Without a layer of its own it would show under the dialog its button is in. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
+
+	type Shown = NonNullable<typeof tooltipState.current>;
+
+	function place(tip: HTMLElement, shown: Shown, holder: HTMLElement | undefined) {
+		const room = roomIn(holder);
+		const a = shown.anchor.getBoundingClientRect();
+		const w = tip.offsetWidth;
+		const h = tip.offsetHeight;
+		let side = shown.placement;
+		if (side === 'top' && a.top - h - gap < room.top + margin) side = 'bottom';
+		else if (side === 'bottom' && a.bottom + h + gap > room.bottom - margin) side = 'top';
+		else if (side === 'right' && a.right + w + gap > room.right - margin) side = 'left';
+		else if (side === 'left' && a.left - w - gap < room.left + margin) side = 'right';
+
+		let left =
+			side === 'left'
+				? a.left - w - gap
+				: side === 'right'
+					? a.right + gap
+					: a.left + a.width / 2 - w / 2;
+		let top =
+			side === 'top'
+				? a.top - h - gap
+				: side === 'bottom'
+					? a.bottom + gap
+					: a.top + a.height / 2 - h / 2;
+		left = Math.min(Math.max(left, room.left + margin), room.right - w - margin);
+		top = Math.min(Math.max(top, room.top + margin), room.bottom - h - margin);
+		x = left - room.origin.x;
+		y = top - room.origin.y;
+	}
+
 	$effect(() => {
 		const shown = tooltipState.current;
 		if (!el) return;
 		if (!shown) {
-			if (el.matches(':popover-open')) el.hidePopover();
+			if (isPopoverOpen(el)) el.hidePopover();
 			return;
 		}
-		if (!el.matches(':popover-open')) {
+		const holder = layered ? undefined : topHolder(shown.anchor);
+		if (holder && el.parentElement !== holder) holder.append(el);
+		if (!isPopoverOpen(el)) {
 			/* Throws while another popover is opening (a menu opened from the keyboard): skip this one. */
 			try {
 				el.showPopover();
@@ -24,45 +62,25 @@
 				return;
 			}
 		}
-		const a = shown.anchor.getBoundingClientRect();
-		const w = el.offsetWidth;
-		const h = el.offsetHeight;
-		let place = shown.placement;
-		if (place === 'top' && a.top - h - gap < margin) place = 'bottom';
-		else if (place === 'bottom' && a.bottom + h + gap > innerHeight - margin) place = 'top';
-		else if (place === 'right' && a.right + w + gap > innerWidth - margin) place = 'left';
-		else if (place === 'left' && a.left - w - gap < margin) place = 'right';
-
-		let left =
-			place === 'left'
-				? a.left - w - gap
-				: place === 'right'
-					? a.right + gap
-					: a.left + a.width / 2 - w / 2;
-		let top =
-			place === 'top'
-				? a.top - h - gap
-				: place === 'bottom'
-					? a.bottom + gap
-					: a.top + a.height / 2 - h / 2;
-		left = Math.min(Math.max(left, margin), innerWidth - w - margin);
-		top = Math.min(Math.max(top, margin), innerHeight - h - margin);
-		x = left;
-		y = top;
+		place(el, shown, holder);
 	});
 </script>
 
 <svelte:window
-	onscroll={() => tooltipState.current && tooltipState.release(tooltipState.current.anchor)}
+	onscroll={() => {
+		const shown = tooltipState.scrolled() ? tooltipState.current : null;
+		if (el && shown) place(el, shown, layered ? undefined : topHolder(shown.anchor));
+	}}
 />
 
+<!-- A tooltip with nothing to say, fading out, is no tooltip: it has the role only while shown. -->
 <div
 	bind:this={el}
 	id={tooltipId}
 	class="tooltip"
 	popover="manual"
-	role="tooltip"
-	style:translate="{x}px {y}px"
+	role={tooltipState.current ? 'tooltip' : undefined}
+	style:transform="translate({x}px, {y}px)"
 >
 	{#if tooltipState.current}
 		<span>{tooltipState.current.text}</span>

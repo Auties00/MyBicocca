@@ -47,6 +47,7 @@
 	import Recap from './Recap.svelte';
 	import TimeSlots from './TimeSlots.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		serviceId: number;
@@ -75,6 +76,9 @@
 	let timeAsked = $state(false);
 	let confirming = $state(false);
 	let busy = $state(false);
+	/* A booking of this page may have gone through: said as long as it is open. */
+	let unclear = $state(false);
+	let unclearNotice = $state<HTMLElement>();
 
 	const columns = $derived(width >= THREE_COLUMNS ? 3 : width >= TWO_COLUMNS ? 2 : 1);
 	const offering = $derived(flow.offering);
@@ -99,11 +103,8 @@
 		known ? displayName(known.name) : settled ? m.appointments_booking_heading() : ''
 	);
 	const eyebrow = $derived(section && sectionLabels[section]());
-	const subtitle = $derived(
-		offering &&
-			`${m.appointments_minutes({ minutes: durationMinutes(offering.durationSeconds) })} · ${
-				offering.virtual ? m.appointments_video_call() : offering.areaName
-			}`
+	const duration = $derived(
+		offering && m.appointments_minutes({ minutes: durationMinutes(offering.durationSeconds) })
 	);
 	const back = $derived(
 		step === 'details'
@@ -210,10 +211,11 @@
 
 	/*
 	 * The dialog hands the focus back to the Book button; when the time was lost meanwhile, it
-	 * goes on to the times, where another has to be picked, once the dialog has let it go.
+	 * goes on to the times, where another has to be picked, once the dialog has let it go. The time
+	 * may be the student's own, though: then it goes to the notice that says so.
 	 */
 	function closed() {
-		if (!flow.slot) requestAnimationFrame(focusTimes);
+		if (!flow.slot) requestAnimationFrame(() => (unclear ? reveal(unclearNotice) : focusTimes()));
 	}
 
 	async function change() {
@@ -267,6 +269,7 @@
 			outcomes.markBooked(scope, reservation);
 			code = reservation.code;
 		} catch (error) {
+			if (failureOutcome(error, true).note === 'unclear') unclear = true;
 			// The time may be the cause: the dialog tells by the day as it stands now.
 			await flow.daySchedule.refresh();
 			throw error;
@@ -295,7 +298,7 @@
 		return errorMessage(failure);
 	}
 
-	const notes: Record<NonNullable<FailureOutcome['note']>, () => string> = {
+	const notes: Record<Exclude<FailureOutcome['note'], 'unclear' | null>, () => string> = {
 		released: m.appointments_booking_released,
 		held: m.appointments_booking_still_held,
 		pick_another: m.appointments_booking_pick_another
@@ -304,6 +307,8 @@
 	/* Told by the day as it stands after the failure: see failureOutcome. */
 	function describe(error: unknown): BookingFailure {
 		const outcome = failureOutcome(error, flow.slot !== undefined);
+		if (outcome.note === 'unclear')
+			return { message: m.appointments_booking_unclear(), retry: false, unclear: true };
 		return {
 			message: outcome.taken ? m.appointments_booking_taken() : reason(outcome.cause),
 			note: outcome.note ? notes[outcome.note]() : undefined,
@@ -450,11 +455,31 @@
 	{/if}
 {/snippet}
 
+<!-- The portal's names (the desk, its place) are Italian: lang marks them in English. -->
+{#snippet subtitle()}
+	{duration} ·
+	{#if offering?.virtual}{m.appointments_video_call()}{:else}<span lang="it"
+			>{offering?.areaName}</span
+		>{/if}
+{/snippet}
+
 <!-- A focused flow: on phones the step bar takes the tab bar's place while a slot is picked. -->
 <Page width="dashboard" tabBar={!(ready && offering && !flow.noAvailability)}>
-	<PageHeader {eyebrow} {title} {subtitle} {back} loading={!settled} />
+	<PageHeader
+		{eyebrow}
+		{title}
+		titleLang={known ? 'it' : undefined}
+		subtitle={offering ? subtitle : undefined}
+		{back}
+		loading={!settled}
+	/>
 
 	<div class="body" {@attach measure}>
+		{#if unclear}
+			<div tabindex="-1" bind:this={unclearNotice}>
+				<Banner tone="warning" message={m.appointments_booking_unclear()} role="status" />
+			</div>
+		{/if}
 		{#if setupError && !ready}
 			<ErrorState
 				title={m.appointments_setup_failed()}
@@ -512,7 +537,7 @@
 				</div>
 			{/if}
 
-			{#if flow.slotGone}
+			{#if flow.slotGone && !unclear}
 				<Banner tone="warning" message={m.appointments_slot_gone()} role="status" />
 			{/if}
 
@@ -527,7 +552,7 @@
 				<div class="single pick">
 					{@render calendar()}
 					{@render times()}
-					<div class="bar">
+					<div class="bar" {@attach pinIfRoom(12)}>
 						<div class="bar-text">
 							<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
 							<p class="bar-when" aria-live="polite">
@@ -683,6 +708,12 @@
 		box-shadow: var(--elev-3), var(--inner-light);
 	}
 
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+	}
+
 	.bar-text {
 		flex: 1;
 		min-inline-size: 0;
@@ -696,5 +727,24 @@
 	.bar-when {
 		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* On a short screen the bar, taller with its text, would cover the days: it stays at the page's end. */
+	@media (height < 700px) {
+		:global(html[data-large-text]) .bar {
+			position: static;
+		}
+	}
+
+	/* On a zoomed page the step stands over its button: beside it, it had a letter's width. */
+	@media (width < 320px) {
+		.bar {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+		}
+
+		.bar-text {
+			flex-basis: 8rem;
+		}
 	}
 </style>

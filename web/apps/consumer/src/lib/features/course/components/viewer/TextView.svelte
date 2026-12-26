@@ -3,6 +3,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { m } from '#lib/paraglide/messages.js';
+	import { barsUnpinned, onBarsUnpinned } from '#lib/ui/shellBars.ts';
 	import { CHUNK_LINES, decodeText, TextLines } from '../../file/text.ts';
 
 	interface Props {
@@ -22,6 +23,14 @@
 	   so a long log costs only what is read. Built chunks stay. */
 	const built = $derived(new SvelteSet<number>(text.chunks > 1 ? [0, 1] : [0]));
 
+	/** The page scrolls, and not this region, which is then as long as the file. */
+	let withPage = $state(barsUnpinned());
+	$effect(() => {
+		const look = () => void (withPage = barsUnpinned());
+		look();
+		return onBarsUnpinned(look);
+	});
+
 	let observer = $state.raw<IntersectionObserver>();
 
 	function scroller(element: HTMLElement) {
@@ -33,7 +42,7 @@
 					watcher.unobserve(entry.target);
 				}
 			},
-			{ root: element, rootMargin: '150% 0px' }
+			{ root: withPage ? null : element, rootMargin: '150% 0px' }
 		);
 		observer = watcher;
 		return () => watcher.disconnect();
@@ -84,10 +93,10 @@
 
 <style>
 	.text {
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		overflow: auto;
 		background: var(--surface);
-		overscroll-behavior: contain;
+		overscroll-behavior: contain var(--view-chain, contain);
 	}
 
 	pre {

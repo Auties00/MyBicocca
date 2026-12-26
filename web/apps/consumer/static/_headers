@@ -12,6 +12,10 @@
 /_app/immutable/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The files kept for offline use, as one, and their indexes (src/lib/offline): with this type the edge compresses them.
+/_app/immutable/bundles/*
+  Content-Type: text/plain
+
 # The basemap (style, glyphs, sprite, tiles): its path carries a content hash.
 /map-assets/*
   Cache-Control: public, max-age=31536000, immutable

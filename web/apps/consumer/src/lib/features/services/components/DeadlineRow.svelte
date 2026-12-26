@@ -80,14 +80,20 @@
 </li>
 
 <style>
+	/* The card goes under the date where the room beside it, less its padding, holds no long word: 8.5 em,
+	   at the size the text is drawn. There the rail has no width, and shows nothing. */
 	.row {
 		--date-w: 52px;
 		--rail-w: 24px;
+		--gap: 10px;
+		--need: calc(136px * var(--text-scale, 1) + 48px);
+		--beside: calc(100% - var(--date-w) - var(--rail-w) - 2 * var(--gap));
+		--rail: min(var(--rail-w), max(0px, (var(--beside) - var(--need) + 0.2px) * 9999));
 		--node: var(--border-strong);
 		--ink: var(--text-muted);
-		display: grid;
-		grid-template-columns: var(--date-w) var(--rail-w) minmax(0, 1fr);
-		column-gap: 10px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px var(--gap);
 		padding-block-end: 10px;
 	}
 
@@ -102,6 +108,8 @@
 	}
 
 	.date {
+		flex: none;
+		inline-size: var(--date-w);
 		display: grid;
 		align-content: start;
 		justify-items: center;
@@ -125,9 +133,11 @@
 	}
 
 	.rail {
+		flex: none;
+		inline-size: var(--rail);
 		position: relative;
-		display: flex;
-		justify-content: center;
+		/* Room for the node's halo, 4 px out of a rail as wide as the node; none once the rail has no width. */
+		clip-path: inset(-20px -25%);
 	}
 
 	/* The rail runs through every row of a section, from the first node to the last. */
@@ -155,8 +165,10 @@
 	}
 
 	.node {
-		position: relative;
-		margin-block-start: 14px;
+		position: absolute;
+		inset-block-start: 14px;
+		inset-inline: 0;
+		margin-inline: auto;
 		inline-size: 18px;
 		block-size: 18px;
 		border-radius: 50%;
@@ -169,15 +181,17 @@
 	.continued .node {
 		inline-size: 10px;
 		block-size: 10px;
-		margin-block-start: 18px;
+		inset-block-start: 18px;
 		box-shadow: inset 0 0 0 3px var(--node);
 	}
 
 	.card {
+		flex: 1 1 min(100%, max(var(--need) - 0.2px, (var(--need) - var(--beside) - 0.2px) * 9999));
+		min-inline-size: 0;
 		position: relative;
 		display: grid;
 		gap: 4px;
-		padding: 13px 40px 14px 16px;
+		padding: 13px calc(40px + 18px * (var(--icon-scale) - 1)) 14px 16px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
@@ -191,7 +205,7 @@
 
 	@media (hover: hover) {
 		.card:hover {
-			background-image: linear-gradient(var(--state-hover));
+			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 			transition-duration: var(--dur-spring), 0s;
 		}
 
@@ -202,7 +216,7 @@
 	}
 
 	.card:active {
-		background-image: linear-gradient(var(--state-press));
+		background-image: linear-gradient(var(--state-press), var(--state-press));
 		transform: scale(0.99);
 		transition-duration: var(--dur-instant);
 	}
@@ -295,7 +309,7 @@
 	.dense {
 		--date-w: 40px;
 		--rail-w: 18px;
-		column-gap: 8px;
+		--gap: 8px;
 		padding-block-end: 8px;
 	}
 
@@ -307,12 +321,16 @@
 		padding-block-start: 10px;
 	}
 
+	.continued .date {
+		padding-block-start: 0;
+	}
+
 	.dense .day {
 		font-size: 1.5rem;
 	}
 
 	.dense .node {
-		margin-block-start: 12px;
+		inset-block-start: 12px;
 		inline-size: 14px;
 		block-size: 14px;
 		box-shadow:
@@ -322,7 +340,7 @@
 
 	.dense .card {
 		gap: 2px;
-		padding: 10px 36px 11px 14px;
+		padding: 10px calc(36px + 18px * (var(--icon-scale) - 1)) 11px 14px;
 		border-radius: var(--r-md);
 	}
 
@@ -334,7 +352,7 @@
 		.row {
 			--date-w: 40px;
 			--rail-w: 18px;
-			column-gap: 8px;
+			--gap: 8px;
 		}
 
 		.day {
@@ -342,7 +360,103 @@
 		}
 
 		.card {
-			padding-inline: 14px 34px;
+			padding-inline: 14px calc(34px + 18px * (var(--icon-scale) - 1));
+		}
+	}
+
+	/* The date keeps to its column, and the reason for the deadline wraps. */
+	:global(html[data-large-text]) .day {
+		font-size: min(1.75rem, 36px);
+	}
+
+	:global(html[data-large-text]) .dense .day {
+		font-size: min(1.5rem, 28px);
+	}
+
+	:global(html[data-large-text]) .month {
+		font-size: min(0.6875rem, 17px);
+		letter-spacing: 0.04em;
+	}
+
+	:global(html[data-large-text]) .when {
+		flex-shrink: 1;
+	}
+
+	:global(html[data-large-text]) .kicker {
+		letter-spacing: 0.02em;
+	}
+
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .detail {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .kicker-lead {
+		flex-wrap: wrap;
+		white-space: normal;
+	}
+
+	/* Below 390 px a card has two short lines for "Laboratorio di Programmazione Web": it takes a third. */
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/*
+	 * A phone's page zoomed to 200% (195 px on an iPhone): beside the date and the line two letters of
+	 * the deadline were left, and below 310 px "Appello · Entro 2 giorni" ran out of the card. The date
+	 * stands above its card, which takes the whole width and says all it has to. Asked of the window:
+	 * Safari 15 and Chrome 91 know no container queries, and a narrow one is not applied there
+	 * (legacyStyles.ts).
+	 */
+	@media (width < 310px) {
+		.row {
+			display: block;
+		}
+
+		.date,
+		.dense .date {
+			inline-size: auto;
+			display: flex;
+			align-items: baseline;
+			gap: 6px;
+			padding: 0 4px 6px;
+		}
+
+		.continued .date,
+		.rail,
+		.chevron {
+			display: none;
+		}
+
+		.month {
+			margin-block-start: 0;
+		}
+
+		.card,
+		.dense .card {
+			padding-inline: 14px;
+		}
+
+		.title,
+		.detail {
+			display: block;
+		}
+
+		.kicker-lead {
+			flex-wrap: wrap;
+			white-space: normal;
+		}
+
+		.when {
+			flex-shrink: 1;
+		}
+
+		.career {
+			white-space: normal;
 		}
 	}
 </style>

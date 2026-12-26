@@ -2,7 +2,16 @@
 	import '#lib/styles/index.css';
 	import { onMount, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { startWhenShown } from '#lib/data/preloadRecovery.ts';
+	import {
+		belongsHere,
+		leaveDocument,
+		onSlowToLeave,
+		retryLeaving
+	} from '#lib/features/auth/signInDocument.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
 	import { firstScreen } from '#lib/telemetry/loads.ts';
@@ -10,8 +19,10 @@
 	import { screenName } from '#lib/telemetry/screens.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
+	import TurnPhone from '#lib/ui/TurnPhone.svelte';
 
 	interface Props {
 		children: Snippet;
@@ -36,6 +47,36 @@
 		registerServiceWorker();
 		return trackViewportMetrics();
 	});
+	/*
+	 * The app has started once a page of its own is shown and stays a moment: not the error page,
+	 * which is drawn inside this layout too when a page's own code did not arrive (a stale
+	 * index.html after a deploy): counted as a start, its reloads would begin a fresh list each time
+	 * (preloadRecovery.ts) and the page would restart for ever.
+	 */
+	$effect(() => startWhenShown(page.error));
+
+	/*
+	 * The E-Learning sign-in and the app never share a document (see `signInDocument.ts`, which stops
+	 * the browser's back and forward first): any other way across loads the page instead.
+	 */
+	const fits = $derived(belongsHere(page.url.pathname));
+	$effect(() => {
+		if (!fits) leaveDocument();
+	});
+	/* The other side's page is slow to come: said, with a retry, instead of a page that does nothing. */
+	let slow = $state(false);
+	let retrying = $state(false);
+	$effect(() => onSlowToLeave(() => (slow = true)));
+	async function retry() {
+		retrying = true;
+		await retryLeaving();
+		retrying = false;
+	}
+	beforeNavigate(({ to, willUnload, cancel }) => {
+		if (willUnload || !to || belongsHere(to.url.pathname)) return;
+		cancel();
+		window.location.assign(to.url);
+	});
 
 	/*
 	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and
@@ -58,7 +99,24 @@
 	});
 </script>
 
-{@render children()}
+{#if slow}
+	<main class="slow">
+		<ErrorState size="page" message={m.common_error_timeout()} {retrying} onretry={retry} />
+	</main>
+{:else if fits}
+	{@render children()}
+{/if}
 
 <ToastHost />
 <TooltipHost />
+<TurnPhone />
+
+<style>
+	.slow {
+		display: grid;
+		place-items: center;
+		min-block-size: 100dvh;
+		padding: var(--sp-4) calc(var(--sp-4) + var(--safe-right)) var(--sp-4)
+			calc(var(--sp-4) + var(--safe-left));
+	}
+</style>

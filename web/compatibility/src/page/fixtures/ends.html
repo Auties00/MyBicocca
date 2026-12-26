@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A list that scrolls above the tab bar</title>
+<!-- The page scrolls by a little. Its last text is in a list with a box of its own, which ends above the
+     bar; the list goes on below it. -->
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	main { box-sizing: border-box; height: calc(100vh + 60px); padding-bottom: 64px; }
+	.list { height: 100%; margin: 0; overflow-y: auto; }
+	.list li { height: 40vh; }
+	nav { position: fixed; inset: auto 0 0; height: 60px; background: #eee; }
+</style>
+</head>
+<body>
+<main>
+	<ul class="list"><li>One</li><li>Two</li><li>Three</li><li>Four</li><li>Five</li><li>Six</li></ul>
+</main>
+<nav data-shell-tabbar><a href="#map">Map</a></nav>
+</body>
+</html>

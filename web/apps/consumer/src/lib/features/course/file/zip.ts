@@ -1,3 +1,5 @@
+import { inflateRaw } from '#lib/deflateRaw.ts';
+
 /** One file of a zip archive. */
 export interface ZipEntry {
 	/** The full path inside the archive. */
@@ -77,7 +79,7 @@ export function readZip(data: Uint8Array): ZipEntry[] {
 	return entries.sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
 }
 
-/** An entry's bytes, inflated with the browser's own decompressor. */
+/** An entry's bytes, inflated with the browser's own decompressor where it has one. */
 export async function extractZipEntry(
 	data: Uint8Array,
 	entry: ZipEntry
@@ -92,8 +94,5 @@ export async function extractZipEntry(
 	const compressed = data.slice(start, start + entry.compressedSize);
 	if (entry.method === 0) return compressed;
 	if (entry.method !== 8) throw new Error(`Unsupported zip method ${entry.method}`);
-	const stream = new Blob([compressed])
-		.stream()
-		.pipeThrough(new DecompressionStream('deflate-raw'));
-	return new Uint8Array(await new Response(stream).arrayBuffer());
+	return inflateRaw(compressed);
 }

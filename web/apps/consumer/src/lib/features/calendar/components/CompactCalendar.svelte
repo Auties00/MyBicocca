@@ -1,14 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import { monthOf } from '#lib/format/days.ts';
+	import { monthOf, type IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
+	import type { IconPlace, TextPlace } from '#lib/ui/labelRoom.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import { barsUnpinned } from '#lib/ui/shellBars.ts';
 	import type { CalendarController } from '../controller.svelte.ts';
 	import { monthName, weekSpan, weekdayDay } from '../format.ts';
 	import AgendaList from './AgendaList.svelte';
@@ -35,11 +39,46 @@
 		if (view !== initialView) switchedView = true;
 	});
 
-	let drag = $state(0);
+	/** The gap between the agenda sheet and the legend. */
+	const SHEET_GAP = 16;
+
+	let drag = $state.raw<{ from: IsoDate; by: number }>();
 	let agendaProgress = $state(0);
 	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
 	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
+	/* The day's heading does not scroll away from under the button: the label gives way to it. */
+	let heading = $state.raw<TextPlace>();
+	let fabIcon = $state.raw<IconPlace>();
 	let sheetRoom = $state(220);
+	let sheetHeight = $state(0);
+	/*
+	 * Room below the month for a collapsed sheet that covers it, so the page scrolls past it: the page
+	 * ends with the legend, and going on below it for the sheet's height and the gap it scrolls by just
+	 * what is covered.
+	 */
+	const sheetOverlap = $derived(sheetRoom < sheetHeight ? sheetHeight + SHEET_GAP : 0);
+
+	/*
+	 * The day just picked comes out from under the folded sheet, which may still rise for its date: by
+	 * what it covers of the day, and not at all where the day is in sight.
+	 */
+	let month = $state<HTMLElement>();
+	let sheetTop = $state(0);
+	let seenDate = untrack(() => date);
+	let pickedAt = -Infinity;
+	$effect(() => {
+		const top = sheetTop;
+		if (date !== seenDate) {
+			seenDate = date;
+			pickedAt = performance.now();
+		}
+		if (!month || performance.now() - pickedAt > 500 || untrack(() => agendaProgress) > 0) return;
+		if (barsUnpinned()) return;
+		const day = month.querySelector(`[data-date="${date}"]`);
+		const covered = day ? day.getBoundingClientRect().bottom + 8 - top : 0;
+		if (covered > 0)
+			window.scrollBy({ top: covered, behavior: reducedMotion.current ? 'auto' : 'smooth' });
+	});
 
 	const segments = $derived([
 		{ value: 'day' as const, caption: m.calendar_view_day(), label: weekdayDay(date) },
@@ -66,13 +105,28 @@
 	/* The agenda sheet takes the room the month grid leaves, measured from the legend down. */
 	function measureRoom(legend: HTMLElement) {
 		const update = () => {
-			sheetRoom = Math.max(160, window.innerHeight - legend.getBoundingClientRect().bottom - 16);
+			// Measured as if scrolled to the top, where the sheet first opens.
+			sheetRoom =
+				window.innerHeight - legend.getBoundingClientRect().bottom - window.scrollY - SHEET_GAP;
 		};
-		const observer = new ResizeObserver(update);
+		// On the next frame: the room below the month is a part of the size followed here, and must not
+		// change while sizes are being told, which browsers report as an error of the page.
+		let frame = 0;
+		const observer = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(update);
+		});
 		observer.observe(legend);
+		// The legend moves without resizing when the month above it grows (fonts, the month's events).
+		if (legend.parentElement) observer.observe(legend.parentElement);
 		observer.observe(document.documentElement);
 		update();
-		return () => observer.disconnect();
+		const off = on(window, 'resize', update);
+		return () => {
+			off();
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
 	}
 
 	function pick(day: string) {
@@ -122,11 +176,11 @@
 							onpick={(day) => ctl.goTo(day)}
 						/>
 					</div>
-					<CalendarTimeline {ctl} ondrag={(fraction) => (drag = fraction)} />
+					<CalendarTimeline {ctl} ondrag={(by) => (drag = { from: date, by })} />
 				{:else if view === 'week'}
 					<CalendarTimeline {ctl} />
 				{:else}
-					<div class="month">
+					<div class="month" style:padding-block-end="{sheetOverlap}px" bind:this={month}>
 						<MonthGrid
 							month={monthOf(date)}
 							byDay={data.byDay}
@@ -140,7 +194,14 @@
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
 					</div>
-					<AgendaSheet collapsed={sheetRoom} bind:progress={agendaProgress}>
+					<AgendaSheet
+						room={sheetRoom}
+						bind:collapsed={sheetHeight}
+						bind:foldedTop={sheetTop}
+						bind:progress={agendaProgress}
+						bind:heading
+						button={fabIcon}
+					>
 						{#snippet children(expanded)}
 							<AgendaList
 								{date}
@@ -169,6 +230,8 @@
 	flaggedHint={ctl.anyHidden ? m.calendars_some_hidden() : undefined}
 	fade={fabFade}
 	spacer={false}
+	clearOf={view === 'month' ? heading : undefined}
+	bind:iconAt={fabIcon}
 	onclick={ctl.calendars.showList}
 />
 
@@ -230,5 +293,10 @@
 		display: grid;
 		gap: var(--sp-5);
 		padding: var(--sp-1) var(--gutter) 0;
+	}
+
+	/* The agenda follows the month there (AgendaSheet): nothing covers its end. */
+	:global(html[data-bars-unpinned]) .month {
+		padding-block-end: var(--sp-5) !important;
 	}
 </style>

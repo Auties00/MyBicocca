@@ -1,0 +1,616 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after, before } from 'node:test';
+import { ANDROID_LEVELS, ANDROID_TEXT, mayTurn } from './android.ts';
+import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
+import { partHas } from '../suite/context.ts';
+import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
+import { SWEEP_SHARDS, targets } from './matrix.ts';
+import { inParts, whole } from './parts.ts';
+import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, RISKY, share } from './plan.ts';
+import { expired, quarantine, quarantined } from './quarantine.ts';
+import { MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
+import {
+	CheckedTarget,
+	ipadWithoutLayouts,
+	type Durations,
+	type Screen,
+	type Target,
+	type TargetOf
+} from './schema.ts';
+import { lowest, old } from './support.ts';
+
+/** Every file a test writes, removed at the end. */
+let root: string;
+before(() => (root = mkdtempSync(join(tmpdir(), 'matrix-'))));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const of = <K extends Target['kind']>(kind: K) =>
+	targets.filter((t): t is TargetOf<K> => t.kind === kind);
+const ios = of('ios');
+const android = of('android');
+const desktop = of('desktop');
+
+test('unique jobs on allowed runners', () => {
+	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
+	for (const t of targets) assert.ok(t.runner in RUNNERS, `${t.id}: ${t.runner}`);
+});
+
+// ── Quarantine ───────────────────────────────────────────────────────────────────────────────────
+const entry = {
+	reason: 'The runner image lost its GPU stand-in',
+	issue: 'https://github.com/owner/repo/issues/12',
+	expires: '2026-12-20'
+};
+
+test('a quarantine entry is set on its target, and one naming no target or issue fails', () => {
+	const [first, second] = targets;
+	const held = quarantined([first, second], { [first.id]: entry });
+	assert.deepEqual(held[0].quarantine, entry);
+	assert.equal(held[1].quarantine, undefined);
+	assert.equal(first.quarantine, quarantine[first.id], 'the list given is not changed');
+	// A target run in parts is named without them, and held in all.
+	const parts = targets.filter((t) => whole(t) === 'android-29-tablet-chrome-2');
+	assert.deepEqual(quarantined(parts, { 'android-29-tablet-chrome-2': entry }).map((t) => t.quarantine), [entry, entry]);
+	assert.throws(() => quarantined([first], { nobody: entry }), /names no target: nobody/);
+	assert.throws(
+		() => quarantined([first], { [first.id]: { ...entry, issue: 'https://example.com/12' } }),
+		/links no GitHub issue/
+	);
+	assert.throws(() => quarantined([first], { [first.id]: { ...entry, reason: 'flaky' } }));
+	assert.throws(() => quarantined([first], { [first.id]: { ...entry, expires: 'soon' } }));
+});
+
+test('a quarantine holds through its expiry day and not after', () => {
+	assert.equal(expired(entry, '2026-12-19'), false);
+	assert.equal(expired(entry, '2026-12-20'), false);
+	assert.equal(expired(entry, '2026-12-21'), true);
+	assert.equal(expired(entry, '2027-01-01'), true);
+});
+
+test("the matrix's own quarantine entries are all on targets", () => {
+	assert.doesNotThrow(() => quarantined(targets, quarantine));
+	for (const t of targets) assert.equal(t.quarantine, quarantine[whole(t)], t.id);
+});
+
+// ── Platforms ────────────────────────────────────────────────────────────────────────────────────
+test('every iOS release has three iPhones and two iPads, one screen each', () => {
+	const versions = IOS.map((r) => r.version);
+	assert.equal(versions[0], lowest.safari, 'from the oldest supported Safari');
+	assert.equal(new Set(versions).size, versions.length, 'each release once');
+	versions.slice(1).forEach((v, i) => assert.ok(below(versions[i], v), `${versions[i]} before ${v}`));
+	for (const { version } of IOS) {
+		// A target run in parts (IOS_PARTS) is still one target: counted once, by its first part.
+		const safari = ios.filter((t) => t.version === version && t.browser === 'safari' && (t.part?.index ?? 1) === 1);
+		assert.equal(
+			safari.filter((t) => t.family === 'phone' && t.device.startsWith('iPhone')).length,
+			3
+		);
+		assert.equal(
+			safari.filter((t) => t.family === 'tablet' && t.device.startsWith('iPad')).length,
+			2
+		);
+	}
+	for (const t of ios) {
+		assert.equal(RUNNERS[t.runner], 'macos', t.id);
+		assert.equal(t.runner === 'xcode-27', parseInt(t.version) >= 27, t.id);
+	}
+});
+
+test('an iOS release left out comes back only with its note taken out', () => {
+	for (const version of Object.keys(IOS_LEFT_OUT)) {
+		assert.ok(!IOS.some((r) => r.version === version), `${version} is in IOS and in IOS_LEFT_OUT`);
+		assert.deepEqual(
+			targets.filter((t) => t.kind === 'ios' && t.version === version).map((t) => t.id),
+			[],
+			`no ${version} target while IOS_LEFT_OUT says why it is not tested`
+		);
+	}
+});
+
+test('below the oldest supported Safari, one iOS past app.html\'s gate (allowed) and one below it (turned away)', () => {
+	assert.ok(below(IOS_UNSUPPORTED, IOS_GATE), 'turned away: below the gate');
+	assert.ok(!below(IOS_ALLOWED, IOS_GATE) && below(IOS_ALLOWED, lowest.safari), 'allowed: past the gate, not supported');
+	assert.ok(!below(lowest.safari, lowest.safari));
+	assert.ok(below('9.3', '15.5'));
+	assert.deepEqual(
+		ios.filter((t) => below(t.version, lowest.safari)).map((t) => t.version).sort(),
+		[IOS_UNSUPPORTED, IOS_ALLOWED].sort()
+	);
+});
+
+test('Firefox and the in-app views run on iOS', () => {
+	for (const browser of ['firefox', 'sfsafariviewcontroller', 'wkwebview'] as const)
+		assert.ok(
+			ios.some((t) => t.browser === browser),
+			browser
+		);
+	const firefox = ios.filter((t) => t.browser === 'firefox');
+	assert.deepEqual(new Set(firefox.map((t) => t.screen.bars)), new Set(['top', 'bottom']));
+});
+
+test('Chrome and Firefox run on every Android level and family', () => {
+	for (const browser of ['chrome', 'firefox'] as const)
+		for (const level of ANDROID_LEVELS) {
+			const families = [
+				...new Set(android.filter((t) => t.api === level && t.browser === browser && t.chrome !== 'image').map((t) => t.family))
+			].sort();
+			const expected =
+				parseInt(level) >= 34 ? ['foldable', 'phone', 'tablet'] : ['phone', 'tablet'];
+			assert.deepEqual(families, expected, `${browser} ${level}`);
+		}
+	// The image's own Chrome on the oldest level of the matrix.
+	assert.deepEqual(
+		new Set(android.filter((t) => t.chrome === 'image').map((t) => t.api)),
+		new Set([ANDROID_LEVELS[0]])
+	);
+	assert.equal(
+		android.find((t) => t.browser === 'firefox' && t.api === '31')?.browserVersion,
+		String(lowest.firefox)
+	);
+});
+
+test('Opera runs on Android 11, on phones and tablets; Samsung Internet and Edge are not tested', () => {
+	const opera = android.filter((t) => t.browser === 'opera');
+	for (const t of opera) {
+		assert.equal(t.api, '30', t.id);
+		assert.equal(t.image, 'google_apis', t.id);
+	}
+	// Android 11 is below the Pixel Fold's Android 14: no foldable.
+	assert.deepEqual(new Set(opera.map((t) => t.family)), new Set(['phone', 'tablet']));
+	// Published for ARM only, which no emulator here runs (config/android.ts): no target of either.
+	for (const browser of ['samsung', 'edge']) assert.ok(!android.some((t) => (t.browser as string) === browser), browser);
+});
+
+test('Chrome 138 on Android 9 keeps its address bar at the top; the other Chromes move theirs', () => {
+	const old = android.filter((t) => t.browser === 'chrome' && t.chrome === 'pinned' && t.api === '28' && t.family === 'phone');
+	assert.ok(old.length);
+	for (const t of old) assert.deepEqual(t.screens.map((s) => s.bars), ['top'], t.id);
+	assert.ok(android.some((t) => t.browser === 'chrome' && t.api !== '28' && t.screens.some((s) => s.bars === 'bottom')));
+});
+
+test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => {
+	assert.ok(android.some((t) => t.browser === 'customtabs' && t.host));
+	assert.ok(android.some((t) => t.browser === 'webview' && t.browserVersion));
+});
+
+/** An Android job's emulator: its id without the numbers of its part and its configuration. */
+const emulatorOf = (id: string) => whole({ id }).replace(/-\d$/, '');
+
+test('ids name no browser release that changes with the pins', () => {
+	for (const t of android) {
+		assert.match(whole(t), /-[1-3]$/, `${t.id}: the configuration's number`);
+		assert.doesNotMatch(emulatorOf(t.id), /-\d+$/, t.id);
+	}
+});
+
+test('each Android emulator has one to three screens, one target each, derived from its id alone', () => {
+	const android = of('android').filter((t) => (t.part?.index ?? 1) === 1);
+	// One configuration per target, numbered from 1 with none missing: a phone and a foldable three, a tablet two.
+	const byEmulator = new Map<string, string[]>();
+	for (const t of android) {
+		assert.equal(t.screens.length, 1, t.id);
+		byEmulator.set(emulatorOf(t.id), [...(byEmulator.get(emulatorOf(t.id)) ?? []), whole(t)]);
+	}
+	for (const [emulator, ids] of byEmulator) {
+		assert.ok(ids.length >= 1 && ids.length <= 3, emulator);
+		assert.deepEqual(ids, ids.map((_, i) => `${emulator}-${i + 1}`), emulator);
+		// The configurations of one emulator differ, as when one job ran them all.
+		const shapes = android.filter((t) => emulatorOf(t.id) === emulator).map((t) => JSON.stringify(t.screens[0]));
+		assert.equal(new Set(shapes).size, shapes.length, emulator);
+	}
+	assert.equal(seed('android-34-phone-chrome'), seed('android-34-phone-chrome'));
+	assert.notEqual(seed('android-34-phone-chrome'), seed('android-35-phone-chrome'));
+	// Built again in another process, after other modules, the screens are the same.
+	const again = spawnSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`const { targets } = await import(${JSON.stringify(new URL('./matrix.ts', import.meta.url).href)});` +
+				'console.log(JSON.stringify(targets.filter((t) => t.kind === "android")))'
+		],
+		{ encoding: 'utf8' }
+	);
+	assert.equal(again.status, 0, again.stderr);
+	assert.deepEqual(JSON.parse(again.stdout), JSON.parse(JSON.stringify(of('android'))));
+});
+
+// ── Spread ───────────────────────────────────────────────────────────────────────────────────────
+/** Each distinct value of `key` across `screens`. */
+const values = <K extends keyof Screen>(screens: Screen[], key: K) =>
+	new Set(screens.map((s) => s[key]));
+
+/** Asserts that every value of `a` meets every value of `b` on some screen. */
+function pairwise<A, B>(
+	what: string,
+	screens: readonly { a: A; b: B }[],
+	as: readonly A[],
+	bs: readonly B[]
+) {
+	const seen = new Set(screens.map(({ a, b }) => JSON.stringify([a, b])));
+	const missing = as.flatMap((a) =>
+		bs.filter((b) => !seen.has(JSON.stringify([a, b]))).map((b) => `${a}×${b}`)
+	);
+	assert.deepEqual(missing, [], what);
+}
+
+const androidScreens = android.flatMap((t) => t.screens.map((s) => ({ t, s })));
+const iosScreens = ios.map((t) => ({ t, s: t.screen }));
+/** The screens that may be turned on their side: tablets and unfolded foldables (android.ts `mayTurn`). */
+const androidTurning = androidScreens.filter(({ t, s }) => mayTurn(t.family, s.posture));
+const ipads = iosScreens.filter(({ t }) => t.family === 'tablet');
+const BARS = ['top', 'bottom'] as const;
+const BOOL = [false, true] as const;
+
+test('every bar position, text size, theme, cutout and posture gets the full suite', () => {
+	const all = androidScreens.map(({ s }) => s);
+	for (const browser of ['chrome', 'firefox'] as const) {
+		const phones = android
+			.filter((t) => t.browser === browser && t.family === 'phone')
+			.flatMap((t) => t.screens);
+		for (const bars of BARS) assert.ok(values(phones, 'bars').has(bars), `${browser} ${bars}`);
+	}
+	for (const browser of ['chrome', 'firefox'] as const) {
+		const text = values(
+			android.filter((t) => t.browser === browser).flatMap((t) => t.screens),
+			'text'
+		);
+		assert.deepEqual([...text].sort(), [...ANDROID_TEXT].sort(), browser);
+	}
+	for (const posture of ['closed', 'half', 'open'] as const)
+		assert.ok(values(all, 'posture').has(posture), posture);
+	assert.ok(all.some((s) => s.displaySize && s.displaySize < 320));
+	const iphone = ios.filter((t) => t.family === 'phone' && t.browser === 'safari');
+	for (const { version } of IOS) {
+		const bars = values(
+			iphone.filter((t) => t.version === version).map((t) => t.screen),
+			'bars'
+		);
+		const expected = parseInt(version) >= 26 ? ['bottom', 'compact', 'top'] : ['bottom', 'top'];
+		assert.deepEqual([...bars].sort(), expected, version);
+	}
+	// Separate and compact on every iPad that has the setting; none chosen where it has not.
+	for (const t of ios.filter((t) => t.family === 'tablet'))
+		assert.equal(t.screen.bars === undefined, ipadWithoutLayouts(t.version), t.id);
+	assert.deepEqual(
+		values(
+			ios.filter((t) => t.family === 'tablet' && !ipadWithoutLayouts(t.version)).map((t) => t.screen),
+			'bars'
+		),
+		new Set(['top', 'compact'])
+	);
+	assert.deepEqual(
+		[
+			...values(
+				iosScreens.map(({ s }) => s),
+				'text'
+			)
+		].sort(),
+		[...IOS_TEXT].sort()
+	);
+});
+
+test('phones and closed foldables stay upright; tablets and unfolded foldables are turned in some jobs', () => {
+	const upright = (what: string, screens: readonly { t: { id: string }; s: { turned: boolean } }[]) =>
+		assert.deepEqual(screens.filter(({ s }) => s.turned).map(({ t }) => t.id), [], what);
+	upright('Android phones', androidScreens.filter(({ t }) => t.family === 'phone'));
+	upright('closed foldables', androidScreens.filter(({ s }) => s.posture === 'closed'));
+	upright('iPhones', iosScreens.filter(({ t }) => t.family === 'phone'));
+	for (const [what, screens] of [
+		['Android tablets', androidTurning.filter(({ t }) => t.family === 'tablet')],
+		['half-folded foldables', androidTurning.filter(({ s }) => s.posture === 'half')],
+		['open foldables', androidTurning.filter(({ s }) => s.posture === 'open')],
+		['iPads', ipads],
+		['iPads of the oldest supported iOS', ipads.filter(({ t }) => t.version === lowest.safari)]
+	] as const)
+		assert.deepEqual(new Set(screens.map(({ s }) => s.turned)), new Set([true, false]), what);
+});
+
+test('no two settings always go together: every pair of key values meets somewhere', () => {
+	const withBars = androidScreens.filter(({ s }) => s.bars);
+	pairwise(
+		'Android navigation × bars',
+		withBars.map(({ s }) => ({ a: s.navigation, b: s.bars })),
+		['gestural', 'threebutton'],
+		BARS
+	);
+	// Bars move only on a phone's screen and a closed foldable's, which stay upright: no pair with landscape.
+	pairwise(
+		'Android text × landscape, on tablets and unfolded foldables',
+		androidTurning.map(({ s }) => ({ a: s.text, b: s.turned })),
+		ANDROID_TEXT,
+		BOOL
+	);
+	pairwise(
+		'Android cutout × navigation',
+		androidScreens.map(({ s }) => ({ a: s.cutout, b: s.navigation })),
+		['none', 'tall', 'corner', 'hole'],
+		['gestural', 'threebutton']
+	);
+	pairwise(
+		'Android dark × family',
+		androidScreens.map(({ t, s }) => ({ a: s.dark, b: t.family })),
+		BOOL,
+		['phone', 'tablet', 'foldable']
+	);
+	pairwise(
+		'Android dark × landscape, on tablets and unfolded foldables',
+		androidTurning.map(({ s }) => ({ a: s.dark, b: s.turned })),
+		BOOL,
+		BOOL
+	);
+	// A display size under 320 dp is a phone's, and phones stay upright: it meets the dark theme instead.
+	pairwise(
+		'Android display size × dark, on phones',
+		androidScreens
+			.filter(({ t }) => t.family === 'phone')
+			.map(({ s }) => ({ a: s.displaySize !== undefined, b: s.dark })),
+		BOOL,
+		BOOL
+	);
+	pairwise(
+		'Android posture × dark',
+		androidScreens.map(({ s }) => ({ a: s.posture, b: s.dark })),
+		['closed', 'half', 'open'],
+		BOOL
+	);
+	pairwise(
+		'iOS text × landscape, on iPads',
+		ipads.map(({ s }) => ({ a: s.text, b: s.turned })),
+		IOS_TEXT,
+		BOOL
+	);
+	pairwise(
+		'iOS dark × family',
+		iosScreens.map(({ t, s }) => ({ a: s.dark, b: t.family })),
+		BOOL,
+		['phone', 'tablet']
+	);
+	// The compact bar and the light theme met landscape only on iPhones, which now stay upright: two iPads
+	// are turned by name (ios.ts TURNED_IPADS).
+	pairwise(
+		'iOS dark × landscape, on iPads',
+		ipads.map(({ s }) => ({ a: s.dark, b: s.turned })),
+		BOOL,
+		BOOL
+	);
+	pairwise(
+		'iOS bars × landscape, on iPads',
+		ipads.filter(({ s }) => s.bars).map(({ s }) => ({ a: s.bars, b: s.turned })),
+		['top', 'compact'],
+		BOOL
+	);
+	pairwise(
+		'iOS dark × Pro model',
+		iosScreens.map(({ t, s }) => ({ a: s.dark, b: t.device.includes('Pro') })),
+		BOOL,
+		BOOL
+	);
+});
+
+// ── Rules enforced by the schema ────────────────────────────────────────────────────────────────
+test('the schema refuses settings a browser or screen cannot have', () => {
+	const phone = android.find((t) => t.browser === 'chrome' && t.family === 'phone')!;
+	const screen = phone.screens[0];
+	const refused = (target: object, message: RegExp) => {
+		const result = CheckedTarget.safeParse(target);
+		assert.ok(!result.success, String(message));
+		assert.match(result.error.message, message);
+	};
+	refused({ ...phone, screens: [{ ...screen, density: 320, displaySize: 300 }] }, /not both/);
+	refused(
+		{ ...phone, chrome: 'image', screens: [{ ...screen, bars: 'bottom' }] },
+		/cannot move its bar/
+	);
+	refused(
+		{ ...phone, browser: 'opera', chrome: undefined, screens: [{ ...screen, bars: 'top' }] },
+		/cannot move/
+	);
+	refused(
+		{ ...phone, family: 'tablet', screens: [{ ...screen, bars: 'top' }] },
+		/phone-sized screen/
+	);
+	refused({ ...phone, browser: 'webview', chrome: undefined }, /pinned at/);
+	refused({ ...phone, browser: 'firefox', chrome: undefined }, /pinned at/);
+	refused({ ...desktop[0], scale: 1.75 }, /display scaling/);
+	const iphone = ios.find((t) => t.browser === 'safari' && t.version === '15.5')!;
+	refused({ ...iphone, screen: { ...iphone.screen, bars: 'compact' } }, /iOS 26/);
+	refused({ ...iphone, browser: 'wkwebview', screen: { ...iphone.screen, bars: 'top' } }, /in-app/);
+	refused({ ...iphone, screen: { ...iphone.screen, density: 3 } }, /Android setting/);
+});
+
+// ── Desktop ──────────────────────────────────────────────────────────────────────────────────────
+test('desktop: Safari once, Windows scaling, Beta report-only, old releases by rule', () => {
+	assert.deepEqual(
+		desktop.filter((t) => t.browser === 'safari' && t.channel === 'stable').map((t) => t.id),
+		['macos-26-safari']
+	);
+	assert.equal(of('old').filter((t) => t.browser === 'safari').length, 0);
+	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
+		for (const scale of [1.25, 1.5])
+			assert.ok(
+				desktop.some((t) => t.browser === browser && t.scale === scale && RUNNERS[t.runner] === 'windows'),
+				`${browser} ${scale}`
+			);
+	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
+		assert.ok(
+			desktop.some((t) => t.browser === browser && t.channel === 'beta'),
+			browser
+		);
+	for (const t of targets)
+		assert.equal(t.reportOnly, t.kind === 'desktop' && t.channel !== 'stable', t.id);
+	assert.deepEqual(
+		of('old').map((t) => `${t.browser}-${t.old}-${t.why}`),
+		old.map((o) => `${o.browser}-${o.version}-${o.why}`)
+	);
+	for (const t of of('old'))
+		assert.equal(
+			t.runner,
+			t.browser === 'firefox' && t.old < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04'
+		);
+	const pictured = desktop.filter((t) => t.pictures);
+	for (const browser of ['chrome', 'firefox', 'safari'] as const)
+		assert.equal(pictured.filter((t) => t.browser === browser).length, 1, `one ${browser} pictures every page`);
+	assert.equal(pictured.length, 3);
+});
+
+// Whether every page is swept exactly once is the suite's test: it owns how shards share the pages.
+test('every width sweep has each of its shards exactly once', () => {
+	for (const browser of ['chrome', 'firefox', 'safari'] as const) {
+		const shards = of('sweep')
+			.filter((t) => t.browser === browser)
+			.map((t) => t.shard)
+			.sort();
+		assert.deepEqual(shards, [...Array(SWEEP_SHARDS).keys()], browser);
+	}
+});
+
+// ── Order and slots ──────────────────────────────────────────────────────────────────────────────
+/** A durations.json exactly as the publish module writes it. */
+const durationsFile = (minutes: Record<string, number>) => {
+	const file = join(mkdtempSync(join(root, 'durations-')), 'durations.json');
+	const durations: Durations = {
+		measured: '2026-12-19T22:10:00Z',
+		run: 'https://github.com/owner/repo/actions/runs/123',
+		minutes
+	};
+	writeFileSync(file, JSON.stringify(durations, null, '\t') + '\n');
+	return file;
+};
+
+test('longest first, the shortest left every few, from measured durations', () => {
+	const jobs = desktop.slice(0, 9);
+	// Job i took 10 × (i + 1) minutes: the last is the longest.
+	const durations = readDurations(
+		durationsFile(Object.fromEntries(jobs.map((t, i) => [t.id, 10 * (i + 1)])))
+	)!;
+	assert.equal(INTERLEAVE, 4);
+	const order = ordered(jobs, durations).map((t) => jobs.findIndex((j) => j.id === t.id));
+	// Longest three, then the shortest, and so on until the two ends meet.
+	assert.deepEqual(order, [8, 7, 6, 0, 5, 4, 3, 1, 2]);
+	// A job not measured gets its estimate (75 minutes for a desktop): between 70 and 80.
+	const partial = { ...durations, minutes: { [jobs[0].id]: 80, [jobs[1].id]: 70 } };
+	assert.deepEqual(
+		ordered([jobs[1], jobs[2], jobs[0]], partial).map((t) => t.id),
+		[jobs[0].id, jobs[2].id, jobs[1].id]
+	);
+});
+
+test("the risky targets start first, each group's quick jobs still between them", () => {
+	// Every name in the pattern still names a target.
+	for (const id of ['android-33-phone-firefox-3-part1', 'android-34-foldable-chrome-3-part2', 'android-30-phone-opera-3-part1', 'ios-26.5-phone-3-part1', 'opera', 'vivaldi', 'chrome-141', 'windows-2025-firefox-125'])
+		assert.ok(RISKY.test(id) && targets.some((t) => t.id === id), id);
+	for (const id of ['android-33-phone-chrome-2-part1', 'ios-27.2-phone-firefox', 'chrome-140', 'windows-2025-firefox'])
+		assert.ok(!RISKY.test(id), id);
+	for (const { group, targets: own } of plan(targets, undefined)) {
+		const inTurn = own.filter((_, i) => (i + 1) % INTERLEAVE).map((t) => RISKY.test(t.id));
+		assert.ok(!inTurn.slice(inTurn.indexOf(false)).includes(true), group);
+	}
+});
+
+test('a durations file in another format fails, and none means estimates', () => {
+	const dir = mkdtempSync(join(root, 'durations-'));
+	assert.equal(readDurations(join(dir, 'none.json')), undefined);
+	writeFileSync(join(dir, 'bad.json'), JSON.stringify({ seconds: { x: 60 } }));
+	assert.throws(() => readDurations(join(dir, 'bad.json')));
+	writeFileSync(
+		join(dir, 'neg.json'),
+		JSON.stringify({ measured: '2026-12-19T00:00:00Z', minutes: { x: -1 } })
+	);
+	assert.throws(() => readDurations(join(dir, 'neg.json')));
+});
+
+test('every target is in the group its system and kind say, on a runner whose slots it takes', () => {
+	const group = (id: string) => groupOf(targets.find((t) => whole(t) === id)!);
+	assert.equal(group('android-33-phone-chrome-1'), 'Android 9 to 13');
+	assert.equal(group('android-34-phone-chrome-1'), 'Android 14 to 17');
+	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
+	assert.equal(group('brave'), 'Linux');
+	assert.equal(group('chrome-91'), 'Older browsers');
+	assert.equal(group('macos-26-safari'), 'macOS');
+	assert.equal(group('ios-15.5-phone-1'), 'iOS');
+	for (const t of targets)
+		assert.equal(MAC_GROUPS.includes(groupOf(t)), RUNNERS[t.runner] === 'macos', t.id);
+});
+
+test("a target is found by its job's name, and the run's other jobs are no target", () => {
+	for (const t of targets) assert.equal(targetOfJob(jobName(groupOf(t), t.id)), t.id);
+	for (const name of ['Prototypes / opera', 'opera', 'Check, test & build', 'Linux'])
+		assert.equal(targetOfJob(name), undefined, name);
+});
+
+test('slots go where the time is, one at least to each group and none beyond its jobs', () => {
+	const group = (minutes: number, jobs = 100) => ({ minutes, jobs });
+	assert.deepEqual(share([group(600), group(300), group(10)], 6), [3, 2, 1]);
+	assert.deepEqual(share([group(600, 2), group(10)], 9), [2, 7]);
+	assert.deepEqual(share([group(600, 2), group(10, 1)], 9), [2, 1]);
+	assert.throws(() => share([group(1), group(1)], 1), /1 slots cannot serve 2 groups/);
+});
+
+test("one matrix per group within the free plan's slots, two kept free", () => {
+	const plans = plan(targets, undefined);
+	assert.deepEqual(
+		plans.map((p) => p.group),
+		[...GROUPS]
+	);
+	assert.equal(
+		plans.reduce((n, p) => n + p.targets.length, 0),
+		targets.length
+	);
+	for (const p of plans) {
+		assert.ok(p.targets.length > 0 && p.targets.length < MAX_JOBS, p.group);
+		assert.ok(p.maxParallel >= 1 && p.maxParallel <= p.targets.length, p.group);
+		for (const t of p.targets) assert.equal(groupOf(t), p.group, t.id);
+	}
+	const slots = (own: typeof plans) => own.reduce((n, p) => n + p.maxParallel, 0);
+	assert.equal(slots(plans.filter((p) => MAC_GROUPS.includes(p.group))), SLOTS.macos);
+	assert.equal(slots(plans), SLOTS.total - SLOTS.reserved);
+});
+
+test('grouping lengthens the run by no more than a fifth', () => {
+	const plans = plan(targets, undefined).filter((p) => !MAC_GROUPS.includes(p.group));
+	const minutes = (list: readonly Target[]) => list.reduce((sum, t) => sum + minutesOf(t), 0);
+	const slots = plans.reduce((n, p) => n + p.maxParallel, 0);
+	const together = minutes(plans.flatMap((p) => p.targets)) / slots;
+	const apart = Math.max(...plans.map((p) => minutes(p.targets) / p.maxParallel));
+	assert.ok(apart <= together * 1.2, `${Math.round(apart / 60)} h, not ${Math.round(together / 60)} h`);
+});
+
+test("the outputs carry each group's matrix and slots, and parse back to the targets", () => {
+	const lines = Object.fromEntries(
+		outputs(plan(targets, undefined))
+			.trim()
+			.split('\n')
+			.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
+	);
+	const groups = (output: string): { group: string; targets: string; 'max-parallel': number }[] =>
+		JSON.parse(lines[output]).include;
+	assert.deepEqual(groups('groups-macos').map((g) => g.group), [...MAC_GROUPS]);
+	const all = [...groups('groups'), ...groups('groups-macos')];
+	assert.deepEqual(all.map((g) => g.group), [...GROUPS]);
+	const ids: string[] = [];
+	for (const g of all) {
+		assert.ok(Number.isInteger(g['max-parallel']), g.group);
+		for (const t of JSON.parse(g.targets).include) ids.push(CheckedTarget.parse(t).id);
+	}
+	assert.deepEqual(ids.sort(), targets.map((t) => t.id).sort());
+});
+
+test('an iOS target run in parts: one job each, the same screen, every scenario in exactly one', () => {
+	const target = targets.find((t) => t.kind === 'ios' && !t.part);
+	if (target?.kind !== 'ios') throw Error('No iOS target');
+	const parts = inParts(target, 3);
+	assert.deepEqual(parts.map((p) => p.id), [1, 2, 3].map((k) => `${target.id}-part${k}`));
+	for (const part of parts) assert.deepEqual(part.screen, target.screen);
+	for (let n = 0; n < 50; n++) assert.equal(parts.filter((p) => partHas(n, p.part)).length, 1, `scenario ${n}`);
+	assert.deepEqual(inParts(target, 1), [target]);
+	assert.ok(partHas(7, undefined));
+	// The versions measured near the limit run in parts; every other target is one job.
+	assert.deepEqual(IOS_PARTS, { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 });
+	const counts: Readonly<Record<string, number>> = IOS_PARTS;
+	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, counts[t.version], t.id);
+});

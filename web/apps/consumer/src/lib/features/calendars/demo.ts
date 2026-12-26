@@ -1,3 +1,4 @@
+import { v4 as randomUUID } from 'uuid';
 import { academicYear } from '#lib/data/academicYear.ts';
 import { DemoExternalCalendars } from '#lib/demo/persona.ts';
 import { entryId, externalCalendarId, type ExternalCalendar, type ViewSettings } from './model.ts';
@@ -9,7 +10,7 @@ import { entryId, externalCalendarId, type ExternalCalendar, type ViewSettings }
  */
 export function demoExternalCalendars(
 	now: number,
-	newId: () => string = () => crypto.randomUUID()
+	newId: () => string = () => randomUUID()
 ): { calendars: ExternalCalendar[]; views: ViewSettings[] } {
 	const stamp = new Date(now).toISOString();
 	const year = academicYear(new Date(now));

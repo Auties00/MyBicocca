@@ -41,13 +41,26 @@ describe('AccountFavourites', () => {
 		expect(store.write.mock.calls[0][1].data).toEqual({ 1: true, 2: true, 3: true });
 	});
 
-	it('reads the stored choices once', async () => {
+	it('reads the stored choices once to show them, and again before each write', async () => {
 		store.read.mockResolvedValue(undefined);
 		const favourites = new AccountFavourites('a');
 		await favourites.load();
+		expect(store.read).toHaveBeenCalledOnce();
 		await favourites.set([1], true);
 		await favourites.set([1], false);
-		expect(store.read).toHaveBeenCalledOnce();
+		// Read again under the record's lock before each write: another tab's star stays.
+		expect(store.read).toHaveBeenCalledTimes(3);
 		expect(store.write.mock.calls.at(-1)?.[1].data).toEqual({ 1: false });
+	});
+
+	it('keeps both tabs’ stars, each starred in one tab', async () => {
+		let disk: unknown;
+		store.read.mockImplementation(async () => (disk === undefined ? undefined : { data: disk }));
+		store.write.mockImplementation(async (_key, value) => void (disk = value.data));
+		const [one, other] = [new AccountFavourites('a'), new AccountFavourites('a')];
+		await Promise.all([one.load(), other.load()]);
+		await one.set([1], true);
+		await other.set([2], true);
+		expect(disk).toEqual({ 1: true, 2: true });
 	});
 });

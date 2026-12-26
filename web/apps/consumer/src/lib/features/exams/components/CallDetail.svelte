@@ -222,12 +222,14 @@
 <style>
 	.call {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-5);
 		align-content: start;
 	}
 
 	.panel {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
@@ -278,6 +280,7 @@
 
 	.book {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-4);
 		padding: var(--sp-4) var(--sp-5) var(--sp-5);
 		border-block-start: 1px solid var(--hairline);
@@ -338,6 +341,8 @@
 
 		.cta > :global(.btn) {
 			inline-size: 100%;
+			/* Two lines on the narrowest phones, rather than a card wider than the screen. */
+			white-space: normal;
 		}
 	}
 
@@ -346,6 +351,17 @@
 		.notes {
 			corner-shape: squircle;
 			border-radius: calc(var(--r-lg) * 1.5);
+		}
+	}
+
+	/* The text goes under the date once a zoomed page leaves it a word's width beside it. */
+	@media (width < 320px) {
+		.when {
+			flex-wrap: wrap;
+		}
+
+		.when-text {
+			flex: 1 1 130px;
 		}
 	}
 </style>

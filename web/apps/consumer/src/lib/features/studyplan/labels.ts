@@ -107,12 +107,33 @@ export function optionName(option: PathOption): string {
 	return [optionTitle(option), ...facetsOf(option)].join(' · ');
 }
 
-/** Orientamento · profilo · part-time · languages, whatever the option has. */
-export function optionDetails(option: PathOption): string {
-	const languages = option.languages.map((language) =>
-		english() ? (language.en ?? language.it) : language.it
+/**
+ * A text Esse3 sent, with its language for `lang`: Italian (`it`) unless it is the English text
+ * Esse3 also sent, shown in English, or a code.
+ */
+export interface Esse3Text {
+	text: string;
+	lang: 'it' | undefined;
+}
+
+function facetPart(value: Facet): Esse3Text {
+	const en = english() ? value.descriptionEn : null;
+	return {
+		text: facetText(value),
+		lang: en === null && value.description !== null ? 'it' : undefined
+	};
+}
+
+/** Orientamento, profilo, part-time and languages, whatever the option has, each in its language. */
+export function optionDetails(option: PathOption): Esse3Text[] {
+	const facets = [option.orientamento, option.profilo, option.partTime].flatMap((facet) =>
+		facet ? [facetPart(facet)] : []
 	);
-	return [...facetsOf(option), ...languages].join(' · ');
+	const languages = option.languages.map((language): Esse3Text => {
+		const en = english() ? language.en : null;
+		return { text: en ?? language.it, lang: en === null ? 'it' : undefined };
+	});
+	return [...facets, ...languages];
 }
 
 export function approvalText(approval: Approval): string | undefined {

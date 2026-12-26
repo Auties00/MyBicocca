@@ -1,0 +1,126 @@
+// Every page at every configuration: the layout audit at each window size a desktop gives it (a phone
+// or tablet in its own screen configuration), with the browser's folding bars folded first, the sheet
+// a phone shows over the map and the month opened too, and, on phones offering WebGL, the map drawn.
+// The sign-in page of the production build as well, and the month on a small phone with its longest
+// date. The Profile beside the navigation rail is a pane over the calendar at its own address (the app's
+// features/profile/pane.svelte.ts), a page elsewhere: either way its address stays, and it shows.
+import { pages } from '../../config/pages.ts';
+import { area, scenario } from '../context.ts';
+import type { Device } from '../../devices/device.ts';
+import type { Site } from '../../site/contract.ts';
+import { boxes, fits, named, resize, type Box } from '../boxes.ts';
+import { arrived, audit, fatal, shown, sought, until, visit } from '../steps.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { messageOf } from '../../errors.ts';
+
+/**
+ * What the Profile's own heading says at each of its addresses (the app's profileView.ts): the page's
+ * header, or the pane's title. A course draws its own header, the course's name, as a page; as a pane
+ * its title says "Insegnamento".
+ */
+function profileTitle(route: string): string | undefined {
+	const at = route.split('?')[0];
+	if (at === 'profile') return 'Profilo';
+	if (at === 'profile/simulator') return 'Simulatore della media';
+	if (at === 'profile/exams') return 'Libretto';
+	return undefined;
+}
+
+/**
+ * The Profile, as a page or as the pane over the calendar: loaded beside the rail it goes by the
+ * calendar and comes back to its own address with the pane open. Its address must stay (or be the one
+ * it goes on to at its width: a course beside the list), and the Profile itself show: its body
+ * (`.profile`, the app's ProfileBody) in the page or the pane, under the heading its address has.
+ */
+async function profileShown(d: Device, site: Site, route: string) {
+	// As a page or a pane; a course beside the list from 1280 px (config/pages.ts' LANDS).
+	await arrived(d, site, route, { wait: true });
+	await shown(d, route);
+	const where = await until(
+		async () =>
+			(await d.call('seek', [{ css: 'dialog[open] .profile' }], { again: true })) === 'found'
+				? 'pane'
+				: (await d.call('seek', [{ css: 'main .profile' }], { again: true })) === 'found'
+					? 'page'
+					: 'neither',
+		(w) => w !== 'neither',
+		"the Profile's body, in its page or its pane"
+	);
+	const pane = where === 'pane';
+	const title = profileTitle(route);
+	if (pane) await sought(d, { css: 'dialog[open] h2.title', text: title ?? 'Insegnamento' });
+	else await sought(d, { css: 'main h1', text: title });
+}
+
+/** Small phones with the browser's bars showing: the folded agenda and the floating button share a line. */
+const LOW: Box[] = [
+	[320, 568],
+	[360, 640]
+];
+
+area(() => {
+	// "10 novembre": in Italian no date is wider in the heading's letters.
+	scenario('the month on a small phone, its longest date', async (_t, c) => {
+		const d = c.device;
+		const low = d.info.platform === 'desktop' ? LOW.filter((box) => fits(d, box)) : [];
+		const problems: string[] = [];
+		for (const box of low.length ? low : [undefined]) {
+			if (box) await resize(d, box);
+			await visit(d, c.site, 'calendar?view=month&date=2026-11-10');
+			try {
+				await audit(d, `the month at ${named(box)}`);
+			} catch (e) {
+				if (fatal(e)) throw e;
+				problems.push(messageOf(e));
+			}
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
+	scenario('page login', async (_t, c) => {
+		const d = c.device;
+		const sizes = boxes(d);
+		const problems: string[] = [];
+		await visit(d, c.site, 'login', { build: 'prod' });
+		for (const box of sizes) {
+			if (box) await resize(d, box);
+			await audit(d, `login at ${named(box)}`).catch((e: unknown) => problems.push(messageOf(e)));
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
+	for (const route of pages)
+		scenario(`page ${route}`, async (_t, c) => {
+			const d = c.device;
+			const sizes = boxes(d);
+			const profile = route.startsWith('profile');
+			if (sizes[0]) await resize(d, sizes[0]);
+			await visit(d, c.site, route, { redirect: profile });
+			const problems: string[] = [];
+			for (const box of sizes) {
+				if (box) await resize(d, box);
+				if (profile) await profileShown(d, c.site, route);
+				const where = named(box);
+				await audit(d, where).catch((e: unknown) => problems.push(messageOf(e)));
+				if (await d.call('openSheet', [])) {
+					await delay(700);
+					await audit(d, `${where} with the sheet open`).catch((e: unknown) => problems.push(messageOf(e)));
+					await d.call('closeSheet', []);
+					await delay(400);
+				}
+			}
+			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows: the
+			// emulators draw in software, and every iOS simulator runs with it off (WebGL brings down its
+			// GPU stand-in: config/ios.ts IOS_DRAWS_MAP), where the fallback is all there is.
+			if (route.split(/[/?]/)[0] === 'map') {
+				const map = await d.call('map', [], { again: true });
+				if (map.webgl2 && !c.site.noWebGL)
+					await until(() => d.call('map', [], { again: true }), (m) => m.drawn, 'the map to draw', 20_000).catch((e: unknown) =>
+						problems.push(messageOf(e))
+					);
+				else if (!map.fallback) problems.push(`No WebGL, and no fallback shown: ${JSON.stringify(map)}`);
+			}
+			await shown(d, route);
+			if (problems.length) throw Error(problems.join(' || '));
+		});
+});

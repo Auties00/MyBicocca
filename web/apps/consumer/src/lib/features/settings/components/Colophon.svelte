@@ -21,4 +21,15 @@
 	.part {
 		white-space: nowrap;
 	}
+
+	/* Long parts wrap. */
+	:global(html[data-large-text]) .part {
+		white-space: normal;
+	}
+
+	@media (width < 320px) {
+		.part {
+			white-space: normal;
+		}
+	}
 </style>

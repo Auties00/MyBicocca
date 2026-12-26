@@ -1,14 +1,28 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
+	import { v4 as randomUUID } from 'uuid';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconBrowser from '~icons/ph/browser';
 	import {
-		MOODLE_AUTH_CHANNEL,
+		MOODLE_REMOTE_PATH,
 		openRemoteMoodleLoginPopup,
 		prewarmRemoteMoodleBrowser,
-		type MoodleAuthChannelMessage,
+		type ElearningErrorCode,
 		type MoodleTokens
 	} from '#lib/api/auth/moodleAuth.ts';
+	import { canKeepHandoffs, openHandoff, takeTokens } from '../moodleHandoffStore.ts';
+	import {
+		listenForSignIn,
+		onReturnToTab,
+		sayLeft,
+		type SignInAnswer
+	} from '../moodleSignInChannel.ts';
+	import {
+		afterTaking,
+		onePerKey,
+		remoteLoginUrl,
+		type SignInMessageAction
+	} from '../moodleSignInProtocol.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -17,25 +31,69 @@
 	interface Props {
 		/** Called once Moodle mobile tokens arrive from the remote sign-in tab. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
-		/** Optional callback when the remote sign-in tab closes due to an error. */
-		onerror?: (message: string) => void;
+		/** Called, by its code, when the sign-in fails or its tokens can't be taken. */
+		onerror?: (code: ElearningErrorCode | 'unknown') => void;
+		/** Says how the sign-in works; left out where the window around it already does. */
+		intro?: boolean;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
+		/** Opens the sign-in again; by default under a state of this flow's own. */
+		launch?: () => Window | null;
+		/**
+		 * Whether a sign-in's state is one this flow opened: by default those of its own launches.
+		 * Only the flow holding the state takes the tokens and answers.
+		 */
+		accepts?: (state: string) => boolean;
 	}
 
-	let { onauthenticated, onerror, initialPopup = null }: Props = $props();
+	/** The states this flow opened sign-ins under, when it opens them itself. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
+	const issued = new Set<string>();
+
+	/**
+	 * Opens the sign-in under a new state, kept before the tokens can come (see `moodleHandoffStore.ts`);
+	 * where nothing can be kept, without one, the tokens then handed to this window alone. With no
+	 * window at all, it says the browser can't.
+	 */
+	function launchOwn(): Window | null {
+		const origin = window.location.origin;
+		let popup: Window | null;
+		if (canKeepHandoffs() === false) {
+			popup = openRemoteMoodleLoginPopup(origin);
+		} else {
+			const state = randomUUID();
+			issued.add(state);
+			popup = openRemoteMoodleLoginPopup(origin, remoteLoginUrl(origin, MOODLE_REMOTE_PATH, state));
+			void openHandoff(state, undefined, Date.now());
+		}
+		if (popup === null) {
+			authError = 'no_window';
+			stage = 'ready';
+		}
+		return popup;
+	}
+
+	let {
+		onauthenticated,
+		onerror,
+		intro = true,
+		initialPopup = null,
+		launch = launchOwn,
+		accepts = (state) => issued.has(state)
+	}: Props = $props();
 
 	const launchedOnOpen = untrack(() => initialPopup);
 
 	let stage = $state<'ready' | 'waiting'>(launchedOnOpen ? 'waiting' : 'ready');
 	let popupClosedEarly = $state(false);
-	let authError = $state<string | null>(null);
+	let authError = $state<ElearningErrorCode | 'unknown' | null>(null);
 
 	let activePopup: Window | null = launchedOnOpen;
-	let channel: BroadcastChannel | null = null;
 	let closePollTimer: ReturnType<typeof setInterval> | undefined;
 	let closeGraceTimer: ReturnType<typeof setTimeout> | undefined;
 	let handled = false;
+	/* This tab has the sign-in: a sign-in tab asking again is answered, so it never says it was lost. */
+	let delivered = false;
 
 	function stopWatchingPopup(): void {
 		clearInterval(closePollTimer);
@@ -71,13 +129,17 @@
 		popupClosedEarly = false;
 		authError = null;
 		stage = 'waiting';
-		const win = openRemoteMoodleLoginPopup();
+		const win = launch();
 		watchPopup(win);
 	}
 
 	function completeTokens(tokens: MoodleTokens, replyAck: () => void): void {
-		if (handled) return;
+		if (handled) {
+			if (delivered) replyAck();
+			return;
+		}
 		handled = true;
+		delivered = true;
 		stopWatchingPopup();
 		replyAck();
 		try {
@@ -88,7 +150,7 @@
 		void onauthenticated(tokens);
 	}
 
-	function handleRemoteError(message: string, replyAck: () => void): void {
+	function handleRemoteError(code: ElearningErrorCode | 'unknown', replyAck: () => void): void {
 		if (handled) return;
 		stopWatchingPopup();
 		replyAck();
@@ -101,66 +163,105 @@
 		popupClosedEarly = false;
 		if (onerror) {
 			handled = true;
-			onerror(message);
+			onerror(code);
 		} else {
-			authError = message;
+			authError = code;
 			stage = 'ready';
 		}
 	}
 
 	onMount(() => {
+		canKeepHandoffs();
 		if (!activePopup) {
 			prewarmRemoteMoodleBrowser();
 		}
 
-		let bc: BroadcastChannel | null = null;
-		if (typeof BroadcastChannel === 'function') {
-			bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
-			channel = bc;
-			bc.onmessage = (event: MessageEvent<unknown>) => {
-				const msg = event.data as MoodleAuthChannelMessage | null;
-				const replyAck = () => bc?.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage);
-				if (msg?.type === 'tokens') {
-					completeTokens(msg.tokens, replyAck);
-				} else if (msg?.type === 'error') {
-					handleRemoteError(msg.message, replyAck);
-				}
-			};
-		}
+		/*
+		 * The tokens sealed under a state this flow opened, if they are still there. The sign-in is
+		 * answered only once they are taken: it closes on the answer, as if delivered, and without
+		 * one it goes back to the onboarding or says they were not. A read that fails is the
+		 * sign-in failing, here as much as anywhere: its tab is closed, not left to say it worked.
+		 */
+		/* The states whose sign-in was told `taking` and not yet answered: told `left` if the page goes. */
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping nothing renders
+		const taking = new Set<string>();
+		/*
+		 * One taking per state at a time: the tab coming back and the sign-in's `ready` (by its channel
+		 * and by its window) each ask for it, and a second taking beside the first would find nothing
+		 * left and say `left` while the first has the tokens. A later ask is answered by the first's end.
+		 */
+		const oneTaking = onePerKey<'complete' | 'ack' | 'left'>();
+		const take = (state: string, reply = () => {}) =>
+			void oneTaking(state, () =>
+				takeTokens(state, Date.now()).then((tokens) => {
+					const next = afterTaking(tokens, delivered);
+					// A sign-in told `taking` and not to be answered stops waiting at once.
+					if (next === 'left' && taking.has(state)) sayLeft([state]);
+					if (tokens === 'failed') handleRemoteError('signin_failed', () => {});
+					else if (next === 'complete') completeTokens(tokens as MoodleTokens, reply);
+					else if (next === 'ack') reply();
+					return next;
+				})
+			).then(({ joined, result }) => {
+				// As completeTokens does: only a tab that has the sign-in says it has it.
+				if (joined && result !== 'left' && delivered) reply();
+				if (!joined) taking.delete(state);
+			});
 
-		const onWindowMessage = (event: MessageEvent<unknown>) => {
-			if (event.origin !== window.location.origin) return;
-			const msg = event.data as MoodleAuthChannelMessage | null;
-			const replyAck = () => {
-				try {
-					(event.source as Window | null)?.postMessage(
-						{ type: 'ack' } satisfies MoodleAuthChannelMessage,
-						window.location.origin
-					);
-				} catch {
-					// Ignore closed source window.
-				}
-			};
-			if (msg?.type === 'tokens') {
-				completeTokens(msg.tokens, replyAck);
-			} else if (msg?.type === 'error') {
-				handleRemoteError(msg.message, replyAck);
+		const act = (action: SignInMessageAction, reply: (answer?: SignInAnswer) => void) => {
+			switch (action.kind) {
+				case 'take':
+					/*
+					 * Said at once, before the storage work, which a tab just back from the background may
+					 * take seconds over: the sign-in then waits for the answer instead of opening the app in
+					 * its own tab.
+					 */
+					if (!handled) {
+						taking.add(action.state);
+						reply('taking');
+					}
+					take(action.state, () => reply());
+					break;
+				case 'tokens':
+					completeTokens(action.tokens, reply);
+					break;
+				case 'error':
+					handleRemoteError(action.code, reply);
+					break;
+				case 'ignore':
+					break;
+				default:
+					action satisfies never;
 			}
 		};
-		window.addEventListener('message', onWindowMessage);
+		const stopListening = listenForSignIn({
+			accepts: (state) => accepts(state),
+			ownPopup: () => activePopup,
+			onAction: act
+		});
+
+		/* A sign-in that found this tab asleep left its tokens sealed: taken on coming back. */
+		const stopWatching = onReturnToTab(() => {
+			if (handled) return;
+			for (const state of issued) take(state);
+		});
 
 		if (activePopup) watchPopup(activePopup);
 
+		/* Going with a sign-in told `taking` and not answered: it stops waiting and takes them itself. */
+		const leaving = () => {
+			if (taking.size) sayLeft(taking);
+		};
+		window.addEventListener('pagehide', leaving);
+
 		return () => {
-			window.removeEventListener('message', onWindowMessage);
+			window.removeEventListener('pagehide', leaving);
+			stopListening();
+			stopWatching();
 		};
 	});
 
-	onDestroy(() => {
-		stopWatchingPopup();
-		channel?.close();
-		channel = null;
-	});
+	onDestroy(stopWatchingPopup);
 </script>
 
 <div class="auth-flow">
@@ -181,13 +282,23 @@
 			</Button>
 		</div>
 	{:else}
-		<div class="intro-row">
-			<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
-			<p class="intro-copy">{m.onboarding_elearning_body()}</p>
-		</div>
+		{#if intro}
+			<div class="intro-row">
+				<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
+				<p class="intro-copy">{m.onboarding_elearning_body()}</p>
+			</div>
+		{/if}
 
 		{#if authError}
-			<Banner tone="danger" role="alert" message={authError} />
+			<Banner
+				tone="danger"
+				role="alert"
+				message={authError === 'no_window'
+					? m.onboarding_error_elearning_no_window()
+					: authError === 'no_private_token'
+						? m.onboarding_error_elearning_incomplete()
+						: m.onboarding_error_elearning_unknown()}
+			/>
 		{/if}
 
 		<div class="actions">

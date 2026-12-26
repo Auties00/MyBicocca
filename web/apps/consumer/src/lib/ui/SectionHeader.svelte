@@ -50,6 +50,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 	}
@@ -61,9 +62,11 @@
 		text-transform: uppercase;
 	}
 
+	/* It may name an e-mail address, longer than a phone is wide. */
 	.description {
 		color: var(--text-muted);
 		font: var(--type-meta);
+		overflow-wrap: anywhere;
 	}
 
 	.actions {
@@ -94,5 +97,14 @@
 		.link:hover :global(svg) {
 			transform: translateX(3px);
 		}
+	}
+
+	/* What stands beside the title goes under it. */
+	:global(html[data-large-text]) .section-header {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
 	}
 </style>

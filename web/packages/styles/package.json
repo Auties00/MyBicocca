@@ -10,9 +10,15 @@
 		},
 		"./tokens.css": "./src/tokens.css",
 		"./base.css": "./src/base.css",
-		"./fonts.css": "./src/fonts.css"
+		"./fonts.css": "./src/fonts.css",
+		"./legacyStyles": "./src/legacyStyles.ts",
+		"./smallText": "./src/smallText.ts",
+		"./iconGrowth": "./src/iconGrowth.ts"
 	},
 	"sideEffects": [
 		"./src/*.css"
-	]
+	],
+	"dependencies": {
+		"postcss": "^8.5.35"
+	}
 }

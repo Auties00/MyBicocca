@@ -92,6 +92,7 @@
 		<!-- Office names run long ("Analisi dei Processi sociali / Turismo, territorio e…"): all of it shows. -->
 		<ListRow
 			title={displayName(service.name)}
+			titleLang="it"
 			titleLines="all"
 			description={m.appointments_minutes({ minutes: durationMinutes(service.durationSeconds) })}
 			icon={kindIcons[serviceKind(service)]}
@@ -126,7 +127,7 @@
 				retrying={services.refreshing}
 			/>
 		{:else if !sections}
-			<div aria-busy="true" aria-label={m.appointments_directory_title()}>
+			<div role="status" aria-busy="true" aria-label={m.appointments_directory_title()}>
 				{#if gate.visible}<DirectorySkeleton {wide} />{/if}
 			</div>
 		{:else if sections.length === 0}

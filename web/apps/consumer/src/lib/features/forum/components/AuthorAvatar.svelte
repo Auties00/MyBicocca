@@ -36,7 +36,7 @@
 		border-radius: 50%;
 		background: light-dark(oklch(90% 0.05 var(--course-h)), oklch(34% 0.06 var(--course-h)));
 		color: light-dark(oklch(36% 0.1 var(--course-h)), oklch(92% 0.04 var(--course-h)));
-		font: 600 calc(var(--size) * 0.38) / 1 var(--font-ui);
+		font: 600 max(11px, var(--size) * 0.38) / 1 var(--font-ui);
 		letter-spacing: 0.01em;
 		user-select: none;
 	}

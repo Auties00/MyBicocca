@@ -4,6 +4,9 @@
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { overPage } from '#lib/ui/overPage.ts';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
+	import { onBarsUnpinned } from '#lib/ui/shellBars.ts';
 
 	interface Props {
 		/** The step on screen, from 0, of `total`; the total is unknown before the rules load. */
@@ -38,21 +41,37 @@
 		const root = document.documentElement;
 		const before = root.style.scrollPaddingBlockEnd;
 		const update = () => {
+			if (node.hasAttribute('data-unpinned')) {
+				root.style.scrollPaddingBlockEnd = before;
+				return;
+			}
 			const covered = parseFloat(getComputedStyle(node).bottom) + node.offsetHeight;
 			root.style.scrollPaddingBlockEnd = `${Math.ceil(covered) + ROW_BELOW_CONTROL}px`;
 		};
 		const observer = new ResizeObserver(update);
 		observer.observe(node);
+		// Unpinned (pinIfRoom) it covers nothing.
+		const pinned = new MutationObserver(update);
+		pinned.observe(node, { attributeFilter: ['data-unpinned'] });
+		const stopBars = onBarsUnpinned(update);
 		window.addEventListener('resize', update);
 		return () => {
 			observer.disconnect();
+			pinned.disconnect();
+			stopBars();
 			window.removeEventListener('resize', update);
 			root.style.scrollPaddingBlockEnd = before;
 		};
 	}
 </script>
 
-<div class="bar" bind:offsetHeight={height} {@attach reserve}>
+<div
+	class="bar"
+	bind:offsetHeight={height}
+	{@attach pinIfRoom(10)}
+	{@attach reserve}
+	{@attach overPage}
+>
 	<div class="inner">
 		{#if index > 0}
 			<Button variant="tonal" icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />
@@ -129,7 +148,8 @@
 	@media (width < 600px) {
 		.bar {
 			position: fixed;
-			inset-inline: calc(var(--gutter) - 6px);
+			inset-inline: calc(var(--gutter) - 6px + var(--safe-left))
+				calc(var(--gutter) - 6px + var(--safe-right));
 			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
 			--bar-pad: 6px;
 			background: var(--veil-raised);
@@ -142,6 +162,16 @@
 			display: block;
 			block-size: var(--bar-h);
 		}
+	}
+
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+	}
+
+	.bar:global([data-unpinned]) + .spacer {
+		display: none;
 	}
 
 	.inner {

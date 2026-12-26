@@ -100,6 +100,36 @@ describe('createFetch', () => {
 		expect(sent[1].headers.has('content-type')).toBe(false);
 	});
 
+	it('sends a token along within the host, and to no other', async () => {
+		const { fetch, sent } = relay((url) => {
+			if (url.pathname === '/e3rest/a') return { status: 302, location: '/e3rest/b' };
+			if (url.pathname === '/e3rest/b') {
+				return { status: 307, location: 'https://made-up.example/c' };
+			}
+			return { body: '' };
+		});
+		await createFetch({ fetch })('https://s3w.si.unimib.it/e3rest/a', {
+			headers: { Authorization: 'Bearer made.up.token', Accept: 'application/json' }
+		});
+		expect(sent.map(({ url, headers }) => [url, headers.get('authorization')])).toEqual([
+			['/relay/s3w.si.unimib.it/e3rest/a', 'Bearer made.up.token'],
+			['/relay/s3w.si.unimib.it/e3rest/b', 'Bearer made.up.token'],
+			['https://made-up.example/c', null]
+		]);
+		expect(sent[2].headers.get('accept')).toBe('application/json');
+	});
+
+	it("sends the library account's key to no other host", async () => {
+		const { fetch, sent } = relay(() => ({
+			status: 302,
+			location: 'https://made-up.example/'
+		}));
+		await createFetch({ fetch })('https://api.affluences.com/app/v3/x', {
+			headers: { 'user-identifier': 'made-up' }
+		});
+		expect(sent.map(({ headers }) => headers.get('user-identifier'))).toEqual(['made-up', null]);
+	});
+
 	it('returns a redirect to another scheme instead of following it', async () => {
 		const { fetch } = relay(() => ({ status: 303, location: 'moodlemobile://token=YQ==' }));
 		const response = await createFetch({ fetch })(
@@ -140,6 +170,26 @@ describe('createFetch', () => {
 		expect(headers.get('x-relay-h-origin')).toBe('https://gestioneorari.didattica.unimib.it');
 		expect(headers.has('cookie')).toBe(false);
 		expect(headers.get('x-cliente')).toBe('2');
+	});
+
+	it('gives what may change something a key of its own, and a password, but nothing that only reads', async () => {
+		const { fetch, sent } = relay(() => ({}));
+		const send = createFetch({ fetch });
+		const order = 'https://unibicocca.compasscloud.it/api/order';
+		const post = { method: 'POST', body: 'x' };
+		const password = { headers: { Authorization: 'Basic bWFkZTp1cA==' } };
+		await send(order, post);
+		await send(order, post);
+		await send('https://s3w.si.unimib.it/e3rest/api/exam', { method: 'DELETE' });
+		await send('https://s3w.si.unimib.it/e3rest/api/login/jwt/new', password);
+		await send(order);
+		const timetable = '/PortaleStudentiUnimib/grid_call.php';
+		await send(`https://gestioneorari.didattica.unimib.it${timetable}`, post);
+		await send('https://elearning.unimib.it/webservice/rest/server.php', post);
+		const keys = sent.map(({ headers }) => headers.get('x-relay-once'));
+		for (const key of keys.slice(0, 4)) expect(key).toMatch(/^[0-9a-f]{32}$/);
+		expect(new Set(keys.slice(0, 4)).size).toBe(4);
+		expect(keys.slice(4)).toEqual([null, null, null]);
 	});
 
 	it('sends direct hosts straight, without the forbidden headers', async () => {
@@ -231,6 +281,34 @@ describe('createFetch', () => {
 			});
 			expect([write.status, login.status]).toEqual([503, 503]);
 			expect(sent).toHaveLength(4);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("waits to send once more only while the caller's signal lets it, and then leaves it", async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const { fetch } = relay(() => ({ status: 503, body: 'down' }));
+			const send = createFetch({ fetch });
+			const kept = new AbortController();
+			const add = vi.spyOn(kept.signal, 'addEventListener');
+			const remove = vi.spyOn(kept.signal, 'removeEventListener');
+			const read = send('https://s3w.si.unimib.it/e3rest/api/libretto', { signal: kept.signal });
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect((await read).status).toBe(503);
+			const waits = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'abort');
+			expect(waits(add).length).toBeGreaterThan(0);
+			expect(waits(remove)).toHaveLength(waits(add).length);
+
+			const cancelled = new AbortController();
+			const stopped = send('https://s3w.si.unimib.it/e3rest/api/libretto', {
+				signal: cancelled.signal
+			});
+			const outcome = expect(stopped).rejects.toBe('left');
+			await vi.advanceTimersByTimeAsync(10);
+			cancelled.abort('left');
+			await outcome;
 		} finally {
 			vi.useRealTimers();
 		}

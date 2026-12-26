@@ -1,0 +1,121 @@
+/*
+ * MyBicocca stays upright on phones, as the Android app does: on its side a phone is too low for its
+ * pages. Tablets and open foldables turn freely.
+ */
+
+/** What the browser says of the screen. What it doesn't say is undefined. */
+export interface ScreenFacts {
+	/** The whole screen in CSS pixels, not the window: a split screen halves only that. */
+	width?: number;
+	height?: number;
+	/**
+	 * Whether the system is a phone's or a tablet's: only there `window.orientation` exists. It is old
+	 * and marked as deprecated, but the browsers of iOS and Android keep it, with "desktop site" too.
+	 * Where it is missing there is no message, and the app works on its side. Not `pointer: coarse`:
+	 * Firefox on Android can deny it for a touch screen, and a laptop used as a tablet says it.
+	 */
+	handheld: boolean;
+	/** Whether it is Firefox with an engine of its own, so not on iOS: see `isTablet`. */
+	gecko?: boolean;
+	/** The window. Only one plainly upright says anything: see `isPhoneTurned`. */
+	windowWidth?: number;
+	windowHeight?: number;
+	/** `screen.orientation.type`: Safari before 16.4 has none. */
+	type?: string;
+	/** Degrees from how the device stands by itself, by `window.orientation`: see `screenFacts`. */
+	angle?: number;
+	/** Whether this screen stands wide by itself, by all it has said so far: see `screenFacts`. */
+	wide?: boolean;
+}
+
+/** Android's own measure (ScreenOrientation.kt): a short side from here on has room for landscape. */
+const LANDSCAPE_MIN_SHORT_SIDE = 600;
+
+/** The screen's short side in CSS pixels, 0 where the browser doesn't say. */
+export const shortSide = ({ width, height }: ScreenFacts) => Math.min(width || 0, height || 0);
+
+/**
+ * Whether the screen stands wide by itself, as an open foldable's can, a car's or a console's: nobody
+ * may be able to turn that one. Its type and its size must both say so, for either can be an old one:
+ * Chrome keeps the type of the open screen when a turned foldable is closed, Firefox 136 has told the
+ * size one turn late, and iOS never turns the size.
+ */
+function wideByItself({ width = 0, height = 0, type, angle }: ScreenFacts): boolean {
+	if (type === undefined || angle === undefined) return false;
+	const asByItself = Math.abs(angle) % 180 === 0;
+	return type.startsWith('landscape') === asByItself && width > height === asByItself;
+}
+
+/**
+ * Whether a screen under 600 may be a tablet's all the same. Firefox on Android enlarges its CSS pixels
+ * with the system's text, so a screen counts fewer of them: 960 by 600 at 115 % is 835 by 522. Its page
+ * can't learn the text's size, and its name says "Mobile" on tablets too (Firefox 115 and today's), but
+ * the shape stays: phones are 16:9 or longer, tablets shorter.
+ */
+const LONG_AS_A_PHONE = 1.7;
+const isTablet = ({ width = 0, height = 0, gecko }: ScreenFacts) =>
+	gecko === true && Math.max(width, height) < LONG_AS_A_PHONE * Math.min(width, height);
+
+/** A phone, a flip phone, a closed foldable: a small screen for the finger. */
+export function isPhone(facts: ScreenFacts): boolean {
+	const side = shortSide(facts);
+	if (!facts.handheld || side === 0 || side >= LANDSCAPE_MIN_SHORT_SIDE) return false;
+	return !(facts.wide ?? wideByItself(facts)) && !isTablet(facts);
+}
+
+/** Whether the screen is turned by a quarter from how it stands by itself. */
+export const isSideways = ({ angle }: ScreenFacts) =>
+	angle !== undefined && Math.abs(angle) % 180 === 90;
+
+/**
+ * Whether a phone lies on its side. Asked of the screen, never of the window's shape: the keyboard and
+ * a split screen make an upright phone's window wider than it is high. By the angle, for iOS keeps the
+ * screen's upright size and names no type before 16.4. What the browser doesn't say counts as upright:
+ * a message shown wrongly would shut the person out.
+ */
+export function isPhoneTurned(facts: ScreenFacts): boolean {
+	if (!isPhone(facts)) return false;
+	/* A window higher than wide is never covered: the screen's word may come before the window turns, by
+	   half a second in Firefox, and Firefox 136 has told the screen's size one turn late. */
+	const { windowWidth = 0, windowHeight = 0 } = facts;
+	return windowHeight <= windowWidth && isSideways(facts);
+}
+
+/**
+ * Whether a video fills the screen, which may turn. iOS plays that one itself, outside the page, and
+ * says so only on the video: iOS 15.5 has no `fullscreenElement` at all.
+ */
+export const videoFillsScreen = (page: Document = document) =>
+	Boolean(page.fullscreenElement) ||
+	[...page.querySelectorAll('video')].some(
+		(video) =>
+			(video as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
+				.webkitDisplayingFullscreen === true
+	);
+
+let seen: { sides: string; wide: boolean } | undefined;
+
+/**
+ * The facts as they are now. The angle is the older one, for Firefox 115 can keep type and size as they
+ * were upright on its side with the keyboard up. A phone would then look like a screen that is wide by
+ * itself. So a screen that once did not look like one is none, until its sides measure otherwise, as
+ * when the device is folded; the other answer gives way, for the page may have been opened like that.
+ */
+export function screenFacts(win: Window = window): ScreenFacts {
+	const orientation = win.screen.orientation as ScreenOrientation | undefined;
+	const older = (win as { orientation?: number }).orientation;
+	const facts: ScreenFacts = {
+		width: win.screen.width,
+		height: win.screen.height,
+		handheld: typeof older === 'number',
+		gecko: 'mozInnerScreenX' in win,
+		windowWidth: win.innerWidth,
+		windowHeight: win.innerHeight,
+		type: orientation?.type,
+		angle: older ?? orientation?.angle
+	};
+	const sides = `${shortSide(facts)} ${Math.max(win.screen.width, win.screen.height)}`;
+	const wide = wideByItself(facts) && (seen?.sides !== sides || seen.wide);
+	seen = { sides, wide };
+	return { ...facts, wide };
+}

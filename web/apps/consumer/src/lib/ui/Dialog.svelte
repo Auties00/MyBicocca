@@ -1,9 +1,14 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
+	import { actionsFill, headingFills, textCutShort } from './lowDialog.ts';
 	import { modal } from './modal.svelte.ts';
+	import { noticeInSight } from './noticeInSight.ts';
+	import { scrollStop } from './scrollStop.ts';
+	import { phoneTurned } from './turnedPhone.svelte.ts';
+	import { onViewportChange, pinchScale, shownHeight, zoomOverFit } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -15,6 +20,11 @@
 		size?: 'sm' | 'md' | 'lg';
 		/** false while something must not be interrupted: no Escape, no outside click, no close button. */
 		dismissible?: boolean;
+		/**
+		 * Its text must be read before its actions (an order with its allergens): where they would leave
+		 * it only a few lines, they come after it and the whole dialog scrolls.
+		 */
+		readFirst?: boolean;
 		/** alertdialog for confirmations that interrupt the user. */
 		role?: 'dialog' | 'alertdialog';
 		/** The user dismissed it (close button, Escape, outside click); not called when `open` is set to false. */
@@ -26,6 +36,8 @@
 		 * post, an Enrol button replaced by a link) and focus would fall to the page.
 		 */
 		returnFocus?: () => HTMLElement | null | undefined;
+		/** Base of its ids: the title is `{id}-title`, the description `{id}-description`. */
+		id?: string;
 	}
 
 	let {
@@ -36,13 +48,167 @@
 		footer,
 		size = 'md',
 		dismissible = true,
+		readFirst = false,
 		role = 'dialog',
 		onclose,
 		onclosed,
-		returnFocus
+		returnFocus,
+		id: givenId
 	}: Props = $props();
 
-	const id = $props.id();
+	const generated = $props.id();
+	const id = $derived(givenId ?? generated);
+
+	/** Less than this above the keyboard has no room for a field and for actions that stay in place. */
+	const TINY = 140;
+	/** Narrower than this, words and actions need the room of the margins: as the styles say of a page. */
+	const NARROW = 260;
+
+	/*
+	 * Where the dialog sits follows the visible area through `viewport.ts` (`--vv-top`, `--vv-bottom`,
+	 * `--vv-height`), keyboard included. Here: the layout for what the keyboard leaves, the focused
+	 * field kept in sight, and Firefox's zoom on a focused field, which `viewport.ts` leaves alone as it
+	 * does any zoom.
+	 */
+	function fitViewport(dialog: HTMLDialogElement) {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const revealField = () => {
+			const field = document.activeElement;
+			if (
+				!(field instanceof HTMLElement) ||
+				!field.matches('input, textarea, [contenteditable]') ||
+				!dialog.contains(field)
+			)
+				return;
+			const scroller = dialog.hasAttribute('data-tiny')
+				? dialog
+				: field.closest<HTMLElement>(
+						dialog.hasAttribute('data-head-scrolls') ? '.content' : '.body'
+					);
+			if (!scroller) return;
+			const bounds = scroller.getBoundingClientRect();
+			const rect = field.getBoundingClientRect();
+			if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 4;
+			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
+		};
+		const unfollow = () => {
+			dialog.style.removeProperty('--visible-left');
+			dialog.style.removeProperty('--visible-width');
+			dialog.style.removeProperty('--visible-top');
+			dialog.style.removeProperty('--visible-height');
+			dialog.removeAttribute('data-zoomed');
+			dialog.removeAttribute('data-narrow');
+		};
+		const release = () => {
+			unfollow();
+			dialog.removeAttribute('data-compact');
+			dialog.removeAttribute('data-head-scrolls');
+			dialog.removeAttribute('data-tiny');
+		};
+		const typing = () =>
+			document.activeElement?.matches('input, textarea, [contenteditable]') === true &&
+			dialog.contains(document.activeElement);
+		let typed = false;
+		let cutShort = false;
+		const textScale = () =>
+			parseFloat(getComputedStyle(dialog).getPropertyValue('--text-scale')) || 1;
+		const head = dialog.querySelector<HTMLElement>('.head');
+		const heading = dialog.querySelector<HTMLElement>('.heading');
+		const foot = () => dialog.querySelector<HTMLElement>(':scope > .foot');
+		let followed: number | undefined;
+		/** Until when every zoom counts as Firefox's: it settles its own for 0.4 s after a turn. */
+		let settling = 0;
+		let size = '';
+		const update = () => {
+			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
+			// following. The message that covers both holds the focus in it, at a zoom not the field's.
+			if (untrack(() => phoneTurned.holding)) return;
+			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
+			// once the focus has gone. Any other zoom is the user's own: the dialog stops
+			// following and stays as the whole window has room for it.
+			const zoomed = zoomOverFit() > 1;
+			if (dialog.contains(document.activeElement) || performance.now() < settling)
+				followed = viewport.scale;
+			const left = zoomed && viewport.scale !== followed;
+			if (zoomed && !left) {
+				dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
+				dialog.style.setProperty('--visible-width', viewport.width + 'px');
+				dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+				dialog.style.setProperty('--visible-height', viewport.height + 'px');
+				dialog.setAttribute('data-zoomed', '');
+				// The page stays 320 px wide for the styles, whatever Firefox shows of it.
+				dialog.toggleAttribute('data-narrow', viewport.width < NARROW);
+			} else unfollow();
+			// Enlarged on a narrow phone, the title alone wraps over most of the height.
+			const zoom = left ? pinchScale() : 1;
+			const height = Math.round(shownHeight() * zoom);
+			const width = Math.round(viewport.width * zoom);
+			const narrow = width < 280 && height < 640;
+			const compact = height < 400 || narrow;
+			dialog.toggleAttribute('data-compact', compact);
+			// Measured in the compact layout, which the whole one scrolls in too.
+			const actions = foot()?.offsetHeight ?? 0;
+			// At the same size it only comes: its scrollbar can put the close button under the title, which
+			// is wider and shorter then, and would take it away again, for ever.
+			const now = `${width} ${height}`;
+			const same = now === size;
+			const kept = same && dialog.hasAttribute('data-head-scrolls');
+			size = now;
+			dialog.toggleAttribute(
+				'data-head-scrolls',
+				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
+			);
+			// Only ends while a field is typed in, and at that size after it: the press on an action takes the
+			// focus, the keyboard goes a moment later, and the action must not move from under the finger.
+			typed = typing() || (same && typed);
+			cutShort =
+				readFirst &&
+				((same && cutShort) ||
+					((cutShort || !typed) &&
+						textCutShort(height, head?.offsetHeight ?? 0, actions, textScale())));
+			dialog.toggleAttribute(
+				'data-tiny',
+				height < TINY || actionsFill(height, actions) || cutShort
+			);
+			revealField();
+		};
+		update();
+		const stopFollowing = onViewportChange(update);
+		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
+		viewport.addEventListener('resize', update);
+		$effect(() => {
+			if (phoneTurned.holding) return;
+			// Upright again, Firefox shows the page about as enlarged as before.
+			if (dialog.hasAttribute('data-zoomed')) settling = performance.now() + 1000;
+			untrack(update);
+		});
+		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
+		const resized = new ResizeObserver(revealField);
+		resized.observe(dialog);
+		// Its text and actions change without one too: a second step has other words and adds "Back", an
+		// error text its lines. In the next frame, since what follows may change their own width.
+		let next = 0;
+		const parts = new ResizeObserver(() => {
+			cancelAnimationFrame(next);
+			next = requestAnimationFrame(update);
+		});
+		for (const part of [heading, foot()]) if (part) parts.observe(part);
+		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
+		const page = new ResizeObserver(update);
+		page.observe(document.documentElement);
+		dialog.addEventListener('focusin', revealField);
+		return () => {
+			stopFollowing();
+			viewport.removeEventListener('resize', update);
+			resized.disconnect();
+			page.disconnect();
+			parts.disconnect();
+			cancelAnimationFrame(next);
+			dialog.removeEventListener('focusin', revealField);
+			release();
+		};
+	}
 
 	function closed() {
 		onclosed?.();
@@ -62,6 +228,8 @@
 	{role}
 	aria-labelledby="{id}-title"
 	aria-describedby={description ? `${id}-description` : undefined}
+	{@attach open ? fitViewport : undefined}
+	{@attach open ? noticeInSight : undefined}
 	{@attach modal({
 		open: () => open,
 		dismissible: () => dismissible,
@@ -72,24 +240,28 @@
 		closed
 	})}
 >
-	<header class="head">
-		<div class="heading">
-			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
-		</div>
-		{#if dismissible}
-			<IconButton
-				icon={IconX}
-				label={m.ui_close()}
-				size="sm"
-				onclick={() => {
-					open = false;
-					onclose?.();
-				}}
-			/>
-		{/if}
-	</header>
-	{#if children}<div class="body">{@render children()}</div>{/if}
+	<div class="content" {@attach scrollStop(() => `${id}-title`)}>
+		<header class="head">
+			<div class="heading">
+				<h2 id="{id}-title" class="title">{title}</h2>
+				{#if description}<p id="{id}-description" class="description">{description}</p>{/if}
+			</div>
+			{#if dismissible}
+				<IconButton
+					icon={IconX}
+					label={m.ui_close()}
+					size="sm"
+					onclick={() => {
+						open = false;
+						onclose?.();
+					}}
+				/>
+			{/if}
+		</header>
+		{#if children}<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+				{@render children()}
+			</div>{/if}
+	</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -101,8 +273,11 @@
 		margin: auto;
 		inline-size: min(100% - 32px, var(--w));
 		block-size: fit-content;
+		/* The home indicator's room, less what the keyboard covers of it: a phone on its side has none
+		   to spare, and the actions covered the field. */
 		max-block-size: min(
-			var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom),
+			var(--vv-height, 100dvh) - 32px - var(--safe-top) -
+				max(0px, var(--safe-bottom) - var(--vv-bottom)),
 			760px
 		);
 		border-radius: var(--r-xl);
@@ -119,11 +294,25 @@
 			display var(--dur-base) allow-discrete;
 	}
 
+	/* Firefox's zoom on a focused field, which viewport.ts leaves alone: the dialog keeps to it. */
+	.dialog:global([data-zoomed]) {
+		inset: var(--visible-top) calc(100% - var(--visible-width) - var(--visible-left))
+			calc(100% - var(--visible-height) - var(--visible-top)) var(--visible-left);
+		inline-size: min(var(--visible-width) - 32px, var(--w));
+		max-block-size: min(var(--visible-height) - 32px, 760px);
+	}
+
+	/*
+	 * Kept on a layer of its own once open, as it was while it faded in: centred at a fraction of a
+	 * pixel, a dialog painted with the page once the transition ended, then again after a resize
+	 * (a phone turned and back), drew its lower edge and buttons a pixel off from where it began.
+	 */
 	.dialog[open] {
 		display: flex;
 		flex-direction: column;
 		opacity: 1;
 		transform: none;
+		will-change: transform;
 		transition-duration: var(--dur-base);
 		transition-timing-function: var(--ease-out-expo);
 	}
@@ -136,7 +325,8 @@
 	}
 
 	.dialog::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity var(--dur-base) var(--ease-out),
@@ -164,36 +354,52 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
+		justify-content: flex-end;
+		gap: 0 12px;
 		padding: 22px 16px 0 24px;
 	}
 
 	.heading {
+		/* The close button goes under a title it would leave no room for a word (a page at 300%). */
+		flex: 1 1 min(6.5rem, 100%);
+		min-inline-size: 0;
 		display: grid;
 		gap: 6px;
 		padding-block-start: 2px;
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 	}
 
 	.description {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font-size: 0.9375rem;
 	}
 
 	.body {
-		flex: 1;
+		/* Safari can resolve a zero flex basis before sizing the fit-content dialog. */
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 16px 24px 24px;
 	}
 
+	/* Its own Tab stop while it scrolls with only text in it (scrollStop): the body, or the title
+	   and body together. */
+	.body:focus-visible,
+	.content:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+
 	.foot {
+		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap-reverse;
 		justify-content: flex-end;
@@ -201,13 +407,80 @@
 		padding: 0 24px 24px;
 	}
 
-	.head:has(+ .foot) {
+	.content {
+		display: contents;
+	}
+
+	.content:has(+ .foot) .head:only-child {
 		padding-block-end: 20px;
+	}
+
+	/* Keep the actions fixed while the title and form can scroll together. */
+	.dialog:global([data-head-scrolls]) .content {
+		display: flex;
+		flex-direction: column;
+		min-block-size: 0;
+		overflow: auto;
+	}
+
+	/* What scrolls as a whole stays a flex column, its parts at their full height: why, in Overlay. */
+	.dialog:global([data-head-scrolls]) .content > :global(*),
+	.dialog:global([data-tiny]) > :global(*),
+	.dialog:global([data-tiny]) .content > :global(*) {
+		flex: none;
+	}
+
+	.dialog:global([data-head-scrolls]) .body {
+		overflow: visible;
+	}
+
+	.dialog:global([data-compact]) .head,
+	.dialog:global([data-compact]) .body,
+	.dialog:global([data-compact]) .foot {
+		padding-block: 4px;
+	}
+
+	/*
+	 * A small phone on its side leaves under a hundred pixels above the keyboard: actions that stay in
+	 * place would fill them and hide what is typed. Everything scrolls, to the very edges.
+	 */
+	.dialog:global([data-tiny]) {
+		/* Centred: the clock's room above, and as much below. */
+		max-block-size: calc(
+			var(--visible-height, var(--vv-height, 100dvh)) - 8px - 2 * var(--safe-top)
+		);
+		overflow: auto;
+	}
+
+	.dialog:global([data-tiny]) .content {
+		overflow: visible;
 	}
 
 	@media (width < 600px) {
 		.foot > :global(*) {
 			flex: 1 1 auto;
 		}
+	}
+
+	/* A phone's page zoomed to 200% and 300%, 195 and 130 px wide: words and actions need the room. */
+	@media (width < 260px) {
+		.dialog:not(:global([data-zoomed])) {
+			inline-size: min(100% - 16px, var(--w));
+		}
+
+		.head,
+		.body,
+		.foot {
+			padding-inline: 12px;
+		}
+	}
+
+	/* So does as narrow a part of a page that Firefox enlarged: "Annulla" at 200% broke in two. */
+	.dialog:global([data-narrow]) {
+		inline-size: min(var(--visible-width) - 16px, var(--w));
+	}
+
+	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
+		padding-inline: 12px;
 	}
 </style>

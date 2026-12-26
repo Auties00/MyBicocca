@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map</title>
+</head>
+<body>
+	<h1>Map</h1>
+	<div class="canvas" id="canvas"><canvas class="maplibregl-canvas" width="100" height="100"></canvas></div>
+	<script>
+		// As the app's map: drawn where WebGL is there, its fallback note where it is not.
+		const gl = document.querySelector('canvas').getContext('webgl');
+		if (gl) {
+			gl.clearColor(0, 0.5, 0, 1);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			gl.drawArrays(gl.POINTS, 0, 0);
+			document.getElementById('canvas').classList.add('ready');
+		} else {
+			const note = document.createElement('p');
+			note.className = 'failed';
+			note.setAttribute('role', 'status');
+			note.textContent = 'The map cannot be drawn on this device.';
+			document.body.append(note);
+		}
+	</script>
+</body>
+</html>

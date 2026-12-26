@@ -16,7 +16,9 @@
 	import Kbd from '#lib/ui/Kbd.svelte';
 	import { compact } from '#lib/ui/media.ts';
 	import { modal } from '#lib/ui/modal.svelte.ts';
+	import { onDrag } from '#lib/ui/onDrag.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
+	import { onViewportChange, pinchScale, shownHeight } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
 	import {
 		paletteRegistry,
@@ -37,6 +39,12 @@
 	let activeId = $state<string>();
 	/** On phones a row is highlighted, and opened by Enter, only once the arrow keys are used. */
 	let arrowed = $state(false);
+	/**
+	 * Tab or Shift+Tab pressed since it opened: the field shows its ring once the focus has been moved
+	 * round to it, and not as it opens, with the caret already in it. The arrow keys move through the
+	 * results, not the focus, and leave it off.
+	 */
+	let tabbed = $state(false);
 	/** Enter pressed before the list answered the field: the query it opens the best row of. */
 	let submitted = $state<string>();
 	let input = $state<HTMLInputElement>();
@@ -144,6 +152,7 @@
 		query = '';
 		activeId = undefined;
 		arrowed = false;
+		tabbed = false;
 		submitted = undefined;
 		dictation.cancel();
 	});
@@ -228,11 +237,25 @@
 		if (document.activeElement === input) scroller?.focus({ preventScroll: true });
 	}
 
-	/* As on Android, dragging the results puts the keyboard away. */
-	function hideKeyboardOnScroll(pane: HTMLElement) {
-		pane.addEventListener('touchmove', hideKeyboard, { passive: true });
-		return () => pane.removeEventListener('touchmove', hideKeyboard);
+	/** Less than this above the keyboard has no room for the field and one whole result (large text) under it. */
+	const TINY = 180;
+
+	/** Marks the palette `data-tiny` while so little shows (a phone on its side): it scrolls as a whole. */
+	function fitViewport(dialog: HTMLDialogElement) {
+		const follow = () => {
+			/* As it is without the pinch zoom, which is the user's own. */
+			const height = shownHeight() * pinchScale();
+			dialog.toggleAttribute('data-tiny', height < TINY);
+		};
+		follow();
+		return onViewportChange(follow);
 	}
+
+	/*
+	 * As on Android, dragging the results puts the keyboard away. A tap does not, however unsteady: the
+	 * page would move under the finger, and the field take the click meant for a result.
+	 */
+	const hideKeyboardOnDrag = (pane: HTMLElement) => onDrag(pane, hideKeyboard);
 
 	function keydown(event: KeyboardEvent) {
 		if (event.isComposing) return;
@@ -260,6 +283,7 @@
 	}
 </script>
 
+<!-- A press leaves the focus in the field: taking it, the option would scroll the list under the finger. -->
 {#snippet option(item: PaletteItem)}
 	{@const Glyph = item.icon ?? IconCompass}
 	{@const current = marked && item === active}
@@ -271,6 +295,7 @@
 		aria-keyshortcuts={item.remove ? 'Shift+Backspace' : undefined}
 		tabindex="-1"
 		onpointermove={() => (activeId = item.id)}
+		onmousedown={(e) => e.preventDefault()}
 		onclick={() => open(item)}
 		onkeydown={(e) => e.key === 'Enter' && open(item)}
 	>
@@ -291,11 +316,15 @@
 <dialog
 	class={['palette', { typed: text !== '' }]}
 	aria-label={m.shell_palette_label()}
+	onkeydown={(event) => {
+		if (event.key === 'Tab') tabbed = true;
+	}}
 	{@attach modal({
 		open: () => shell.paletteOpen,
 		dismissible: () => true,
 		close: () => (shell.paletteOpen = false)
 	})}
+	{@attach fitViewport}
 >
 	<div class="field">
 		{#if compact.current}
@@ -309,6 +338,7 @@
 		<input
 			bind:this={input}
 			bind:value={query}
+			class={{ tabbed }}
 			type="text"
 			role="combobox"
 			aria-label={m.shell_palette_label()}
@@ -371,7 +401,7 @@
 		{/each}
 	{/if}
 
-	<div class="results" tabindex="-1" bind:this={scroller} {@attach hideKeyboardOnScroll}>
+	<div class="results" tabindex="-1" bind:this={scroller} {@attach hideKeyboardOnDrag}>
 		{#if text && hits.length === 0}
 			<div class={['empty', { pending: !settled }]}>
 				{#if loading}
@@ -391,7 +421,14 @@
 				{/if}
 			</div>
 		{/if}
-		<div bind:this={list} id="{id}-list" role="listbox" aria-label={m.shell_palette_label()}>
+		<!-- Busy while the index loads: its answers rescore and reorder the rows. -->
+		<div
+			bind:this={list}
+			id="{id}-list"
+			role="listbox"
+			aria-label={m.shell_palette_label()}
+			aria-busy={loading}
+		>
 			{#each sections as section (section.top ? '' : section.name)}
 				<div class={['group', { top: section.top }]} role="group" aria-label={section.name}>
 					<p class="group-name" aria-hidden="true">{section.name}</p>
@@ -435,11 +472,14 @@
 
 <style>
 	.palette {
+		/* An on-screen keyboard leaves a phone on its side about 100 px: it goes up, and ends above it. */
+		--from-top: min(12vh, max(4px + var(--safe-top), var(--vv-height, 100dvh) - 60vh));
+		--room: calc(var(--vv-height, 100dvh) - var(--from-top) - 4px);
 		position: fixed;
-		inset: 12vh 0 auto;
+		inset: calc(var(--vv-top) + var(--from-top)) 0 auto;
 		margin-inline: auto;
 		inline-size: min(100% - 32px, 640px);
-		max-block-size: min(76vh, 640px);
+		max-block-size: min(76vh, 640px, var(--room));
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -472,7 +512,7 @@
 
 	@media (width >= 600px) and (height >= 1100px) {
 		.palette {
-			max-block-size: min(70vh, 800px);
+			max-block-size: min(70vh, 800px, var(--room));
 		}
 
 		.palette.typed {
@@ -488,7 +528,8 @@
 	}
 
 	.palette::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity 160ms var(--ease-out),
@@ -564,6 +605,22 @@
 		background: none;
 		outline: none;
 		font: 400 1.0625rem / 1.4 var(--font-ui);
+	}
+
+	/* The ring of the app's fields (TextField, SearchField), round the whole field and its corners. */
+	.field:has(> input.tabbed:focus-visible) {
+		border-start-start-radius: inherit;
+		border-start-end-radius: inherit;
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+
+	/* Without :has (Firefox before 121): round the text itself. */
+	@supports not selector(:has(*)) {
+		input.tabbed:focus-visible {
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
 	}
 
 	.esc,
@@ -695,6 +752,20 @@
 		}
 	}
 
+	/* Between the two buttons one letter could be seen (a page zoomed to 300%): the text has its own line. */
+	@media (width < 200px) {
+		.field {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		input {
+			flex: 1 0 100%;
+			order: 1;
+			block-size: 44px;
+		}
+	}
+
 	/* What a provider couldn't load: one quiet line over the results. */
 	.notice {
 		display: flex;
@@ -784,6 +855,25 @@
 		.option {
 			min-block-size: 56px;
 		}
+	}
+
+	/* The field scrolls away with the results: any of them can then be brought whole above the keyboard. */
+	.palette[open]:global([data-tiny]) {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/* A flex column still, its parts at their full height: why, in Overlay. */
+	.palette:global([data-tiny]) > :global(*) {
+		flex: none;
+	}
+
+	.palette:global([data-tiny]) .results {
+		overflow: visible;
+	}
+
+	.palette:global([data-tiny]) .option {
+		scroll-margin-block: 4px;
 	}
 
 	@media (hover: none) {
@@ -947,11 +1037,11 @@
 	}
 
 	.removable:hover .remove,
-	.removable:has(.active) .remove {
+	.removable .active + .remove {
 		opacity: 0.7;
 	}
 
-	.removable:has(.active) .remove {
+	.removable .active + .remove {
 		color: var(--on-container);
 	}
 
@@ -1028,5 +1118,12 @@
 		.esc :global(.esc-icon) {
 			display: block;
 		}
+	}
+
+	/* Nothing is cut short: a row grows. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .subtitle {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 </style>

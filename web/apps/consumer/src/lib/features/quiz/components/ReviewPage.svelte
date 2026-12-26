@@ -234,7 +234,7 @@
 				retrying={review.refreshing}
 			/>
 		{:else}
-			<div class="loading" aria-busy="true" aria-label={m.quiz_loading()}>
+			<div class="loading" role="status" aria-busy="true" aria-label={m.quiz_loading()}>
 				{#if gate.visible}
 					<div class="hero skeleton-hero">
 						<Skeleton width="80px" height="0.8em" />
@@ -453,5 +453,36 @@
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
+	}
+
+	/* The grade and what it is out of keep to the card. */
+	:global(html[data-large-text]) .figure {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .value {
+		font-size: min(clamp(3.5rem, 2.8rem + 3vw, 5rem), 20vw, 90px);
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 280px) {
+		.figure {
+			flex-wrap: wrap;
+		}
+	}
+
+	/* 130 px: a page zoomed to 300%. */
+	@media (width < 160px) {
+		.hero {
+			padding: 12px;
+		}
+
+		.value {
+			font-size: 2.5rem;
+		}
+
+		.count {
+			padding-inline: 8px;
+		}
 	}
 </style>

@@ -8,7 +8,7 @@
 	import IconUserPlus from '~icons/ph/user-plus';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationId } from '#lib/ui/destinations.ts';
-	import { PageChrome, setPageChrome } from '#lib/ui/pageChrome.svelte.ts';
+	import { PageChrome, setPageChrome, topbarHeight } from '#lib/ui/pageChrome.svelte.ts';
 	import { internalHref } from '#lib/ui/types.ts';
 	import type { AccountModel } from './account.ts';
 	import { catalogProvider, keywordList, type CatalogItem } from './catalog.ts';
@@ -26,20 +26,129 @@
 	import { setupTabMemory } from './tabMemory.svelte.ts';
 	import { palettes, theme, themeModes, type Palette } from '#lib/ui/theme.svelte.ts';
 	import TopBar from './TopBar.svelte';
+	import { barsAside, KeyboardReference, keyboardUp } from './barsAside.ts';
+	import { followBarRoom } from './barRoom.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
+	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { pinchScale, visiblePart } from '#lib/ui/viewport.ts';
 
 	interface Props {
 		children: Snippet;
 		account: AccountModel;
+		/** What holds for every page, over its content; a page that takes the whole window goes without. */
+		notice?: Snippet;
 	}
 
-	let { children, account }: Props = $props();
+	let { children, account, notice }: Props = $props();
 
 	const chrome = setPageChrome(new PageChrome());
+	const noticed = $derived(notice !== undefined && !chrome.immersive && chrome.fill !== 'viewport');
+	let noticeHeight = $state(0);
+	/* Beside a section's navigation pane it stands in the page's column (ListDetail). */
+	$effect.pre(() => {
+		chrome.notice = noticed ? noticeBox : undefined;
+	});
+	const measureNotice = (size: ResizeObserverSize[] | null | undefined) =>
+		(noticeHeight = size?.[0].blockSize ?? 0);
 	const mode = $derived(
 		compact.current ? 'tabs' : expanded.current && !shell.sidebarCollapsed ? 'sidebar' : 'rail'
 	);
-	const tabBar = $derived(compact.current && !chrome.immersive && !chrome.tabBarHidden);
+	/*
+	 * The keyboard leaves a strip of page, and the tab bar, riding above it, would cover the form being
+	 * filled in. While a field has the focus and the page, or the part of it on screen, is so much lower
+	 * than it was at this width, the bar stands aside (`keyboardUp`).
+	 */
+	let typing = $state(false);
+	/*
+	 * The top bar stands aside too where it would cover the very field being filled in: `barsAside`.
+	 * The root's scroll padding then keeps no room for it (`data-bars-aside`, base.css).
+	 */
+	let short = $state(false);
+	$effect(() => {
+		const reference = new KeyboardReference(window.innerWidth, window.innerHeight);
+		// A Tab pressed: the bar comes back before the focus moves, so it can take the focus.
+		let tabbing = false;
+		const editing = () =>
+			document.activeElement instanceof HTMLElement &&
+			document.activeElement.matches('input, textarea, select, [contenteditable]');
+		// What brings up a keyboard: not a checkbox, nor a list to choose from, which keep the focus too.
+		const typed = () =>
+			isTypingTarget(document.activeElement) && document.activeElement?.localName !== 'select';
+		const check = () => {
+			typing = keyboardUp({
+				editing: typed(),
+				height: window.innerHeight,
+				visualHeight: visiblePart().height,
+				pinch: pinchScale(),
+				tallest: reference.at(window.innerWidth, window.innerHeight)
+			});
+			short = barsAside({
+				editing: editing(),
+				inBar: !!document.activeElement?.closest('[data-shell-topbar]'),
+				tabbing,
+				height: window.innerHeight,
+				visualHeight: window.visualViewport?.height,
+				topbar: topbarHeight
+			});
+		};
+		// Leaving one field for the next, the focus is nowhere for a moment.
+		const left = () => setTimeout(check);
+		const arrived = () => {
+			tabbing = false;
+			check();
+		};
+		const key = (event: KeyboardEvent) => {
+			if (event.key !== 'Tab') return;
+			tabbing = true;
+			check();
+		};
+		const resized = () => {
+			reference.resized(window.innerWidth, window.innerHeight, typed());
+			check();
+		};
+		window.addEventListener('resize', resized);
+		window.visualViewport?.addEventListener('resize', resized);
+		document.addEventListener('focusin', arrived);
+		document.addEventListener('focusout', left);
+		document.addEventListener('keydown', key, true);
+		return () => {
+			window.removeEventListener('resize', resized);
+			window.visualViewport?.removeEventListener('resize', resized);
+			document.removeEventListener('focusin', arrived);
+			document.removeEventListener('focusout', left);
+			document.removeEventListener('keydown', key, true);
+		};
+	});
+	/*
+	 * In a window so low that the bars would leave a few lines of page between them (a phone on its
+	 * side zoomed to 300%), they no longer stay over it: the top bar scrolls away with the page and
+	 * the tab bar stands at its end, in the room it always has there. `followBarRoom`.
+	 */
+	let unpinned = $state(false);
+	let barRoomWatch: ReturnType<typeof followBarRoom> | undefined;
+	$effect(() => {
+		barRoomWatch = followBarRoom((now) => (unpinned = now));
+		return () => barRoomWatch?.stop();
+	});
+	$effect(() => {
+		void [tabBar, chrome.immersive];
+		barRoomWatch?.check();
+	});
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-bars-unpinned', unpinned);
+		return () => document.documentElement.removeAttribute('data-bars-unpinned');
+	});
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-bars-aside', short);
+		return () => document.documentElement.removeAttribute('data-bars-aside');
+	});
+	const tabBar = $derived(
+		compact.current && !chrome.immersive && !chrome.tabBarHidden && (!typing || unpinned)
+	);
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-tab-bar', tabBar);
+		return () => document.documentElement.removeAttribute('data-tab-bar');
+	});
 
 	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
 	let bandHeight = $state(0);
@@ -151,6 +260,10 @@
 	$effect(() => registerPaletteProvider(catalogProvider(actions)));
 </script>
 
+{#snippet noticeBox()}
+	<div class="notice" bind:borderBoxSize={null, measureNotice}>{@render notice?.()}</div>
+{/snippet}
+
 <NavProgress />
 <a class="skip" href="#main">{m.shell_skip_to_content()}</a>
 
@@ -158,9 +271,19 @@
 	class={[
 		'shell',
 		mode,
-		{ immersive: chrome.immersive, tabbar: tabBar, offline: band !== 'online' }
+		{
+			immersive: chrome.immersive,
+			tabbar: tabBar,
+			unpinned,
+			offline: band !== 'online',
+			fill: chrome.fill !== undefined,
+			'fill-viewport': chrome.fill === 'viewport',
+			'own-offline-notice': chrome.ownOfflineNotice,
+			'pane-navigation': chrome.paneNavigation
+		}
 	]}
 	style:--band-h="{bandHeight}px"
+	style:--notice-h="{noticed ? noticeHeight : 0}px"
 >
 	{#if !compact.current && !chrome.immersive}
 		<NavSidebar
@@ -172,14 +295,22 @@
 	{/if}
 	<div class="column">
 		{#if !chrome.immersive}
-			<TopBar {chrome} compact={compact.current} {account} {destinationHref} />
+			<TopBar
+				{chrome}
+				compact={compact.current}
+				aside={short && !unpinned}
+				{unpinned}
+				{account}
+				{destinationHref}
+			/>
 		{/if}
 		<main id="main" class="main" tabindex="-1">
+			{#if noticed && !chrome.paneNavigation}{@render noticeBox()}{/if}
 			{@render children()}
 		</main>
 	</div>
 	{#if tabBar}
-		<TabBar {destinationHref} />
+		<TabBar {destinationHref} {unpinned} />
 	{/if}
 	<OfflineBand bind:status={band} onheight={(height) => (bandHeight = height)} />
 </div>
@@ -213,6 +344,8 @@
 	 */
 	.shell {
 		--shell-content-top: var(--sp-2);
+		/* What stands above a page that takes the window's height. */
+		--fill-top: calc(var(--shell-content-top) + var(--notice-h, 0px));
 		--shell-inset-top: calc(var(--topbar-h) + var(--safe-top));
 		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 		--shell-band: 0px;
@@ -229,8 +362,15 @@
 		);
 	}
 
+	/* Unpinned, they cover nothing. */
+	.unpinned {
+		--shell-inset-top: var(--safe-top);
+		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
+	}
+
 	.tabs:not(.immersive) {
 		--band-top: calc(var(--shell-inset-top) + 6px);
+		--fill-top: calc(var(--topbar-h) + var(--safe-top) + var(--notice-h, 0px));
 	}
 
 	.rail {
@@ -245,14 +385,15 @@
 	/*
 	 * Beside a section's own navigation pane (Services, a course's list) the pane already says
 	 * where the page is and leads back: the top bar never slides in, and nothing keeps room for it.
+	 * The page chrome says so: not every browser supported can find it out with :has().
 	 */
 	.immersive,
-	.shell:not(.tabs):has(:global([data-page-fill='viewport'])),
-	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) {
+	.fill-viewport:not(.tabs),
+	.pane-navigation:not(.tabs) {
 		--shell-inset-top: var(--safe-top);
 	}
 
-	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) :global(.topbar) {
+	.pane-navigation:not(.tabs) :global(.topbar) {
 		display: none;
 	}
 
@@ -260,8 +401,8 @@
 		--nav-w: 0px;
 	}
 
-	/* A page's own offline notice (`data-offline-notice`) replaces the band (see OfflineBand). */
-	.offline:not(:has(:global([data-offline-notice]))) {
+	/* A page's own offline notice (`holdOfflineNotice`) replaces the band (see OfflineBand). */
+	.offline:not(.own-offline-notice) {
 		--shell-band: calc(var(--band-top) + var(--band-h) + 6px);
 	}
 
@@ -274,6 +415,14 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+		/* The camera's housing, when the phone lies the other way. */
+		padding-inline-end: var(--safe-right);
+	}
+
+	/* The side navigation keeps clear of the housing on its side; without it the page has to. */
+	.tabs .column,
+	.immersive .column {
+		padding-inline-start: var(--safe-left);
 	}
 
 	.main {
@@ -285,6 +434,13 @@
 		padding-block-start: var(--shell-content-top);
 	}
 
+	.notice {
+		inline-size: 100%;
+		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
+		margin-inline: auto;
+		padding: 8px var(--gutter);
+	}
+
 	.tabs .main {
 		padding-block: 0 var(--shell-inset-bottom);
 	}
@@ -293,26 +449,55 @@
 		padding-block-end: calc(var(--shell-inset-bottom) + 18px);
 	}
 
+	/* The tab bar itself stands under the page, where its room was. */
+	.unpinned.tabbar {
+		grid-template-rows: 1fr auto;
+	}
+
+	.unpinned.tabbar .main {
+		padding-block-end: 18px;
+	}
+
+	/*
+	 * Below the window as a page opens, its shadow too: empty for a moment, a page would show the bar
+	 * and then push it away. The map leaves a strip of it in sight, to scroll the page from.
+	 */
+	@media screen {
+		.unpinned.tabbar:not(.fill-viewport) .column {
+			min-block-size: calc(100dvh + var(--sp-7));
+		}
+	}
+
 	.immersive .main {
 		padding: 0;
 	}
 
 	/*
-	 * <Page fill>: the content area is exactly the viewport's height and nothing pads for the tab
-	 * bar; 'viewport' also drops the top padding and, on phones, runs under the top bar.
+	 * <Page fill>: nothing pads for the tab bar; 'viewport' also drops the top padding and, on phones,
+	 * runs under the top bar. The page has the window's height of itself, never the column: one that
+	 * needs more in a low window (the calendar on a phone on its side) makes the shell as long as the
+	 * document, and what sticks in it (the side rail, the top bar) stays in sight to its end. Told by
+	 * the page (`holdFill`): not every browser supported has :has().
 	 */
 	@media screen {
-		.shell:has(:global([data-page-fill])) .column {
-			block-size: 100dvh;
-		}
-
-		.shell:has(:global([data-page-fill])) .main {
-			min-block-size: 0;
+		.shell.fill .main {
 			padding-block-end: 0;
 		}
 
-		.shell:has(:global([data-page-fill='viewport'])) .main {
+		.fill-viewport .main {
 			padding-block-start: 0;
+		}
+
+		.fill-viewport .main :global([data-page-fill='viewport']) {
+			block-size: 100dvh;
+		}
+
+		/*
+		 * Between unpinned bars the map takes all the window but a strip: moved with a finger itself, it
+		 * would leave nowhere to scroll from. A finger's height: `--control-h` grows with the text.
+		 */
+		.fill-viewport.unpinned .main :global([data-page-fill='viewport']) {
+			block-size: calc(100dvh - min(var(--control-h), 44px));
 		}
 	}
 
@@ -321,12 +506,13 @@
 		view-transition-name: page;
 	}
 
-	:global(:root:has(.shell.tabbar)) {
+	:global(html[data-tab-bar]:not([data-bars-unpinned])) {
 		--toast-offset: calc(var(--tabbar-h) + 22px);
 	}
 
 	@media print {
-		.skip {
+		.skip,
+		.notice {
 			display: none;
 		}
 

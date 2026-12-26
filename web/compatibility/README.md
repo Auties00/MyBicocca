@@ -1,0 +1,103 @@
+# Web compatibility
+
+Every page, layer and flow of the web app, on every browser and device the app supports: desktop
+browsers (current, Beta, older releases picked by rule, Brave, Vivaldi, Opera), Android emulators
+(Chrome, Firefox, Opera, Custom Tabs, WebView) and iOS simulators (Safari, Firefox,
+SFSafariViewController, WKWebView), at the screen configurations the matrix spreads over them.
+Samsung Internet and Edge for Android are not tested: both are published for ARM only, and no
+emulator here runs them. Google Play and the Galaxy Store offer no x86 build of Samsung Internet, and
+the API 30 image's ARM translation stops it with an illegal instruction. Edge 159 dies the same way
+there, finds no ARM translation on the API 31 to 33 images, crashes on API 34 and cannot load its
+renderer on API 37; GitHub's arm64 runners have no KVM, and Google ships no Linux arm64 emulator
+(config/android.ts).
+
+iOS 16.4 is not tested either: Xcode 26.6, the only Xcode on the macos-26 runners, launches
+WebDriverAgent's test runner suspended on the 16.4 runtime and never resumes it ("The test runner
+hung before establishing connection", every 16.4 job of run 50965071702), and Appium's way around
+xcodebuild (`usePreinstalledWDA`) needs iOS 17 or later. To be tried again with a newer Xcode; the
+reason is kept with the iOS releases in `src/config/ios.ts` (`IOS_LEFT_OUT`).
+
+The map is not drawn on iOS: no iOS simulator gets WebGL, so the map pages there show, and are
+checked as, what the app shows a browser without WebGL. A pass on an iOS map page says nothing of the
+map's drawing, and every iOS configuration's description in the report ends "map not drawn (no WebGL
+on the simulator)". The simulator's stand-in for the GPU aborts on the map's WebGL whatever the iOS
+version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 17.5 before), and
+the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
+desktop browsers draw the map.
+
+## The two waves
+
+The whole matrix takes two to three days on GitHub's free plan. A pull request and a push to main
+therefore run the first wave only, about a day (`src/config/selection.ts`): every browser, every
+system, every iOS and Android version and every kind of device at least once. It leaves out:
+
+- two of an Android phone's or foldable's three configurations and one of a tablet's two, though every
+  text size, theme, screen size, cutout, bar position and way of navigating runs somewhere;
+- most devices of each iOS version (one runs of 15.5, 17.5, 18.6, 26.5 and 27.0, two of 26.0 and 27.2),
+  Firefox on the iPad and on iOS 26.5, and the in-app views on iOS 15.5;
+- older desktop releases but two of Chrome, Firefox and Edge each, the Beta channels, some pairs of
+  browser and system, and the page widths in Safari.
+
+The rest is the second wave. Start it by hand, on a branch that still has the commit:
+
+```bash
+gh workflow run web-app.yml --ref <branch> -f selection=second   # or all, for both
+```
+
+The second wave has a queue and a check of its own, "Web compatibility gate (second wave)". It goes on
+when the pull request is closed, and doesn't touch the bot's comment: its results are in its run's
+summary. No run started by hand releases the app, only a push to main whose first wave passed. To
+release again, re-run that push's run.
+
+It takes up to 18 of the 20 machines GitHub gives at once, for about two days: a first wave started
+meanwhile takes longer, and on main a release with it.
+
+For `all` on an open pull request add `-f pr=<number>`. The bot's comment says that a run was one wave
+only, and the full report and the gate's summary name every target left out.
+
+## Targets in two jobs
+
+A job starts scenarios for 295 minutes, and what is left then fails as "Not run". One of GitHub's slower
+machines needs more than that for the whole suite on Android, where another takes 160. So every Android
+target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 as
+three, iOS 15.4 and what only gets the "too old" notice as one), and each does every second scenario
+(`src/config/parts.ts`). They are one target: in the same wave, counted once, and passed only when every
+part has passed.
+
+## Running a target
+
+```bash
+npm ci
+node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION: one wave)
+node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop targets run locally as is)
+node src/cli/run.ts <target-id>-part2   # one of its jobs, where it runs in parts
+MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches
+```
+
+The builds come from `web/apps/consumer` (`npm run build`, and for the demo
+`VITE_DEMO_STREAM=/__ci/stream npm run build:demo`); point the suite at them with
+`MYBICOCCA_PROD_BUILD` and `MYBICOCCA_DEMO_BUILD` when they are elsewhere. Android targets take
+`--boot` to start an emulator locally; iOS targets need a Mac with Xcode.
+
+## Checks
+
+```bash
+npm run typecheck      # every module, linted; the page's code against its oldest browsers
+npm test               # unit tests, no browser
+npm run test:browsers  # the page, site and desktop modules against local Edge and Firefox
+```
+
+## Updating Android browsers
+
+Chrome and the WebView are pinned from Google Play, which refuses GitHub's runners: the Android jobs
+download them from the R2 mirror instead. From your PC (with the Android SDK, for aapt2,
+and `gh` logged in):
+
+```bash
+node src/cli/mirror.ts update --dry-run   # what Google Play publishes, against the pins and the mirror
+node src/cli/mirror.ts update             # newer releases downloaded, stored on the mirror, pinned
+```
+
+then commit `src/devices/android/pins.ts`.
+The files reach R2 straight with the `R2_*` variables set, or else through a draft release and the
+`web-compatibility-apk-mirror.yml` workflow, which GitHub runs only once it is on the default branch.

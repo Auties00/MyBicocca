@@ -501,6 +501,20 @@ export const DemoElearning = {
 	SYLLABUS_PDF: 2,
 	ASSIGNMENT,
 	QUIZ: 91,
+	/**
+	 * A second quiz of Algorithms, in the week it is about and still to open: its quizzes then stand
+	 * in two sections.
+	 */
+	laterQuiz: {
+		course: algorithms,
+		/** From 0, as the topics. */
+		week: 4,
+		id: 6901,
+		cmId: cmId(algorithms, 92),
+		index: 92,
+		title: 'Quiz sulla programmazione dinamica',
+		opensAt: () => days(12, 9)
+	},
 	categoryId: 310,
 	topics: new Map<DemoCourse, readonly string[]>([
 		[

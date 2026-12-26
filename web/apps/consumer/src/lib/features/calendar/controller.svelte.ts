@@ -2,11 +2,12 @@ import { onDestroy } from 'svelte';
 import { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 import { monthOf, weekDays, type IsoDate } from '#lib/format/days.ts';
 import { isTypingTarget } from '#lib/ui/platform.ts';
+import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 import { clock } from './clock.svelte.ts';
 import { CalendarData } from './data.svelte.ts';
 import { EventCourses } from './eventCourses.svelte.ts';
-import { fullDate, monthYear, weekTitle } from './format.ts';
-import { clampZoom, timelineWindow } from './layout.ts';
+import { fullDate, monthYear, overflowHeading, weekTitle } from './format.ts';
+import { clampZoom, spanOf, timelineWindow } from './layout.ts';
 import { nextBySource, nextEvent, type CalendarEvent } from './model.ts';
 import { CalendarNav, type CalendarView } from './nav.svelte.ts';
 import { periodDays, showsToday, stepPeriod } from './period.ts';
@@ -14,12 +15,31 @@ import { countByFeed } from './visibility.ts';
 import { sizeClass } from '#lib/ui/media.ts';
 
 const ZOOM_KEY = 'mybicocca:calendar-zoom';
+
+/** The events a "+N" lists, in a sheet on phones and a dialog wider. */
+export interface OverflowList {
+	/** "12 impegni". */
+	title: string;
+	/** "Lunedì 26 ottobre · 08:30–10:30", or the day alone for a month's day. */
+	subtitle: string;
+	events: readonly CalendarEvent[];
+	/** The day "Apri giorno" opens; null where the list offers no such action. */
+	day: IsoDate | null;
+	/** The "+N" that opened it, where the focus goes back. */
+	opener: HTMLElement;
+}
 /** The calendar's least width for the month grid to keep a docked pane beside it. */
 const MONTH_DOCK_WIDTH = 1040;
 
 /** Escape closes an open menu first, as the details' own menu. */
 function menuOpen(): boolean {
-	return document.querySelector('[role="menu"]:popover-open, :popover-open [role="menu"]') !== null;
+	// `:popover-open` in a selector throws where popovers are polyfilled (Chrome < 114, Firefox < 125,
+	// Safari < 17): the open popovers are found one by one instead.
+	return [...document.querySelectorAll('[popover]')].some(
+		(popover) =>
+			isPopoverOpen(popover) &&
+			(popover.matches('[role="menu"]') || popover.querySelector('[role="menu"]') !== null)
+	);
 }
 
 /** The density is kept for the visit, as Android keeps it until the app restarts. */
@@ -142,6 +162,10 @@ export class CalendarController {
 	/** The docked pane, which takes focus when it shows an event opened from the keyboard. */
 	pane = $state<HTMLElement>();
 
+	/** The list a "+N" opened, kept as it closes so its sheet can slide away whole. */
+	overflow = $state.raw<OverflowList | null>(null);
+	overflowOpen = $state(false);
+
 	/** What takes focus once the open event closes; set only when focus was in the details. */
 	#focusAfterClose: (() => HTMLElement | null | undefined) | null = null;
 	/** The docked pane takes focus once it shows the event just opened. */
@@ -218,6 +242,45 @@ export class CalendarController {
 		void this.nav.go({ event: null });
 	};
 
+	/**
+	 * Lists the events of a timeline "+N": `events` is the pile under it (`stackOverflow`), and in
+	 * the week view the list offers the day.
+	 */
+	showStack = (day: IsoDate, events: readonly CalendarEvent[], opener: HTMLElement): void => {
+		this.#showOverflow({
+			...overflowHeading(events.length, day, spanOf(events)),
+			events,
+			day: this.view === 'week' ? day : null,
+			opener
+		});
+	};
+
+	/** Lists a month's day, from its "+N", with the day itself one press away. */
+	showDay = (day: IsoDate, opener: HTMLElement): void => {
+		const events = this.data.byDay.get(day) ?? [];
+		this.#showOverflow({
+			...overflowHeading(events.length, day),
+			events,
+			day,
+			opener
+		});
+	};
+
+	#showOverflow(list: OverflowList): void {
+		/* Safari doesn't focus a pressed button: the dialog takes its opener from the focus. */
+		list.opener.focus({ preventScroll: true });
+		/* A snapshot: what arrives while it is open doesn't re-flow it. */
+		this.overflow = { ...list, events: [...list.events] };
+		this.overflowOpen = true;
+	}
+
+	/** "Apri giorno": the list's day, in the day view. */
+	openListedDay = (): void => {
+		const day = this.overflow?.day;
+		this.overflowOpen = false;
+		if (day) this.goTo(day, 'day');
+	};
+
 	/** Opens the course selection in place of the Calendari sheet it was asked from. */
 	manageCourses = (careerId: number): void => {
 		this.calendars.open = false;
@@ -243,7 +306,7 @@ export class CalendarController {
 	 */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
 		const inGrid =
 			event.target instanceof Element && event.target.closest('[role="grid"], [role="radiogroup"]');
 		const key = event.key;

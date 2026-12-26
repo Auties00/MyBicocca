@@ -8,9 +8,10 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import { getCourse } from '../../course.svelte.ts';
 	import { coursePath } from '../../links.ts';
-	import { continueWatching, progressRatio } from '../../video/progress.ts';
+	import { continueWatching, progressRatio, progressSettled } from '../../video/progress.ts';
 	import { formatPercent } from '#lib/format/numbers.ts';
 	import Player from './Player.svelte';
 	import Playlist from './Playlist.svelte';
@@ -39,16 +40,43 @@
 			: saved?.sectionTitle
 	);
 	const watched = $derived(item?.completed === true || saved?.completed === true);
+	/* What the teacher named is in their language (lang=""); the fallbacks are the UI's. */
+	const sectionNamed = $derived(item ? item.sectionTitle !== null : !!saved?.sectionTitle);
+	const titleNamed = $derived(item !== undefined || saved?.title !== undefined);
+	/* Until the course's name is known its line in the bar is kept, or the page would move down. */
+	const courseNaming = $derived(course.title === undefined && course.record.status === 'pending');
+	/* Until the course's contents tell both names their room is kept, or the list would move down. */
+	const naming = $derived(
+		!titleNamed && course.contents.data === undefined && course.contents.status === 'pending'
+	);
 
 	const hrefOf = (target: number) => coursePath(course.id, 'video', target);
+	/* Another recording leaves the page where it is. Chosen by hand it comes into sight, if it isn't. */
 	const play = (target: { cmId: number } | undefined) =>
-		target && goto(hrefOf(target.cmId), { replace: true });
+		target && goto(hrefOf(target.cmId), { replace: true, reset: false });
+
+	const choose = (target: { cmId: number } | undefined) => void play(target)?.then(showPlayer);
+
+	let bar = $state<HTMLElement>();
+	let player = $state<HTMLElement>();
+	function showPlayer() {
+		if (!bar || !player || document.fullscreenElement) return;
+		const { top, bottom } = player.getBoundingClientRect();
+		if (top >= bar.getBoundingClientRect().bottom - 1 && bottom <= window.innerHeight + 1) return;
+		// The page's scroll padding keeps it clear of the bar.
+		player.scrollIntoView({
+			block: 'nearest',
+			behavior: reducedMotion.current ? 'instant' : 'smooth'
+		});
+	}
 
 	/* Moving between recordings replaces the entry, so one Back leaves the player: to where it was
 	   opened from, or to the course when it was opened on its own. */
 	let fromApp = false;
 	afterNavigate(({ from, type }) => {
-		fromApp ||= type !== 'enter' && from !== null && !from.url.pathname.includes('/video/');
+		const moved = from?.url.pathname.includes('/video/') === true;
+		fromApp ||= type !== 'enter' && from !== null && !moved;
+		if (moved && type === 'link') showPlayer();
 	});
 
 	function back() {
@@ -64,17 +92,17 @@
 <Immersive />
 
 <div class="watch" data-course={course.slot}>
-	<header class="bar">
+	<header class="bar" bind:this={bar}>
 		<IconButton icon={IconArrowLeft} label={m.course_video_back_to_course()} onclick={back} />
 		<div class="titles">
-			<p class="course-title">{course.title ?? ''}</p>
+			<p class={['course-title', { naming: courseNaming }]}>{course.title ?? ''}</p>
 			<p class="now">{title}</p>
 		</div>
 	</header>
 
 	<div class="layout">
 		<div class="primary">
-			<div class="player">
+			<div class="player" bind:this={player}>
 				<Player
 					courseId={course.id}
 					{cmId}
@@ -84,15 +112,21 @@
 					manual={item?.manual === true}
 					completed={item?.completed === true}
 					{saved}
-					ready={course.progress.data !== undefined}
-					onprevious={previous ? () => play(previous) : undefined}
-					onnext={next ? () => play(next) : undefined}
+					ready={progressSettled(course.progress)}
+					onprevious={previous ? () => choose(previous) : undefined}
+					onnext={next ? () => choose(next) : undefined}
 					onended={() => play(next)}
 				/>
 			</div>
 			<div class="details">
-				{#if section}<p class="section">{section}</p>{/if}
-				<h1 class="title">{title}</h1>
+				{#if section}
+					<p class="section" lang={sectionNamed ? '' : undefined}>{section}</p>
+				{:else if naming}
+					<p class="section" aria-hidden="true">
+						<Skeleton variant="text" width="min(200px, 45%)" />
+					</p>
+				{/if}
+				<h1 class={['title', { naming }]} lang={titleNamed ? '' : undefined}>{title}</h1>
 				<p class="status">
 					{#if watched}
 						{m.course_module_watched()}
@@ -107,6 +141,7 @@
 						disabled={previous === undefined}
 						href={previous ? hrefOf(previous.cmId) : undefined}
 						data-sveltekit-replacestate
+						data-sveltekit-reset="false"
 						label={previous ? m.course_video_previous_named({ title: previous.title }) : undefined}
 					>
 						{m.course_video_previous()}
@@ -117,6 +152,7 @@
 						disabled={next === undefined}
 						href={next ? hrefOf(next.cmId) : undefined}
 						data-sveltekit-replacestate
+						data-sveltekit-reset="false"
 						label={next ? m.course_video_next_named({ title: next.title }) : undefined}
 					>
 						{m.course_video_next()}
@@ -139,9 +175,12 @@
 </div>
 
 <style>
+	/* Safari 17.5 made a row of minmax(0, 1fr) here no higher than the window: the list under the video
+	   stayed out of the scroll's reach. */
 	.watch {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		min-block-size: 100dvh;
 		background: var(--bg);
 		container-type: inline-size;
@@ -155,7 +194,9 @@
 		align-items: center;
 		gap: 8px;
 		min-block-size: calc(var(--topbar-h) + var(--safe-top));
-		padding: var(--safe-top) 16px 0 8px;
+		/* The shell keeps the page clear of a turned phone's housing: the bar goes on to the edges. */
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: var(--safe-top) calc(16px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 		background: var(--surface);
 		box-shadow: 0 1px 0 var(--hairline);
 	}
@@ -171,6 +212,11 @@
 		font: var(--type-meta);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* One line of its font. In em: older browsers don't know lh. */
+	.course-title.naming {
+		min-block-size: 1.38em;
 	}
 
 	.now {
@@ -204,13 +250,24 @@
 		background: oklch(0% 0 0);
 	}
 
+	/* A phone on its side, or any low window: the player is nearly as tall as the screen, and stuck it
+	   would leave the rest of the page forever under it. It scrolls with the page; full screen is a tap
+	   away. */
+	@media (orientation: landscape), (max-height: 400px) {
+		.player {
+			position: static;
+		}
+	}
+
 	.details {
+		min-inline-size: 0;
 		display: grid;
 		gap: 6px;
 		padding-inline: var(--gutter);
 	}
 
 	.section {
+		min-inline-size: 0;
 		color: var(--course-ink);
 		font: var(--type-overline);
 		letter-spacing: var(--track-overline);
@@ -218,9 +275,17 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-l);
 		letter-spacing: var(--track-title-l);
 		text-wrap: balance;
+	}
+
+	/* In large text most names take a second line where the page is narrow. */
+	@media (width < 600px) {
+		:global(html[data-large-text]) .title.naming {
+			min-block-size: calc(2 * 1.15em);
+		}
 	}
 
 	.status {
@@ -285,11 +350,23 @@
 			position: sticky;
 			inset-block-start: calc(var(--topbar-h) + var(--sp-6));
 			display: grid;
+			grid-template-rows: minmax(0, 1fr);
 			max-block-size: calc(100dvh - var(--topbar-h) - var(--sp-6) * 2);
 			padding: 16px 8px 8px;
 			border-radius: var(--r-lg);
 			background: var(--surface);
 			box-shadow: var(--elev-1);
+		}
+	}
+
+	/* The course is named only here: the bar grows. The recording's whole name is the page's heading. */
+	:global(html[data-large-text]) .course-title {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.course-title {
+			white-space: normal;
 		}
 	}
 </style>

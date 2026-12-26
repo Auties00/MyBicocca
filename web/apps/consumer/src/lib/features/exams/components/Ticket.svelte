@@ -107,7 +107,6 @@
 	.main,
 	.stub {
 		background: var(--surface);
-		mask-composite: intersect;
 	}
 
 	/* Two punched notches where the stub tears off. */
@@ -119,7 +118,8 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000);
-		mask-composite: intersect;
+		/* `add` on the last layer, for Safari 15: see Pass.svelte. */
+		mask-composite: intersect, add;
 	}
 
 	.stub {
@@ -129,7 +129,8 @@
 		mask:
 			radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000),
 			radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000);
-		mask-composite: intersect;
+		/* `add` on the last layer, for Safari 15: see Pass.svelte. */
+		mask-composite: intersect, add;
 	}
 
 	.stub::before {
@@ -326,6 +327,37 @@
 			padding-block-start: var(--sp-4);
 			border-inline-start: none;
 			border-block-start: 1px solid var(--hairline);
+		}
+	}
+
+	/* One fact under the other once a column holds few words. */
+	@container (width < 17rem) {
+		:global(html[data-large-text]) .top {
+			flex-wrap: wrap;
+		}
+
+		:global(html[data-large-text]) .big,
+		:global(html[data-large-text]) .facts {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--sp-4);
+		}
+
+		:global(html[data-large-text]) .big .cell + .cell {
+			padding-inline-start: 0;
+			border-inline-start: 0;
+		}
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.top {
+			flex-wrap: wrap;
+		}
+	}
+
+	@media (width < 240px) {
+		.facts {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

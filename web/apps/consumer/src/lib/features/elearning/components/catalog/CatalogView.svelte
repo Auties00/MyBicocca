@@ -41,6 +41,7 @@
 	import EnrolDialog from './EnrolDialog.svelte';
 	import SearchResults from './SearchResults.svelte';
 	import { compact, expanded } from '#lib/ui/media.ts';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 
 	interface Props {
 		/** The category shown; null for the catalog's root. */
@@ -143,8 +144,15 @@
 	 * areas holding them, a filter of the results rather than a way around the catalog.
 	 */
 	let twoPanes = $state<boolean>();
+	/*
+	 * Split from the start of a search, the areas' column a skeleton until the first hits arrive:
+	 * splitting only then would push the results, already drawn as a skeleton, aside.
+	 */
 	const rootSplit = $derived(
-		expanded.current && !searchFailed && shown !== undefined && shown.branches.length > 0
+		expanded.current &&
+			searching &&
+			!searchFailed &&
+			(shown === undefined || shown.branches.length > 0)
 	);
 	/* The sticky search band's height: what focus scrolled under it must clear. */
 	let bandHeight = $state(0);
@@ -242,13 +250,13 @@
 {/snippet}
 
 {#snippet searchBand()}
-	<div class="search" bind:offsetHeight={bandHeight} data-sticky-join>
+	<div class="search" bind:offsetHeight={bandHeight} data-sticky-join {@attach stickyStrip}>
 		<SearchField label={m.elearning_catalog_search()} {placeholder} size="lg" bind:value={text} />
 	</div>
 {/snippet}
 
 {#snippet results()}
-	<section class="results below" aria-busy={settling} aria-label={m.elearning_catalog_search()}>
+	<section class="results" aria-busy={settling} aria-label={m.elearning_catalog_search()}>
 		{#if searchFailed}
 			<ErrorState
 				message={m.elearning_catalog_load_error()}
@@ -325,8 +333,10 @@
 	{#snippet body()}
 		<!-- Opening a level replaces the page's content: the reader starts again from its title. -->
 		<Page width="dashboard" focusOnQuery>
+			<!-- The catalogue's areas, categories and courses are the university's, in Italian. -->
 			<PageHeader
 				{title}
+				titleLang={current ? 'it' : undefined}
 				eyebrow={current && current.ancestors.length > 0 ? current.area.name : undefined}
 				subtitle={node === null ? m.elearning_select_area() : levelCourses}
 				loading={node !== null && current === undefined && level.status === 'pending'
@@ -379,6 +389,7 @@
 										{@const accent = tintOf(branch.key)}
 										<ListRow
 											title={branch.name}
+											titleLang="it"
 											href={catalogHref(branch.key, trimmed)}
 											meta={formatNumber(branch.count)}
 											metaEnd
@@ -395,13 +406,24 @@
 									{/each}
 								</ListGroup>
 							</nav>
+						{:else if rootSplit}
+							<div class="side side-skeleton" aria-hidden="true">
+								{#each [0, 1, 2, 3, 4] as row (row)}
+									<div class="side-skeleton-row">
+										<Skeleton width="12px" height="12px" radius="4px" />
+										<span class="skeleton-text">
+											<Skeleton variant="text" width={`${78 - row * 9}%`} />
+										</span>
+									</div>
+								{/each}
+							</div>
 						{/if}
 						{@render results()}
 					</div>
 				{:else if root.data}
 					{#each root.data.sections as section, index (section.name)}
-						<section class="section below" aria-labelledby="catalog-section-{index}">
-							<h2 class="section-title" id="catalog-section-{index}">{section.name}</h2>
+						<section class="section" aria-labelledby="catalog-section-{index}">
+							<h2 class="section-title" id="catalog-section-{index}" lang="it">{section.name}</h2>
 							<ul class="tiles" role="list">
 								{#each section.areas as area (area.key)}
 									<li><AreaTile {area} href={catalogHref(area.key)} /></li>
@@ -412,14 +434,14 @@
 				{:else}
 					<div class="tiles-skeleton" role="status">
 						<span class="sr-only">{m.elearning_catalog_loading()}</span>
-						{#if rootGate.visible}
+						<div class={['tiles-room', { early: !rootGate.visible }]} aria-hidden="true">
 							<Skeleton width="140px" height="16px" />
-							<ul class="tiles" role="list" aria-hidden="true">
+							<ul class="tiles" role="list">
 								{#each [0, 1, 2, 3, 4, 5, 6] as tile (tile)}
 									<li><span class="tile-skeleton"></span></li>
 								{/each}
 							</ul>
-						{/if}
+						</div>
 					</div>
 				{/if}
 			{:else if current}
@@ -429,7 +451,7 @@
 						{#if searching}
 							{@render results()}
 						{:else}
-							<div class="contents below">
+							<div class="contents">
 								{#if current.categories.length > 0}
 									<ListGroup
 										title={current.courses.length > 0 ? m.elearning_categories() : undefined}
@@ -440,6 +462,7 @@
 										{#each current.categories as category (category.key + category.name)}
 											<ListRow
 												title={category.name}
+												titleLang="it"
 												description={category.courses > 0
 													? m.elearning_category_courses({
 															count: category.courses,
@@ -464,6 +487,7 @@
 										{#each current.courses as course (course.id)}
 											<ListRow
 												title={course.name}
+												titleLang="it"
 												description={bareCode(course.code)}
 												leading={courseLeading}
 											>
@@ -495,8 +519,8 @@
 						{/if}
 					</div>
 				</div>
-			{:else if levelGate.visible}
-				<div class="panes">
+			{:else}
+				<div class={['panes', { early: !levelGate.visible }]}>
 					<div class="main">
 						{@render searchBand()}
 						{@render levelSkeleton()}
@@ -637,16 +661,24 @@
 		background: var(--bg);
 	}
 
-	/* Focus moved under the sticky field (Shift+Tab, the link after enrolling) stops below it. */
-	.below :global(:is(a, button, input, [tabindex])) {
-		scroll-margin-block-start: calc(var(--search-h) + 4px);
-	}
-
 	.section,
 	.tiles-skeleton {
 		display: grid;
 		gap: var(--sp-3);
 		container: catalog-section / inline-size;
+	}
+
+	.tiles-room {
+		display: grid;
+		gap: var(--sp-3);
+	}
+
+	/*
+	 * Before the placeholder shows, only its room: in a window so low that the tab bar stands at the
+	 * page's end (`followBarRoom`), an empty page would draw it there and then push it away.
+	 */
+	.early {
+		visibility: hidden;
 	}
 
 	.section-title {
@@ -805,6 +837,8 @@
 
 	.results {
 		display: grid;
+		/* Or it keeps the width of its longest row when the window changes. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
 		min-inline-size: 0;
 	}
@@ -864,5 +898,24 @@
 
 	.skeleton-text {
 		flex: 1;
+	}
+
+	.side-skeleton {
+		display: grid;
+		align-content: start;
+		gap: 2px;
+	}
+
+	.side-skeleton-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-block-size: 48px;
+		padding-inline: 12px;
+	}
+
+	/* As many tiles to a row as hold their names. */
+	:global(html[data-large-text]) .tiles {
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
 	}
 </style>

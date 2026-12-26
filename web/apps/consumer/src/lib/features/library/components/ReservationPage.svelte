@@ -1,31 +1,49 @@
 <script lang="ts">
+	import IconArmchair from '~icons/ph/armchair';
+	import IconBank from '~icons/ph/bank';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
-	import IconCalendarSlash from '~icons/ph/calendar-slash';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
 	import IconCheckCircle from '~icons/ph/check-circle';
+	import IconClock from '~icons/ph/clock';
 	import IconEnvelope from '~icons/ph/envelope-simple';
+	import IconMapTrifold from '~icons/ph/map-trifold';
+	import IconNote from '~icons/ph/note';
 	import IconQrCode from '~icons/ph/qr-code';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
+	import { findBuilding } from '#lib/features/map/catalog.ts';
+	import { buildingHref } from '#lib/features/map/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canScanQr } from '#lib/qr/camera.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Outcome from '#lib/ui/Outcome.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import { saveCalendarEvent } from '#lib/ui/files.ts';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import Outcome from '#lib/ui/Outcome.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { dayAndTime, durationLabel, whenLong } from '../format.ts';
-	import { homeHref, loginHref } from '../links.ts';
+	import { bookingBuilding, bookingPlace } from '../catalog.ts';
+	import {
+		bookingDay,
+		bookingStatus,
+		bookingTime,
+		bookingZoneName,
+		dayAndTime,
+		seatLabel,
+		whenLong
+	} from '../format.ts';
+	import { bookingsHref, loginHref, reservationHref } from '../links.ts';
 	import { linkedReservations } from '../live.svelte.ts';
+	import LinkUnanswered from './LinkUnanswered.svelte';
 	import {
 		CHECK_IN_LEAD_MINUTES,
 		checkInOpensAt,
@@ -78,13 +96,48 @@
 	 * the window is open, checking in again stays possible rather than locked away on a misreading.
 	 */
 	const checkInAgain = $derived(checkedIn && !checkedInHere && phase === 'open');
-	const ongoing = $derived(
-		reservation !== undefined && reservation.startsAt <= now && now < reservation.endsAt
-	);
-	const duration = $derived(
-		reservation ? Math.round((reservation.endsAt - reservation.startsAt) / 60_000) : 0
-	);
 	const gate = new LoadingGate(() => reservations.data === undefined && !reservations.error);
+	const loading = $derived(
+		!cancelled &&
+			!own.unanswered &&
+			!(link && !link.auth) &&
+			reservations.data === undefined &&
+			!reservations.error
+	);
+
+	const facts = $derived.by((): Fact[] => {
+		if (!reservation) return [];
+		const joined = (...parts: (string | null | undefined | false)[]) =>
+			parts.filter(Boolean).join(' · ');
+		return [
+			{
+				label: m.library_fact_library(),
+				value: joined(reservation.library, bookingPlace(reservation)),
+				icon: IconBank
+			},
+			{
+				label: m.library_fact_seat(),
+				value: joined(
+					seatLabel(reservation.seatShort),
+					bookingZoneName(reservation),
+					reservation.outlet && m.library_power_outlet()
+				),
+				icon: IconArmchair
+			},
+			{
+				label: m.library_fact_when(),
+				value: joined(bookingDay(reservation.start, now), bookingTime(reservation)),
+				icon: IconClock
+			},
+			...(reservation.note
+				? [{ label: m.library_fact_note(), value: reservation.note, icon: IconNote }]
+				: [])
+		];
+	});
+	const building = $derived.by(() => {
+		const reference = reservation && bookingBuilding(reservation);
+		return reference ? findBuilding(reference) : undefined;
+	});
 
 	const hint = $derived.by(() => {
 		if (!reservation) return '';
@@ -95,7 +148,6 @@
 				minutes: CHECK_IN_LEAD_MINUTES
 			});
 		}
-		if (phase === 'ended') return m.library_booking_complete();
 		return canScan ? m.library_qr_or_code() : m.library_code_only();
 	});
 
@@ -114,7 +166,7 @@
 
 	function checkedInNow() {
 		checkedInHere = true;
-		// The button that opened the dialog is now disabled: focus the news instead.
+		// The button that opened the dialog is gone: focus the news instead.
 		requestAnimationFrame(() => checkInStatus?.focus());
 	}
 
@@ -141,16 +193,26 @@
 </script>
 
 <svelte:head>
-	<title>{shown?.library || m.library_reservation()} · {m.library_title()} · {m.app_name()}</title>
+	<title>{m.library_reservation_details()} · {m.library_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <svelte:window onbeforeunload={guard} />
 
+<!-- In the header's own row, which phones keep in the page too. -->
+{#snippet status()}
+	{#if reservation}
+		<Chip>{bookingStatus(reservation, now)}</Chip>
+	{:else}
+		<div class="chip-place" aria-hidden="true"></div>
+	{/if}
+{/snippet}
+
 <Page width="dashboard">
 	<PageHeader
-		title={shown?.library || m.library_reservation()}
-		subtitle={shown?.place ?? undefined}
-		back={{ href: homeHref(), label: m.library_title() }}
+		title={m.library_reservation_details()}
+		back={{ href: bookingsHref(), label: m.library_my_bookings() }}
+		meta={loading || reservation ? status : undefined}
+		loading={loading && { eyebrow: false, subtitle: false }}
 	/>
 
 	{#if cancelled}
@@ -161,10 +223,12 @@
 			body={m.library_cancelled_body()}
 		>
 			{#snippet actions()}
-				<Button variant="solid" href={homeHref()}>{m.library_go_to_bookings()}</Button>
+				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
 		</Outcome>
-	{:else if link && !link.auth}
+	{:else if link === undefined && own.unanswered}
+		<LinkUnanswered />
+	{:else if link && !link.auth && !reservations.data}
 		<EmptyState
 			size="page"
 			icon={IconCalendarX}
@@ -172,7 +236,9 @@
 			body={m.library_verify_email_body()}
 		>
 			{#snippet action()}
-				<Button variant="solid" href={loginHref()}>{m.library_verify()}</Button>
+				<Button variant="solid" href={loginHref(reservationHref(id))}>
+					{m.library_sign_in()}
+				</Button>
 			{/snippet}
 		</EmptyState>
 	{:else if reservations.error && !reservations.data}
@@ -183,11 +249,13 @@
 			retrying={reservations.refreshing}
 		/>
 	{:else if reservations.data === undefined}
-		<div class="layout" aria-busy="true" aria-label={m.library_reservation()}>
-			{#if gate.visible}
-				<Skeleton variant="block" height="360px" radius="var(--r-xl)" />
-				<Skeleton variant="block" height="120px" radius="var(--r-lg)" />
-			{/if}
+		<div class="layout" role="status" aria-busy="true" aria-label={m.library_reservation()}>
+			<div class="column">
+				{#if gate.visible}
+					<Skeleton variant="block" height="6.5rem" radius="var(--r-xl)" />
+					<Skeleton variant="block" height="12rem" radius="var(--r-lg)" />
+				{/if}
+			</div>
 		</div>
 	{:else if !reservation}
 		<EmptyState
@@ -197,7 +265,7 @@
 			body={m.library_reservation_not_found_body()}
 		>
 			{#snippet action()}
-				<Button href={homeHref()}>{m.library_go_to_bookings()}</Button>
+				<Button href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -211,9 +279,9 @@
 			/>
 		{/if}
 
-		<div class="layout">
+		<div class={['layout', { ended: phase === 'ended' }]}>
 			<div class="column">
-				{#if reservation.state === 'awaiting'}
+				{#if reservation.state === 'awaiting' && phase !== 'ended'}
 					<Banner
 						tone="info"
 						icon={IconEnvelope}
@@ -221,44 +289,55 @@
 						message={m.library_awaiting_body()}
 					/>
 				{/if}
-				<section class="pass" aria-label={m.library_reservation()}>
-					<div class="pass-top">
-						<div class="seat">
-							<span class="eyebrow">{m.library_fact_seat()}</span>
-							<span class="seat-name" translate="no">{reservation.seatShort}</span>
-							{#if reservation.outlet}
-								<span class="outlet">{m.library_power_outlet()}</span>
-							{/if}
-						</div>
-						{#if ongoing}<span class="tag">{m.library_ongoing()}</span>{/if}
+				{#if reservation.code}
+					<dl class="ticket">
+						<dt>{m.library_fact_code()}</dt>
+						<dd translate="no">{reservation.code}</dd>
+					</dl>
+				{/if}
+				<Facts items={facts} label={m.library_reservation()} />
+				{#if building || phase !== 'ended'}
+					<div class="links">
+						{#if building}
+							<Button icon={IconMapTrifold} href={buildingHref(building.code)}>
+								{m.library_show_on_map()}
+							</Button>
+						{/if}
+						{#if phase !== 'ended'}
+							<Button icon={IconCalendarPlus} onclick={addToCalendar}>
+								{m.library_add_calendar()}
+							</Button>
+						{/if}
 					</div>
-					<p class="when">
-						{whenLong(reservation.start, reservation.end)} · {durationLabel(duration)}
+				{/if}
+			</div>
+
+			<!-- A booking that is over is only looked at. -->
+			{#if phase !== 'ended'}
+				<section class="dock" aria-label={m.library_check_in()}>
+					<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
+						{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
+						<span>
+							{#if checkedIn}<strong>{m.library_checked_in()}.</strong>{/if}
+							{hint}
+						</span>
 					</p>
-					{#if reservation.code || reservation.note}
-						<dl class="codes">
-							{#if reservation.code}
-								<div class="code">
-									<dt class="eyebrow">{m.library_fact_code()}</dt>
-									<dd class="code-value" translate="no">{reservation.code}</dd>
-								</div>
-							{/if}
-							{#if reservation.note}
-								<div class="note">
-									<dt class="eyebrow">{m.library_fact_note()}</dt>
-									<dd class="note-value">{reservation.note}</dd>
-								</div>
-							{/if}
-						</dl>
+					{#if !reservation.cancellationToken}
+						<p class="hint">{m.library_cancel_unavailable()}</p>
+					{:else if !network.online}
+						<p class="hint">{m.library_offline_write()}</p>
 					{/if}
-					<div class={['check-in', { done: checkedIn }]}>
-						<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
-							{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
-							<span>
-								{#if checkedIn}<strong>{m.library_checked_in()}.</strong>{/if}
-								{hint}
-							</span>
-						</p>
+					<div class="actions">
+						{#if reservation.cancellationToken}
+							<Button
+								variant="outline"
+								size="lg"
+								disabled={!network.online}
+								onclick={() => (confirming = true)}
+							>
+								{m.library_cancel_short()}
+							</Button>
+						{/if}
 						{#if !checkedIn}
 							<Button
 								variant="solid"
@@ -270,44 +349,13 @@
 								{m.library_check_in()}
 							</Button>
 						{:else if checkInAgain}
-							<Button variant="ghost" icon={IconQrCode} onclick={() => checkInDialog?.show()}>
+							<Button size="lg" icon={IconQrCode} onclick={() => checkInDialog?.show()}>
 								{m.library_check_in_again()}
 							</Button>
 						{/if}
 					</div>
 				</section>
-
-				<div class="actions">
-					<Button icon={IconCalendarPlus} onclick={addToCalendar}>{m.library_add_calendar()}</Button
-					>
-				</div>
-			</div>
-
-			<div class="column">
-				<section class="cancel" aria-labelledby="library-cancel">
-					<div class="cancel-text">
-						<h2 class="cancel-title" id="library-cancel">{m.library_cancel_heading()}</h2>
-						<p class="cancel-body">
-							{reservation.cancellationToken
-								? m.library_cancel_body()
-								: m.library_cancel_unavailable()}
-						</p>
-						{#if !network.online && reservation.cancellationToken}
-							<p class="cancel-body">{m.library_offline_write()}</p>
-						{/if}
-					</div>
-					{#if reservation.cancellationToken}
-						<Button
-							variant="outline"
-							icon={IconCalendarSlash}
-							disabled={!network.online}
-							onclick={() => (confirming = true)}
-						>
-							{m.library_cancel()}
-						</Button>
-					{/if}
-				</section>
-			</div>
+			{/if}
 		</div>
 	{/if}
 </Page>
@@ -337,113 +385,98 @@
 	.layout,
 	.column {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: var(--sp-5);
-		min-inline-size: 0;
+		align-items: start;
+		gap: var(--sp-4);
 	}
 
 	.layout {
 		max-inline-size: var(--w-reading);
 	}
 
-	/* Wide: the pass to show at the desk on the left, the cancellation beside it. */
-	@container page (width >= 900px) {
-		.layout {
-			grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-			column-gap: var(--sp-7);
+	/* Wide: the code to show at the desk and the facts on the left, what to do beside them. */
+	@container page (width >= 860px) {
+		.layout:not(.ended) {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+			column-gap: var(--sp-6);
 			max-inline-size: none;
 		}
 	}
 
-	.pass {
+	.chip-place {
+		block-size: 32px;
+	}
+
+	.ticket {
 		display: grid;
-		gap: var(--sp-4);
+		justify-items: center;
+		gap: 4px;
+		margin: 0;
 		padding: var(--sp-5);
 		border-radius: var(--r-xl);
 		background: var(--container);
 		color: var(--on-container);
 		box-shadow: var(--inner-light);
+		text-align: center;
 	}
 
-	.pass-top {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-
-	.seat,
-	.code,
-	.note {
-		display: grid;
-		align-content: start;
-		gap: 2px;
-	}
-
-	.codes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-3) var(--sp-7);
-		margin: 0;
-		padding-block-start: var(--sp-3);
-		border-block-start: 1px dashed color-mix(in oklch, currentColor 30%, transparent);
-	}
-
-	dd {
-		margin: 0;
-	}
-
-	.note-value {
-		font: var(--type-body-strong);
-		padding-block-start: 6px;
-	}
-
-	.eyebrow {
+	.ticket dt {
 		font: var(--type-overline);
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
 		opacity: 0.75;
 	}
 
-	/* The seat, read from across the room; the UI face, as the page title is the serif line. */
-	.seat-name {
-		font: 650 2.75rem / 1.05 var(--font-ui);
-		letter-spacing: -0.02em;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.outlet {
-		font: var(--type-ui);
-		opacity: 0.85;
-	}
-
-	.tag {
-		flex-shrink: 0;
-		padding: 4px 10px;
-		border-radius: var(--r-pill);
-		background: var(--accent);
-		color: var(--on-accent);
-		font: 600 0.75rem / 1.33 var(--font-ui);
-	}
-
-	.when {
-		font: var(--type-body-strong);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.code-value {
-		font: 600 1.75rem / 1.2 var(--font-ui);
+	/* The code the library asks for, read from across the desk. */
+	.ticket dd {
+		margin: 0;
+		font: 650 2.25rem / 1.1 var(--font-ui);
 		font-variant-numeric: tabular-nums slashed-zero;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.12em;
+		/* The last letter's own spacing, given back on the other side. */
+		margin-inline-end: -0.12em;
+		overflow-wrap: anywhere;
 	}
 
-	.check-in {
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--sp-2);
+	}
+
+	.dock {
 		display: grid;
 		gap: var(--sp-3);
 		padding: var(--sp-4);
-		border-radius: var(--r-lg);
+		border-radius: var(--r-xl);
 		background: var(--surface);
-		color: var(--text);
+		box-shadow: var(--elev-1), var(--inner-light);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--sp-2);
+	}
+
+	.actions > :global(*) {
+		flex: 1 1 auto;
+	}
+
+	/* Phones: what to do stays at hand above the tab bar, as Android pins it (see LibraryPage). */
+	@media (width < 600px) {
+		.dock {
+			--spare: calc(
+				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 11rem - 160px
+			);
+			position: sticky;
+			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
+			z-index: var(--z-sticky);
+			padding: 12px;
+			background: var(--surface-raised);
+			box-shadow: var(--elev-3), var(--inner-light);
+		}
 	}
 
 	.hint {
@@ -456,10 +489,6 @@
 		outline: none;
 	}
 
-	.done .hint {
-		color: var(--text);
-	}
-
 	.hint :global(svg) {
 		flex-shrink: 0;
 		inline-size: 20px;
@@ -470,39 +499,5 @@
 	.hint strong {
 		margin-inline-end: 4px;
 		color: var(--success);
-	}
-
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-	}
-
-	.cancel {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-3) var(--sp-5);
-		padding: var(--sp-4) var(--sp-5);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-lg);
-	}
-
-	.cancel-text {
-		display: grid;
-		gap: 2px;
-		flex: 1 1 240px;
-	}
-
-	.cancel-title {
-		font: var(--type-title-s);
-		letter-spacing: var(--track-title-s);
-	}
-
-	.cancel-body {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 </style>

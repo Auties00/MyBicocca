@@ -1,3 +1,4 @@
+import { ciSeed } from '#lib/demo/ciFixture.ts';
 import { demoService } from '#lib/demo/fixtures/planning/catalog.ts';
 import { qrDataUrl } from '#lib/demo/fixtures/planning/qr.ts';
 import { personaBooking } from '#lib/demo/fixtures/planning/reservations.ts';
@@ -6,7 +7,8 @@ import type { Reservation } from './reservation.ts';
 /** The demo account's appointments on first use: the persona's booking, as on Android. */
 export function demoReservations(): Reservation[] {
 	const booking = personaBooking();
-	return [
+	// As the compatibility suite's account asks, when its test site set one (ciFixture.ts).
+	return ciSeed<Reservation>([
 		{
 			code: booking.code,
 			email: booking.email,
@@ -22,5 +24,5 @@ export function demoReservations(): Reservation[] {
 			webConferenceUrl: booking.webConferenceUrl,
 			createdAt: Date.now()
 		}
-	];
+	]);
 }

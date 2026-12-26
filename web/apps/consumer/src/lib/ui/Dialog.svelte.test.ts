@@ -1,0 +1,193 @@
+import { parseHTML } from 'linkedom';
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { phoneTurned } from './turnedPhone.svelte.ts';
+
+vi.mock('./modal.svelte.ts', () => ({ modal: () => () => {} }));
+vi.mock('./noticeInSight.ts', () => ({ noticeInSight: () => {} }));
+vi.mock('./scrollStop.ts', () => ({ scrollStop: () => () => {} }));
+vi.mock('./turnedPhone.svelte.ts', () => {
+	let holding = $state(false);
+	return {
+		phoneTurned: {
+			get holding() {
+				return holding;
+			},
+			set holding(now: boolean) {
+				holding = now;
+			}
+		}
+	};
+});
+
+const turn = (holding: boolean) => {
+	(phoneTurned as { holding: boolean }).holding = holding;
+	flushSync();
+};
+
+/** What the browser shows of a page 320 px wide, fitted to a narrower screen at 0.45. */
+const viewport = Object.assign(new EventTarget(), {
+	scale: 0.45,
+	width: 320,
+	height: 575,
+	offsetLeft: 0,
+	offsetTop: 0,
+	pageTop: 0
+});
+let page: Document;
+let active: Element | null;
+let shown: object;
+let Dialog: (typeof import('./Dialog.svelte'))['default'];
+
+/** A page Svelte can build the dialog in: linkedom, and what of a browser it has not. */
+beforeAll(async () => {
+	const dom = parseHTML(
+		'<!doctype html><html><head><meta name="viewport" content="width=320, initial-scale=0.45"></head><body></body></html>'
+	);
+	page = dom.document as unknown as Document;
+	Object.defineProperty(page, 'activeElement', { get: () => active ?? page.body });
+	Object.defineProperty(page.documentElement, 'clientWidth', { value: 320 });
+	Object.assign(dom, { visualViewport: viewport, innerHeight: 575, innerWidth: 320, scrollY: 0 });
+	/* Svelte takes these two from the prototype, where linkedom has others than its elements use. */
+	class PageNode {
+		static [Symbol.hasInstance](value: unknown) {
+			return value instanceof dom.Node;
+		}
+		get firstChild(): unknown {
+			return (this as unknown as PageNode).firstChild;
+		}
+		get nextSibling(): unknown {
+			return (this as unknown as PageNode).nextSibling;
+		}
+	}
+	class Observer {
+		observe() {}
+		disconnect() {}
+	}
+	const globals = {
+		window: dom,
+		document: page,
+		Node: PageNode,
+		Element: dom.Element,
+		HTMLElement: dom.HTMLElement,
+		HTMLMediaElement: class {},
+		HTMLTextAreaElement: class {},
+		HTMLSelectElement: class {},
+		HTMLInputElement: class {},
+		Text: dom.Text,
+		Comment: dom.Comment,
+		MutationObserver: Observer,
+		ResizeObserver: Observer,
+		getComputedStyle: () => ({ getPropertyValue: () => '' }),
+		customElements: { get: () => undefined },
+		/* Firefox draws none while the keyboard opens. */
+		requestAnimationFrame: () => 1,
+		cancelAnimationFrame: () => {}
+	};
+	for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
+	/* Svelte looks for the page as it loads. */
+	({ default: Dialog } = await import('./Dialog.svelte'));
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const show = (props: Partial<ComponentProps<typeof Dialog>> = {}) => {
+	shown = mount(Dialog, {
+		target: page.body,
+		props: { open: true, title: 'Scegli un PIN', ...props }
+	});
+	flushSync();
+};
+
+beforeEach(() => {
+	active = null;
+	Object.assign(viewport, { scale: 0.45, width: 320, height: 575, offsetLeft: 0, offsetTop: 0 });
+	show();
+});
+afterEach(async () => {
+	turn(false);
+	await unmount(shown);
+});
+
+const dialog = () => page.querySelector('dialog')!;
+const sees = (part: Partial<typeof viewport>) => {
+	Object.assign(viewport, part);
+	viewport.dispatchEvent(new Event('resize'));
+};
+const room = () => dialog().style.getPropertyValue('--visible-height');
+
+it('takes the size the keyboard leaves before the next frame', () => {
+	active = dialog();
+	sees({ scale: 0.7, width: 206, height: 378, offsetLeft: 74, offsetTop: 70 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(true);
+	expect(room()).toBe('378px');
+	sees({ height: 188, offsetTop: 205 });
+	expect(room()).toBe('188px');
+	expect(dialog().hasAttribute('data-compact')).toBe(true);
+});
+
+it('keeps following Firefox’s zoom once a turned phone is upright again', () => {
+	active = dialog();
+	sees({ scale: 0.7, width: 206, height: 378, offsetLeft: 74, offsetTop: 194 });
+	active = null;
+	turn(true);
+	/* The message that covers the page is said from inside the dialog. */
+	active = dialog();
+	sees({ scale: 1.1, width: 300, height: 205, offsetLeft: 0, offsetTop: 0 });
+	expect(room()).toBe('378px');
+	active = null;
+	Object.assign(viewport, {
+		scale: 0.7001,
+		width: 206,
+		height: 377,
+		offsetLeft: 74,
+		offsetTop: 70
+	});
+	turn(false);
+	expect(dialog().hasAttribute('data-zoomed')).toBe(true);
+	expect(room()).toBe('377px');
+	/* Firefox settles its zoom a moment later; one that comes long after is the person's. */
+	sees({ scale: 0.71, height: 372 });
+	expect(room()).toBe('372px');
+	const later = performance.now() + 1500;
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+	sees({ height: 370 });
+	expect(room()).toBe('370px');
+	sees({ scale: 0.9, width: 160, height: 290 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	clock.mockRestore();
+});
+
+it('leaves a zoom made with two fingers alone', () => {
+	sees({ scale: 0.9, width: 160, height: 280, offsetLeft: 74, offsetTop: 70 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	turn(true);
+	turn(false);
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+});
+
+it('keeps the actions under the finger that leaves a field for them', async () => {
+	await unmount(shown);
+	show({ title: 'Riepilogo ordine', readFirst: true });
+	const field = page.createElement('textarea');
+	const send = page.createElement('button');
+	dialog().append(field, send);
+	Object.defineProperty(page.querySelector('.head'), 'offsetHeight', { value: 180 });
+	const last = () => dialog().hasAttribute('data-tiny');
+	active = field;
+	sees({ height: 300 });
+	expect(last()).toBe(false);
+	/* The press takes the focus, and the keyboard is still there. */
+	active = send;
+	sees({});
+	expect(last()).toBe(false);
+	sees({ height: 575 });
+	expect(last()).toBe(false);
+	/* As low with no field typed in: the actions come after the text, and stay there for a field. */
+	sees({ height: 300 });
+	expect(last()).toBe(true);
+	active = field;
+	sees({});
+	expect(last()).toBe(true);
+	sees({ height: 575 });
+	expect(last()).toBe(false);
+});

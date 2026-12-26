@@ -12,10 +12,8 @@
 	import { now as minute } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { careerShortLabels, leadCareer, orderedCareers } from '#lib/data/careers.ts';
+	import { careerShortLabels } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
-	import { courseIndexQuery } from '#lib/features/courseSelection/courseIndex.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,12 +37,11 @@
 		parseFilter,
 		toEnrolledCourses,
 		type CourseFilter,
-		type CourseGroup,
-		type CourseShelves
+		type CourseGroup
 	} from '../courses.ts';
-	import { courseOwners } from '../owners.ts';
 	import { recentDeadlines } from '../deadlines.ts';
 	import { favouritesOf } from '../favourites.svelte.ts';
+	import { getCourseFiling } from '../filing.svelte.ts';
 	import { catalogHref, coursesHref } from '../links.ts';
 	import { courseDeadlinesQuery, enrolledCoursesQuery, refreshCourses } from '../queries.ts';
 	import { pendingReveal, revealDone } from '../reveal.ts';
@@ -56,58 +53,34 @@
 	const courses = query(() => session.current && enrolledCoursesQuery(session.current));
 	const deadlines = query(() => session.current && courseDeadlinesQuery(session.current));
 
-	/*
-	 * The cards wait for their deadlines too, as on Android, so they don't grow under the reader
-	 * when the deadlines land; a failed deadlines load lets them through with a notice.
-	 */
 	const scope = $derived(session.current);
 	const favourites = $derived(scope && favouritesOf(scope.account.id));
-	const careers = $derived(orderedCareers(scope?.account.careers ?? []));
-	const externalCalendars = $derived(scope && externalCalendarsStore(scope.account.id));
-	$effect(() => void externalCalendars?.load());
-	/*
-	 * Every career's plan and every external calendar file the courses by id. All and Favourites
-	 * show without them; the other chips come once they are read.
-	 */
-	const index = query(
-		() =>
-			scope &&
-			externalCalendars?.loaded &&
-			courseIndexQuery(scope, careers, externalCalendars.calendars)
-	);
 	const asked = $derived(parseFilter(page.url.searchParams.get('filter')) ?? storedFilter.get());
-	const filing = $derived(index.data === undefined && index.status !== 'error');
-	/* A chip asked for waits for the index rather than falling back to All. */
-	const waiting = $derived(filing && asked.kind !== 'all' && asked.kind !== 'favourites');
-
-	/*
-	 * The cards wait for their deadlines too, as on Android, so they don't grow under the reader
-	 * when the deadlines land; a failed deadlines load lets them through with a notice.
-	 */
-	const settled = $derived(
-		courses.data !== undefined &&
-			(deadlines.data !== undefined || deadlines.status === 'error') &&
-			!waiting
-	);
-	const loading = $derived(!settled && courses.status !== 'error');
-	const gate = new LoadingGate(() => loading);
-
 	const now = $derived(minute.current);
 
 	const enrolled = $derived(courses.data && toEnrolledCourses(courses.data, getLocale()));
 	const visible = $derived(enrolled?.filter((course) => !course.hidden) ?? []);
+
+	/*
+	 * The cards wait for their deadlines too, as on Android, so they don't grow under the reader
+	 * when the deadlines land; a failed deadlines load lets them through with a notice. They wait
+	 * for their filing as well, whatever the chip: it gives them their order and their editions.
+	 */
+	const loaded = $derived(
+		courses.data !== undefined && (deadlines.data !== undefined || deadlines.status === 'error')
+	);
+	const filing = getCourseFiling();
+	const filed = filing.list(() => loaded);
+	const settled = $derived(loaded && (visible.length === 0 || filed.settled));
+	const loading = $derived(!settled && courses.status !== 'error');
+	const gate = new LoadingGate(() => loading);
+
 	const isFavourite = (course: { id: number; moodleFavourite: boolean }) =>
 		favourites?.has(course) ?? course.moodleFavourite;
 
-	const shelves = $derived.by((): CourseShelves => ({
-		owners: enrolled && index.data ? courseOwners(enrolled, index.data) : new Map(),
-		careers: careers.map((career) => career.id),
-		calendars: externalCalendars?.calendars.map((calendar) => calendar.id) ?? [],
-		lead: leadCareer(careers)?.id
-	}));
-
+	const shelves = $derived(filed.shelves(enrolled ?? []));
 	const list = $derived(
-		enrolled && !waiting ? filterCourses(enrolled, asked, shelves, isFavourite) : undefined
+		enrolled && settled ? filterCourses(enrolled, asked, shelves, isFavourite) : undefined
 	);
 
 	const deadlinesByCourse = $derived(
@@ -117,7 +90,7 @@
 		)
 	);
 
-	const careerNames = $derived(careerShortLabels(careers));
+	const careerNames = $derived(careerShortLabels(filing.careers));
 
 	/* "2° anno · Informatica L"; with one career, the year alone. */
 	function chipLabel(filter: CourseFilter): string {
@@ -130,12 +103,12 @@
 				return m.elearning_filter_other();
 			case 'calendar':
 				return (
-					externalCalendars?.calendars.find((calendar) => calendar.id === filter.calendarId)
-						?.name ?? m.elearning_filter_other()
+					filing.calendars.find((calendar) => calendar.id === filter.calendarId)?.name ??
+					m.elearning_filter_other()
 				);
 			case 'year': {
 				const career = filter.careerId === null ? undefined : careerNames.get(filter.careerId);
-				return careers.length > 1 && career !== undefined
+				return filing.careers.length > 1 && career !== undefined
 					? m.elearning_filter_year_career({ year: filter.year, career })
 					: m.elearning_filter_year({ year: filter.year });
 			}
@@ -144,8 +117,7 @@
 
 	const filterOptions = $derived.by((): FilterOption[] => {
 		if (!list) return [];
-		const chips = filing ? [] : list.options;
-		const options: CourseFilter[] = [ALL, { kind: 'favourites' }, ...chips];
+		const options: CourseFilter[] = [ALL, { kind: 'favourites' }, ...list.options];
 		return options.map((filter) => ({
 			token: filterToken(filter),
 			label: chipLabel(filter),
@@ -197,9 +169,11 @@
 	}
 
 	function refresh() {
-		if (scope) refreshCourses(scope);
+		if (!scope) return;
+		refreshCourses(scope);
+		void filed.refresh();
 	}
-	const refreshing = $derived(courses.refreshing || deadlines.refreshing);
+	const refreshing = $derived(courses.refreshing || deadlines.refreshing || filed.refreshing);
 	/* The minute tick can trail a fresh load. */
 	const clock = $derived(new Date(Math.max(now.getTime(), deadlines.updatedAt ?? 0)));
 	const deadlinesUpdatedAt = $derived(
@@ -295,13 +269,11 @@
 		{:else if !settled}
 			<div role="status" aria-busy="true">
 				<span class="sr-only">{m.common_loading()}</span>
-				{#if gate.visible}
-					<div class="grid">
-						{#each [true, false, true, false, false, false] as withDeadlines, index (index)}
-							<CourseCardSkeleton deadlines={withDeadlines} />
-						{/each}
-					</div>
-				{/if}
+				<div class={['grid', { early: !gate.visible }]}>
+					{#each [true, false, true, false, false, false] as withDeadlines, index (index)}
+						<CourseCardSkeleton deadlines={withDeadlines} />
+					{/each}
+				</div>
 			</div>
 		{:else if visible.length === 0}
 			<EmptyState
@@ -386,7 +358,7 @@
 	}
 
 	/*
-	 * Each card spans four rows (tabs, box, deadlines, the gap below) and shares them with the
+	 * Each card spans four rows (name, editions, deadlines, the gap below) and shares them with the
 	 * cards beside it, so a row's boxes line up; the last gap is taken back.
 	 */
 	.grid {
@@ -397,6 +369,11 @@
 		margin: 0 0 calc(-1 * var(--sp-5));
 		padding: 0;
 		list-style: none;
+	}
+
+	/* Before the placeholder shows, only its room: the button after it would be pushed away. */
+	.early {
+		visibility: hidden;
 	}
 
 	.cell {

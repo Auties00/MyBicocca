@@ -172,7 +172,7 @@
 
 	.counts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
 		gap: var(--sp-4);
 		margin: 0;
 	}

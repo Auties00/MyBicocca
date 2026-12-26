@@ -1,179 +1,56 @@
 import { MOODLE_BROWSER_PREWARM_PATH } from '@mybicocca/relay/browser-protocol';
+import { openNewTab } from '#lib/newTab.ts';
 
 export const MOODLE_URL = 'https://elearning.unimib.it';
-
-const MOODLE_MOBILE_LAUNCH_URL = `${MOODLE_URL}/admin/tool/mobile/launch.php`;
-const MOODLE_MOBILE_SERVICE = 'moodle_mobile_app';
-
-/** Custom `web+` scheme registered via `navigator.registerProtocolHandler` and `manifest.webmanifest`. */
-export const MOODLE_PROTOCOL_SCHEME = 'web+mybicocca';
-
-/** Same-origin route receiving Moodle's `web+mybicocca://token=...` redirect. */
-export const MOODLE_CALLBACK_PATH = '/login/moodle-callback';
 
 /** Same-origin separate tab hosting the live DOM-mirrored remote Moodle sign-in session. */
 export const MOODLE_REMOTE_PATH = '/login/moodle-remote';
 
-/** BroadcastChannel used by `/login/moodle-callback` and `/login/moodle-remote` to deliver tokens back to the opener tab. */
+/** BroadcastChannel `/login/moodle-remote` wakes the tab waiting for its sign-in on (see `MoodleAuthChannelMessage`). */
 export const MOODLE_AUTH_CHANNEL = 'mybicocca-moodle-auth';
-
-const PROTOCOL_CONFIRMED_KEY = 'mybicocca.moodleProtocolReady';
 
 /** The tokens Moodle's mobile launch callback delivers: `wsToken` for API calls, `privateToken` for autologin. */
 export interface MoodleTokens {
 	wsToken: string;
-	privateToken: string | null;
+	privateToken: string;
 }
 
+/** Whether a value read back or received is usable tokens: both of them, or it is none. */
+export function isMoodleTokens(value: unknown): value is MoodleTokens {
+	if (typeof value !== 'object' || value === null) return false;
+	const { wsToken, privateToken } = value as Partial<Record<keyof MoodleTokens, unknown>>;
+	return (
+		typeof wsToken === 'string' &&
+		wsToken !== '' &&
+		typeof privateToken === 'string' &&
+		privateToken !== ''
+	);
+}
+
+/**
+ * Why a sign-in came back without tokens: the sign-in failed, Moodle gave only one of the two, or this
+ * browser opened no page for it.
+ * Only ever a code, wherever it travels (an address, the kept state, a message): each tab words it.
+ */
+export const ELEARNING_ERROR_CODES = ['signin_failed', 'no_private_token', 'no_window'] as const;
+export type ElearningErrorCode = (typeof ELEARNING_ERROR_CODES)[number];
+
+/**
+ * What the sign-in tabs and the tab waiting for them say. `state` is the one-time value the sign-in
+ * was opened with (see `moodleHandoffStore.ts`): `ready` only wakes the tab holding it, which takes the
+ * sealed tokens and answers (`ack`) naming it. `tokens` is handed to the window that opened the
+ * sign-in alone, where none could be sealed under its state (or it has none), and is answered naming
+ * the state it came with. An `error` names its failure by code.
+ */
 export type MoodleAuthChannelMessage =
-	{ type: 'tokens'; tokens: MoodleTokens } | { type: 'error'; message: string } | { type: 'ack' };
-
-/** Generates a cryptographically random 128-bit hex passport for Moodle's `launch.php`. */
-export function generateMoodlePassport(): string {
-	const bytes = new Uint8Array(16);
-	crypto.getRandomValues(bytes);
-	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** Builds Moodle's mobile SSO launch URL targeting our custom `web+mybicocca` protocol handler. */
-export function createMoodleBrowserLoginUrl(
-	passport: string = generateMoodlePassport(),
-	urlScheme: string = MOODLE_PROTOCOL_SCHEME
-): string {
-	const url = new URL(MOODLE_MOBILE_LAUNCH_URL);
-	url.searchParams.set('service', MOODLE_MOBILE_SERVICE);
-	url.searchParams.set('passport', passport);
-	url.searchParams.set('urlscheme', urlScheme);
-	return url.toString();
-}
-
-/**
- * Decodes the Base64 `token=` payload from Moodle's `launch.php` callback (`signature:::wsToken:::privateToken`).
- * Returns `null` if the payload is malformed or missing a valid `wsToken`.
- */
-export function parseMoodleCallbackToken(encoded: string): MoodleTokens | null {
-	try {
-		const raw = encoded.trim();
-		if (raw === '') return null;
-		const normalized = decodeURIComponent(raw).replace(/-/g, '+').replace(/_/g, '/');
-		const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
-		const parts = atob(padded).split(':::');
-		const wsToken = parts[1]?.trim() ?? '';
-		if (!wsToken) return null;
-		const privateToken = parts[2]?.trim() || null;
-		return { wsToken, privateToken };
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Extracts and decodes Moodle tokens from a custom-scheme callback URL such as
- * `web+mybicocca://token=<base64>` or `web+mybicocca:token=<base64>`.
- */
-export function parseMoodleCallbackUrl(
-	callbackUrl: string,
-	expectedScheme: string = MOODLE_PROTOCOL_SCHEME
-): MoodleTokens | null {
-	const trimmed = callbackUrl.trim();
-	const prefix = `${expectedScheme.toLowerCase()}:`;
-	if (!trimmed.toLowerCase().startsWith(prefix)) return null;
-	const rest = trimmed.slice(prefix.length).replace(/^\/\//, '');
-	const match = /(?:^|[?&])token=([^&#]+)/.exec(rest);
-	if (!match?.[1]) return null;
-	return parseMoodleCallbackToken(match[1]);
-}
-
-export interface ProtocolSupportEnv {
-	isSecureContext?: boolean;
-	registerProtocolHandler?: unknown;
-	broadcastChannel?: unknown;
-	userAgent?: string;
-}
-
-/**
- * Whether this browser reliably supports registering and handling a custom `web+` protocol handler
- * for local Moodle SSO login. Excludes insecure contexts, Safari (no API), and Android mobile
- * browsers (where GeckoView/Fenix exposes the API but OS intent routing does not reliably dispatch
- * `web+` redirects back to browser tabs).
- */
-export function supportsLocalMoodleProtocolHandler(env?: ProtocolSupportEnv): boolean {
-	if (env === undefined && (typeof window === 'undefined' || typeof navigator === 'undefined')) {
-		return false;
-	}
-	const secure = env ? env.isSecureContext === true : window.isSecureContext === true;
-	const hasRegister = env
-		? typeof env.registerProtocolHandler === 'function'
-		: typeof navigator.registerProtocolHandler === 'function';
-	const hasBroadcast = env
-		? typeof env.broadcastChannel === 'function'
-		: typeof BroadcastChannel === 'function';
-	const ua = env ? (env.userAgent ?? '') : navigator.userAgent;
-	if (!secure || !hasRegister || !hasBroadcast) return false;
-	// Android mobile browsers either lack the API (Chrome) or do not reliably dispatch `web+` redirects (Firefox).
-	if (/\bAndroid\b/i.test(ua)) return false;
-	return true;
-}
-
-/**
- * Registers `web+mybicocca` to open `/login/moodle-callback?url=%s` on the current origin.
- * Must be called from a user gesture so Chromium/Firefox display the browser permission prompt.
- */
-export function registerMoodleProtocolHandler(origin?: string): boolean {
-	if (!supportsLocalMoodleProtocolHandler()) return false;
-	try {
-		const base = origin ?? window.location.origin;
-		navigator.registerProtocolHandler(
-			MOODLE_PROTOCOL_SCHEME,
-			`${base}${MOODLE_CALLBACK_PATH}?url=%s`
-		);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-/**
- * Whether we have already observed a working `web+mybicocca` callback on this browser, or the app
- * is running as an installed desktop PWA (where `manifest.webmanifest` registers `protocol_handlers`).
- */
-export function isMoodleProtocolHandlerConfirmed(): boolean {
-	if (typeof window === 'undefined') return false;
-	try {
-		if (window.localStorage.getItem(PROTOCOL_CONFIRMED_KEY) === '1') return true;
-	} catch {
-		// Ignore restricted storage access.
-	}
-	try {
-		return (
-			window.matchMedia('(display-mode: standalone)').matches ||
-			window.matchMedia('(display-mode: window-controls-overlay)').matches
-		);
-	} catch {
-		return false;
-	}
-}
-
-/** Records that a real `web+mybicocca://` redirect completed on this browser origin. */
-export function markMoodleProtocolHandlerConfirmed(): void {
-	if (typeof window === 'undefined') return;
-	try {
-		window.localStorage.setItem(PROTOCOL_CONFIRMED_KEY, '1');
-	} catch {
-		// Ignore restricted storage access.
-	}
-}
-
-/**
- * Opens Moodle's mobile SSO launch URL in a new browser tab. Call synchronously inside a click
- * handler to avoid popup blockers.
- */
-export function openLocalMoodleLoginPopup(
-	url: string = createMoodleBrowserLoginUrl()
-): Window | null {
-	if (typeof window === 'undefined') return null;
-	return window.open(url, '_blank');
-}
+	| { type: 'ready'; state: string }
+	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
+	| { type: 'error'; code: ElearningErrorCode; state?: string }
+	| { type: 'ack'; state?: string }
+	/** Said at once by the tab taking the tokens, before its storage work: the sign-in waits for its `ack`. */
+	| { type: 'taking'; state: string }
+	/** Said by that tab as its page goes before it answered: the sign-in stops waiting for it. */
+	| { type: 'left'; state: string };
 
 const PREWARM_THROTTLE_MS = 25_000;
 let lastPrewarmAt = 0;
@@ -201,11 +78,12 @@ export function prewarmRemoteMoodleBrowser(origin?: string): void {
 
 /**
  * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a new browser
- * tab. Call synchronously inside a click handler to avoid popup blockers.
+ * tab, at `url` when given (the sign-in with its state). Call synchronously inside a click handler
+ * to avoid popup blockers. Null where no tab opens.
  */
-export function openRemoteMoodleLoginPopup(origin?: string): Window | null {
+export function openRemoteMoodleLoginPopup(origin?: string, url?: string): Window | null {
 	if (typeof window === 'undefined') return null;
 	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
-	return window.open(`${base}${MOODLE_REMOTE_PATH}`, '_blank');
+	return openNewTab(url ?? `${base}${MOODLE_REMOTE_PATH}`) ?? null;
 }

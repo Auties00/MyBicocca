@@ -72,7 +72,8 @@
 	}
 </script>
 
-<div class={['teacher', { clamped: lines !== undefined }]} style:--lines={lines}>
+<!-- A teacher's own words, in whatever language they wrote: lang="" says it is not the UI's. -->
+<div class={['teacher', { clamped: lines !== undefined }]} style:--lines={lines} lang="">
 	<Prose {size}>
 		<div class="html" {@attach moodleImages(clean)}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized by sanitizeHtml -->

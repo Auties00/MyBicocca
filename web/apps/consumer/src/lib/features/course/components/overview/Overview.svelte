@@ -13,7 +13,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import type { ExternalHref, Icon } from '#lib/ui/types.ts';
 	import { getCourse } from '../../course.svelte.ts';
-	import { buildSyllabus, courseMetadata, pickSyllabus } from '../../syllabus.ts';
+	import { buildSyllabus, courseMetadata, pickSyllabus, type Syllabus } from '../../syllabus.ts';
 	import TeacherHtml from '../TeacherHtml.svelte';
 	import InfoPanel from './InfoPanel.svelte';
 	import Programme from './Programme.svelte';
@@ -52,6 +52,18 @@
 			syllabus.level !== null ||
 			syllabus.semester !== null
 	);
+
+	/* Most of the facts are the record's, which may come after the course page: their place is kept. */
+	const factsPending = $derived(record.data === undefined && record.status === 'pending');
+	/* The rows of most courses, for their room alone. */
+	const usualFacts: Syllabus = $derived({
+		...syllabus,
+		credits: syllabus.credits ?? 8,
+		hours: syllabus.hours ?? 64,
+		language: syllabus.language ?? 'Italiano',
+		level: syllabus.level ?? 'bachelor',
+		semester: syllabus.semester ?? 'first'
+	});
 
 	interface CourseLink {
 		id: string;
@@ -104,6 +116,11 @@
 	<title>{course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
+<!-- The information card as it will be, bars over its words: as tall at any text size. -->
+{#snippet factsComing()}
+	<div class="facts coming" aria-hidden="true"><InfoPanel syllabus={usualFacts} /></div>
+{/snippet}
+
 {#if stale && info.error}
 	<div class="notice">
 		<ErrorState
@@ -136,21 +153,9 @@
 {:else if loading}
 	<!-- Until the course page arrives the overview is one placeholder: what the record already knows
 	     would otherwise show first and be pushed down when the rest comes. -->
-	<div class="overview" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="overview" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
-			<div class="facts">
-				<!-- The information card's rows at their usual heights: heading, figures, facts, term. -->
-				<div class="facts-skeleton">
-					<Skeleton width="40%" height="16px" />
-					{#each [90, 105] as height (height)}
-						<div class="pair">
-							<Skeleton height="{height}px" radius="var(--r-md)" />
-							<Skeleton height="{height}px" radius="var(--r-md)" />
-						</div>
-					{/each}
-					<Skeleton height="64px" radius="var(--r-md)" />
-				</div>
-			</div>
+			{@render factsComing()}
 			<div class="main prose-skeleton">
 				{#each [5, 3, 6] as lines, index (index)}
 					<div class="block">
@@ -163,7 +168,9 @@
 	</div>
 {:else}
 	<div class="overview">
-		{#if hasFacts}
+		{#if factsPending}
+			{@render factsComing()}
+		{:else if hasFacts}
 			<div class="facts"><InfoPanel {syllabus} /></div>
 		{/if}
 
@@ -283,25 +290,29 @@
 		letter-spacing: var(--track-title-m);
 	}
 
-	.facts-skeleton,
+	.coming :global(:is(h2, dt, dd, ol)) {
+		visibility: hidden;
+	}
+
+	/* A bar in place of each of its words, as wide as they are. */
+	.coming :global(:is(h2, dt, dd)) {
+		position: relative;
+		justify-self: start;
+	}
+
+	.coming :global(:is(h2, dt, dd))::after {
+		content: '';
+		position: absolute;
+		inset: 14% 0;
+		border-radius: var(--r-2xs);
+		background: var(--track);
+		visibility: visible;
+	}
+
 	.prose-skeleton,
 	.block {
 		display: grid;
 		gap: 14px;
-	}
-
-	.facts-skeleton {
-		gap: 20px;
-		padding: 20px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--inner-light);
-	}
-
-	.pair {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 12px;
 	}
 
 	.prose-skeleton {

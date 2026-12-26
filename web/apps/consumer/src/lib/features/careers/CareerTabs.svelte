@@ -387,6 +387,7 @@
 		outline-offset: -2px;
 	}
 
+	/* Darker than the muted ink: it sits on its own tint, over the sunken rail. */
 	.state {
 		padding: 1px 6px;
 		border-radius: var(--r-pill);
@@ -394,7 +395,7 @@
 			color-mix(in oklch, var(--text) 8%, transparent),
 			color-mix(in oklch, var(--text) 12%, transparent)
 		);
-		color: var(--text-muted);
+		color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
 		font: var(--type-label);
 		font-size: 0.6875rem;
 		font-weight: 500;
@@ -407,6 +408,16 @@
 		opacity: 0.9;
 	}
 
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the darker ink is invalid once its
+	 * variables are in, and the pill would take the tab's colour: the full ink instead.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.state {
+			color: var(--text);
+		}
+	}
+
 	@media (width < 600px) {
 		.tab {
 			gap: 5px;
@@ -416,7 +427,6 @@
 
 		.state {
 			padding: 1px 5px;
-			font-size: 0.65625rem;
 		}
 	}
 

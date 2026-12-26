@@ -259,7 +259,7 @@
 						aria-hidden="true"
 						bind:offsetWidth={tipWidth}
 						bind:offsetHeight={tipHeight}
-						style:translate="{tip.left}px {tip.top}px"
+						style:transform="translate({tip.left}px, {tip.top}px)"
 					>
 						<p class="name">{italianTitleCase(point.row.name)}</p>
 						<p class="date">{formatDate(point.date, 'long')}</p>
@@ -378,6 +378,14 @@
 		stroke: color-mix(in oklch, var(--text-muted) 72%, transparent);
 		stroke-width: 1.25;
 		stroke-dasharray: 4 4;
+	}
+
+	/* Chrome before 111 and Safari before 16.2 mix no colours. */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.average {
+			stroke: var(--text-muted);
+			stroke-opacity: 0.72;
+		}
 	}
 
 	.fill-top {

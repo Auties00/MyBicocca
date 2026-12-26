@@ -1,6 +1,6 @@
 import { days, epochSeconds, fromAndroid } from '../../dates.ts';
 import { DemoCourses, DemoElearning, type DemoCourse } from '../../persona.ts';
-import { json, route } from '../../router.ts';
+import { json, route, type DemoRequest } from '../../router.ts';
 import { demoState } from '../../state.ts';
 import { demoAttendanceModules } from '../moodleWeb/attendance.ts';
 import { demoListedCourse } from './course.elearning.ts';
@@ -342,6 +342,22 @@ function summaryWithFigure(course: DemoCourse, number: number): string {
 	return `<p>Lo schema visto a lezione, da tenere sotto mano per gli esercizi:</p><p><img src="${SITE}/pluginfile.php/${900000 + id}/course/section/${id}/schema_albero.svg" alt="Schema di un albero binario di ricerca" width="320" height="200"></p>`;
 }
 
+/** The quiz still to open, in the week it is about. */
+function laterQuiz(course: DemoCourse, week: number): ModuleSpec[] {
+	const quiz = DemoElearning.laterQuiz;
+	if (course !== quiz.course || week !== quiz.week) return [];
+	return [
+		{
+			index: quiz.index,
+			name: quiz.title,
+			modname: 'quiz',
+			instance: quiz.id,
+			tracked: true,
+			dates: [{ label: 'Apertura:', timestamp: epochSeconds(quiz.opensAt()), dataid: 'timeopen' }]
+		}
+	];
+}
+
 /** The forums of `course`'s page, as `forum.ts` answers them: Statistics has only announcements. */
 function forums(course: DemoCourse): ModuleSpec[] {
 	const specs: ModuleSpec[] = [
@@ -402,7 +418,8 @@ export function demoSections(course: DemoCourse) {
 					tracked: true
 				},
 				pdf(course, base + 2, `Esercizi ${week + 1}`, `esercizi_${week + 1}.pdf`),
-				...extras(course, week, base)
+				...extras(course, week, base),
+				...laterQuiz(course, week)
 			],
 			week === 2 ? summaryWithFigure(course, week + 1) : ''
 		);
@@ -493,6 +510,13 @@ function courseRecord(course: DemoCourse) {
 	};
 }
 
+/** `core_course_get_courses_by_field` by id: the course's record, or none for an unknown id. */
+async function courseByField(request: DemoRequest): Promise<Response> {
+	const form = await request.form();
+	const course = form.get('field') === 'id' ? courseOf(form.get('value')) : undefined;
+	return json({ courses: course === undefined ? [] : [courseRecord(course)], warnings: [] });
+}
+
 export const routes = [
 	route(
 		`POST ${SERVER}?wsfunction=core_course_get_contents`,
@@ -508,13 +532,9 @@ export const routes = [
 		},
 		{ empty: () => json([]) }
 	),
-	route(
-		`POST ${SERVER}?wsfunction=core_course_get_courses_by_field`,
-		async (request) => {
-			const form = await request.form();
-			const course = form.get('field') === 'id' ? courseOf(form.get('value')) : undefined;
-			return json({ courses: course === undefined ? [] : [courseRecord(course)], warnings: [] });
-		},
-		{ empty: () => json({ courses: [], warnings: [] }) }
-	)
+	route(`POST ${SERVER}?wsfunction=core_course_get_courses_by_field`, courseByField, {
+		// A course is the university's, there whether or not the student has anything in it (as its
+		// public page is: moodleWeb/catalog.course.ts): with no data, its record still answers.
+		empty: courseByField
+	})
 ];
