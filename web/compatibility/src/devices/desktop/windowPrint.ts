@@ -1,9 +1,10 @@
 // Printing as a person does, where the browser's driver and DevTools print no window: Chromium before
-// headful printing over DevTools (Chrome 91 answers "PrintToPDF is not implemented"; 109 prints).
+// headful printing over DevTools (Chrome 91 answers "PrintToPDF is not implemented", Edge 104 "Printing
+// is not available"; 109 prints).
 // The browser starts with --kiosk-printing and "Save as PDF" as its saved destination, the page calls
 // window.print(), and the PDF lands in the profile's own folder. A fresh profile's first print saves
 // nothing (Chrome 91 and current Chrome alike, measured): a page of no interest takes it first.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CdpTarget } from './cdp.ts';
@@ -11,8 +12,16 @@ import { CdpTarget } from './cdp.ts';
 /** The first Chrome whose window DevTools prints (109 measured; 91 not). */
 export const WINDOW_PRINT_BEFORE = 109;
 
-/** How long a print may take before it counts as one that never ends. */
-export const PRINT_LIMIT_MS = 5 * 60_000;
+/**
+ * How long a print may take before it counts as one that never ends: the pages that print take 14 s at
+ * most (Chrome 91; Edge 104 about 3 s).
+ */
+export const PRINT_LIMIT_MS = 60_000;
+
+/** A print that had not ended after its limit: it holds the page, and perhaps the whole browser. */
+export class PrintHangs extends Error {
+	override name = 'PrintHangs';
+}
 
 /** Whether a Chromium is printed through its window: one too old for DevTools to print it, drawn on a screen. */
 export function printsByWindow(engine: string, major: number | undefined, headless: boolean): boolean {
@@ -41,7 +50,7 @@ export function windowPrintPrefs(folder: string) {
 
 /** Whether a DevTools print failed only because the browser prints no window. */
 export function printsOnlyHeadless(error: unknown): boolean {
-	return /PrintToPDF is not implemented/i.test(String((error as Error)?.message ?? error));
+	return /PrintToPDF is not implemented|Printing is not available/i.test(String((error as Error)?.message ?? error));
 }
 
 const PRINT = 'setTimeout(function () { window.print(); }, 0); 1';
@@ -58,8 +67,8 @@ function settled(folder: string, before: Set<string>, sizes: Map<string, number>
 }
 
 /**
- * Prints the page through its window and returns the PDF with how long it took; fails after
- * PRINT_LIMIT_MS with the time it waited. `print` runs window.print() in the page (not awaited: a
+ * Prints the page through its window and returns the PDF with how long it took; PrintHangs after
+ * PRINT_LIMIT_MS, with the time it waited. `print` runs window.print() in the page (not awaited: a
  * print holds the page until it is done). The first print of the browser goes to a blank tab.
  */
 export async function printByWindow(options: {
@@ -70,7 +79,11 @@ export async function printByWindow(options: {
 	limitMs?: number;
 }): Promise<{ pdf: Buffer; ms: number }> {
 	const { address, folder, limitMs = PRINT_LIMIT_MS } = options;
-	if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
+	if (!existsSync(folder)) {
+		mkdirSync(folder, { recursive: true });
+		// A Selenium image's browser (Edge 104) runs as the image's own user and saves here.
+		chmodSync(folder, 0o777);
+	}
 	if (!options.warm) {
 		const host = address.replace(/^localhost(?=:)/, '127.0.0.1');
 		const blank = 'data:text/html,<title>first print</title>';
@@ -93,6 +106,6 @@ export async function printByWindow(options: {
 		const name = settled(folder, before, sizes);
 		if (name) return { pdf: readFileSync(join(folder, name)), ms: Date.now() - started };
 		if (Date.now() - started > limitMs)
-			throw Error(`The window printed no PDF in ${Math.round((Date.now() - started) / 1000)} s (window.print(), kiosk printing, "Save as PDF")`);
+			throw new PrintHangs(`The print of this page never ended: no PDF after ${Math.round((Date.now() - started) / 1000)} s, given up (window.print(), kiosk printing, "Save as PDF")`);
 	}
 }

@@ -43,7 +43,7 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { CdpTarget, targetIdOf } from './cdp.ts';
-import { printByWindow, printFolder, printsOnlyHeadless } from './windowPrint.ts';
+import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
 import { isDead } from './errors.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
@@ -468,6 +468,7 @@ class Desktop implements DesktopDevice {
 		// A Selenium image's browser runs as the image's own user: it must write the runner's folders.
 		if (this.options.installed?.image)
 			for (const folder of [this.#profilesRoot, this.#profile]) chmodSync(folder, 0o777);
+		this.#printWarm = false;
 	}
 
 	/** Starts the browser at an address. A start that fails is tried again; no check ever is. */
@@ -1071,16 +1072,40 @@ class Desktop implements DesktopDevice {
 		}
 		// Before it (Chrome 91): as a person prints, window.print() saved as PDF (windowPrint.ts; the
 		// browser started for it, capabilities.ts).
+		const address = this.#debuggerAddress(s);
 		const { pdf, ms } = await printByWindow({
-			address: this.#debuggerAddress(s),
+			address,
 			folder: printFolder(this.#profile),
 			warm: this.#printWarm,
 			print: (expression) => this.cdp('Runtime.evaluate', { expression })
+		}).catch(async (error: unknown) => {
+			if (!(error instanceof PrintHangs) || (await this.#leavePrint(address))) throw error;
+			throw new DeviceDied(`${error.message}; the browser did not come back from it`, { cause: error });
 		});
 		this.#printWarm = true;
 		const printed: Printed = pdf;
 		printed.how = `printed from the window (window.print(), saved as PDF) in ${(ms / 1000).toFixed(1)} s: ${this.info.browser} ${this.info.browserVersion} prints no window over DevTools`;
 		return printed;
+	}
+
+	/**
+	 * Leaves a page whose print never ends, and tells whether the browser came back: Edge 104 can go
+	 * down with it, some time after (CI run 51951865907).
+	 */
+	async #leavePrint(address: string): Promise<boolean> {
+		try {
+			const page = await CdpTarget.connect(address, this.#handle);
+			try {
+				await page.send('Page.navigate', { url: 'about:blank' }, 10_000);
+			} finally {
+				page.close();
+			}
+			await delay(3000);
+			const open = (await CdpTarget.targets(address)).some((t) => /^(?:chrome|edge):\/\/print\//.test(t.url));
+			return !open && (await this.alive());
+		} catch {
+			return false;
+		}
 	}
 
 	// ---- windows ----
