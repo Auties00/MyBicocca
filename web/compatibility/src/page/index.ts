@@ -25,6 +25,7 @@ import {
 import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
+import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, liftFromBottom, paint, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
@@ -96,6 +97,10 @@ export const api = {
 	iconSize,
 	still,
 	inspect,
+	turnMessage,
+	pressMeets,
+	fieldKept,
+	scrollPlace,
 	pending,
 	exists,
 	toastOver,

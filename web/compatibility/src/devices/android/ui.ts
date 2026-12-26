@@ -400,6 +400,31 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 }
 
 /**
+ * Android's own hint over a page shown full screen ("Visualizzazione a schermo intero / Per uscire,
+ * scorri verso il basso dalla parte superiore dello schermo", "Viewing full screen"), with its one
+ * button. It comes once per install, the first time an app goes full screen, from the system
+ * (`android` or System UI), and while it stands the Back key goes to it, not to the page: a turned
+ * phone's Back left no full-screen video (CI run 51870874659, Chrome and Firefox). Null when it is
+ * not on screen.
+ */
+export function fullScreenHint(nodes: UiNode[]): { node: UiNode; title: string } | null {
+	const system = (n: UiNode) => !n.inPage && (n.pkg === 'android' || n.pkg === 'com.android.systemui');
+	const title = nodes.find((n) => system(n) && /^(visualizzazione a schermo intero|viewing full screen)$/i.test((n.text || n.desc).trim()));
+	if (!title) return null;
+	// Its own button: clickable, drawn, below its title; never a first "Ok" elsewhere in the same package.
+	const button = nodes.find(
+		(n) =>
+			system(n) &&
+			n.pkg === title.pkg &&
+			n.clickable &&
+			area(n.bounds) > 0 &&
+			n.bounds.top >= title.bounds.bottom &&
+			/^(ok|got it|ho capito)$/i.test((n.text || n.desc).trim())
+	);
+	return button ? { node: button, title: (title.text || title.desc).trim() } : null;
+}
+
+/**
  * The step that takes a browser's first-run welcome further, declining what it offers, as a person
  * does. Asked only while the browser has no page yet: a welcome's "Next" is no answer anywhere else.
  * Opera 105 (fixtures/opera-105-welcome-*.xml), whose welcome opens no tab, so chromedriver found

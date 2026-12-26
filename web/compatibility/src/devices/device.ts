@@ -141,6 +141,17 @@ export interface Device {
 	/** Loads an address in the browser's tab and waits until the document is interactive. */
 	open(url: string): Promise<void>;
 	back(): Promise<void>;
+	/**
+	 * The system's Back key, pressed once, with no wait for where it goes: for what the page may hold back
+	 * (a full-screen video, a page under the message to turn the phone back). Android only.
+	 */
+	backKey?(): Promise<void>;
+	/**
+	 * Android: the system's one-time hint over a page shown full screen ("Viewing full screen"),
+	 * answered as a person does, by its one button, where it stands within `wait` ms (only named,
+	 * not answered, with `answer` false). What it said, or undefined where none came.
+	 */
+	fullScreenHint?(wait?: number, answer?: boolean): Promise<string | undefined>;
 	forward(): Promise<void>;
 	reload(): Promise<void>;
 	/**

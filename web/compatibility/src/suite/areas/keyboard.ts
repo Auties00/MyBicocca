@@ -13,6 +13,7 @@ import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { walkDialog } from '../focusWalk.ts';
+import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
 
@@ -198,7 +199,7 @@ area((c) => {
 
 	scenario('keyboard covering part of the page', async (_t, c) => {
 		const d = c.device;
-		if (d.keyboard) return useTheDialog(d, c.site, { keyboard: true });
+		if (d.keyboard) return useTheDialog(d, c.site, { keyboard: true, upright: staysUpright(c.target, c.screen) });
 		if (!d.window?.emulated) skip(`${d.info.browser} has neither an on-screen keyboard nor a window small enough to stand for one`);
 		await resize(d, [360, 560]);
 		await openPin(d, c.site);
