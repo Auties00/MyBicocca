@@ -431,7 +431,7 @@ class Session {
 		if (leftOver && !this.#toldLeftovers) {
 			this.#toldLeftovers = true;
 			setTimeout(() => (this.#toldLeftovers = false), 10_000);
-			toast.show({ message: m.common_signout_leftovers(), tone: 'info' });
+			toast.show({ message: m.common_signout_leftovers(), tone: 'info', afterLock: 'anyone' });
 		}
 		if (next === null) return;
 		const opened = await atMost(

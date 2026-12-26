@@ -10,6 +10,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './Button.svelte';
+	import { curtain } from './curtain.svelte.ts';
 	import { toast, type Toast, type ToastTone } from './toast.svelte.ts';
 	import type { Icon } from './types.ts';
 	import { pinched } from './viewport.ts';
@@ -118,7 +119,7 @@
 
 <section
 	bind:this={host}
-	class="toaster"
+	class={['toaster', { concealed: curtain.down }]}
 	popover="manual"
 	aria-label={m.ui_notifications()}
 	onpointerenter={() => (expanded = true)}
@@ -184,6 +185,11 @@
 		overflow: visible;
 		background: none;
 		pointer-events: none;
+	}
+
+	/* At once, not as its toasts fade away. */
+	.concealed {
+		display: none;
 	}
 
 	@media (width >= 1024px) {

@@ -98,7 +98,7 @@
 			toast.success(m.calendars_import_added({ name: calendar.name }));
 			importing = null;
 		} else {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 		}
 	}}
 	onclose={() => (importing = null)}

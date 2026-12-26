@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
+	import { keepBehindLock } from '../../lock/behindLock.svelte.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
@@ -19,6 +20,7 @@
 
 	$effect(() => appLock.watch());
 	$effect(() => letGo);
+	keepBehindLock();
 
 	function show() {
 		if (!dialog) return;
