@@ -9,7 +9,7 @@
 //                               and the scenarios after it point at their part (`film`, `filmAt`)
 //   film.vtt, film-2.vtt, ...   each part's chapters as WebVTT, one per scenario, from its start
 //   films/<nn>-<name>.mp4       one film per scenario (Android, Appium's recorder)
-//   evidence/<nn>-<name>.png    the screen when a scenario failed (`screenshot('screen')`)
+//   evidence/<nn>-<name>.png    the screen when a scenario failed (`screenshot('screen')`; a desktop's page)
 //   evidence/<nn>-<name>.json   the page's trace: its address, the errors, requests and service
 //                               worker messages the site saw since the scenario's reset
 //   evidence/<nn>-<name>.html   the page's source (`source()` of the page API, capped by the page)
@@ -228,7 +228,11 @@ export class Recorder {
 		const base = `evidence/${String(entry.index).padStart(3, '0')}-${slug(name)}`;
 		await mkdir(join(c.results, 'evidence'), { recursive: true }).catch(() => {});
 		try {
-			const png = await within(() => device.screenshot('screen'), EVIDENCE_TIMEOUT, 'The screenshot');
+			// A phone's screen is the device's own. A desktop's "screen" is a grab of the real screen where
+			// the window stands, with whatever covers it, the PC's owner's own programs too: there the
+			// page's picture is kept instead.
+			const phone = c.target.kind === 'android' || c.target.kind === 'ios';
+			const png = await within(() => device.screenshot(phone ? 'screen' : 'viewport'), EVIDENCE_TIMEOUT, 'The screenshot');
 			await writeFile(join(c.results, base + '.png'), png);
 			entry.screenshot = base + '.png';
 		} catch (e) {
