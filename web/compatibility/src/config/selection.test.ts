@@ -111,6 +111,15 @@ test('no value in the workflows has a bare colon, with which GitHub refuses the 
 	}
 });
 
+test('a pull request and a push to main start on the same paths, the composite actions among them', () => {
+	const paths = [...(/\n    paths:\n((?:      - .*\n)+)/.exec(workflow)?.[1] ?? '').matchAll(/- '(.*)'/g)].map((m) => m[1]);
+	const pattern = new RegExp(/ paths='(.*)'\n/.exec(workflow)?.[1] ?? '$^');
+	assert.ok(paths.includes('.github/actions/**') && paths.length > 10);
+	for (const path of paths) assert.match(path.replace('**', 'a/b.ts'), pattern);
+	assert.doesNotMatch('web/README.md', pattern);
+	assert.doesNotMatch('android/app/build.gradle.kts', pattern);
+});
+
 test('the second wave has a queue of its own, which no push or pull request waits in', () => {
 	assert.ok(workflow.includes("\n  group: web-app-${{ inputs.selection == 'second' && format('second-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}\n"));
 });
