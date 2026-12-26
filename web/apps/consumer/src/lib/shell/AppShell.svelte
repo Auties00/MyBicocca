@@ -445,6 +445,16 @@
 		padding-block-end: 18px;
 	}
 
+	/*
+	 * Below the window as a page opens, its shadow too: empty for a moment, a page would show the bar
+	 * and then push it away. The map leaves a strip of it in sight, to scroll the page from.
+	 */
+	@media screen {
+		.unpinned.tabbar:not(.fill-viewport) .column {
+			min-block-size: calc(100dvh + var(--sp-7));
+		}
+	}
+
 	.immersive .main {
 		padding: 0;
 	}
