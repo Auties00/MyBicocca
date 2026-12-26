@@ -9,6 +9,7 @@ import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, controlled, deployed, keptOffline, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { below } from '../../config/ios.ts';
+import { firefoxKeptOld } from '../firefoxWaiting.ts';
 
 /** How long the app stays closed, at most, before it opens again: a new worker mostly needs under 20 s. */
 const CLOSED_FOR = 30_000;
@@ -320,8 +321,46 @@ async function forgottenThenLeft(t: TestContext, c: Running, update: Update) {
 	});
 }
 
+/**
+ * Firefox for Android forgot the waiting worker when it was ended and installed it anew (`firefoxKeptOld`,
+ * bug 1426401): the old version stays in charge. What matters to a student still holds: the page opened
+ * again is the new version, loaded once, and the app opens offline as one version, whole.
+ */
+async function firefoxKnownLimit(t: TestContext, c: Running, update: Update, opened: unknown) {
+	const d = c.device;
+	c.site.hold = undefined;
+	// The new version's install failing is ours, whatever Firefox does after.
+	if (update.noted(/failed/)) throw Error(`The new service worker failed; ${update.said()}`);
+	await shown(d, 'elearning after the update');
+	await controlled(d, c.site);
+	if ((await d.call('documentId', [])) !== opened) throw Error('The app opened again loaded a second time');
+	const page = await d.call('pageVersion', []);
+	if (page !== update.version) throw Error(`The app opened again is version ${page || 'unknown'}, not ${update.version}; ${update.said()}`);
+	await audit(d, 'elearning after the update');
+	t.diagnostic(`known limit: Firefox bug 1426401, version ${update.before} stays in charge`);
+	// The old version never had all its files where its downloads hung, and stops fetching them once a
+	// new one waits: with it in charge, nothing whole may open offline (as forgottenThenLeft on Safari 15).
+	if (update.held) {
+		t.diagnostic('The old version never had all its files: the app is not opened offline with it in charge');
+		t.diagnostic(`Worker notes: ${update.said()}`);
+		return;
+	}
+	await quiet(c.site);
+	c.site.network = 'offline';
+	await d.open(c.site.url('demo', 'services/exams'));
+	await shown(d, 'services/exams offline after the update');
+	const offline = await d.call('pageVersion', []);
+	if (offline !== update.version && offline !== update.before)
+		throw Error(`Offline the app is version ${offline || 'unknown'}, neither ${update.before} nor ${update.version}; ${update.said()}`);
+	await audit(d, 'services/exams offline after the update');
+	c.site.network = 'ok';
+	if (update.noted(/failed/)) throw Error(`The new service worker failed; ${update.said()}`);
+	t.diagnostic(`Worker notes: ${update.said()}`);
+}
+
 /** Opens the closed app once: that very page is the new version, whole, with the new worker in charge. */
-async function inCharge(t: TestContext, c: Running, { version, said, noted }: Update) {
+async function inCharge(t: TestContext, c: Running, update: Update) {
+	const { before, version, said, noted } = update;
 	const d = c.device;
 	const opening = c.site.listenToWorker();
 	await d.open(c.site.url('demo', 'elearning'));
@@ -329,6 +368,8 @@ async function inCharge(t: TestContext, c: Running, { version, said, noted }: Up
 	// The worker's note that it took over is lost when the browser is ended just then (Safari on iOS
 	// 17.5: in charge and activated, and never noted). So the worker in charge of the page is asked too.
 	const ownWord = () => d.call('workerVersion', [], { again: true });
+	const reopenedAs = await d.call('pageVersion', [], { again: true }).catch(() => '');
+	let keptOld = false;
 	await until(
 		async () => noted(/activate-(settled|failed)/) || (await ownWord()) === version,
 		(done) => done,
@@ -338,8 +379,21 @@ async function inCharge(t: TestContext, c: Running, { version, said, noted }: Up
 	).catch(async (error: unknown) => {
 		const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
 		const old = await ownWord().catch((e: unknown) => messageOf(e));
-		throw Error(`${messageOf(error)}: ${JSON.stringify(state)}, in charge: version ${old || 'unknown'}, not ${version}; ${said()}`);
+		const states = typeof state === 'object' && state !== null && 'states' in state ? (state.states as string[]) : [];
+		keptOld = firefoxKeptOld({
+			target: c.target,
+			endedBrowser: !d.replaceTab,
+			version,
+			before,
+			page: reopenedAs,
+			inCharge: old,
+			states,
+			installedAgain: opening().some((note) => / install$/.test(note))
+		});
+		if (!keptOld)
+			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}, in charge: version ${old || 'unknown'}, not ${version}; the app opened again is version ${reopenedAs || 'unknown'}; ${said()}`);
 	});
+	if (keptOld) return firefoxKnownLimit(t, c, update, opened);
 	c.site.hold = undefined;
 	if (noted(/failed/)) throw Error(`The new service worker failed; ${said()}`);
 	await shown(d, 'elearning after the update');
