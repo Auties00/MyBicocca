@@ -18,7 +18,8 @@ import {
 	states,
 	supports,
 	workerState,
-	workerVersion
+	workerVersion,
+	asksDesktop
 } from './features.ts';
 import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
 import { hoverOnly } from './hover.ts';
@@ -152,6 +153,7 @@ export const api = {
 	workerState,
 	workerVersion,
 	playsVideo,
+	asksDesktop,
 	hasCamera,
 	canvasDrawn,
 	paintFailures,
