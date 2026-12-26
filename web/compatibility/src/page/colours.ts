@@ -2,7 +2,7 @@
 // 111, color-mix() before that) is refused when it is read, and the declaration before it holds, which
 // is how fallbacks work. With a var() in it, it is refused only once it is used: no declaration before
 // it holds then, and the property falls back to nothing, so a fill goes missing or a text turns black.
-import { describe, styleOf } from './dom.ts';
+import { collect, describe, styleOf } from './dom.ts';
 
 /** What can hold a colour, and what a test gives it to see whether the declaration counts. */
 const COLOURED =
@@ -84,31 +84,8 @@ export function lostColours(root: Element): string[] {
 			} catch {
 				continue; // Another site's.
 			}
-			for (const [rule, within] of rules) {
-				const written = [...declarations(rule)].filter(
-					([property, value]) => COLOURED.test(property) && value.includes('var(')
-				);
-				if (!written.length) continue;
-				const pseudo = /::?(before|after)\b/.exec(rule.selectorText)?.[1];
-				const plain = rule.selectorText.replace(/::?(before|after|placeholder|marker|backdrop)\b/g, '');
-				let found: Element | undefined;
-				try {
-					found = [root, ...root.querySelectorAll(plain)].find((e) => e.matches(plain) && drawn(e));
-				} catch {
-					continue; // A selector that means nothing without its pseudo-element.
-				}
-				if (!found) continue;
-				for (const [property, value] of written) {
-					const important = /\s*!important$/.test(value);
-					const used = substituted(found, value.replace(/\s*!important$/, ''));
-					if (!used || CSS.supports(property, used)) continue;
-					if (!counts(found, pseudo, rule, within, property, important)) continue;
-					problems.push(
-						`A colour the browser threw away: ${property}: ${used.slice(0, 90)} on ` +
-							`${pseudo ? '::' + pseudo + ' of ' : ''}${describe(found)}`
-					);
-				}
-			}
+			for (const [rule, within] of rules)
+				problems.push(...collect(rule.selectorText, () => lostIn(root, rule, within)));
 		}
 	} finally {
 		// Once more while nothing moves, so that what was tried is not animated away.
@@ -118,9 +95,40 @@ export function lostColours(root: Element): string[] {
 	return problems;
 }
 
+/** The same for one rule, on the first element it applies to. */
+function* lostIn(root: Element, rule: CSSStyleRule, within: { cssRules: CSSRuleList }): Generator<string> {
+	const written = [...declarations(rule)].filter(
+		([property, value]) => COLOURED.test(property) && value.includes('var(')
+	);
+	if (!written.length) return;
+	const pseudo = /::?(before|after)\b/.exec(rule.selectorText)?.[1];
+	const plain = rule.selectorText.replace(/::?(before|after|placeholder|marker|backdrop)\b/g, '');
+	let elements: Element[];
+	try {
+		elements = [...(root.matches(plain) ? [root] : []), ...root.querySelectorAll(plain)];
+	} catch {
+		return; // A selector that means nothing without its pseudo-element.
+	}
+	const found = elements.find((e): e is Styled => styled(e) && drawn(e));
+	if (!found) return;
+	for (const [property, value] of written) {
+		const important = /\s*!important$/.test(value);
+		const used = substituted(found, value.replace(/\s*!important$/, ''));
+		if (!used || CSS.supports(property, used)) continue;
+		if (!counts(found, pseudo, rule, within, property, important)) continue;
+		yield `A colour the browser threw away: ${property}: ${used.slice(0, 90)} on ` +
+			`${pseudo ? '::' + pseudo + ' of ' : ''}${describe(found)}`;
+	}
+}
+
+type Styled = Element & ElementCSSInlineStyle;
+
+/** Whether it has a style of its own to try a value in: a formula's elements have none in Chrome 90. */
+const styled = (e: Element): e is Styled => !!(e as Partial<Styled>).style;
+
 /** `value` as the browser reads it on `e`, its var()s replaced. */
-function substituted(e: Element, value: string): string {
-	const own = (e as HTMLElement).style;
+function substituted(e: Styled, value: string): string {
+	const own = e.style;
 	const had = e.hasAttribute('style');
 	own.setProperty(SUBSTITUTED, value);
 	const read = getComputedStyle(e).getPropertyValue(SUBSTITUTED).trim();
@@ -153,9 +161,11 @@ function counts(
 	} catch {
 		return false;
 	}
-	const after = read();
-	sheet.deleteRule(at);
-	return before !== after;
+	try {
+		return before !== read();
+	} finally {
+		sheet.deleteRule(at);
+	}
 }
 
 const COMPUTED = [

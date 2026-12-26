@@ -1234,6 +1234,16 @@ for (const browserName of browsers)
 			assert.deepEqual(await under('52px'), hidden, 'the lower part of the line');
 			assert.deepEqual(await under('10px', `left: ${wide * 0.4}px`), [], 'a round button over a part of the line');
 			assert.deepEqual(await under('10px', 'pointer-events: none; visibility: hidden'), [], 'a bar that is not drawn');
+			// The page's own box throws right after: what was found stays.
+			await browser.execute(() =>
+				Object.defineProperty(document.querySelector('main')!, 'getBoundingClientRect', {
+					value: () => {
+						throw TypeError('no box');
+					}
+				})
+			);
+			assert.deepEqual(await under('10px'), hidden, 'beside what cannot be read');
+			assert.ok((await call('audit')).some((p) => /^The audit could not read .*: TypeError: no box$/.test(p)));
 		});
 
 		test('the audit finds a fixed heading and its lines that lie under another fixed part for good', async () => {
@@ -1276,6 +1286,55 @@ for (const browserName of browsers)
 				for (const e of document.querySelectorAll('.fill, .mark, .shade')) e.remove();
 			});
 			assert.deepEqual(await lost(), []);
+		});
+
+		test('the audit passes over a formula without a style of its own', async () => {
+			await open('lost-colours');
+			const box = await browser.execute(() => {
+				// In Chrome 90 a formula's elements have no `style`: this one stands for them, before the first fill.
+				document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<math class="fill"><mi>x</mi><mo>+</mo><mn>1</mn></math>');
+				const formula = document.querySelector('math')!;
+				Object.defineProperty(formula, 'style', { value: undefined });
+				const { width, height } = formula.getBoundingClientRect();
+				return { width, height };
+			});
+			assert.ok(box.width > 1 && box.height > 1, 'the formula is drawn: ' + JSON.stringify(box));
+			const problems = await call('audit');
+			assert.equal(problems.filter((p) => p.startsWith('A colour')).length, 3, problems.join(' | '));
+			assert.ok(problems.includes('A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"'));
+			assert.deepEqual(problems.filter((p) => p.startsWith('The audit could not read')), []);
+		});
+
+		test('the audit tells what it could not read, beside all it found', async () => {
+			await open('lost-colours');
+			// One of the three, and two buttons of the page, throw at every look: the others are still told.
+			await browser.execute(() => {
+				const button = Object.assign(document.createElement('button'), { textContent: 'Broken' });
+				const mark = document.querySelector('.mark')!;
+				mark.after(button);
+				for (const e of [mark, button])
+					Object.defineProperty(e, 'getBoundingClientRect', {
+						value: () => {
+							throw TypeError('no box');
+						}
+					});
+				const lone = Object.assign(document.createElement('button'), { textContent: 'Lone' });
+				button.after(lone);
+				Object.defineProperty(lone, 'closest', {
+					value: () => {
+						throw TypeError('nothing around it');
+					}
+				});
+			});
+			const problems = await call('audit');
+			assert.deepEqual(problems.filter((p) => p.startsWith('A colour')), [
+				'A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"',
+				'A colour the browser threw away: box-shadow: 0 0 4px tint(40% 20) on p.shade "Shade"'
+			]);
+			const unread = problems.filter((p) => p.startsWith('The audit could not read'));
+			assert.equal(unread.length, 2, problems.join(' | '));
+			assert.match(unread[0]!, /^The audit could not read button "Broken" and \d+ more: TypeError: no box$/);
+			assert.match(unread[1]!, /^The audit could not read button "Lone" and \d+ more: TypeError: nothing around it$/);
 		});
 
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
