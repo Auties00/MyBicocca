@@ -112,6 +112,8 @@ declare global {
 		__ciTrace?: string[];
 		/** The last presses, focus changes, scrolls and resizes, newest last (setup.ts). */
 		__ciInputs?: string[];
+		/** The last finger gestures as the page saw them (setup.ts `gestures`). */
+		__ciGestures?: { down: number; moves: number; cancel?: number; up?: number; scrolled: boolean }[];
 		/** WebGL draw calls so far (setup.ts). */
 		__ciDraws?: number;
 		/** This document's id (state.ts: documentId; the desktop's scripts.ts: ORIGIN). */

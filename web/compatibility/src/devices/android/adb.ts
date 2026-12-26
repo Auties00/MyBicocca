@@ -345,8 +345,12 @@ export class Emulator {
 		} else await this.sh(['input', 'tap', String(Math.round(x)), String(Math.round(y))]);
 	}
 
+	/** Swipes made since the browser last started (the device sets it to 0 there: firstSwipe.ts). */
+	swipes = 0;
+
 	/** A swipe between two points of the display, taking `ms`. */
 	async swipe(x1: number, y1: number, x2: number, y2: number, ms: number) {
+		this.swipes++;
 		if (!(await this.#ownTouches())) {
 			await this.sh(['input', 'swipe', ...[x1, y1, x2, y2].map((n) => String(Math.round(n))), String(Math.round(ms))]);
 			return;
