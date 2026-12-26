@@ -11,7 +11,8 @@
 // - the pull request's latest run of the web app workflow for its head commit has a gate job that
 //   has finished (one still running reads the ticks when it gets there). Any run at that commit is
 //   the pull request's: its `pull_request` run, a `workflow_dispatch` run (with or without the `pr`
-//   input, as for the screenshot bot's commits), or a push to its branch.
+//   input, as for the screenshot bot's commits), or a push to its branch; but not one of the
+//   matrix's second wave (config/selection.ts), which has nothing to approve.
 // Then it re-runs that job (`POST /actions/jobs/{id}/rerun`). A run still in progress, which GitHub
 // refuses to re-run a job of, is tolerated: the log says so, and a hidden note in the bot's comment
 // records that the ticks changed while the run was going; its gate job reads them when it runs
@@ -26,13 +27,14 @@
 // `pull-requests: write` (the pull request's head, and the hidden note in the bot's comment),
 // `contents: read` (the collaborator's permission; `metadata: read` is implied).
 import { z } from 'zod';
+import { SECOND_RUN } from '../config/selection.ts';
 import { messageOf } from '../errors.ts';
 import { type GitHub, MARKER, gitHub, headOf, isBot, readEvent } from './github.ts';
 
 export const WRITE = ['admin', 'maintain', 'write'];
 
 /** Every run of the workflow at the pull request's head commit is that pull request's run. */
-const Runs = z.object({ workflow_runs: z.array(z.object({ id: z.number(), created_at: z.string(), head_sha: z.string(), event: z.string() })) });
+const Runs = z.object({ workflow_runs: z.array(z.object({ id: z.number(), created_at: z.string(), head_sha: z.string(), event: z.string(), display_title: z.string().optional() })) });
 const Jobs = z.object({ jobs: z.array(z.object({ id: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable().optional() })) });
 
 export interface ApproveOptions {
@@ -78,14 +80,14 @@ export async function rerunGate(gh: GitHub, pr: number, workflow: string, gate: 
 	const head = await headOf(gh, pr);
 	const runs = await gh.get(`/repos/${gh.repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${head}&per_page=50`, Runs);
 	const latest = runs.workflow_runs
-		.filter((r) => r.head_sha === head)
+		.filter((r) => r.head_sha === head && r.display_title !== SECOND_RUN)
 		.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 	if (!latest) return { rerun: false, why: `no ${workflow} run for ${head.slice(0, 7)} yet` };
 	let job: z.infer<typeof Jobs>['jobs'][number] | undefined;
 	for (let page = 1; page < 50 && !job; page++) {
-		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100&page=${page}`, Jobs);
+		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${latest.id}/jobs?filter=latest&per_page=30&page=${page}`, Jobs);
 		job = answer.jobs.find((j) => j.name === gate);
-		if (answer.jobs.length < 100) break;
+		if (answer.jobs.length < 30) break;
 	}
 	if (!job) return { rerun: false, why: `run ${latest.id} has no job named “${gate}” yet` };
 	if (job.status !== 'completed')

@@ -1,9 +1,11 @@
-// Writes the compatibility matrix to $GITHUB_OUTPUT: the groups of targets (`groups`, and
+// Writes the compatibility matrix to $GITHUB_OUTPUT: the targets MYBICOCCA_SELECTION asks for
+// (config/selection.ts; all when it is not set) in their groups (`groups`, and
 // `groups-macos`), each with its own matrix and the slots it may use, and warns of expired quarantine entries and an old StatCounter snapshot.
 import { appendFileSync } from 'node:fs';
 import { targets } from '../config/matrix.ts';
 import { minutesOf, outputs, plan, readDurations } from '../config/plan.ts';
 import { expired, quarantine } from '../config/quarantine.ts';
+import { leftOut, select, selectionOf } from '../config/selection.ts';
 import { snapshotAge } from '../config/support.ts';
 
 if (import.meta.main) {
@@ -26,7 +28,10 @@ if (import.meta.main) {
 			`::warning title=Support::The StatCounter snapshot (src/config/statcounter.json) is ${age} days old`
 		);
 	const durations = readDurations();
-	const plans = plan(targets, durations);
+	const selection = selectionOf(process.env);
+	const { targets: own, left } = select(targets, selection);
+	if (left.length) console.log(`::notice title=Selection::${leftOut(selection, own, left)}`);
+	const plans = plan(own, durations);
 	for (const p of plans) {
 		if (!p.targets.length) {
 			console.error(`The group ${p.group} is empty, and GitHub refuses an empty matrix`);

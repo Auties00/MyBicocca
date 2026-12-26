@@ -4,6 +4,8 @@
 //   config's own rule (`expired`: it holds through its expiry day, UTC). An expired quarantine fails
 //   here, where the matrix only warns. A target with no job in the run fails, and a whole
 //   group (config/groups.ts) with no job is named: the gate never passes on what it did not see.
+// - A run of one wave (MYBICOCCA_SELECTION, config/selection.ts) is judged by that wave's targets, and
+//   the summary names every target it did not run.
 // - On a pull request, every page that looks different from main's must be approved: ticked in the
 //   bot's sticky comment written by the same run (src/publish/approvals.ts). The changed pages come
 //   from `visual.json`, which the report job writes and the gate job downloads; without it, or when it
@@ -30,6 +32,7 @@ import { GROUPS, groupOf, jobsByTarget, neverRan } from '../config/groups.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
 import { expired } from '../config/quarantine.ts';
 import type { Target } from '../config/schema.ts';
+import { leftOut, select, selectionOf } from '../config/selection.ts';
 import { Appearance } from './appearance.ts';
 import { approval } from './approvals.ts';
 import { type Job, forPullRequest, gitHub, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
@@ -97,7 +100,8 @@ export async function gate(options: GateOptions = {}) {
 	if (options.jobs) jobs = readJson(options.jobs, Jobs, 'The run’s jobs');
 	else if (gh && env.GITHUB_RUN_ID) jobs = await runJobs(gh, env.GITHUB_RUN_ID);
 	else throw Error('The run’s jobs were not given, and cannot be asked of GitHub without GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID');
-	const targets = options.targets ?? matrixTargets;
+	const selection = selectionOf(env);
+	const { targets, left } = select(options.targets ?? matrixTargets, selection);
 	const { passed, verdicts, failing, missingGroups } = judge(targets, jobs, options.today);
 	const problems: string[] = [];
 	for (const v of verdicts) {
@@ -121,7 +125,9 @@ export async function gate(options: GateOptions = {}) {
 	const resolved = toDefault ? {} : event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
 	const pr = resolved.pr?.number;
 	let visual = 'not a pull request';
-	if (resolved.error) {
+	// The first wave takes the pictures, and its gate reads the ticks.
+	if (selection === 'second') visual = 'compared by the first wave';
+	else if (resolved.error) {
 		visual = 'whether this is a pull request’s run could not be told';
 		problems.push(`${resolved.named !== undefined ? `Pull request #${resolved.named} could not be used` : 'The pull request could not be told'}: ${resolved.error}`);
 	} else if (pullRequestRun && pr === undefined) {
@@ -147,11 +153,12 @@ export async function gate(options: GateOptions = {}) {
 			` · ${verdicts.filter((v) => v.outcome === 'quarantined').length} quarantined` +
 			` · ${verdicts.filter((v) => v.outcome === 'report-only').length} report only · appearance: ${visual}`,
 		'',
+		...(left.length ? [`${leftOut(selection, targets, left)}: ${left.map((t) => t.id).join(', ')}`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
-	else core.info('Every target passed (or is quarantined or report only), and every changed page is approved.');
+	else core.info(`${left.length ? `${leftOut(selection, targets, left)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
 	return { ok, problems };
 }

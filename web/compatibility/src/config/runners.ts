@@ -16,10 +16,11 @@ export const RUNNERS = {
 export type Runner = keyof typeof RUNNERS;
 
 /**
- * GitHub's free plan: 20 jobs at once across the account, of which 5 on macOS. One is kept free for
- * the jobs around the matrix (build, gate, report), so the matrix takes 19.
+ * GitHub's free plan: 20 jobs at once across the account, of which 5 on macOS. Two are kept free, for
+ * the jobs around the matrix (build, gate, report) and the account's other runs, which would wait for a
+ * day behind a matrix that takes them all; the small groups end early and leave theirs too.
  */
-export const SLOTS = { total: 20, reserved: 1, macos: 5 } as const;
+export const SLOTS = { total: 20, reserved: 2, macos: 5 } as const;
 /** GitHub refuses a matrix of more jobs. */
 export const MAX_JOBS = 256;
 

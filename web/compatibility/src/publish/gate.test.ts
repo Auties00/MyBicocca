@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
@@ -105,6 +105,29 @@ describe('the gate’s visual approval', () => {
 		const fork = await run(files({ compared: 0, unmatched: 0, pages: [], error: 'pictures were not compared: a fork’s pull request has no access to R2; a maintainer must run the comparison' }), gh());
 		assert.equal(fork.ok, false);
 		assert.equal((await run(files({ run: '9/1', compared: 4, unmatched: 0, pages: [] }), gh())).ok, true);
+	});
+
+	test('judges a run of one wave by its own targets, and names those it left out', async () => {
+		const targets = [desktop('vivaldi'), desktop('chrome-150')];
+		const jobs = join(dir, 'one-wave.json');
+		writeFileSync(jobs, JSON.stringify([job('vivaldi', 'success')]));
+		const summary = join(dir, 'one-wave.md');
+		writeFileSync(summary, '');
+		const run = async (selection: string, env: NodeJS.ProcessEnv = {}) => {
+			process.env.GITHUB_STEP_SUMMARY = summary;
+			try {
+				return await gate({ jobs, targets, env: { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: summary, MYBICOCCA_SELECTION: selection, ...env }, today: '2026-12-20' });
+			} finally {
+				delete process.env.GITHUB_STEP_SUMMARY;
+			}
+		};
+		assert.equal((await run('first')).ok, true);
+		assert.match(readFileSync(summary, 'utf8'), /the first of two waves: 1 of 2 targets\. The other 1 run only in the second wave, started by hand: chrome-150/);
+		assert.equal((await run('all')).ok, false);
+		// The second wave is judged alone, and asks for no pictures even at an open pull request's head.
+		writeFileSync(jobs, JSON.stringify([job('chrome-150', 'success')]));
+		assert.equal((await run('second', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: undefined })).ok, true);
+		assert.match(readFileSync(summary, 'utf8'), /appearance: compared by the first wave/);
 	});
 
 	test('asks GitHub for the run’s jobs when no file is given', async () => {
