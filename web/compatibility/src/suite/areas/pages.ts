@@ -1,15 +1,15 @@
 // Every page at every configuration: the layout audit at each window size a desktop gives it (a phone
 // or tablet in its own screen configuration), with the browser's folding bars folded first, the sheet
 // a phone shows over the map and the month opened too, and, on phones offering WebGL, the map drawn.
-// The sign-in page of the production build as well. The Profile beside the navigation rail is a pane
-// over the calendar at its own address (the app's features/profile/pane.svelte.ts), a page elsewhere:
-// either way its address stays, and it shows.
+// The sign-in page of the production build as well, and the month on a small phone with its longest
+// date. The Profile beside the navigation rail is a pane over the calendar at its own address (the app's
+// features/profile/pane.svelte.ts), a page elsewhere: either way its address stays, and it shows.
 import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
-import { boxes, named, resize } from '../boxes.ts';
-import { arrived, audit, shown, sought, until, visit } from '../steps.ts';
+import { boxes, fits, named, resize, type Box } from '../boxes.ts';
+import { arrived, audit, fatal, shown, sought, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
 
@@ -52,7 +52,31 @@ async function profileShown(d: Device, site: Site, route: string) {
 	else await sought(d, { css: 'main h1', text: title });
 }
 
+/** Small phones with the browser's bars showing: the folded agenda and the floating button share a line. */
+const LOW: Box[] = [
+	[320, 568],
+	[360, 640]
+];
+
 area(() => {
+	// "10 novembre": in Italian no date is wider in the heading's letters.
+	scenario('the month on a small phone, its longest date', async (_t, c) => {
+		const d = c.device;
+		const low = d.info.platform === 'desktop' ? LOW.filter((box) => fits(d, box)) : [];
+		const problems: string[] = [];
+		for (const box of low.length ? low : [undefined]) {
+			if (box) await resize(d, box);
+			await visit(d, c.site, 'calendar?view=month&date=2026-11-10');
+			try {
+				await audit(d, `the month at ${named(box)}`);
+			} catch (e) {
+				if (fatal(e)) throw e;
+				problems.push(messageOf(e));
+			}
+		}
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+
 	scenario('page login', async (_t, c) => {
 		const d = c.device;
 		const sizes = boxes(d);
