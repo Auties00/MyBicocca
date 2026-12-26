@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconCloudSlash from '~icons/ph/cloud-slash';
 	import IconCloudWarning from '~icons/ph/cloud-warning-duotone';
@@ -16,6 +17,8 @@
 		/** Shows a Retry button. */
 		onretry?: () => void;
 		retrying?: boolean;
+		/** Another way on, after Retry. */
+		action?: Snippet;
 		/**
 		 * page: nothing to show, the error replaces the content.
 		 * stale: data from a previous load stays visible; this is a slim notice above it. Offline,
@@ -33,6 +36,7 @@
 		title,
 		onretry,
 		retrying = false,
+		action,
 		variant = 'page',
 		updatedAt,
 		size = 'section'
@@ -69,6 +73,7 @@
 					{m.common_retry()}
 				</Button>
 			{/if}
+			{@render action?.()}
 		</div>
 	{/if}
 {:else}
@@ -77,11 +82,14 @@
 		<p class="title">{title ?? m.ui_error_title()}</p>
 		<p class="message">{message}</p>
 		{#if updated}<p class="updated">{updated}</p>{/if}
-		{#if onretry}
+		{#if onretry || action}
 			<div class="action">
-				<Button variant="tonal" icon={IconArrowClockwise} loading={retrying} onclick={onretry}>
-					{m.common_retry()}
-				</Button>
+				{#if onretry}
+					<Button variant="tonal" icon={IconArrowClockwise} loading={retrying} onclick={onretry}>
+						{m.common_retry()}
+					</Button>
+				{/if}
+				{@render action?.()}
 			</div>
 		{/if}
 	</div>
@@ -124,6 +132,10 @@
 	}
 
 	.action {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--sp-2);
 		margin-block-start: 14px;
 	}
 
