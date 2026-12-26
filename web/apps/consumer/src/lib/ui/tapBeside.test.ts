@@ -16,7 +16,10 @@ beforeEach(async () => {
 		<button id="event" aria-haspopup="dialog">event</button>
 		<section class="toaster"><button id="undo">undo</button></section>
 		<div id="menu" class=":popover-open"><button id="item">item</button></div>
-		<div id="inner" class=":popover-open"></div></body></html>`);
+		<div id="inner" class=":popover-open"></div>
+		<dialog id="signout" open><button id="confirm">Esci</button></dialog>
+		<dialog id="sheet" open><div id="sheetmenu" class=":popover-open"><button id="sheetitem">x</button></div><button id="sheetrow">row</button></dialog>
+		<dialog id="shut"><button id="shutbutton">x</button></dialog></body></html>`);
 	page = document as unknown as Document;
 	listeners = new Map();
 	vi.stubGlobal('Element', window.Element);
@@ -63,6 +66,21 @@ describe('a tap beside an open menu', () => {
 			down(id);
 			expect(heard(), 'the next tap').toBe(true);
 		}
+	});
+
+	it('leaves a press inside an open dialog to the dialog, the menu under it or not', () => {
+		// The sign-out's "Esci", over the account menu that opened it (iPad 15.5: the first tap was eaten).
+		tapOnlyCloses(get('menu'));
+		down('confirm');
+		expect(heard(), 'in a dialog the menu is not part of').toBe(true);
+		// A menu inside the dialog keeps its rule there: a tap beside it in the same dialog only closes it.
+		tapOnlyCloses(get('sheetmenu'));
+		down('sheetrow');
+		expect(heard(), 'beside a menu inside the dialog').toBe(false);
+		// A closed dialog is no dialog: the tap is beside the menu, as anywhere on the page.
+		tapOnlyCloses(get('menu'));
+		down('shutbutton');
+		expect(heard(), 'in a closed dialog').toBe(false);
 	});
 
 	it('lets through what is in the menu, its own button, the button of another and a toast', () => {

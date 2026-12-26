@@ -3,6 +3,7 @@ import type { Attachment } from 'svelte/attachments';
 import { focusBackIfFallen, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
 import { markModal } from './modalMark.ts';
+import { hideMenusUnder } from './menusUnderModal.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
@@ -119,6 +120,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			if (open && !dialog.open && !curtain.down) {
 				opener = openerOf(dialog);
 				openedAt = page.url.href;
+				// The menu whose item opened it closes, as showModal does where popovers are native.
+				hideMenusUnder(dialog);
 				dialog.showModal();
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
