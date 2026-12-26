@@ -1,0 +1,358 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Size = [number, number];
+interface Look {
+	screen: Size;
+	angle: number;
+	win: Size;
+	/** The page's own width where it is not yet, or no longer, the window's. */
+	page?: number;
+	/** The screen's own word, where its size does not say it: an iPhone's stays as upright. */
+	type?: string;
+	/** Safari: the queries the page has already asked answer for the old window yet, only new ones know. */
+	late?: boolean;
+}
+
+/** The browser as it tells a turn: its events with their times, read on emulators (CI run 51860219095). */
+let sent: Map<string, Set<() => void>>;
+let queries: { wide: () => boolean; was: boolean; heard: Set<() => void> }[];
+let root: { attributes: Set<string>; width: string };
+let win: Record<string, unknown> & { innerWidth: number; innerHeight: number };
+let pageWidth: number;
+let queriesLate: boolean;
+
+/** Two frames: the page is let go once it was drawn upright. */
+const drawn = () => vi.advanceTimersByTimeAsync(32);
+
+const listen = {
+	addEventListener: (type: string, listener: () => void) => {
+		if (!sent.has(type)) sent.set(type, new Set());
+		sent.get(type)?.add(listener);
+	},
+	removeEventListener: (type: string, listener: () => void) => sent.get(type)?.delete(listener)
+};
+
+function set({ screen, angle, win: [width, height], page = width, late = false, ...look }: Look) {
+	pageWidth = page;
+	queriesLate = late;
+	const type = look.type ?? (screen[0] > screen[1] ? 'landscape-primary' : 'portrait-primary');
+	Object.assign(win, { innerWidth: width, innerHeight: height, orientation: angle });
+	win.screen = { width: screen[0], height: screen[1], orientation: { type, angle } };
+	vi.stubGlobal('innerWidth', width);
+	vi.stubGlobal('innerHeight', height);
+}
+
+/** `resize` is heard first, then the media queries that changed, as in every frame of a browser. */
+function tell(type: string, look: Look) {
+	set(look);
+	for (const listener of sent.get(type) ?? []) listener();
+	if (type === 'resize' && !look.late) tellQueries();
+}
+
+function tellQueries() {
+	for (const query of queries) {
+		if (query.wide() === query.was) continue;
+		query.was = query.wide();
+		for (const heard of query.heard) heard();
+	}
+}
+
+async function start(look: Look) {
+	set(look);
+	const [{ followPhone, phoneTurned }, { compact }, { flushSync }] = await Promise.all([
+		import('./turnedPhone.svelte.ts'),
+		import('./media.ts'),
+		import('svelte')
+	]);
+	const seen: boolean[] = [];
+	const stopEffects = $effect.root(() => {
+		$effect(() => void seen.push(compact.current));
+	});
+	const stopFollowing = followPhone();
+	flushSync();
+	const now = () => {
+		flushSync();
+		return {
+			covered: phoneTurned.covering,
+			held: phoneTurned.holding,
+			compact: compact.current,
+			width: root.attributes.has('data-upright-width') ? root.width : ''
+		};
+	};
+	const stop = () => {
+		stopFollowing();
+		stopEffects();
+	};
+	return { now, seen, stop };
+}
+
+const FREE = { covered: false, held: false, compact: true, width: '' };
+const covered = (width: number) => ({
+	covered: true,
+	held: true,
+	compact: true,
+	width: `${width}px`
+});
+
+describe('a phone that turns and turns back', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.resetModules();
+		sent = new Map();
+		queries = [];
+		root = { attributes: new Set(), width: '' };
+		win = { ...listen, innerWidth: 0, innerHeight: 0 };
+		vi.stubGlobal('window', win);
+		vi.stubGlobal('document', {
+			...listen,
+			documentElement: {
+				get clientWidth() {
+					return pageWidth;
+				},
+				style: {
+					setProperty: (_: string, value: string) => (root.width = value),
+					removeProperty: () => (root.width = '')
+				},
+				setAttribute: (name: string) => root.attributes.add(name),
+				removeAttribute: (name: string) => root.attributes.delete(name)
+			}
+		});
+		win.matchMedia = (text: string) => {
+			const least = Number(/min-width: (\d+)px/.exec(text)?.[1] ?? Infinity);
+			const most = Number(/max-width: (\d+)px/.exec(text)?.[1] ?? Infinity);
+			const wide = () =>
+				text.includes('orientation')
+					? win.innerWidth > win.innerHeight
+					: (win.innerWidth >= least && win.innerWidth <= most) !== text.startsWith('not all');
+			const query = { wide, was: wide(), heard: new Set<() => void>() };
+			queries.push(query);
+			return {
+				get matches() {
+					return queriesLate ? query.was : wide();
+				},
+				addEventListener: (_: string, listener: () => void) => query.heard.add(listener),
+				removeEventListener: (_: string, listener: () => void) => query.heard.delete(listener)
+			};
+		};
+		vi.stubGlobal('matchMedia', win.matchMedia);
+		vi.stubGlobal('requestAnimationFrame', (draw: () => void) => setTimeout(draw, 16));
+		vi.stubGlobal('cancelAnimationFrame', (frame: number) => clearTimeout(frame));
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	const UP: Look = { screen: [306, 663], angle: 0, win: [320, 534] };
+	const SIDE: Look = { screen: [663, 306], angle: 90, win: [602, 226] };
+
+	it.each([
+		['Firefox 162', 560, 485],
+		['a slow Firefox', 1400, 3200]
+	])('%s: the screen first, the window %i and %i ms after it', async (_, there, back) => {
+		const page = await start(UP);
+		tell('orientationchange', { ...SIDE, win: UP.win });
+		await vi.advanceTimersByTimeAsync(there);
+		expect(page.now()).toEqual(FREE);
+		tell('resize', SIDE);
+		expect(page.now()).toEqual(covered(320));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(page.now()).toEqual(covered(320));
+
+		tell('orientationchange', { ...UP, win: SIDE.win });
+		expect(page.now()).toEqual(covered(320));
+		await vi.advanceTimersByTimeAsync(back);
+		/* The message goes after a second at the latest; the page is held until the window has turned. */
+		expect(page.now()).toEqual({ ...covered(320), covered: back < 1000 });
+		tell('resize', UP);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(page.now()).toEqual(FREE);
+		expect(page.seen).not.toContain(false);
+		page.stop();
+	});
+
+	it('Safari 17.5: the media queries answer for the lying window 30 ms longer', async () => {
+		const up: Look = { screen: [375, 667], angle: 0, win: [375, 538] };
+		const side: Look = { ...up, angle: 90, win: [667, 375], type: 'landscape-primary' };
+		const page = await start(up);
+		tell('orientationchange', { ...side, win: up.win });
+		await vi.advanceTimersByTimeAsync(40);
+		tell('resize', { ...side, late: true });
+		expect(page.now()).toEqual(covered(375));
+		await vi.advanceTimersByTimeAsync(30);
+		set(side);
+		tellQueries();
+		expect(page.now()).toEqual(covered(375));
+
+		tell('orientationchange', { ...up, win: side.win });
+		await vi.advanceTimersByTimeAsync(35);
+		tell('resize', { ...up, late: true });
+		expect(page.now()).toEqual({ ...covered(375), covered: false });
+		await vi.advanceTimersByTimeAsync(30);
+		set(up);
+		tellQueries();
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		expect(page.seen).not.toContain(false);
+		page.stop();
+	});
+
+	it('lets the page go after half a second where the media queries never follow', async () => {
+		const page = await start(UP);
+		tell('resize', SIDE);
+		tell('resize', { ...UP, late: true });
+		expect(page.now()).toEqual({ ...covered(320), covered: false });
+		await vi.advanceTimersByTimeAsync(499);
+		expect(page.now()).toEqual({ ...covered(320), covered: false });
+		await vi.advanceTimersByTimeAsync(1);
+		expect(page.now()).toEqual({ ...FREE, compact: false });
+		/* The queries follow after all: the next turn is held as the first was, as long as they need. */
+		tell('resize', UP);
+		expect(page.now()).toEqual(FREE);
+		tell('resize', SIDE);
+		expect(page.now()).toMatchObject({ covered: true, held: true });
+		tell('resize', { ...UP, late: true });
+		await vi.advanceTimersByTimeAsync(300);
+		expect(page.now().held).toBe(true);
+		tell('resize', UP);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		page.stop();
+	});
+
+	it('Firefox 115 with the keyboard up: only the angle and the window say it is turned', async () => {
+		const up: Look = { screen: [312, 555], angle: 0, win: [312, 200] };
+		const page = await start(up);
+		tell('resize', { ...up, angle: 90, win: [450, 236] });
+		expect(page.now()).toEqual(covered(312));
+		tell('resize', up);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		page.stop();
+	});
+
+	it('Firefox 115 opened on its side with the keyboard up: as soon as the keyboard is gone', async () => {
+		const old: Look = { screen: [312, 555], angle: 90, win: [450, 236] };
+		const page = await start(old);
+		expect(page.now().covered).toBe(false);
+		tell('resize', { screen: [555, 312], angle: 90, win: [555, 260] });
+		expect(page.now().covered).toBe(true);
+		tell('resize', old);
+		expect(page.now().covered).toBe(true);
+		page.stop();
+	});
+
+	it('asks anew once the screen measures otherwise: folded, or another display size', async () => {
+		const page = await start({ screen: [312, 555], angle: 0, win: [312, 480] });
+		tell('resize', { screen: [820, 560], angle: 0, win: [820, 480] });
+		tell('resize', { screen: [560, 820], angle: 90, win: [560, 300] });
+		expect(page.now().covered).toBe(false);
+		tell('resize', { screen: [280, 500], angle: 0, win: [280, 420] });
+		tell('resize', { screen: [500, 280], angle: 90, win: [500, 200] });
+		expect(page.now().covered).toBe(true);
+		/* A tablet's size: never, whatever was seen before. */
+		tell('resize', { screen: [1000, 600], angle: 90, win: [1000, 500] });
+		expect(page.now()).toMatchObject({ covered: false, held: false });
+		page.stop();
+	});
+
+	it('leaves a screen alone that stands wide by itself, held upright with the keyboard up', async () => {
+		const wide: Look = { screen: [820, 560], angle: 0, win: [820, 480] };
+		const page = await start(wide);
+		tell('resize', { screen: [560, 820], angle: 90, win: [560, 300] });
+		expect(page.now()).toMatchObject({ covered: false, held: false });
+		page.stop();
+	});
+
+	it('holds the page too where the bars change the width as the phone turns back', async () => {
+		const page = await start(UP);
+		tell('resize', SIDE);
+		tell('orientationchange', { ...UP, win: [640, 226] });
+		tell('resize', { ...UP, win: [640, 226] });
+		expect(page.now()).toEqual(covered(320));
+		await vi.advanceTimersByTimeAsync(2500);
+		expect(page.now()).toEqual({ ...covered(320), covered: false });
+		tell('resize', UP);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		expect(page.seen).not.toContain(false);
+		page.stop();
+	});
+
+	it('takes no width for the upright one while the screen is turned', async () => {
+		const page = await start(UP);
+		tell('orientationchange', { ...SIDE, win: UP.win, page: 602 });
+		tell('resize', SIDE);
+		expect(page.now()).toEqual(covered(320));
+		page.stop();
+	});
+
+	it('Chrome: the window changes at the second event, `resize` comes 3 s later', async () => {
+		const up: Look = { screen: [393, 851], angle: 0, win: [392, 699] };
+		const side: Look = { screen: [851, 393], angle: 90, win: [755, 312] };
+		const page = await start(up);
+		tell('orientationchange', { ...side, win: up.win });
+		expect(page.now()).toEqual(FREE);
+		await vi.advanceTimersByTimeAsync(99);
+		set(side);
+		await vi.advanceTimersByTimeAsync(11);
+		expect(page.now()).toEqual(covered(392));
+		await vi.advanceTimersByTimeAsync(3100);
+		tell('resize', side);
+		expect(page.now()).toEqual(covered(392));
+
+		tell('orientationchange', { ...up, win: side.win });
+		expect(page.now()).toEqual(covered(392));
+		await vi.advanceTimersByTimeAsync(28);
+		tell('resize', up);
+		await drawn();
+		expect(page.now()).toEqual(FREE);
+		expect(page.seen).not.toContain(false);
+		page.stop();
+	});
+
+	it('keeps the desktop site, whose window stays as wide, and goes by its height', async () => {
+		const up: Look = { screen: [324, 628], angle: 0, win: [767, 1199] };
+		const side: Look = { screen: [628, 324], angle: 90, win: [767, 346] };
+		const page = await start(up);
+		tell('orientationchange', { ...side, win: up.win });
+		tell('resize', side);
+		expect(page.now()).toMatchObject({ covered: true, held: true });
+		tell('orientationchange', { ...up, win: side.win });
+		await vi.advanceTimersByTimeAsync(366);
+		expect(page.now()).toMatchObject({ covered: true, held: true });
+		tell('resize', up);
+		await drawn();
+		expect(page.now()).toMatchObject({ covered: false, held: false });
+		page.stop();
+	});
+
+	it('lets go at once when a turned foldable is opened', async () => {
+		const page = await start(UP);
+		tell('resize', SIDE);
+		expect(page.now().covered).toBe(true);
+		tell('resize', { screen: [842, 701], angle: 0, win: [841, 576] });
+		expect(page.now()).toEqual({ ...FREE, compact: false });
+		page.stop();
+	});
+
+	it('holds the page for a moment where the window comes first', async () => {
+		const page = await start(UP);
+		tell('resize', { ...UP, win: SIDE.win });
+		expect(page.now()).toEqual({ ...covered(320), covered: false });
+		tell('orientationchange', SIDE);
+		expect(page.now()).toEqual(covered(320));
+		page.stop();
+	});
+
+	it('leaves an upright phone alone: keyboard, split screen', async () => {
+		const page = await start(UP);
+		tell('resize', { ...UP, win: [320, 180] });
+		expect(page.now()).toEqual(FREE);
+		tell('resize', { ...UP, win: [320, 260] });
+		expect(page.now()).toEqual(FREE);
+		page.stop();
+	});
+});

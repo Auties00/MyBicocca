@@ -1,7 +1,6 @@
 <script lang="ts">
 	import '#lib/features/calendar/swatch.css';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCaretDown from '~icons/ph/caret-down';
@@ -43,7 +42,7 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { reducedMotion } from '#lib/ui/media.ts';
+	import { reducedMotion, UprightQuery } from '#lib/ui/media.ts';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -295,7 +294,7 @@
 
 	/* As `min-` and `max-`: Chrome before 104 matches no range, and the build rewrites only CSS's. No
 	   parentheses around the second query: Chrome 91 reads `((a) and (b))` as `not all`. */
-	const splitMedia = new MediaQuery(
+	const splitMedia = new UprightQuery(
 		'(min-width: 1024px), (min-width: 760px) and (orientation: landscape) and (max-height: 759.98px)',
 		false
 	);
