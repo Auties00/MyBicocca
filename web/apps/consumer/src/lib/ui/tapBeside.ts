@@ -27,6 +27,9 @@ function pointerdown(event: PointerEvent) {
 	const { target } = event;
 	if (!surface || !event.isPrimary || event.button !== 0 || !(target instanceof Element)) return;
 	if (surface.contains(target) || target.closest(ANSWERS)) return;
+	// Inside an open dialog the menu is not part of, the press is the dialog's: never beside the menu.
+	const dialog = target.closest('dialog');
+	if (dialog?.hasAttribute('open') && !dialog.contains(surface)) return;
 	began = event.timeStamp;
 }
 
