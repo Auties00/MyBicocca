@@ -170,4 +170,11 @@
 			grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.countdown {
+			white-space: normal;
+		}
+	}
 </style>

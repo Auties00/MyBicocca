@@ -223,4 +223,12 @@
 			line-clamp: none;
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.amount,
+		:global(html[data-large-text]) .amount {
+			font-size: min(1.25rem, 16vw);
+		}
+	}
 </style>

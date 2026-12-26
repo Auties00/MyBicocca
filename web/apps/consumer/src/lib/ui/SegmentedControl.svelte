@@ -237,4 +237,30 @@
 		font-size: min(0.6875rem, 3.6vw);
 		letter-spacing: 0;
 	}
+
+	/*
+	 * On a zoomed page the choices stand one under the other: side by side their names ran into each
+	 * other. The calendar's views have their own sizes.
+	 */
+	@media (width < 200px) {
+		.segmented:not(.captioned) {
+			grid-template-columns: minmax(0, 1fr);
+			grid-auto-flow: row;
+			grid-auto-rows: 1fr;
+			border-radius: var(--r-lg);
+		}
+
+		/* Each choice answers in its own row alone. */
+		.segmented:not(.captioned) .segment::after {
+			inset-block: 0;
+		}
+
+		.segmented:not(.captioned) .thumb {
+			inset-block: var(--pad) auto;
+			inline-size: calc(100% - 2 * var(--pad));
+			block-size: calc((100% - 2 * var(--pad)) / var(--count));
+			border-radius: var(--r-md);
+			transform: translateY(calc(var(--index) * 100%));
+		}
+	}
 </style>

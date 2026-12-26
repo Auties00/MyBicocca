@@ -263,4 +263,16 @@
 	:global(html[data-large-text]) .value {
 		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 12vw, 79px);
 	}
+
+	/* 130 px, a page zoomed to 300%: the amount and the steps fit their cards. */
+	@media (width < 160px) {
+		.value {
+			font-size: 1.375rem;
+		}
+
+		.step-label {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

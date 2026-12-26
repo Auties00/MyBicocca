@@ -206,4 +206,21 @@
 	:global(html[data-large-text]) .value {
 		white-space: normal;
 	}
+
+	/* On a zoomed page the four marks share the row: the step's name had no room beside them, and they overlapped. */
+	@media (width < 280px) {
+		.step,
+		.step.current {
+			flex: 1 1 0;
+		}
+
+		.step.current .text {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
 </style>

@@ -504,4 +504,16 @@
 	.comment .tile-title {
 		color: var(--on-info-container);
 	}
+
+	/* 130 px, a page zoomed to 300%: no word is wider than its card. */
+	@media (width < 160px) {
+		.question {
+			padding: 12px;
+			overflow-wrap: anywhere;
+		}
+
+		.number {
+			min-inline-size: 0;
+		}
+	}
 </style>

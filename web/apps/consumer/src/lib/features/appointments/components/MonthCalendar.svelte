@@ -131,7 +131,9 @@
 					<tr>
 						{#each weekdays as weekday (weekday.getTime())}
 							<th scope="col" abbr={formatWeekday(weekday, 'long')}>
-								{formatWeekday(weekday, 'short').replace('.', '')}
+								<span class="short">{formatWeekday(weekday, 'short').replace('.', '')}</span>
+								<span class="letter" aria-hidden="true">{formatWeekday(weekday, 'narrow')}</span>
+								<span class="spoken">{formatWeekday(weekday, 'long')}</span>
 							</th>
 						{/each}
 					</tr>
@@ -223,6 +225,11 @@
 		color: var(--text-muted);
 		font: var(--type-label);
 		text-transform: capitalize;
+	}
+
+	.letter,
+	.spoken {
+		display: none;
 	}
 
 	td {
@@ -336,6 +343,32 @@
 		.title {
 			flex: 1 1 100%;
 			min-inline-size: 0;
+		}
+
+		/* A day has its first letter there, as in the library's calendar, and is still read out in full. */
+		.short {
+			display: none;
+		}
+
+		.letter {
+			display: inline;
+		}
+
+		.spoken {
+			position: absolute;
+			display: block;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: a day has 12 px, and two digits of the usual size ran into the next day's. */
+	@media (width < 160px) {
+		.day {
+			font-size: 0.5625rem;
 		}
 	}
 </style>

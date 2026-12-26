@@ -305,4 +305,13 @@
 			text-align: start;
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%: the stamp, turned as it is, stays on the paper. */
+	@media (width < 160px) {
+		.stamp {
+			padding-inline: 5px;
+			font-size: min(0.6875rem, 8.4vw);
+			letter-spacing: 0.04em;
+		}
+	}
 </style>

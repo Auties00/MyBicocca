@@ -493,4 +493,18 @@
 			transform: none;
 		}
 	}
+
+	/* On a zoomed page the two fields stand one under the other. */
+	@media (width < 240px) {
+		.inputs.weighted {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: the average stays in its card. */
+	@media (width < 160px) {
+		.figure {
+			font-size: min(2.25rem, 27.7vw);
+		}
+	}
 </style>

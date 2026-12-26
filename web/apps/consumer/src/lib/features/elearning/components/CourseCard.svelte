@@ -602,4 +602,11 @@
 			grid-column: 3;
 		}
 	}
+
+	/* 130 px, a page zoomed to 300%: when it is due stays in the card. */
+	@media (width < 160px) {
+		.due {
+			white-space: normal;
+		}
+	}
 </style>

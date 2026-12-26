@@ -4052,6 +4052,19 @@
 			justify-self: end;
 		}
 
+		.place-picker strong {
+			white-space: normal;
+		}
+
+		.day-header {
+			flex-wrap: wrap;
+		}
+
+		.course-heading h3 {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+
 		/* The menu's name goes under the booklet where a word does not fit beside it. */
 		.intro-kicker-row {
 			flex-wrap: wrap;

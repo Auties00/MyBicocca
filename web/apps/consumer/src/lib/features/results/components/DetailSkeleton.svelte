@@ -54,7 +54,7 @@
 
 	.facts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
 		gap: var(--sp-3) var(--sp-5);
 		padding: var(--sp-4) var(--sp-5) var(--sp-5);
 		border-block-start: 1px solid var(--hairline);

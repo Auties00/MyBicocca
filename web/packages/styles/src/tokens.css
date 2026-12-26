@@ -442,6 +442,17 @@
 		--icon-scale: min(var(--text-scale), 1.5);
 	}
 
+	/* An upright phone's page zoomed to 300% is 130 px wide: the usual margins left a card 58 for its words. */
+	@media (width < 160px) {
+		:root {
+			--gutter: 8px;
+			--sp-4: 12px;
+			--sp-5: 12px;
+			--sp-6: 12px;
+			--sp-7: 16px;
+		}
+	}
+
 	@media (width >= 600px) {
 		:root {
 			--gutter: 24px;
