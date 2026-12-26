@@ -486,4 +486,15 @@ describe('the layout audit', () => {
 		const wrong = 'Covered: button "Uno" by div.bar';
 		await assert.rejects(audit(page([thin, wrong]), 'the week', '.none'), { message: `the week: ${wrong}` });
 	});
+
+	it('folds the bars of a page and of a sheet, not under an open menu, whose list the swipe would scroll', async () => {
+		const folds = async (top: 'dialog' | 'popover' | null) => {
+			let swipes = 0;
+			const bars = { fold: async () => !!++swipes };
+			const call = async (name: string) => (name === 'layer' ? top : []);
+			await audit({ info: { platform: 'ios' }, bars, call } as unknown as Device, 'the calendars');
+			return swipes;
+		};
+		assert.deepEqual([await folds(null), await folds('dialog'), await folds('popover')], [1, 1, 0]);
+	});
 });
