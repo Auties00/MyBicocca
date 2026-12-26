@@ -38,6 +38,8 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.model.library.LibraryZoneId
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
@@ -1072,6 +1074,8 @@ class LibraryViewModelTest {
             crowdLevel = null,
             todayForecast = emptyList(),
             forecastDate = fixedDate,
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(22, 0),
         )
         val medicinaLive = LibraryLiveStatus(
             isOpen = true,
@@ -1080,6 +1084,8 @@ class LibraryViewModelTest {
             crowdLevel = null,
             todayForecast = emptyList(),
             forecastDate = fixedDate,
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(20, 0),
         )
         coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns centraleLive
         coEvery { getLiveStatus(LibraryCatalog.MEDICINA_ID) } returns medicinaLive
@@ -1102,6 +1108,41 @@ class LibraryViewModelTest {
         // Explicit retry forces a fresh fetch.
         vm.retryDetail()
         coVerify(exactly = 2) { getLiveStatus(LibraryCatalog.CENTRALE_ID) }
+    }
+
+    @Test
+    fun `a status whose closing time has passed is fetched again instead of reused`() = runTest {
+        val centrale = library(LibraryCatalog.CENTRALE_ID)
+        val open = LibraryLiveStatus(
+            isOpen = true,
+            statusText = "Aperta fino alle 22:00",
+            occupancyPercentage = 55,
+            crowdLevel = null,
+            todayForecast = emptyList(),
+            answeredAt = libraryNow(),
+            closesAt = fixedDate.atTime(22, 0),
+        )
+        coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns open
+        val vm = viewModel(libraries = listOf(centrale))
+        vm.onSheetOpened()
+
+        AppClock.clock = Clock.fixed(
+            fixedDate.atTime(22, 5).atZone(LibraryZoneId).toInstant(),
+            ZoneOffset.UTC,
+        )
+        val closed = open.copy(
+            isOpen = false,
+            statusText = "Apre alle 08:30",
+            answeredAt = libraryNow(),
+            closesAt = null,
+            opensAt = fixedDate.plusDays(1).atTime(8, 30),
+        )
+        coEvery { getLiveStatus(LibraryCatalog.CENTRALE_ID) } returns closed
+
+        vm.openLibrary(centrale)
+
+        assertThat((vm.liveStatus.value as Loadable.Loaded).value).isEqualTo(closed)
+        assertThat((vm.libraries.value as Loadable.Loaded).value.single().liveStatus).isEqualTo(closed)
     }
 
     @Test

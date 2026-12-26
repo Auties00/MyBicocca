@@ -27,6 +27,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
@@ -124,6 +125,7 @@ class LibraryPageTest {
                 LibraryForecastPoint(LocalTime.of(18, 0), 30, rising = false, endTime = LocalTime.of(22, 0)),
             ),
             forecastDate = today,
+            answeredAt = libraryNow(),
         )
     }
 

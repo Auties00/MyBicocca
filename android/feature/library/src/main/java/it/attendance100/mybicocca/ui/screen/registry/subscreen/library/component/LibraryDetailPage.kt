@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,9 +66,11 @@ import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.rememberLibraryNow
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
@@ -88,8 +91,10 @@ fun LibraryDetailPage(
     onPrenota: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    now: LocalDateTime = rememberLibraryNow(),
     today: LocalDate = LocalDate.now(AppClock.clock),
-    nowTime: LocalTime = LocalTime.now(AppClock.clock),
+    // The chart's "now" is the moment its crowding was loaded, not the current minute.
+    nowTime: LocalTime = remember(crowdingWeek) { LocalTime.now(AppClock.clock) },
     scrollState: ScrollState = rememberScrollState(),
     maxHeight: Dp = Dp.Unspecified,
 ) {
@@ -156,7 +161,7 @@ fun LibraryDetailPage(
                         liveStatus = liveStatus.value,
                         weekHours = weekHours.valueOrNull(),
                         onOpenAddress = onOpenAddress,
-                        nowTime = nowTime,
+                        now = now,
                     )
                 }
             }
@@ -263,6 +268,7 @@ private fun LibraryDetailLoadedLightPreview() {
             onOpenAddress = {},
             onPrenota = {},
             onRetry = {},
+            now = LibraryPreviewDefaults.Now,
             today = LibraryPreviewDefaults.Today,
             nowTime = LibraryPreviewDefaults.NowTime,
         )
@@ -288,6 +294,7 @@ private fun LibraryDetailLoadedDarkPreview() {
             onOpenAddress = {},
             onPrenota = {},
             onRetry = {},
+            now = LibraryPreviewDefaults.Now,
             today = LibraryPreviewDefaults.Today,
             nowTime = LibraryPreviewDefaults.NowTime,
         )

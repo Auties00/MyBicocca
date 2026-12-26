@@ -739,6 +739,7 @@
     <string name="library_booking_failed">Prenotazione non riuscita</string>
     <string name="library_seat_unavailable">Posto non più disponibile</string>
     <string name="library_seat_unavailable_body">Il posto scelto è stato prenotato nel frattempo. Scegline un altro.</string>
+    <string name="library_opening_hours">Orari di apertura</string>
     <string name="library_my_bookings">Le mie prenotazioni</string>
     <string name="library_account">Account</string>
     <string name="library_send_failed">Invio non riuscito</string>

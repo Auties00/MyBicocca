@@ -158,6 +158,7 @@ internal fun zoneDisplayName(color: LibraryZoneColor): String? = when (color) {
 /**
  * Derives the detail portion after "Aperta · " / "Chiusa · " on the info card, avoiding duplicated
  * status prefixes when Affluences already includes "Aperta" / "Chiusa" in [LibraryLiveStatus.statusText].
+ * [today] names the day to read [weekHours] for; without it the day the service flagged is used.
  */
 fun resolveHoursDetailText(
     isOpen: Boolean,
@@ -166,21 +167,22 @@ fun resolveHoursDetailText(
     nowTime: LocalTime,
     closesAtFormatter: (String) -> String,
     opensAtFormatter: (String) -> String,
+    today: LocalDate? = null,
 ): String? {
     val days = weekHours?.days.orEmpty()
-    val today = days.firstOrNull { it.isToday }
+    val todayHours = days.firstOrNull { if (today != null) it.day == today else it.isToday }
     if (isOpen) {
-        val todayRanges = today?.ranges.orEmpty()
+        val todayRanges = todayHours?.ranges.orEmpty()
         val closingTime = todayRanges.firstOrNull { !nowTime.isBefore(it.open) && nowTime.isBefore(it.close) }?.close
             ?: todayRanges.lastOrNull()?.close
         if (closingTime != null) {
             return closesAtFormatter(closingTime.format(TimeFormat))
         }
-    } else if (today != null) {
+    } else if (todayHours != null) {
         // The service words its status in Italian only, so an opening today or tomorrow comes from
         // the timetable. A later one keeps the service's text, which can name the day.
-        val soon = today.ranges.firstOrNull { it.open.isAfter(nowTime) }
-            ?: days.firstOrNull { it.day == today.day.plusDays(1) }?.ranges?.firstOrNull()
+        val soon = todayHours.ranges.firstOrNull { it.open.isAfter(nowTime) }
+            ?: days.firstOrNull { it.day == todayHours.day.plusDays(1) }?.ranges?.firstOrNull()
         if (soon != null) {
             return opensAtFormatter(soon.open.format(TimeFormat))
         }

@@ -738,6 +738,7 @@
     <string name="library_booking_failed">Booking failed</string>
     <string name="library_seat_unavailable">Seat no longer available</string>
     <string name="library_seat_unavailable_body">The selected seat was booked in the meantime. Please choose another one.</string>
+    <string name="library_opening_hours">Opening hours</string>
     <string name="library_my_bookings">My bookings</string>
     <string name="library_account">Account</string>
     <string name="library_send_failed">Send failed</string>

@@ -26,8 +26,10 @@ import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowdingPage
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.buildWeeklyCrowdingChart
+import it.attendance100.mybicocca.domain.model.library.holdsAt
 import it.attendance100.mybicocca.domain.model.library.isBookableAt
 import it.attendance100.mybicocca.domain.model.library.isEndedAt
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
@@ -919,7 +921,7 @@ class LibraryViewModel @Inject constructor(
 
     private fun prefetchLiveStatuses(libraries: List<Library>) {
         for (library in libraries) {
-            if (_liveStatusesByLibrary.value.containsKey(library.id)) continue
+            if (currentLiveStatus(library.id) != null) continue
             if (liveStatusDeferreds[library.id]?.isActive == true) continue
             val deferred = viewModelScope.async {
                 try {
@@ -935,6 +937,10 @@ class LibraryViewModel @Inject constructor(
             liveStatusDeferreds[library.id] = deferred
         }
     }
+
+    /** The session's answer for a library, unless its closing or opening time has passed since. */
+    private fun currentLiveStatus(libraryId: String): LibraryLiveStatus? =
+        _liveStatusesByLibrary.value[libraryId]?.takeIf { it.holdsAt(libraryNow()) }
 
     private fun cacheLiveStatus(libraryId: String, live: LibraryLiveStatus) {
         _liveStatusesByLibrary.value = _liveStatusesByLibrary.value + (libraryId to live)
@@ -958,10 +964,9 @@ class LibraryViewModel @Inject constructor(
     }
 
     private fun mergeCachedState(fetched: List<Library>): List<Library> {
-        val cachedLive = _liveStatusesByLibrary.value
         return fetched.map { lib ->
             val withDetails = enrichedLibrariesById[lib.id]?.let { applyEnrichedDetails(lib, it) } ?: lib
-            cachedLive[lib.id]?.let { withDetails.copy(liveStatus = it) } ?: withDetails
+            currentLiveStatus(lib.id)?.let { withDetails.copy(liveStatus = it) } ?: withDetails
         }
     }
 
@@ -1032,7 +1037,7 @@ class LibraryViewModel @Inject constructor(
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             _detailStatus.value = SyncStatus.Refreshing
-            val cachedLive = if (forceRefresh) null else _liveStatusesByLibrary.value[libraryId]
+            val cachedLive = if (forceRefresh) null else currentLiveStatus(libraryId)
             _liveStatus.value = if (cachedLive != null) Loadable.Loaded(cachedLive) else Loadable.NotYetLoaded
             _weekHours.value = Loadable.NotYetLoaded
             _siteServices.value = emptyList()
@@ -1042,7 +1047,9 @@ class LibraryViewModel @Inject constructor(
                     val liveDeferred = async {
                         if (cachedLive != null) return@async cachedLive
                         if (!forceRefresh) {
-                            liveStatusDeferreds[libraryId]?.await()?.let { return@async it }
+                            liveStatusDeferreds[libraryId]?.await()
+                                ?.takeIf { it.holdsAt(libraryNow()) }
+                                ?.let { return@async it }
                         }
                         val fresh = getLiveStatus(libraryId)
                         cacheLiveStatus(libraryId, fresh)

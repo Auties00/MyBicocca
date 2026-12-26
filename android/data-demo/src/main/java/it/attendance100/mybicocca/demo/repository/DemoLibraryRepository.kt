@@ -24,6 +24,7 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
@@ -393,6 +394,8 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
                 )
             },
             forecastDate = today,
+            answeredAt = libraryNow(),
+            closesAt = today.atTime(22, 0),
         )
     }
 
