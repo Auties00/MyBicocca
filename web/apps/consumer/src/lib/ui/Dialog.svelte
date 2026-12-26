@@ -7,7 +7,7 @@
 	import { modal } from './modal.svelte.ts';
 	import { noticeInSight } from './noticeInSight.ts';
 	import { scrollStop } from './scrollStop.ts';
-	import { onViewportChange, PINCH_ZOOM_SCALE, shownHeight } from './viewport.ts';
+	import { onViewportChange, PINCH_ZOOM_SCALE, pinchScale, shownHeight } from './viewport.ts';
 
 	interface Props {
 		open: boolean;
@@ -102,17 +102,14 @@
 		let size = '';
 		const update = () => {
 			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
-			// once the focus has gone. Any other zoom is the user's own: the dialog stops following and
-			// goes back to its layout.
+			// once the focus has gone. Any other zoom is the user's own, or Firefox's after a turn: the dialog
+			// stops following and stays as the whole window has room for it.
 			const zoomed =
 				viewport.scale > PINCH_ZOOM_SCALE &&
 				viewport.width < document.documentElement.clientWidth - 1;
 			if (dialog.contains(document.activeElement)) followed = viewport.scale;
-			if (zoomed && viewport.scale !== followed) {
-				release();
-				return;
-			}
-			if (zoomed) {
+			const left = zoomed && viewport.scale !== followed;
+			if (zoomed && !left) {
 				dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
 				dialog.style.setProperty('--visible-width', viewport.width + 'px');
 				dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
@@ -120,15 +117,17 @@
 				dialog.setAttribute('data-zoomed', '');
 			} else unfollow();
 			// Enlarged on a narrow phone, the title alone wraps over most of the height.
-			const height = shownHeight();
-			const narrow = viewport.width < 280 && height < 640;
+			const zoom = left ? pinchScale() : 1;
+			const height = Math.round(shownHeight() * zoom);
+			const width = Math.round(viewport.width * zoom);
+			const narrow = width < 280 && height < 640;
 			const compact = height < 400 || narrow;
 			dialog.toggleAttribute('data-compact', compact);
 			// Measured in the compact layout, which the whole one scrolls in too.
 			const actions = foot()?.offsetHeight ?? 0;
 			// At the same size it only comes: its scrollbar can put the close button under the title, which
 			// is wider and shorter then, and would take it away again, for ever.
-			const now = `${viewport.width} ${height}`;
+			const now = `${width} ${height}`;
 			const kept = now === size && dialog.hasAttribute('data-head-scrolls');
 			size = now;
 			dialog.toggleAttribute(
