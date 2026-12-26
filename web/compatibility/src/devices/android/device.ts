@@ -65,6 +65,7 @@ import { AppiumFilm } from './films.ts';
 import { desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
+import { seekMarkers } from './samePicture.ts';
 import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
@@ -1374,15 +1375,19 @@ export class AndroidDevice implements Device {
 		if (!before) throw Error(`${name}: nothing is marked`);
 		const near = await this.#predict(name, before.rect, before.viewport);
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
+		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
+		let frozen: number | undefined;
 		await this.call('paint', []);
 		try {
-			// An emulator's screenshot can lag the renderer by frames, longer after a turn.
-			for (let attempt = 0; attempt < 6; attempt++) {
-				markers = await findMarkersOff(await this.#e.screenshot(), near);
-				checkLease('Looking for the markers');
-				if ('found' in markers || 'ambiguous' in markers) break;
-				await this.#sleep(300);
-			}
+			// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
+			// on a page just drawn: a picture that is the last one again is no try (`seekMarkers`).
+			({ markers, frozen } = await seekMarkers({
+				shot: () => this.#e.screenshot(),
+				find: (png) => findMarkersOff(png, near),
+				pause: () => this.#sleep(300),
+				now: () => Date.now(),
+				checked: () => checkLease('Looking for the markers')
+			}));
 		} finally {
 			await this.call('erase', []).catch((error) => {
 				if (isDead(error)) throw error;
@@ -1427,7 +1432,8 @@ export class AndroidDevice implements Device {
 			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted);
 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
 			// marks show, and the page says a moment later that it stands elsewhere.
-			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${await this.#around()}`;
+			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
+			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#around()}`;
 			throw now && wentWithPage(before, now) ? new Moved(how) : Error(how);
 		}
 		const found = markers.found;
