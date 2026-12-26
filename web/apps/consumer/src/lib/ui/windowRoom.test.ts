@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
+import { leavesWindow, squeezed, systemEdges, untransformed } from './windowRoom.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -93,6 +93,17 @@ it('a menu squeezed on the side with less room is turned to the other', () => {
 	expect(isSqueezed(579.5, 60, 537)).toBe(false);
 });
 
+it('what the system keeps of the window is read from the styles, none where they say nothing', () => {
+	const said = new Map([['--safe-bottom', ' 32px']]);
+	vi.stubGlobal('document', { documentElement: {} });
+	vi.stubGlobal('getComputedStyle', () => ({
+		getPropertyValue: (name: string) => said.get(name) ?? ''
+	}));
+	expect(systemEdges()).toEqual({ top: 0, bottom: 32 });
+	said.set('--safe-top', '47px');
+	expect(systemEdges()).toEqual({ top: 47, bottom: 32 });
+});
+
 it('every menu that leaves the window is placed again inside it, and scrolls there', () => {
 	const source = readFileSync(new URL('./Popover.svelte', import.meta.url), 'utf8').replaceAll(
 		/\s+/g,
@@ -111,4 +122,6 @@ it('every menu that leaves the window is placed again inside it, and scrolls the
 		/\.popover \{[^}]*max-block-size: min\( calc\(var\(--vv-height, 100dvh\) - 32px/
 	);
 	expect(source).toMatch(/\.popover \{[^}]*overflow: auto;/);
+	// Neither place lets it reach into what the system keeps.
+	expect(source).toContain('calc(100% - 12px - max(var(--safe-top), var(--safe-bottom)))');
 });

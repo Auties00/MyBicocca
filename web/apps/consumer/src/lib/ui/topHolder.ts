@@ -1,3 +1,5 @@
+import { systemEdges } from './windowRoom.ts';
+
 /*
  * For browsers without popovers of their own (Chrome before 114, Firefox before 125, Safari before 17):
  * the polyfill's have no layer above the page. Under an open dialog or beside a video in full screen
@@ -13,7 +15,10 @@ export function topHolder(anchor: Element | null): HTMLElement {
 	return dialog ?? document.body;
 }
 
-/** The part of the window a popover in `holder` may take, and where the holder counts `fixed` from. */
+/**
+ * The part of the window a popover in `holder` may take, clear of what the system keeps of it, and where
+ * the holder counts `fixed` from.
+ */
 export interface Room {
 	left: number;
 	top: number;
@@ -27,7 +32,13 @@ export interface Room {
  * own box, not by the window, and cuts off what leaves it. Measured with a box laid over all of it.
  */
 export function roomIn(holder: HTMLElement | undefined): Room {
-	const room = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+	const system = systemEdges();
+	const room = {
+		left: 0,
+		top: system.top,
+		right: window.innerWidth,
+		bottom: window.innerHeight - system.bottom
+	};
 	if (!holder || holder === document.body) return { ...room, origin: { x: 0, y: 0 } };
 	const probe = document.createElement('div');
 	probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';

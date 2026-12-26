@@ -335,7 +335,11 @@
 
 	@supports (position-area: block-end) {
 		.popover:not(.manual) {
-			max-block-size: min(calc(100dvh - 32px), calc(100% - 12px));
+			/* Clear of the system's edge as well, whichever side it opens to. */
+			max-block-size: min(
+				calc(100dvh - 32px),
+				calc(100% - 12px - max(var(--safe-top), var(--safe-bottom)))
+			);
 		}
 	}
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { followWhileOpen, placeBeside, type Box } from './eventPlacement.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { followWhileOpen, notBeside, placeBeside, type Box } from './eventPlacement.ts';
 
 const DETAILS = { width: 380, height: 420 };
 const card = (left: number, top: number, width = 150, height = 60): Box => ({
@@ -56,6 +56,18 @@ describe('event details placed by hand', () => {
 		const at = placeBeside(lastColumn, DETAILS, short);
 		expect(at.y + DETAILS.height).toBeLessThanOrEqual(short.height);
 		expect(besideAndInside(at, lastColumn, short)).toBe(true);
+	});
+
+	it('stay clear of what the system keeps of the window', () => {
+		const view = { width: 1280, height: 800 };
+		const system = { top: 24, bottom: 32 };
+		// Low in the window, and at its very top.
+		expect(placeBeside(card(300, 700), DETAILS, view, system)).toEqual({ x: 458, y: 340 });
+		expect(placeBeside(card(300, 0), DETAILS, view, system)).toEqual({ x: 458, y: 32 });
+		// Below the card there is room but for the system's edge: over it, inside.
+		const narrow = { width: 500, height: 600 };
+		expect(placeBeside(card(150, 80, 200), DETAILS, narrow).y).toBe(148);
+		expect(placeBeside(card(150, 80, 200), DETAILS, narrow, system).y).toBe(80);
 	});
 
 	it('keep their left edge in a window narrower than they are', () => {
@@ -127,6 +139,62 @@ describe('following the card while open', () => {
 		f.runFrames();
 		expect(placed).toBe(0);
 		expect([...f.listeners.values()].every((set) => set.size === 0)).toBe(true);
+	});
+});
+
+describe('event details placed by the browser', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** Details 380 px wide as they start to open: drawn at 97% about their middle. */
+	function opening(left: number, top: number, height: number) {
+		const scale = 0.97;
+		const width = 380;
+		vi.stubGlobal(
+			'DOMMatrixReadOnly',
+			class {
+				a = scale;
+				d = scale;
+				e = 0;
+				f = 0;
+			}
+		);
+		vi.stubGlobal('getComputedStyle', () => ({
+			transform: `matrix(${scale}, 0, 0, ${scale}, 0, 0)`,
+			transformOrigin: `${width / 2}px ${height / 2}px`,
+			// The system keeps 24 px above and 32 below.
+			getPropertyValue: (name: string) => (name === '--safe-top' ? '24px' : '32px')
+		}));
+		const inset = (size: number) => (size * (1 - scale)) / 2;
+		return {
+			offsetWidth: width,
+			offsetHeight: height,
+			getBoundingClientRect: () => ({
+				left: left + inset(width),
+				right: left + width - inset(width),
+				top: top + inset(height),
+				bottom: top + height - inset(height)
+			})
+		} as unknown as HTMLElement;
+	}
+	const at = (box: Box) => ({ getBoundingClientRect: () => box }) as unknown as Element;
+	const misplaced = (top: number, source: Box) => {
+		vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 420 });
+		vi.stubGlobal('document', { documentElement: {} });
+		return notBeside(opening(source.right + 8, top, 332), at(source));
+	};
+
+	it('are measured where they end up, not as they are drawn while they open', () => {
+		// 388 px are free of the system: 56 + 332 is the last that fits, 5 px more were let through.
+		expect(misplaced(56, card(100, 48))).toBe(false);
+		for (const past of [1, 3, 5, 20])
+			expect(misplaced(56 + past, card(100, 48 + past)), `${past} px past`).toBe(true);
+		expect(misplaced(22, card(100, 14))).toBe(true);
+	});
+
+	it('are placed by hand away from their card, and left alone while it is out of the window', () => {
+		expect(misplaced(40, card(100, 390, 150, 20))).toBe(true);
+		// Of the week beside, to the left of the window.
+		expect(misplaced(200, card(-400, 192))).toBe(false);
 	});
 });
 

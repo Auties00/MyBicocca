@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { closeOnEscape, roomIn, topHolder } from './topHolder.ts';
 
-afterEach(() => vi.unstubAllGlobals());
+const system = new Map<string, string>();
+afterEach(() => {
+	system.clear();
+	vi.unstubAllGlobals();
+});
 
 class Box {
 	parent?: Box;
@@ -42,6 +46,9 @@ function page(fullscreenElement: Box | null = null) {
 	const body = new Box('body', { left: 0, top: 0, right: 360, bottom: 640 });
 	vi.stubGlobal('HTMLElement', Box);
 	vi.stubGlobal('window', { innerWidth: 360, innerHeight: 640 });
+	vi.stubGlobal('getComputedStyle', () => ({
+		getPropertyValue: (name: string) => system.get(name) ?? ''
+	}));
 	vi.stubGlobal('document', { body, fullscreenElement, createElement: () => new Box() });
 	return body;
 }
@@ -123,6 +130,14 @@ it('Escape closes the menu alone, and is left to a dialog over it', () => {
 	expect(escape(menu)).toEqual([0, 0]);
 	stop();
 	expect(press).toBeUndefined();
+});
+
+it('a menu keeps clear of the notch and of the gesture handle, on the page and in a dialog', () => {
+	system.set('--safe-top', '24px').set('--safe-bottom', '32px');
+	const body = page();
+	expect(room(body)).toMatchObject({ top: 24, bottom: 608 });
+	const sheet = new Box('dialog[open]', { left: 0, top: 200, right: 360, bottom: 640 }, true);
+	expect(room(sheet)).toMatchObject({ top: 200, bottom: 608 });
 });
 
 it.each(['Popover', 'TooltipHost'])('%s stands there only without a layer of its own', (name) => {

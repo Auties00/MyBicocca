@@ -2,13 +2,14 @@
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
+	import { systemEdges } from '#lib/ui/windowRoom.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { displayTitle } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import DetailPanel from './DetailPanel.svelte';
-	import { followWhileOpen, placeBeside } from './eventPlacement.ts';
+	import { followWhileOpen, notBeside, placeBeside } from './eventPlacement.ts';
 
 	interface Props {
 		/** The open event's id: the card carrying it is the anchor. Null when closed. */
@@ -54,34 +55,9 @@
 		({ x, y } = placeBeside(
 			rect,
 			{ width: surface.offsetWidth, height: surface.offsetHeight },
-			{ width: window.innerWidth, height: window.innerHeight }
+			{ width: window.innerWidth, height: window.innerHeight },
+			systemEdges()
 		));
-	}
-
-	/** How far details may stand from their card: their 8 px margin, and the opening's scale. */
-	const BESIDE = 24;
-
-	/**
-	 * Whether anchored details, their card in the window, cross the window's edge or are not next
-	 * to the card: on one side of it and overlapping it the other way (`misplaced`).
-	 */
-	function notBeside(box: HTMLElement, source: HTMLElement) {
-		const c = source.getBoundingClientRect();
-		const d = box.getBoundingClientRect();
-		if (c.right <= 0 || c.left >= window.innerWidth || c.bottom <= 0 || c.top >= window.innerHeight)
-			return false;
-		if (d.left < 0 || d.top < 0 || d.right > window.innerWidth || d.bottom > window.innerHeight)
-			return true;
-		const overlap = (a0: number, a1: number, b0: number, b1: number) =>
-			Math.min(a1, b1) > Math.max(a0, b0);
-		const near = (gap: number) => Math.abs(gap) <= BESIDE;
-		const sideways =
-			overlap(d.top, d.bottom, c.top, c.bottom) &&
-			(near(d.left - c.right) || near(c.left - d.right));
-		const stacked =
-			overlap(d.left, d.right, c.left, c.right) &&
-			(near(d.top - c.bottom) || near(c.top - d.bottom));
-		return !sideways && !stacked;
 	}
 
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
@@ -120,13 +96,19 @@
 		});
 	});
 
-	/* And as they grow, once open: larger text can take them past the window's edge. */
+	/*
+	 * And as they grow, once open: larger text can take them past the window's edge, and anchored ones
+	 * into what the system keeps of it.
+	 */
 	$effect(() => {
 		const id = event ? eventId : null;
 		const open = surface;
-		if (!id || !manual || !open) return;
+		if (!id || !open) return;
 		const grown = new ResizeObserver(() => {
-			if (isPopoverOpen(open)) place(id);
+			if (!isPopoverOpen(open)) return;
+			const source = card(id);
+			if (manual) place(id);
+			else if (source && notBeside(open, source)) misplaced = true;
 		});
 		grown.observe(open);
 		return () => grown.disconnect();
