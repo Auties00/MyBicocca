@@ -29,6 +29,12 @@ function shown(control: HTMLElement): Band {
 	return [visual.offsetTop - at, visual.offsetTop - at + visual.height];
 }
 
+/** Whether the element is the one its document shows in full screen. */
+function fullScreen(e: Element) {
+	const doc = e.ownerDocument as Document & { webkitFullscreenElement?: Element | null };
+	return e === (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null);
+}
+
 /**
  * The boxes that clip an element's height, inside to outside: none past the dialog or popover it is
  * in, drawn in the top layer where nothing around it clips, and never the page's own `html` (nor `body`
@@ -36,16 +42,19 @@ function shown(control: HTMLElement): Band {
  * dialog with `overflow: hidden` on `html`: taken for a clip, an `html` no taller than the window and
  * scrolled up with the page ended above the control, and the marks were drawn off it. A press on
  * "Apri corso" went 27 to 46 px too high, one on a menu's last row 200 (rented Mac, iOS 26.5 turned,
- * 25 Dec 2026).
+ * 25 Dec 2026). Nor past the full-screen element, in the top layer too: a player's stage in full screen
+ * was clipped to a box of the page behind it, and the marks of its exit button were drawn 133 px above
+ * it, on the video (Chrome on Android 36, turned, CI run 51897845728).
  */
 function clippers(e: Element): Element[] {
 	const boxes: Element[] = [];
+	if (fullScreen(e)) return boxes;
 	const { body, documentElement } = e.ownerDocument;
 	for (let p = e.parentElement; p && p !== documentElement; p = p.parentElement) {
 		if (p === body && styleOf(documentElement).overflow === 'visible') break;
 		if (styleOf(p).overflowY !== 'visible') boxes.push(p);
 		// A modal dialog is fixed; one shown with `show()` stays where it is, and what clips it still does.
-		if (popped(p) || (p.matches('dialog[open]') && styleOf(p).position === 'fixed')) break;
+		if (popped(p) || (p.matches('dialog[open]') && styleOf(p).position === 'fixed') || fullScreen(p)) break;
 	}
 	return boxes;
 }
