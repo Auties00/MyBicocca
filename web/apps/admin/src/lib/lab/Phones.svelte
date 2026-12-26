@@ -93,7 +93,7 @@
 
 		{#if code}
 			<div class="code">
-				<p>In Lab on the phone, open Setup, then Server, and type this code:</p>
+				<p>In Lab on the phone, open Record, then Server, and type this code:</p>
 				<output>{code.code.slice(0, 4)} {code.code.slice(4)}</output>
 				<p>Works once, for another {left}</p>
 				<Button variant="quiet" onclick={() => (code = undefined)}>Close</Button>
