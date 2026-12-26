@@ -1,6 +1,7 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import { focusBackIfFallen, openerFor } from './opener.ts';
+import { curtain } from './curtain.svelte.ts';
 import { markModal } from './modalMark.ts';
 import { containOverscroll } from './overscroll.ts';
 import { keepPageScroll } from './pageScroll.ts';
@@ -111,7 +112,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 
 		$effect(() => {
 			const open = options.open();
-			if (open && !dialog.open) {
+			// One that would come while the app is locked waits for the PIN.
+			if (open && !dialog.open && !curtain.down) {
 				opener = openerOf(dialog);
 				openedAt = page.url.href;
 				dialog.showModal();

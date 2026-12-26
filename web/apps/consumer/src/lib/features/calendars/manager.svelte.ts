@@ -208,7 +208,7 @@ export class CalendarsManager {
 			await this.store.renameCalendar(pending.id, name);
 			return true;
 		} catch {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 			return false;
 		}
 	};
@@ -239,7 +239,7 @@ export class CalendarsManager {
 		try {
 			await change(this.store);
 		} catch {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 		}
 	}
 }

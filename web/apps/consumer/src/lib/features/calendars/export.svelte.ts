@@ -142,7 +142,7 @@ export class CalendarExport {
 			toast.success(shared ? m.calendars_export_shared() : m.calendars_export_done());
 			return true;
 		} catch {
-			toast.error(m.calendars_export_failed());
+			toast.error(m.calendars_export_failed(), { afterLock: 'same-account' });
 			return false;
 		} finally {
 			this.preparing = false;

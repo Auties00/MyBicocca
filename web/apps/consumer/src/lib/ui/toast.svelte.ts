@@ -13,6 +13,12 @@ export interface ToastOptions {
 	undo?: () => void;
 	/** Milliseconds before it leaves; 0 keeps it until dismissed. */
 	duration?: number;
+	/**
+	 * What becomes of it when the app is locked. It is dropped, unless it still matters after the PIN
+	 * (a change that was not saved): then it is shown to the `same-account`, or, where it speaks of
+	 * this browser and names nobody, to `anyone`.
+	 */
+	afterLock?: 'same-account' | 'anyone';
 }
 
 export interface Toast extends ToastOptions {
@@ -33,6 +39,8 @@ class Toaster {
 	/** Text for the polite live region: the latest toast. */
 	announcement = $state('');
 	#next = 1;
+	/** While the app is locked: what is shown after it. */
+	#waiting: Toast[] | undefined;
 	#questions = $state(0);
 
 	/** Whether the browser is asking the user something: no toast's time runs meanwhile. */
@@ -66,13 +74,37 @@ class Toaster {
 			duration: options.duration ?? (options.undo ? undoDuration : defaultDuration),
 			createdAt: Date.now()
 		};
+		if (this.#waiting) {
+			if (toast.afterLock) this.#waiting = [toast, ...this.#waiting].slice(0, maxQueued);
+			return toast.id;
+		}
 		this.items = [toast, ...this.items].slice(0, maxQueued);
-		this.announcement = [toast.message, toast.description].filter(Boolean).join('. ');
+		this.#announce(toast);
 		return toast.id;
 	}
 
 	dismiss(id: number) {
 		this.items = this.items.filter((t) => t.id !== id);
+		this.#waiting = this.#waiting?.filter((t) => t.id !== id);
+	}
+
+	/** The app is locked: takes every toast away, and its words, until `reveal`. */
+	conceal() {
+		this.#waiting = this.items.filter((t) => t.afterLock);
+		this.items = [];
+		this.announcement = '';
+	}
+
+	/** The lock is gone: shows what still matters to the account in use now. */
+	reveal(sameAccount: boolean) {
+		const waiting = this.#waiting ?? [];
+		this.#waiting = undefined;
+		this.items = waiting.filter((t) => sameAccount || t.afterLock === 'anyone');
+		if (this.items.length > 0) this.#announce(this.items[0]);
+	}
+
+	#announce(toast: Toast) {
+		this.announcement = [toast.message, toast.description].filter(Boolean).join('. ');
 	}
 
 	success(message: string, options: Omit<ToastOptions, 'message' | 'tone'> = {}) {

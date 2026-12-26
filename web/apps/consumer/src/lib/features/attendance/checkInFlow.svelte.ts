@@ -36,6 +36,7 @@ function announce(outcome: CheckInOutcome): number {
 		description: shown.detail,
 		tone: TOAST_TONES[shown.tone] ?? 'neutral',
 		duration: outcome.kind === 'recorded' ? 8000 : 0,
+		afterLock: outcome.kind === 'recorded' ? undefined : 'same-account',
 		action: {
 			label: m.attendance_view_outcome(),
 			onclick: () => void goto(resolve('services/attendance/check-in'))

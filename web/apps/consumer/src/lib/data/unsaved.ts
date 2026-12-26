@@ -11,5 +11,5 @@ export function tellUnsaved(): void {
 	if (told) return;
 	told = true;
 	setTimeout(() => (told = false), 10_000);
-	toast.show({ message: m.common_save_failed(), tone: 'warning' });
+	toast.show({ message: m.common_save_failed(), tone: 'warning', afterLock: 'same-account' });
 }

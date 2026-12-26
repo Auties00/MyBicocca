@@ -85,7 +85,12 @@
 			if (event.type === 'reauth_required' && event.accountId === session.activeId) continue;
 			const name = session.accounts.find((a) => a.id === event.accountId)?.displayName ?? '';
 			if (event.type === 'reauth_required') {
-				toast.show({ message: m.shell_reauth_required({ name }), tone: 'warning', duration: 0 });
+				toast.show({
+					message: m.shell_reauth_required({ name }),
+					tone: 'warning',
+					duration: 0,
+					afterLock: 'same-account'
+				});
 			} else if (event.type === 'new_career') {
 				toast.info(m.shell_new_career({ name: careerTitle(event.career) }));
 			} else {

@@ -157,7 +157,7 @@
 			toast.success(m.calendars_programme_created());
 			manager.creating = false;
 		} catch {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 		} finally {
 			saving = false;
 		}
