@@ -31,7 +31,8 @@ import javax.inject.Singleton
  * anything, also a 401.
  *
  * One answer serves everyone who asks for a while, so a page full of failing requests sends one
- * check, and a service in trouble isn't asked over and over.
+ * check, and a service in trouble isn't asked over and over. That it was fine before a refusal
+ * says nothing about it, so whoever has one to explain gives its time.
  */
 @Singleton
 class ServiceHealth(
@@ -69,9 +70,11 @@ class ServiceHealth(
             config.flag("enablemobilewebservice") == true
     }
 
-    suspend fun esse3Answers(): Boolean = esse3.ask()
+    /** @param since How old a good answer may be at most, in the clock's milliseconds. */
+    suspend fun esse3Answers(since: Long = 0): Boolean = esse3.ask(since)
 
-    suspend fun elearningAnswers(): Boolean = elearning.ask()
+    /** @param since How old a good answer may be at most, in the clock's milliseconds. */
+    suspend fun elearningAnswers(since: Long = 0): Boolean = elearning.ask(since)
 
     private suspend fun HttpResponse.json() =
         if (status == HttpStatusCode.OK) Json.parseToJsonElement(bodyAsText()) else null
@@ -88,11 +91,17 @@ class ServiceHealth(
         private var answer: Boolean? = null
         private var askedAt = 0L
 
-        suspend fun ask(): Boolean = mutex.withLock {
-            answer?.takeIf { now() - askedAt in 0 until (if (it) HEALTHY_FOR_MS else DOWN_FOR_MS) }?.let { return@withLock it }
+        suspend fun ask(since: Long): Boolean = mutex.withLock {
+            val age = now() - askedAt
+            when (answer) {
+                true -> if (askedAt >= since && age in 0 until HEALTHY_FOR_MS) return@withLock true
+                false -> if (age in 0 until DOWN_FOR_MS) return@withLock false
+                null -> Unit
+            }
+            val startedAt = now()
             val healthy = runCatching { probe() }.also { currentCoroutineContext().ensureActive() }.getOrDefault(false)
             answer = healthy
-            askedAt = now()
+            askedAt = startedAt
             healthy
         }
     }

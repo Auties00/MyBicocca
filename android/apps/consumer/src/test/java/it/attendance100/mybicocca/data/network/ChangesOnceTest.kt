@@ -91,6 +91,15 @@ class ChangesOnceTest {
     }
 
     @Test
+    fun `a sign-in goes out once, although it is a GET`() {
+        lost.forEach { (name, answer) ->
+            assertWithMessage(name)
+                .that(timesSent(answer, HttpMethod.Get, "/login", body = null) { sendChangesOnce(isSignIn = { it.url.encodedPath == "/login" }) })
+                .isEqualTo(1)
+        }
+    }
+
+    @Test
     fun `Moodle reads with a POST and keeps the recovery, its changes go out once`() {
         val hangUp = Answer(hangUp = true)
         val read = "/webservice/rest/server.php?wsfunction=core_enrol_get_users_courses"

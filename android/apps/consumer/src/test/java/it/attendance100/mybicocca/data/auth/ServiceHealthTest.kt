@@ -69,6 +69,15 @@ class ServiceHealthTest {
     }
 
     @Test
+    fun `a good answer from before a refusal isn't used to explain it`() = asking(Answer(200, "[]")) { health, service ->
+        health.esse3Answers()
+        now += 1_000
+        val refusedAt = now
+        List(3) { async(Dispatchers.Default) { health.esse3Answers(since = refusedAt) } }.awaitAll()
+        assertThat(service.asked).hasSize(2)
+    }
+
+    @Test
     fun `no sign-in goes along`() = asking(Answer(200, "[]")) { health, service ->
         health.esse3Answers()
         health.elearningAnswers()

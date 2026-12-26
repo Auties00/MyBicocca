@@ -1553,7 +1553,9 @@ class CoffeecAppViewModel @Inject constructor(
             val scan = coroutineContext.job
             // An earlier scan can take its time to end, and must not pass for this one's payment.
             var mine = false
-            _state.update {
+            // Nor may it write over the next one's page.
+            fun show(change: (CoffeecAppUiState) -> CoffeecAppUiState) = _state.update { if (scan.isActive) change(it) else it }
+            show {
                 it.copy(dispenser = CoffeecAppDispenserState.Offline(qr, OfflineDispensePhase.SCANNING))
             }
             try {
@@ -1566,7 +1568,7 @@ class CoffeecAppViewModel @Inject constructor(
                             mine = true
                         }
                     }
-                    _state.update {
+                    show {
                         val dispenser = it.dispenser
                         if (dispenser is CoffeecAppDispenserState.Offline) {
                             it.copy(dispenser = dispenser.copy(phase = phase, done = phase == OfflineDispensePhase.DONE))
@@ -1582,7 +1584,7 @@ class CoffeecAppViewModel @Inject constructor(
                 } else {
                     CoffeecAppDispenserError.OfflineFailed
                 }
-                _state.update {
+                show {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(kind, error.message))
                 }
             } catch (_: CoffeecAppPaymentUnclearException) {
@@ -1599,11 +1601,11 @@ class CoffeecAppViewModel @Inject constructor(
                     }
                 }
             } catch (error: CoffeecAppDispenserException) {
-                _state.update {
+                show {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.OfflineFailed, error.message))
                 }
             } catch (_: Throwable) {
-                _state.update {
+                show {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.OfflineFailed))
                 }
             } finally {

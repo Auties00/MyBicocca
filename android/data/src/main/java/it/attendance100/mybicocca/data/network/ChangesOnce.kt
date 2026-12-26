@@ -14,7 +14,9 @@ import okio.BufferedSink
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.ProtocolException
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 
@@ -25,12 +27,32 @@ import javax.net.ssl.SSLPeerUnverifiedException
  * twice. Reads keep that recovery.
  *
  * @param isRead Tells the reads among the requests that aren't a GET, for services that read with a POST.
+ * @param isSignIn Tells the sign-ins among the GETs. They go out once as well: a refused password
+ *   that is sent again counts as another try.
  */
-fun HttpClientConfig<*>.sendChangesOnce(isRead: (Request) -> Boolean = { false }) {
+fun HttpClientConfig<*>.sendChangesOnce(
+    isRead: (Request) -> Boolean = { false },
+    isSignIn: (Request) -> Boolean = { false },
+) {
     @Suppress("UNCHECKED_CAST")
     (this as HttpClientConfig<OkHttpConfig>).engine {
         addInterceptor(ChangesOnceInterceptor(isRead))
+        addInterceptor { chain ->
+            val request = chain.request()
+            chain.proceed(if (isSignIn(request)) request.newBuilder().tag(Once::class.java, Once()).build() else request)
+        }
+        addNetworkInterceptor { chain ->
+            // Without a body OkHttp can't be told to send a GET once, but it gives up at this exception.
+            if (chain.request().tag(Once::class.java)?.goesOutAgain() == true) throw ProtocolException("No answer to the sign-in")
+            chain.proceed(chain.request())
+        }
     }
+}
+
+/** Marks a request that OkHttp must not send again by itself. */
+private class Once {
+    private val sent = AtomicBoolean()
+    fun goesOutAgain() = sent.getAndSet(true)
 }
 
 /** The engine for clients that take one instead of a configuration; see [sendChangesOnce]. */
@@ -82,7 +104,10 @@ private const val MAX_CAUSES = 8
  * answer told what became of it.
  */
 internal fun Throwable.leavesOutcomeOpen(): Boolean =
-    !neverReachedServer() && (this as? ApiException)?.isRefusal() != true
+    !neverReachedServer() && (this as? ApiException)?.let { it.isRefusal() || it.errorCode == NOT_SENT } != true
+
+/** The error code of a request that the app itself held back: it never went out. */
+internal const val NOT_SENT = "mybicocca_not_sent"
 
 private class ChangesOnceInterceptor(private val isRead: (Request) -> Boolean) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {

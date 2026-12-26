@@ -10,9 +10,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
+import it.attendance100.mybicocca.data.network.NOT_SENT
 import it.attendance100.mybicocca.data.network.neverReachedServer
 import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -37,7 +39,8 @@ import kotlin.coroutines.CoroutineContext
  *   most, and once more with the sign-in that settles it.
  * - After a refusal the public side of Esse3 is asked first ([ServiceHealth]). While that is down
  *   nothing is sent and nothing is concluded. When it answers, one sign-in settles it: accepted
- *   means that only that one address said no; a second refusal is final.
+ *   means that only that one address said no; a second refusal is final. Every refusal is settled
+ *   like this, also one right after another: the password may have been changed in between.
  * - The refusals are counted beside the password ([CredentialsStore]), so the background refresh
  *   and a restart of the app go on from there. Only a password typed by the student starts anew.
  */
@@ -62,16 +65,21 @@ class SavedPassword(
     @Volatile
     private var acceptedAt = NEVER
 
+    /** How many refusals there have been: an answer to a request sent before the last one is old. */
     @Volatile
-    private var refusedAt = NEVER
+    private var refusals = 0
 
     /** A refusal is still to be settled, so nobody sends anything but the sign-in that does it. */
     @Volatile
     private var inDoubt = false
 
-    /** When a sign-in last settled a refusal in the password's favour. */
+    /** How often a sign-in has settled a refusal in the password's favour. */
     @Volatile
-    private var settledAt = NEVER
+    private var settled = 0
+
+    /** When a sign-in that was to settle a refusal last got no answer about the password. */
+    @Volatile
+    private var unansweredAt = NEVER
 
     @Volatile
     private var outage: Outage? = null
@@ -85,28 +93,21 @@ class SavedPassword(
      */
     suspend fun send(isChange: Boolean, proceed: suspend () -> HttpClientCall): HttpClientCall {
         if (currentCoroutineContext()[SettlingContext] != null) return proceed()
+        val settledBefore = settled
         while (true) {
             if (!acceptedWithin(TRUSTED_FOR_MS)) leadOrWait(isChange, proceed)?.let { return it }
             val sent = sendInTurn(proceed) ?: continue
-            if (!sent.refused) return sent.call
+            // Refused although Esse3 accepted the password while this request waited: it is its
+            // address that says no. The next request settles again whether it still is.
+            if (!sent.refused || sent.settled != settledBefore) return sent.call
             turn.withLock {
-                when {
-                    // Settled since this request went out: it may simply go again.
-                    settledAt >= sent.at -> Unit
-                    // Settled just before it went out: it is this address that says no.
-                    sent.at - settledAt < TRUSTED_FOR_MS -> {
-                        acceptedAt = maxOf(acceptedAt, settledAt)
-                        inDoubt = false
-                        return sent.call
-                    }
-                    else -> settleBefore(isChange)
-                }
+                // Settled since this request went out: it may simply go again.
+                if (settled == sent.settled) settleBefore(isChange)
             }
-            return proceed()
         }
     }
 
-    private class Sent(val call: HttpClientCall, val at: Long, val refused: Boolean)
+    private class Sent(val call: HttpClientCall, val settled: Int, val refused: Boolean)
 
     /** Sends when it is this request's turn; null when the password is in doubt by then. */
     private suspend fun sendInTurn(proceed: suspend () -> HttpClientCall): Sent? {
@@ -122,13 +123,15 @@ class SavedPassword(
     private suspend fun sendIfTrusted(proceed: suspend () -> HttpClientCall): Sent? {
         // While this one waited, another may have been refused.
         if (!acceptedWithin(TRUSTED_FOR_MS)) return null
+        val settledThen = settled
+        val refusalsThen = refusals
         val sentAt = now()
         val call = proceed()
         val refused = call.refusesPassword()
-        if (!refused) noteAnswer(call, sentAt)
+        if (!refused) noteAnswer(call, sentAt, refusalsThen)
         // Before the next one takes the turn.
-        else if (sentAt > settledAt) distrust()
-        return Sent(call, sentAt, refused)
+        else if (settled == settledThen) distrust()
+        return Sent(call, settledThen, refused)
     }
 
     /** The request's answer when it was the one to go first, null when another has meanwhile. */
@@ -136,14 +139,15 @@ class SavedPassword(
         val askedAt = now()
         turn.withLock {
             // Whoever waited for a request that got no answer won't get one either.
-            outage?.takeIf { it.at > askedAt }?.let { throw if (isChange) it.cause.asNotSent() else it.cause }
+            outage?.takeIf { it.at > askedAt }?.let { throw if (isChange) it.cause.asHeldBack() else it.cause }
             if (acceptedWithin(TRUSTED_FOR_MS)) return null
             try {
                 if (store.refusals(accountId) == 0 && !inDoubt) {
+                    val refusalsThen = refusals
                     val sentAt = now()
                     val call = proceed()
                     if (!call.refusesPassword()) {
-                        noteAnswer(call, sentAt)
+                        noteAnswer(call, sentAt, refusalsThen)
                         return call
                     }
                 }
@@ -158,44 +162,58 @@ class SavedPassword(
 
     private suspend fun settleBefore(isChange: Boolean) = try {
         settle()
-    } catch (cause: IOException) {
-        throw if (isChange) cause.asNotSent() else cause
+    } catch (cause: CancellationException) {
+        throw cause
+    } catch (cause: Exception) {
+        throw if (isChange) cause.asHeldBack() else cause
     }
 
     /** Returns when Esse3 accepts the password after all; throws when it doesn't, or can't be asked. */
     private suspend fun settle() {
         distrust()
+        val refusedAt = now()
         if (store.refusals(accountId) == 0) store.setRefusals(accountId, credentials, 1)
         if (store.refusals(accountId) >= CredentialsStore.FINAL_REFUSALS) throw refused()
-        if (!health.esse3Answers()) throw unavailable()
+        // Esse3 may have read the password and refused it all the same.
+        if (now() - unansweredAt in 0 until UNANSWERED_FOR_MS) throw unavailable()
+        if (!health.esse3Answers(since = refusedAt)) throw unavailable()
         try {
             withContext(SettlingContext()) { signIn() }
-        } catch (cause: Esse3Exception) {
-            if (!cause.refusesPassword()) throw cause
+        } catch (cause: CancellationException) {
+            throw cause
+        } catch (cause: Exception) {
+            if ((cause as? Esse3Exception)?.refusesPassword() != true) {
+                if (!cause.neverReachedServer()) unansweredAt = now()
+                throw cause
+            }
             store.setRefusals(accountId, credentials, CredentialsStore.FINAL_REFUSALS)
             throw refused()
         }
         store.setRefusals(accountId, credentials, 0)
-        settledAt = now()
-        inDoubt = false
-        acceptedAt = settledAt
+        synchronized(this) {
+            settled++
+            inDoubt = false
+            acceptedAt = now()
+        }
     }
 
+    @Synchronized
     private fun distrust() {
         inDoubt = true
-        refusedAt = now()
+        refusals++
         acceptedAt = NEVER
     }
 
-    private fun acceptedWithin(ms: Long) = now() - acceptedAt in 0 until ms
+    private fun acceptedWithin(ms: Long) = !inDoubt && now() - acceptedAt in 0 until ms
 
     /** An error page says nothing about the password, so only an answer of Esse3 itself counts. */
-    private fun noteAnswer(call: HttpClientCall, sentAt: Long) {
+    @Synchronized
+    private fun noteAnswer(call: HttpClientCall, sentAt: Long, refusalsThen: Int) {
         val response = call.response
         val fromEsse3 = response.status.value < 500 &&
             response.status != HttpStatusCode.TooManyRequests &&
             response.contentType()?.match(ContentType.Text.Html) != true
-        if (fromEsse3 && sentAt > refusedAt) acceptedAt = maxOf(acceptedAt, sentAt)
+        if (fromEsse3 && refusals == refusalsThen) acceptedAt = maxOf(acceptedAt, sentAt)
     }
 
     /** Marks what [settle] itself sends, which must not wait for its own turn. */
@@ -207,9 +225,11 @@ class SavedPassword(
         const val NEVER = Long.MIN_VALUE / 2
         const val TRUSTED_FOR_MS = 60_000L
         const val PAUSE_MS = 10_000L
+        const val UNANSWERED_FOR_MS = 5 * 60_000L
 
         /** For a change that was held back: what stopped it, without a doubt whether it was sent. */
-        fun Throwable.asNotSent(): Throwable = if (this is IOException && !neverReachedServer()) unavailable() else this
+        fun Throwable.asHeldBack(): Throwable =
+            if (neverReachedServer() || (this as? Esse3Exception)?.refusesPassword() == true) this else unavailable()
 
         fun refused() = Esse3Exception(
             statusCode = HttpStatusCode.Unauthorized.value,
@@ -219,7 +239,7 @@ class SavedPassword(
 
         fun unavailable() = Esse3Exception(
             statusCode = HttpStatusCode.ServiceUnavailable.value,
-            errorCode = null,
+            errorCode = NOT_SENT,
             errorMessage = "Esse3 is unavailable, so its refusal says nothing about the password.",
         )
     }

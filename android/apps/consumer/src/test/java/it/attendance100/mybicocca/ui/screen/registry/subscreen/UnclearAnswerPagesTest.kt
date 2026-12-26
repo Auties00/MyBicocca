@@ -405,6 +405,29 @@ class UnclearAnswerPagesTest {
     }
 
     @Test
+    fun a_scan_that_fails_after_it_was_left_doesnt_show_on_the_next_ones_page() {
+        val slowEnd = CompletableDeferred<Unit>()
+        var scans = 0
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } coAnswers {
+                if (scans++ > 0) awaitCancellation()
+                withContext(NonCancellable) { slowEnd.await() }
+                throw IllegalStateException("the machine went away")
+            }
+        }
+        show { CoffeecAppPage(viewModel = vm) }
+        repeat(2) {
+            onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+            onUi { vm.openDispenserCode(machine) }
+            if (it == 0) onUi { vm.back() }
+        }
+        onUi { slowEnd.complete(Unit) }
+
+        assertThat(scans).isEqualTo(2)
+        assertThat(vm.state.value.dispenser).isInstanceOf(CoffeecAppDispenserState.Offline::class.java)
+    }
+
+    @Test
     fun a_scan_left_as_it_is_about_to_pay_doesnt_pay() {
         lateinit var pay: () -> Unit
         val vm = coffeecApp {

@@ -290,9 +290,92 @@ class SavedPasswordTest {
             }
             assertThat(sessions.readCareers().isSuccess).isTrue()
             assertThat(sessions.ended()).isEmpty()
-            // One sign-in settles it for a while, not one for every request.
-            assertThat(service.count("GET", "/login")).isEqualTo(1)
+            // Each refusal is settled by one sign-in: the password may have changed since the last.
+            assertThat(service.count("GET", "/login")).isAtMost(5)
         }
+
+    /** An address that says no to a good password, until [changed]: then all of them do. */
+    private fun oneAddressSaysNo(changed: () -> Boolean, afterwards: Answer): (Asked) -> Answer = {
+        when {
+            it.isHealthCheck -> Answer(200, "[]")
+            changed() -> afterwards
+            "/libretti" in it.path -> refused
+            else -> esse3(ADA_PASSWORD)(it)
+        }
+    }
+
+    @Test
+    fun `a password changed right after a refusal was settled doesn't leave with every request`() {
+        var changed = false
+        withRig(oneAddressSaysNo({ changed }, Answer(401, "{}", waitMs = 100))) { service ->
+            val sessions = start()
+            runCatching { sessions.esse3().transcript.getCareerSegments() }
+            delay(200)
+            clockMs += 2_000
+            changed = true
+            val before = service.sent(ADA_PASSWORD)
+            repeat(2) { coroutineScope { List(20) { async(Dispatchers.Default) { sessions.readCareers() } }.awaitAll() } }
+
+            assertThat(service.sent(ADA_PASSWORD) - before).isAtMost(5 + 1)
+            assertThat(sessions.ended()).containsExactly(AccountService.ESSE3)
+        }
+    }
+
+    @Test
+    fun `a sign-in whose answer gets lost isn't tried again at once`() = withRig({
+        if (it.isHealthCheck) Answer(200, "[]") else if (it.isSignIn) Answer(hangUp = true) else refused
+    }) { service ->
+        val sessions = start()
+        repeat(6) { sessions.readCareers() }
+        assertThat(service.sent(ADA_PASSWORD)).isEqualTo(2)
+        assertThat(sessions.ended()).isEmpty()
+
+        clockMs += 5 * 60_000 + 1
+        repeat(6) { sessions.readCareers() }
+        assertThat(service.sent(ADA_PASSWORD)).isEqualTo(3)
+    }
+
+    @Test
+    fun `an outage that starts right after a health check doesn't end the access`() {
+        var down = false
+        withRig({
+            when {
+                down -> if (it.isHealthCheck) page(503) else refused
+                else -> oneAddressSaysNo({ false }, refused)(it)
+            }
+        }) {
+            val sessions = start()
+            runCatching { sessions.esse3().transcript.getCareerSegments() }
+            clockMs += 30_000
+            down = true
+            repeat(4) { sessions.readCareers() }
+            assertThat(sessions.ended()).isEmpty()
+            assertThat(credentials.refusals(ADA)).isLessThan(CredentialsStore.FINAL_REFUSALS)
+        }
+    }
+
+    @Test
+    fun `a booking held back by a sign-in that fails says that it wasn't sent`() {
+        listOf(page(500), page(504), page(200), page(429), Answer(hangUp = true)).forEach { failure ->
+            withRig({
+                if (it.isHealthCheck) Answer(200, "[]") else if (it.isSignIn) failure else Answer(401, "{}", waitMs = 300)
+            }) { service ->
+                val sessions = start()
+                val booked = coroutineScope {
+                    val reading = async(Dispatchers.Default) { sessions.readCareers() }
+                    delay(150)
+                    clockMs += 1
+                    val booking = async(Dispatchers.Default) { sessions.bookExam() }
+                    delay(50)
+                    clockMs += 1
+                    reading.await()
+                    booking.await()
+                }
+                assertThat((booked.exceptionOrNull() as Esse3Exception).errorCode).isEqualTo("mybicocca_not_sent")
+                assertThat(service.bookings()).isEqualTo(0)
+            }
+        }
+    }
 
     @Test
     fun `a 403 ends the access only when it names the credentials`() {
@@ -334,6 +417,13 @@ class SavedPasswordTest {
         assertThat(service.sent("sbagliata")).isEqualTo(1)
         assertThat(service.sent("sbagliata-2")).isEqualTo(1)
         assertThat(credentials.read(ADA)?.password).isEqualTo(ADA_PASSWORD)
+    }
+
+    @Test
+    fun `a typed password leaves once, also when the answer gets lost`() = withRig({ Answer(hangUp = true) }) { service ->
+        val sessions = start()
+        sessions.verifyEsse3("nuova@campus.unimib.it", "scritta")
+        assertThat(service.sent("scritta")).isEqualTo(1)
     }
 
     @Test

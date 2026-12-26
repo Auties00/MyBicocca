@@ -581,7 +581,7 @@ class SessionManager @Inject constructor(
         wsToken: String,
         refusal: ElearningSessionRenewalException.InvalidToken,
     ): ElearningSessionRenewalException {
-        if (!serviceHealth.elearningAnswers()) {
+        if (!serviceHealth.elearningAnswers(since = clock.millis())) {
             return ElearningSessionRenewalException.Failed("E-Learning is unavailable.", refusal)
         }
         val privateTokenRefused =
