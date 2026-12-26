@@ -38,6 +38,8 @@
 	import QrScanner from '#lib/qr/QrScanner.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
+	import { waitForTaken } from '../moodleHandoffStore.ts';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -129,7 +131,14 @@
 		restoring = true;
 		void flow.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY)).then((outcome) => {
 			restoring = false;
-			stepNav.release(outcome === 'none' ? undefined : 'elearning', flow.moodle.nextState());
+			if (outcome === 'elsewhere') {
+				finishedElsewhere = true;
+				void waitForOtherTab(resumeState);
+			}
+			stepNav.release(
+				outcome === 'none' || outcome === 'elsewhere' ? undefined : 'elearning',
+				flow.moodle.nextState()
+			);
 		});
 	}
 	onMount(() =>
@@ -243,6 +252,18 @@
 		return () => observer.disconnect();
 	});
 	let handoffActive = $state(false);
+	/* The sign-in this page came back from ended in another tab, with the setup: that tab has the app. */
+	let finishedElsewhere = $state(false);
+	/*
+	 * The app opens here once that tab's setup is stored, or given up: opened before, it would start
+	 * without the account (slow storage, a tab still writing). Not waited for longer than
+	 * TAKEN_WAIT_MS, so that a tab closed before it settled never holds this one in the dialog.
+	 */
+	let elsewhereStored = $state(false);
+	async function waitForOtherTab(state: string) {
+		await waitForTaken(state);
+		elsewhereStored = true;
+	}
 	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
 
 	/*
@@ -1333,6 +1354,26 @@
 	onadd={() => flow.keepSharedCalendar()}
 	onclose={() => flow.closeSharedCalendar()}
 />
+
+<Dialog
+	open={finishedElsewhere}
+	title={m.onboarding_finished_elsewhere()}
+	role="alertdialog"
+	dismissible={false}
+	size="sm"
+>
+	{#snippet footer()}
+		<Button
+			variant="solid"
+			href={resolve('/(app)')}
+			data-sveltekit-reload
+			loading={!elsewhereStored}
+			disabled={!elsewhereStored}
+		>
+			{m.auth_back_to_app()}
+		</Button>
+	{/snippet}
+</Dialog>
 
 {#if handoffActive}
 	<div class="handoff-overlay" aria-hidden="true">
