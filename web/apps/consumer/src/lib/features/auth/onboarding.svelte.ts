@@ -48,6 +48,7 @@ import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.t
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
 import { toIsoDate } from '#lib/format/days.ts';
 import { MoodleSignIn } from './moodleSignIn.ts';
+import { settleTaken } from './moodleHandoffStore.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -130,8 +131,11 @@ export interface MoodleResumeProgress {
 	courses: Record<number, { selection: SavedCourse[]; years: number[] }>;
 }
 
-/** How a load that came back from the E-Learning sign-in went. */
-export type MoodleResume = 'none' | 'restored' | 'failed';
+/**
+ * How a load that came back from the E-Learning sign-in went; `elsewhere`, the sign-in (and the setup
+ * with it) ended in another tab.
+ */
+export type MoodleResume = 'none' | 'restored' | 'failed' | 'elsewhere';
 
 /** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
 export interface StagedCalendar {
@@ -659,7 +663,11 @@ export class OnboardingController {
 	 * not while this tab is at the sign-in itself, which comes back to both.
 	 */
 	dispose(): void {
-		if (!this.#committed && !this.moodle.leaving) void forgetStaged(this.#accountId);
+		if (!this.#committed && !this.moodle.leaving) {
+			void forgetStaged(this.#accountId);
+			/* Given up: a tab waiting on this setup waits for nothing. */
+			void settleTaken(false);
+		}
 		this.#releaseStaged();
 		this.moodle.finished();
 	}
@@ -811,11 +819,17 @@ export class OnboardingController {
 		if (!state) return 'none';
 		this.moodleModalOpen = true;
 		this.elearningStatus = 'loading';
-		const { progress, tokens, error } = await this.moodle.resume(
+		const { progress, tokens, error, elsewhere } = await this.moodle.resume(
 			state,
 			errorCode,
 			(kept) => kept.version === MOODLE_PROGRESS_VERSION && kept.mode === this.mode
 		);
+		/* Nothing is staged here: the account is the other tab's, and so are its pages. */
+		if (elsewhere) {
+			this.elearningStatus = 'idle';
+			this.moodleModalOpen = false;
+			return 'elsewhere';
+		}
 		if (progress === undefined) {
 			this.elearningStatus = 'idle';
 			this.moodleModalOpen = error !== null;
@@ -1267,6 +1281,8 @@ export class OnboardingController {
 				coffeecApp: this.coffeecAppTokens
 			});
 			this.#committed = true;
+			/* A second tab waiting on this setup (`takenState`) may now open the app with the account. */
+			void settleTaken(true);
 			this.moodle.finished();
 			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
 			await Promise.all(

@@ -14,7 +14,10 @@ import {
 	leaveFailure,
 	leaveTokens,
 	openHandoff,
-	takeTokens
+	settleTaken,
+	takenState,
+	takeTokens,
+	waitForTaken
 } from './moodleHandoffStore.ts';
 import { stepHref } from './stepHref.ts';
 import {
@@ -596,6 +599,139 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		} finally {
 			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
 		}
+	});
+
+	it('says the setup ended in another tab when that tab took the tokens, and stages nothing', async () => {
+		/* A tab's session storage; `from` copies another's, as window.open gives the sign-in's tab. */
+		const tab = (from?: Map<string, string>) => {
+			const kept = new Map(from);
+			return {
+				kept,
+				get length() {
+					return kept.size;
+				},
+				key: (i: number) => [...kept.keys()][i] ?? null,
+				getItem: (key: string) => kept.get(key) ?? null,
+				setItem: (key: string, value: string) => void kept.set(key, value),
+				removeItem: (key: string) => void kept.delete(key)
+			};
+		};
+		const first = tab();
+		vi.stubGlobal('sessionStorage', first);
+		/* An earlier sign-in of this tab (a first account): its own state named in its storage. */
+		const earlier = await launched(null);
+		await leaveTokens(earlier.state, tokens, Date.now());
+		expect(await takeTokens(earlier.state, Date.now())).toEqual(tokens);
+		/* The next sign-in opens its tab, which starts with a copy of this one's session storage. */
+		const { state } = await launched(null);
+		const second = tab(first.kept);
+		await leaveTokens(state, tokens, Date.now());
+		/* The tab that opened the sign-in takes them... */
+		expect(await takeTokens(state, Date.now())).toEqual(tokens);
+		/* ...and the sign-in's own tab, given up waiting, opens the onboarding under the same state. */
+		vi.stubGlobal('sessionStorage', second);
+		const other = new OnboardingController('add_account');
+		const staged = vi.spyOn(other, 'moodleProgress');
+		expect(await other.resumeMoodle(state)).toBe('elsewhere');
+		expect(other.moodleModalOpen).toBe(false);
+		expect(other.esse3Status).not.toBe('connected');
+		expect(staged).not.toHaveBeenCalled();
+		/* Not yet stored by the first tab: the app is not opened here before it is. */
+		expect(await takenState(state, Date.now())).toBe('pending');
+		vi.stubGlobal('sessionStorage', first);
+		await settleTaken(true);
+		vi.stubGlobal('sessionStorage', second);
+		expect(await takenState(state, Date.now())).toBe('done');
+
+		/* The tab that took them, loaded again under its own state: an onboarding like any other. */
+		vi.stubGlobal('sessionStorage', first);
+		const again = new OnboardingController('add_account');
+		expect(await again.resumeMoodle(state)).not.toBe('elsewhere');
+	});
+
+	it('waits for nothing once the tab that took the tokens gave its setup up', async () => {
+		const kept = new Map<string, string>();
+		const storage = {
+			get length() {
+				return kept.size;
+			},
+			key: (i: number) => [...kept.keys()][i] ?? null,
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key)
+		};
+		vi.stubGlobal('sessionStorage', storage);
+		const { state } = await launched(null);
+		await leaveTokens(state, tokens, Date.now());
+		expect(await takeTokens(state, Date.now())).toEqual(tokens);
+		await settleTaken(false);
+		vi.stubGlobal('sessionStorage', undefined);
+		expect(await takenState(state, Date.now())).toBe('none');
+	});
+
+	it('waits a bounded time for a tab that took the tokens and never settled', async () => {
+		const kept = new Map<string, string>();
+		const storage = {
+			get length() {
+				return kept.size;
+			},
+			key: (i: number) => [...kept.keys()][i] ?? null,
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key)
+		};
+		vi.stubGlobal('sessionStorage', storage);
+		const { state } = await launched(null);
+		await leaveTokens(state, tokens, Date.now());
+		expect(await takeTokens(state, Date.now())).toEqual(tokens);
+		/* That tab is closed before it stores the setup: its mark stays pending for the state's time. */
+		vi.stubGlobal('sessionStorage', undefined);
+		expect(await takenState(state, Date.now())).toBe('pending');
+		const since = Date.now();
+		expect(await waitForTaken(state, { everyMs: 20, atMostMs: 200 })).toBe('waited');
+		expect(Date.now() - since).toBeLessThan(2000);
+		/* Settled meanwhile: the wait ends at once. */
+		vi.stubGlobal('sessionStorage', storage);
+		await settleTaken(true);
+		vi.stubGlobal('sessionStorage', undefined);
+		expect(await waitForTaken(state, { everyMs: 20, atMostMs: 200 })).toBe('settled');
+	});
+
+	it('leaves no mark for tokens it could not read', async () => {
+		const kept = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			get length() {
+				return kept.size;
+			},
+			key: (i: number) => [...kept.keys()][i] ?? null,
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key)
+		});
+		const { state } = await launched(null);
+		await leaveTokens(state, { token: 'only half' } as unknown as typeof tokens, Date.now());
+		expect(await takeTokens(state, Date.now())).toBeUndefined();
+		/* Another tab waits for nothing: no tokens were taken. */
+		vi.stubGlobal('sessionStorage', undefined);
+		expect(await takenState(state, Date.now())).toBe('none');
+	});
+
+	it('keeps the tokens in hand where the tab cannot name the state it took', async () => {
+		vi.stubGlobal('sessionStorage', {
+			length: 0,
+			key: () => null,
+			getItem: () => null,
+			setItem: () => {
+				throw new DOMException('full', 'QuotaExceededError');
+			},
+			removeItem: () => undefined
+		});
+		const { state } = await launched(null);
+		await leaveTokens(state, tokens, Date.now());
+		expect(await takeTokens(state, Date.now())).toEqual(tokens);
+		/* No mark either, so no other tab takes it for another's. */
+		vi.stubGlobal('sessionStorage', undefined);
+		expect(await takenState(state, Date.now())).toBe('none');
 	});
 
 	it('comes back to the e-learning step as it was when the sign-in is left with Back', async () => {

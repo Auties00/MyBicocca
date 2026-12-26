@@ -12,7 +12,8 @@ import {
 	holdReturn,
 	openHandoff,
 	takeProgress,
-	takeTokens
+	takeTokens,
+	takenElsewhere
 } from './moodleHandoffStore.ts';
 import {
 	elearningErrorCode,
@@ -20,6 +21,7 @@ import {
 	resumePath,
 	type ElearningErrorCode
 } from './moodleSignInProtocol.ts';
+import { inView } from '#lib/data/idb.ts';
 import { dropReturn, keepReturn, type Departure } from './signInDocument.ts';
 
 /**
@@ -34,6 +36,8 @@ export interface MoodleReturn<P> {
 	progress?: P;
 	tokens?: MoodleTokens;
 	error: ElearningErrorCode | 'unknown' | null;
+	/** The tokens were taken by another tab: the sign-in, and the setup with it, ended there. */
+	elsewhere?: boolean;
 }
 
 /**
@@ -183,14 +187,17 @@ export class MoodleSignIn<P> {
 			dropReturn(state);
 			return { error: null };
 		}
+		// A tab that started hidden reads nothing until it is shown (idb.ts): its time is taken then.
+		await inView();
 		const now = Date.now();
 		const progress = await takeProgress<P>(state, now);
 		const error = elearningErrorCode(errorCode) ?? (await failureOf(state, now)) ?? null;
 		if (progress === undefined || !fits(progress)) {
+			const elsewhere = error === null && (await takenElsewhere(state, now));
 			release();
 			dropReturn(state);
 			void dropHandoff(state);
-			return { error };
+			return elsewhere ? { error, elsewhere } : { error };
 		}
 		keepReturn(state);
 		const timer = setTimeout(() => this.#endReturn?.(), MOODLE_TAKEN_TTL_MS);
@@ -203,6 +210,11 @@ export class MoodleSignIn<P> {
 		};
 		const tokens = error === null ? await takeTokens(state, now) : undefined;
 		if (tokens === 'failed') return { progress, error: 'signin_failed' };
+		// Taken by the tab that opened the sign-in meanwhile: the setup is that tab's, not this page's.
+		if (tokens === undefined && error === null && (await takenElsewhere(state, now))) {
+			this.#endReturn?.();
+			return { error, elsewhere: true };
+		}
 		return { progress, tokens, error };
 	}
 

@@ -49,6 +49,57 @@ interface HandoffMeta {
 }
 
 const metaKey = (state: string) => PREFIX + state;
+
+/**
+ * That the tokens left under a state were taken, until the state would have expired: outside the
+ * state's own records, which go as the sign-in ends, so a tab coming back under it later still learns
+ * that the sign-in ended in another tab. Nothing secret.
+ */
+const TAKEN_PREFIX = 'handoff-taken/';
+const takenKey = (state: string) => TAKEN_PREFIX + state;
+interface TakenMark {
+	expiresAt: number;
+	/** The taking tab's setup is stored: its account is there for any tab that starts now. */
+	done?: true;
+}
+
+/**
+ * The taking tab names the state it took in its own session storage, across its reloads (a copy of
+ * the tab has it too, and goes on as that tab). Not the tab itself: a sign-in's tab opened by
+ * `window.open` starts with a copy of its opener's session storage, made before the taking.
+ */
+const TOOK = 'mybicocca:took/';
+
+function tookHere(state: string): boolean {
+	try {
+		return sessionStorage.getItem(TOOK + state) !== null;
+	} catch {
+		return false;
+	}
+}
+
+function noteTook(state: string): boolean {
+	try {
+		sessionStorage.setItem(TOOK + state, '1');
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** The states this tab took, as its session storage names them. */
+function statesTookHere(): string[] {
+	try {
+		const states: string[] = [];
+		for (let i = 0; i < sessionStorage.length; i++) {
+			const key = sessionStorage.key(i);
+			if (key?.startsWith(TOOK)) states.push(key.slice(TOOK.length));
+		}
+		return states;
+	} catch {
+		return [];
+	}
+}
 const sealedKey = (state: string, part: 'progress' | 'tokens') => `${PREFIX}${state}/${part}`;
 
 /** Each state's last run, settled: the next one waits for it. */
@@ -235,8 +286,19 @@ export function takeTokens(
 				{ ...meta, consumed: true } satisfies HandoffMeta,
 				since
 			);
+			// Only a hint for a tab coming back: it may fail without the tokens in hand being lost, and a
+			// tab that cannot name the state as its own leaves no mark that others would take as another's.
+			// Unreadable tokens are none taken: no mark, or another tab would wait for them.
+			const good = isMoodleTokens(tokens);
+			if (good && noteTook(state))
+				await idbPut(
+					'meta',
+					takenKey(state),
+					{ expiresAt: meta.expiresAt } satisfies TakenMark,
+					since
+				).catch(() => undefined);
 			await vault.delete(sealedKey(state, 'tokens'));
-			return isMoodleTokens(tokens) ? tokens : undefined;
+			return good ? tokens : undefined;
 		})
 	);
 }
@@ -307,6 +369,65 @@ export async function dropHandoff(state: string): Promise<void> {
 	);
 }
 
+/**
+ * Where the tokens left under `state` stand for a tab coming back under it: taken by another tab whose
+ * setup is stored (`done`) or not yet (`pending`); or `none`, taken here (this tab's session storage
+ * names the state), or no mark at all (expired, unknown, unreadable, a taking tab with no session
+ * storage, or the other tab gave its setup up: then nothing is coming).
+ */
+export function takenState(state: string, now: number): Promise<'done' | 'pending' | 'none'> {
+	return guarded('reading the state', 'none' as const, async () => {
+		const mark = await idbGet<TakenMark>('meta', takenKey(state));
+		if (mark === undefined || mark.expiresAt <= now || tookHere(state)) return 'none';
+		return mark.done ? 'done' : 'pending';
+	});
+}
+
+/**
+ * How long a tab waits, at most, for the tab that took its tokens to store the setup, before it lets
+ * the student open the app all the same: that tab may have been closed, ended or stopped by the system
+ * before it settled its mark, or the student is taking minutes over it there. At worst the app then
+ * opens without the new account, and the student comes to the sign-in again.
+ */
+export const TAKEN_WAIT_MS = 10_000;
+
+/**
+ * Waits until the tab that took the tokens under `state` stored its setup or gave it up (`settled`),
+ * or `atMostMs` went by (`waited`), looking every `everyMs`.
+ */
+export async function waitForTaken(
+	state: string,
+	{ everyMs = 500, atMostMs = TAKEN_WAIT_MS } = {}
+): Promise<'settled' | 'waited'> {
+	const end = Date.now() + atMostMs;
+	while ((await takenState(state, Date.now())) === 'pending') {
+		const left = end - Date.now();
+		if (left <= 0) return 'waited';
+		await new Promise((resolve) => setTimeout(resolve, Math.min(everyMs, left)));
+	}
+	return 'settled';
+}
+
+/** Whether the tokens left under `state` were taken by another tab (`takenState`). */
+export async function takenElsewhere(state: string, now: number): Promise<boolean> {
+	return (await takenState(state, now)) !== 'none';
+}
+
+/**
+ * Settles this tab's marks of tokens it took: its setup is stored (`done`), and a tab waiting on it may
+ * open the app; or given up, and the marks go, so that none waits on what is not coming.
+ */
+export function settleTaken(done: boolean): Promise<void> {
+	return guarded('settling the marks', undefined, async () => {
+		for (const state of statesTookHere()) {
+			const mark = await idbGet<TakenMark>('meta', takenKey(state));
+			if (mark === undefined || mark.done) continue;
+			if (done) await idbPut('meta', takenKey(state), { ...mark, done: true } satisfies TakenMark);
+			else await idbDelete('meta', takenKey(state));
+		}
+	});
+}
+
 /** Clears the expired states and anything sealed under a state no longer known: at every start, and as the rest expire. */
 export async function sweepHandoffs(now: number): Promise<void> {
 	clearTimeout(nextSweep);
@@ -333,5 +454,7 @@ export async function sweepHandoffs(now: number): Promise<void> {
 				if (meta === undefined || meta.expiresAt <= now) await removeHandoff(state);
 			});
 		}
+		for (const [key, mark] of await idbEntries<TakenMark>('meta', TAKEN_PREFIX))
+			if (mark.expiresAt <= now) await idbDelete('meta', key);
 	});
 }
