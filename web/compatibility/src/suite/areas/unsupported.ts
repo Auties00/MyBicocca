@@ -22,6 +22,7 @@ import { imageChromeBelow, IMAGE_CHROME } from '../../config/android.ts';
 import { AREAS, suiteFiles } from '../../cli/common.ts';
 import { area, scenario, skip } from '../context.ts';
 import { audit, until, visit } from '../steps.ts';
+import { noticeShown, stillTexts } from '../noticeOnScreen.ts';
 
 const CATALOGUE = appPath('messages/it/');
 const LANGUAGES = { it: appPath('messages/it/'), en: appPath('messages/en/') };
@@ -107,14 +108,13 @@ area((c) => {
 					30_000,
 					1000
 				);
-				await d.open(c.site.url(build, build === 'prod' ? 'login' : 'services'));
-				// Something of the notice first: no blank page, no app.
-				await until(
-					async () => (await d.screenTexts!()).some((x) => x.inPage && notice(x.text)),
-					(yes) => yes,
+				// Something of the notice first: no blank page, no app (suite/noticeOnScreen.ts).
+				await noticeShown(
+					d,
+					c.site.url(build, build === 'prod' ? 'login' : 'services'),
+					notice,
 					`the app's "unsupported" notice (${build}) on the screen: one of ${[...words.it, ...words.en].map((w) => `"${w}"`).join(', ')}`,
-					30_000,
-					1000
+					c.results
 				);
 				// Both languages, Italian first, each read whole: its top edge strictly inside the page's
 				// view once and its bottom edge once, while it is scrolled (large text on a turned phone may
@@ -124,7 +124,8 @@ area((c) => {
 				const other = new Set<string>();
 				const whole = () => Object.keys(words).every((lang) => seen[lang]?.top !== undefined && seen[lang]?.bottom);
 				for (let scroll = 0; scroll < 8 && !whole(); scroll++) {
-					const page = (await d.screenTexts!()).filter((x) => x.inPage);
+					// Read once the tree holds still (suite/noticeOnScreen.ts `stillTexts`).
+					const page = (await stillTexts(d)).filter((x) => x.inPage);
 					for (const x of page) if (!allowed.some((m) => m.includes(squash(x.text)) || squash(x.text).includes(m))) other.add(x.text.slice(0, 40));
 					for (const [lang, texts] of Object.entries(words))
 						for (const x of page.filter((x) => texts.some((w) => squash(x.text).includes(w)))) {

@@ -630,8 +630,26 @@ export class AndroidDevice implements Device {
 				throw new DeviceDied(
 					`The image's Chrome is ${this.info.browserVersion}, not the ${declared} config/android.ts IMAGE_CHROME declares for API ${this.#setup.target.api}`
 				);
-			await this.#e.sh(this.#intent(url, true), 120_000);
+			// The session first, and the screen's tree read once, then the browser: Chrome 69 gives its page to the
+			// accessibility tree for certain only if UiAutomation was connected when it started. Started before it, every page
+			// of that start stayed out of the tree, though the screen showed it (CI run 51907077991: all ten openings
+			// of the first start, the twenty of two later starts there within 3 s).
 			await this.#newSession();
+			// One reading that works is what connects it: a cold server's first may fail, and is waited through,
+			// 30 s at most; a browser or emulator that died ends the start.
+			let read: string | undefined = 'not tried';
+			for (const end = Date.now() + 30_000; read !== undefined && Date.now() < end; ) {
+				read = await this.#tree().then(
+					() => undefined,
+					(error: unknown) => {
+						if (isDead(error)) throw error;
+						return messageOf(error);
+					}
+				);
+				if (read !== undefined) await this.#sleep(1000);
+			}
+			if (read) this.#startNotes.push(`The screen's tree could not be read before Chrome started (${read}): started anyway`);
+			await this.#e.sh(this.#intent(url, true), 120_000);
 			return;
 		}
 		if (driving === 'probe') {
