@@ -91,6 +91,9 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
 
     override fun elearningTime(): Instant = DemoClock.fixed.instant()
 
+    override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) =
+        drafts.update { it + (attemptId to unsent) }
+
     override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
         drafts.update { it + (attemptId to answers) }
         return AttemptState.InProgress

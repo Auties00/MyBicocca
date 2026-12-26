@@ -67,10 +67,17 @@ interface ElearningQuizRepository {
     suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion>
 
     /**
+     * Makes [unsent] the answers of an attempt that this device keeps, without sending them. Those
+     * kept for the slots in [leftOut] stay as they are; any others have arrived or been taken back.
+     */
+    suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>)
+
+    /**
      * Saves the given answers locally and to the platform's attempt autosave. The local write
      * happens first, so an interrupted attempt keeps its answers when the remote save fails, and
-     * goes once the platform has them. The platform's clock decides what this is: before the end of
-     * the time a save, after it the submission with these answers in it. The state says which.
+     * goes once the platform has them, unless a newer one has taken its place. The platform's clock
+     * decides what this is: before the end of the time a save, after it the submission with these
+     * answers in it. The state says which.
      *
      * Throws [QuizAttemptClosedException] when the attempt is over, as [loadAttemptPage] and
      * [submitAttempt] do, and [QuizAttemptOutOfStepException] when it has moved on meanwhile.

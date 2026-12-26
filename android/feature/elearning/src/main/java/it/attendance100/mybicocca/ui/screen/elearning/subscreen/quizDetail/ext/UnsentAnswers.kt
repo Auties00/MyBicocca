@@ -38,6 +38,7 @@ fun List<AttemptAnswer>.comparedWith(questions: List<AttemptQuestion>): UnsentAn
             if (known == null) theirs.isOpen else known.any(model::isStill) ->
                 // With the hidden fields of now: they say where the attempt has got to.
                 toSend += AttemptAnswer(kept.slot, model.baseFields + ours, known = listOf(model.onElearning()))
+            ours.all { (name, value) -> value.readsAs(theirs.fields[name]) } -> Unit
             else -> leftOut += LeftOutAnswer(kept.slot, model.textOf(ours))
         }
     }
@@ -49,7 +50,17 @@ fun QuestionUiModel.onElearning(): Map<String, String> =
     baseFields.filterKeys(::isSequence) + savedAnswer()?.fields.orEmpty()
 
 private fun QuestionUiModel.isStill(known: Map<String, String>) =
-    onElearning().all { (name, value) -> known[name] == value || (isSequence(name) && name !in known) }
+    onElearning().all { (name, value) -> value.readsAs(known[name]) || (isSequence(name) && name !in known) }
+
+/** Moodle keeps short answers without the blanks around them. */
+private fun String.readsAs(other: String?) = other != null && trim(*BLANKS) == other.trim(*BLANKS)
+
+/** Whether [questions] have this answer, but not with the same blanks around it. */
+fun AttemptAnswer.differsInBlanks(questions: List<AttemptQuestion>): Boolean {
+    val theirs = questions.firstOrNull { it.slot == slot }?.parseQuestion()?.model?.savedAnswer()?.fields.orEmpty()
+    val ours = fields.filterKeys { it in theirs }
+    return ours.isNotEmpty() && ours != theirs && ours.all { (name, value) -> value.readsAs(theirs[name]) }
+}
 
 /** Whether E-Learning is known to have exactly this answer. */
 val AttemptAnswer.hasArrived: Boolean
@@ -110,6 +121,9 @@ private fun QuestionUiModel.savedAnswer(): SavedAnswer? = when (this) {
 
     is QuestionUiModel.Unsupported -> null
 }
+
+/** What PHP's trim() takes away. */
+private val BLANKS = charArrayOf(' ', '\t', '\n', '\r', '\u0000', '\u000B')
 
 /** Moodle's own option for taking a choice back. */
 private const val NO_CHOICE = "-1"

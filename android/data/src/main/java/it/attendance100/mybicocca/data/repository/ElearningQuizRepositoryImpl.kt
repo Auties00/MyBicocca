@@ -166,16 +166,24 @@ class ElearningQuizRepositoryImpl @Inject constructor(
 
     override fun elearningTime(): Instant = elearningClock.now()
 
+    override suspend fun keepDraft(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        unsent: List<AttemptAnswer>,
+        leftOut: List<Int>,
+    ) = quizDao.replaceAnswers(accountId.value, attemptId.value, unsent.map { it.toEntity(accountId, attemptId) }, leftOut)
+
     override suspend fun saveDraft(
         accountId: AccountId,
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
     ): AttemptState {
-        quizDao.upsertAnswers(answers.map { it.toEntity(accountId, attemptId) })
+        val rows = answers.map { it.toEntity(accountId, attemptId) }
+        quizDao.upsertAnswers(rows)
         val items = answers.toApiItems()
         val (api, token) = sessionManager.elearning()
         // Not save_attempt: once the time is up that closes the attempt without these answers.
-        val state = attemptCall {
+        val answer = attemptCall {
             api.moodle.quiz.processAttempt(
                 attemptId = attemptId.value,
                 data = items,
@@ -184,9 +192,11 @@ class ElearningQuizRepositoryImpl @Inject constructor(
                 preflightData = emptyList(),
                 auth = MoodleTokenAuth(token),
             )
-        }.state
-        quizDao.deleteAnswers(accountId.value, attemptId.value)
-        return AttemptState.fromRaw(state)
+        }
+        val state = AttemptState.fromRaw(answer.state)
+        if (state == AttemptState.Finished || state == AttemptState.Abandoned) quizDao.deleteAnswers(accountId.value, attemptId.value)
+        else quizDao.deleteSent(rows)
+        return state
     }
 
     override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> {

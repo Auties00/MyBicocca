@@ -169,7 +169,7 @@ private fun parseEssay(
         promptHtml = promptHtml,
         baseFields = baseFields,
         fieldName = textarea.attr("name"),
-        initialValue = textarea.text(),
+        initialValue = textarea.wholeText(),
     )
 }
 

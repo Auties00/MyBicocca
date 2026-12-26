@@ -65,6 +65,30 @@ interface QuizDao {
     @Query("DELETE FROM elearning_quiz_attempt_answers WHERE account_id = :accountId AND attempt_id = :attemptId")
     suspend fun deleteAnswers(accountId: String, attemptId: Int)
 
+    @Query(
+        "DELETE FROM elearning_quiz_attempt_answers " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND slot NOT IN (:slots)"
+    )
+    suspend fun deleteAnswersExcept(accountId: String, attemptId: Int, slots: List<Int>)
+
+    @Query(
+        "DELETE FROM elearning_quiz_attempt_answers " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND slot = :slot AND fields_json = :fieldsJson"
+    )
+    suspend fun deleteAnswer(accountId: String, attemptId: Int, slot: Int, fieldsJson: String)
+
+    /** Drops [sent], but not an answer that has taken the place of one of them since. */
+    @Transaction
+    suspend fun deleteSent(sent: List<QuizAttemptAnswerEntity>) =
+        sent.forEach { deleteAnswer(it.accountId, it.attemptId, it.slot, it.fieldsJson) }
+
+    /** Makes [rows] the answers of an attempt, beside those of [alsoKept]. */
+    @Transaction
+    suspend fun replaceAnswers(accountId: String, attemptId: Int, rows: List<QuizAttemptAnswerEntity>, alsoKept: List<Int>) {
+        deleteAnswersExcept(accountId, attemptId, rows.map { it.slot } + alsoKept)
+        if (rows.isNotEmpty()) upsertAnswers(rows)
+    }
+
     @Transaction
     suspend fun replaceForCourse(accountId: String, courseId: Int, rows: List<QuizEntity>) {
         deleteQuizzesForCourse(accountId, courseId)

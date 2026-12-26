@@ -208,6 +208,31 @@ class QuizDaoTest {
     }
 
     @Test
+    fun `deleteSent leaves an answer that is newer than the one sent`() = runTest {
+        val sent = answer(slot = 1, fieldsJson = "one")
+        dao.upsertAnswers(listOf(sent, answer(slot = 2, fieldsJson = "two")))
+        dao.upsertAnswers(listOf(answer(slot = 1, fieldsJson = "one, better")))
+
+        dao.deleteSent(listOf(sent, answer(slot = 2, fieldsJson = "two")))
+
+        assertThat(dao.observeAnswers("acc-1", attemptId = 7).first().map { it.fieldsJson }).containsExactly("one, better")
+    }
+
+    @Test
+    fun `replaceAnswers drops what was taken back, but not what is kept beside`() = runTest {
+        dao.upsertAnswers(listOf(1, 2, 3).map { answer(slot = it, fieldsJson = "old") })
+        dao.upsertAnswers(listOf(answer(slot = 1, fieldsJson = "elsewhere").copy(attemptId = 8)))
+
+        dao.replaceAnswers("acc-1", 7, listOf(answer(slot = 1, fieldsJson = "new")), alsoKept = listOf(3))
+        assertThat(dao.observeAnswers("acc-1", attemptId = 7).first().map { it.slot to it.fieldsJson })
+            .containsExactly(1 to "new", 3 to "old")
+
+        dao.replaceAnswers("acc-1", 7, emptyList(), alsoKept = emptyList())
+        assertThat(dao.observeAnswers("acc-1", attemptId = 7).first()).isEmpty()
+        assertThat(dao.observeAnswers("acc-1", attemptId = 8).first()).hasSize(1)
+    }
+
+    @Test
     fun `clearAllForAccount empties every quiz table for the account only`() = runTest {
         dao.upsertQuizzes(listOf(quiz(quizId = 1), quiz(quizId = 2, accountId = "acc-2")))
         dao.upsertAttempts(listOf(attempt(attemptId = 10, quizId = 1), attempt(attemptId = 20, quizId = 2, accountId = "acc-2")))
@@ -288,13 +313,14 @@ class QuizDaoTest {
     )
 
     private fun answer(
-        attemptId: Int,
+        attemptId: Int = 7,
         slot: Int,
         accountId: String = "acc-1",
+        fieldsJson: String = """{"q$slot":"a"}""",
     ) = QuizAttemptAnswerEntity(
         accountId = accountId,
         attemptId = attemptId,
         slot = slot,
-        fieldsJson = """{"q$slot":"a"}""",
+        fieldsJson = fieldsJson,
     )
 }

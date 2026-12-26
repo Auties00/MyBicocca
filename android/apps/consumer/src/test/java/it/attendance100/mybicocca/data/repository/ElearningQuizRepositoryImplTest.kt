@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuizzesRespons
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuiz
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
 import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
+import it.attendance100.mybicocca.data.mapper.elearning.toEntity
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
@@ -181,12 +182,14 @@ class ElearningQuizRepositoryImplTest {
             MoodleException(statusCode = 200, errorCode = "submissionoutofsequencefriendlymessage", errorMessage = "")
         val refused = runCatching { repository.saveDraft(accountId, attemptId, answers) }
         assertThat(refused.exceptionOrNull()).isInstanceOf(QuizAttemptOutOfStepException::class.java)
-        coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
+        coVerify(exactly = 0) { quizDao.deleteSent(any()) }
 
         coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
             MoodleProcessAttemptResponse(state = "overdue")
         assertThat(repository.saveDraft(accountId, attemptId, answers)).isEqualTo(AttemptState.Overdue)
-        coVerify { quizDao.deleteAnswers(accountId.value, attemptId.value) }
+        // Only what was sent: a newer answer may be there by now.
+        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) }) }
+        coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
         // Past the end this call would close the attempt without the answers.
         val quiz = elearningApi.moodle.quiz
         coVerify(exactly = 0) { quiz.saveAttempt(any(), any(), any(), any()) }

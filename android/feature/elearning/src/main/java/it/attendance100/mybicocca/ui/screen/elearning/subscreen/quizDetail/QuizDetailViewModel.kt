@@ -21,6 +21,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.KeepQuizDraftUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptPageUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptQuestionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptReviewUseCase
@@ -34,6 +35,7 @@ import it.attendance100.mybicocca.domain.usecase.elearning.quiz.StartQuizAttempt
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SubmitQuizAttemptUseCase
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.UnsentAnswers
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.comparedWith
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.differsInBlanks
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.hasArrived
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.onElearning
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
@@ -43,6 +45,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +63,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import dagger.assisted.Assisted
@@ -99,6 +103,7 @@ class QuizDetailViewModel @AssistedInject constructor(
     private val startAttempt: StartQuizAttemptUseCase,
     private val loadAttemptPage: LoadAttemptPageUseCase,
     private val saveDraft: SaveQuizDraftUseCase,
+    private val keepDraft: KeepQuizDraftUseCase,
     private val observeDraftAnswers: ObserveDraftAnswersUseCase,
     private val loadAttemptQuestions: LoadAttemptQuestionsUseCase,
     private val elearningTime: ElearningTimeUseCase,
@@ -142,8 +147,12 @@ class QuizDetailViewModel @AssistedInject constructor(
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
     private val saving = Mutex()
-    private var retries: Job? = null
-    private var autosave: Job? = null
+    private val keeping = Mutex()
+
+    /** Attempts the student has left while their answers were still on the way. */
+    private val left = mutableMapOf<AttemptId, AttemptUiState.InProgress>()
+    private var retries: Pair<AttemptId, Job>? = null
+    private var autosave: Pair<AttemptId, Job>? = null
     private val onScreen = MutableStateFlow(true)
 
     private val oneShotChannel = Channel<QuizDetailOneShotEvent>(Channel.BUFFERED)
@@ -199,7 +208,15 @@ class QuizDetailViewModel @AssistedInject constructor(
         viewModelScope.launch { reopen(activeAccountId.filterNotNull().first(), id) }
     }
 
-    private suspend fun reopen(accountId: AccountId, id: AttemptId) = try {
+    private suspend fun reopen(accountId: AccountId, id: AttemptId) {
+        // What was sent on leaving arrives first: it would pass for somebody else's answer.
+        // Asked for twice on a slow line, it is open by then, perhaps with something typed.
+        saving.withLock { if (attempt(id) == null) reopenInTurn(accountId, id) }
+        if (attempt(id)?.answers?.isNotEmpty() == true) save(accountId, id)
+    }
+
+    private suspend fun reopenInTurn(accountId: AccountId, id: AttemptId) = try {
+        left -= id
         val kept = observeDraftAnswers(accountId, id).first()
         var late = false
         var outOfStep = false
@@ -238,7 +255,6 @@ class QuizDetailViewModel @AssistedInject constructor(
         else kept.comparedWith(loadAttemptQuestions(accountId, id))
         val page = loadAttemptPage(accountId, id, 0)
         _attemptUi.value = AttemptUiState.InProgress(id, page, unsent.toSend, flagged = emptySet(), leftOut = unsent.leftOut)
-        if (unsent.toSend.isNotEmpty()) save(accountId, id)
     }
 
     /** Whether the attempt's time is up, nearly up or unknown, by E-Learning's clock. */
@@ -276,11 +292,11 @@ class QuizDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val accountId = activeAccountId.filterNotNull().first()
             try {
-                if (save(accountId, id)) showPage(loadAttemptPage(accountId, id, page))
+                if (save(accountId, id) && attempt(id) != null) showPage(loadAttemptPage(accountId, id, page))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: QuizAttemptClosedException) {
-                endClosed(accountId, id, e)
+                if (attempt(id) != null) endClosed(accountId, id, e)
             } catch (e: Exception) {
                 oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(e))
             }
@@ -291,17 +307,24 @@ class QuizDetailViewModel @AssistedInject constructor(
     private fun attempt(id: AttemptId): AttemptUiState.InProgress? =
         (_attemptUi.value as? AttemptUiState.InProgress)?.takeIf { it.attemptId == id }
 
-    private fun updateAttempt(id: AttemptId, change: (AttemptUiState.InProgress) -> AttemptUiState.InProgress) =
+    /** The attempt with its answers, also after the student has left it. */
+    private fun answersOf(id: AttemptId): AttemptUiState.InProgress? = attempt(id) ?: left[id]
+
+    private fun updateAttempt(id: AttemptId, change: (AttemptUiState.InProgress) -> AttemptUiState.InProgress) {
         _attemptUi.update { if (it is AttemptUiState.InProgress && it.attemptId == id) change(it) else it }
+        left[id]?.let { left[id] = change(it) }
+    }
 
     /** Shows [page] as E-Learning has it, with what was answered on it since. */
     private fun showPage(page: AttemptPage) = updateAttempt(page.attemptId) { state ->
         val (here, elsewhere) = state.answers.partition { answer -> page.questions.any { it.slot == answer.slot } }
-        val unsent = here.filterNot { it.hasArrived }.comparedWith(page.questions)
+        val (arrived, missing) = here.partition { it.hasArrived }
+        val unsent = missing.comparedWith(page.questions)
         val end = page.endsAt
         state.copy(
             page = page,
-            answers = elsewhere + unsent.toSend,
+            // E-Learning drops blanks at the end, which the student may be about to type on from.
+            answers = elsewhere + arrived.filter { it.differsInBlanks(page.questions) } + unsent.toSend,
             leftOut = state.leftOut + unsent.leftOut,
             // The teacher may have moved the end, or this device's clock was wrong.
             timeUp = state.timeUp && end != null && !elearningNow().isBefore(end),
@@ -310,22 +333,28 @@ class QuizDetailViewModel @AssistedInject constructor(
 
     /**
      * Sends what hasn't arrived yet; true when E-Learning has everything and the attempt goes on.
-     * One at a time, each with the answers of that moment; [leaving] is an attempt being closed.
+     * One at a time, each with the answers of that moment. While they wait they are on this device.
      *
      * E-Learning's own clock decides what this is: a save, or once the time is up the submission
      * with these answers in it. Past the end nothing else may be asked about the attempt while
      * answers are missing: that would close it without them.
      */
-    private suspend fun save(accountId: AccountId, id: AttemptId, leaving: AttemptUiState.InProgress? = null): Boolean =
-        saving.withLock { saveInTurn(accountId, id, leaving, again = true) }
+    private suspend fun save(accountId: AccountId, id: AttemptId): Boolean {
+        keepUnsent(accountId, id)
+        return saving.withLock { saveInTurn(accountId, id, again = true).also { keepUnsent(accountId, id) } }
+    }
 
-    private suspend fun saveInTurn(
-        accountId: AccountId,
-        id: AttemptId,
-        leaving: AttemptUiState.InProgress?,
-        again: Boolean,
-    ): Boolean {
-        val before = attempt(id) ?: leaving ?: return false
+    /** Has this device keep the answers E-Learning may not have, and no others, even if the app ends now. */
+    private suspend fun keepUnsent(accountId: AccountId, id: AttemptId) = withContext(NonCancellable) {
+        keeping.withLock {
+            val state = answersOf(id) ?: return@withLock
+            // Saving keeps them too, and says so when it can't.
+            runCatching { keepDraft(accountId, id, state.answers.filterNot { it.hasArrived }, state.leftOut.map { it.slot }) }
+        }
+    }
+
+    private suspend fun saveInTurn(accountId: AccountId, id: AttemptId, again: Boolean): Boolean {
+        val before = answersOf(id) ?: return false
         val unsent = before.answers.filterNot { it.hasArrived }
         if (unsent.isEmpty() && !before.timeUp) return true
         try {
@@ -338,6 +367,7 @@ class QuizDetailViewModel @AssistedInject constructor(
                     AttemptState.Overdue ->
                         if (unsent.isNotEmpty() && isLate(before.page.endsAt)) updateAttempt(id) { it.copy(late = true) }
                     AttemptState.Finished, AttemptState.Abandoned -> {
+                        left -= id
                         if (attempt(id) != null) showResult(accountId, id, timeUp = true)
                         return false
                     }
@@ -351,13 +381,14 @@ class QuizDetailViewModel @AssistedInject constructor(
             }
             // The time is up and the answers are in, but the attempt still has to be submitted.
             submitAttempt(accountId, id, emptyList(), true)
+            left -= id
             if (attempt(id) != null) showResult(accountId, id, timeUp = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
             if (attempt(id) != null) endClosed(accountId, id, e)
         } catch (e: QuizAttemptOutOfStepException) {
-            if (again && catchUp(accountId, id)) return saveInTurn(accountId, id, null, again = false)
+            if (again && catchUp(accountId, id)) return saveInTurn(accountId, id, again = false)
             saveFailed(accountId, id, e)
         } catch (e: Exception) {
             saveFailed(accountId, id, e)
@@ -390,7 +421,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
-            endClosed(accountId, id, e)
+            if (attempt(id) != null) endClosed(accountId, id, e)
             return false
         } catch (_: Exception) {
             return false
@@ -405,13 +436,14 @@ class QuizDetailViewModel @AssistedInject constructor(
                 late = state.late || (state.timeUp && unsent.leftOut.isNotEmpty()),
             )
         }
-        return attempt(id) != null
+        return answersOf(id) != null
     }
 
     /** Tries again only while the student has the attempt in front of them. */
     private fun keepSaving(accountId: AccountId, id: AttemptId) {
-        if (retries?.isActive == true) return
-        retries = viewModelScope.launch {
+        if (retries.isRunningFor(id)) return
+        retries?.second?.cancel()
+        retries = id to viewModelScope.launch {
             while (true) {
                 delay(SAVE_AGAIN_MS)
                 onScreen.first { it }
@@ -470,11 +502,16 @@ class QuizDetailViewModel @AssistedInject constructor(
         if (index >= 0) updated[index] = newAnswer else updated.add(newAnswer)
         _attemptUi.value = current.copy(answers = updated, leftOut = current.leftOut.filterNot { it.slot == slot })
         // After the end only what is already there counts, so nothing waits for long.
-        if (autosave?.isActive != true) autosave = viewModelScope.launch {
+        if (autosave.isRunningFor(current.attemptId)) return
+        autosave?.second?.cancel()
+        autosave = current.attemptId to viewModelScope.launch {
             delay(AUTOSAVE_MS)
-            save(activeAccountId.filterNotNull().first(), current.attemptId)
+            // On its own, for what is typed meanwhile to have its minute too.
+            onSaveDraft()
         }
     }
+
+    private fun Pair<AttemptId, Job>?.isRunningFor(id: AttemptId) = this != null && first == id && second.isActive
 
     fun toggleFlag(slot: Int) {
         val current = _attemptUi.value as? AttemptUiState.InProgress ?: return
@@ -486,7 +523,7 @@ class QuizDetailViewModel @AssistedInject constructor(
     fun onSaveDraft() {
         val current = _attemptUi.value as? AttemptUiState.InProgress ?: return
         viewModelScope.launch {
-            save(activeAccountId.filterNotNull().first(), current.attemptId, leaving = current)
+            save(activeAccountId.filterNotNull().first(), current.attemptId)
         }
     }
 
@@ -496,6 +533,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         val id = current.attemptId
         viewModelScope.launch {
             val accountId = activeAccountId.filterNotNull().first()
+            keepUnsent(accountId, id)
             saving.withLock {
                 val before = attempt(id) ?: return@launch
                 val unsent = before.answers.filterNot { it.hasArrived }
@@ -535,6 +573,8 @@ class QuizDetailViewModel @AssistedInject constructor(
     }
 
     fun closeAttempt() {
+        autosave?.second?.cancel()
+        (_attemptUi.value as? AttemptUiState.InProgress)?.let { left[it.attemptId] = it }
         _attemptUi.value = AttemptUiState.Idle
     }
 

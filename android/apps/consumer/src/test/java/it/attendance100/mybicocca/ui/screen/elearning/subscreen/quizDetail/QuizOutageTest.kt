@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import io.mockk.every
@@ -21,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfSt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.KeepQuizDraftUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptPageUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptQuestionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptReviewUseCase
@@ -37,7 +39,9 @@ import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.LeftOutAnswer
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuestionUiModel
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuizDetailOneShotEvent
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +52,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import java.io.IOException
 import java.time.Instant
 import kotlin.random.Random
@@ -57,6 +62,10 @@ class QuizOutageTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    /** A wrong comparison can make the attempt ask without end, in a time that never passes. */
+    @get:Rule
+    val timeout: Timeout = Timeout.seconds(300)
 
     private val start: Instant = Instant.ofEpochSecond(1_800_000_000)
     private val id = AttemptId(7)
@@ -80,6 +89,12 @@ class QuizOutageTest {
 
         /** How long a request travels, and its answer back, in milliseconds. */
         var takesMs = 0L
+
+        /** How long this device takes to write something down, in milliseconds. */
+        var writesMs = 0L
+
+        /** The attempt that is open; the next one has the same questions, unanswered. */
+        var current = id
 
         private suspend fun <T> reach(answer: () -> T): T {
             delay(takesMs)
@@ -133,7 +148,7 @@ class QuizOutageTest {
                 throw QuizAttemptOutOfStepException(IOException("out of sequence"))
             }
             given.forEach {
-                val text = it.fields.getValue("q${it.slot}:answer")
+                val text = it.fields.getValue("q${it.slot}:answer").trim()
                 if (answers[it.slot] != text) answeredElsewhere(it.slot, text)
             }
         }
@@ -160,12 +175,12 @@ class QuizOutageTest {
         }
 
         override fun elearningTime(): Instant = now.plusSeconds(appAheadS)
-        override suspend fun startAttempt(accountId: AccountId, quizId: QuizId, force: Boolean) = id
+        override suspend fun startAttempt(accountId: AccountId, quizId: QuizId, force: Boolean) = current
         override fun observeDraftAnswers(accountId: AccountId, attemptId: AttemptId): Flow<List<AttemptAnswer>> = kept
 
         override suspend fun loadAttemptPage(accountId: AccountId, attemptId: AttemptId, page: Int): AttemptPage = reach {
             look("page")
-            AttemptPage(id, page, (page + 1).takeIf { it < 2 }, listOf(question(page + 1)), endsAt = end)
+            AttemptPage(attemptId, page, (page + 1).takeIf { it < 2 }, listOf(question(page + 1)), endsAt = end)
         }
 
         override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> = reach {
@@ -174,8 +189,17 @@ class QuizOutageTest {
         }
 
         override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
+            delay(writesMs)
             kept.value = kept.value.filterNot { old -> answers.any { it.slot == old.slot } } + answers
-            return reach { process(answers, submit = false) }.also { kept.value = emptyList() }
+            return reach { process(answers, submit = false) }.also {
+                delay(writesMs)
+                kept.value = kept.value.filterNot { old -> answers.any { it.slot == old.slot && it.fields == old.fields } }
+            }
+        }
+
+        override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) {
+            delay(writesMs)
+            kept.value = kept.value.filter { old -> old.slot in leftOut && unsent.none { it.slot == old.slot } } + unsent
         }
 
         override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean) {
@@ -192,7 +216,7 @@ class QuizOutageTest {
             }))
 
         override fun observeAttempts(accountId: AccountId, quizId: QuizId): Flow<Loadable<List<QuizAttempt>>> =
-            flowOf(Loadable.Loaded(listOf(QuizAttempt(id, quizId, 1, 1, state, null, start, finishedAt, null, null, false))))
+            flowOf(Loadable.Loaded(listOf(QuizAttempt(current, quizId, 1, 1, state, null, start, finishedAt, null, null, false))))
     }
 
     private fun Moodle.open() = QuizDetailViewModel(
@@ -209,6 +233,7 @@ class QuizOutageTest {
         startAttempt = StartQuizAttemptUseCase(this),
         loadAttemptPage = LoadAttemptPageUseCase(this),
         saveDraft = SaveQuizDraftUseCase(this),
+        keepDraft = KeepQuizDraftUseCase(this),
         observeDraftAnswers = ObserveDraftAnswersUseCase(this),
         loadAttemptQuestions = LoadAttemptQuestionsUseCase(this),
         elearningTime = ElearningTimeUseCase(this),
@@ -330,6 +355,222 @@ class QuizOutageTest {
             assertThat(vm.attempt.unsaved).isFalse()
             assertThat(vm.attempt.leftOut).isEmpty()
             assertThat(moodle.answers).containsEntry(1, "one, changed")
+        }
+    }
+
+    @Test
+    fun `a blank at the end of an answer isn't somebody else's answer`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("one ")
+            moodle.losesNextReply = true
+            vm.onSaveDraft()
+            wait(moodle, 16)
+            assertThat(vm.attempt.leftOut).isEmpty()
+            assertThat(vm.attempt.unsaved).isFalse()
+            // Still there for the student to type on from.
+            assertThat(vm.shown).isEqualTo("one ")
+
+            vm.type("one b")
+            moodle.losesNextReply = true
+            vm.onSaveDraft()
+            vm.type("one b ")
+            vm.onSaveDraft()
+            assertThat(vm.attempt.leftOut).isEmpty()
+            assertThat(moodle.answers).containsEntry(1, "one b")
+        }
+    }
+
+    @Test
+    fun `a longer text is read as E-Learning has it, with its last empty line`() {
+        val question = AttemptQuestion(
+            slot = 1, type = "essay", pageIndex = 0,
+            html = "<div class=\"formulation\"><div class=\"qtext\">?</div><textarea name=\"q1:answer\">one\n  two\n</textarea></div>",
+            state = "todo", mark = null, maxMark = 1.0, flagged = false, sequenceCheck = "1",
+        )
+        val essay = question.parseQuestion().model as QuestionUiModel.Essay
+        assertThat(essay.initialValue).isEqualTo("one\n  two\n")
+    }
+
+    @Test
+    fun `an answer typed while a slow save is on its way goes within a minute too`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("one")
+            wait(moodle, 59)
+            moodle.takesMs = 5_000
+            wait(moodle, 3)
+            vm.type("one, better")
+            wait(moodle, 80)
+            assertThat(moodle.answers).containsEntry(1, "one, better")
+        }
+    }
+
+    @Test
+    fun `the next attempt's answers go within a minute, whatever was typed in the one before`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("one")
+            wait(moodle, 10)
+            vm.onSaveDraft()
+            vm.closeAttempt()
+            moodle.current = AttemptId(8)
+            moodle.answers[1] = ""
+            vm.onStartAttempt()
+            vm.type("another")
+            wait(moodle, 61)
+            assertThat(moodle.answers).containsEntry(1, "another")
+        }
+    }
+
+    // Leaving it on a slow line
+
+    /** What the page does when the student goes back to the quiz. */
+    private fun QuizDetailViewModel.leave() {
+        onScreen(false)
+        onSaveDraft()
+        closeAttempt()
+    }
+
+    /** "one" on its way on a slow line, with something better typed since. */
+    private fun TestScope.betterWhileSaving(moodle: Moodle): QuizDetailViewModel {
+        val vm = moodle.open()
+        vm.onStartAttempt()
+        vm.type("one")
+        moodle.writesMs = 1
+        moodle.takesMs = 30_000
+        wait(moodle, 61)
+        vm.type("one, better")
+        return vm
+    }
+
+    @Test
+    fun `what was typed last is kept when the app ends while an earlier save hangs`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle()
+            val vm = betterWhileSaving(moodle)
+            vm.leave()
+            wait(moodle, 3)
+            vm.viewModelScope.cancel()
+            assertThat(moodle.kept.value.single().fields).containsEntry("q1:answer", "one, better")
+
+            moodle.takesMs = 0
+            val again = moodle.open()
+            again.resumeAttempt(id)
+            wait(moodle, 1)
+            assertThat(again.shown).isEqualTo("one, better")
+            assertThat(again.attempt.leftOut).isEmpty()
+            assertThat(moodle.answers).containsEntry(1, "one, better")
+            again.closeAttempt()
+        }
+
+    @Test
+    fun `what was typed last still goes after leaving, behind the save that hung`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle()
+            betterWhileSaving(moodle).leave()
+            wait(moodle, 300)
+            assertThat(moodle.answers).containsEntry(1, "one, better")
+            assertThat(moodle.kept.value).isEmpty()
+        }
+
+    @Test
+    fun `leaving on a slow line doesn't turn the student's own answer into another one`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle()
+            val vm = moodle.open()
+            vm.onStartAttempt()
+            vm.type("one")
+            moodle.writesMs = 1
+            moodle.takesMs = 2_000
+            vm.leave()
+            wait(moodle, 30)
+            assertThat(moodle.asked.filter { it.startsWith("process") }).containsExactly("process 1")
+            assertThat(moodle.kept.value).isEmpty()
+
+            moodle.answeredElsewhere(1, "from elsewhere")
+            vm.resumeAttempt(id)
+            wait(moodle, 30)
+            assertThat(vm.shown).isEqualTo("from elsewhere")
+            assertThat(vm.attempt.leftOut).isEmpty()
+            vm.closeAttempt()
+        }
+
+    @Test
+    fun `coming back while the last save is still on its way waits for it`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle()
+            val vm = betterWhileSaving(moodle)
+            vm.leave()
+            moodle.takesMs = 1_000
+            vm.resumeAttempt(id)
+            wait(moodle, 120)
+            assertThat(vm.shown).isEqualTo("one, better")
+            assertThat(vm.attempt.leftOut).isEmpty()
+            assertThat(moodle.answers).containsEntry(1, "one, better")
+            vm.closeAttempt()
+        }
+
+    @Test
+    fun `asking twice to go on with an attempt doesn't take away what was typed since`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle().apply { takesMs = 1_000 }
+            val vm = moodle.open()
+            vm.resumeAttempt(id)
+            vm.resumeAttempt(id)
+            wait(moodle, 2)
+            vm.type("one")
+            wait(moodle, 10)
+            assertThat(vm.shown).isEqualTo("one")
+            vm.closeAttempt()
+        }
+
+    @Test
+    fun `leaving, ending the app and coming back at any moment loses nothing`() = repeat(500) { seed ->
+        val random = Random(seed)
+        val moodle = Moodle().apply { writesMs = 1 }
+        runTest(mainDispatcherRule.dispatcher) {
+            var vm = moodle.open()
+            vm.onStartAttempt()
+            wait(moodle, 1)
+            var typed = ""
+            fun check() = (vm.attemptUi.value as? AttemptUiState.InProgress)?.let {
+                assertWithMessage("attempt $seed, told").that(it.leftOut).isEmpty()
+            }
+            repeat(200) { second ->
+                moodle.isDown = random.nextInt(4) == 0
+                moodle.losesNextReply = random.nextInt(4) == 0
+                moodle.takesMs = if (random.nextInt(3) == 0) random.nextLong(0, 9_000) else 0
+                val isOpen = vm.attemptUi.value is AttemptUiState.InProgress
+                when (random.nextInt(12)) {
+                    in 0..3 -> if (isOpen) {
+                        typed = "$seed-$second" + " ".repeat(random.nextInt(2))
+                        vm.type(typed)
+                    }
+                    4 -> vm.onSaveDraft()
+                    5 -> if (isOpen) vm.leave()
+                    6 -> {
+                        vm.onScreen(false)
+                        wait(moodle, 1)
+                        vm.viewModelScope.cancel()
+                        vm = moodle.open()
+                    }
+                    in 7..9 -> if (vm.attemptUi.value == AttemptUiState.Idle) vm.resumeAttempt(id)
+                    else -> Unit
+                }
+                wait(moodle, 1)
+                check()
+            }
+            moodle.isDown = false
+            moodle.losesNextReply = false
+            moodle.takesMs = 0
+            wait(moodle, 60)
+            if (vm.attemptUi.value == AttemptUiState.Idle) vm.resumeAttempt(id)
+            wait(moodle, 90)
+            check()
+            assertWithMessage("attempt $seed, answer").that(moodle.answers[1]).isEqualTo(typed.trim())
+            vm.closeAttempt()
+            vm.viewModelScope.cancel()
         }
     }
 
@@ -630,6 +871,11 @@ class QuizOutageTest {
         resuming(answered, before = "before", meanwhile = { asStoredBefore() }) { vm ->
             assertThat(answered.answers).containsEntry(1, "before")
             assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+        val arrived = Moodle()
+        resuming(arrived, meanwhile = { asStoredBefore(); answeredElsewhere(1, "changed") }) { vm ->
+            assertThat(vm.shown).isEqualTo("changed")
+            assertThat(vm.attempt.leftOut).isEmpty()
         }
     }
 
