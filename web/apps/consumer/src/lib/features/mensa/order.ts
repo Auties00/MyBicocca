@@ -160,8 +160,10 @@ const STORAGE_MS = 2_000;
 
 /** Forgets the orders of a canteen account that is linked no more; one under way as soon as it is known. */
 export async function forgetOrders(accountId: string): Promise<void> {
+	const asked = Date.now();
 	const forgetting = orders.unanswered(accountId).then(async (sent) => {
-		for (const one of sent) await orders.settle(accountId, one);
+		// Slow storage may tell of them long after: one sent since is the next canteen account's.
+		for (const one of sent) if (one.at <= asked) await orders.settle(accountId, one);
 		await vault.delete(givenKey(accountId));
 	});
 	await atMost(forgetting, STORAGE_MS).catch(() => undefined);

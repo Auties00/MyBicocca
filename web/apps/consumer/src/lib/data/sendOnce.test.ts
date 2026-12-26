@@ -9,10 +9,13 @@ import type { Sent } from './sendOnce.ts';
 
 vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
-	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
+	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb(),
+	storageAnswered: () => answered
 }));
 
 const storage = memoryStorage();
+/** When storage that was given up on answers. */
+let answered = new Promise<void>(() => undefined);
 const KEY = 'acct/a/sent/order';
 const START = 1_000_000;
 const HOUR = 3_600_000;
@@ -85,6 +88,7 @@ const full = () => new DOMException('x', 'QuotaExceededError');
 beforeEach(() => {
 	resetMemoryStorage();
 	clock = START;
+	answered = new Promise<void>(() => undefined);
 	useLocks(memoryLocks());
 });
 
@@ -298,6 +302,31 @@ describe('where storage does not work', () => {
 		await one.out();
 		expect(await one.answer()).toBe('yes');
 	}, 20_000);
+
+	it.each(['hears from it late', 'gave up on it, and it answers after all'])(
+		'refuses to send another unasked where a busy page %s',
+		async (how) => {
+			await (await tab()).lost('soup');
+			const next = await tab();
+			if (how === 'hears from it late') {
+				storage.gate = { 'get:vault': new Promise((done) => setTimeout(done, 3_500)) };
+			} else {
+				const { StorageNotAnswering } = await import('./idb.ts');
+				storage.fail = { 'get:vault': () => new StorageNotAnswering() };
+				answered = new Promise((done) =>
+					setTimeout(() => {
+						storage.fail = {};
+						done();
+					}, 3_500)
+				);
+			}
+			expect(await notSent(next.press('soup'))).toEqual({ underway: false, sent: ['soup'] });
+			// One who was told sends another, and both are kept.
+			await next.lost('bread', { told: await next.once.unanswered('a') });
+			expect(await (await tab()).open()).toEqual(['soup', 'bread']);
+		},
+		20_000
+	);
 
 	it('knows that one was answered though its mark could not be taken out', async () => {
 		const { press } = await tab();

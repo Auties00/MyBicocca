@@ -1131,9 +1131,10 @@
 			try {
 				await atMost(orders.refresh(), LIST_MS).catch(() => undefined);
 				if (sender.account.id !== scope?.account.id) return;
-				await readUnclear(sender.account.id);
+				const read = await atMost(readUnclear(sender.account.id), LIST_MS);
+				if (sender.account.id !== scope?.account.id || !orderOpen) return;
 				// Found in the list, by this reading or the one the list itself set off: the dialog has closed.
-				if (sender.account.id !== scope?.account.id || !orderOpen || unclear.length === 0) return;
+				if (read.ended && unclear.length === 0) return;
 				shown = unclear;
 				said = outcome.said;
 				underway = false;
