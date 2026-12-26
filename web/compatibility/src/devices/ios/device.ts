@@ -428,13 +428,13 @@ export class IosDevice implements Device {
 			this.ownErrors = (errors) =>
 				this.guard('ownErrors', async () => {
 					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
-					const lines = ownLines(await logs.getLogs('safariConsole'));
+					const lines = ownLines(await logs.getLogs('safariConsole'), major);
 					const names = takeOwn(errors, lines);
 					if (names.every(Boolean)) return names;
 					await delay(1000);
-					lines.push(...ownLines(await logs.getLogs('safariConsole')));
+					lines.push(...ownLines(await logs.getLogs('safariConsole'), major));
 					// Only those still without a name: a line already taken is gone from the list.
-					return errors.map((error, i) => names[i] ?? takeOwn([error], lines)[0]);
+					return errors.map((error, i) => names[i] ?? takeOwn([error], lines, errors)[0]);
 				});
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}
