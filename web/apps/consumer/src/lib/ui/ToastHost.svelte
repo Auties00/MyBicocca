@@ -117,9 +117,10 @@
 
 <div class="sr-only" aria-live="polite" aria-atomic="true">{toast.announcement}</div>
 
+<!-- Its class never changes: the popover polyfill marks it open with one, which Svelte would take away. -->
 <section
 	bind:this={host}
-	class={['toaster', { concealed: curtain.down }]}
+	class="toaster"
 	popover="manual"
 	aria-label={m.ui_notifications()}
 	onpointerenter={() => (expanded = true)}
@@ -129,7 +130,10 @@
 		if (!host?.contains(e.relatedTarget as Node | null)) expanded = false;
 	}}
 >
-	<ol class={['stack', { expanded }]} style:--front-h="{heights[toast.items[0]?.id] ?? 56}px">
+	<ol
+		class={['stack', { expanded, concealed: curtain.down }]}
+		style:--front-h="{heights[toast.items[0]?.id] ?? 56}px"
+	>
 		{#each toast.items as item, index (item.id)}
 			{@const Glyph = glyphs[item.tone]}
 			{@const dragging = swipe?.id === item.id}
