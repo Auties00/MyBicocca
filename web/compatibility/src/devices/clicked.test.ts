@@ -68,6 +68,13 @@ test('a press that left the page, or that the page itself kept from clicking, en
 	assert.match((await clicked(device([]), what, null))!, /could not be asked before the press/);
 });
 
+test('a tab that closed itself at its press ends the press, also with the page moving before it: not a click elsewhere', async () => {
+	// What the iOS device says of a tab the web inspector lists no more (devices/ios/device.ts, `toWeb`).
+	const closed = Error("The tab's window closed: the web inspector lists WEBVIEW_7.2 no more");
+	const moving = { ...up, stillFor: 20 };
+	for (const answers of [[closed], [up, closed], [moving, closed]]) assert.equal(await clicked(device(answers), what, 'a'), undefined);
+});
+
 test('a press the browser cancelled, or whose click never came, fails at that step', async () => {
 	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), /main button "Avanti": the browser cancelled the press \(finger down on BUTTON "Avanti", up on nothing\): no click/);
 	await assert.rejects(clicked(device([up]), what, 'a', { wait: 200 }), /main button "Avanti": no click reached the page in 0.2 s after the finger was up, the page idle \(finger down on BUTTON "Avanti", up on BUTTON "Avanti"\)/);
