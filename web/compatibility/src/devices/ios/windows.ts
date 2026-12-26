@@ -16,10 +16,11 @@ import { sizeWindow, type Limits } from './windowSize.ts';
 /** What windows and tabs need of the device. */
 type View = Pick<
 	IosDevice,
-	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'script' | 'throughOpener' | 'losesTabs'
+	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'throughOpener' | 'losesTabs'
 >;
 
-export async function setWindow(d: View, mode: WindowMode) {
+/** `hands`: the touches it is done by, a stand-in's in the tests. */
+export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui, 'appWindow' | 'multitask' | 'divide'> = ui) {
 	const { core } = d;
 	const modes = windowModes(core.sim.version, core.target.device);
 	if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
@@ -27,37 +28,83 @@ export async function setWindow(d: View, mode: WindowMode) {
 	if (mode === from) return;
 	core.state.window = mode;
 	core.mappings.clear();
-	if (parseVersion(core.sim.version).major >= 26) {
-		// Each by its names across 26.x: "Full-Screen Apps" on 26.5 (rented Mac, 24 Dec 2026).
-		const option = { full: ['Full-Screen Apps', 'Full Screen Apps'], 'ipados-windows': ['Windowed Apps'], 'stage-manager': ['Stage Manager'] }[mode as 'full'];
-		// A row of Settings' own list: its search does not always find the page (ui.ts `settings`).
-		await ui.settings(d.native, 'Multitasking & Gestures', option, true).catch((error: Error) => {
-			// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
-			if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
-				throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
-			throw error;
-		});
-	} else {
-		if (from === 'stage-manager') await ui.stageManager(d.native, false, core.target.device, core.sim.version);
-		// Out of Split View or Slide Over first: the menu offers each mode from full screen.
-		else if (from !== 'full') await ui.multitask(d.native, 'full');
-		if (mode === 'stage-manager') await ui.stageManager(d.native, true, core.target.device, core.sim.version);
-		else if (mode !== 'full') await ui.multitask(d.native, mode as 'split-half');
+	const settings = parseVersion(core.sim.version).major >= 26;
+	// On its side the tree puts the menu's items and the Home Screen's icons where they are not drawn
+	// (iPad Air, iPadOS 17.5: "Split View" pressed chose Slide Over, Contacts said at 657,140 and drawn at
+	// 178,107): turned upright for these touches, and back with the windows as they then are.
+	const menu = !settings && [from, mode].some((m) => m !== 'full' && m !== 'stage-manager');
+	const side = menu && core.state.orientation === 'landscape';
+	/** The mode the iPad may be in, whatever fails. */
+	let now = from;
+	try {
+		if (settings) {
+			if (mode !== 'full') now = mode;
+			// Each by its names across 26.x: "Full-Screen Apps" on 26.5 (rented Mac, 24 Dec 2026).
+			const option = { full: ['Full-Screen Apps', 'Full Screen Apps'], 'ipados-windows': ['Windowed Apps'], 'stage-manager': ['Stage Manager'] }[mode as 'full'];
+			// A row of Settings' own list: its search does not always find the page (ui.ts `settings`).
+			await ui.settings(d.native, 'Multitasking & Gestures', option, true).catch((error: Error) => {
+				// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
+				if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
+					throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
+				throw error;
+			});
+		} else {
+			if (side) await d.turn('portrait');
+			if (from === 'stage-manager') await stageManager(d, false);
+			// Out of Split View or Slide Over first: the menu offers each mode from full screen.
+			else if (from !== 'full') await hands.multitask(d.native, 'full');
+			if (from !== 'full' && mode !== 'full') await until(`the browser's window to be whole after ${from}`, 10000, () => isWhole(d, hands));
+			if (mode !== 'full') now = mode;
+			if (mode === 'stage-manager') await stageManager(d, true);
+			else if (mode !== 'full') await hands.multitask(d.native, mode as 'split-half');
+			if (side) await d.turn('landscape');
+		}
+		await delay(1000);
+		let own = await hands.appWindow(d.native);
+		const { screen } = await d.screenPoints();
+		// Halves chosen upright are 490 of 820 points, and 795 of 1180 once the iPad is on its side again (iPad
+		// Air, iPadOS 17.5): the divider is then drawn to the middle, as a person does.
+		if (mode === 'split-half' && !windowFits(mode, own, screen)) {
+			await hands.divide(d.native, 0.5);
+			own = await hands.appWindow(d.native);
+		}
+		// iPadOS 26 gives an app the window it last had, which may be as large as the screen (the 26.5 iPad on
+		// the rented Mac, 24 Dec 2026: Windowed Apps on, Safari's window 820x1180 on an 820x1180 screen, only
+		// its corner showing): made smaller as a person does it, by that corner.
+		if (settings && mode !== 'full' && windowFits('full', own, screen)) {
+			await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4));
+			own = await hands.appWindow(d.native);
+		}
+		if (!windowFits(mode, own, screen))
+			throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
+	} catch (error) {
+		// What went wrong is told, not what follows from it: the next reset starts from the window there is.
+		// A mode that is a setting may be on with the window still whole: it stays known until it is off.
+		const setting = settings || now === 'stage-manager';
+		core.state.window = !setting && (await isWhole(d, hands).catch(() => false)) ? 'full' : now;
+		if (side) await d.turn('landscape').catch((e: Error) => console.log(`After it the iPad did not turn back: ${e.message}`));
+		throw error;
 	}
-	await delay(1000);
-	let own = await ui.appWindow(d.native);
-	const { screen } = await d.screenPoints();
-	// iPadOS 26 gives an app the window it last had, which may be as large as the screen (the 26.5 iPad on
-	// the rented Mac, 24 Dec 2026: Windowed Apps on, Safari's window 820x1180 on an 820x1180 screen, only
-	// its corner showing): made smaller as a person does it, by that corner.
-	if (parseVersion(core.sim.version).major >= 26 && mode !== 'full' && windowFits('full', own, screen)) {
-		await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4));
-		own = await ui.appWindow(d.native);
-	}
-	if (!windowFits(mode, own, screen))
-		throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
 	core.context = undefined;
 	await d.toWeb();
+}
+
+async function isWhole(d: View, hands: Pick<typeof ui, 'appWindow'>): Promise<boolean> {
+	const { screen } = await d.screenPoints();
+	return windowFits('full', await hands.appWindow(d.native), screen);
+}
+
+/**
+ * Stage Manager on iPadOS 16 to 18, by SpringBoard's own setting: on the simulator
+ * Control Center comes down without any of its controls (iPad Air, iPadOS 17.5: 8 pulls of 8, upright and
+ * turned, rented Mac, 26 Dec 2026), and Settings has no page for it. The system takes the setting at once;
+ * the window it then gives is checked above, so an iPad that versions.ts lists wrongly still fails.
+ */
+async function stageManager(d: View, on: boolean) {
+	await d.sim().spawnProcess(['defaults', 'write', 'com.apple.springboard', 'SBChamoisWindowingEnabled', '-bool', on ? 'YES' : 'NO']);
+	await delay(1500);
+	await d.native.browser.execute('mobile: activateApp', { bundleId: d.native.bundle });
+	await delay(1500);
 }
 
 /** Where this run's windows stopped, upright and turned (windowSize.ts). */

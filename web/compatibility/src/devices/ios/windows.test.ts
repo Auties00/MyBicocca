@@ -1,0 +1,118 @@
+// The window modes of iPads before iPadOS 26, against an iPad that can fail at any step: what the suite
+// then believes must be what stands there, or the next scenarios run in a window nobody asked for.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { WindowMode } from '../device.ts';
+import { setWindow } from './windows.ts';
+
+type Step = `menu's ${WindowMode}` | `menu's ${WindowMode} does nothing` | 'turn' | 'activate';
+
+/** An iPad with one window: what stands on it, what was done to it, and the steps that fail once each. */
+function ipad(side: boolean) {
+	const real = { side, window: 'full' as WindowMode, stage: false, done: [] as string[] };
+	const failing = new Set<Step>();
+	const fails = (step: Step) => failing.delete(step);
+	const screen = () => (real.side ? { width: 1180, height: 820 } : { width: 820, height: 1180 });
+	const core = {
+		sim: { version: '17.5' },
+		target: { device: 'iPad Air (5th generation)' },
+		state: { window: 'full' as WindowMode, orientation: side ? 'landscape' : 'portrait' },
+		mappings: new Map()
+	};
+	const hands = {
+		appWindow: async () => {
+			const { width, height } = screen();
+			if (real.stage) return { x: 60, y: 60, width: width - 120, height: height - 120 };
+			if (real.window === 'full') return { x: 0, y: 0, width, height };
+			if (real.window === 'slide-over') return { x: 0, y: 20, width: 320, height: height - 40 };
+			return { x: 0, y: 0, width: width * (real.window === 'split-half' ? 0.49 : 0.32), height };
+		},
+		multitask: async (_: unknown, mode: WindowMode) => {
+			assert.equal(real.side, false, 'the menu is only touched on an upright iPad');
+			if (fails(`menu's ${mode}`)) throw new Error(`no ${mode} in the menu`);
+			if (!fails(`menu's ${mode} does nothing`)) real.window = mode;
+		},
+		divide: async () => {}
+	};
+	const d = {
+		core,
+		toWeb: async () => {},
+		screenPoints: async () => ({ screen: screen() }),
+		turn: async (to: 'portrait' | 'landscape') => {
+			core.state.orientation = to;
+			if (fails('turn')) throw new Error(`not turned ${to}`);
+			real.side = to === 'landscape';
+		},
+		sim: () => ({ spawnProcess: async (args: string[]) => void real.done.push(args.at(-1)!) }),
+		native: {
+			bundle: 'com.apple.mobilesafari',
+			browser: {
+				execute: async () => {
+					if (fails('activate')) throw new Error('not brought forward');
+					real.stage = real.done.at(-1) === 'YES';
+				}
+			}
+		}
+	};
+	const set = (mode: WindowMode, ...steps: Step[]) => {
+		for (const step of steps) failing.add(step);
+		return setWindow(d as unknown as Parameters<typeof setWindow>[0], mode, hands as unknown as Parameters<typeof setWindow>[2]);
+	};
+	/** The way back to the whole screen that the next reset takes, only where the suite believes in another window. */
+	const reset = async () => {
+		if (core.state.window !== 'full') await set('full');
+		assert.deepEqual({ window: real.window, stage: real.stage, side: real.side }, { window: 'full', stage: false, side });
+	};
+	return { real, core, set, reset };
+}
+
+test('window modes before iPadOS 26', { concurrency: true }, async (t) => {
+	const cases: Promise<void>[] = [];
+	const it = (name: string, run: () => Promise<void>) => void cases.push(t.test(name, run));
+	for (const side of [false, true])
+		for (const mode of ['split-half', 'split-third', 'slide-over', 'stage-manager'] as const)
+			it(`${mode} and back, ${side ? 'on its side' : 'upright'}`, async () => {
+				const { real, set, reset } = ipad(side);
+				await set(mode);
+				assert.equal(real.stage ? 'stage-manager' : real.window, mode);
+				assert.equal(real.side, side);
+				await reset();
+			});
+	it('"Full Screen" pressed and the window still half', async () => {
+		const { core, set, reset } = ipad(false);
+		await set('split-half');
+		await assert.rejects(set('full', "menu's full does nothing"), /not full/);
+		assert.equal(core.state.window, 'split-half');
+		await reset();
+	});
+	it('not turned upright on the way back', async () => {
+		const { core, set, reset } = ipad(true);
+		await set('split-half');
+		await assert.rejects(set('full', 'turn'), /not turned portrait/);
+		assert.deepEqual(core.state, { window: 'split-half', orientation: 'landscape' });
+		await reset();
+	});
+	it('Stage Manager set, the browser not brought forward and its window still whole', async () => {
+		const { real, core, set, reset } = ipad(false);
+		await assert.rejects(set('stage-manager', 'activate'), /not brought forward/);
+		assert.equal(core.state.window, 'stage-manager');
+		await reset();
+		assert.equal(real.done.at(-1), 'NO');
+	});
+	it('from a half to Stage Manager, the menu without its item', async () => {
+		const { real, core, set, reset } = ipad(false);
+		await set('split-half');
+		await assert.rejects(set('stage-manager', "menu's full"), /no full in the menu/);
+		assert.equal(core.state.window, 'split-half');
+		assert.deepEqual(real.done, []);
+		await reset();
+	});
+	it('from a half to Slide Over, the second menu without its item', async () => {
+		const { core, set, reset } = ipad(false);
+		await set('split-half');
+		await assert.rejects(set('slide-over', "menu's slide-over"), /no slide-over in the menu/);
+		assert.equal(core.state.window, 'full');
+		await reset();
+	});
+	await Promise.all(cases);
+});

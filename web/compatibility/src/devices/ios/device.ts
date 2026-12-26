@@ -1105,7 +1105,8 @@ return true;`,
 		return /LANDSCAPE/i.test(await this.driver.getOrientation()) ? 'landscape' : 'portrait';
 	}
 
-	private async turn(to: 'portrait' | 'landscape') {
+	/** Also for the windows (windows.ts), whose touches need an upright screen. */
+	async turn(to: 'portrait' | 'landscape') {
 		const { core } = this;
 		core.state.orientation = to;
 		core.mappings.clear();
@@ -1117,6 +1118,8 @@ return true;`,
 		}
 		await until(`the device to turn ${to}`, 30000, async () => {
 			if ((await this.readOrientation()) !== to) return false;
+			// Half of a screen on its side is higher than wide: such a window says nothing of the turn.
+			if (core.state.window !== 'full') return true;
 			const v = await this.viewport();
 			return v.innerWidth > v.innerHeight === (to === 'landscape');
 		});
@@ -1433,15 +1436,15 @@ return true;`,
 			core.installed = undefined;
 			core.scale = undefined;
 			await reboot(core.sim.udid, core.configured, this.token);
-			// What a reboot keeps (Safari's per-site settings, accessibility defaults, iPadOS 26's
-			// windowing setting) stays known, so that `reset` puts it back; the rest is the configuration's.
+			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
+			// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
 			const before = core.state;
 			core.state = {
 				...core.baseline(),
 				reducedMotion: before.reducedMotion,
 				zoom: before.zoom,
 				desktopSite: before.desktopSite,
-				window: parseVersion(core.sim.version).major >= 26 ? before.window : 'full'
+				window: parseVersion(core.sim.version).major >= 26 || before.window === 'stage-manager' ? before.window : 'full'
 			};
 			await core.session();
 			await show(core, this.sim());
