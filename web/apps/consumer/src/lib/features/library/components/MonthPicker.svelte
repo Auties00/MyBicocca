@@ -238,4 +238,17 @@
 			transition: none;
 		}
 	}
+
+	/* On a zoomed page the month has a line of its own over its two arrows. */
+	@media (width < 280px) {
+		.switcher {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.title {
+			flex: 1 1 100%;
+			min-inline-size: 0;
+		}
+	}
 </style>

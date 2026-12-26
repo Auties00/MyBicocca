@@ -183,11 +183,60 @@ it.each([
 	['features/attendance/components/CourseDetail.svelte', '.compact-text', { flex: '1 1 8rem' }],
 	['features/quiz/components/ReviewPage.svelte', '.figure', { 'flex-wrap': 'wrap' }],
 	['features/quiz/components/ChoiceAnswer.svelte', '.label', { 'grid-area': '2 / 1 / 3 / -1' }],
+	['features/assignment/components/FileList.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
+	['features/assignment/components/DraftFiles.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
+	[
+		'features/course/components/content/FolderDialog.svelte',
+		'.text',
+		{ 'grid-area': '2 / 1 / 3 / -1' }
+	],
 	['features/course/components/ContinueWatching.svelte', '.actions', { 'flex-wrap': 'wrap' }]
 ])('in a zoomed page the words of %s %s have room', (component, name, rule) => {
 	expect(styles(component, name, 195)).toMatchObject(rule);
 	expect(styles(component, name, 320)).not.toMatchObject(rule);
 });
+
+/* "Bicocca" and "frequentate" lost a letter there, or ran into the words beside them. */
+it('in a zoomed page a menu has its name whole, and each figure of an attendance its own row', () => {
+	const menu = (name: string, width: number) =>
+		styles('features/mensa/components/MensaPage.svelte', name, width);
+	expect(menu('.intro-kicker-row', 195)['flex-wrap']).toBe('wrap');
+	expect(menu('.intro-kicker-row', 320)).not.toHaveProperty('flex-wrap');
+	expect(menu('.intro-kicker-row > div', 195)).toEqual({
+		flex: '1 1 6rem',
+		'min-inline-size': '0',
+		'overflow-wrap': 'anywhere'
+	});
+	const columns = (width: number) =>
+		styles('features/attendance/components/CourseDetail.svelte', '.stats', width)[
+			'grid-template-columns'
+		];
+	expect(columns(195)).toBe('minmax(0, 1fr)');
+	expect(columns(320)).toBe('repeat(2, minmax(0, 1fr))');
+});
+
+it.each([
+	['features/profile/components/CourseDetail.svelte', '.outcome', '.when'],
+	['features/library/components/ZoneStep.svelte', '.zone', '.text'],
+	['features/appointments/components/MonthCalendar.svelte', '.switcher', '.title'],
+	['features/library/components/MonthPicker.svelte', '.switcher', '.title'],
+	['features/appointments/components/BookingPage.svelte', '.bar', '.bar-text']
+])(
+	'in a zoomed page the words in the row of %s %s have a line of their own',
+	(page, row, words) => {
+		const least = (width: number) => {
+			const { flex = '', 'flex-basis': basis = flex.split(' ')[2] } = styles(page, words, width);
+			return basis;
+		};
+		expect(styles(page, row, 195)).toMatchObject({ display: 'flex', 'flex-wrap': 'wrap' });
+		// 195 px less the page's edges and the card's leave about 130.
+		expect(['100%', '8rem']).toContain(least(195));
+		// A word wider than the line breaks instead of leaving the card ("settembre" at 130 px).
+		expect(styles(page, words, 130)['min-inline-size']).toBe('0');
+		expect(styles(page, row, 320)['flex-wrap']).toBeUndefined();
+		expect(least(320)).toBeUndefined();
+	}
+);
 
 it('two buttons of a decision stand one above the other where a word fits neither', () => {
 	const at = (width: number) =>

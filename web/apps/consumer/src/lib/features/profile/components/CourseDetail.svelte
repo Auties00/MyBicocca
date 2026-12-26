@@ -444,4 +444,19 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
+
+	/* On a zoomed page "Superato" has no room between the tick and the mark: it goes under both. */
+	@media (width < 320px) {
+		.outcome {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.when {
+			order: 1;
+			flex-basis: 100%;
+			min-inline-size: 0;
+		}
+	}
 </style>

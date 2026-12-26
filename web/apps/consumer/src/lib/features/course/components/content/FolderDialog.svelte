@@ -189,4 +189,15 @@
 			line-clamp: none;
 		}
 	}
+
+	/* On a zoomed page the name goes under the icon and the button: between them it had three letters' width. */
+	@media (width < 280px) {
+		.text {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.action {
+			grid-column: 3;
+		}
+	}
 </style>

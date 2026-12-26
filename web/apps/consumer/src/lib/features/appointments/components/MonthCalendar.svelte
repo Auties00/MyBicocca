@@ -325,4 +325,17 @@
 	:global(html[data-large-text]) .day {
 		font-size: min(0.875rem, 5.6vw);
 	}
+
+	/* On a zoomed page the month has a line of its own over its two arrows. */
+	@media (width < 280px) {
+		.switcher {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.title {
+			flex: 1 1 100%;
+			min-inline-size: 0;
+		}
+	}
 </style>
