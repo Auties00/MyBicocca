@@ -94,11 +94,11 @@
 {:else}
 	<div class="when">
 		{#if durations.length > 0}
-			<fieldset class="card">
-				<legend class="card-title">
+			<section class="card" aria-labelledby="{id}-duration">
+				<h2 class="card-title" id="{id}-duration">
 					<IconHourglass aria-hidden="true" />{m.library_duration()}
-				</legend>
-				<div class="chips">
+				</h2>
+				<div class="chips" role="radiogroup" aria-labelledby="{id}-duration">
 					{#each durations as option (option)}
 						<label class="chip">
 							<input
@@ -112,7 +112,7 @@
 						</label>
 					{/each}
 				</div>
-			</fieldset>
+			</section>
 		{/if}
 
 		<div class="layout">
@@ -280,14 +280,7 @@
 		color: var(--accent-text);
 	}
 
-	/* Floated, the legend lays out like the other cards' titles, inside the card. */
-	legend.card-title {
-		float: left;
-		inline-size: 100%;
-	}
-
 	.chips {
-		clear: both;
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
