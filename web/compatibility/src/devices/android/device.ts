@@ -39,7 +39,7 @@ import {
 	type Settings,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked } from '../clicked.ts';
+import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
@@ -1456,8 +1456,9 @@ export class AndroidDevice implements Device {
 	 * Waits until the marked control's box is the same in two looks (`holdsStill`). Whether it held
 	 * still: only then is it proven once more (`#prove`, from the start: seek,
 	 * the three markers in one column, gone, the box unchanged), and pressed once, where that second
-	 * proof found it. A control that never holds still fails as it was; nothing is pressed twice, and
-	 * a set of markers seen only in part is never taken for the control.
+	 * proof found it. A control that never holds still fails as it was, and a set of markers seen only
+	 * in part is never taken for the control. A press is made twice only where its first click reached
+	 * something else while the page still moved (`press`, devices/clicked.ts `ClickedElsewhere`).
 	 */
 	#stillAgain(): Promise<boolean> {
 		return holdsStill(
@@ -1520,13 +1521,21 @@ export class AndroidDevice implements Device {
 		return this.#proven(what);
 	}
 
-	async press(what: { css: string; text?: string }): Promise<void> {
+	async press(what: { css: string; text?: string }, again = false): Promise<void> {
 		const at = await this.#proven(what);
 		const armed = await armClick(this);
 		this.#actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
-		// Ended by its click (devices/clicked.ts): nothing may scroll before it.
-		const note = await clicked(this, what, armed);
+		// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached something
+		// else is no press made: once more when the page holds still, and said with the scenario.
+		const note = await clicked(this, what, armed).catch(async (error: unknown) => {
+			if (again || !(error instanceof ClickedElsewhere) || !(await this.#stillAgain())) throw error;
+			const line = `${error.message}: pressed once more when the page held still`;
+			console.log(line);
+			this.#actionNotes.push(line);
+			await this.press(what, true);
+			return undefined;
+		});
 		if (note) console.log(`${describeControl(what)}: ${note}`);
 	}
 

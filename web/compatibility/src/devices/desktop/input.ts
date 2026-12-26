@@ -171,10 +171,17 @@ async function tap(w: InputWindow, x: number, y: number) {
 	}
 }
 
-export async function press(w: InputWindow, what: { css: string; text?: string }) {
+/**
+ * Presses the control at its centre. `beforeTap` runs once the control is sought and marked, just before the tap
+ * (the press's count is armed there, so that it knows the control and the seek's own scroll is behind it); its
+ * answer is given back.
+ */
+export async function press<T>(w: InputWindow, what: { css: string; text?: string }, beforeTap?: () => Promise<T>): Promise<T | undefined> {
 	const { x, y } = await seekCentre(w, what);
 	checkpoint();
+	const before = beforeTap ? await beforeTap() : undefined;
 	await tap(w, x, y);
+	return before;
 }
 
 /** Keys pressed together, in order, released in reverse: a chord such as Shift+Tab. */

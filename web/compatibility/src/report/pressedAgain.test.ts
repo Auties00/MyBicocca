@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { CTRFReport } from 'ctrf';
+import { pressedAgain } from './summary.ts';
+
+test('the presses made once more are counted from the scenarios\u2019 notes, one per note', () => {
+	const again = 'main button "Accedi con UniMiB": its click reached p "Accedi", not the control; the page had moved 120 ms before the press: pressed once more when the page held still';
+	const report = {
+		results: {
+			tests: [
+				{ name: 'layer onboarding-mensa', status: 'passed', duration: 1, extra: { notes: [again, 'Asked for the mobile site'] } },
+				{ name: 'flow sign-in', status: 'passed', duration: 1, extra: { notes: [again, again] } },
+				{ name: 'flow history', status: 'passed', duration: 1, extra: { notes: ['Asked for the mobile site'] } },
+				{ name: 'the browser starts', status: 'passed', duration: 1 }
+			]
+		}
+	} as unknown as CTRFReport;
+	assert.deepEqual(pressedAgain(report), ['layer onboarding-mensa', 'flow sign-in', 'flow sign-in']);
+});

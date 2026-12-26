@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armClick, clicked } from './clicked.ts';
+import { armClick, clicked, ClickedElsewhere } from './clicked.ts';
 import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
 const what = { css: 'main button', text: 'Avanti' };
-const none: PressSeen = { doc: 'a', down: null, up: null, cancelled: false, click: null, prevented: false, held: 0 };
+const none: PressSeen = { doc: 'a', down: null, up: null, cancelled: false, click: null, away: null, stillFor: 5000, movedAfter: null, twoPlaces: null, prevented: false, held: 0 };
 const up: PressSeen = { ...none, down: 'BUTTON "Avanti"', up: 'BUTTON "Avanti"' };
 
 /** A device whose page answers `pressSeen` with each of `answers` in turn, the last one from then on. */
@@ -78,4 +78,31 @@ test('a device that died is not taken for a page that went', async () => {
 	await assert.rejects(clicked(device([new DeviceDied('gone')]), what, 'a'), DeviceDied);
 	await assert.rejects(armClick({ call: (async () => Promise.reject(new DeviceDied('gone'))) as never }), DeviceDied);
 	assert.equal(await armClick({ call: (async () => Promise.reject(Error('not now'))) as never }), null);
+});
+
+test("a click that reached something else: the Firefox 122 phone's trace, where the page stood still and moved at the touch, fails", async () => {
+	// android-32-phone-firefox-1, CI run 51915312630, layer onboarding-mensa: no scroll for 1.6 s, then back to the top
+	// 6 ms before the touch, and the finger meant for "Accedi con UniMiB" came down on the step's text.
+	const text = 'p "Accedi direttamente su UniMiB: credenziali di A"';
+	const aimed = { css: 'main button', text: 'Accedi con UniMiB' };
+	const atTouch: PressSeen = { ...none, down: text, up: text, click: text, away: text, stillFor: 1647, movedAfter: 41, twoPlaces: { scrollY: 50, pageTop: 0 } };
+	await assert.rejects(clicked(device([atTouch]), aimed, 'a'), (error: unknown) => {
+		assert.ok(!(error instanceof ClickedElsewhere), 'no second press: a student would miss too');
+		assert.match(String((error as Error).message), /main button "Accedi con UniMiB": its click reached p "Accedi direttamente su UniMiB: credenziali di A", not the control \(finger down on p "Accedi.*\); the page stood at two places before the press: scrolled 50 px, its visible part at 0 px: the page had not scrolled for 1647 ms and scrolled at the touch, 41 ms after the press was ordered/);
+		return true;
+	});
+	// Still for longer, nothing moving, the click elsewhere all the same: a failure too, said so.
+	await assert.rejects(clicked(device([{ ...atTouch, movedAfter: null }]), aimed, 'a'), /, the page not having scrolled for 1647 ms$/);
+});
+
+test('a click that reached something else on a page still moving when the press was ordered is pressed once more', async () => {
+	const text = 'p "Accedi direttamente su UniMiB: credenziali di A"';
+	const aimed = { css: 'main button', text: 'Accedi con UniMiB' };
+	const tooSoon: PressSeen = { ...none, down: text, up: text, click: text, away: text, stillFor: 120, movedAfter: 15 };
+	await assert.rejects(
+		clicked(device([tooSoon]), aimed, 'a'),
+		(error: unknown) => error instanceof ClickedElsewhere && /; the page had moved 120 ms before the press$/.test((error as Error).message)
+	);
+	// The same click on the button itself ends the press as before.
+	assert.equal(await clicked(device([{ ...up, click: 'BUTTON "Accedi con UniMiB"' }]), aimed, 'a'), undefined);
 });

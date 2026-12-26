@@ -1003,8 +1003,8 @@ class Desktop implements DesktopDevice {
 
 	press(what: { css: string; text?: string }): Promise<void> {
 		return this.guard(async () => {
-			const armed = await armClick(this);
-			await input.press(this, what);
+			// Armed between the seek and the tap: the count then knows the control, and the seek's scroll is behind it.
+			const armed = (await input.press(this, what, () => armClick(this))) ?? null;
 			// Ended by its click (devices/clicked.ts), as on the phones: nothing may scroll before it.
 			const note = await clicked(this, what, armed);
 			if (note) console.log(`${describeControl(what)}: ${note}`);

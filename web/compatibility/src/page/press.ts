@@ -4,6 +4,7 @@
 // option was not chosen, the link not followed (Android Firefox, CI run 51860677083). `pressArm` starts
 // counting, in the page's document and every same-origin frame's; `pressSeen` says what came since.
 import { describe, documents } from './dom.ts';
+import { TARGET } from './contract.ts';
 import { documentId } from './state.ts';
 
 /** What reached the page since `pressArm`: where the finger went down and up, a cancel, the click. */
@@ -14,6 +15,23 @@ export interface PressSeen {
 	up: string | null;
 	cancelled: boolean;
 	click: string | null;
+	/**
+	 * What the click reached where that is neither the control the press was aimed at nor inside it: the page
+	 * moved under the finger as it came down (Firefox 122 scrolled back to the top 6 ms before the touch, and the
+	 * click went to the paragraph where "Accedi con UniMiB" had stood, android-32-phone-firefox-1, CI run
+	 * 51915312630). Null where it reached the control, or where no control was marked or it is gone.
+	 */
+	away: string | null;
+	/** How long the page had not scrolled when the press was armed (ms; since the page loaded, where it never did). */
+	stillFor: number;
+	/** When the page first scrolled after the press was armed (ms after it), or null: it moved under the finger. */
+	movedAfter: number | null;
+	/**
+	 * Where the page stood at the arm by its scroll and by its visible part, where the two disagree: Firefox 122 kept
+	 * `visualViewport.offsetTop` at -50 against a `scrollY` of 50 for as long as nobody touched the page, and the
+	 * touch put them together, moving the page under the finger (CI run 51921184939). Null where they agree.
+	 */
+	twoPlaces: { scrollY: number; pageTop: number } | null;
 	/** The page kept the click from coming itself: a touchstart or touchend whose default it prevented. */
 	prevented: boolean;
 	/**
@@ -41,12 +59,35 @@ const listening = new WeakSet<Document>();
 const name = (target: EventTarget | null) =>
 	target && (target as Node).nodeType === Node.ELEMENT_NODE ? describe(target as Element) : 'the page';
 
+/**
+ * Whether a click reached the control: on it or inside it, on a label for it, or on a box around it where the
+ * click's point lies in the control's own box (a control drawn over its parent's stretch, as `seek` allows). A
+ * box around it hit elsewhere, the page moved under the finger to a gap between other things, is not.
+ */
+function reached(target: Element | null, control: Element, event: MouseEvent): boolean {
+	if (!target) return false;
+	if (control.contains(target) || target.closest('label')?.control === control) return true;
+	if (!target.contains(control)) return false;
+	const r = control.getBoundingClientRect();
+	return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+}
+
 /** Listens once per document; what each hears goes to this window's count, while one is armed. */
 function listen(doc: Document) {
 	const view = doc.defaultView;
 	if (!view || listening.has(doc)) return;
 	listening.add(doc);
 	const options = { capture: true, passive: true };
+	// Any scroll, the page's or a box's (scroll events do not bubble, but are heard as they come down).
+	view.addEventListener(
+		'scroll',
+		() => {
+			lastMove = performance.now();
+			// Only a scroll before the click came: one the click itself caused is not the page moving under the finger.
+			if (window.__ciPress && window.__ciPress.click === null && window.__ciPress.movedAfter === null) window.__ciPress.movedAfter = Math.round(lastMove - armedAt);
+		},
+		options
+	);
 	view.addEventListener(
 		'pointerdown',
 		(event) => {
@@ -71,7 +112,15 @@ function listen(doc: Document) {
 	view.addEventListener(
 		'click',
 		(event) => {
-			if (window.__ciPress) window.__ciPress.click = name(event.target);
+			// Only the first click after the arm is the finger's: the app may click on its own inside the press
+			// (a button that opens a file input, a download link added and clicked, a label's field).
+			if (!window.__ciPress || window.__ciPress.click !== null) return;
+			window.__ciPress.click = name(event.target);
+			// The control marked as the click comes, before the app hears it: whatever the order of arm and seek.
+			const control = marked();
+			const target = event.target as Node | null;
+			const element = target && target.nodeType === Node.ELEMENT_NODE ? (target as Element) : null;
+			window.__ciPress.away = control && control.isConnected && !reached(element, control, event as MouseEvent) ? name(event.target) : null;
 		},
 		options
 	);
@@ -97,9 +146,25 @@ export function listenForPresses() {
 	listen(document);
 }
 
+/** The control `seek` marked, in any document: what a press's click must reach. */
+function marked(): Element | null {
+	for (const doc of documents()) {
+		const found = doc.querySelector('[' + TARGET + ']');
+		if (found) return found;
+	}
+	return null;
+}
+
+/** When the page last scrolled, and when the press was armed (performance.now()). */
+let lastMove: number | undefined;
+let armedAt = 0;
+
 /** Starts counting what the next press brings; this document's id, to tell it from the next one. */
 export function pressArm(): string {
-	window.__ciPress = { down: null, up: null, cancelled: false, click: null, prevented: false };
+	armedAt = performance.now();
+	const v = window.visualViewport;
+	const twoPlaces = v && Math.abs(v.pageTop - scrollY) > 1 ? { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) } : null;
+	window.__ciPress = { down: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false };
 	for (const doc of documents()) listen(doc);
 	held = 0;
 	ticked = performance.now();
