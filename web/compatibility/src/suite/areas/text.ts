@@ -14,7 +14,7 @@ import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { named, PHONE, type Box } from '../boxes.ts';
-import { openPin } from '../layers.ts';
+import { layerNamed, openLayer, openPin } from '../layers.ts';
 import { Env } from '../../config/env.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
@@ -190,6 +190,12 @@ area(() => {
 			if (Math.abs(after - expected) > expected * 0.15)
 				throw Error(`Zoom ${zoom}% did not reach the page: it is ${after}px wide, ${before}px at 100% (about ${Math.round(expected)} expected)`);
 			await auditAll(d, c.site, `zoom ${zoom}%`);
+			// The sheet with the most beside each other: a box, a name, two buttons, a level further in.
+			if (zoom === 300) {
+				await openLayer(d, c.site, layerNamed('calendars'));
+				const off = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('A button off'));
+				if (off.length) throw Error(`the calendars at zoom ${zoom}%: ${off.join(' || ')}`);
+			}
 		});
 
 	for (const fontSize of [20, 24])
