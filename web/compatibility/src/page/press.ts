@@ -12,6 +12,8 @@ export interface PressSeen {
 	/** This document's id: another one means the press left the page. */
 	doc: string;
 	down: string | null;
+	/** Whether the finger came down on the control the press was aimed at (`reached`); null where none was marked or it is gone. */
+	downOnControl: boolean | null;
 	up: string | null;
 	cancelled: boolean;
 	click: string | null;
@@ -91,7 +93,12 @@ function listen(doc: Document) {
 	view.addEventListener(
 		'pointerdown',
 		(event) => {
-			if (window.__ciPress) window.__ciPress.down = name(event.target);
+			if (!window.__ciPress) return;
+			window.__ciPress.down = name(event.target);
+			const control = marked();
+			const target = event.target as Node | null;
+			const element = target && target.nodeType === Node.ELEMENT_NODE ? (target as Element) : null;
+			window.__ciPress.downOnControl = control && control.isConnected ? reached(element, control, event) : null;
 		},
 		options
 	);
@@ -164,7 +171,7 @@ export function pressArm(): string {
 	armedAt = performance.now();
 	const v = window.visualViewport;
 	const twoPlaces = v && Math.abs(v.pageTop - scrollY) > 1 ? { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) } : null;
-	window.__ciPress = { down: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false };
+	window.__ciPress = { down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false };
 	for (const doc of documents()) listen(doc);
 	held = 0;
 	ticked = performance.now();
