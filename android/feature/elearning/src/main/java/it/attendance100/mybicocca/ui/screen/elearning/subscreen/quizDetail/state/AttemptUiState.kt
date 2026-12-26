@@ -8,12 +8,14 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.L
 
 /**
  * The attempt flow as the quiz sheet renders it: [Idle] when no attempt is open, [Loading]
- * while one starts or its data is fetched, [InProgress] for a live attempt, [Submitting] while
+ * while one starts or a review is fetched, [Resuming] while one already begun is opened again, which
+ * the student may walk away from, [InProgress] for a live attempt, [Submitting] while
  * it finishes, and [Reviewing] for a finished attempt's read-only review.
  */
 sealed interface AttemptUiState {
     data object Idle : AttemptUiState
     data object Loading : AttemptUiState
+    data object Resuming : AttemptUiState
 
     /**
      * A live attempt showing [page]; [answers] and [flagged] accumulate across page loads.

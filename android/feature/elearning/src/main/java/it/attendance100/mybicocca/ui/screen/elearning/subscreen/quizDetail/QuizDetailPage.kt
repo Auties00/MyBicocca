@@ -167,7 +167,9 @@ fun QuizDetailPage(
         val lastInProgress = rememberLastNonNull(inProgress)
         val lastReview = rememberLastNonNull(reviewing?.review)
 
-        val showAttemptLoading = rememberMinDurationLoading(attemptUi == AttemptUiState.Loading)
+        val showAttemptLoading = rememberMinDurationLoading(
+            attemptUi == AttemptUiState.Loading || attemptUi == AttemptUiState.Resuming
+        )
 
         val page = when {
             confirmSubmit -> QuizSheetPage.ConfirmSubmit
