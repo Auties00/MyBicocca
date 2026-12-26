@@ -361,4 +361,11 @@
 		gap: 14px;
 		padding: 8px 4px;
 	}
+
+	/* In a zoomed page the search has 30 px beside the menu. */
+	@media (width < 320px) {
+		.filters {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

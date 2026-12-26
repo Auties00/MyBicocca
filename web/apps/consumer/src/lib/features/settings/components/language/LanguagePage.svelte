@@ -206,4 +206,17 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 	}
+
+	/* On a zoomed page the words go under the flag and the choice. */
+	@media (width < 280px) {
+		.row {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.text {
+			order: 1;
+			flex-basis: 100%;
+		}
+	}
 </style>

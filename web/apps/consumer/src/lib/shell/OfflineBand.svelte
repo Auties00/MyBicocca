@@ -131,6 +131,17 @@
 		}
 	}
 
+	/* An iPhone's page zoomed to 300 % is 125 px wide: beside the icon "offline" needs the margins too. */
+	@media (width < 187px) {
+		.anchor {
+			padding-inline: 4px;
+		}
+
+		.band {
+			padding-inline: 8px;
+		}
+	}
+
 	.band :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;

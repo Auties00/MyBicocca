@@ -293,6 +293,21 @@
 		}
 	}
 
+	/* On a zoomed page an answer had a letter's width between its box and its mark: it goes under both. */
+	@media (width < 280px) {
+		.option {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.label {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.mark {
+			justify-self: end;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.knob,
 		.knob :global(.tick),

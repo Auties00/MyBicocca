@@ -163,4 +163,11 @@
 	:global(html[data-large-text]) .actions {
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.actions {
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+		}
+	}
 </style>

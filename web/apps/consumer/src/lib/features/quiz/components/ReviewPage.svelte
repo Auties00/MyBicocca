@@ -463,4 +463,11 @@
 	:global(html[data-large-text]) .value {
 		font-size: min(clamp(3.5rem, 2.8rem + 3vw, 5rem), 20vw, 90px);
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 280px) {
+		.figure {
+			flex-wrap: wrap;
+		}
+	}
 </style>

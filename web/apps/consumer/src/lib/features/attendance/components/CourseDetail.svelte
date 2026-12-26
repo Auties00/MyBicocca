@@ -542,4 +542,16 @@
 	:global(html[data-large-text]) .compact-text {
 		flex: 1 1 8rem;
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.compact {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.compact-text {
+			flex: 1 1 8rem;
+		}
+	}
 </style>

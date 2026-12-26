@@ -452,4 +452,11 @@
 			justify-self: center;
 		}
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.top {
+			flex-wrap: wrap;
+		}
+	}
 </style>

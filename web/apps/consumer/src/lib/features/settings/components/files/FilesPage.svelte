@@ -345,4 +345,19 @@
 	:global(html[data-large-text]) .value {
 		padding-inline-start: 0;
 	}
+
+	/* On a zoomed page too. */
+	@media (width < 320px) {
+		.kind {
+			flex-wrap: wrap;
+		}
+
+		.text {
+			flex-basis: 8rem;
+		}
+
+		.value {
+			padding-inline-start: 0;
+		}
+	}
 </style>

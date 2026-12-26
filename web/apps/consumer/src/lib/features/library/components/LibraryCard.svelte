@@ -190,6 +190,12 @@
 		font: var(--type-meta);
 	}
 
+	/* A building's name of one long word does not widen the page. */
+	.place > span {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+
 	.place :global(svg) {
 		flex: none;
 		inline-size: 16px;

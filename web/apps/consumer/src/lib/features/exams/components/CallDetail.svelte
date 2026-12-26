@@ -353,4 +353,15 @@
 			border-radius: calc(var(--r-lg) * 1.5);
 		}
 	}
+
+	/* The text goes under the date once a zoomed page leaves it a word's width beside it. */
+	@media (width < 320px) {
+		.when {
+			flex-wrap: wrap;
+		}
+
+		.when-text {
+			flex: 1 1 130px;
+		}
+	}
 </style>

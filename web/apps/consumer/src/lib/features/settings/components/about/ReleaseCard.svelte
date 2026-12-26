@@ -109,6 +109,7 @@
 	   word wider than the card still fits it. */
 	.titles {
 		display: grid;
+		grid-auto-columns: auto;
 		flex: 1;
 		gap: 2px;
 		min-inline-size: auto;

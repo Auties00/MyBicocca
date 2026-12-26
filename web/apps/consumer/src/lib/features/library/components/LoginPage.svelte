@@ -389,4 +389,13 @@
 		max-inline-size: 100%;
 		overflow-wrap: anywhere;
 	}
+
+	/* An address is one long word. */
+	@media (width < 320px) {
+		.outcome {
+			min-inline-size: 0;
+			max-inline-size: 100%;
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

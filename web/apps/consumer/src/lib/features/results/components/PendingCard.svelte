@@ -232,4 +232,20 @@
 			transform: none;
 		}
 	}
+
+	/* The text goes under the grade once a zoomed page leaves it a word's width beside it. */
+	@media (width < 260px) {
+		.card {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: var(--sp-2);
+		}
+
+		.card :global(.chevron) {
+			display: none;
+		}
+
+		.countdown {
+			white-space: normal;
+		}
+	}
 </style>

@@ -404,8 +404,17 @@
 
 	/* One figure to a row once two no longer fit. */
 	@container board (width < 16rem) {
-		:global(html[data-large-text]) .tiles {
+		.tiles {
 			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* The same where container queries are unknown (Safari 15, Chrome 91): the page is 32 px wider. */
+	@supports not (container-type: inline-size) {
+		@media (width < 288px) {
+			.tiles {
+				grid-template-columns: minmax(0, 1fr);
+			}
 		}
 	}
 </style>
