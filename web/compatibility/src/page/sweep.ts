@@ -1,6 +1,7 @@
 // The width sweep: opens a page in a frame and gives the frame each width in turn. The layout answers
 // a frame's size as it does a window's, in any browser, Safari included, and thousands of widths take
 // seconds. A first reading can precede what scripts lay out: only what lasts is a failure.
+import { emptyColumn } from './columns.ts';
 import { describe, overflow, pause, splits, until } from './dom.ts';
 
 /** A layer to open before the sweep, and the controls in it that must stay inside the frame. */
@@ -12,6 +13,13 @@ export interface Press {
 	controls: string[];
 }
 
+/** What a page is opened for, and the least width it may have in a window of `from` px or more. */
+export interface Least {
+	css: string;
+	from: number;
+	width: number;
+}
+
 /** A width and what was wrong at it. */
 export type Bad = [width: number, what: string];
 
@@ -19,8 +27,9 @@ const HEIGHT = 900;
 
 /**
  * Sweeps `route` (a path of this site) from `from` to `to` pixels wide, one pixel at a time. Each
- * width is checked for sideways overflow, a lost or outside control of the layer, and, at every fourth
- * width, a heading word split over lines. Returns what stayed wrong at each width, or why the sweep
+ * width is checked for sideways overflow, a lost or outside control of the layer, a main part under
+ * its least width, and, at every fourth width, a heading word split over lines and a column nothing
+ * stands in. Returns what stayed wrong at each width, or why the sweep
  * could not run.
  */
 export async function sweep(job: {
@@ -28,8 +37,9 @@ export async function sweep(job: {
 	from: number;
 	to: number;
 	press?: Press;
+	least?: Least;
 }): Promise<{ bad: Bad[]; widths: number } | { error: string }> {
-	const { route, from, to, press } = job;
+	const { route, from, to, press, least } = job;
 	const frame = document.createElement('iframe');
 	frame.style.cssText = `position:absolute;left:0;top:0;border:0;width:${from}px;height:${HEIGHT}px`;
 	document.body.append(frame);
@@ -54,9 +64,19 @@ export async function sweep(job: {
 			const wide = overflow(doc);
 			if (wide)
 				return `overflows by ${wide.scrollWidth - wide.clientWidth}px${wide.wide ? ' at ' + describe(wide.wide) : ''}`;
-			// Every fourth width: a split word lasts over many, and the map is slow to look at.
+			if (least && frame.offsetWidth >= least.from) {
+				const box = find(least.css)?.getBoundingClientRect();
+				if (!box?.width) return 'lost ' + least.css;
+				if (box.width < least.width - 1)
+					return `${least.css} is under ${least.width}px wide (${Math.round(box.width)}px)`;
+			}
+			// Every fourth width: both last over many, and the map is slow to look at.
+			const fourth = frame.offsetWidth % 4 === 0;
+			const hole = fourth && emptyColumn(doc);
+			if (hole)
+				return `nothing stands in column ${hole.column} of ${describe(hole.grid)} (${hole.empty}px empty of ${hole.columns.join(' + ')})`;
 			const heading =
-				frame.offsetWidth % 4 === 0 &&
+				fourth &&
 				[...doc.querySelectorAll('main h1, main h2')].find((e) => splits(e, range));
 			if (heading)
 				return 'a word of "' + (heading.textContent ?? '').trim().slice(0, 30) + '" split over lines';
