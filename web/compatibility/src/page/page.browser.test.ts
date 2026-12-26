@@ -2138,6 +2138,22 @@ for (const browserName of browsers)
 			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
 		});
 
+		test('focusOn puts the focus on a control where it stands, and says when it cannot', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const far = Object.assign(document.createElement('button'), { id: 'far', textContent: 'Lontano' });
+				far.style.cssText = 'position:absolute;left:0;top:4000px';
+				const off = Object.assign(document.createElement('button'), { id: 'off', textContent: 'Spento', disabled: true });
+				document.body.append(far, off);
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('focusOn', '#far'), true);
+			const after = await browser.execute(() => [document.activeElement?.id, scrollY]);
+			assert.deepEqual(after, ['far', 0]);
+			assert.equal(await call('focusOn', '#off'), false, 'a disabled control');
+			assert.equal(await call('focusOn', '#nowhere'), false, 'no such control');
+		});
+
 		test('focusTooltip says whether the focused control\u2019s tooltip stands next to it', async () => {
 			await open('checks');
 			await browser.execute(() => {
