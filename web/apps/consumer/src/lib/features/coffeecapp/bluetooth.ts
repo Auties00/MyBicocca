@@ -11,6 +11,8 @@ const SERVICE_UUID = 'e92a2ece-1440-4ede-9c6c-68b82ea22a00';
 const CHARACTERISTIC_UUID = 'e92a2ece-1440-4ede-9c6c-68b82ea22a01';
 /** A write without response has no completion worth waiting for: the link stays up this long. */
 const WRITE_SETTLE_MS = 250;
+/** A write a machine out of reach leaves hanging is given up, and with it the link: nothing stays blocked. */
+const WRITE_LIMIT_MS = 5_000;
 
 /** The slice of Web Bluetooth used here; the DOM typings don't ship it. */
 interface BluetoothCharacteristic {
@@ -100,7 +102,12 @@ export async function authorizeOfflineVend(
 			throw new BluetoothError('not_found', { cause: error });
 		}
 		const write = async (value: 'OK' | 'KO') => {
-			await characteristic.writeValueWithoutResponse(new TextEncoder().encode(value));
+			await Promise.race([
+				characteristic.writeValueWithoutResponse(new TextEncoder().encode(value)),
+				new Promise((_, reject) =>
+					setTimeout(() => reject(new DOMException(value, 'TimeoutError')), WRITE_LIMIT_MS)
+				)
+			]);
 			await new Promise((resolve) => setTimeout(resolve, WRITE_SETTLE_MS));
 		};
 

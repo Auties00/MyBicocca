@@ -11,7 +11,7 @@ function signInWith(answer: () => Promise<void>) {
 	const run = new Function(
 		'state',
 		'signInCoffeecApp',
-		`const event = { preventDefault() {} }, scope = {}, e164 = state.phone, signingIn = false;
+		`const event = { preventDefault() {} }, scope = {}, onlinked = undefined, e164 = state.phone, signingIn = false;
 		const toDataError = (error) => error, m = { coffeecapp_sign_in_failed: () => 'refused' };
 		with (state) return (async () => {${body.replace('signingIn = true;', '').replace('signingIn = false;', '')}})();`
 	);

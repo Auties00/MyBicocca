@@ -96,6 +96,20 @@ describe('authorizeOfflineVend', () => {
 		expect(write).toHaveBeenCalledOnce();
 	});
 
+	it('gives up a write that hangs, and lets go of the machine', async () => {
+		write.mockImplementation(() => new Promise(() => {}));
+		const unsure = new Error('no answer');
+		const { error } = await authorize(async () => {
+			throw unsure;
+		});
+		expect(error).toBe(unsure);
+		expect(server.disconnect).toHaveBeenCalledOnce();
+
+		const { error: unheard } = await authorize(async () => {});
+		expect((unheard as BluetoothError).failure).toBe('unconfirmed');
+		expect(server.disconnect).toHaveBeenCalledTimes(2);
+	});
+
 	it('tells a dismissed chooser from a machine that never answered', async () => {
 		requestDevice.mockRejectedValueOnce(new DOMException('cancelled', 'NotFoundError'));
 		expect(((await authorize(async () => {})).error as BluetoothError).failure).toBe('cancelled');

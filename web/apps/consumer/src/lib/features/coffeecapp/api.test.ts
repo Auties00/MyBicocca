@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoffeecAppError } from '@mybicocca/data-api/coffeecapp';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
+import { NetworkError } from '#lib/api/errors.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { linkTag, rechargeWithCard } from './api.ts';
+import { PaymentUnclearError, confirmCardRecharge, linkTag, rechargeWithCard } from './api.ts';
 import { TAG_URL_PREFIX } from './model.ts';
 
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn() }));
@@ -12,15 +13,17 @@ const failure = (status: number, code?: string) =>
 	new CoffeecAppError(new ApiFailure(status, code, code ?? `HTTP ${status}`));
 
 let tags: { addTag: ReturnType<typeof vi.fn>; removeTag: ReturnType<typeof vi.fn> };
-let payments: { rechargeWithCard: ReturnType<typeof vi.fn> };
+let payments: Record<'rechargeWithCard' | 'confirmCardRecharge', ReturnType<typeof vi.fn>>;
 let scope: SessionScope;
+
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
 	vi.spyOn(accountStore, 'secrets').mockResolvedValue({
 		coffeecApp: { uid: 'u1', accessToken: 'token', refreshToken: 'refresh' }
 	});
 	tags = { addTag: vi.fn(async () => {}), removeTag: vi.fn(async () => {}) };
-	payments = { rechargeWithCard: vi.fn() };
+	payments = { rechargeWithCard: vi.fn(), confirmCardRecharge: vi.fn() };
 	scope = {
 		account: { id: 'acct-1' },
 		api: { coffeecApp: { tags, payments } }
@@ -77,6 +80,7 @@ describe('rechargeWithCard', () => {
 		);
 		await expect(rechargeWithCard(scope, 'card', 'wallet', 50_000)).resolves.toEqual({
 			kind: 'verify',
+			uid: 'u1',
 			transactionId: 'tx-1',
 			url: 'https://bank.example/3ds'
 		});
@@ -92,5 +96,74 @@ describe('rechargeWithCard', () => {
 		await expect(rechargeWithCard(scope, 'card', 'wallet', 5_000)).resolves.toEqual({
 			kind: 'completed'
 		});
+	});
+});
+
+describe('a top-up answered with success', () => {
+	it.each(['not_verified', 'failed', 'rejected', 'error', 'pending', 'Cancelled'])(
+		'"%s" is not a paid one',
+		async (status) => {
+			payments.rechargeWithCard.mockResolvedValue({
+				status,
+				nextOperation: null,
+				transactionId: 't1',
+				url: null
+			});
+			await expect(rechargeWithCard(scope, 'card', 'wallet', 5_000)).rejects.toBeInstanceOf(
+				PaymentUnclearError
+			);
+			expect(payments.rechargeWithCard).toHaveBeenCalledOnce();
+		}
+	);
+
+	it('counts as paid with a word nobody has seen, which is logged', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		payments.rechargeWithCard.mockResolvedValue({ status: 'settled' });
+		expect(await rechargeWithCard(scope, 'card', 'wallet', 5_000)).toEqual({ kind: 'completed' });
+		expect(warn).toHaveBeenCalledWith(expect.any(String), 'settled');
+	});
+});
+
+describe('a payment without a clear answer', () => {
+	const ways = [
+		['paying', () => rechargeWithCard(scope, 'card', 'wallet', 5_000), 'rechargeWithCard'],
+		['confirming', () => confirmCardRecharge(scope, 't1'), 'confirmCardRecharge']
+	] as const;
+	const unclear = [
+		['a timeout', new DOMException('', 'TimeoutError')],
+		['a lost connection', new NetworkError('gone')],
+		['a 500', failure(500)],
+		['a 408', failure(408)],
+		['a 499', failure(499)],
+		['a broken answer', new SyntaxError('Unexpected token')]
+	] as const;
+
+	it.each(
+		ways.flatMap(([way, pay, name]) => unclear.map((what) => [way, ...what, pay, name] as const))
+	)('%s: %s may have gone through, and is sent once', async (_way, _what, error, pay, name) => {
+		payments[name].mockRejectedValue(error);
+		await expect(pay()).rejects.toBeInstanceOf(PaymentUnclearError);
+		expect(payments[name]).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(ways)('%s: a refusal is one', async (_way, pay, name) => {
+		const refused = failure(400, 'CardRefused');
+		payments[name].mockRejectedValue(refused);
+		await expect(pay()).rejects.toBe(refused);
+	});
+
+	it.each(ways)('%s: nothing is sent from a device known offline', async (_way, pay, name) => {
+		vi.stubGlobal('navigator', { onLine: false });
+		await expect(pay()).rejects.toMatchObject({ offline: true });
+		expect(payments[name]).not.toHaveBeenCalled();
+	});
+
+	it('refused as expired, and not renewed for an outage: it was not paid', async () => {
+		payments.rechargeWithCard.mockRejectedValue(failure(401));
+		Object.assign(scope.api.coffeecApp, {
+			oauth: { refreshToken: vi.fn().mockRejectedValue(failure(503)) }
+		});
+		await expect(ways[0][1]()).rejects.not.toBeInstanceOf(PaymentUnclearError);
+		expect(payments.rechargeWithCard).toHaveBeenCalledTimes(1);
 	});
 });

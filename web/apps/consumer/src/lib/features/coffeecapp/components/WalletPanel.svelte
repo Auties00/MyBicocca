@@ -3,6 +3,7 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconQrCode from '~icons/ph/qr-code';
 	import type { CoffeecAppWallet } from '@mybicocca/data-api/coffeecapp';
+	import { formatRelative } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -13,6 +14,9 @@
 
 	interface Props {
 		wallet: CoffeecAppWallet | null;
+		/** The link has ended: the balance of `updatedAt` stands, with nothing to do with it. */
+		ended: boolean;
+		updatedAt: number | undefined;
 		locale: string;
 		refreshing: boolean;
 		onrefresh: () => void;
@@ -20,7 +24,8 @@
 		ontopup: () => void;
 	}
 
-	let { wallet, locale, refreshing, onrefresh, ondispenser, ontopup }: Props = $props();
+	let { wallet, ended, updatedAt, locale, refreshing, onrefresh, ondispenser, ontopup }: Props =
+		$props();
 
 	const euros = (milli: number) => formatMilliEuros(milli, locale);
 	const low = $derived(isBelowDispenserMinimum(wallet));
@@ -28,14 +33,19 @@
 
 <Panel id="balance" title={m.coffeecapp_balance()} eyebrow hero>
 	{#snippet actions()}
-		<IconButton
-			icon={IconArrowClockwise}
-			label={m.coffeecapp_refresh()}
-			loading={refreshing}
-			onclick={onrefresh}
-		/>
+		{#if !ended}
+			<IconButton
+				icon={IconArrowClockwise}
+				label={m.coffeecapp_refresh()}
+				loading={refreshing}
+				onclick={onrefresh}
+			/>
+		{/if}
 	{/snippet}
 	<p class="balance">{euros(wallet?.totalBalance ?? 0)}</p>
+	{#if ended && updatedAt}
+		<p class="updated">{m.ui_updated_ago({ time: formatRelative(new Date(updatedAt)) })}</p>
+	{/if}
 	{#if (wallet?.subWallets.length ?? 0) > 1}
 		<ul class="sub-wallets" aria-label={m.coffeecapp_wallets()}>
 			{#each wallet?.subWallets ?? [] as sub, index (sub.id ?? index)}
@@ -49,19 +59,21 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if low}
+	{#if low && !ended}
 		<Banner tone="warning" message={m.coffeecapp_wallet_low()}>
 			{#snippet actions()}
 				<Button variant="tonal" size="sm" onclick={ontopup}>{m.coffeecapp_top_up()}</Button>
 			{/snippet}
 		</Banner>
 	{/if}
-	<div class="cta">
-		<Button variant="solid" icon={IconQrCode} onclick={ondispenser}
-			>{m.coffeecapp_dispenser_use()}</Button
-		>
-		<p>{m.coffeecapp_dispenser_use_body()}</p>
-	</div>
+	{#if !ended}
+		<div class="cta">
+			<Button variant="solid" icon={IconQrCode} onclick={ondispenser}
+				>{m.coffeecapp_dispenser_use()}</Button
+			>
+			<p>{m.coffeecapp_dispenser_use_body()}</p>
+		</div>
+	{/if}
 </Panel>
 
 <style>
@@ -70,6 +82,12 @@
 		font: var(--type-display-m);
 		font-variant-numeric: tabular-nums;
 		color: var(--text);
+	}
+
+	.updated {
+		margin: 0;
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 
 	.sub-wallets {
