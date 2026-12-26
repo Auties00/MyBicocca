@@ -6,6 +6,7 @@ import { describeControl, type Point } from '../device.ts';
 import { findMarkers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
+import { screenMayBeFilmed } from './film.ts';
 import { checkpoint } from './lease.ts';
 import { movedFrom, unanswered } from './safariDriver.ts';
 import { elementId } from './scripts.ts';
@@ -85,7 +86,8 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 		x: Math.round(offset.x + centre.x * scale),
 		y: Math.round(offset.y + centre.y * scale)
 	};
-	if (w.headless) return predicted;
+	// Proven on the screen only where it may be pictured (film.ts): elsewhere, as headless, at the centre.
+	if (w.headless || !screenMayBeFilmed()) return predicted;
 	await w.callPage('paint', []);
 	try {
 		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });

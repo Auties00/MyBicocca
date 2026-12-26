@@ -10,6 +10,16 @@ import { ffmpegPath } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
 import { onExit } from './processes.ts';
 
+/**
+ * Whether the real screen may be filmed or pictured: only on GitHub's own runners, where nothing but
+ * the browser is on it. Anywhere else (a person's computer, a rented one) the screen shows that
+ * person's other windows too, so neither film nor still of it is ever taken there, whatever is asked:
+ * pictures are the browser's own of its page (desktop/device.ts `screenshot`).
+ */
+export function screenMayBeFilmed(): boolean {
+	return process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
+}
+
 /** A part of the screen, in its pixels. */
 export interface Region {
 	x: number;
@@ -53,6 +63,7 @@ export function grabInput(system: 'linux' | 'win32', display: string, region?: R
 
 /** One still of the screen (or a part of it) as PNG. */
 export function grabStill(region?: Region): Buffer {
+	if (!screenMayBeFilmed()) throw Error("No picture of the real screen off GitHub's runners");
 	const folder = mkdtempSync(join(tmpdir(), 'ci-still-'));
 	const file = join(folder, 'still.png');
 	try {
@@ -159,6 +170,11 @@ export class Film {
 
 	async start(file: string) {
 		if (this.#child) await this.stop();
+		// A synthetic source (tests) is no screen; the real one is filmed only where nothing else is on it.
+		if (!this.input && !screenMayBeFilmed()) {
+			this.#log = "not filmed: the real screen is filmed only on GitHub's runners";
+			return;
+		}
 		this.#file = file;
 		this.#log = '';
 		const mac = process.platform === 'darwin' && !this.input;

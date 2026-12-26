@@ -46,7 +46,7 @@ import { CdpTarget, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
 import { isDead } from './errors.ts';
-import { Film, grabStill, type Region } from './film.ts';
+import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { ABANDON, checkpoint, lease } from './lease.ts';
 import {
@@ -285,7 +285,7 @@ class Desktop implements DesktopDevice {
 			!(installed.major !== undefined && installed.major < 92)
 		)
 			this.install = (url) => this.guard(() => this.openApp(url));
-		if (!options.headless && !app) {
+		if (!options.headless && !app && screenMayBeFilmed()) {
 			const film = new Film();
 			this.film = {
 				start: async (file) => {
@@ -1020,7 +1020,8 @@ class Desktop implements DesktopDevice {
 	screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {
 		return this.guard(async () => {
 			const s = await this.on();
-			if (of === 'screen' && !this.options.headless) {
+			// The real screen only where nothing else is on it (film.ts); elsewhere the page's own picture.
+			if (of === 'screen' && !this.options.headless && screenMayBeFilmed()) {
 				const rect = await s.getWindowRect();
 				const region: Region = {
 					x: Math.max(0, Math.round(rect.x * this.scale)),

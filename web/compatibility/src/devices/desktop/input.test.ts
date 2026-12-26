@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
 import { locate, swipe } from './input.ts';
@@ -48,7 +48,43 @@ const moves = (actions: unknown[]) =>
 		.filter((a) => a.type === 'pointerMove')
 		.map((a) => [a.x, a.y]);
 
+/** As on GitHub's runners, the only place the real screen may be pictured (film.ts). */
+function onGitHub() {
+	const kept = { actions: process.env.GITHUB_ACTIONS, runner: process.env.RUNNER_ENVIRONMENT };
+	before(() => {
+		process.env.GITHUB_ACTIONS = 'true';
+		process.env.RUNNER_ENVIRONMENT = 'github-hosted';
+	});
+	after(() => {
+		for (const [name, value] of [
+			['GITHUB_ACTIONS', kept.actions],
+			['RUNNER_ENVIRONMENT', kept.runner]
+		] as const)
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+	});
+}
+
+describe('a control on a window off GitHub', () => {
+	it('is taken at its centre, as headless, with no picture of the screen', async () => {
+		const kept = { actions: process.env.GITHUB_ACTIONS, runner: process.env.RUNNER_ENVIRONMENT };
+		delete process.env.GITHUB_ACTIONS;
+		try {
+			const { w } = window();
+			let pictured = false;
+			w.screenshot = async () => ((pictured = true), still(0, 0));
+			// The centre the bars formula gives: 31 + 120 and 88 + 320.
+			assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 151, y: 408 });
+			assert.equal(pictured, false, 'the screen was not pictured');
+		} finally {
+			if (kept.actions !== undefined) process.env.GITHUB_ACTIONS = kept.actions;
+			if (kept.runner !== undefined) process.env.RUNNER_ENVIRONMENT = kept.runner;
+		}
+	});
+});
+
 describe('a swipe in screen pixels on a window', () => {
+	onGitHub();
 	it('is refused until a control found by its markers told where the page is', async () => {
 		const { w } = window();
 		await assert.rejects(swipe(w as never, { x: 300, y: 700 }, { x: 300, y: 400 }, 300), /only a control found by its markers tells exactly/);
