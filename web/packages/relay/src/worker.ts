@@ -7,8 +7,9 @@ import {
 import { relay, type Env } from './handler.ts';
 import { missingAsset, type Assets } from './pages.ts';
 import { MOODLE_BROWSER_PREFIX, RELAY_PREFIX } from './protocol.ts';
+import { SentOnce } from './sentOnce.ts';
 
-export { MoodleBrowserWorker, MoodlePoolCoordinator };
+export { MoodleBrowserWorker, MoodlePoolCoordinator, SentOnce };
 
 /**
  * The Cloudflare Worker serving the relay and remote Moodle browser login Durable Objects; the

@@ -142,6 +142,26 @@ describe('createFetch', () => {
 		expect(headers.get('x-cliente')).toBe('2');
 	});
 
+	it('gives what may change something a key of its own, and a password, but nothing that only reads', async () => {
+		const { fetch, sent } = relay(() => ({}));
+		const send = createFetch({ fetch });
+		const order = 'https://unibicocca.compasscloud.it/api/order';
+		const post = { method: 'POST', body: 'x' };
+		const password = { headers: { Authorization: 'Basic bWFkZTp1cA==' } };
+		await send(order, post);
+		await send(order, post);
+		await send('https://s3w.si.unimib.it/e3rest/api/exam', { method: 'DELETE' });
+		await send('https://s3w.si.unimib.it/e3rest/api/login/jwt/new', password);
+		await send(order);
+		const timetable = '/PortaleStudentiUnimib/grid_call.php';
+		await send(`https://gestioneorari.didattica.unimib.it${timetable}`, post);
+		await send('https://elearning.unimib.it/webservice/rest/server.php', post);
+		const keys = sent.map(({ headers }) => headers.get('x-relay-once'));
+		for (const key of keys.slice(0, 4)) expect(key).toMatch(/^[0-9a-f]{32}$/);
+		expect(new Set(keys.slice(0, 4)).size).toBe(4);
+		expect(keys.slice(4)).toEqual([null, null, null]);
+	});
+
 	it('sends direct hosts straight, without the forbidden headers', async () => {
 		const { fetch, sent } = relay(() => ({}));
 		const response = await createFetch({ fetch })(

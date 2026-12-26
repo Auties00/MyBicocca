@@ -16,6 +16,7 @@ import {
 	relayTarget,
 	timeoutFor
 } from './protocol.ts';
+import { isFirst } from './sentOnce.ts';
 import { createTelemetry } from './telemetry.ts';
 
 export type { Env } from './env.ts';
@@ -70,6 +71,11 @@ export function createRelay(
 		const body = hasBody ? await request.arrayBuffer() : undefined;
 		if (body !== undefined && body.byteLength > MAX_BODY_BYTES) {
 			return relayError(413, 'body_too_large', 'Body too large');
+		}
+
+		// Only now that all of it has arrived: a repeat of one cut off on its way in is the first.
+		if (!(await isFirst(env?.SENT_ONCE, request.headers.get(RelayHeader.once)))) {
+			return relayError(409, 'already_sent', 'The browser repeated a request already sent on');
 		}
 
 		// The timeout bounds the wait for the upstream's answer, not the transfer of its body.

@@ -56,6 +56,18 @@ describe('linkTag', () => {
 		expect(added()).toEqual([`${TAG_URL_PREFIX}AABBCCDD`]);
 	});
 
+	it('links the new tag when the answer to removing the old one is lost: it may be gone', async () => {
+		tags.removeTag.mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'));
+		await linkTag(scope, 'AABBCCDD', '11223344');
+		expect(added()).toEqual([`${TAG_URL_PREFIX}AABBCCDD`]);
+	});
+
+	it('keeps the old tag, asking for no new one, when removing it is refused', async () => {
+		tags.removeTag.mockRejectedValueOnce(failure(400));
+		await expect(linkTag(scope, 'AABBCCDD', '11223344')).rejects.toMatchObject({ status: 400 });
+		expect(tags.addTag).not.toHaveBeenCalled();
+	});
+
 	it('does nothing when the tag is the one linked', async () => {
 		await linkTag(scope, 'AABBCCDD', 'AABBCCDD');
 		expect(tags.removeTag).not.toHaveBeenCalled();

@@ -1,3 +1,5 @@
+import type { CfDurableObjectNamespace } from './browser/cfTypes.ts';
+
 /**
  * The part of a Workers Analytics Engine dataset binding the relay uses. Declared here rather than
  * taken from `@cloudflare/workers-types`, whose globals clash with the DOM and Node typings the
@@ -19,4 +21,6 @@ export interface AnalyticsEngineDataset {
 export interface Env {
 	/** Where `POST /relay/x/telemetry` writes, the `mybicocca_telemetry` dataset. */
 	TELEMETRY?: AnalyticsEngineDataset;
+	/** One object per request that must not be sent on twice (`sentOnce.ts`). */
+	SENT_ONCE?: CfDurableObjectNamespace;
 }

@@ -200,7 +200,7 @@
 	"settings_privacy_device_password": "Your password is saved in this browser, encrypted the same way, to sign you back in automatically.",
 	"settings_privacy_requests_title": "Straight to the university",
 	"settings_privacy_requests_body": "Requests go from your browser to the university’s services: Esse3, e-learning and timetables.",
-	"settings_privacy_requests_relay": "Services that don’t accept requests from other sites go through MyBicocca’s relay, which forwards them without keeping them. All it keeps is the usage data described below, sent only while you allow it.",
+	"settings_privacy_requests_relay": "Services that don’t accept requests from other sites go through MyBicocca’s relay, which forwards them without keeping them. All it keeps is the usage data described below, sent only while you allow it, and, for ten minutes, a random number so that the same request isn’t sent twice.",
 	"settings_privacy_others_title": "Other services",
 	"settings_privacy_others_body": "Release notes and the credits’ photos come from GitHub; recorded lectures come from Kaltura and library bookings from Affluences, services the university uses. They see your IP address, as any website does.",
 	"settings_privacy_others_local": "Fonts and the campus map are served by MyBicocca itself: no outside map or font service.",

@@ -105,7 +105,9 @@ export function toDataError(error: unknown): DataError {
 		return { kind: 'auth', service: error.service, reason: 'reauth_required' };
 	}
 	if (error instanceof RelayError) {
-		if (error.code === 'upstream_timeout') return { kind: 'timeout' };
+		// The browser had sent it before and lost the answer: like any lost one, neither a yes nor a no.
+		if (error.code === 'upstream_timeout' || error.code === 'already_sent')
+			return { kind: 'timeout' };
 		if (error.code === 'upstream_unreachable') return offlineOr({ kind: 'network' });
 		return { kind: 'relay', code: error.code, status: error.status };
 	}

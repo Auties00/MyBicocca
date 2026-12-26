@@ -204,6 +204,21 @@ function carriesPassword(headers: Headers): boolean {
 	return headers.get('authorization')?.startsWith('Basic ') === true;
 }
 
+/**
+ * Whether the relay must not send this on twice, should the browser repeat it by itself: whatever may
+ * change something, and a password, which counts as a try each time. The timetable only reads by POST.
+ */
+function goesOnce(method: string | undefined, url: URL, headers: Headers): boolean {
+	if (method === 'GET' || method === undefined) return carriesPassword(headers);
+	return !url.pathname.startsWith('/PortaleStudentiUnimib/');
+}
+
+/** Of random bytes: `crypto.randomUUID` is missing in Chrome 91. */
+function randomKey(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** The bytes `body` sends, as far as they are known before sending it. */
 function bodySize(body: BodyInit | null | undefined): number {
 	if (body === null || body === undefined) return 0;
@@ -264,6 +279,7 @@ async function relayed(
 		const value = tunneled.get(name);
 		if (value !== undefined) headers.set(`${RelayHeader.tunneled}${name}`, value);
 	}
+	if (goesOnce(init.method, url, headers)) headers.set(RelayHeader.once, randomKey());
 	const response = await limited(
 		url.hostname,
 		() => network(() => send(relayPath(url), { ...init, headers, credentials: 'omit' })),

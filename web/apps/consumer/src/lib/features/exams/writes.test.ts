@@ -1,8 +1,12 @@
 import { Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
-import { mentionsQuestionnaire, refusalReason } from './writes.ts';
+import { cache } from '#lib/data/query.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
+import type { Booking, ExamCall } from './model.ts';
+import { bookingsQuery, examCallsQuery } from './queries.ts';
+import { bookCall, cancelBooking, mentionsQuestionnaire, refusalReason } from './writes.ts';
 
 const esse3 = (status: number, message: string, code?: string) =>
 	new Esse3Error(new ApiFailure(status, code, message, message));
@@ -33,5 +37,42 @@ describe('refusalReason', () => {
 		);
 		expect(mentionsQuestionnaire(error)).toBe(true);
 		expect(mentionsQuestionnaire(failed(esse3(422, 'Appello chiuso.')))).toBe(false);
+	});
+});
+
+/* The answer never came: the booking may have gone through, and only the lists can tell. */
+describe('a write whose answer is lost', () => {
+	const key = { courseOfStudyId: 1, activityId: 2, callId: 3 };
+	const call = { key, activityChoiceId: 4 } as ExamCall;
+	const booking = { key, studentId: 5 } as Booking;
+
+	it.each([
+		['a booking', (scope: CareerScope) => bookCall(scope, call, '')],
+		['a cancelling', (scope: CareerScope) => cancelBooking(scope, booking)]
+	])('%s goes out once, then both lists load again', async (name, write) => {
+		const lost = vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+		const bookings = vi.fn().mockResolvedValue([]);
+		const calls = vi.fn().mockResolvedValue([]);
+		const loads = () => [bookings.mock.calls.length, calls.mock.calls.length];
+		const scope = {
+			account: { id: name },
+			career: { id: 1, enrollmentTraitId: 1 },
+			api: {
+				esse3: {
+					examsCalendar: { postExamCallEnrolledList: lost, deleteExamCallEnrolledList: lost },
+					transcript: { getBookingsByMatId: bookings, getRecordBookExamCalls: calls }
+				}
+			}
+		} as unknown as CareerScope;
+		const stops = [bookingsQuery(scope), examCallsQuery(scope)].map((list) =>
+			cache.observe<unknown>(list.key, list.load, { staleMs: 60_000 }, () => {})
+		);
+		await vi.waitFor(() => expect(loads()).toEqual([1, 1]));
+
+		await expect(write(scope)).rejects.toMatchObject({ error: { kind: 'timeout' } });
+
+		expect(lost).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(loads()).toEqual([2, 2]));
+		for (const stop of stops) stop();
 	});
 });
