@@ -171,6 +171,13 @@ export function center(css: string): boolean {
 	return true;
 }
 
+/** Puts the focus on an element, nothing scrolling: where a walk by keyboard starts. False when it did not take it. */
+export function focusOn(css: string): boolean {
+	const e = document.querySelector<HTMLElement>(css);
+	e?.focus({ preventScroll: true });
+	return !!e && document.activeElement === e;
+}
+
 /** Takes the focus away, as a tap on nothing does: the keyboard goes. */
 export function blur(): void {
 	(document.activeElement as HTMLElement | null)?.blur?.();
