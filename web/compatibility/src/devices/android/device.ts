@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, standing, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -1352,12 +1352,24 @@ export class AndroidDevice implements Device {
 	/** Seeks the control, paints its markers, finds them, erases them: where to press. */
 	async #prove(what: { css: string; text?: string }, retried = false, lifted = false): Promise<Point> {
 		const name = describeControl(what);
-		const sought = await this.call('seek', [what]);
-		if (sought !== 'found') {
+		const look = async () => {
+			const sought = await this.call('seek', [what]);
 			// What keeps each match from a press (no box, hidden, inert…), when the selector matches.
 			const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
-			throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
+			return { sought, why };
+		};
+		let { sought, why } = await look();
+		// Open and not drawn yet (seen in Firefox only): a person waits for the dialog to show. Said with its
+		// time, never silent.
+		if (this.#app?.engine === 'gecko' && notDrawnYet(why)) {
+			const first = why;
+			const { last, ms } = await untilDrawn({ sought, why }, look, (time) => this.#sleep(time));
+			({ sought, why } = last);
+			const still = notDrawnYet(why);
+			console.log(`::warning title=Unseen dialog::${this.info.browser}: ${name}: ${first}; ${still ? 'still so' : `then ${sought}`} ${ms} ms after the first look`);
+			if (still) why += `, still so after ${ms} ms`;
 		}
+		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
 		const near = await this.#predict(name, before.rect, before.viewport);

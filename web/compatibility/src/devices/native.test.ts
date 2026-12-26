@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, leftItsPlace, markersGone, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -170,4 +170,26 @@ test('a control is sought again only once it and the window hold still in two lo
 	const moving = await watch(Array.from({ length: 30 }, () => at((y += 5), 540)));
 	assert.equal(moving.still, false, 'never still');
 	assert.ok(moving.now >= 5000 && moving.now < 6000, `given up after ${moving.now} ms`);
+});
+
+test('a control in an open dialog not drawn yet is looked for again, for 5 s at most', async () => {
+	const unseen = '1 matching, input "PIN": opacity 0 on dialog.dialog.sm "Scegli un PIN"';
+	const watch = async (looks: string[]) => {
+		let now = 0;
+		let seen = 0;
+		const { last, ms } = await untilDrawn(
+			{ why: looks[0]! },
+			async () => ({ why: looks[Math.min(++seen, looks.length - 1)]! }),
+			async (time) => void (now += time),
+			() => now
+		);
+		return { why: last.why, seen, ms };
+	};
+	assert.deepEqual(await watch([unseen, unseen, unseen, '']), { why: '', seen: 3, ms: 600 }, 'drawn at the third look');
+	assert.deepEqual(await watch([unseen]), { why: unseen, seen: 25, ms: 5000 }, 'never drawn: it still fails');
+	assert.deepEqual(await watch([unseen, '1 matching, input "PIN": pressable now', '']), { why: '', seen: 2, ms: 400 }, 'drawn between a look and its reason');
+	const elsewhere = '1 matching, button "Esci": opacity 0 on div.menu';
+	assert.deepEqual(await watch([elsewhere]), { why: elsewhere, seen: 0, ms: 0 }, 'a menu that opened invisible fails at once');
+	assert.deepEqual(await watch([unseen, elsewhere]), { why: elsewhere, seen: 1, ms: 200 }, 'another reason ends the looking');
+	assert.equal(notDrawnYet('1 matching, button "OK": no box (0x0 at 0,0) in dialog.sm'), false);
 });

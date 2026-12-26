@@ -96,6 +96,38 @@ export async function holdsStill(
 	return false;
 }
 
+/** The time between two looks at a dialog that is open and not drawn, and how long it may stay so. */
+const UNSEEN_LOOK = 200;
+const UNSEEN_LIMIT = 5000;
+
+/**
+ * Whether what keeps a control from a press (`unseen`) is the dialog around it, open and still at opacity
+ * 0, or nothing any more: drawn between the look that missed it and the question why.
+ */
+export const notDrawnYet = (why: string) => /\bopacity 0 on dialog\b|: pressable now\b/.test(why);
+
+/**
+ * Looks again, up to UNSEEN_LIMIT ms, at a control whose dialog is open and still at opacity 0. Firefox
+ * draws no frames while the keyboard comes up, and the page's clock stands still with them: a dialog that
+ * opens with the cursor in a field stayed at the start of its fade for up to 1.9 s (37 openings on a closed
+ * foldable, API 36, run 51942641034). One that stays unseen for longer fails. Returns the last look, and
+ * how long the dialog was seen to stay unseen.
+ */
+export async function untilDrawn<Look extends { why: string }>(
+	first: Look,
+	look: () => Promise<Look>,
+	sleep: (ms: number) => Promise<unknown>,
+	clock: () => number = Date.now
+): Promise<{ last: Look; ms: number }> {
+	const start = clock();
+	let last = first;
+	while (notDrawnYet(last.why) && clock() - start < UNSEEN_LIMIT) {
+		await sleep(UNSEEN_LOOK);
+		last = await look();
+	}
+	return { last, ms: clock() - start };
+}
+
 /**
  * How far each channel may be from a marker's colour. Screens draw the markers exactly, but the
  * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.
