@@ -7,7 +7,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
-import { audit, settled, sought, visit } from '../steps.ts';
+import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { TEXT_LIMIT, shortOfLimit, widthGrowth } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
@@ -88,9 +88,33 @@ async function auditAll(d: Device, site: Site, what: string) {
 	const problems: string[] = [];
 	for (const route of ROUTES) {
 		await visit(d, site, route);
-		await audit(d, `${route} at ${what}`).catch((e: unknown) => problems.push(messageOf(e)));
+		await audit(d, `${route} at ${what}`).catch((e: unknown) => {
+			if (fatal(e)) throw e;
+			problems.push(messageOf(e));
+		});
 	}
 	if (problems.length) throw Error(problems.join(' || '));
+}
+
+/** No button of the calendars' sheet is off its side. */
+async function calendarsBeside(d: Device, site: Site) {
+	await openLayer(d, site, layerNamed('calendars'));
+	const off = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('A button off'));
+	if (off.length) throw Error(`the calendars: ${off.join(' || ')}`);
+}
+
+/**
+ * Every entry of a menu longer than the room under its button can be brought into the window, in the
+ * phone's layout: Safari 26.5 let it run out of a zoomed one, its last entries out of reach, as it
+ * neither opened upwards nor scrolled.
+ */
+async function calendarMenu(d: Device, site: Site) {
+	await openLayer(d, site, layerNamed('calendars'));
+	await runSteps(d, [{ do: 'press', css: 'dialog[open] button[aria-label="Altre azioni per Lezioni"]' }]);
+	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind === 'popover', "a calendar's menu to open");
+	await settled(d);
+	const out = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('Cannot be scrolled'));
+	if (out.length) throw Error(`a calendar's menu: ${out.join(' || ')}`);
 }
 
 area(() => {
@@ -189,13 +213,18 @@ area(() => {
 			// The page's window is the screen's divided by the zoom (Safari rounds to its own steps).
 			if (Math.abs(after - expected) > expected * 0.15)
 				throw Error(`Zoom ${zoom}% did not reach the page: it is ${after}px wide, ${before}px at 100% (about ${Math.round(expected)} expected)`);
-			await auditAll(d, c.site, `zoom ${zoom}%`);
+			// What one part finds hides nothing of the next: all of it is told, and any of it fails.
+			const found: unknown[] = [];
+			const told = (e: unknown) => {
+				if (fatal(e)) throw e;
+				found.push(e);
+			};
+			await auditAll(d, c.site, `zoom ${zoom}%`).catch(told);
 			// The sheet with the most beside each other: a box, a name, two buttons, a level further in.
-			if (zoom === 300) {
-				await openLayer(d, c.site, layerNamed('calendars'));
-				const off = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('A button off'));
-				if (off.length) throw Error(`the calendars at zoom ${zoom}%: ${off.join(' || ')}`);
-			}
+			if (zoom === 300) await calendarsBeside(d, c.site).catch(told);
+			if (zoom >= 200 && after < 600) await calendarMenu(d, c.site).catch(told);
+			if (found.length === 1) throw found[0];
+			if (found.length) throw Error(found.map(messageOf).join(' || '));
 		});
 
 	for (const fontSize of [20, 24])
