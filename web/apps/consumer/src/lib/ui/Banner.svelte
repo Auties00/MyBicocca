@@ -64,7 +64,9 @@
 
 	.banner {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		grid-template-columns: auto minmax(0, 1fr);
+		/* A column for the actions and one for the close button only where they are: an empty one leaves its gap. */
+		grid-auto-flow: column;
 		align-items: center;
 		gap: 4px 12px;
 		padding: 12px 14px;
@@ -111,6 +113,14 @@
 		margin-block: -4px;
 	}
 
+	/* The one thing to do here, in the banner's own strong tone: the accent could be any colour. */
+	.actions :global(.btn.solid) {
+		--bg: var(--n-icon);
+		--bg-hover: var(--n-fg);
+		--bg-press: var(--n-fg);
+		--fg: var(--n-bg);
+	}
+
 	.close {
 		display: grid;
 		place-items: center;
@@ -136,7 +146,7 @@
 
 	@container (width < 520px) {
 		.banner {
-			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-auto-flow: row;
 		}
 
 		.actions {

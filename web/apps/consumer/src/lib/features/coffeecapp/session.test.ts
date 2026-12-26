@@ -25,12 +25,13 @@ const failure = (status: number, code?: string) =>
 const stale: CoffeecAppTokens = { uid: 'u1', accessToken: 'old', refreshToken: 'refresh-1' };
 const fresh = { uid: 'u1', accessToken: 'new', refreshToken: 'refresh-2' };
 
+const signedIn = { password: 'p', wsToken: 'made-up', privateToken: 'made-up' };
 let secrets: Secrets;
 let refreshToken: ReturnType<typeof vi.fn>;
 let scope: SessionScope;
 
 beforeEach(() => {
-	secrets = { coffeecApp: stale };
+	secrets = { ...signedIn, coffeecApp: stale };
 	vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...secrets }));
 	vi.spyOn(accountStore, 'updateSecrets').mockImplementation(async (_id, update) => {
 		secrets = update(secrets);
@@ -68,7 +69,7 @@ describe('withCoffeecAppAuth', () => {
 	it('uses tokens stored meanwhile instead of spending the refresh token again', async () => {
 		const call = vi.fn(async (_uid: string, auth: CoffeecAppBearerAuth) => {
 			if (auth.token === 'old') {
-				secrets = { coffeecApp: fresh };
+				secrets = { ...signedIn, coffeecApp: fresh };
 				throw failure(401);
 			}
 			return auth.token;
@@ -93,7 +94,7 @@ describe('withCoffeecAppAuth', () => {
 	});
 
 	it('ends the link that has nothing to renew it with', async () => {
-		secrets = { coffeecApp: { ...stale, refreshToken: null } };
+		secrets = { ...signedIn, coffeecApp: { ...stale, refreshToken: null } };
 		expect(ended(await failsWith(() => withCoffeecAppAuth(scope, callAccepting('new'))))).toBe(
 			true
 		);
@@ -101,7 +102,7 @@ describe('withCoffeecAppAuth', () => {
 	});
 
 	it('asks nothing more of an ended link', async () => {
-		secrets = { coffeecApp: { ...stale, ended: true } };
+		secrets = { ...signedIn, coffeecApp: { ...stale, ended: true } };
 		const call = vi.fn();
 		expect(ended(await failsWith(() => withCoffeecAppAuth(scope, call)))).toBe(true);
 		expect(ended(await failsWith(() => coffeecAppAccount(scope)))).toBe(true);
@@ -159,7 +160,7 @@ describe('withCoffeecAppAuth', () => {
 	it('does not end a link made anew while the old one was refused', async () => {
 		const anew = { uid: 'u1', accessToken: 'new', refreshToken: 'refresh-9' };
 		refreshToken.mockImplementation(async () => {
-			secrets = { coffeecApp: anew };
+			secrets = { ...signedIn, coffeecApp: anew };
 			throw failure(400, 'invalid_grant');
 		});
 		await expect(withCoffeecAppAuth(scope, callAccepting('new'))).resolves.toBe('new');
@@ -168,7 +169,7 @@ describe('withCoffeecAppAuth', () => {
 
 	it('never repeats for another CoffeecApp account what was asked of the first', async () => {
 		const call = vi.fn(async () => {
-			secrets = { coffeecApp: { ...fresh, uid: 'u2' } };
+			secrets = { ...signedIn, coffeecApp: { ...fresh, uid: 'u2' } };
 			throw failure(401);
 		});
 		await failsWith(() => withCoffeecAppAuth(scope, call));
@@ -196,14 +197,14 @@ describe('linking the account again', () => {
 	};
 
 	it('replaces the ended link, and keeps what is shown until the account is read', async () => {
-		secrets = { coffeecApp: { ...stale, ended: true } };
+		secrets = { ...signedIn, coffeecApp: { ...stale, ended: true } };
 		await linkAgain('u1');
 		expect(secrets.coffeecApp).toEqual(fresh);
 		expect(setQueryData).not.toHaveBeenCalled();
 	});
 
 	it('keeps everything when the new sign-in is refused', async () => {
-		secrets = { coffeecApp: { ...stale, ended: true } };
+		secrets = { ...signedIn, coffeecApp: { ...stale, ended: true } };
 		await expect(linkAgain(null)).rejects.toThrow();
 		expect(secrets.coffeecApp).toEqual({ ...stale, ended: true });
 	});

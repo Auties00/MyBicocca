@@ -1,3 +1,4 @@
+import { CredentialsRefusedError } from '#lib/api/auth/esse3Token.ts';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { EasyStaffPlanningError } from '@mybicocca/data-api/easystaff';
 import { KalturaError, MoodleError } from '@mybicocca/data-api/elearning';
@@ -44,10 +45,15 @@ describe('serverMessage', () => {
 
 describe('toDataError', () => {
 	it('maps Esse3 statuses', () => {
+		// The sign-in was renewed and checked by then: a 401 left is about this one request.
 		expect(toDataError(new Esse3Error(failure(401)))).toEqual({
+			kind: 'forbidden',
+			service: 'esse3'
+		});
+		expect(toDataError(new CredentialsRefusedError(403))).toEqual({
 			kind: 'auth',
 			service: 'esse3',
-			reason: 'reauth_required'
+			reason: 'bad_credentials'
 		});
 		expect(toDataError(new Esse3Error(failure(404)))).toEqual({
 			kind: 'not_found',
@@ -81,6 +87,13 @@ describe('toDataError', () => {
 			kind: 'forbidden',
 			service: 'moodle',
 			code: 'accessexception'
+		});
+		// A course the student may not enter, and maintenance: neither ends a sign-in.
+		expect(toDataError(new MoodleError(failure(200, 'requireloginerror')))).toMatchObject({
+			kind: 'forbidden'
+		});
+		expect(toDataError(new MoodleError(failure(200, 'sitemaintenance')))).toMatchObject({
+			kind: 'unavailable'
 		});
 		expect(
 			toDataError(new MoodleError(failure(200, 'canntenrol', 'Iscrizione disabilitata')))
@@ -135,10 +148,12 @@ describe('toDataError', () => {
 		expect(toDataError(new ReauthRequiredError('moodle', 'x'))).toMatchObject({
 			reason: 'reauth_required'
 		});
+		// Whether that needs the student is settled first (accountSession.ts), and said by a
+		// ReauthRequiredError.
 		expect(toDataError(new MoodleSessionRenewalError('invalid_token', 'x'))).toEqual({
-			kind: 'auth',
-			service: 'moodle',
-			reason: 'reauth_required'
+			kind: 'unavailable',
+			service: 'moodleWeb',
+			status: 0
 		});
 		expect(toDataError(new MoodleSessionRenewalError('rate_limited', 'x'))).toEqual({
 			kind: 'unavailable',
@@ -146,9 +161,9 @@ describe('toDataError', () => {
 			status: 429
 		});
 		expect(toDataError(new MoodleSessionRenewalError('failed', 'x'))).toEqual({
-			kind: 'auth',
+			kind: 'unavailable',
 			service: 'moodleWeb',
-			reason: 'session_expired'
+			status: 0
 		});
 	});
 

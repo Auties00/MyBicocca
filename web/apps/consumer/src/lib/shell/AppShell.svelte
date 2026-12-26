@@ -35,11 +35,21 @@
 	interface Props {
 		children: Snippet;
 		account: AccountModel;
+		/** What holds for every page, over its content; a page that takes the whole window goes without. */
+		notice?: Snippet;
 	}
 
-	let { children, account }: Props = $props();
+	let { children, account, notice }: Props = $props();
 
 	const chrome = setPageChrome(new PageChrome());
+	const noticed = $derived(notice !== undefined && !chrome.immersive && chrome.fill !== 'viewport');
+	let noticeHeight = $state(0);
+	/* Beside a section's navigation pane it stands in the page's column (ListDetail). */
+	$effect.pre(() => {
+		chrome.notice = noticed ? noticeBox : undefined;
+	});
+	const measureNotice = (size: ResizeObserverSize[] | null | undefined) =>
+		(noticeHeight = size?.[0].blockSize ?? 0);
 	const mode = $derived(
 		compact.current ? 'tabs' : expanded.current && !shell.sidebarCollapsed ? 'sidebar' : 'rail'
 	);
@@ -250,6 +260,10 @@
 	$effect(() => registerPaletteProvider(catalogProvider(actions)));
 </script>
 
+{#snippet noticeBox()}
+	<div class="notice" bind:borderBoxSize={null, measureNotice}>{@render notice?.()}</div>
+{/snippet}
+
 <NavProgress />
 <a class="skip" href="#main">{m.shell_skip_to_content()}</a>
 
@@ -269,6 +283,7 @@
 		}
 	]}
 	style:--band-h="{bandHeight}px"
+	style:--notice-h="{noticed ? noticeHeight : 0}px"
 >
 	{#if !compact.current && !chrome.immersive}
 		<NavSidebar
@@ -290,6 +305,7 @@
 			/>
 		{/if}
 		<main id="main" class="main" tabindex="-1">
+			{#if noticed && !chrome.paneNavigation}{@render noticeBox()}{/if}
 			{@render children()}
 		</main>
 	</div>
@@ -329,7 +345,7 @@
 	.shell {
 		--shell-content-top: var(--sp-2);
 		/* What stands above a page that takes the window's height. */
-		--fill-top: var(--shell-content-top);
+		--fill-top: calc(var(--shell-content-top) + var(--notice-h, 0px));
 		--shell-inset-top: calc(var(--topbar-h) + var(--safe-top));
 		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 		--shell-band: 0px;
@@ -354,7 +370,7 @@
 
 	.tabs:not(.immersive) {
 		--band-top: calc(var(--shell-inset-top) + 6px);
-		--fill-top: calc(var(--topbar-h) + var(--safe-top));
+		--fill-top: calc(var(--topbar-h) + var(--safe-top) + var(--notice-h, 0px));
 	}
 
 	.rail {
@@ -428,6 +444,13 @@
 		padding-block-start: var(--shell-content-top);
 	}
 
+	.notice {
+		inline-size: 100%;
+		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
+		margin-inline: auto;
+		padding: 8px var(--gutter);
+	}
+
 	.tabs .main {
 		padding-block: 0 var(--shell-inset-bottom);
 	}
@@ -498,7 +521,8 @@
 	}
 
 	@media print {
-		.skip {
+		.skip,
+		.notice {
 			display: none;
 		}
 

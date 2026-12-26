@@ -11,20 +11,35 @@ import {
 	Esse3Token,
 	withEsse3Auth,
 	type Esse3Credentials,
-	type Esse3Jwt
+	type Esse3Jwt,
+	type Unkept
 } from '#lib/api/auth/esse3Token.ts';
 import { MOODLE_URL } from '#lib/api/auth/moodleAuth.ts';
 import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
+import { mayTryAgain, type Kept, type Refusal } from '#lib/api/auth/refusal.ts';
 import { deviceClients, type DeviceClients } from '#lib/api/clients.ts';
 import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
-import { ReauthRequiredError, type AuthService } from '#lib/api/errors.ts';
+import { ReauthRequiredError, ServiceDownError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { telemetry, type Service as TelemetryService } from '#lib/telemetry/index.ts';
 import { learningIdentity, type Account, type LearningIdentity } from './account.ts';
-import { accountStore, type JarName } from './accountStore.ts';
+import { accountStore, type JarName, type Secrets, type SignInNeed } from './accountStore.ts';
 import { silent } from './silent.ts';
 import { RENEWAL_WAIT, singleFlight, withLock } from './locks.ts';
+import { serviceHealth } from './serviceHealth.ts';
+
+/**
+ * What storage did not take of each account's refused password, for this page load: a session replaced by
+ * another must not start the count again (esse3Token.ts).
+ */
+const unkept = new Map<string, Unkept>();
+
+function unkeptOf(id: string): Unkept {
+	let known = unkept.get(id);
+	if (known === undefined) unkept.set(id, (known = {}));
+	return known;
+}
 
 /**
  * The SDK clients of one account, signed in and renewed as needed. Pass an account's own
@@ -34,9 +49,8 @@ export interface AccountApi extends DeviceClients {
 	/** Esse3 REST: every call carries the rolling JWT, re-minted on expiry and on a 401. */
 	readonly esse3: Esse3Api;
 	/**
-	 * Runs Moodle web service calls with the account's mobile token and Moodle user; an
-	 * `invalidtoken` (or missing token) emits `reauth_required` for Moodle so the user can sign in
-	 * again via the remote browser.
+	 * Runs Moodle web service calls with the account's mobile token and Moodle user. Once Moodle
+	 * refuses the token, is up, and refuses it once more, the student is asked to sign in again.
 	 */
 	moodle<T>(
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
@@ -54,15 +68,24 @@ export interface AccountSessionOptions {
 	transport: Transport;
 	/** The account as stored now; it changes with career picks and refreshes. */
 	account: () => Account;
-	/** The password when "remember" is off: known to this tab only. */
-	password?: string;
 	/** System clock in epoch milliseconds, for Moodle's six-minute autologin cooldown. */
 	now?: () => number;
-	/** Told when only the user can restore access to `service`. */
-	onReauthRequired: (service: AuthService) => void;
+	/** Told when only the student can restore access to `service`. */
+	onReauthRequired: (service: SignInNeed) => void;
 	/** Told the Moodle identity a login found, for an account signed in without one. */
 	onLearning: (learning: LearningIdentity) => void;
 }
+
+/**
+ * What Moodle answers a key it doesn't take. An ended key is `accessexception` the first time and
+ * `invalidtoken` from then on; `accessexception` is also a key that may not make this one call.
+ */
+const KEY_REFUSALS: ReadonlySet<string | undefined> = new Set([
+	MoodleError.InvalidToken,
+	MoodleError.AccessException
+]);
+/** How long what Moodle said of its key holds for every other call it refuses, in every tab. */
+const KEY_CHECK_MS = 60_000;
 
 const MOODLE_ORIGIN_URL = new URL(MOODLE_URL);
 const MOODLE_HOST = MOODLE_ORIGIN_URL.hostname;
@@ -89,10 +112,9 @@ export class AccountSession implements AccountApi {
 	readonly #moodleWeb: MoodleWebApi;
 	/** Monotonic counter bumped on every in-place `MoodleSession` rotation, to deduplicate concurrent renewals. */
 	#moodleWebVersion = 0;
-	/** Epoch ms until which Moodle's six-minute per-user autologin cooldown is active. */
-	#autologinCooldownUntil = 0;
 	/** Set once another session replaced this one, or the account signed out. */
 	#retired = false;
+	readonly #esse3Token: Esse3Token;
 
 	private constructor(
 		options: AccountSessionOptions,
@@ -113,7 +135,7 @@ export class AccountSession implements AccountApi {
 		const jars = { moodleWeb: persisted('moodleWeb') };
 		this.#jars = jars;
 		const { transport } = options;
-		const token = new Esse3Token(
+		const token = (this.#esse3Token = new Esse3Token(
 			{
 				send: transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000 }),
 				credentials: () => this.#credentials(),
@@ -129,12 +151,22 @@ export class AccountSession implements AccountApi {
 							});
 					}
 				},
+				refusals: {
+					read: async () => (await accountStore.secrets(id))?.esse3Refusal,
+					write: (password, esse3Refusal) =>
+						accountStore.updateSecrets(id, (current) =>
+							current.password === password ? { ...current, esse3Refusal } : current
+						)
+				},
+				unkept: unkeptOf(id),
+				health: (refusedAt) => serviceHealth('esse3', transport, refusedAt, this.#now),
 				lock: (run) => withLock(`auth:${id}:esse3`, run, RENEWAL_WAIT),
+				now: this.#now,
 				onReauthRequired: () => this.#reauthRequired('esse3'),
 				trace: (run) => renewal('esse3', run)
 			},
 			esse3Jwt
-		);
+		));
 		this.esse3 = createEsse3Api({
 			fetch: withEsse3Auth(transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000 }), token)
 		});
@@ -180,27 +212,144 @@ export class AccountSession implements AccountApi {
 	 */
 	retire(): void {
 		this.#retired = true;
+		this.#esse3Token.stop();
+	}
+
+	/** The student typed a password that works, or signs out: what was refused before is of no matter. */
+	forgetRefusals(): void {
+		unkept.delete(this.#id);
 	}
 
 	async moodle<T>(
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
 	): Promise<T> {
 		const api = this.#moodleApi();
-		const secrets = await accountStore.secrets(this.#id);
-		const wsToken = secrets?.wsToken;
-		if (wsToken === undefined) {
-			this.#reauthRequired('moodle');
-			throw new ReauthRequiredError('moodle', 'No stored Moodle token');
-		}
+		const { wsToken, keyRefusal } = await this.#secrets('moodle');
+		if (keyRefusal?.ended) throw this.#ended();
 		try {
 			const auth = new MoodleTokenAuth(wsToken);
 			return await call(api, auth, await this.#learning(api, auth));
 		} catch (error) {
-			if (error instanceof MoodleError && error.code === MoodleError.InvalidToken) {
-				this.#reauthRequired('moodle');
+			if (!(error instanceof MoodleError) || !KEY_REFUSALS.has(error.code)) throw error;
+			const works = await this.#checkKey(wsToken, error.code === MoodleError.InvalidToken);
+			// It works: it just may not do this.
+			if (works && error.code === MoodleError.AccessException) throw error;
+			throw new ServiceDownError('moodle', 'E-Learning refused its key, but not for good', {
+				cause: error
+			});
+		}
+	}
+
+	/**
+	 * Asks Moodle about the key it refused, in the smallest call there is, by the rule of refusal.ts:
+	 * whether it works. Throws once it ended; otherwise nothing is settled. Asked once a minute at most,
+	 * for every call, card and tab that finds it refused. `invalid`: Moodle just called it that.
+	 */
+	#checkKey(wsToken: string, invalid: boolean): Promise<boolean> {
+		return singleFlight(`auth:${this.#id}:moodleKey`, async () => {
+			const kept = await accountStore.secrets(this.#id);
+			// The student signed in anew meanwhile.
+			if (kept?.wsToken !== wsToken) return false;
+			if (kept.keyRefusal?.ended) throw this.#ended();
+			const age = kept.keyChecked === undefined ? -1 : this.#now() - kept.keyChecked.at;
+			if (kept.keyChecked && age >= 0 && age < KEY_CHECK_MS) return kept.keyChecked.works;
+
+			let refusal = kept.keyRefusal;
+			const checked = async (works: boolean) => {
+				await this.#keep(wsToken, {
+					keyRefusal: works ? undefined : refusal,
+					keyChecked: { works, at: this.#now() }
+				});
+				return works;
+			};
+			if (refusal === undefined) {
+				const said = invalid ? 'invalid' : await this.#askOfKey(wsToken);
+				if (said !== 'invalid') return checked(said === 'works');
+				refusal = { at: this.#now(), tries: 1 };
+			}
+			if (!(await this.#mayTryAgain('key', refusal))) return checked(false);
+			const said = await this.#askOfKey(wsToken);
+			if (said !== 'invalid') return checked(said === 'works');
+			return this.#end(wsToken, { keyRefusal: { ...refusal, tries: 2, ended: true } });
+		});
+	}
+
+	async #askOfKey(wsToken: string): Promise<'works' | 'invalid' | 'other'> {
+		try {
+			await this.#moodleApi().site.getSiteInfo(new MoodleTokenAuth(wsToken));
+			return 'works';
+		} catch (error) {
+			if (!(error instanceof MoodleError)) throw error;
+			return error.code === MoodleError.InvalidToken ? 'invalid' : 'other';
+		}
+	}
+
+	/**
+	 * Sends the private token for a web session, one that Moodle refused once more by the rule of
+	 * refusal.ts. "Too soon" says nothing about the token, and changes nothing of that.
+	 */
+	async #autologin(secrets: Secrets, userid: number): Promise<string> {
+		const { wsToken, privateToken, pagesRefusal } = secrets;
+		if (pagesRefusal && !(await this.#mayTryAgain('privateToken', pagesRefusal))) {
+			throw new ServiceDownError('moodleWeb', 'The private token was refused, but not for good');
+		}
+		const askedAt = (autologinAt: number | undefined) =>
+			accountStore.updateSecrets(this.#id, (current) => ({ ...current, autologinAt }));
+		// Before it is sent: a page left on the way has asked all the same.
+		await askedAt(this.#now());
+		let session: string;
+		try {
+			session = await this.#options.transport.autologin({
+				wstoken: wsToken,
+				privatetoken: privateToken,
+				userid
+			});
+		} catch (error) {
+			const refused = error instanceof MoodleSessionRenewalError ? error : undefined;
+			if (refused?.moodleCode === 'invalidprivatetoken') {
+				if (pagesRefusal) {
+					return this.#end(wsToken, { pagesRefusal: { ...pagesRefusal, tries: 2, ended: true } });
+				}
+				await this.#keep(wsToken, { pagesRefusal: { at: this.#now(), tries: 1 } });
+				throw new ServiceDownError('moodleWeb', 'The private token was refused, but not for good');
+			}
+			// Nothing Moodle counted, as far as this device can tell.
+			if (refused?.kind !== 'rate_limited') await askedAt(secrets.autologinAt);
+			if (refused?.kind === 'invalid_token') {
+				await this.#checkKey(wsToken, refused.moodleCode === MoodleError.InvalidToken);
 			}
 			throw error;
 		}
+		if (pagesRefusal) await this.#keep(wsToken, { pagesRefusal: undefined });
+		return session;
+	}
+
+	#mayTryAgain(kept: Kept, refusal: Refusal): Promise<boolean> {
+		const { transport } = this.#options;
+		const health = (refusedAt: number) => serviceHealth('moodle', transport, refusedAt, this.#now);
+		return mayTryAgain(kept, refusal, health, this.#now);
+	}
+
+	/** Keeps what became of `wsToken` or its private token, unless the student replaced them meanwhile. */
+	async #keep(wsToken: string, said: Partial<Secrets>): Promise<boolean> {
+		let same = false;
+		await accountStore.updateSecrets(this.#id, (current) => {
+			same = current.wsToken === wsToken;
+			return same ? { ...current, ...said } : current;
+		});
+		return same;
+	}
+
+	async #end(wsToken: string, said: Partial<Secrets>): Promise<never> {
+		if (await this.#keep(wsToken, said)) throw this.#ended();
+		throw new ServiceDownError('moodle', 'Refused, but the student signed in anew meanwhile');
+	}
+
+	/** What is kept for the account, there as long as it is signed in. */
+	async #secrets(service: SignInNeed): Promise<Secrets> {
+		const secrets = await accountStore.secrets(this.#id);
+		if (secrets === undefined) throw new ReauthRequiredError(service, 'Signed out');
+		return secrets;
 	}
 
 	/** The account's Moodle user, read from the site info when no login has stored it yet. */
@@ -271,20 +420,18 @@ export class AccountSession implements AccountApi {
 			const renewing = telemetry.start('session_renew', { service: 'moodle_web' });
 			let skipped = false;
 			try {
-				const secrets = await accountStore.secrets(this.#id);
-				if (secrets?.wsToken === undefined || !secrets.privateToken) {
-					this.#reauthRequired('moodle');
-					throw new MoodleSessionRenewalError(
-						'missing_private_token',
-						'No Moodle mobile private token cached for autologin'
-					);
+				const secrets = await this.#secrets('moodle');
+				if (secrets.keyRefusal?.ended || secrets.pagesRefusal?.ended) {
+					skipped = true;
+					throw this.#ended();
 				}
 				const userid = await this.#moodleUserId(secrets.wsToken);
 
-				const now = this.#now();
-				if (now < this.#autologinCooldownUntil) {
+				// Whichever tab or visit asked last. Not where the clock was set back since.
+				const since = this.#now() - (secrets.autologinAt ?? -Infinity);
+				if (since >= 0 && since < AUTOLOGIN_COOLDOWN_MS) {
 					skipped = true;
-					const retryAfterMs = this.#autologinCooldownUntil - now;
+					const retryAfterMs = AUTOLOGIN_COOLDOWN_MS - since;
 					throw new MoodleSessionRenewalError(
 						'rate_limited',
 						`Moodle autologin cooldown active (${Math.ceil(retryAfterMs / 1000)}s remaining)`,
@@ -292,28 +439,9 @@ export class AccountSession implements AccountApi {
 					);
 				}
 
-				let session: string;
-				try {
-					session = await this.#options.transport.autologin({
-						wstoken: secrets.wsToken,
-						privatetoken: secrets.privateToken,
-						userid
-					});
-				} catch (error) {
-					if (error instanceof MoodleSessionRenewalError) {
-						if (error.kind === 'rate_limited') {
-							this.#autologinCooldownUntil =
-								this.#now() + (error.retryAfterMs ?? AUTOLOGIN_COOLDOWN_MS);
-						} else if (error.kind === 'invalid_token') {
-							this.#reauthRequired('moodle');
-						}
-					}
-					throw error;
-				}
-
+				const session = await this.#autologin(secrets, userid);
 				renewing.stop('ok');
 				if (this.#retired) return;
-				this.#autologinCooldownUntil = this.#now() + AUTOLOGIN_COOLDOWN_MS;
 				this.#setMoodleSessionCookie(session);
 			} catch (error) {
 				if (!skipped) renewing.fail(error);
@@ -335,16 +463,20 @@ export class AccountSession implements AccountApi {
 		this.#moodleWebVersion += 1;
 	}
 
+	/** Only the student can sign in to E-Learning again. */
+	#ended(): ReauthRequiredError {
+		this.#reauthRequired('moodle');
+		return new ReauthRequiredError('moodle', "The account's E-Learning sign-in ended");
+	}
+
 	/** A request still in flight when this session was replaced has no say about the new one. */
-	#reauthRequired(service: AuthService): void {
+	#reauthRequired(service: SignInNeed): void {
 		if (!this.#retired) this.#options.onReauthRequired(service);
 	}
 
 	async #credentials(): Promise<Esse3Credentials | undefined> {
-		const password = this.#options.password ?? (await accountStore.secrets(this.#id))?.password;
-		return password === undefined
-			? undefined
-			: { username: this.#options.account().username, password };
+		const secrets = await accountStore.secrets(this.#id);
+		return secrets && { username: this.#options.account().username, password: secrets.password };
 	}
 }
 

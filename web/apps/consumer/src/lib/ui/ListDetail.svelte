@@ -308,6 +308,7 @@
 				data-vt-page={twoPanes ? '' : undefined}
 				bind:this={detailPane}
 			>
+				{#if navigation && twoPanes}{@render chrome?.notice?.()}{/if}
 				{#if detail}
 					{@render detail()}
 				{:else if placeholder && showPlaceholder}

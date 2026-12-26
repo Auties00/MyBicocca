@@ -275,7 +275,7 @@ describe('OnboardingController', () => {
 
 describe('the E-Learning sign-in coming back to the onboarding', () => {
 	const ORIGIN = 'https://mybicocca.example';
-	const tokens = { wsToken: 'ws', privateToken: null };
+	const tokens = { wsToken: 'ws', privateToken: 'private' };
 
 	/** A browser tab: its address, and what `window.open` gives. */
 	function tab(opened: Window | null) {

@@ -15,7 +15,9 @@ vi.mock('#lib/ui/toast.svelte.ts', () => ({
 	toast: { show: (toast: unknown) => shown.push(toast) }
 }));
 vi.mock('./accountSession.ts', () => ({
-	AccountSession: { open: async () => ({ dispose() {}, close() {}, retire() {} }) }
+	AccountSession: {
+		open: async () => ({ dispose() {}, close() {}, retire() {}, forgetRefusals() {} })
+	}
 }));
 
 /** The crypto under way, which is real and no timer. */
@@ -501,7 +503,9 @@ async function seed(...accounts: string[]) {
 				lastSyncedAt: Date.now()
 			})
 		);
-		await ended(vault.set(`acct/${id}/secrets`, { password: id }));
+		await ended(
+			vault.set(`acct/${id}/secrets`, { password: id, wsToken: 'made-up', privateToken: 'made-up' })
+		);
 	}
 	database.stores.meta.set('activeAccountId', accounts[0]);
 }

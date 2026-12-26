@@ -551,7 +551,7 @@
 		if (!accountId) return;
 		let live = true;
 		preferencesRead = false;
-		const take = (secrets: Secrets) => {
+		const take = (secrets: Partial<Secrets>) => {
 			if (!live) return;
 			preferencesRead = true;
 			allergenIds = secrets.mensaAllergenIds ?? [];

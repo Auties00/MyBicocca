@@ -85,8 +85,6 @@
 	"auth_tagline": "Sign in with your university credentials",
 	"auth_username_label": "Username or Email",
 	"auth_username_placeholder": "m.rossi1",
-	"auth_remember": "Remember on this device",
-	"auth_remember_hint": "Your password stays encrypted in this browser, so you won’t have to type it again.",
 	"auth_sign_in_button": "Sign in",
 	"auth_signing_in": "Signing in…",
 	"auth_offline": "You’re offline. Connect to the internet to sign in.",

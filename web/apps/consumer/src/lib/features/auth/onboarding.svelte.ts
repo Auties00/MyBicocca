@@ -111,7 +111,7 @@ export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
  * The shape of `MoodleResumeProgress`: a page of another build (one deployed while a sign-in was
  * open) leaves a progress this page can't read, which it then ignores. One more on every change.
  */
-const MOODLE_PROGRESS_VERSION = 1;
+const MOODLE_PROGRESS_VERSION = 2;
 
 /**
  * What the onboarding keeps over the E-Learning sign-in, for a tab that loads it again (see
@@ -122,7 +122,6 @@ export interface MoodleResumeProgress {
 	mode: OnboardingMode;
 	accountId: string;
 	esse3Email: string;
-	esse3Remember: boolean;
 	esse3: VerifiedEsse3Session;
 	picked: number[];
 	coursesCareerId: number | null;
@@ -182,7 +181,8 @@ async function deviceTransport(): Promise<Transport> {
  */
 async function forgetStaged(accountId: string): Promise<void> {
 	await withLock(ACCOUNTS_LOCK, async () => {
-		if ((await accountStore.accounts()).some(({ id }) => id === accountId)) return;
+		const { accounts, incomplete } = await accountStore.accounts();
+		if (incomplete.includes(accountId) || accounts.some(({ id }) => id === accountId)) return;
 		await cache.remove(accountPrefix(accountId));
 	}).catch(() => undefined);
 }
@@ -203,7 +203,6 @@ export class OnboardingController {
 	// ESSE3 staged state
 	esse3Email = $state('');
 	esse3Password = $state('');
-	esse3Remember = $state(true);
 	esse3EmailInvalid = $state(false);
 	esse3Status = $state<ServiceStepStatus>('idle');
 	esse3Failure = $state<SignInFailure | null>(null);
@@ -792,7 +791,6 @@ export class OnboardingController {
 			mode: this.mode,
 			accountId: this.#accountId,
 			esse3Email: this.esse3Email,
-			esse3Remember: this.esse3Remember,
 			esse3,
 			picked: [...this.#picked],
 			coursesCareerId: this.coursesCareerId,
@@ -868,7 +866,6 @@ export class OnboardingController {
 	#restoreProgress(progress: MoodleResumeProgress): void {
 		this.#stage(progress.accountId);
 		this.esse3Email = progress.esse3Email;
-		this.esse3Remember = progress.esse3Remember;
 		this.#picked.clear();
 		for (const id of progress.picked) this.#picked.add(id);
 		this.useEsse3(progress.esse3);
@@ -1274,7 +1271,6 @@ export class OnboardingController {
 			const committed = await session.completeOnboarding({
 				esse3: this.verifiedEsse3,
 				elearning: this.verifiedElearning,
-				remember: this.esse3Remember,
 				accountId: this.#accountId,
 				affluences: this.affluencesLinked,
 				compassToken: this.compassToken,

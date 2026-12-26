@@ -225,6 +225,9 @@ describe('an offline machine whose payment gets no clear answer', () => {
 			bluetooth: { requestDevice: async () => ({ gatt: { connect: async () => server } }) }
 		});
 		vi.spyOn(accountStore, 'secrets').mockResolvedValue({
+			password: 'p',
+			wsToken: 'made-up',
+			privateToken: 'made-up',
 			coffeecApp: { uid: 'u1', accessToken: 'token', refreshToken: 'refresh' }
 		});
 		toast.items = [];

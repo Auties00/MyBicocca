@@ -197,7 +197,7 @@
 	"settings_privacy_page_subtitle": "How MyBicocca handles your data, in plain words.",
 	"settings_privacy_device_title": "It stays on this device",
 	"settings_privacy_device_body": "Accounts, careers and data already loaded (timetable, exams, courses) are saved in the browser, encrypted with a key the browser keeps and that can’t be exported.",
-	"settings_privacy_device_password": "Your password is saved only if you choose “Remember on this device”, encrypted the same way, to sign you back in automatically.",
+	"settings_privacy_device_password": "Your password is saved in this browser, encrypted the same way, to sign you back in automatically.",
 	"settings_privacy_requests_title": "Straight to the university",
 	"settings_privacy_requests_body": "Requests go from your browser to the university’s services: Esse3, e-learning and timetables.",
 	"settings_privacy_requests_relay": "Services that don’t accept requests from other sites go through MyBicocca’s relay, which forwards them without keeping them. All it keeps is the usage data described below, sent only while you allow it.",

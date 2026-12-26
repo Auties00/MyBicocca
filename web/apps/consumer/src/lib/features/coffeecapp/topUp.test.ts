@@ -31,6 +31,9 @@ beforeEach(() => {
 	toast.items = [];
 	vi.mocked(invalidate).mockClear();
 	vi.spyOn(accountStore, 'secrets').mockResolvedValue({
+		password: 'p',
+		wsToken: 'made-up',
+		privateToken: 'made-up',
 		coffeecApp: { uid: 'u1', accessToken: 'token', refreshToken: 'refresh' }
 	});
 	const later = () =>

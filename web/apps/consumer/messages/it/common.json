@@ -85,8 +85,6 @@
 	"auth_tagline": "Accedi con le tue credenziali di Ateneo",
 	"auth_username_label": "Username o Email",
 	"auth_username_placeholder": "m.rossi1",
-	"auth_remember": "Ricorda su questo dispositivo",
-	"auth_remember_hint": "La password resta cifrata in questo browser, così non dovrai inserirla di nuovo.",
 	"auth_sign_in_button": "Accedi",
 	"auth_signing_in": "Accesso in corso…",
 	"auth_offline": "Sei offline. Collegati a internet per accedere.",

@@ -12,25 +12,27 @@ export const MOODLE_AUTH_CHANNEL = 'mybicocca-moodle-auth';
 /** The tokens Moodle's mobile launch callback delivers: `wsToken` for API calls, `privateToken` for autologin. */
 export interface MoodleTokens {
 	wsToken: string;
-	privateToken: string | null;
+	privateToken: string;
 }
 
-/** Whether a value read back or received is usable tokens: a web-service token, and a private one or none. */
+/** Whether a value read back or received is usable tokens: both of them, or it is none. */
 export function isMoodleTokens(value: unknown): value is MoodleTokens {
 	if (typeof value !== 'object' || value === null) return false;
 	const { wsToken, privateToken } = value as Partial<Record<keyof MoodleTokens, unknown>>;
 	return (
 		typeof wsToken === 'string' &&
 		wsToken !== '' &&
-		(typeof privateToken === 'string' || privateToken === null)
+		typeof privateToken === 'string' &&
+		privateToken !== ''
 	);
 }
 
 /**
- * Why a sign-in came back without tokens: the sign-in failed, or this browser opened no page for it.
+ * Why a sign-in came back without tokens: the sign-in failed, Moodle gave only one of the two, or this
+ * browser opened no page for it.
  * Only ever a code, wherever it travels (an address, the kept state, a message): each tab words it.
  */
-export const ELEARNING_ERROR_CODES = ['signin_failed', 'no_window'] as const;
+export const ELEARNING_ERROR_CODES = ['signin_failed', 'no_private_token', 'no_window'] as const;
 export type ElearningErrorCode = (typeof ELEARNING_ERROR_CODES)[number];
 
 /**
