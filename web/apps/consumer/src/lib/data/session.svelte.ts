@@ -14,6 +14,7 @@ import {
 import type { AccountApi, AccountSession } from './accountSession.ts';
 import { accountStore, readMeta, writeMeta } from './accountStore.ts';
 import { idbVolatile, limitStart, storageAnswered, StorageNotAnswering, visit } from './idb.ts';
+import { AnotherTabSilent, isPing, pong, silentTab } from './silentTabs.ts';
 import { holdRecords, silent } from './storedRecord.ts';
 import { withLock } from './locks.ts';
 import { ACCOUNTS_LOCK, sweepOrphans } from './orphans.ts';
@@ -394,7 +395,12 @@ class Session {
 			// 5 s at most: past it the sign-out has failed, and says so (should the wipe still end later,
 			// the account is gone at the next start, all of it).
 			wiping = accountStore.wipe(accountId);
-			if (!(await atMost(wiping)).ended) throw new StorageNotAnswering();
+			if (!(await atMost(wiping)).ended) {
+				const silent = await silentTab();
+				// Asking the other tabs takes a moment: the wipe may have ended meanwhile, and then it is done.
+				if (!(await atMost(wiping, 0)).ended)
+					throw silent ? new AnotherTabSilent() : new StorageNotAnswering();
+			}
 		} catch (error) {
 			this.#leaving.delete(accountId);
 			accountStore.restore(accountId);
@@ -529,7 +535,12 @@ class Session {
 		if (!answered) return;
 		if (typeof BroadcastChannel !== 'undefined') {
 			this.#channel = new BroadcastChannel('mybicocca-session');
-			this.#channel.onmessage = () => this.#checkAccounts();
+			this.#channel.onmessage = (event: MessageEvent<unknown>) => {
+				// Another tab asking who is there (silentTabs.ts): answered, and nothing changed.
+				if (isPing(event.data)) return this.#channel?.postMessage(pong(event.data));
+				if ((event.data as { type?: unknown } | null)?.type === 'pong') return;
+				this.#checkAccounts();
+			};
 		}
 		if (typeof window !== 'undefined') {
 			// Back from the browser's cache, where no message of another tab's arrived.
