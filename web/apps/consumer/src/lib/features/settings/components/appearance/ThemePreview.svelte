@@ -10,6 +10,19 @@
 	let { palette, scheme }: Props = $props();
 
 	const average = formatNumber(28.4, { minimumFractionDigits: 1 });
+
+	/**
+	 * Browsers without container units take them from the window (legacyStyles.ts), of which this picture
+	 * is a third: there it says its own width.
+	 */
+	function measured(preview: HTMLElement) {
+		if (CSS.supports('width: 1cqi')) return;
+		const say = () => preview.style.setProperty('--cqi', `${preview.clientWidth / 100}px`);
+		say();
+		const widths = new ResizeObserver(say);
+		widths.observe(preview);
+		return () => widths.disconnect();
+	}
 </script>
 
 <!--
@@ -17,7 +30,13 @@
 	data-palette and data-theme (see tokens.css). Narrow, it is a phone with a tab bar; wide, a
 	window with a sidebar. The selection steps through the destinations, as Android's previews do.
 -->
-<div class="preview" data-palette={palette} data-theme={scheme} aria-hidden="true">
+<div
+	class="preview"
+	data-palette={palette}
+	data-theme={scheme}
+	aria-hidden="true"
+	{@attach measured}
+>
 	<div class="screen">
 		<div class="nav">
 			<span class="logo"></span>
@@ -436,22 +455,14 @@
 			animation: none;
 		}
 	}
-	@supports not (width: 1cqi) {
-		.screen {
-			aspect-ratio: 1;
-		}
-		.content {
-			padding: 8%;
-			gap: 8px;
-		}
-		.card {
-			padding: 8px;
-		}
-		.heading,
-		.line,
-		.button {
-			block-size: 6px;
-			border-radius: 3px;
+
+	/* Without container queries it is always the phone, no wider than one is drawn. */
+	@supports not (container-type: inline-size) {
+		.preview {
+			/* As a container is by itself: of two on top of each other the lower one's tab bar stays below. */
+			isolation: isolate;
+			max-inline-size: 180px;
+			margin-inline: auto;
 		}
 	}
 </style>
