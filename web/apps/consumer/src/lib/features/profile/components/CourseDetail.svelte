@@ -27,7 +27,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { UprightQuery, expanded } from '#lib/ui/media.ts';
+	import { UprightQuery, expanded, panesSplit } from '#lib/ui/media.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -83,11 +83,9 @@
 	 * 1280 px, beside the sidebar), a course opens beside the list: the address of one on a page of
 	 * its own gives way to the list with it open. As `min-width`: Chrome before 104 matches no range
 	 * (`width >= …`), and the build rewrites the style sheets' ranges, not this one. And only where
-	 * container queries are known, which split the Profile's list and detail (ListDetail): without
-	 * them (Chrome before 105) its list stays alone, and the course would not open beside it.
+	 * the panes split: elsewhere the list stays alone, and the course would not open beside it.
 	 */
 	const roomBeside = new UprightQuery('(min-width: 1280px)', false);
-	const panesSplit = typeof CSS !== 'undefined' && CSS.supports('container-type: inline-size');
 	$effect(() => {
 		if (frame.docked || !valid || !panesSplit || !roomBeside.current || !profileIsPage()) return;
 		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';

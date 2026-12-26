@@ -120,8 +120,10 @@ export interface Landing {
 /** The pages that go on to another address of the app's own at some widths, by design. */
 export const LANDS: Readonly<Record<string, Landing>> = {
 	// Settings opens on its first section where the list stands beside it: always from 1280 px (the
-	// app's ALWAYS_TWO_PANES), from 960 px of content where its layout measures room for both.
-	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960 },
+	// app's alwaysTwoPanes), from 960 px of content where its layout measures room for both. Without
+	// container queries (Chrome before 105, Safari before 16) the list never has a section beside it,
+	// and has to stay: gone on from, it could not be reached.
+	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960, needs: 'container-type: inline-size' },
 	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail), the
 	// course still the one open; narrower it stays a page of its own. Only as a page: in the Profile's
 	// pane over the calendar (opened beside the rail, and still open once the window widened past
