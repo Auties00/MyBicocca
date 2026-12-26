@@ -152,7 +152,7 @@ export const DEMO_RECORDINGS: Recording[] = [
 		uploadedBy: 'Phone A',
 		setup: { building: 'Demo', test: 'R1' },
 		phone: { model: 'Demo Phone' },
-		clock: { startWallMs: NOW - 40 * MINUTE }
+		clock: { wall_ms: NOW - 40 * MINUTE }
 	}
 ];
 

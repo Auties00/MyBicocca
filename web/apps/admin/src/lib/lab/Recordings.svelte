@@ -38,7 +38,7 @@
 	});
 
 	const startOf = (r: Recording) => {
-		const start = r.clock.startWallMs;
+		const start = r.clock.wall_ms;
 		return typeof start === 'number' ? start : r.uploadedAtMs;
 	};
 
@@ -147,6 +147,8 @@
 	}
 
 	.scroll {
+		/* Keeps the hidden labels inside, or they widen the page. */
+		position: relative;
 		overflow-x: auto;
 	}
 
@@ -170,6 +172,8 @@
 
 	tbody th {
 		font: var(--type-ui-strong);
+		min-inline-size: 28ch;
+		white-space: normal;
 	}
 
 	.number {
