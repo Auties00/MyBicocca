@@ -1031,6 +1031,25 @@ for (const browserName of browsers)
 			);
 		});
 
+		test('the audit measures the tab bar\u2019s names in their box when a translator wrapped them', async () => {
+			await open('clean');
+			const cut = async (width: number) => {
+				await browser.execute((width: number) => {
+					document.querySelector('[data-shell-tabbar]')?.remove();
+					const bar = document.createElement('nav');
+					bar.setAttribute('data-shell-tabbar', '');
+					bar.style.cssText = `position:absolute;top:0;left:0;display:grid;grid-template-columns:${width}px`;
+					bar.innerHTML =
+						'<a href="#c" style="min-width:0;min-height:44px"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:16px sans-serif">' +
+						'<font style="vertical-align:inherit"><font style="vertical-align:inherit">Calendariocale</font></font></span></a>';
+					document.body.prepend(bar);
+				}, width);
+				return (await call('audit')).filter((p) => /tab/i.test(p));
+			};
+			assert.deepEqual(await cut(200), [], 'whole');
+			assert.deepEqual(await cut(60), ['A tab\u2019s name cut short: a "Calendariocale"']);
+		});
+
 		test('the audit finds an open menu that lies under the sheet it was opened in', async () => {
 			await open('clean');
 			/** The menu stands inside the sheet or at the end of the page, as the app put it; what is opened last lies on top. */
@@ -1166,6 +1185,55 @@ for (const browserName of browsers)
 				document.querySelector('.text')!.remove();
 			});
 			assert.equal((await ends()).length, 1);
+		});
+
+		test('the audit lets a fixed bar stand under the end of its page, but not under the window', async () => {
+			await open('short');
+			const ends = async () => (await call('audit')).filter((p) => p.startsWith('The page ends'));
+			// The end of a page in Firefox on Android once its own bars are gone: the window goes on below it.
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.style.cssText = 'height: 40px';
+				main.innerHTML =
+					'<p style="margin: 0">Paths</p>' +
+					'<div class="steps" style="position: fixed; inset: auto 0 10px"><p style="margin: 0"><span class="count">Step 1</span></p></div>';
+			});
+			assert.deepEqual(await ends(), []);
+			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
+			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'under the window');
+			// The same words in the page itself are past its end.
+			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.cssText = 'margin-top: 60px'));
+			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'not fixed');
+		});
+
+		test('the audit finds the last words of a page under a fixed bar', async () => {
+			await open('short');
+			const under = async (room: string, bar = '') => {
+				await browser.execute(
+					(room: string, bar: string) => {
+						const main = document.querySelector('main')!;
+						main.style.cssText = `height: auto; padding-bottom: ${room}`;
+						main.innerHTML =
+							'<div style="height: 150vh">Library</div><p class="end" style="margin: 0">The last path</p>' +
+							`<div class="steps" style="position: fixed; inset: auto 0 0; height: 60px; background: #fff; ${bar}"><p style="margin: 0"><span>Step 1</span></p></div>`;
+					},
+					room,
+					bar
+				);
+				return (await call('audit')).filter((p) => /^The (page ends|end of the page)/.test(p));
+			};
+			assert.deepEqual(await under('60px'), [], 'clear of the bar');
+			assert.deepEqual(await under('10px'), ['The end of the page stays under a fixed bar: p.end "The last path" under div.steps "Step 1"']);
+			const hidden = ['The end of the page stays under a fixed bar: p.end "The last path" under div.steps "Step 1"'];
+			const wide = await browser.execute(() => {
+				const range = document.createRange();
+				range.selectNodeContents(document.querySelector('.end')!);
+				return range.getBoundingClientRect().width;
+			});
+			assert.deepEqual(await under('10px', `left: ${wide * 0.05}px`), hidden, 'a letter left free by a round end');
+			assert.deepEqual(await under('52px'), hidden, 'the lower part of the line');
+			assert.deepEqual(await under('10px', `left: ${wide * 0.4}px`), [], 'a round button over a part of the line');
+			assert.deepEqual(await under('10px', 'pointer-events: none; visibility: hidden'), [], 'a bar that is not drawn');
 		});
 
 		test('the audit finds a fixed heading and its lines that lie under another fixed part for good', async () => {
