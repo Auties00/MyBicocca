@@ -113,7 +113,7 @@
 		align-items: start;
 	}
 
-	@container page (width >= 820px) {
+	@container panel (width >= 820px) {
 		.split {
 			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
 			gap: var(--sp-7);

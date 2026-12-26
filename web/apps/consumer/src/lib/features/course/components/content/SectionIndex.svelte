@@ -135,19 +135,11 @@
 
 <style>
 	.index {
-		display: none;
-	}
-
-	@container page (width >= 1000px) {
-		.index {
-			position: sticky;
-			inset-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 24px);
-			display: grid;
-			gap: 10px;
-			max-block-size: calc(100dvh - var(--topbar-h) - var(--control-h-lg) - 48px);
-			overflow-y: auto;
-			scrollbar-width: thin;
-		}
+		display: grid;
+		gap: 10px;
+		max-block-size: calc(100dvh - var(--topbar-h) - var(--control-h-lg) - 48px);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 
 	.heading {
