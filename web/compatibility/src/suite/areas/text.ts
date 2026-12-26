@@ -8,7 +8,7 @@ import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
-import { TEXT_LIMIT, shortOfLimit, widthGrowth } from '../textLimit.ts';
+import { NORMAL, TEXT_LIMIT, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -57,15 +57,33 @@ async function drawnSize(d: Device, css: string) {
 	return size;
 }
 
-/** Text measured before and after a setting, on one page: it must grow by `least` times at least. */
-async function grows(d: Device, site: Site, css: string, settings: Partial<Settings>, least: number, route = 'services') {
-	await visit(d, site, route);
-	const before = await drawnSize(d, css);
+/**
+ * Text measured before and after a setting, on one page: it must grow by `least` times at least. On
+ * Android it may stay at the app's own limit instead (a page of less than 320 px, fitted to its screen),
+ * if it is exactly there: `note` is told so.
+ */
+async function grows(d: Device, site: Site, css: string, settings: Partial<Settings>, least: number, route = 'services', note?: (text: string) => void) {
+	const measure = async (): Promise<Text> => {
+		await visit(d, site, route);
+		const high = await drawnSize(d, css);
+		const { innerWidth, devicePixelRatio, visual } = await d.call('viewport', [], { again: true });
+		return {
+			high,
+			root: await d.call('rootSize', []),
+			widths: await d.call('lineWidths', []),
+			ratio: devicePixelRatio,
+			scale: devicePixelRatio * visual.scale,
+			wide: innerWidth
+		};
+	};
+	const before = await measure();
 	await apply(d, settings);
-	await visit(d, site, route);
-	const after = await drawnSize(d, css);
-	if (after < before * least)
-		throw Error(`${JSON.stringify(settings)} did not reach the page: its text is drawn ${after.toFixed(1)} screen px high, ${before.toFixed(1)} before`);
+	const after = await measure();
+	if (after.high >= before.high * least) return;
+	const short = `its text is drawn ${after.high.toFixed(1)} screen px high, ${before.high.toFixed(1)} before`;
+	const wrong = note && d.info.platform === 'android' ? notHeldAtLimit(before, after, least) : 'it must grow';
+	if (wrong) throw Error(`${JSON.stringify(settings)} did not reach the page: ${short} (${wrong})`);
+	note!(`${JSON.stringify(settings)}: ${short}. That is the app's limit, 1rem at ${TEXT_LIMIT * NORMAL} px, checked`);
 }
 
 /** Text whose size the setting takes past the app's own limit on iOS: it must end at the limit, exactly. */
@@ -188,15 +206,16 @@ area(() => {
 
 	// Relative to the configuration's own text size (Android screens start at up to twice the default).
 	for (const factor of [1.3, 2])
-		scenario(`text size ${factor} times the configuration's`, async (_t, c) => {
+		scenario(`text size ${factor} times the configuration's`, async (t, c) => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			const textScale = (c.screen?.text ?? 1) * factor;
 			// The page's text is set in rem: it follows the text size. Growth is measured against the
 			// configuration's own size, and asked to be a third of the factor's at least. On iOS the app draws
 			// it at most twice as large: a size over that must take it to the limit, no less and no more.
+			// So does a page fitted to an Android phone's screen, which only its 1rem tells.
 			if (d.info.platform === 'ios' && bodyFactor(textScale) >= TEXT_LIMIT) await reachesLimit(d, c.site, 'main h1', textScale);
-			else await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3);
+			else await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3, 'services', (text) => t.diagnostic(text));
 			await auditAll(d, c.site, `text ${Math.round(textScale * 100)}%`);
 		});
 
