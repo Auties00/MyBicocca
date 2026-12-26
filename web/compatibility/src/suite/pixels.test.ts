@@ -42,6 +42,15 @@ describe('restored after turning (pixelmatch)', () => {
 		assert.throws(() => restored(before, before, { within: { ...within, left: 200 } }), /Nothing of the part/);
 	});
 
+	test('a part set aside as a whole is compared where it stands now', () => {
+		const within = { left: 20, top: 20, width: 60, height: 60, corner: 0 };
+		const before = squares([40, 40, 20]);
+		const after = squares([41, 38, 20]);
+		assert.equal(restored(before, after, { within }).same, false);
+		assert.equal(restored(before, after, { within, shift: { x: 1, y: -2 } }).share, 0);
+		assert.equal(restored(before, squares([41, 38, 19]), { within, shift: { x: 1, y: -2 } }).same, false);
+	});
+
 	test('iOS 15: an edge drawn again a pixel aside does not count, with `redrawn` only', () => {
 		const before = squares([40, 40, 20], [10, 10, 6]);
 		const after = squares([41, 40, 20], [10, 10, 6]);

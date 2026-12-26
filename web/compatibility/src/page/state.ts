@@ -373,6 +373,22 @@ export function fakeKeyboard(shape: { height: number; offsetTop: number } | null
 }
 
 /**
+ * Where the part of the page on the screen begins for the open dialog. Where that doesn't follow Firefox's
+ * zoom, it stands in the middle between `--vv-top` and `--vv-bottom`, which the app is told in whole pixels
+ * and Firefox may put at any fraction of one (302 for 301.5 before the turns, 185 for 185.47 after: a tablet
+ * with Android 10, CI run 51964810772): from there it stands where it stood, to the hundredth. Told a pixel
+ * or more beside it, the dialog is misplaced, and that counts.
+ * Only for a dialog in the middle of what shows, as the PIN dialog: a sheet stands at the lower edge.
+ */
+function partTop(dialog: Element | null, seen: VisualViewport): number {
+	const root = document.documentElement.style;
+	const [above, under] = ['--vv-top', '--vv-bottom'].map((name) => parseFloat(root.getPropertyValue(name)));
+	const told = (above - under + innerHeight - seen.height) / 2;
+	const follows = dialog?.hasAttribute('data-zoomed');
+	return !follows && Math.abs(told - seen.offsetTop) < 1 ? told : seen.offsetTop;
+}
+
+/**
  * Where the open dialog's parts are, to the hundredth of a pixel, how it fits the window and where
  * everything is scrolled: equal before and after turning when the dialog came back as it was. Where
  * Firefox enlarged the page and shows only a part of it, the places are those within that part, and the
@@ -384,7 +400,7 @@ export function dialogPlaces(): string {
 	const seen = window.visualViewport;
 	const enlarged =
 		'mozInnerScreenX' in window && !!seen && seen.width < document.documentElement.clientWidth - 1;
-	const from = enlarged ? { x: seen.offsetLeft, y: seen.offsetTop } : { x: 0, y: 0 };
+	const from = enlarged ? { x: seen.offsetLeft, y: partTop(dialog, seen) } : { x: 0, y: 0 };
 	const style = dialog?.getAttribute('style') ?? null;
 	const parts = [
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')

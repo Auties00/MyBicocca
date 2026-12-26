@@ -39,7 +39,7 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
  * the pixel ratio missed the picture by 2 to 4 pixels, or by the page's scale, on 35 phones of CI run
  * 51320866412.
  */
-async function still(d: Device): Promise<[Buffer, string, Viewport]> {
+async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 	let last: string | undefined;
 	await until(
 		async () => {
@@ -64,15 +64,21 @@ async function still(d: Device): Promise<[Buffer, string, Viewport]> {
 		300
 	);
 	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
-	return [picture, last!, viewport];
+	const { rect } = await d.call('inspect', [PIN.dialog]);
+	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
 }
 
-/** The open dialog in a picture of what the screen shows, by its first place in `dialogPlaces`. */
-function dialogIn(picture: Buffer, places: string, { visual }: Viewport): Part {
-	const [[box]] = JSON.parse(places) as [string[][]];
+/** The open dialog in a picture of what the screen shows, by its edges in the page. */
+function dialogIn(picture: Buffer, [left, top, right, bottom]: number[], { visual }: Viewport): Part {
 	const scale = picture.readUInt32BE(16) / visual.width;
-	const [left, top, width, height] = box.map((n) => Math.round(Number(n) * scale));
-	return { left, top, width, height, corner: Math.round(ROUND * scale) };
+	const at = (n: number) => Math.round(n * scale);
+	return {
+		left: at(left - visual.offsetLeft),
+		top: at(top - visual.offsetTop),
+		width: at(right - left),
+		height: at(bottom - top),
+		corner: at(ROUND)
+	};
 }
 
 /** How round a dialog's corners are at most, in CSS pixels. */
@@ -142,7 +148,7 @@ area(() => {
 		await d.call('blur', []);
 		await keyboardGone(d);
 		await delay(500);
-		const [before, placed, seenBefore] = await still(d);
+		const [before, placed, seenBefore, box] = await still(d);
 		// Safari on an iPhone with iOS 26.5 may draw the page behind the dialog a screen pixel aside (below).
 		const safari265 = upright && c.target.kind === 'ios' && /^26\.5(\.|$)/.test(c.target.version);
 		const stood = safari265 ? await d.call('standing', []) : undefined;
@@ -151,7 +157,7 @@ area(() => {
 		else await inspect(d, PIN.submit);
 		await turn(d, 'portrait');
 		await delay(500);
-		const [after, moved, seenAfter] = await still(d);
+		const [after, moved, seenAfter, boxAfter] = await still(d);
 		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
 		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
@@ -173,8 +179,10 @@ area(() => {
 		const other = enlarged && apart >= 1;
 		const at = (part: number[]) => part.map(Math.round).join(',');
 		if (other) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
-		const within = other ? dialogIn(before, placed, seenBefore) : undefined;
-		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0), within });
+		const within = other ? box : undefined;
+		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
+		const shift = other ? { x: boxAfter.left - box.left, y: boxAfter.top - box.top } : undefined;
+		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0), within, shift });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window

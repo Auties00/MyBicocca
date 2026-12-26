@@ -37,14 +37,25 @@ function inside({ left, top, width, height, corner }: Part, x: number, y: number
 	return across >= 0 && down >= 0 && (across >= corner || down >= corner);
 }
 
+/** Moves what `picture` shows back by `shift`, in its pixels; what comes in at an edge is white. */
+function back(picture: PNG, { x, y }: { x: number; y: number }) {
+	const { width, height } = picture;
+	const data = Buffer.alloc(picture.data.length, 255);
+	const [from, to] = [Math.max(0, -x), Math.min(width, width - x)];
+	for (let row = Math.max(0, -y); row < Math.min(height, height - y); row++)
+		picture.data.copy(data, 4 * (row * width + from), 4 * ((row + y) * width + from + x), 4 * ((row + y) * width + to + x));
+	picture.data = data;
+}
+
 export function restored(
 	before: Buffer,
 	after: Buffer,
-	options: { threshold?: number; noticeable?: number; redrawn?: boolean; within?: Part } = {}
+	options: { threshold?: number; noticeable?: number; redrawn?: boolean; within?: Part; shift?: { x: number; y: number } } = {}
 ): Restored {
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return { same: false, share: 1, otherSize: true };
+	if (options.shift) back(b, options.shift);
 	const threshold = options.threshold ?? 0.1;
 	let size = a.width * a.height;
 	if (options.within) {
