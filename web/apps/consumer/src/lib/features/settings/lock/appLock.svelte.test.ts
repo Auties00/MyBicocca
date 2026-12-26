@@ -62,6 +62,14 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+it('tells of being locked at once, before any effect', async () => {
+	const appLock = await load();
+	const locked: boolean[] = [];
+	appLock.onlock = () => locked.push(appLock.locked);
+	appLock.lock();
+	expect(locked).toEqual([true]);
+});
+
 it('stays open through a reload within the idle time, and locks after it', async () => {
 	expect((await load()).locked).toBe(false);
 	leave();

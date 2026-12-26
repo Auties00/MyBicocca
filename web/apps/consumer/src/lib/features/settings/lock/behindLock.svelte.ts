@@ -1,4 +1,4 @@
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { session } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { curtain } from '#lib/ui/curtain.svelte.ts';
@@ -24,6 +24,49 @@ function coverTitle(): (back: boolean) => void {
 		watch.disconnect();
 		if (back && document.title === cover) document.title = title;
 	};
+}
+
+/**
+ * Runs `open`, which shows the lock screen, once what closes for it (the scanner) has given the focus
+ * back: not to be taken from the lock then, and to be found again after the PIN. Whatever else of the
+ * app fails at that moment, it runs. Nothing is drawn before it: `tick` waits for no frame as long as
+ * Svelte's `experimental.async` is off.
+ */
+export function onceClosed(open: () => void): Promise<void> {
+	return tick().finally(open);
+}
+
+/** Takes the whole page off the screen, dialogs too, or puts it back. */
+export function hidePage(hidden: boolean): void {
+	document.body.style.display = hidden ? 'none' : '';
+}
+
+/**
+ * Looks at every locking, before the browser draws again, whether the lock screen is over the app. If
+ * not, something failed: `open` tries once more, and if that fails too nothing of the app is shown.
+ * Called by the component that shows it; returns what looks again.
+ */
+export function neverOpen(covered: () => boolean, open: () => void): () => void {
+	let gone = false;
+	const look = () => {
+		requestAnimationFrame(() => {
+			if (gone || !appLock.locked || covered()) return;
+			try {
+				open();
+			} finally {
+				if (!covered()) hidePage(true);
+			}
+		});
+	};
+	// Not in an effect: it is for when those do not run.
+	appLock.onlock = look;
+	if (appLock.locked) look();
+	$effect(() => () => {
+		gone = true;
+		if (appLock.onlock === look) appLock.onlock = undefined;
+		hidePage(false);
+	});
+	return look;
 }
 
 /**

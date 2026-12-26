@@ -73,6 +73,9 @@ export class AppLock {
 	locked = $state(false);
 	failures = $state.raw<Failures>({ count: 0, until: 0 });
 
+	/** Told at once of every locking, with no effect between: one failing elsewhere stops those after it. */
+	onlock: (() => void) | undefined;
+
 	#lastActive = 0;
 	/** The storage refused the lock's PIN: it is known to this page only. */
 	#unsaved = false;
@@ -142,6 +145,7 @@ export class AppLock {
 		if (!this.enabled) return;
 		this.locked = true;
 		writeJson(tab, ACTIVE_KEY, undefined);
+		this.onlock?.();
 	}
 
 	/** Drops the lock without its PIN, once every account has signed out of this browser. */

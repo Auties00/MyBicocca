@@ -15,7 +15,11 @@ vi.mock('#lib/data/session.svelte.ts', () => ({
 
 /** Told of a changed title, as the page's own observer is: by hand. */
 let titleChanged = () => {};
-const page = { title: '', head: {} };
+const page = { title: '', head: {}, body: { style: { display: '' } } };
+/** Runs what waits for the next drawing. */
+let frames: (() => void)[] = [];
+const draw = () => frames.splice(0).forEach((then) => then());
+vi.stubGlobal('requestAnimationFrame', (then: () => void) => frames.push(then));
 vi.stubGlobal('document', page);
 vi.stubGlobal(
 	'MutationObserver',
@@ -30,13 +34,13 @@ vi.stubGlobal(
 
 const { curtain } = await import('#lib/ui/curtain.svelte.ts');
 const { toast } = await import('#lib/ui/toast.svelte.ts');
-const { keepBehindLock } = await import('./behindLock.svelte.ts');
+const { hidePage, keepBehindLock, neverOpen, onceClosed } = await import('./behindLock.svelte.ts');
 
 const shown = () => toast.items.map((item) => item.message);
 const unsaved = (message: string) =>
 	toast.show({ message, tone: 'warning', afterLock: 'same-account' });
 
-let lock: { locked: boolean };
+let lock: { locked: boolean; onlock?: () => void };
 let session: { activeId: string | null };
 /** Takes the lock screen off the page, as signing out does. */
 let leave: () => void;
@@ -49,7 +53,8 @@ function change(what: () => void) {
 beforeEach(() => {
 	toast.items = [];
 	toast.announcement = '';
-	const lockState = $state({ locked: false });
+	frames = [];
+	const lockState = $state<typeof lock>({ locked: false });
 	const sessionState = $state<{ activeId: string | null }>({ activeId: 'giulia' });
 	app.lock = lock = lockState;
 	app.session = session = sessionState;
@@ -110,6 +115,70 @@ it('drops them when another account is in use after it, or was meanwhile', () =>
 		change(() => (lock.locked = false));
 		expect(shown()).toEqual([]);
 	}
+});
+
+it('shows the lock screen also when something else of the app fails at that moment', async () => {
+	let other = $state(false);
+	const elsewhere = $effect.root(() => {
+		$effect(() => {
+			if (other) throw new Error('elsewhere');
+		});
+	});
+	flushSync();
+	const open = vi.fn();
+	queueMicrotask(() => (other = true));
+	await expect(onceClosed(open)).rejects.toThrow('elsewhere');
+	expect(open).toHaveBeenCalledOnce();
+	elsewhere();
+});
+
+it('tries again to show the lock screen, and hides the page while it cannot be shown', () => {
+	let covered = false;
+	const open = vi.fn(() => {
+		covered = true;
+	});
+	let look = () => {};
+	const gone = $effect.root(() => {
+		look = neverOpen(() => covered, open);
+	});
+	flushSync();
+	look();
+	draw();
+	expect(open).not.toHaveBeenCalled();
+
+	lock.locked = true;
+	lock.onlock?.();
+	draw();
+	expect(open).toHaveBeenCalledOnce();
+	expect(page.body.style.display).toBe('');
+
+	covered = false;
+	open.mockImplementation(() => {
+		throw new Error('not shown');
+	});
+	look();
+	expect(() => draw()).toThrow('not shown');
+	expect(page.body.style.display).toBe('none');
+	hidePage(false);
+	expect(page.body.style.display).toBe('');
+	gone();
+});
+
+it('leaves the page to the lock screen that took the place of one gone as the app locked', () => {
+	const never = vi.fn();
+	const first = $effect.root(() => void neverOpen(() => false, never));
+	flushSync();
+	lock.locked = true;
+	lock.onlock?.();
+	const second = $effect.root(() => void neverOpen(() => true, never));
+	flushSync();
+	first();
+	draw();
+	expect(never).not.toHaveBeenCalled();
+	expect(page.body.style.display).toBe('');
+	expect(lock.onlock).toBeDefined();
+	second();
+	expect(lock.onlock).toBeUndefined();
 });
 
 it('drops them on signing out from the lock screen, but not what is left in the browser', () => {
