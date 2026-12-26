@@ -143,7 +143,7 @@ class TestSite implements Site {
 	language!: string;
 	loseStorage?: number;
 	silentStorage?: boolean;
-	leave?: { after: number; to: string };
+	leave?: { after?: number; to: string };
 	blockStorage!: boolean;
 	seedLanguage!: boolean;
 	noWebGL!: boolean;
