@@ -1,5 +1,6 @@
 // The WebDriver capabilities of one desktop browser start, built from a plan with nothing read from
 // the machine, so that every browser, release and setting is covered by unit tests.
+import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS } from '../../config/camera.ts';
 import type { Browser, Settings } from '../device.ts';
 import { chromiumPrefs, firefoxPrefs, firefoxSettingPrefs } from './prefs.ts';
 import { printFolder, printsByWindow, windowPrintPrefs } from './windowPrint.ts';
@@ -62,6 +63,8 @@ export interface LaunchPlan {
 	prefSettings?: Pick<Settings, 'colorScheme' | 'reducedMotion' | 'forcedColors' | 'pointer'>;
 	/** Firefox without BiDi time zones: the zone the browser starts in (TZ). */
 	timeZone?: string;
+	/** A made-up camera, granted without asking (config/camera.ts): never the machine's own. */
+	camera?: boolean;
 	system: 'linux' | 'darwin' | 'win32';
 }
 
@@ -86,6 +89,7 @@ export function chromiumArgs(plan: LaunchPlan): string[] {
 	// it is drawn in reads the display's own scaling anyway.
 	if (plan.scale !== (plan.systemScale ?? 1)) args.push(`--force-device-scale-factor=${plan.scale}`);
 	if (plan.app) args.push(`--app=${plan.app}`);
+	if (plan.camera) args.push(...CHROMIUM_CAMERA_SWITCHES);
 	// Printed through its window, without the print dialog (windowPrint.ts).
 	if (printsByWindow('chromium', plan.major, !!plan.headless)) args.push('--kiosk-printing');
 	// Ubuntu forbids the sandbox of browsers it did not install, and an old one's sandbox does not
@@ -128,7 +132,8 @@ function firefoxArgs(plan: LaunchPlan): string[] {
 function allFirefoxPrefs(plan: LaunchPlan): Record<string, string | number | boolean> {
 	const prefs: Record<string, string | number | boolean> = {
 		...firefoxPrefs(plan),
-		...(plan.prefSettings && firefoxSettingPrefs(plan.prefSettings))
+		...(plan.prefSettings && firefoxSettingPrefs(plan.prefSettings)),
+		...(plan.camera && FIREFOX_CAMERA_PREFS)
 	};
 	// A denser screen is a setting of the whole browser in Firefox.
 	if (plan.scale !== 1) prefs['layout.css.devPixelsPerPx'] = String(plan.scale);

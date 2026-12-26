@@ -1,5 +1,6 @@
 // The layers that open over a page (config/scenarios.ts' layers), and the PIN dialog most scenarios
 // open: how a student opens, uses and closes them.
+import { madeUpCamera } from '../config/camera.ts';
 import { DIALOG, layers } from '../config/scenarios.ts';
 import type { Flow, Layer, Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
@@ -147,10 +148,25 @@ export async function leftOut(
 	flow = false
 ): Promise<string | undefined> {
 	if (!layerFits(item, target, box)) return `It is for the ${item.wide ? 'wide' : 'phone'} layout, which this ${box ? 'window' : 'screen'} does not show`;
+	if (item.needs === 'camera' || item.needs === 'no-camera') await cameraAsRuled(d, target);
 	const why = await cannotOpen(d, item);
 	if (why) return why;
 	if (flow && item.phone && (await d.call('inspect', [], { again: true })).layoutWidth >= 600) return 'This screen is too wide for the phone layout';
 	return undefined;
+}
+
+/**
+ * Throws where the page's camera is not what config/camera.ts gives the target: a made-up camera that
+ * did not come up would leave the scanner's flow out with a green run, and a camera where none was made
+ * up is a real one. Not on iOS, whose simulator decides for itself.
+ */
+export async function cameraAsRuled(d: Device, target: Target): Promise<void> {
+	if (target.kind === 'ios') return;
+	const has = await d.call('hasCamera', [], { again: true });
+	if (madeUpCamera(target) && !has)
+		throw Error(`The made-up camera is not there: ${d.info.browser} lists no camera, though config/camera.ts gives this target one`);
+	if (!madeUpCamera(target) && has)
+		throw Error(`${d.info.browser} lists a camera, though config/camera.ts gives this target none: it would be a real one`);
 }
 
 /**

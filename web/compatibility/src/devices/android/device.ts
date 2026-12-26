@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
 import { IMAGE_CHROME } from '../../config/android.ts';
+import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
@@ -605,7 +606,12 @@ export class AndroidDevice implements Device {
 					hostname: '127.0.0.1',
 					port: driver.port,
 					path: '/',
-					capabilities: geckoCapabilities({ serial: this.#setup.emulator.serial, package: this.#pkg(), major }) as WebdriverIO.Capabilities,
+					capabilities: geckoCapabilities({
+						serial: this.#setup.emulator.serial,
+						package: this.#pkg(),
+						major,
+						camera: madeUpCamera(this.#setup.target)
+					}) as WebdriverIO.Capabilities,
 					connectionRetryCount: 0,
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'

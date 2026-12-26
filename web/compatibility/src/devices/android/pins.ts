@@ -208,6 +208,8 @@ export const majorOf = (version: string) => version.split('.')[0];
 // ---------------------------------------------------------------------------------------------
 // The pins
 
+// Raised: look at chrome://version again. This one reads none of the suite's flags, and
+// suite/areas/start.ts and config/camera.ts depend on that.
 export const OPERA: Pin = {
 	what: 'Opera 105.1.5290.92006',
 	package: 'com.opera.browser',

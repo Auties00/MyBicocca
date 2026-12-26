@@ -52,6 +52,9 @@ area(() => {
 		if (target.kind !== 'android') skip('Only Android browsers read flags from a command-line file');
 		const app = target.browser === 'customtabs' ? target.host : target.browser;
 		if (app === 'webview' || app === 'firefox' || app === undefined) skip(`${app ?? 'this browser'} reads no Chromium flags`);
+		// Opera 105 on API 30 read none of them, --enable-remote-debugging included, though it is the debug
+		// app (chrome://version, probe run 51896403194): it opens its DevTools socket all the same.
+		if (app === 'opera') skip('Opera reads none of the flags in its command-line file (chrome://version)');
 		if (!d.inspect) skip(`${d.info.browser} is not driven through chromedriver: chrome://version cannot be read`);
 		const { unreadFlags } = await import('../../devices/android/index.ts');
 		const unread = await unreadFlags(d, target);
