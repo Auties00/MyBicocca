@@ -710,6 +710,14 @@ for (const browserName of browsers)
 			assert.deepEqual(await covered(), []);
 		});
 
+		test('the audit finds a small day that answers in a part of its square only', async () => {
+			await open('squares');
+			const dead = async () => (await call('audit')).filter((p) => p.startsWith('A day answers'));
+			assert.deepEqual(await dead(), ['A day answers in a part of its square only: button.low "2", 46x13 of 46x48']);
+			await browser.execute(() => document.querySelector('.low')?.classList.remove('low'));
+			assert.deepEqual(await dead(), []);
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();
