@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -131,6 +132,7 @@ fun QuizDetailPage(
     val operationFailed = stringResource(R.string.elearning_quiz_operation_failed)
     val attemptClosed = stringResource(R.string.elearning_quiz_attempt_closed)
     val submittedLate = stringResource(R.string.elearning_quiz_submitted_late)
+    val notSubmitted = stringResource(R.string.elearning_quiz_not_submitted)
     val timeUpSubmitted = stringResource(R.string.elearning_quiz_time_up_submitted)
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->
@@ -141,6 +143,7 @@ fun QuizDetailPage(
                     snackbar.showError(attemptClosed, event.cause)
                 is QuizDetailOneShotEvent.TimeUp ->
                     if (event.late) snackbar.showError(submittedLate) else snackbar.showInfo(timeUpSubmitted)
+                is QuizDetailOneShotEvent.NotSubmitted -> snackbar.showError(notSubmitted)
                 is QuizDetailOneShotEvent.RefreshFailed ->
                     snackbar.showError(operationFailed, event.cause)
             }
@@ -175,6 +178,7 @@ fun QuizDetailPage(
             confirmSubmit -> QuizSheetPage.ConfirmSubmit
             confirmClose -> QuizSheetPage.ConfirmClose
             attemptUi is AttemptUiState.Submitting -> QuizSheetPage.Submitting
+            attemptUi is AttemptUiState.Overdue -> QuizSheetPage.Overdue
             showAttemptLoading -> QuizSheetPage.AttemptLoading
             attemptUi is AttemptUiState.Reviewing -> QuizSheetPage.Review
             attemptUi is AttemptUiState.InProgress -> QuizSheetPage.Attempt
@@ -183,7 +187,7 @@ fun QuizDetailPage(
         }
 
         LaunchedEffect(attemptUi) {
-            if (attemptUi == AttemptUiState.Idle) {
+            if (attemptUi == AttemptUiState.Idle || attemptUi is AttemptUiState.Overdue) {
                 confirmSubmit = false
                 confirmClose = false
             }
@@ -198,6 +202,8 @@ fun QuizDetailPage(
         val totalPages = remember(currentAttempt?.layout) {
             currentAttempt?.layout?.split(',')?.count { it.trim() == "0" }?.takeIf { it > 0 }
         }
+        val lastOverdue = rememberLastNonNull((attemptUi as? AttemptUiState.Overdue)?.attemptId)
+        val overdueAttempt = remember(attempts, lastOverdue) { attempts.firstOrNull { it.id == lastOverdue } }
         // Read from the retained attempt so the outgoing attempt header keeps its page count.
         val attemptSubtitle = lastInProgress?.let {
             if (totalPages != null) {
@@ -235,7 +241,7 @@ fun QuizDetailPage(
             depth = { it.depth },
             backTo = when (page) {
                 QuizSheetPage.ConfirmSubmit, QuizSheetPage.ConfirmClose -> QuizSheetPage.Attempt
-                QuizSheetPage.Review -> if (showHistory) QuizSheetPage.History else QuizSheetPage.Overview
+                QuizSheetPage.Review, QuizSheetPage.Overdue -> if (showHistory) QuizSheetPage.History else QuizSheetPage.Overview
                 QuizSheetPage.History -> QuizSheetPage.Overview
                 else -> null
             },
@@ -243,7 +249,7 @@ fun QuizDetailPage(
                 when (page) {
                     QuizSheetPage.ConfirmSubmit -> confirmSubmit = false
                     QuizSheetPage.ConfirmClose -> confirmClose = false
-                    QuizSheetPage.Review -> viewModel.closeAttempt()
+                    QuizSheetPage.Review, QuizSheetPage.Overdue -> viewModel.closeAttempt()
                     QuizSheetPage.History -> showHistory = false
                     else -> Unit
                 }
@@ -261,6 +267,7 @@ fun QuizDetailPage(
                         QuizSheetPage.Review -> quizName
 
                         QuizSheetPage.History -> stringResource(R.string.elearning_quiz_history)
+                        QuizSheetPage.Overdue -> stringResource(R.string.elearning_quiz_overdue_title)
                         QuizSheetPage.ConfirmSubmit -> stringResource(R.string.elearning_quiz_confirm_submit_title)
                         QuizSheetPage.ConfirmClose -> stringResource(R.string.elearning_quiz_confirm_close_title)
                     },
@@ -275,8 +282,9 @@ fun QuizDetailPage(
                         QuizSheetPage.Review -> reviewedAttempt
                             ?.let { stringResource(R.string.elearning_quiz_header_review_attempt, it.attemptNumber) }
                             ?: stringResource(R.string.elearning_quiz_header_review)
+                        QuizSheetPage.Overdue,
                         QuizSheetPage.ConfirmSubmit,
-                        QuizSheetPage.ConfirmClose -> currentAttempt
+                        QuizSheetPage.ConfirmClose -> (if (target == QuizSheetPage.Overdue) overdueAttempt else currentAttempt)
                             ?.let { stringResource(R.string.elearning_quiz_header_attempt_of, it.attemptNumber, quizName) }
                             ?: quizName
                     },
@@ -302,6 +310,7 @@ fun QuizDetailPage(
                             bestGrade = bestGrade,
                             onStartAttempt = viewModel::onStartAttempt,
                             onResumeAttempt = { viewModel.resumeAttempt(AttemptId(it)) },
+                            onSubmitOverdue = { viewModel.submitOverdue(AttemptId(it)) },
                             onShowHistory = { showHistory = true },
                             modifier = Modifier.testTag(QuizDetailTestTags.OVERVIEW),
                         )
@@ -329,6 +338,15 @@ fun QuizDetailPage(
                         onRequestClose = { confirmClose = true },
                     )
                 }
+
+                QuizSheetPage.Overdue -> SheetConfirmPage(
+                    body = stringResource(R.string.elearning_quiz_overdue_body),
+                    onConfirm = viewModel::closeAttempt,
+                    onKeep = { lastOverdue?.let(viewModel::submitOverdue) },
+                    modifier = Modifier.testTag(QuizDetailTestTags.OVERDUE),
+                    confirmLabel = stringResource(R.string.common_exit),
+                    keepLabel = stringResource(R.string.elearning_quiz_submit_attempt),
+                )
 
                 QuizSheetPage.Submitting ->
                     SheetLoadingIndicator(
@@ -383,6 +401,7 @@ private enum class QuizSheetPage(val depth: Int, val key: String) {
     AttemptLoading(1, "attempt_loading"),
     Attempt(1, "attempt"),
     Submitting(1, "submitting"),
+    Overdue(1, "overdue"),
     Review(1, "review"),
     ConfirmSubmit(2, "confirm_submit"),
     ConfirmClose(2, "confirm_close"),
@@ -400,17 +419,18 @@ private fun QuizOverviewPage(
     bestGrade: BestGrade?,
     onStartAttempt: () -> Unit,
     onResumeAttempt: (Int) -> Unit,
+    onSubmitOverdue: (Int) -> Unit,
     onShowHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val now = remember(quiz, attempts) { Instant.now(AppClock.clock) }
 
-    val resumable = attempts.firstOrNull { it.state == AttemptState.InProgress }
+    val open = attempts.firstOrNull { it.isOpen }
     val closed = quiz.timeClose != null && now.isAfter(quiz.timeClose)
     val notYetOpen = quiz.timeOpen != null && now.isBefore(quiz.timeOpen)
     val attemptsLeft = quiz.maxAttempts.let { max -> max == null || max <= 0 || attempts.size < max }
-    val canStart = resumable != null || (!closed && !notYetOpen && attemptsLeft)
+    val canStart = open != null || (!closed && !notYetOpen && attemptsLeft)
 
     Column(
         modifier = modifier
@@ -424,6 +444,13 @@ private fun QuizOverviewPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (open?.state == AttemptState.Overdue) {
+                IconRow(
+                    icon = Icons.Outlined.Timer,
+                    label = stringResource(R.string.elearning_quiz_overdue_title),
+                    value = stringResource(R.string.elearning_quiz_overdue_body),
+                )
+            }
             val bestGradeValue = bestGrade?.grade
             if (bestGradeValue != null) {
                 IconRow(
@@ -464,10 +491,20 @@ private fun QuizOverviewPage(
 
         QuizActionRow(
             canStart = canStart,
-            primaryLabel = primaryActionLabel(resumable != null, notYetOpen, closed, attemptsLeft),
-            primaryIsResume = resumable != null,
+            primaryLabel = primaryActionLabel(open, notYetOpen, closed, attemptsLeft),
+            primaryIcon = when (open?.state) {
+                null -> Icons.AutoMirrored.Filled.ArrowForward
+                AttemptState.Overdue -> Icons.AutoMirrored.Filled.Send
+                else -> Icons.Filled.PlayArrow
+            },
             hasHistory = attempts.isNotEmpty(),
-            onPrimary = { if (resumable != null) onResumeAttempt(resumable.id.value) else onStartAttempt() },
+            onPrimary = {
+                when (open?.state) {
+                    null -> onStartAttempt()
+                    AttemptState.Overdue -> onSubmitOverdue(open.id.value)
+                    else -> onResumeAttempt(open.id.value)
+                }
+            },
             onShowHistory = onShowHistory,
         )
 
@@ -477,7 +514,8 @@ private fun QuizOverviewPage(
 
 /**
  * The full attempt list, newest first, as a segmented Material Expressive group. Tapping a
- * finished attempt opens its review; an in-progress one resumes it.
+ * finished attempt opens its review; an in-progress one resumes it, and one whose
+ * time is up leads to where it can be submitted.
  */
 @Composable
 private fun QuizHistoryPage(
@@ -502,7 +540,7 @@ private fun QuizHistoryPage(
                 isLast = index == ordered.lastIndex,
                 modifier = Modifier.testTag(QuizDetailTestTags.attempt(attempt.id.value)),
                 onClick = {
-                    if (attempt.state == AttemptState.InProgress) onResumeAttempt(attempt.id.value)
+                    if (attempt.isOpen) onResumeAttempt(attempt.id.value)
                     else onReviewAttempt(attempt.id.value)
                 },
             )
@@ -648,7 +686,7 @@ private fun IconRow(
 private fun QuizActionRow(
     canStart: Boolean,
     primaryLabel: String,
-    primaryIsResume: Boolean,
+    primaryIcon: ImageVector,
     hasHistory: Boolean,
     onPrimary: () -> Unit,
     onShowHistory: () -> Unit,
@@ -667,7 +705,7 @@ private fun QuizActionRow(
         if (hasHistory) {
             BrandButton(
                 label = primaryLabel,
-                icon = if (primaryIsResume) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.ArrowForward,
+                icon = primaryIcon,
                 bg = brandBg,
                 fg = brandFg,
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
@@ -696,7 +734,7 @@ private fun QuizActionRow(
         } else {
             BrandButton(
                 label = primaryLabel,
-                icon = if (primaryIsResume) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.ArrowForward,
+                icon = primaryIcon,
                 bg = brandBg,
                 fg = brandFg,
                 shape = RoundedCornerShape(28.dp),
@@ -752,14 +790,18 @@ private fun attemptSubtitle(attempt: QuizAttempt): String {
     return if (instant != null) "$state · ${DateFmt.format(instant)}" else state
 }
 
+/** One that E-Learning still has open, if only to be submitted: no other can be started meanwhile. */
+private val QuizAttempt.isOpen get() = state == AttemptState.InProgress || state == AttemptState.Overdue
+
 @Composable
 private fun primaryActionLabel(
-    resumable: Boolean,
+    open: QuizAttempt?,
     notYetOpen: Boolean,
     closed: Boolean,
     attemptsLeft: Boolean,
 ): String = when {
-    resumable -> stringResource(R.string.elearning_quiz_resume)
+    open?.state == AttemptState.Overdue -> stringResource(R.string.elearning_quiz_submit_attempt)
+    open != null -> stringResource(R.string.elearning_quiz_resume)
     notYetOpen -> stringResource(R.string.elearning_quiz_not_open_yet)
     closed -> stringResource(R.string.elearning_quiz_closed)
     !attemptsLeft -> stringResource(R.string.elearning_quiz_attempts_exhausted)

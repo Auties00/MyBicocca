@@ -1749,6 +1749,9 @@
     <string name="elearning_quiz_time_up_unsaved">Time\'s up. Some answers haven\'t reached E-Learning: they stay on this device and the app keeps trying, but E-Learning may no longer accept them.</string>
     <string name="elearning_quiz_confirm_close_unsaved">Some answers aren\'t saved on E-Learning yet: they stay on this device and will be there when you resume the attempt.</string>
     <string name="elearning_quiz_attempt_closed">The attempt was already closed: check that your last answers are there.</string>
+    <string name="elearning_quiz_overdue_title">Time\'s up</string>
+    <string name="elearning_quiz_overdue_body">The answers you saved are kept: submit the attempt to have it graded.</string>
+    <string name="elearning_quiz_not_submitted">The time to submit is over: the attempt wasn\'t submitted.</string>
     <string name="elearning_quiz_time_up_submitted">Time\'s up: attempt submitted.</string>
     <string name="elearning_quiz_submitted_late">Your submission arrived after time was up: check that your last answers are there.</string>
     <string name="elearning_quiz_answer_given_here">Your answer on this device: %1$s</string>

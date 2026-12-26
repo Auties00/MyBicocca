@@ -19,6 +19,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
@@ -79,6 +80,8 @@ class QuizOutageTest {
     private inner class Moodle(
         var end: Instant? = null,
         val graceS: Long? = null,
+        /** The end is the closing time of the quiz, not that of the attempt's own time. */
+        val closes: Boolean = false,
         private val rest: ElearningQuizRepository = mockk(relaxed = true),
     ) : ElearningQuizRepository by rest {
         var now = start
@@ -101,7 +104,13 @@ class QuizOutageTest {
             return answer().also { delay(takesMs) }
         }
         var losesNextReply = false
+
+        /** A question that doesn't get through the next time. */
+        var losesNext: String? = null
         var state = AttemptState.InProgress
+
+        /** The attempt's state in this device's list, where that is older than E-Learning's. */
+        var listed: AttemptState? = null
         var finishedAt: Instant? = null
         val answers = mutableMapOf(1 to "", 2 to "")
         private val sequence = mutableMapOf(1 to 1, 2 to 1)
@@ -119,7 +128,10 @@ class QuizOutageTest {
 
         private fun ask(what: String) {
             tried++
-            if (isDown) throw IOException("no answer")
+            if (isDown || what == losesNext) {
+                losesNext = null
+                throw IOException("no answer")
+            }
             asked += what
         }
 
@@ -127,12 +139,16 @@ class QuizOutageTest {
         private fun look(what: String) {
             ask(what)
             val end = end
+            // One step at a time, like handle_if_time_expired().
             if (state == AttemptState.InProgress && end != null && now >= end) {
                 state = if (graceS != null) AttemptState.Overdue else AttemptState.Finished
                 if (graceS == null) finishedAt = now
+            } else if (state == AttemptState.Overdue && now >= end!!.plusSeconds(graceS!!)) {
+                state = AttemptState.Abandoned
             }
+            if (closes && end != null && now > end.plusSeconds(graceS ?: 0)) throw IllegalStateException("attempterror")
             if (state == AttemptState.Overdue && what == "summary") return
-            if (state == AttemptState.Overdue) throw IOException("stateoverdue")
+            if (state == AttemptState.Overdue) throw QuizAttemptOverdueException(IOException("stateoverdue"))
             if (state != AttemptState.InProgress) throw QuizAttemptClosedException(IOException("closed"))
         }
 
@@ -155,10 +171,14 @@ class QuizOutageTest {
 
         private fun process(given: List<AttemptAnswer>, submit: Boolean): AttemptState {
             ask("${if (submit) "submit" else "process"} ${given.size}")
-            if (state == AttemptState.Finished) throw QuizAttemptClosedException(IOException("closed"))
+            if (state == AttemptState.Finished || state == AttemptState.Abandoned) throw QuizAttemptClosedException(IOException("closed"))
             val end = end
             val nearlyOver = end != null && now > end.minusSeconds(2)
             val tooLate = end != null && now > end.plusSeconds(60)
+            if (end != null && graceS != null && now > end.plusSeconds(graceS + 60)) {
+                state = AttemptState.Abandoned
+                return state
+            }
             if (submit || (nearlyOver && graceS == null)) {
                 if (!tooLate) take(given)
                 state = AttemptState.Finished
@@ -175,7 +195,10 @@ class QuizOutageTest {
         }
 
         override fun elearningTime(): Instant = now.plusSeconds(appAheadS)
-        override suspend fun startAttempt(accountId: AccountId, quizId: QuizId, force: Boolean) = current
+        override suspend fun startAttempt(accountId: AccountId, quizId: QuizId, force: Boolean): AttemptId {
+            if (state == AttemptState.Overdue) throw IOException("stateoverdue")
+            return current
+        }
         override fun observeDraftAnswers(accountId: AccountId, attemptId: AttemptId): Flow<List<AttemptAnswer>> = kept
 
         override suspend fun loadAttemptPage(accountId: AccountId, attemptId: AttemptId, page: Int): AttemptPage = reach {
@@ -202,21 +225,25 @@ class QuizOutageTest {
             kept.value = kept.value.filter { old -> old.slot in leftOut && unsent.none { it.slot == old.slot } } + unsent
         }
 
-        override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean) {
-            reach { process(answers, submit = true) }
-            kept.value = emptyList()
-        }
+        override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean): AttemptState =
+            reach { process(answers, submit = true) }.also { kept.value = emptyList() }
 
         override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview = mockk(relaxed = true)
+
+        override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
+            if (isDown) throw IOException("no answer")
+            listed = null
+        }
 
         override fun observe(accountId: AccountId, quizId: QuizId): Flow<Loadable<Quiz>> =
             flowOf(Loadable.Loaded(mockk<Quiz>(relaxed = true) {
                 every { timeLimitSeconds } returns null
                 every { timeClose } returns end
+                every { gracePeriodSeconds } returns graceS
             }))
 
         override fun observeAttempts(accountId: AccountId, quizId: QuizId): Flow<Loadable<List<QuizAttempt>>> =
-            flowOf(Loadable.Loaded(listOf(QuizAttempt(current, quizId, 1, 1, state, null, start, finishedAt, null, null, false))))
+            flowOf(Loadable.Loaded(listOf(QuizAttempt(current, quizId, 1, 1, listed ?: state, null, start, finishedAt, null, null, false))))
     }
 
     private fun Moodle.open() = QuizDetailViewModel(
@@ -693,7 +720,7 @@ class QuizOutageTest {
     @Test
     fun `whatever happens around the end, the attempt is submitted and no answer is lost without a word`() = repeat(500) { seed ->
         val random = Random(seed)
-        val moodle = Moodle(end = start.plusSeconds(40), graceS = 600L.takeIf { random.nextBoolean() }).apply {
+        val moodle = Moodle(end = start.plusSeconds(40), graceS = 600L.takeIf { random.nextBoolean() }, closes = random.nextBoolean()).apply {
             appAheadS = random.nextLong(-4, 5)
             takesMs = random.nextLong(0, 2_500)
         }
@@ -721,6 +748,24 @@ class QuizOutageTest {
             assertWithMessage("attempt $seed is over").that(moodle.state).isEqualTo(AttemptState.Finished)
             val warned = told.any { it is QuizDetailOneShotEvent.AttemptClosed || it == QuizDetailOneShotEvent.TimeUp(late = true) }
             if (!warned) assertWithMessage("attempt $seed, answer").that(moodle.answers[1]).isEqualTo(typed)
+        }
+    }
+
+    @Test
+    fun `an answer that came too late is told also after leaving the attempt`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        during(moodle) { vm ->
+            wait(moodle, 90)
+            vm.type("one")
+            moodle.losesNextReply = true
+            vm.onSaveDraft()
+            wait(moodle, 9)
+            vm.type("one, better")
+            moodle.takesMs = 1_500
+            vm.leave()
+            wait(moodle, 20)
+            assertThat(moodle.answers).containsEntry(1, "one")
+            assertThat(vm.told()).isInstanceOf(QuizDetailOneShotEvent.AttemptClosed::class.java)
         }
     }
 
@@ -789,17 +834,260 @@ class QuizOutageTest {
         }
     }
 
-    @Test
-    fun `an attempt left waiting to be submitted is submitted when it is opened again`() {
-        val moodle = Moodle(end = start.plusSeconds(100), graceS = 600).apply {
-            now = start.plusSeconds(130)
-            state = AttemptState.Overdue
+    // Only waiting to be submitted
+
+    /**
+     * Opens the quiz [seconds] after the end of an attempt with a grace period that this device's list
+     * still has as going on, with an [answer] that never reached E-Learning.
+     */
+    private fun afterTheEnd(
+        seconds: Long = 30,
+        answer: String? = null,
+        graceS: Long? = 600,
+        closes: Boolean = false,
+        block: suspend TestScope.(Moodle, QuizDetailViewModel) -> Unit,
+    ) = runTest(mainDispatcherRule.dispatcher) {
+        val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS, closes = closes)
+        if (answer != null) {
+            leftUnsent(moodle, before = "")
+            moodle.kept.value = moodle.kept.value.map { it.copy(fields = it.fields + ("q1:answer" to answer)) }
         }
-        during(moodle) { vm ->
+        val vm = moodle.open()
+        moodle.listed = AttemptState.InProgress
+        moodle.now = start.plusSeconds(100 + seconds)
+        block(moodle, vm)
+    }
+
+    private fun Moodle.assertNotSubmitted() {
+        assertThat(asked.filter { it.startsWith("submit") }).isEmpty()
+        assertThat(state).isEqualTo(AttemptState.Overdue)
+    }
+
+    @Test
+    fun `opening an attempt that only waits to be submitted leaves that to the student`() {
+        // Both when this device knows already and when E-Learning has to say so.
+        for (isKnown in listOf(true, false)) afterTheEnd { moodle, vm ->
+            if (isKnown) {
+                moodle.state = AttemptState.Overdue
+                moodle.listed = null
+            }
+            vm.resumeAttempt(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+            moodle.assertNotSubmitted()
+            // Past the grace period any question about the attempt would end it.
+            val before = moodle.asked.size
+            repeat(10) {
+                vm.onScreen(it % 2 == 1)
+                vm.pullToRefresh()
+                wait(moodle, 59)
+            }
+            assertThat(moodle.asked).hasSize(before)
+            moodle.assertNotSubmitted()
+
+            vm.submitOverdue(id)
             assertThat(moodle.state).isEqualTo(AttemptState.Finished)
-            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
         }
     }
+
+    @Test
+    fun `answers kept on this device go while E-Learning still takes them, without submitting`() =
+        afterTheEnd(seconds = 5, answer = "one") { moodle, vm ->
+            vm.resumeAttempt(id)
+            assertThat(moodle.answers).containsEntry(1, "one")
+            moodle.assertNotSubmitted()
+            wait(moodle, 120)
+            vm.submitOverdue(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+        }
+
+    @Test
+    fun `answers that E-Learning refuses don't get in the way of submitting, and the student is told`() {
+        // Pressed on the quiz page, and after having looked at the attempt first.
+        for (looksFirst in listOf(false, true)) afterTheEnd(seconds = 200, answer = "one") { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            if (looksFirst) {
+                vm.resumeAttempt(id)
+                assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+                assertThat(moodle.kept.value).hasSize(1)
+            }
+            vm.submitOverdue(id)
+            assertThat(moodle.asked.last()).isEqualTo("submit 1")
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(moodle.answers).containsEntry(1, "")
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = true))
+        }
+    }
+
+    @Test
+    fun `answers E-Learning took although it seemed too late aren't told as missing`() =
+        afterTheEnd(seconds = 40, answer = "one") { moodle, vm ->
+            vm.resumeAttempt(id)
+            assertThat(moodle.answers).containsEntry(1, "one")
+            vm.submitOverdue(id)
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+        }
+
+    @Test
+    fun `once the grace period is over the student is told that nothing was submitted`() {
+        // Given up by the submission itself, or by E-Learning before it.
+        for (isGivenUp in listOf(false, true)) for (answer in listOf(null, "one")) for (closes in listOf(false, true)) {
+            afterTheEnd(seconds = 700, answer, closes = closes) { moodle, vm ->
+                moodle.state = if (isGivenUp) AttemptState.Abandoned else AttemptState.Overdue
+                vm.submitOverdue(id)
+                assertThat(moodle.state).isEqualTo(AttemptState.Abandoned)
+                assertThat(vm.attemptUi.value).isInstanceOf(AttemptUiState.Reviewing::class.java)
+                assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.NotSubmitted)
+            }
+        }
+    }
+
+    @Test
+    fun `in the minute after the grace period the attempt is still submitted`() {
+        for (answer in listOf(null, "one")) for (closes in listOf(false, true)) {
+            afterTheEnd(seconds = 630, answer, closes = closes) { moodle, vm ->
+                moodle.state = AttemptState.Overdue
+                vm.submitOverdue(id)
+                assertThat(moodle.asked).containsExactly(if (answer == null) "submit 0" else "submit 1")
+                assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+                assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = answer != null))
+            }
+        }
+    }
+
+    @Test
+    fun `an attempt still listed as open after the quiz has closed doesn't fail again and again`() {
+        // E-Learning ends the attempt by itself without a grace period.
+        for (seconds in listOf(5L, 200L)) afterTheEnd(seconds, graceS = null, closes = true) { moodle, vm ->
+            vm.resumeAttempt(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(vm.attemptUi.value).isInstanceOf(AttemptUiState.Reviewing::class.java)
+            assertThat(vm.oneShotEvents.first()).isInstanceOf(QuizDetailOneShotEvent.AttemptClosed::class.java)
+        }
+        for ((seconds, ended) in listOf(630L to AttemptState.Finished, 700L to AttemptState.Abandoned)) {
+            afterTheEnd(seconds, closes = true) { moodle, vm ->
+                vm.resumeAttempt(id)
+                assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+                moodle.assertNotSubmitted()
+                vm.submitOverdue(id)
+                assertThat(moodle.state).isEqualTo(ended)
+            }
+        }
+    }
+
+    @Test
+    fun `turning the page after the quiz closed early leads to the result`() {
+        val moodle = Moodle(end = start.plusSeconds(100), closes = true)
+        during(moodle) { vm ->
+            wait(moodle, 5)
+            moodle.end = start.plusSeconds(10)
+            wait(moodle, 6)
+            vm.loadPage(1)
+            assertThat(vm.attemptUi.value).isInstanceOf(AttemptUiState.Reviewing::class.java)
+            assertThat(vm.told()).isInstanceOf(QuizDetailOneShotEvent.AttemptClosed::class.java)
+        }
+    }
+
+    @Test
+    fun `an answer that arrived already doesn't hold back the one beside it`() =
+        afterTheEnd(seconds = 5) { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            moodle.answeredElsewhere(1, "one")
+            moodle.kept.value = listOf("one", "two").mapIndexed { index, text ->
+                val (sequence, answer) = "q${index + 1}:sequencecheck" to "q${index + 1}:answer"
+                AttemptAnswer(
+                    slot = index + 1,
+                    fields = mapOf(sequence to "1", answer to text),
+                    known = listOf(mapOf(sequence to "1", answer to ""), mapOf(answer to text)),
+                )
+            }
+            moodle.losesNext = "summary"
+            vm.submitOverdue(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(moodle.answers).containsExactly(1, "one", 2, "two")
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+        }
+
+    @Test
+    fun `submitting during an outage can be asked for again and loses nothing`() =
+        afterTheEnd(answer = "one") { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            moodle.isDown = true
+            vm.submitOverdue(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+            assertThat(vm.oneShotEvents.first()).isInstanceOf(QuizDetailOneShotEvent.RefreshFailed::class.java)
+            assertThat(moodle.kept.value).hasSize(1)
+            moodle.isDown = false
+            wait(moodle, 60)
+            moodle.assertNotSubmitted()
+            vm.submitOverdue(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+        }
+
+    /** On an attempt whose end was moved forward, which this device doesn't know, [typed] and just past it. */
+    private fun endedEarlier(typed: String?, block: suspend TestScope.(Moodle, QuizDetailViewModel) -> Unit) =
+        during(Moodle(end = start.plusSeconds(100), graceS = 600).also { earlier = it }) { vm ->
+            val moodle = earlier!!
+            wait(moodle, 5)
+            moodle.end = start.plusSeconds(10)
+            wait(moodle, 6)
+            typed?.let { vm.type(it) }
+            block(moodle, vm)
+        }
+
+    private var earlier: Moodle? = null
+
+    @Test
+    fun `turning the page never submits, with an answer still to send or without`() {
+        for (typed in listOf(null, "one")) endedEarlier(typed) { moodle, vm ->
+            vm.loadPage(1)
+            wait(moodle, 30)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+            moodle.assertNotSubmitted()
+            assertThat(moodle.answers).containsEntry(1, typed.orEmpty())
+            vm.submitOverdue(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+        }
+    }
+
+    @Test
+    fun `what is typed while the page turns goes along with the submission`() = endedEarlier(null) { moodle, vm ->
+        moodle.takesMs = 1_000
+        vm.loadPage(1)
+        vm.type("one")
+        wait(moodle, 10)
+        assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+        moodle.assertNotSubmitted()
+        vm.submitOverdue(id)
+        wait(moodle, 10)
+        assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+        assertThat(moodle.answers).containsEntry(1, "one")
+    }
+
+    @Test
+    fun `a save that arrives after the end submits nothing once the student has left`() {
+        val moodle = Moodle(end = start.plusSeconds(100), graceS = 600)
+        during(moodle) { vm ->
+            wait(moodle, 98)
+            vm.type("one")
+            moodle.takesMs = 3_000
+            vm.onSaveDraft()
+            vm.closeAttempt()
+            wait(moodle, 30)
+            moodle.assertNotSubmitted()
+            assertThat(moodle.answers).containsEntry(1, "one")
+        }
+    }
+
+    @Test
+    fun `when no attempt can be started, the one that is in the way shows up`() =
+        afterTheEnd { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            vm.onStartAttempt()
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Idle)
+            assertThat(moodle.listed).isNull()
+        }
 
     @Test
     fun `turning the page after the end submits the answers first`() {
