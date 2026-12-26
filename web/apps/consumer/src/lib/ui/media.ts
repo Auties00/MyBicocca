@@ -2,9 +2,16 @@ import { MediaQuery } from 'svelte/reactivity';
 import { phoneTurned } from './turnedPhone.svelte.ts';
 
 /**
+ * Whether the page is being printed. Chrome then answers in the page itself, and for the sheet, which is
+ * narrower than the window. Firefox and Safari print without asking the page.
+ */
+export const printed = new MediaQuery('print', false);
+
+/**
  * A question about the window's size whose answer stays the upright one while a phone lies on its side,
  * under the message to turn it (TurnPhone.svelte): pages that swap parts by it would lose what is typed
- * and open there.
+ * and open there. While it is printed too it stays the window's: a page that swaps parts by it left the
+ * paper empty, and the Profile gave way to the calendar.
  */
 export class UprightQuery {
 	readonly #query: MediaQuery;
@@ -23,7 +30,7 @@ export class UprightQuery {
 
 	get current(): boolean {
 		const now = this.#query.current;
-		if (!phoneTurned.holding) this.#upright = now;
+		if (!phoneTurned.holding && !printed.current) this.#upright = now;
 		return this.#upright;
 	}
 }

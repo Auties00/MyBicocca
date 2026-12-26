@@ -12,14 +12,15 @@
 
 	interface Props {
 		bookings: readonly Booking[];
+		/** Whether all are shown: the page keeps it, for its tabs and the paper make this list anew. */
+		expanded?: boolean;
 	}
 
-	let { bookings }: Props = $props();
+	let { bookings, expanded = $bindable(false) }: Props = $props();
 
 	/** The latest few; the rest on request, since a third-year history runs to dozens. */
 	const FIRST = 5;
 
-	let expanded = $state(false);
 	const shown = $derived(expanded ? bookings : bookings.slice(0, FIRST));
 </script>
 
