@@ -211,6 +211,34 @@
 	}
 
 	/*
+	 * Another month's events, or a calendar shown again, can make the day start earlier or later: what
+	 * is on screen stays there. The opening below, where it still follows the events, has the last word.
+	 */
+	let startedAt = untrack(() => span.start);
+	let loadedOnce = untrack(() => !loading);
+	let scrolledTo = 0;
+	/* Read before the grid changes: a shorter one cuts the place off at its end. */
+	$effect.pre(() => {
+		void span.start;
+		scrolledTo = untrack(() => scroller?.scrollTop ?? 0);
+	});
+	$effect(() => {
+		const { start } = span;
+		/* The first events move nothing: a place kept for the tab already counts them. */
+		const first = !loadedOnce;
+		if (!loading) loadedOnce = true;
+		if (start === startedAt) return;
+		const earlier = startedAt - start;
+		startedAt = start;
+		if (first || loading || !scroller) return;
+		quietUntil = performance.now() + 200;
+		scroller.scrollTop = scrolledTo + earlier * untrack(() => minutePx);
+		/* A zoom on its way goes on from the same spot. */
+		if (hold) hold.top += earlier * hold.zoom;
+		heldAt = scroller.scrollTop;
+	});
+
+	/*
 	 * Before the first paint, so the grid never shows at the top first; again in the next frame,
 	 * where the page has laid the grid out in its frame after it attaches.
 	 */
@@ -517,7 +545,9 @@
 			<div class="gutter" aria-hidden="true">
 				{#if header || allDayLines > 0}<div class="gutter-head"></div>{/if}
 				<div class="labels">
-					{#each hours as hour (hour)}
+					<!-- By place, not by hour: an event before eight, once loaded, makes the day start earlier, and
+					     the labels then change their text and stay where they are. -->
+					{#each hours as hour, place (place)}
 						{#if hour * 60 < span.end}
 							<span
 								class={['label', { odd: hour % 2 === 1, top: hour * 60 <= span.start }]}
@@ -562,13 +592,13 @@
 								</div>
 							{/if}
 							<div class="body">
-								{#each hours as hour (hour)}
+								{#each hours as hour, place (place)}
 									<span
 										class={['hour', { odd: hour % 2 === 1 }]}
 										style:top="{(hour * 60 - span.start) * minutePx}px"
 									></span>
 								{/each}
-								{#if nowVisible && page.includes(now.date)}
+								{#if nowVisible && !loading && page.includes(now.date)}
 									<span
 										class="now"
 										style:top="{(now.minutes - span.start) * minutePx}px"
