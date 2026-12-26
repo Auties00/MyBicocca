@@ -73,7 +73,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { retry, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
@@ -347,8 +347,11 @@ export class IosDevice implements Device {
 	/** The driver as this view's lease sees it. */
 	readonly driver: WebdriverIO.Browser;
 	readonly native: ui.Native;
+	/** Whether this is the tab the page opened, read from the page that opened it (`throughOpener`). */
+	private readonly through: boolean;
 
-	constructor(core: Core, info: DeviceInfo, chooser: Chooser, token: Token, app?: string, onClose?: () => Promise<void>) {
+	constructor(core: Core, info: DeviceInfo, chooser: Chooser, token: Token, app?: string, onClose?: () => Promise<void>, through = false) {
+		this.through = through;
 		this.core = core;
 		this.info = info;
 		this.chooser = chooser;
@@ -433,7 +436,7 @@ export class IosDevice implements Device {
 
 	/** Another view of the same session, with its own lease. */
 	private view(token: Token) {
-		return new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose);
+		return new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose, this.through);
 	}
 
 	/**
@@ -442,6 +445,23 @@ export class IosDevice implements Device {
 	 */
 	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>) {
 		return new IosDevice(this.core, info, chooser, this.token, app, onClose);
+	}
+
+	/**
+	 * A device for the tab the page opened, where the web inspector does not list it: its scripts run in
+	 * the window the page got for it (`KEEP_OPENED`), from the page's own context. Marks, taps and keys
+	 * are the screen's, as for any page, and the screen shows the tab.
+	 */
+	throughOpener(onClose: () => Promise<void>) {
+		return new IosDevice(this.core, { ...this.info }, this.chooser, this.token, this.app, onClose, true);
+	}
+
+	/**
+	 * Safari on iOS 17 never lists a tab its page opens while it runs (rented Mac, 25 Dec 2026, 17.5: every
+	 * sign-in on iPhone and iPad; not after 60 s, nor over a second connection, the tab on the screen).
+	 */
+	get losesTabs() {
+		return this.core.target.browser === 'safari' && parseVersion(this.core.sim.version).major === 17;
 	}
 
 	// ---- Commands, contexts and death -----------------------------------------------------------
@@ -619,7 +639,8 @@ export class IosDevice implements Device {
 	}
 
 	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
-		return this.inWeb(() => this.driver.execute(source, ...args) as Promise<T>, rerun);
+		const run = this.through ? inOpened(source) : source;
+		return this.inWeb(() => this.driver.execute(run, ...args) as Promise<T>, rerun);
 	}
 
 	doc() {
@@ -638,6 +659,8 @@ export class IosDevice implements Device {
 
 	/** Navigates, then waits for the next document: a new one, or the same one at a new address. */
 	private async navigate(what: string, act: () => Promise<void>, to?: string) {
+		// The driver would take the page that opened it there instead.
+		if (this.through) throw Error(`${what}: the web inspector does not list this tab, and the driver has no hold of it`);
 		await this.snapshot();
 		const before = await this.doc();
 		if (to) this.core.expected = to;
@@ -966,6 +989,7 @@ return true;`,
 		return this.guard('press', async () => {
 			const { at, scale } = await this.mark(what);
 			await this.snapshot();
+			if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
 			const p = toPoints(at, scale);
 			const armed = await armClick(this);
 			await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
