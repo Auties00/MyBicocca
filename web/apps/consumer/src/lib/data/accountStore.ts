@@ -42,17 +42,28 @@ export const accountStore = {
 		return vault.set(`${prefix(account.id)}${ACCOUNT}`, account);
 	},
 
-	async secrets(accountId: string): Promise<Secrets> {
-		return (await vault.get<Secrets>(`${prefix(accountId)}secrets`)) ?? {};
+	/** What is kept for the account; undefined for one that isn't here (any more). */
+	secrets(accountId: string): Promise<Secrets | undefined> {
+		return vault.get<Secrets>(`${prefix(accountId)}secrets`);
 	},
 
-	/** Applies `update` after the account's earlier updates, so concurrent renewals don't lose writes. */
-	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<Secrets> {
+	/**
+	 * Applies `update` to what is kept for the account, after its earlier updates, so concurrent
+	 * renewals don't lose writes. Nothing is written for an account that isn't here (any more).
+	 */
+	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<void> {
+		return this.signInSecrets(accountId, (current) => current && update(current));
+	},
+
+	/** As `updateSecrets`, also for an account signing in for the first time, with nothing kept yet. */
+	signInSecrets(
+		accountId: string,
+		update: (secrets: Secrets | undefined) => Secrets | undefined
+	): Promise<void> {
 		const run = (updates.get(accountId) ?? Promise.resolve()).then(async () => {
 			const since = visit();
 			const next = update(await this.secrets(accountId));
-			await vault.set(`${prefix(accountId)}secrets`, next, since);
-			return next;
+			if (next !== undefined) await vault.set(`${prefix(accountId)}secrets`, next, since);
 		});
 		updates.set(
 			accountId,

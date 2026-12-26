@@ -118,7 +118,7 @@ export class AccountSession implements AccountApi {
 				send: transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000 }),
 				credentials: () => this.#credentials(),
 				store: {
-					read: async () => (await accountStore.secrets(id)).esse3Jwt,
+					read: async () => (await accountStore.secrets(id))?.esse3Jwt,
 					write: async (jwt) => {
 						if (this.#retired) return;
 						// Good for this visit all the same where the storage gives no answer.
@@ -170,7 +170,7 @@ export class AccountSession implements AccountApi {
 			accountStore.secrets(id),
 			accountStore.jar(id, 'moodleWeb')
 		]);
-		return new AccountSession(options, { moodleWeb }, secrets.esse3Jwt);
+		return new AccountSession(options, { moodleWeb }, secrets?.esse3Jwt);
 	}
 
 	/**
@@ -187,7 +187,7 @@ export class AccountSession implements AccountApi {
 	): Promise<T> {
 		const api = this.#moodleApi();
 		const secrets = await accountStore.secrets(this.#id);
-		const wsToken = secrets.wsToken;
+		const wsToken = secrets?.wsToken;
 		if (wsToken === undefined) {
 			this.#reauthRequired('moodle');
 			throw new ReauthRequiredError('moodle', 'No stored Moodle token');
@@ -272,7 +272,7 @@ export class AccountSession implements AccountApi {
 			let skipped = false;
 			try {
 				const secrets = await accountStore.secrets(this.#id);
-				if (secrets.wsToken === undefined || !secrets.privateToken) {
+				if (secrets?.wsToken === undefined || !secrets.privateToken) {
 					this.#reauthRequired('moodle');
 					throw new MoodleSessionRenewalError(
 						'missing_private_token',
@@ -341,7 +341,7 @@ export class AccountSession implements AccountApi {
 	}
 
 	async #credentials(): Promise<Esse3Credentials | undefined> {
-		const password = this.#options.password ?? (await accountStore.secrets(this.#id)).password;
+		const password = this.#options.password ?? (await accountStore.secrets(this.#id))?.password;
 		return password === undefined
 			? undefined
 			: { username: this.#options.account().username, password };

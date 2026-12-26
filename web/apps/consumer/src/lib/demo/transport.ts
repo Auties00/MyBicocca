@@ -189,7 +189,8 @@ export const demoTransport: Transport = {
 		// Without a session's jar, each request gets one of its own, as on the live transport.
 		return (input, init) => dispatch(jar ?? new CookieJar(), input, init);
 	},
-	autologin: async () => DEMO_MOODLE_SESSION
+	autologin: async () => DEMO_MOODLE_SESSION,
+	health: async () => ({ health: 'up', age: 0 })
 };
 
 /** The demo's Moodle tokens: the fixtures need no SSO, only the mobile tokens (`MoodleSession` comes from autologin). */

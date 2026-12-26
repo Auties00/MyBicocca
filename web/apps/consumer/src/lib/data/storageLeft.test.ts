@@ -227,6 +227,32 @@ describe('a page left with a Web Lock', () => {
 		expect(order).toEqual(['first', 'second']);
 	});
 
+	it('tells what runs under it whether it still has it', async () => {
+		const first = browser.start();
+		const { withLock } = await import('./locks.ts');
+		const seen: boolean[] = [];
+		let end!: () => void;
+		const held = withLock('x', async (holds) => {
+			seen.push(holds());
+			await new Promise<void>((done) => (end = done));
+			seen.push(holds());
+		});
+		await pass(50);
+		// Started all the same once the wait was over: without it.
+		const late = withLock('x', async (holds) => void seen.push(holds()), {
+			waitMs: 500,
+			without: true
+		});
+		await within(late, 600);
+		expect(seen).toEqual([true, false]);
+		// Left and shown again: another page may have had it meanwhile.
+		browser.leave(first);
+		browser.back(first);
+		end();
+		await within(held);
+		expect(seen).toEqual([true, false, false]);
+	});
+
 	it('leaves the sign-in and the tokens free, left as it starts', async () => {
 		await seed('a');
 		// Something to sweep: that is what a start asks for the lock for.

@@ -1,10 +1,12 @@
 import { createAutologin } from './autologin.ts';
 import type { Env } from './env.ts';
 import { relayError } from './errors.ts';
+import { createMoodleHealth } from './moodleHealth.ts';
 import {
 	AUTOLOGIN_PATH,
 	FORWARDED_REQUEST_HEADERS,
 	FORWARDED_RESPONSE_HEADERS,
+	MOODLE_HEALTH_PATH,
 	RelayHeader,
 	TELEMETRY_PATH,
 	TUNNELED_HEADERS,
@@ -38,6 +40,7 @@ export function createRelay(
 	const send = options.fetch ?? ((input, init) => fetch(input, init));
 	const now = options.now ?? Date.now;
 	const autologin = createAutologin(send, now);
+	const moodleHealth = createMoodleHealth(send, now);
 	const telemetry = createTelemetry(now);
 
 	return async (request, env) => {
@@ -48,6 +51,7 @@ export function createRelay(
 		}
 		if (url.pathname === TELEMETRY_PATH) return telemetry(request, env?.TELEMETRY);
 		if (url.pathname === AUTOLOGIN_PATH) return autologin(request);
+		if (url.pathname === MOODLE_HEALTH_PATH) return moodleHealth(request);
 
 		const target = relayTarget(url.pathname, url.search);
 		if (target === undefined) return relayError(403, 'host_not_allowed', 'Not a relayed host');

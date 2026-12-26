@@ -8,7 +8,13 @@ import { CompassError } from '@mybicocca/data-api/compass';
 import { DecodeError, ScrapeError } from '@mybicocca/data-api/runtime';
 import { refusesCredentials } from '#lib/api/auth/esse3Token.ts';
 import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
-import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
+import {
+	LoginError,
+	NetworkError,
+	ReauthRequiredError,
+	RelayError,
+	ServiceDownError
+} from '#lib/api/errors.ts';
 
 export type Service =
 	| 'esse3'
@@ -95,6 +101,9 @@ export function toDataError(error: unknown): DataError {
 			return { kind: 'unavailable', service: 'moodleWeb', status: 429 };
 		}
 		return { kind: 'auth', service: 'moodleWeb', reason: 'session_expired' };
+	}
+	if (error instanceof ServiceDownError) {
+		return { kind: 'unavailable', service: error.service, status: 0 };
 	}
 	if (error instanceof ReauthRequiredError) {
 		return { kind: 'auth', service: error.service, reason: 'reauth_required' };

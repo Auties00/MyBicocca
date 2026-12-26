@@ -248,12 +248,12 @@ class Session {
 			lastSyncedAt: now
 		};
 
-		await accountStore.updateSecrets(id, (current) => ({
+		await accountStore.signInSecrets(id, (current) => ({
 			...current,
 			...(remember ? { password: esse3.password } : {}),
 			esse3Jwt: esse3.esse3Jwt,
 			wsToken: elearning.wsToken,
-			privateToken: elearning.privateToken ?? current.privateToken ?? null,
+			privateToken: elearning.privateToken ?? current?.privateToken ?? null,
 			...(compassToken ? { compassToken } : {}),
 			...(coffeecApp ? { coffeecApp } : {})
 		}));
@@ -368,7 +368,7 @@ class Session {
 
 	/** Whether the account keeps its password on this device, for silent re-logins. */
 	async remembers(accountId: string): Promise<boolean> {
-		return (await accountStore.secrets(accountId)).password !== undefined;
+		return (await accountStore.secrets(accountId))?.password !== undefined;
 	}
 
 	/**
@@ -607,7 +607,7 @@ class Session {
 			lastUsedAt: now,
 			lastSyncedAt: now
 		};
-		await accountStore.updateSecrets(id, (current) => ({
+		await accountStore.signInSecrets(id, (current) => ({
 			...current,
 			password: demo.DEMO_PASSWORD,
 			esse3Jwt: esse3.session.esse3Jwt,

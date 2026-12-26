@@ -201,6 +201,35 @@ describe('signing out', () => {
 	}, 60_000);
 });
 
+describe('what is kept for an account', () => {
+	it('is none for one that is not here, and an update writes none', async () => {
+		await seed('a');
+		const { accountStore } = await import('./accountStore.ts');
+		const update = vi.fn((secrets: object) => ({ ...secrets, wsToken: 'late' }));
+		await accountStore.updateSecrets('gone', update);
+		expect(update).not.toHaveBeenCalled();
+		expect(await accountStore.secrets('gone')).toBeUndefined();
+		expect(keys('vault', 'acct/gone/')).toEqual([]);
+		// One signing in for the first time has nothing kept either: that is written.
+		await accountStore.signInSecrets('new', (current) => ({ ...current, password: 'made-up' }));
+		expect(await accountStore.secrets('new')).toEqual({ password: 'made-up' });
+	});
+
+	it('loses no write of several at once', async () => {
+		await seed('a');
+		const { accountStore } = await import('./accountStore.ts');
+		await Promise.all([
+			accountStore.updateSecrets('a', (secrets) => ({ ...secrets, wsToken: 'w' })),
+			accountStore.updateSecrets('a', (secrets) => ({ ...secrets, compassToken: 'c' }))
+		]);
+		expect(await accountStore.secrets('a')).toEqual({
+			password: 'a',
+			wsToken: 'w',
+			compassToken: 'c'
+		});
+	});
+});
+
 describe('the sweep at a start', () => {
 	it('runs only once the accounts were read: never on storage that gives no answer', async () => {
 		await seed('a');

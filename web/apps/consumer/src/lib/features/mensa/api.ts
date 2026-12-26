@@ -19,7 +19,7 @@ export interface MensaAccount {
 }
 
 export async function mensaAccount(scope: SessionScope): Promise<MensaAccount | null> {
-	const token = (await accountStore.secrets(scope.account.id)).compassToken;
+	const token = (await accountStore.secrets(scope.account.id))?.compassToken;
 	if (!token) return null;
 	return withMensaAuth(scope, async (auth) => {
 		const profile = await scope.api.compass.account.getUserProfile(auth);
@@ -109,7 +109,7 @@ export async function withMensaAuth<T>(
 	scope: SessionScope,
 	call: (auth: CompassBearerAuthAuth) => Promise<T>
 ): Promise<T> {
-	const token = (await accountStore.secrets(scope.account.id)).compassToken;
+	const token = (await accountStore.secrets(scope.account.id))?.compassToken;
 	if (!token) throw new Error('Sign in to your canteen account to continue.');
 	try {
 		return await call(new CompassBearerAuthAuth(token));

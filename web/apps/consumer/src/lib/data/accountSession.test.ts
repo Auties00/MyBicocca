@@ -59,7 +59,6 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...storedSecrets }));
 		vi.spyOn(accountStore, 'updateSecrets').mockImplementation(async (_id, update) => {
 			storedSecrets = update(storedSecrets);
-			return storedSecrets;
 		});
 		vi.spyOn(accountStore, 'jar').mockImplementation(async (_id, name) => [...storedJars[name]]);
 		vi.spyOn(accountStore, 'saveJar').mockImplementation(async (_id, name, cookies) => {
@@ -91,7 +90,8 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 					});
 				};
 			},
-			autologin: options.autologin ?? (async () => 'minted_session_1')
+			autologin: options.autologin ?? (async () => 'minted_session_1'),
+			health: async () => ({ health: 'up', age: 0 })
 		};
 	}
 
