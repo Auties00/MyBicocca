@@ -10,11 +10,12 @@ const NAMES = [58, 56, 36, 40];
  * equal tabs, or each as wide as its name, and narrower letters.
  */
 function bar(width: number, widths = NAMES) {
-	const page = { width, widths: [...widths] };
+	/** The page's width, and the one the bar is laid out in. */
+	const page = { width, laid: width, widths: [...widths] };
 	const dataset: { names?: string } = {};
 	const has = (word: string) => dataset.names?.split(' ').includes(word) ?? false;
 	const words = (i: number) => page.widths[i] * (has('narrowest') ? 0.8 : has('narrow') ? 0.9 : 1);
-	const inner = () => (has('close') ? page.width - 12 : page.width - 28);
+	const inner = () => (has('close') ? page.laid - 12 : page.laid - 28);
 	const room = (i: number) => {
 		if (!has('packed')) return inner() / 4 - (has('close') ? 4 : 12);
 		const all = page.widths.reduce((sum, _, at) => sum + words(at) + 6, 0);
@@ -78,15 +79,41 @@ function bar(width: number, widths = NAMES) {
 			() => written.clear()
 		)
 	);
-	const nav = { dataset, querySelectorAll: () => names };
+	const frames = new Map<number, () => void>();
+	let asked = 0;
+	vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.set(++asked, run), asked));
+	vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+	const observed = () => resized.forEach((run) => run());
+	const nav = {
+		dataset,
+		querySelectorAll: () => names,
+		get offsetWidth() {
+			return has('close') ? page.laid - 8 : Math.min(page.laid - 20, 290);
+		}
+	};
 	const stop = fitNames(nav as unknown as HTMLElement);
 	return {
 		step: () => STEPS.indexOf((dataset.names ?? '') as (typeof STEPS)[number]),
 		cut: () => names.filter((name) => name.scrollWidth > name.clientWidth).length,
 		resize: (to: number) => {
-			page.width = to;
-			resized.forEach((run) => run());
+			page.width = page.laid = to;
+			observed();
 		},
+		/** As iOS 15 zooms a page in place: its width first, the bar's a moment later. */
+		zoom: (to: number) => {
+			page.width = to;
+			observed();
+			page.laid = to;
+			observed();
+			for (let turn = 0; frames.size > 0; turn++) {
+				if (turn > 5) throw new Error('measured without end');
+				const due = [...frames.values()];
+				frames.clear();
+				due.forEach((run) => run());
+				observed();
+			}
+		},
+		frames: () => frames.size,
 		/** The names change, and who may tell of it: the bar, the page's head, its fonts, the text size. */
 		rename: (to: number[], by: 'bar' | 'head' | 'fonts' | 'size') => {
 			page.widths = to;
@@ -124,6 +151,20 @@ describe("the tab bar's names", () => {
 		expect(step()).toBe(0);
 	});
 
+	it('stand whole where the page is told narrower before the bar is, as iOS 15 zooms it in place', () => {
+		const opened = bar(195).step();
+		const { step, cut, zoom, resize } = bar(390);
+		for (const width of [339, 312, 260, 223, 195]) {
+			zoom(width);
+			expect(cut(), `${width} px`).toBe(0);
+		}
+		// Nothing more is given up than on a page opened at that size.
+		expect(step()).toBe(opened);
+		resize(390);
+		zoom(195);
+		expect(step()).toBe(opened);
+	});
+
 	it('stand whole in English too, where the second is the longest', () => {
 		const { cut, step, resize } = bar(390, [48, 56, 23, 45]);
 		for (let width = 390; width >= 120; width--) {
@@ -151,8 +192,10 @@ describe("the tab bar's names", () => {
 	);
 
 	it('are followed no longer once the bar is gone', () => {
-		const { step, resize, rename, stop } = bar(390);
+		const { step, resize, rename, stop, zoom, frames } = bar(390);
 		stop();
+		zoom(195);
+		expect(frames()).toBe(0);
 		resize(130);
 		for (const by of ['bar', 'head', 'fonts', 'size'] as const) rename([90, 90, 90, 90], by);
 		expect(step()).toBe(0);
