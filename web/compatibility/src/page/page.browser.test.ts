@@ -649,6 +649,23 @@ for (const browserName of browsers)
 			assert.match(stuck[0]!, /span\.name "Algorithms"/);
 		});
 
+		test('the audit finds a page that ends before its content', async () => {
+			await open('short');
+			const ends = async () => (await call('audit')).filter((p) => p.startsWith('The page ends'));
+			const problems = await ends();
+			assert.equal(problems.length, 1, problems.join(' | '));
+			assert.match(problems[0]!, /^The page ends \d+px before its content: p\.last "Services"/);
+			// What scrolls in a box of its own is reached there, though it is longer than the page.
+			await browser.execute(() => document.querySelector('.last')?.remove());
+			assert.deepEqual(await ends(), []);
+			// On a page no longer than its window as well.
+			await browser.execute(() => {
+				document.querySelector('main')!.style.cssText = 'height: 40px';
+				document.querySelector('.text')!.remove();
+			});
+			assert.equal((await ends()).length, 1);
+		});
+
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
 			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
 			const seen = await out();

@@ -303,13 +303,25 @@ function stands(e: Element) {
 	return true;
 }
 
-/** Whether the last text of the page can be scrolled clear of the phone's tab bar. */
-function endUnderBar(): string | undefined {
+/** Where the part of an element that its boxes let show ends: a list that scrolls in a box ends with it. */
+function shownEnd(e: Element, main: Element) {
+	let end = e.getBoundingClientRect().bottom;
+	for (let p = e.parentElement; p && p !== main; p = p.parentElement)
+		if (styleOf(p).overflowY !== 'visible') end = Math.min(end, p.getBoundingClientRect().bottom);
+	return end;
+}
+
+/**
+ * Whether the page's text can be scrolled to: the last one clear of the phone's tab bar, and the lowest
+ * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
+ * it stood in, whose last rows then stayed under the window with nothing left to scroll.
+ */
+function endOutOfReach(): string[] {
 	const html = document.documentElement;
 	scrollWindow({ top: html.scrollHeight });
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
 	const main = document.querySelector('main');
-	if (!bar || !main || html.scrollHeight <= innerHeight + 1) return undefined;
+	if (!main) return [];
 	const texts = [...main.querySelectorAll('*')].filter(
 		(e) =>
 			shown(e) &&
@@ -319,10 +331,19 @@ function endUnderBar(): string | undefined {
 			ownText(e) &&
 			!e.closest('dialog,[popover],.maplibregl-map')
 	);
-	const last = texts.pop();
-	if (last && last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1)
-		return 'The end of the page stays under the tab bar: ' + describe(last);
-	return undefined;
+	const found: string[] = [];
+	const last = texts[texts.length - 1];
+	if (bar && last && html.scrollHeight > innerHeight + 1 && last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1)
+		found.push('The end of the page stays under the tab bar: ' + describe(last));
+	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
+	let lowest: Element | undefined;
+	let past = end + 1;
+	for (const e of texts) {
+		const bottom = shownEnd(e, main);
+		if (bottom > past) [lowest, past] = [e, bottom];
+	}
+	if (lowest) found.push(`The page ends ${Math.round(past - end)}px before its content: ${describe(lowest)}`);
+	return found;
 }
 
 /**
@@ -420,9 +441,7 @@ export async function audit(scope?: string): Promise<string[]> {
 		for (const e of root.querySelectorAll('*'))
 			if (cutOff(e)) problems.push('Cut off text: ' + describe(e));
 		if (root === document.body) {
-			const under = endUnderBar();
-			if (under) problems.push(under);
-			problems.push(...adrift());
+			problems.push(...endOutOfReach(), ...adrift());
 		}
 	} finally {
 		scrollWindow(home);

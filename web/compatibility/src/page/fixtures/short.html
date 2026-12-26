@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A page that ends before its content</title>
+<!-- `main` is as high as its box says, and its last row hangs out of it. Nothing after it can be scrolled
+     to: what hangs out is cut from the scroll's reach, as Safari 17 did with a grid's row. The list
+     scrolls in its own box, which ends inside the page. -->
+<style>
+	html { overflow-y: scroll; }
+	body { margin: 0; font: 16px sans-serif; overflow: clip; }
+	main { height: 200vh; }
+	.text { height: calc(200vh - 200px); }
+	.list { height: 100px; margin: 0; overflow-y: auto; }
+	.list li { height: 60px; }
+	.last { margin: 60px 0 0; height: 60px; line-height: 60px; }
+</style>
+</head>
+<body>
+<main>
+	<div class="text">Library</div>
+	<ul class="list"><li>One</li><li>Two</li><li>Three</li><li>Four</li></ul>
+	<p class="last">Services</p>
+</main>
+</body>
+</html>
