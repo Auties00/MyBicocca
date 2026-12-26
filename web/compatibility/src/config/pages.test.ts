@@ -143,6 +143,7 @@ test('a page that goes on by design does so at the widths it says, to the addres
 	assert.deepEqual(landing('settings', 1440), { to: '/settings/appearance', must: true });
 	assert.deepEqual(landing('settings', 1024), { to: '/settings/appearance', must: false });
 	assert.deepEqual(landing('settings', 820), { must: false });
+	assert.deepEqual(landing('settings', 1440, false), { must: false });
 	// Any other page stays where it is.
 	assert.deepEqual(landing('profile/exams', 1280), { must: false });
 	for (const [route, lands] of Object.entries(LANDS)) {

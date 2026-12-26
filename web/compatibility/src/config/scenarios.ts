@@ -1059,6 +1059,24 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// Every section from the list, which stands beside them or is a page of its own: Back shows it again
+		// either way. With /settings going on to its first section and no list beside it (Chrome 91 and
+		// Safari 15.5 from 1280 px, until 26 Dec 2026) the other sections could not be reached.
+		name: 'settings-sections',
+		route: 'settings',
+		steps: [
+			...['language', 'security', 'files', 'privacy', 'licences', 'about'].flatMap((section): Step[] => [
+				press(`main a[href="/settings/${section}"]`),
+				at(`^/settings/${section}$`),
+				{ do: 'back' },
+				at('^/settings(/appearance)?$')
+			]),
+			press('main a[href="/settings/appearance"]'),
+			at('^/settings/appearance$'),
+			see('main h1', 'Aspetto')
+		]
+	},
+	{
 		name: 'theme',
 		route: 'settings/appearance',
 		steps: [

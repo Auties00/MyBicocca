@@ -41,6 +41,13 @@ export const expanded = new UprightQuery('(min-width: 1024px)', false);
 const large = new UprightQuery('(min-width: 1440px)', false);
 phoneTurned.waitFor(() => compact.settled && expanded.settled && large.settled);
 
+/**
+ * Whether the browser can put a list and its detail side by side: container queries split them
+ * (ListDetail), which Chrome before 105 and Safari before 16 don't know. Without them the panes stay
+ * one at a time at any width, so what goes on to a detail beside its list asks this with the width.
+ */
+export const panesSplit = typeof CSS !== 'undefined' && CSS.supports('container-type: inline-size');
+
 export const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
 
 export type SizeClass = 'compact' | 'medium' | 'expanded' | 'large';
