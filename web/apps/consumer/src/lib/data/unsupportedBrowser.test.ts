@@ -97,3 +97,28 @@ describe('the notice for a browser too old for the app', () => {
 		);
 	});
 });
+
+describe('the page for a browser with JavaScript off', () => {
+	const PAGE = /<noscript>([\s\S]*?)<\/noscript>/;
+	const text = (html: string) =>
+		html
+			.replace(/<(style|title|svg)[\s\S]*?<\/\1>/g, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/\s+/g, ' ')
+			.trim();
+
+	it('says the words the owner approved: Italian, then English, marked as such', () => {
+		const [italian, english] = PAGE.exec(APP_HTML)![1]!.split('<section lang="en">');
+		expect(text(italian!)).toBe(
+			'MyBicocca JavaScript è disattivato MyBicocca ha bisogno di JavaScript. Attivalo nelle impostazioni del browser e ricarica la pagina. Ricarica la pagina'
+		);
+		expect(text(english!)).toBe(
+			"JavaScript is turned off MyBicocca needs JavaScript. Turn it on in your browser's settings and reload the page."
+		);
+	});
+
+	it('stands nowhere else, where a page with JavaScript on would show it', () => {
+		expect(APP_HTML.match(/<noscript>/g)).toHaveLength(1);
+		expect(APP_HTML.replace(PAGE, '')).not.toContain('disattivato');
+	});
+});
