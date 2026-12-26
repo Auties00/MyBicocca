@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, leftItsPlace, markersGone, wentWithPage } from './native.ts';
+import { findMarkers, holdsStill, leftItsPlace, markersGone, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -147,4 +147,27 @@ test('a control went with the page only when the scroll moved it, by as much', (
 	assert.equal(wentWithPage(at(181, 72), at(281, 22)), false, 'moved by more than the page');
 	assert.equal(wentWithPage(at(181, 72), at(181, 22)), false, 'fixed: it did not move');
 	assert.equal(wentWithPage(at(181, 72), at(231, 22, 40)), false, 'moved across as well');
+});
+
+test('a control is sought again only once it and the window hold still in two looks', async () => {
+	const at = (y: number, high: number) =>
+		({ rect: { x: 20, y, width: 80, height: 40 }, viewport: { innerHeight: high, visual: { offsetTop: 0, height: high } } }) as unknown as Placed;
+	const watch = async (looks: (Placed | null)[]) => {
+		let now = 0;
+		let seen = 0;
+		const still = await holdsStill(
+			async () => looks[Math.min(seen++, looks.length - 1)] ?? null,
+			async (ms) => void (now += ms),
+			() => now
+		);
+		return { still, seen, now };
+	};
+	assert.deepEqual(await watch([at(500, 540)]), { still: true, seen: 2, now: 600 }, 'still from the start');
+	// The keyboard leaves: the control keeps its place, the window grows.
+	assert.deepEqual(await watch([at(500, 330), at(500, 480), at(500, 540), at(500, 540)]), { still: true, seen: 4, now: 1800 }, 'the window first');
+	assert.equal((await watch([at(500, 540), null])).still, false, 'taken off the page');
+	let y = 0;
+	const moving = await watch(Array.from({ length: 30 }, () => at((y += 5), 540)));
+	assert.equal(moving.still, false, 'never still');
+	assert.ok(moving.now >= 5000 && moving.now < 6000, `given up after ${moving.now} ms`);
 });
