@@ -505,4 +505,33 @@
 	:global(html[data-large-text]) .meta {
 		white-space: normal;
 	}
+
+	/* The same on a phone less than 390 px wide. */
+	:global(html[data-large-text]) .context {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.slot:not(.closure) .title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.context,
+		.meta {
+			white-space: normal;
+		}
+	}
+
+	@media (width < 280px) {
+		.slot {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.now {
+			grid-column: 2;
+			justify-self: start;
+		}
+	}
 </style>

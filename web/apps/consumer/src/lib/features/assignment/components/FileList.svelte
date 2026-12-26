@@ -189,4 +189,17 @@
 		position: relative;
 		z-index: 1;
 	}
+
+	/* A file is told by the end of its name: in enlarged text and on a phone less than 390 px wide it is whole. */
+	:global(html[data-large-text]) .name {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	@media (width < 390px) {
+		.name {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

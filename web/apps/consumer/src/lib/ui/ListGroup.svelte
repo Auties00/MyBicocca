@@ -163,6 +163,21 @@
 		flex: 0 1 auto;
 	}
 
+	/* Nor beside "Completato" on a phone's page zoomed to 200%, where "anno" broke. */
+	@media (width < 280px) {
+		.head {
+			flex-wrap: wrap;
+		}
+
+		.heading {
+			flex: 1 1 min(8rem, 100%);
+		}
+
+		.actions {
+			flex: 0 1 auto;
+		}
+	}
+
 	.lazy .rows > :global(li) {
 		content-visibility: auto;
 		contain-intrinsic-block-size: auto 64px;

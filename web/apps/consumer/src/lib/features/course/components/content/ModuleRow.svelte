@@ -378,4 +378,30 @@
 		z-index: var(--z-raised);
 		margin-block: -2px;
 	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .name {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.name {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* On a zoomed page the words go under the badge: beside it they stood a few letters to a line. */
+	@media (width < 280px) {
+		.text {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.more {
+			grid-column: 3;
+		}
+	}
 </style>

@@ -270,4 +270,15 @@
 		font-size: min(0.875rem, 24px);
 		line-height: 1;
 	}
+
+	/* On a zoomed page the name goes under the section's number. */
+	@media (width < 280px) {
+		.titles {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.toggle :global(.chevron) {
+			grid-column: 3;
+		}
+	}
 </style>
