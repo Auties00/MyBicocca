@@ -311,6 +311,32 @@ function shownEnd(e: Element, main: Element) {
 	return end;
 }
 
+/** What is left of a rectangle once the boxes that hide their overflow, up to `part`, have cut it. */
+function uncut(r: DOMRect, e: Element, part: Element) {
+	let { left, right, top, bottom } = r;
+	for (let a: Element | null = e; a; a = a === part ? null : a.parentElement) {
+		const { overflowX, overflowY } = styleOf(a);
+		const box = a.getBoundingClientRect();
+		if (overflowX !== 'visible') [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+		if (overflowY !== 'visible') [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+	}
+	return { left, top, bottom, width: right - left, height: bottom - top };
+}
+
+/** Runs `read` with every box that scrolls round the element at its end, then puts each back. */
+function atEnds<T>(e: Element, read: () => T): T {
+	const boxes: [Element, number][] = [];
+	for (let a = e.parentElement; a && a !== document.body; a = a.parentElement)
+		if (/auto|scroll/.test(styleOf(a).overflowY)) boxes.push([a, a.scrollTop]);
+	const put = (box: Element, top: number) => box.scrollTo({ top, behavior: 'instant' });
+	for (const [box] of boxes) put(box, box.scrollHeight);
+	try {
+		return read();
+	} finally {
+		for (const [box, top] of boxes) put(box, top);
+	}
+}
+
 /**
  * Whether the page's text can be scrolled to: the last one clear of the phone's tab bar, and the lowest
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
@@ -333,8 +359,17 @@ function endOutOfReach(): string[] {
 	);
 	const found: string[] = [];
 	const last = texts[texts.length - 1];
-	if (bar && last && html.scrollHeight > innerHeight + 1 && last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1)
-		found.push('The end of the page stays under the tab bar: ' + describe(last));
+	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
+	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
+	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
+	const hidden = () => {
+		const r = last.getBoundingClientRect();
+		if (r.bottom > bar!.getBoundingClientRect().top + 1) return 'stays under the tab bar';
+		const left = uncut(r, last.parentElement!, main);
+		return left.width > 1 && left.height < 0.6 * Math.min(r.height, 16) ? 'is cut off by its box' : '';
+	};
+	const why = bar && last && html.scrollHeight > innerHeight + 1 ? atEnds(last, hidden) : '';
+	if (why) found.push(`The end of the page ${why}: ${describe(last)}`);
 	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
 	let lowest: Element | undefined;
 	let past = end + 1;

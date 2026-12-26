@@ -649,6 +649,38 @@ for (const browserName of browsers)
 			assert.match(stuck[0]!, /span\.name "Algorithms"/);
 		});
 
+		test('the audit finds the end of a page under the tab bar, not a list that scrolls above it', async () => {
+			await open('ends');
+			const under = async () => (await call('audit')).filter((p) => p.startsWith('The end of the page'));
+			assert.deepEqual(await under(), [], 'the list is scrolled in its box, which ends above the bar');
+			await browser.execute(() => (document.querySelector<HTMLElement>('main')!.style.paddingBottom = '0'));
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'its box ends under the bar');
+			assert.equal(await browser.execute(() => document.querySelector('.list')!.scrollTop), 0, 'and is put back');
+			await browser.execute(() => {
+				document.querySelector('main')!.style.paddingBottom = '';
+				document.querySelector<HTMLElement>('.list')!.style.overflow = 'visible';
+			});
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'a list that does not scroll');
+			// The map in a low window, once: cut off, with nothing to scroll it.
+			await browser.execute(() => (document.querySelector<HTMLElement>('.list')!.style.overflow = 'hidden'));
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'a list cut off');
+			await browser.execute(() => {
+				const list = document.querySelector<HTMLElement>('.list')!;
+				list.style.overflow = '';
+				list.style.height = '8px';
+			});
+			assert.match((await under()).join(' | '), /^The end of the page is cut off by its box: li "Six"/, 'a list squeezed above the bar');
+			const lastIn = (css: string) =>
+				browser.execute((css) => {
+					document.querySelector<HTMLElement>('.list')!.style.height = '';
+					document.querySelector('.list li:last-child')!.innerHTML = `<p style="margin: 0; overflow: hidden; ${css}"><span>Six</span></p>`;
+				}, css);
+			await lastIn('font: 14px/1 sans-serif');
+			assert.deepEqual(await under(), [], 'a line no higher than its letters');
+			await lastIn('width: 1px; height: 1px');
+			assert.deepEqual(await under(), [], 'a text for screen readers');
+		});
+
 		test('the audit finds a page that ends before its content', async () => {
 			await open('short');
 			const ends = async () => (await call('audit')).filter((p) => p.startsWith('The page ends'));
