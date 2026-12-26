@@ -4,7 +4,8 @@
 // tab fails, saying so, and says the page is lost when the page went to the address itself (an in-app
 // browser) unless the step names that address (`here`): then the steps go on in the page, which must
 // come back. Also: a press waits out a control that turns busy before it, and a toast of the app's over
-// it until it goes (one that stays fails the step), and `gone` looks in the page;
+// it until it goes (one that stays fails the step), a message is held while its own button is pressed,
+// and `gone` looks in the page;
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
@@ -225,6 +226,45 @@ describe('presses', () => {
 		assert.deepEqual(page.log, ['page press #go']);
 		assert.equal(page.toast.length, 0, 'the press waited until no toast was over the control');
 		assert.match(said.join('\n'), /#go was under a toast of the app's \("Tag scollegato\."\) at \/: pressed once it had gone/);
+	});
+
+	it("hold one of the app's messages while its own button is found and pressed, and say so", async () => {
+		const css = '.toaster button[aria-label=Ignora]';
+		/** A slow machine: each answer takes 200 ms, and the message goes after 300 ms unless it is held. */
+		const slow = (holds: boolean) => {
+			const page = fake('page', 'http://127.0.0.1/');
+			const { call } = page.device as unknown as { call(fn: string, args: unknown[]): Promise<unknown> };
+			const end = Date.now() + 300;
+			let held = false;
+			const gone = () => !held && Date.now() > end;
+			page.device.call = (async (fn: string, args: unknown[]) => {
+				if (fn === 'holdToast') {
+					held = holds;
+					return held ? 'Calendario di Giulia aggiunto' : null;
+				}
+				await new Promise((done) => setTimeout(done, 200));
+				if (fn === 'unseen') return '';
+				return fn === 'seek' && gone() ? 'missing' : call(fn, args);
+			}) as Device['call'];
+			return page;
+		};
+		const said: string[] = [];
+		const log = console.log;
+		console.log = (line: string) => void said.push(line);
+		const quick: Step = { do: 'press', css, timeout: 1500 };
+		try {
+			const page = slow(true);
+			await runSteps(page.device, [quick]);
+			assert.deepEqual(page.log, [`page press ${css}`]);
+			assert.match(said.join('\n'), /message "Calendario di Giulia aggiunto" was held by the focus until .* was pressed/);
+			said.length = 0;
+			const passing = slow(false);
+			await assert.rejects(runSteps(passing.device, [quick]), /to hold still.*not found/);
+			assert.deepEqual(passing.log, []);
+			assert.deepEqual(said, [], 'nothing is said of a message that was not held');
+		} finally {
+			console.log = log;
+		}
 	});
 
 	it('fail, naming it, on a toast that stays over the control', { timeout: TOAST_WAIT + 15_000 }, async () => {

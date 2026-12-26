@@ -1987,6 +1987,30 @@ for (const browserName of browsers)
 			assert.equal(await call('toastOver'), null, 'no toast');
 		});
 
+		test('holdToast gives a message\u2019s own button the focus, and nothing else', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const toaster = Object.assign(document.createElement('section'), { className: 'toaster' });
+				toaster.innerHTML = '<ol><li class="toast">Tag <b>aggiunto</b> <button class="let-go" aria-label="Ignora"></button></li></ol>';
+				document.body.append(toaster, Object.assign(document.createElement('button'), { className: 'let-go', id: 'elsewhere' }));
+			});
+			const focused = () => browser.execute(() => document.activeElement?.getAttribute('aria-label') ?? null);
+			assert.equal(await call('holdToast', '#elsewhere'), null, 'a control of the page');
+			assert.equal(await call('holdToast', '.toaster .missing'), null, 'no such control');
+			assert.equal(await focused(), null);
+			assert.equal(await call('holdToast', '.let-go'), 'Tag aggiunto');
+			assert.equal(await focused(), 'Ignora');
+			await browser.execute(() => {
+				document.querySelector<HTMLElement>('.toaster .let-go')!.blur();
+				document.querySelector<HTMLButtonElement>('.toaster .let-go')!.disabled = true;
+			});
+			assert.equal(await call('holdToast', '.let-go'), null, 'a button that takes no focus');
+			await browser.execute(() => {
+				document.querySelector('.toaster')!.remove();
+				document.querySelector('#elsewhere')!.remove();
+			});
+		});
+
 		test('aimed gives the figures when the visible part the browser reports runs past the window', async () => {
 			await open('checks');
 			await browser.execute(() => {
