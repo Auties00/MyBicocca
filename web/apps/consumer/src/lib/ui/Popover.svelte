@@ -15,6 +15,7 @@
 
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
+	import { afterPress, followPresses } from './afterPress.ts';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 	import { tapOnlyCloses } from './tapBeside.ts';
@@ -99,7 +100,8 @@
 			built = true;
 			flushSync();
 		}
-		showFrom(opener);
+		const source = opener;
+		afterPress(event, () => showFrom(source));
 	}
 
 	function showFrom(source: HTMLElement | null) {
@@ -171,6 +173,8 @@
 		x += Math.max(room.left + margin, Math.min(left, room.right - w - margin)) - left;
 		y += Math.max(room.top + margin, Math.min(top, room.bottom - h - margin)) - top;
 	}
+
+	$effect(followPresses);
 
 	/* Moved to open, it is no longer where Svelte would find it to remove. */
 	$effect(() => {
