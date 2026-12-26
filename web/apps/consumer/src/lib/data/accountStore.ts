@@ -28,6 +28,9 @@ export interface Secrets {
 	keyChecked?: { works: boolean; at: number };
 	/** Compass canteen token, separate from the university sign-in and encrypted with the account. */
 	compassToken?: string;
+	/** What became of it, once the canteen refused it, and when it last worked, in epoch milliseconds. */
+	compassRefusal?: Refusal;
+	compassChecked?: { works: boolean; at: number };
 	/** CoffeecApp OAuth tokens and user id, separate from the university sign-in. */
 	coffeecApp?: {
 		uid: string;

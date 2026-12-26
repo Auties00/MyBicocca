@@ -3,7 +3,7 @@ import { AUTOLOGIN_COOLDOWN_MS } from './moodleAutologin.ts';
 
 /*
  * When a refusal needs the student. The one rule for all that is kept for an account: Esse3's password,
- * E-Learning's key and its private token.
+ * E-Learning's key and its private token, the canteen's token.
  *
  * One refusal ends nothing. What was refused is sent once more, and only once it is refused again is the
  * student asked to sign in. In between:
@@ -34,7 +34,7 @@ export interface Refusal {
 }
 
 export const UNTOLD_MS = 15 * 60_000;
-const APART_MS = { password: 60_000, key: 0, privateToken: AUTOLOGIN_COOLDOWN_MS };
+const APART_MS = { password: 60_000, key: 0, privateToken: AUTOLOGIN_COOLDOWN_MS, canteen: 0 };
 export type Kept = keyof typeof APART_MS;
 
 /** How long until `kept` may be sent again after it was refused, as far as that is a matter of time. */
