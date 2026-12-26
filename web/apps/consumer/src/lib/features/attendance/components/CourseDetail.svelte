@@ -554,4 +554,17 @@
 			flex: 1 1 8rem;
 		}
 	}
+
+	/* "frequentate" is wider than half the card there, and ran into the figure beside it. */
+	@media (width < 260px) {
+		.stats {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--sp-4);
+		}
+
+		.stats > div + div {
+			border-block-start: 1px solid var(--hairline);
+			border-inline-start: 0;
+		}
+	}
 </style>

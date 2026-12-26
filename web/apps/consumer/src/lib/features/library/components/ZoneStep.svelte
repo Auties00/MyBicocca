@@ -158,4 +158,17 @@
 			line-clamp: none;
 		}
 	}
+
+	/* On a zoomed page a zone's name goes under its colour. */
+	@media (width < 280px) {
+		.zone {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.text {
+			order: 1;
+			flex-basis: 100%;
+		}
+	}
 </style>

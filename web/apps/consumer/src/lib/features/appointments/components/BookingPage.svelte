@@ -723,4 +723,16 @@
 			position: static;
 		}
 	}
+
+	/* On a zoomed page the step stands over its button: beside it, it had a letter's width. */
+	@media (width < 320px) {
+		.bar {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+		}
+
+		.bar-text {
+			flex-basis: 8rem;
+		}
+	}
 </style>

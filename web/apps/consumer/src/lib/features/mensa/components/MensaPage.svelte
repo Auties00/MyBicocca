@@ -3845,6 +3845,17 @@
 		.dish-actions {
 			justify-self: end;
 		}
+
+		/* The menu's name goes under the booklet where a word does not fit beside it. */
+		.intro-kicker-row {
+			flex-wrap: wrap;
+		}
+
+		.intro-kicker-row > div {
+			flex: 1 1 6rem;
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
 	}
 
 	/* Whole names: wider days, and a dish's buttons under it on a phone. */
