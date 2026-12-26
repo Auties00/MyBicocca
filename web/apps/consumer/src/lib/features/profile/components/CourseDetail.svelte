@@ -27,7 +27,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { UprightQuery, expanded, panesSplit } from '#lib/ui/media.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -35,7 +35,7 @@
 	import { getCourseFrame } from '../courseFrame.ts';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
-	import { profileIsPage } from '../pane.svelte.ts';
+	import { opensBesideLibretto } from '../pane.svelte.ts';
 	import { rowPrerequisitesQuery, rowQuery, rowTestsQuery } from '../queries.ts';
 	import { courseKey } from '../transcript.ts';
 	import { yearTitle } from './labels.ts';
@@ -78,16 +78,9 @@
 	const back = $derived(
 		frame.back ?? { href: resolve(`profile/exams${view}`), label: m.profile_libretto_title() }
 	);
-	/*
-	 * Where the Profile's page is wide enough to hold the libretto and a course side by side (from
-	 * 1280 px, beside the sidebar), a course opens beside the list: the address of one on a page of
-	 * its own gives way to the list with it open. As `min-width`: Chrome before 104 matches no range
-	 * (`width >= …`), and the build rewrites the style sheets' ranges, not this one. And only where
-	 * the panes split: elsewhere the list stays alone, and the course would not open beside it.
-	 */
-	const roomBeside = new UprightQuery('(min-width: 1280px)', false);
+	/* The address of a course on a page of its own gives way to the libretto with it open. */
 	$effect(() => {
-		if (frame.docked || !valid || !panesSplit || !roomBeside.current || !profileIsPage()) return;
+		if (frame.docked || !valid || !opensBesideLibretto(page.url)) return;
 		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';
 		void goto(resolve(`profile/exams?${credits}course=${id}`), { replaceState: true });
 	});
