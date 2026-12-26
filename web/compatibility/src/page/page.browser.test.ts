@@ -589,6 +589,39 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('audit'), []);
 		});
 
+		test('a control at the foot of the page is lifted clear of the bottom edge where the page scrolls, not where it cannot', async () => {
+			await open('bars');
+			const placed = await browser.execute(() => {
+				const tall = Object.assign(document.createElement('div'), { id: 'lift-page' });
+				tall.style.cssText = `position:relative;height:${innerHeight * 3}px`;
+				const button = Object.assign(document.createElement('button'), { id: 'lift-me', textContent: 'Scollega tag' });
+				button.style.cssText = `position:absolute;left:10px;top:${scrollY + innerHeight - 20}px;height:36px;margin:0`;
+				tall.append(button);
+				document.body.append(tall);
+				// A fixed bar at the foot: nothing around it scrolls.
+				const bar = Object.assign(document.createElement('div'), { id: 'lift-fixed' });
+				bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:40px;z-index:5';
+				bar.innerHTML = '<button id="lift-stuck" style="height:36px;margin:0">Fermo</button>';
+				document.body.append(bar);
+				button.setAttribute('data-ci-target', '');
+				return { bottom: button.getBoundingClientRect().bottom, view: innerHeight };
+			});
+			assert.ok(placed.bottom > placed.view, 'the button runs past the bottom: ' + JSON.stringify(placed));
+			const by = await call('liftFromBottom', 48);
+			const after = await browser.execute(() => document.getElementById('lift-me')!.getBoundingClientRect().bottom);
+			assert.ok(by > 0 && after <= placed.view - 48 + 1, `lifted by ${by}, its foot at ${after} of ${placed.view}`);
+			// Already clear: nothing moves.
+			assert.equal(await call('liftFromBottom', 48), 0);
+			// In a fixed bar nothing can scroll it: it stays, and the press fails as before.
+			await browser.execute(() => {
+				document.getElementById('lift-me')!.removeAttribute('data-ci-target');
+				document.getElementById('lift-stuck')!.setAttribute('data-ci-target', '');
+			});
+			const stuckBefore = await browser.execute(() => document.getElementById('lift-stuck')!.getBoundingClientRect().bottom);
+			assert.equal(await call('liftFromBottom', 48), 0);
+			assert.equal(await browser.execute(() => document.getElementById('lift-stuck')!.getBoundingClientRect().bottom), stuckBefore);
+		});
+
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
 			await open('stacked');
 			const problems = await call('audit');
