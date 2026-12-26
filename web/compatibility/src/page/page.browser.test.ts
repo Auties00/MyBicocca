@@ -90,7 +90,15 @@ async function serve() {
 			script(page) +
 			(twice ? script(page) : '');
 		res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-		return res.end(html.replace('<head>', () => '<head>' + injected));
+		const whole = html.replace('<head>', () => '<head>' + injected);
+		// `?halves`: what follows the heading comes later, as over a slow network.
+		if ((req.url ?? '').includes('halves')) {
+			const cut = whole.indexOf('</h1>') + '</h1>'.length;
+			res.write(whole.slice(0, cut));
+			await delay(700);
+			return res.end(whole.slice(cut));
+		}
+		return res.end(whole);
 	});
 	site.server.listen(0, '127.0.0.1');
 	await once(site.server, 'listening');
@@ -1084,6 +1092,13 @@ for (const browserName of browsers)
 			assert.ok([498, 499].includes(broken.bad[broken.bad.length - 1][0]), JSON.stringify(broken.bad));
 			const sound = await call('sweep', { route: '/fixtures/clean.html', from: 320, to: 400 });
 			assert.deepEqual(sound, { bad: [], widths: 81 });
+		});
+
+		test('the width sweep waits for the whole page before its first width', async () => {
+			await open('clean');
+			const late = await call('sweep', { route: '/fixtures/late-wide.html?halves', from: 480, to: 520 });
+			assert.ok('bad' in late, JSON.stringify(late));
+			assert.equal(late.bad[0]?.[0], 480, JSON.stringify(late));
 		});
 
 		test('source gives the page as HTML', async () => {
