@@ -557,12 +557,68 @@ export async function desktopSite(ui: Native, desktop: boolean) {
 	if (!already) throw new Untouched(`Safari's page menu offers neither ${wanted} nor ${other}; it shows ${shows}`);
 }
 
+/** How far below its window's top iPadOS draws the three dots of the multitasking control (points). */
+const DOTS_Y = 12;
+
 /**
- * iPadOS before 26: the multitasking menu at the top middle of the browser's own window (Full Screen,
- * Split View, Slide Over). Split View and Slide Over then ask for the other app, from the Home
- * Screen: Settings.
+ * Where those dots are drawn for the browser's window. In Slide Over iPadOS 15.5 gives the window as at 0,0
+ * while it floats at the right, as far from that edge as from the top and the foot (320 wide, drawn from
+ * 470 to 790 of 810; 26 Dec 2026).
  */
-export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | 'split-half' | 'split-third' | 'slide-over'>) {
+export function dotsDrawn(own: Rect, screen: { width: number; height: number }): Point {
+	const floats = Math.abs(own.x) <= 2 && Math.abs(own.y) <= 2 && own.width < screen.width * 0.6 && own.height < screen.height - 4;
+	const margin = floats ? (screen.height - own.height) / 2 : 0;
+	return { x: (floats ? screen.width - margin - own.width : own.x) + own.width / 2, y: own.y + margin + DOTS_Y };
+}
+
+/**
+ * Presses an item of the multitasking menu, in whichever app's tree it is: the browser's, or on iPadOS
+ * 15.5 the system's own, which writes "Split view" and "Slide over" (26 Dec 2026). False if it does not show.
+ */
+async function pressMenuItem(ui: Native, item: string): Promise<boolean> {
+	for (const end = Date.now() + 5000; ; await delay(300)) {
+		for (const app of [ui.bundle, 'com.apple.springboard']) {
+			await turnTo(ui, app);
+			const [found] = await displayed(ui, `type == "XCUIElementTypeButton" AND label ==[c] "${item}"`);
+			if (!found) continue;
+			await ui.browser.elementClick(found);
+			await delay(700);
+			return true;
+		}
+		if (Date.now() > end) return false;
+	}
+}
+
+/**
+ * The apps that may stand beside the browser. The Home Screen shows the page it was left at: on an iPad 9th
+ * generation (15.5, 26 Dec 2026) the second, with Contacts, where Settings is on the first. Not Photos or
+ * Calendar: they ask for permissions over both windows as they start.
+ */
+const BESIDE = ['Settings', 'Contacts', 'Messages'];
+
+/**
+ * Presses the first of these icons that has a place on the Home Screen: by the app's name or, while iPadOS
+ * 15.5 asks for the app beside the browser, by "Create Safari split view with Contacts".
+ */
+async function pressHomeIcon(ui: Native, names: readonly string[]) {
+	const { width, height } = await ui.window();
+	for (const end = Date.now() + 15000; ; await delay(500)) {
+		for (const name of names)
+			for (const icon of await find(ui, '-ios predicate string', `type == "XCUIElementTypeIcon" AND (label == ${quote(name)} OR label ENDSWITH ${quote(` with ${name}`)})`)) {
+				const r = await rectOf(ui, icon).catch(gone);
+				if (!r || !r.width || r.x < 0 || r.y < 0 || r.x + r.width > width || r.y + r.height > height) continue;
+				console.log(`Beside the browser: ${name}, its icon at ${r.x},${r.y}`);
+				await ui.browser.execute('mobile: tap', { x: r.x + r.width / 2, y: r.y + r.height / 2 });
+				return;
+			}
+		if (Date.now() < end) continue;
+		const there = nativeElements(await ui.browser.getPageSource()).elements.filter((e) => /Icon/.test(e.type)).map((e) => `${e.label} at ${e.x},${e.y} ${e.width}x${e.height}`);
+		throw new DeviceFault(`The Home Screen has none of the icons of ${names.join(', ')}; it has: ${there.join('; ').slice(0, 1500) || 'none'}`);
+	}
+}
+
+/** Touches the multitasking control of the browser's window, which opens its menu. */
+async function openMultitasking(ui: Native) {
 	const own = await appWindow(ui);
 	const centre = own.x + own.width / 2;
 	await turnTo(ui, ui.bundle);
@@ -576,75 +632,84 @@ export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | '
 		else {
 			// iPadOS 15.5 draws it (its three dots show at the top middle) without a button the tree calls
 			// shown (CI run 51478606835, ios-15.5-tablet-2: the four window modes): found by place among
-			// every element there, and touched there; else the error says what is there.
+			// every element there, and touched there; or, where the tree has nothing there at all, touched
+			// where they are drawn (at 405,12 of the 9th generation iPad's 810x1080, 26 Dec 2026). The menu
+			// must open from it: its item is pressed next, and fails if it is not there. Not lower than the
+			// dots: at half the screen's width the address was taken for them, 30 points below.
 			const near = nativeElements(await ui.browser.getPageSource()).elements.filter(
-				(e) => e.y < own.y + 40 && Math.abs(e.x + e.width / 2 - centre) < 80 && e.width < 120 && e.height < 60
+				(e) => e.y + e.height / 2 < own.y + 2 * DOTS_Y && Math.abs(e.x + e.width / 2 - centre) < 80 && e.width < 120
 			);
 			const [dots] = near.sort((a, b) => a.width * a.height - b.width * b.height);
-			if (!dots)
-				throw new DeviceFault(`The multitasking control is not at the top middle of the browser's window (${own.x},${own.y} ${own.width}x${own.height})`);
-			await ui.browser.execute('mobile: tap', { x: dots.x + dots.width / 2, y: dots.y + dots.height / 2 });
+			const drawn = dotsDrawn(own, await ui.window());
+			if (!dots) console.log(`The tree has no multitasking control: touched where its three dots are drawn, at ${drawn.x},${drawn.y}, for a window of ${own.width}x${own.height} at ${own.x},${own.y}`);
+			await ui.browser.execute('mobile: tap', dots ? { x: dots.x + dots.width / 2, y: dots.y + dots.height / 2 } : drawn);
 		}
 		await delay(800);
-		const item = { full: 'Full Screen', 'split-half': 'Split View', 'split-third': 'Split View', 'slide-over': 'Slide Over' }[mode];
-		await press(ui, labelled([item]), `The multitasking menu's ${item}`);
 	} finally {
 		await turnTo(ui, 'auto');
+	}
+}
+
+/**
+ * iPadOS before 26: the multitasking menu at the top middle of the browser's own window (Full Screen,
+ * Split View, Slide Over). Split View and Slide Over then ask for the other app, from the Home
+ * Screen (BESIDE).
+ */
+export async function multitask(ui: Native, mode: Extract<WindowMode, 'full' | 'split-half' | 'split-third' | 'slide-over'>) {
+	const item = { full: 'Full Screen', 'split-half': 'Split View', 'split-third': 'Split View', 'slide-over': 'Slide Over' }[mode];
+	// The touch may open nothing while the windows still settle from a turn (iPad Air, iPadOS 17.5, 26 Dec
+	// 2026, one of eight): touched again, as a person does.
+	for (let time = 1; ; time++) {
+		await openMultitasking(ui);
+		const pressed = await pressMenuItem(ui, item).finally(() => turnTo(ui, 'auto'));
+		if (pressed) break;
+		if (time === 3) throw new DeviceFault(`The multitasking menu's ${item} is not on the screen after three touches of its control`);
+		console.log(`The multitasking menu shows no ${item} after touch ${time} of its control`);
 	}
 	if (mode === 'full') return;
 	// The Home Screen shows to pick the app beside the browser.
 	await turnTo(ui, 'com.apple.springboard');
 	try {
-		await press(ui, `type == "XCUIElementTypeIcon" AND label == "Settings"`, 'The Settings icon on the Home Screen', 15000);
+		await pressHomeIcon(ui, BESIDE);
 	} finally {
 		await turnTo(ui, 'auto');
 	}
 	await delay(1500);
-	if (mode === 'split-third') {
-		// The divider is the browser's window's inner edge, whichever side the browser is on; dragged so
-		// that the browser keeps a third of the screen.
-		const screen = await ui.window();
-		await hold(ui, ...dividerDrag(await appWindow(ui), screen));
-		await delay(1500);
-	}
+	if (mode === 'split-third') await divide(ui, 0.32);
 }
 
-/** Where the Split View divider is, and where to drag it so the browser keeps a third of the screen. */
-export function dividerDrag(own: Rect, screen: { width: number; height: number }): [Point, Point, number] {
-	const y = screen.height / 2;
-	const left = Math.abs(own.x) <= 2;
-	return left
-		? [{ x: own.x + own.width + 4, y }, { x: screen.width * 0.32, y }, 0.6]
-		: [{ x: own.x - 4, y }, { x: screen.width * 0.68, y }, 0.6];
+/** Split View's divider dragged to where the browser has this share of the screen's width; iPadOS rests it at the nearest it allows. */
+export async function divide(ui: Native, share: number) {
+	const screen = await ui.window();
+	const before = await appWindow(ui);
+	const [from, to, seconds] = dividerDrag(before, screen, share);
+	await hold(ui, from, to, seconds);
+	await delay(1500);
+	// iPadOS 15.5 let a divider held first and then drawn go back (iPad 9th generation, upright, 26 Dec
+	// 2026: 480 of 810 before and after): drawn at once, as a quick finger does.
+	if (Math.abs((await appWindow(ui)).width - before.width) <= 2) {
+		console.log(`The divider held and drawn stayed at ${before.width}: drawn at once`);
+		await flick(ui, from, to, 500);
+		await delay(1500);
+		console.log(`The browser's window is ${(await appWindow(ui)).width} wide now`);
+	}
 }
 
 /**
- * iPadOS 16 to 18: Stage Manager from Control Center, opened from the top right corner. Its toggle's
- * value says whether it is on; the device checks the window it gives.
+ * Where the Split View divider is (the inner edge of the browser's window, whichever side the browser is
+ * on), and where to drag it so the browser keeps this share of the screen.
  */
-/** The error when versions.ts lists Stage Manager for an iPad whose system shows no control for it. */
-export function noStageManager(model: string, version: string, place: string) {
-	return new DeviceFault(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
+export function dividerDrag(own: Rect, screen: { width: number; height: number }, share: number): [Point, Point, number] {
+	const y = screen.height / 2;
+	const left = Math.abs(own.x) <= 2;
+	return left
+		? [{ x: own.x + own.width + 4, y }, { x: screen.width * share, y }, 0.6]
+		: [{ x: own.x - 4, y }, { x: screen.width * (1 - share), y }, 0.6];
 }
 
-/** `model` and `version` name the iPad when the control is missing: versions.ts's list is then wrong. */
-export async function stageManager(ui: Native, on: boolean, model: string, version: string) {
-	const screen = await ui.window();
-	await ui.native();
-	await flick(ui, { x: screen.width - 12, y: 2 }, { x: screen.width - 12, y: screen.height * 0.5 }, 300);
-	await delay(1200);
-	await turnTo(ui, 'com.apple.springboard');
-	try {
-		const toggle = await appear(ui, `label ==[c] "Stage Manager" AND type IN {"XCUIElementTypeButton", "XCUIElementTypeSwitch"}`, noStageManager(model, version, 'Control Center').message);
-		const value = String(await ui.browser.getElementAttribute(toggle, 'value'));
-		if ((value === '1' || /^on$/i.test(value)) !== on) await ui.browser.elementClick(toggle);
-		await delay(800);
-	} finally {
-		await turnTo(ui, 'auto');
-	}
-	// Control Center goes as it came: a flick from the bottom up.
-	await flick(ui, { x: screen.width / 2, y: screen.height - 4 }, { x: screen.width / 2, y: screen.height * 0.3 }, 300);
-	await delay(1500);
+/** The error when versions.ts lists Stage Manager for an iPad whose system does not have it. */
+export function noStageManager(model: string, version: string, place: string) {
+	return new DeviceFault(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
 }
 
 /**
@@ -679,26 +744,26 @@ export async function resizeWindow(ui: Native, dx: number, dy: number): Promise<
 /** The browser's window on the screen (iPadOS 26 and later), where XCUITest's own frame has it at 0,0. */
 export async function windowCard(ui: Native): Promise<Rect> {
 	await ui.native();
-	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const [card] = await windowCards(ui);
 		if (!card) throw new DeviceFault('SpringBoard lists no window of the browser');
 		return await rectOf(ui, card);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 }
 
 /** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
 export async function moveWindow(ui: Native, dx: number, dy: number): Promise<Rect> {
 	const r = await windowCard(ui);
-	await ui.browser.updateSettings({ defaultActiveApplication: 'com.apple.springboard' });
+	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const from = { x: r.x + r.width / 2, y: r.y + 4 };
 		await hold(ui, from, { x: from.x + dx, y: from.y + dy }, 0.6);
 		await delay(1200);
 	} finally {
-		await ui.browser.updateSettings({ defaultActiveApplication: 'auto' });
+		await turnTo(ui, 'auto');
 	}
 	return windowCard(ui);
 }

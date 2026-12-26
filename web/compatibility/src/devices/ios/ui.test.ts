@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { closePageMenu, displayed, gone, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { dotsDrawn, closePageMenu, displayed, gone, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -184,4 +184,13 @@ test("an iPad's window is resized by SpringBoard's corner grabber, from its midd
 
 test('a drag that makes another window of the browser fails loudly', { timeout: 30_000 }, async () => {
 	await assert.rejects(resizeWindow(springboard(2).ui, -100, -100), /changed the browser's windows from 1 to 2/);
+});
+
+test("the multitasking dots are touched where they are drawn, in Slide Over too", () => {
+	const screen = { width: 810, height: 1080 };
+	assert.deepEqual(dotsDrawn({ x: 0, y: 0, width: 810, height: 1080 }, screen), { x: 405, y: 12 });
+	assert.deepEqual(dotsDrawn({ x: 0, y: 0, width: 480, height: 1080 }, screen), { x: 240, y: 12 });
+	assert.deepEqual(dotsDrawn({ x: 490, y: 0, width: 320, height: 1080 }, screen), { x: 650, y: 12 });
+	// Slide Over, as iPadOS 15.5 gives it: at 0,0, drawn 20 points from the right edge.
+	assert.deepEqual(dotsDrawn({ x: 0, y: 0, width: 320, height: 1040 }, screen), { x: 630, y: 32 });
 });

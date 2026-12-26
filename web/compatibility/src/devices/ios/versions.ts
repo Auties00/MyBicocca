@@ -267,7 +267,7 @@ export function describeScreen(target: IosTarget, screen: Screen, noMap = false)
 
 /**
  * Window modes that can be driven, per iPadOS version (device.ts drives them): the multitasking
- * menu before 26 (and Stage Manager from Control Center from 16), the Multitasking & Gestures
+ * menu before 26 (and Stage Manager by its setting from 16), the Multitasking & Gestures
  * setting from 26, which replaced the menu with windows.
  */
 export function windowModes(version: string, device: string): WindowMode[] {

@@ -137,8 +137,9 @@ test('which iPads have Stage Manager', () => {
 
 test('the Split View divider is dragged from whichever side the browser is on', () => {
 	const screen = { width: 1024, height: 1366 };
-	assert.deepEqual(dividerDrag({ x: 0, y: 0, width: 507, height: 1366 }, screen), [{ x: 511, y: 683 }, { x: 1024 * 0.32, y: 683 }, 0.6]);
-	assert.deepEqual(dividerDrag({ x: 517, y: 0, width: 507, height: 1366 }, screen), [{ x: 513, y: 683 }, { x: 1024 * 0.68, y: 683 }, 0.6]);
+	assert.deepEqual(dividerDrag({ x: 0, y: 0, width: 507, height: 1366 }, screen, 0.32), [{ x: 511, y: 683 }, { x: 1024 * 0.32, y: 683 }, 0.6]);
+	assert.deepEqual(dividerDrag({ x: 517, y: 0, width: 507, height: 1366 }, screen, 0.25), [{ x: 513, y: 683 }, { x: 1024 * 0.75, y: 683 }, 0.6]);
+	assert.deepEqual(dividerDrag({ x: 0, y: 0, width: 795, height: 820 }, { width: 1180, height: 820 }, 0.5), [{ x: 799, y: 410 }, { x: 590, y: 410 }, 0.6]);
 });
 
 test('bar positions per browser, device and version, and those that do not exist', () => {
