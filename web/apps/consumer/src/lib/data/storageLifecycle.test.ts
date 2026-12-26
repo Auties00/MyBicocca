@@ -243,6 +243,68 @@ describe('an open that answers late (opens of 5 and 9 s)', () => {
 		expect(indexedDB.opens[1]!.db.closed).toBe(true);
 	});
 
+	it.each([true, false])(
+		'and fails is asked again, and told of only if that opens (%s)',
+		async (opens) => {
+			vi.useFakeTimers();
+			const indexedDB = handIndexedDb();
+			vi.stubGlobal('indexedDB', indexedDB);
+			const idb = await load();
+			const failed = expect(idb.idbGet('meta', 'x')).rejects.toBeInstanceOf(
+				idb.StorageNotAnswering
+			);
+			await vi.advanceTimersByTimeAsync(2 * idb.OPEN_TIMEOUT_MS);
+			await failed;
+			let answered = false;
+			void idb.storageAnswered().then(() => (answered = true));
+			indexedDB.opens[0]!.request.onerror!();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(answered).toBe(false);
+			expect(indexedDB.opens).toHaveLength(3);
+			const again = indexedDB.opens[2]!;
+			if (opens) again.request.onsuccess!();
+			else again.request.onerror!();
+			await vi.advanceTimersByTimeAsync(idb.OPEN_TIMEOUT_MS);
+			// Told of a storage that fails, the page would read its accounts again and find none.
+			expect(answered).toBe(opens);
+			expect(indexedDB.opens).toHaveLength(3);
+			if (!opens) return;
+			const next = idb.idbPut('meta', 'x', 1);
+			await vi.advanceTimersByTimeAsync(1);
+			await next;
+			expect(await idb.idbVolatile()).toBe(false);
+			expect(indexedDB.opens).toHaveLength(3);
+		}
+	);
+
+	it.each(['late', 'asked for again'])(
+		'(%s) is closed and not told of once this tab went on in memory',
+		async (which) => {
+			vi.useFakeTimers();
+			const indexedDB = handIndexedDb();
+			vi.stubGlobal('indexedDB', indexedDB);
+			const idb = await load();
+			const failed = expect(idb.idbGet('meta', 'x')).rejects.toBeInstanceOf(
+				idb.StorageNotAnswering
+			);
+			await vi.advanceTimersByTimeAsync(2 * idb.OPEN_TIMEOUT_MS);
+			await failed;
+			let answered = false;
+			void idb.storageAnswered().then(() => (answered = true));
+			if (which === 'asked for again') indexedDB.opens[0]!.request.onerror!();
+			const late = indexedDB.opens.at(-1)!;
+			const read = idb.idbGet('meta', 'x');
+			await vi.advanceTimersByTimeAsync(1);
+			indexedDB.opens.at(-1)!.request.onerror!();
+			await read;
+			expect(await idb.idbVolatile()).toBe(true);
+			late.request.onsuccess!();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(late.db.closed).toBe(true);
+			expect(answered).toBe(false);
+		}
+	);
+
 	it('is closed, nobody having taken it, when another tab upgrades past it or the browser drops it', async () => {
 		vi.useFakeTimers();
 		for (const event of ['onversionchange', 'onclose'] as const) {

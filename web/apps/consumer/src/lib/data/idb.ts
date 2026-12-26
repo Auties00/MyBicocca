@@ -252,6 +252,15 @@ function gotLateAnswer() {
 	answeredLate();
 }
 
+/** A connection that came late is kept for the next call, and whoever said that none came can go on. */
+function gotLate(db: IDBDatabase) {
+	// This tab went on in memory meanwhile: read again there, the data would be taken for none.
+	if (inMemory) return db.close();
+	if (adoptable || connection || shown) db.close();
+	else keepLate(db);
+	gotLateAnswer();
+}
+
 /**
  * Settles once something given up on (`StorageNotAnswering`) answers after all: the storage is there,
  * only slow, and the page that said it did not answer can start again (routes/+error.svelte).
@@ -303,15 +312,15 @@ function openDatabase(): Promise<IDBDatabase> {
 			opened();
 			if (answered()) return resolve(request.result);
 			// Given up on, and answered after all (a slow device: creating the database took 3 to 4 s
-			// on a busy machine): kept for the next call, and whoever said it did not can go on.
-			if (adoptable || connection || shown) request.result.close();
-			else keepLate(request.result);
-			gotLateAnswer();
+			// on a busy machine).
+			gotLate(request.result);
 		};
 		request.onerror = () => {
-			answered();
 			opened();
-			reject(request.error ?? new Error('IndexedDB failed to open'));
+			if (answered()) return reject(request.error ?? new Error('IndexedDB failed to open'));
+			// Given up on, and failed after all. Whoever waits is told only once another open works: asking
+			// again on one that fails, they would take the data for none.
+			if (!shown) openDatabase().then(gotLate, () => undefined);
 		};
 	});
 }
