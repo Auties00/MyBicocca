@@ -36,7 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { explainMarkers, findMarkers, markerBlobs, markersGone, type Markers } from '../native.ts';
+import { explainMarkers, findMarkers, holdsStill, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
@@ -824,6 +824,7 @@ return true;`,
 	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
 	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
 		const name = describeControl(what);
+		let again = false;
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const sought = await this.call('seek', [what]);
 			if (sought !== 'found') {
@@ -882,7 +883,17 @@ return true;`,
 					continue;
 				}
 			}
-			throw Error(`${name}: ${explainMarkers(result)}`);
+			// Covered in a page that was still changing: sought once more, once it and the window hold still,
+			// as Android does for a covered one. The coffee page took the place of its sign-in form with the keyboard still
+			// leaving: "50 €" was marked before the app's tab bar was back, and stood half under it from then
+			// on (rented Mac, iOS 15.5, 25 Dec 2026). `seek` scrolls it clear, as a person would; one that is
+			// covered there too fails.
+			if (attempt < 3 && !again && 'covered' in result && (await holdsStill(() => this.call('target', []), delay))) {
+				again = true;
+				console.log(`${name}: ${explainMarkers(result)} (${standing(before)}, window ${viewText(before.viewport)}); it holds still now, and is sought afresh`);
+				continue;
+			}
+			throw Error(`${name}: ${explainMarkers(result)} (${standing(before)}, window ${viewText(before.viewport)}; then ${standing(after)}, window ${viewText(after.viewport)})`);
 		}
 		throw Error(`${name} kept moving while it was looked for`);
 	}

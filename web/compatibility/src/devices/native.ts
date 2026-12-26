@@ -48,6 +48,51 @@ export function wentWithPage(before: { rect: Rect; viewport: Viewport }, after: 
 	return Math.abs(scrolled) > 1 && Math.abs(after.rect.y - before.rect.y + scrolled) <= 1 && Math.abs(after.rect.x - before.rect.x) <= 1;
 }
 
+/** A control the page has marked: its box, and the window it stands in. */
+export interface Placed {
+	rect: Rect;
+	viewport: Viewport;
+}
+
+/** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
+export function viewMoved(a: Viewport, b: Viewport) {
+	return (
+		Math.abs(a.visual.offsetTop - b.visual.offsetTop) > 1 ||
+		Math.abs(a.visual.height - b.visual.height) > 1 ||
+		Math.abs(a.innerHeight - b.innerHeight) > 1
+	);
+}
+export const viewText = (v: Viewport) => `${Math.round(v.innerHeight)} high, visual ${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetTop)}`;
+
+/** Where a control stands, and in which page, for an error. */
+export const standing = (at: Placed) => `${Math.round(at.rect.x)},${Math.round(at.rect.y)} in a page scrolled ${Math.round(at.viewport.scrollY)}`;
+
+/** The time between two looks at a control that moved or was half covered, to see it hold still. */
+const SETTLE = 600;
+/** How long a control that moved or was half covered may take to hold still before it fails. */
+const SETTLE_LIMIT = 5000;
+
+/**
+ * Waits, up to SETTLE_LIMIT ms, until the marked control's box and the page view are the same in two
+ * looks SETTLE ms apart. False where they never are: that control fails.
+ */
+export async function holdsStill(
+	target: () => Promise<Placed | null>,
+	sleep: (ms: number) => Promise<unknown>,
+	clock: () => number = Date.now
+): Promise<boolean> {
+	const end = clock() + SETTLE_LIMIT;
+	let last = await target();
+	while (clock() < end) {
+		await sleep(SETTLE);
+		const now = await target();
+		if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1 && !viewMoved(last.viewport, now.viewport))
+			return true;
+		last = now;
+	}
+	return false;
+}
+
 /**
  * How far each channel may be from a marker's colour. Screens draw the markers exactly, but the
  * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.

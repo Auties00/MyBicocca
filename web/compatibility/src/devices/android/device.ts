@@ -40,7 +40,7 @@ import {
 } from '../device.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, leftItsPlace, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, standing, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -100,20 +100,6 @@ const META_SHIFT = 0x1 | 0x40;
 const MOVE_END = 123;
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
-/** The time between two looks at a control that moved or was half covered, to see it hold still. */
-/** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
-function viewMoved(a: Viewport, b: Viewport) {
-	return (
-		Math.abs(a.visual.offsetTop - b.visual.offsetTop) > 1 ||
-		Math.abs(a.visual.height - b.visual.height) > 1 ||
-		Math.abs(a.innerHeight - b.innerHeight) > 1
-	);
-}
-const viewText = (v: Viewport) => `${Math.round(v.innerHeight)} high, visual ${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetTop)}`;
-
-const SETTLE = 600;
-/** How long a control that moved or was half covered may take to hold still before it fails. */
-const SETTLE_LIMIT = 5000;
 const DEL = 67;
 
 /**
@@ -147,10 +133,6 @@ interface AndroidSetup {
 	/** Where pinned drivers are kept between runs (MYBICOCCA_CACHE). */
 	cache: string;
 }
-
-/** Where a control stands, and in which page, for an error. */
-const standing = (at: { rect: Rect; viewport: Viewport }) =>
-	`${Math.round(at.rect.x)},${Math.round(at.rect.y)} in a page scrolled ${Math.round(at.viewport.scrollY)}`;
 
 /** The page, not the control in it, moved between the seek and the press, at a second look too. */
 class Moved extends Error {}
@@ -1377,23 +1359,17 @@ export class AndroidDevice implements Device {
 	}
 
 	/**
-	 * Waits, up to SETTLE_LIMIT ms, until the marked control's box is the same in two looks SETTLE ms
-	 * apart. Whether it held still: only then is it proven once more (`#prove`, from the start: seek,
+	 * Waits until the marked control's box is the same in two looks (`holdsStill`). Whether it held
+	 * still: only then is it proven once more (`#prove`, from the start: seek,
 	 * the three markers in one column, gone, the box unchanged), and pressed once, where that second
 	 * proof found it. A control that never holds still fails as it was; nothing is pressed twice, and
 	 * a set of markers seen only in part is never taken for the control.
 	 */
-	async #stillAgain(): Promise<boolean> {
-		const end = Date.now() + SETTLE_LIMIT;
-		let last = await this.call('target', []);
-		while (Date.now() < end) {
-			await this.#sleep(SETTLE);
-			const now = await this.call('target', []);
-			if (last && now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1 && !viewMoved(last.viewport, now.viewport))
-				return true;
-			last = now;
-		}
-		return false;
+	#stillAgain(): Promise<boolean> {
+		return holdsStill(
+			() => this.call('target', []),
+			(ms) => this.#sleep(ms)
+		);
 	}
 
 	/**
