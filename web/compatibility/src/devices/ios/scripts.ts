@@ -2,17 +2,21 @@
 // the document's state (address, readyState, viewport, media queries, the focused field's value). No
 // function source is ever sent.
 
-/** Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. */
+/**
+ * Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. An error is
+ * given with its own words: Safari's stack does not hold them, as Chromium's does.
+ */
 export const START = `var id = arguments[0], name = arguments[1], args = arguments[2];
 if (!window.__ci || typeof window.__ci[name] !== 'function') return { missing: true };
 var calls = window.__ciCalls || (window.__ciCalls = {});
 var call = calls[id] = { done: false };
 var answer;
+var say = function (e) { var s = e && e.stack; return String(!s ? e : s.indexOf(e.message) < 0 ? e + '\\n' + s : s); };
 try { answer = window.__ci[name].apply(window.__ci, args); }
-catch (e) { delete calls[id]; return { done: true, error: String(e && e.stack || e) }; }
+catch (e) { delete calls[id]; return { done: true, error: say(e) }; }
 if (answer && typeof answer.then === 'function') {
   answer.then(function (v) { call.done = true; call.value = v === undefined ? null : v; },
-    function (e) { call.done = true; call.error = String(e && e.stack || e); });
+    function (e) { call.done = true; call.error = say(e); });
   return { pending: true };
 }
 delete calls[id];
