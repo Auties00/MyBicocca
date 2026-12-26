@@ -59,11 +59,14 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		let releaseTab: (() => void) | null = null;
 		/* The page behind keeps still while it is open. */
 		let releasePage: (() => void) | null = null;
+		const letGoOfPage = () => {
+			releasePage?.();
+			releasePage = null;
+		};
 		const letGo = () => {
 			releaseTab?.();
 			releaseTab = null;
-			releasePage?.();
-			releasePage = null;
+			letGoOfPage();
 		};
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
@@ -117,7 +120,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				opener = openerOf(dialog);
 				openedAt = page.url.href;
 				dialog.showModal();
-				releasePage ??= markModal();
+				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
@@ -126,6 +129,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				if (!target.matches('input, textarea, [contenteditable]')) dialog.scrollTop = 0;
 				syncViewportMetrics();
 			} else if (!open && dialog.open) {
+				// Before it closes, or a message standing in it is gone until `close` runs.
+				letGoOfPage();
 				dialog.close();
 				clearDialogInset();
 			}
@@ -171,7 +176,10 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		const click = (e: MouseEvent) => {
 			if (pressedOutside && outside(e) && dialog.open && options.dismissible()) {
 				if (options.requestClose) options.requestClose();
-				else dialog.close();
+				else {
+					letGoOfPage();
+					dialog.close();
+				}
 			}
 			pressedOutside = false;
 		};
@@ -180,7 +188,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			else if (options.requestClose) {
 				e.preventDefault();
 				options.requestClose();
-			}
+			} else if (e.target === dialog && !e.defaultPrevented) letGoOfPage(); // it closes now
 		};
 		const close = () => {
 			letGo();

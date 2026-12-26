@@ -130,7 +130,7 @@
 			opener = openerFor(dialog);
 			dialog.showModal();
 			releaseTab = keepTabInside(dialog);
-			releasePage = markModal();
+			releasePage = markModal(dialog);
 			void start();
 		});
 		return () => {
