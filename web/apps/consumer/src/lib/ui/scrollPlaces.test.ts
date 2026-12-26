@@ -5,15 +5,17 @@ import { keepScrollPlaces } from './scrollPlaces.ts';
 class Area {
 	isConnected = true;
 	scrollLeft = 0;
+	overflowY = 'auto';
 	#top = 0;
 	constructor(
 		public height: number,
 		readonly content: number
 	) {}
 	get scrollTop() {
-		return this.#top;
+		return this.overflowY === 'visible' ? 0 : this.#top;
 	}
 	set scrollTop(top: number) {
+		if (this.overflowY === 'visible') return;
 		const now = Math.max(0, Math.min(top, this.content - this.height));
 		if (now === this.#top) return;
 		this.#top = now;
@@ -22,6 +24,14 @@ class Area {
 	}
 	scrollTo({ top }: { top: number }) {
 		this.scrollTop = top;
+	}
+	/**
+	 * The keyboard is up or gone: in a low dialog this scrolls with the whole of it, says 0 meanwhile, and is
+	 * back where it was after, all without a scroll event (measured in Firefox 162 and Chrome 120).
+	 */
+	low(whole: boolean) {
+		this.overflowY = whole ? 'visible' : 'auto';
+		tell('resize');
 	}
 	show(height: number) {
 		this.height = height;
@@ -67,6 +77,7 @@ describe('where the page stood, after the phone was turned', () => {
 			removeEventListener: (type: string, listener: () => void) => heard.get(type)?.delete(listener)
 		};
 		vi.stubGlobal('window', listen);
+		vi.stubGlobal('getComputedStyle', (area: Area) => area);
 		vi.stubGlobal('Element', Area);
 		vi.stubGlobal('HTMLElement', Field);
 		vi.stubGlobal('location', { href: '/' });
@@ -119,6 +130,73 @@ describe('where the page stood, after the phone was turned', () => {
 		}
 	);
 
+	it('knows where the browser itself put a part back as the keyboard went', () => {
+		const content = new Area(380, 700);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		/* It scrolls to its field, and the keyboard is up before that counts. */
+		content.scrollTop = 220;
+		pass(60);
+		content.low(true);
+		pass(500);
+		content.low(false);
+		pass(500);
+		holding = true;
+		tell('resize');
+		content.show(700);
+		pass(1500);
+		content.show(380);
+		holding = false;
+		places.restore();
+		pass(2000);
+		expect(content.scrollTop).toBe(220);
+		places.stop();
+	});
+
+	it.each([-600, -100, 1550, 2300])(
+		'leaves a part where it was, turned with the keyboard up (it goes at %i ms)',
+		(gone) => {
+			const content = new Area(380, 700);
+			let holding = false;
+			const places = keepScrollPlaces(() => holding);
+			content.scrollTop = 220;
+			pass(500);
+			for (let turn = 0; turn < 2; turn++) {
+				content.low(true);
+				setTimeout(() => content.low(false), 700 + gone);
+				pass(700);
+				holding = true;
+				pass(1500);
+				holding = false;
+				places.restore();
+				pass(2500);
+				expect(content.scrollTop).toBe(220);
+			}
+			places.stop();
+		}
+	);
+
+	it('knows the last place of a scroll the visible part changed right after, turned at once', () => {
+		const list = new Area(500, 3000);
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		list.scrollTop = 1000;
+		pass(500);
+		list.scrollTop = 2400;
+		pass(100);
+		tell('resize');
+		pass(100);
+		holding = true;
+		list.show(2900);
+		pass(1500);
+		list.show(500);
+		holding = false;
+		places.restore();
+		pass(2000);
+		expect(list.scrollTop).toBe(2400);
+		places.stop();
+	});
+
 	it('puts a list back where it was, cut down once more as the page came back', () => {
 		const list = new Area(500, 3000);
 		let holding = false;
@@ -162,7 +240,7 @@ describe('where the page stood, after the phone was turned', () => {
 	it('leaves a field of the page itself above the keyboard', () => {
 		const page = new Area(700, 2000);
 		field = new Field(page, 600);
-		const viewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
+		const viewport = { ...window, height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
 		vi.stubGlobal('document', { ...document, activeElement: field, scrollingElement: page });
 		vi.stubGlobal('window', {
 			...window,
@@ -190,7 +268,7 @@ describe('where the page stood, after the phone was turned', () => {
 	it('knows a field in sight where Safari has moved the page for the keyboard', () => {
 		const page = new Area(700, 2000);
 		field = new Field(page, 600);
-		const viewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
+		const viewport = { ...window, height: 700, offsetTop: 0, pageTop: 0, scale: 1, width: 390 };
 		const view = { ...window, innerHeight: 700, scrollY: 0, visualViewport: viewport };
 		vi.stubGlobal('document', { ...document, activeElement: field, scrollingElement: page });
 		vi.stubGlobal('window', view);

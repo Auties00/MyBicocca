@@ -41,13 +41,28 @@ function showsField(area: Element): boolean | undefined {
  * again, until the person scrolls or presses, or the address changes.
  */
 export function keepScrollPlaces(holding: () => boolean) {
-	const places = new Map<Element, Place>();
+	/* Without a place: it has scrolled, but where to is not known yet. */
+	const places = new Map<Element, Place | undefined>();
 	let fresh = new Set<Element>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let after: ReturnType<typeof setTimeout>[] = [];
 	let href = '';
 	let restoring = false;
 
+	let later: ReturnType<typeof setTimeout> | undefined;
+
+	const remember = (area: Element) => {
+		/*
+		 * In a low dialog it scrolls with what holds it for now and says 0, with no word of it. The browser
+		 * knows its place, and gives it back as the keyboard goes.
+		 */
+		if (area !== document.scrollingElement && getComputedStyle(area).overflowY === 'visible') {
+			if (!places.has(area)) places.set(area, undefined);
+			return;
+		}
+		const past = showsField(area) === false;
+		places.set(area, { x: area.scrollLeft, y: area.scrollTop, past });
+	};
 	const settle = () => {
 		/* What scrolls while the places are put back may be cut down yet: `placed` looks at the end. */
 		if (restoring) return;
@@ -57,8 +72,7 @@ export function keepScrollPlaces(holding: () => boolean) {
 			for (const area of places.keys()) if (!area.isConnected) places.delete(area);
 			for (const area of fresh) {
 				if (!area.isConnected) continue;
-				const past = showsField(area) === false;
-				places.set(area, { x: area.scrollLeft, y: area.scrollTop, past });
+				remember(area);
 			}
 		}
 		fresh = new Set();
@@ -70,6 +84,19 @@ export function keepScrollPlaces(holding: () => boolean) {
 		clearTimeout(timer);
 		timer = setTimeout(settle, SETTLED);
 	};
+	/*
+	 * As the keyboard goes, a low dialog gives the scrolling back to a part of it, and the browser puts that
+	 * where it stood without a word of it: the place known was an older one (0 for 220), and the turn went there.
+	 */
+	const resized = () => {
+		if (holding()) return;
+		clearTimeout(later);
+		later = setTimeout(() => {
+			if (restoring || holding() || location.href !== href) return;
+			/* What has just scrolled counts by itself, in a moment. */
+			for (const area of places.keys()) if (area.isConnected && !fresh.has(area)) remember(area);
+		}, SETTLED);
+	};
 	const letGo = () => {
 		for (const one of after) clearTimeout(one);
 		after = [];
@@ -77,8 +104,10 @@ export function keepScrollPlaces(holding: () => boolean) {
 	};
 	const place = () => {
 		if (holding() || location.href !== href) return;
-		for (const [area, { x, y, past }] of places) {
-			if (!area.isConnected || (area.scrollLeft === x && area.scrollTop === y)) continue;
+		for (const [area, known] of places) {
+			if (!known || !area.isConnected) continue;
+			const { x, y, past } = known;
+			if (area.scrollLeft === x && area.scrollTop === y) continue;
 			const { scrollLeft: left, scrollTop: top } = area;
 			const shown = !past && showsField(area);
 			area.scrollTo({ left: x, top: y, behavior: 'instant' });
@@ -94,6 +123,8 @@ export function keepScrollPlaces(holding: () => boolean) {
 	const own = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
 	const options = { capture: true, passive: true };
 	document.addEventListener('scroll', scrolled, options);
+	const windows = [window, window.visualViewport];
+	for (const one of windows) one?.addEventListener('resize', resized);
 	for (const type of own) window.addEventListener(type, letGo, options);
 	return {
 		restore() {
@@ -105,7 +136,9 @@ export function keepScrollPlaces(holding: () => boolean) {
 		stop() {
 			letGo();
 			clearTimeout(timer);
+			clearTimeout(later);
 			document.removeEventListener('scroll', scrolled, options);
+			for (const one of windows) one?.removeEventListener('resize', resized);
 			for (const type of own) window.removeEventListener(type, letGo, options);
 		}
 	};
