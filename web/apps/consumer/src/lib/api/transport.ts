@@ -72,6 +72,9 @@ const MAX_REDIRECTS = 10;
  */
 const FORBIDDEN = ['cookie', 'origin', 'user-agent', 'referer'] as const;
 
+/** The headers that carry a key: `user-identifier` is the library account's. */
+const KEYS = ['authorization', 'user-identifier'] as const;
+
 const ESSE3_HOST = 's3w.si.unimib.it';
 
 /**
@@ -194,6 +197,10 @@ async function chain(
 			method = 'GET';
 			body = undefined;
 			headers.delete('content-type');
+		}
+		// A key is for the host it was sent to; `fetch` drops only the first of them.
+		if (next.origin !== url.origin) {
+			for (const name of KEYS) headers.delete(name);
 		}
 		url = next;
 	}

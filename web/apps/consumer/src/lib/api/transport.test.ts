@@ -100,6 +100,36 @@ describe('createFetch', () => {
 		expect(sent[1].headers.has('content-type')).toBe(false);
 	});
 
+	it('sends a token along within the host, and to no other', async () => {
+		const { fetch, sent } = relay((url) => {
+			if (url.pathname === '/e3rest/a') return { status: 302, location: '/e3rest/b' };
+			if (url.pathname === '/e3rest/b') {
+				return { status: 307, location: 'https://made-up.example/c' };
+			}
+			return { body: '' };
+		});
+		await createFetch({ fetch })('https://s3w.si.unimib.it/e3rest/a', {
+			headers: { Authorization: 'Bearer made.up.token', Accept: 'application/json' }
+		});
+		expect(sent.map(({ url, headers }) => [url, headers.get('authorization')])).toEqual([
+			['/relay/s3w.si.unimib.it/e3rest/a', 'Bearer made.up.token'],
+			['/relay/s3w.si.unimib.it/e3rest/b', 'Bearer made.up.token'],
+			['https://made-up.example/c', null]
+		]);
+		expect(sent[2].headers.get('accept')).toBe('application/json');
+	});
+
+	it("sends the library account's key to no other host", async () => {
+		const { fetch, sent } = relay(() => ({
+			status: 302,
+			location: 'https://made-up.example/'
+		}));
+		await createFetch({ fetch })('https://api.affluences.com/app/v3/x', {
+			headers: { 'user-identifier': 'made-up' }
+		});
+		expect(sent.map(({ headers }) => headers.get('user-identifier'))).toEqual(['made-up', null]);
+	});
+
 	it('returns a redirect to another scheme instead of following it', async () => {
 		const { fetch } = relay(() => ({ status: 303, location: 'moodlemobile://token=YQ==' }));
 		const response = await createFetch({ fetch })(
