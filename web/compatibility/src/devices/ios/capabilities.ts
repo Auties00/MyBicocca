@@ -61,13 +61,13 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
 export const IDLE_WAIT = 1;
 
 /**
- * Whether Safari's console is kept, for the errors its own scripts throw in the page (ownScripts.ts): iOS
- * 17 and later. Not on iOS 27, whose simulator pays for the log session with half a core (see
+ * Whether Safari's console is kept, for the errors it throws in the page itself (ownScripts.ts): on every
+ * iOS the suite drives, 15.5 on. Not on iOS 27, whose simulator pays for the log session with half a core (see
  * `skipLogCapture`): "Script error." is a failure there, whoever threw it.
  */
 export function keepsConsole(target: IosTarget, version: string) {
 	const { major } = parseVersion(version);
-	return target.browser === 'safari' && major >= 17 && major < 27;
+	return target.browser === 'safari' && major < 27;
 }
 
 export function capabilities(

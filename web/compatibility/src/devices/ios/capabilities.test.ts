@@ -31,23 +31,21 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
 });
 
-test("Safari's console is kept from iOS 17 to 26, with nothing of the system log", () => {
-	for (const version of ['17.5', '18.6', '26.0.1', '26.5']) {
+test("Safari's console is kept up to iOS 26, with nothing of the system log", () => {
+	for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5']) {
 		const caps = capabilities(target('safari'), { ...inputs, version });
 		assert.equal(caps['appium:skipLogCapture'], false, version);
 		assert.equal(caps['appium:iosSimulatorLogsPredicate'], 'process == "none"', version);
 		assert.equal(caps['appium:showSafariConsoleLog'], false, version);
 	}
-	for (const version of ['15.5', '27.2']) {
-		const caps = capabilities(target('safari'), { ...inputs, version });
-		assert.equal(caps['appium:skipLogCapture'], true, version);
-		assert.equal(caps['appium:showSafariConsoleLog'], undefined, version);
-	}
+	const caps = capabilities(target('safari'), { ...inputs, version: '27.2' });
+	assert.equal(caps['appium:skipLogCapture'], true);
+	assert.equal(caps['appium:showSafariConsoleLog'], undefined);
 	assert.equal(capabilities(target('wkwebview'), { ...inputs, version: '26.5' })['appium:skipLogCapture'], true);
 });
 
 test('no other iOS session streams the simulator\'s system log', () => {
-	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
+	for (const browser of ['firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
 		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
 });
 
