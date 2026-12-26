@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
 import type { Cookie } from '#lib/api/cookies.ts';
-import type { AuthService } from '#lib/api/errors.ts';
+import { NetworkError, ReauthRequiredError, ServiceDownError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import { telemetry } from '#lib/telemetry/index.ts';
 import type { Account } from './account.ts';
 import { AccountSession } from './accountSession.ts';
-import { accountStore, type JarName, type Secrets } from './accountStore.ts';
+import { accountStore, type JarName, type Secrets, type SignInNeed } from './accountStore.ts';
 
 function makeAccount(id = 'acct-1'): Account {
 	return {
@@ -53,7 +53,7 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 	let storedJars: Record<JarName, Cookie[]>;
 
 	beforeEach(() => {
-		storedSecrets = { wsToken: 'a'.repeat(32), privateToken: 'priv_token_1' };
+		storedSecrets = { password: 'p', wsToken: 'a'.repeat(32), privateToken: 'priv_token_1' };
 		storedJars = { moodleWeb: [] };
 
 		vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...storedSecrets }));
@@ -254,9 +254,9 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		expect(renewals).toEqual(['session_renew moodle_web ok']);
 	});
 
-	it('arms local cooldown on server rate_limited and emits reauth_required on missing/invalid tokens', async () => {
+	it('arms local cooldown on server rate_limited, and asks for a sign-in once the private token is refused', async () => {
 		let now = 2_000_000;
-		const reauthServices: AuthService[] = [];
+		const reauthServices: SignInNeed[] = [];
 		const autologin = vi.fn(async () => {
 			throw new MoodleSessionRenewalError('rate_limited', 'Locked out', {
 				retryAfterMs: AUTOLOGIN_COOLDOWN_MS
@@ -285,24 +285,90 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		expect(autologin).toHaveBeenCalledTimes(1);
 		expect(reauthServices).toEqual([]);
 
-		// Advance past cooldown and simulate invalid_token -> emits reauth_required('moodle').
+		// Past the cooldown Moodle refuses the private token. As Moodle does, it counts the request before it
+		// looks at the token: one that comes sooner than six minutes later is told only that.
 		now += AUTOLOGIN_COOLDOWN_MS;
-		autologin.mockRejectedValueOnce(
-			new MoodleSessionRenewalError('invalid_token', 'Invalid private token', {
+		let last = -Infinity;
+		autologin.mockImplementation(async () => {
+			if (now - last < AUTOLOGIN_COOLDOWN_MS) {
+				throw new MoodleSessionRenewalError('rate_limited', 'Too soon', {
+					retryAfterMs: AUTOLOGIN_COOLDOWN_MS
+				});
+			}
+			last = now;
+			throw new MoodleSessionRenewalError('invalid_token', 'Invalid private token', {
 				moodleCode: 'invalidprivatetoken'
-			})
-		);
-		await expect(
-			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
-		).rejects.toMatchObject({ kind: 'invalid_token' });
-		expect(reauthServices).toEqual(['moodle']);
+			});
+		});
+		const page = () =>
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId));
+		await expect(page()).rejects.toBeInstanceOf(ServiceDownError);
+		now += AUTOLOGIN_COOLDOWN_MS - 1;
+		await expect(page()).rejects.toMatchObject({ kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(2);
+		expect(reauthServices).toEqual([]);
+		expect(storedSecrets.pagesRefusal).toMatchObject({ tries: 1 });
 
-		// Missing privateToken emits reauth_required('moodle') without calling autologin.
-		storedSecrets.privateToken = null;
-		await expect(
-			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
-		).rejects.toMatchObject({ kind: 'missing_private_token' });
-		expect(reauthServices).toEqual(['moodle', 'moodle']);
+		// Another device asked meanwhile: "too soon" is no refusal, and starts the six minutes again here.
+		now += 1;
+		last = now - 1;
+		await expect(page()).rejects.toMatchObject({ kind: 'rate_limited' });
+		now += AUTOLOGIN_COOLDOWN_MS - 1;
+		await expect(page()).rejects.toMatchObject({ kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(3);
+		expect(reauthServices).toEqual([]);
+		expect(storedSecrets.pagesRefusal).toMatchObject({ tries: 1 });
+
+		// Refused twice, up in between: only a sign-in gives another.
+		now += 1;
+		await expect(page()).rejects.toBeInstanceOf(ReauthRequiredError);
+		expect(reauthServices).toEqual(['moodle']);
+		expect(storedSecrets.pagesRefusal).toMatchObject({ tries: 2, ended: true });
+		expect(autologin).toHaveBeenCalledTimes(4);
+		// It is not sent again.
+		now += AUTOLOGIN_COOLDOWN_MS;
+		await expect(page()).rejects.toBeInstanceOf(ReauthRequiredError);
+		expect(autologin).toHaveBeenCalledTimes(4);
+	});
+
+	it('keeps the six minutes through a reload and in every tab, a request left on the way too', async () => {
+		let now = 1_000_000;
+		let answer: () => Promise<string> = () => new Promise(() => undefined);
+		const autologin = vi.fn(() => answer());
+		const transport = createTransport({
+			autologin,
+			onKalvidres: () => ({ html: kalvidresHtml(null) })
+		});
+		/** Moodle's cookie is worth nothing any more: every page asks for another. */
+		let visits = 0;
+		const page = async () => {
+			// Named apart, as each visit has its own requests; what is kept is the same account's.
+			const id = `acct-visit-${++visits}`;
+			storedJars.moodleWeb = [];
+			const session = await AccountSession.open({
+				transport,
+				account: () => makeAccount(id),
+				now: () => now,
+				onReauthRequired: vi.fn(),
+				onLearning: vi.fn()
+			});
+			return session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId));
+		};
+		void page();
+		await vi.waitFor(() => expect(autologin).toHaveBeenCalledTimes(1));
+		now += AUTOLOGIN_COOLDOWN_MS - 1;
+		await expect(page()).rejects.toMatchObject({ kind: 'rate_limited', retryAfterMs: 1 });
+		expect(autologin).toHaveBeenCalledTimes(1);
+
+		// One that found no connection counts for nothing.
+		now += 1;
+		answer = () => Promise.reject(new NetworkError('x', { offline: true }));
+		await expect(page()).rejects.toBeInstanceOf(NetworkError);
+		answer = async () => 'fresh';
+		await page().catch(() => undefined);
+		expect(autologin).toHaveBeenCalledTimes(3);
+		await expect(page()).rejects.toMatchObject({ kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(3);
 	});
 
 	it('does not write MoodleSession to storage if the session was retired mid-renewal', async () => {

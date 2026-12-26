@@ -20,6 +20,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
 	vi.spyOn(accountStore, 'secrets').mockResolvedValue({
+		password: 'p',
+		wsToken: 'made-up',
+		privateToken: 'made-up',
 		coffeecApp: { uid: 'u1', accessToken: 'token', refreshToken: 'refresh' }
 	});
 	tags = { addTag: vi.fn(async () => {}), removeTag: vi.fn(async () => {}) };

@@ -3,7 +3,11 @@
 	import IconCheck from '~icons/ph/check-bold';
 	import IconWarning from '~icons/ph/warning-circle';
 	import { resolve } from '$app/paths';
-	import type { MoodleAuthChannelMessage, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+	import type {
+		ElearningErrorCode,
+		MoodleAuthChannelMessage,
+		MoodleTokens
+	} from '#lib/api/auth/moodleAuth.ts';
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
 	import { handoffOpen, leaveFailure, leaveTokens } from '#lib/features/auth/moodleHandoffStore.ts';
 	import { deliverToOpener, wakeTaker } from '#lib/features/auth/moodleSignInChannel.ts';
@@ -109,24 +113,21 @@
 		}).then(apply);
 	}
 
-	function handleError(): void {
+	function handleError(_message: string, code: ElearningErrorCode): void {
 		phase = 'closing';
 		/*
 		 * Told, and shown back on the onboarding it came from (which puts its progress back), by a
 		 * code, never the sign-in's text: an address or a message could carry text from anyone.
 		 */
-		const failed = failureAddress(handoff, onboardingPath, 'signin_failed');
+		const failed = failureAddress(handoff, onboardingPath, code);
 		const { state } = handoff;
 		if (handoff.sameTab && handoff.returnPath !== null && state !== null) {
-			void leaveFailure(state, 'signin_failed', Date.now()).then((noted) =>
+			void leaveFailure(state, code, Date.now()).then((noted) =>
 				noted ? apply({ kind: 'back', to: failed }) : window.location.replace(failed)
 			);
 			return;
 		}
-		void tell(
-			{ type: 'error', code: 'signin_failed', ...(state ? { state } : {}) },
-			FAILURE_ANSWER_MS
-		).then(() => {
+		void tell({ type: 'error', code, ...(state ? { state } : {}) }, FAILURE_ANSWER_MS).then(() => {
 			window.close();
 			graceTimer = setTimeout(() => window.location.replace(failed), FAILURE_CLOSE_GRACE_MS);
 		});

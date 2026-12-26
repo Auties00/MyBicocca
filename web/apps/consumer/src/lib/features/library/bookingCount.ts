@@ -1,4 +1,6 @@
-const storageKey = (accountId: string) => `mybicocca:library-bookings:${accountId}`;
+import { traceKey } from '#lib/data/localTraces.ts';
+
+const storageKey = (accountId: string) => traceKey('library-bookings', accountId);
 
 /**
  * How many bookings the account had last time, so the page loads in the shape it will have;

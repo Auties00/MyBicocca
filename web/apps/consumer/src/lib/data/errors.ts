@@ -6,7 +6,7 @@ import { Esse3Error } from '@mybicocca/data-api/esse3';
 import { CoffeecAppError } from '@mybicocca/data-api/coffeecapp';
 import { CompassError } from '@mybicocca/data-api/compass';
 import { DecodeError, ScrapeError } from '@mybicocca/data-api/runtime';
-import { refusesCredentials } from '#lib/api/auth/esse3Token.ts';
+import { CredentialsRefusedError } from '#lib/api/auth/esse3Token.ts';
 import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
 import {
 	LoginError,
@@ -36,11 +36,11 @@ export type DataError =
 	| { kind: 'timeout' }
 	/** The relay refused the request itself; upstream never saw it. */
 	| { kind: 'relay'; code: RelayErrorCode; status: number }
-	/** Only the user can restore access: wrong password, or a session that couldn't be renewed. */
+	/** Only the user can restore access: a wrong password, or a sign-in the service ended. */
 	| {
 			kind: 'auth';
 			service: Service;
-			reason: 'bad_credentials' | 'reauth_required' | 'session_expired';
+			reason: 'bad_credentials' | 'reauth_required';
 	  }
 	/** `message` is the service's own explanation, when it gave one. */
 	| { kind: 'forbidden'; service: Service; code?: string; message?: string }
@@ -75,8 +75,8 @@ export class DataFailure extends Error {
 /** The {@link DataError} for anything a load or a mutation threw. */
 export function toDataError(error: unknown): DataError {
 	if (error instanceof DataFailure) return error.error;
-	if (refusesCredentials(error))
-		return { kind: 'auth', service: 'esse3', reason: 'reauth_required' };
+	if (error instanceof CredentialsRefusedError)
+		return { kind: 'auth', service: 'esse3', reason: 'bad_credentials' };
 	if (error instanceof Esse3Error) return fromStatus('esse3', error);
 	if (error instanceof CompassError) return fromStatus('compass', error);
 	if (error instanceof CoffeecAppError) return fromStatus('coffeecApp', error);
@@ -94,13 +94,9 @@ export function toDataError(error: unknown): DataError {
 			: { kind: 'unavailable', service: error.service, status: 0 };
 	}
 	if (error instanceof MoodleSessionRenewalError) {
-		if (error.kind === 'missing_private_token' || error.kind === 'invalid_token') {
-			return { kind: 'auth', service: 'moodle', reason: 'reauth_required' };
-		}
-		if (error.kind === 'rate_limited') {
-			return { kind: 'unavailable', service: 'moodleWeb', status: 429 };
-		}
-		return { kind: 'auth', service: 'moodleWeb', reason: 'session_expired' };
+		// Whether a refusal needs the student is for the account's session to say (ReauthRequiredError).
+		const status = error.kind === 'rate_limited' ? 429 : 0;
+		return { kind: 'unavailable', service: 'moodleWeb', status };
 	}
 	if (error instanceof ServiceDownError) {
 		return { kind: 'unavailable', service: error.service, status: 0 };
@@ -144,6 +140,11 @@ export function serverMessage(error: ServiceError): string {
 
 function fromStatus(service: Service, error: ServiceError): DataError {
 	const { status } = error;
+	// The university's sign-in was checked by then: this one thing is not the student's to see. What it
+	// says ("Unauthorized") is no reason to show.
+	if (status === 401 && (service === 'esse3' || service === 'moodleWeb')) {
+		return { kind: 'forbidden', service };
+	}
 	if (status === 401) return { kind: 'auth', service, reason: 'reauth_required' };
 	if (status === 403) return forbidden(service, error);
 	if (status === 404) return { kind: 'not_found', service };
@@ -176,8 +177,8 @@ function fromMoodle(error: MoodleError): DataError {
 	switch (error.code) {
 		case MoodleError.InvalidToken:
 			return { kind: 'auth', service: 'moodle', reason: 'reauth_required' };
+		// "Course or activity not accessible", whatever its name says.
 		case 'requireloginerror':
-			return { kind: 'auth', service: 'moodle', reason: 'session_expired' };
 		case MoodleError.AccessException:
 		case 'nopermissions':
 		case 'requireloginerror_guest':
@@ -189,8 +190,8 @@ function fromMoodle(error: MoodleError): DataError {
 	}
 }
 
-/** Moodle's exceptions for its own failures (database, connections), as opposed to refusals. */
-const SERVER_FAILURES = /^(dml\w*exception|dbconnectionfailed)$/;
+/** Moodle's exceptions for its own failures (database, connections, maintenance), as opposed to refusals. */
+const SERVER_FAILURES = /^(dml\w*exception|dbconnectionfailed|sitemaintenance)$/;
 
 function fromPlanning(error: EasyStaffPlanningError): DataError {
 	if (

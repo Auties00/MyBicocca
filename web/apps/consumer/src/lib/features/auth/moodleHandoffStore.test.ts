@@ -186,9 +186,16 @@ describe('the sealed hand-off', () => {
 	it('takes unusable tokens as none, and the state as used', async () => {
 		const state = randomUUID();
 		await openHandoff(state, undefined, 0);
-		await leaveTokens(state, { wsToken: '', privateToken: null }, 0);
+		await leaveTokens(state, { wsToken: '', privateToken: 'private' }, 0);
 		expect(await takeTokens(state, 1)).toBeUndefined();
 		expect(await leaveTokens(state, tokens, 1)).toBe(false);
+		// Nor is one of the two without the other.
+		for (const privateToken of ['', null]) {
+			const next = randomUUID();
+			await openHandoff(next, undefined, 0);
+			await leaveTokens(next, { wsToken: 'ws', privateToken } as never, 0);
+			expect(await takeTokens(next, 1)).toBeUndefined();
+		}
 	});
 
 	it('tells tokens that could not be read from none left, and says why', async () => {

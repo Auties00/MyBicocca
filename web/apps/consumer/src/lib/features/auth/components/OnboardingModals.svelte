@@ -22,7 +22,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
@@ -208,6 +207,8 @@
 				return m.auth_error_timeout();
 			case 'no_connection':
 				return m.common_error_offline();
+			case 'unavailable':
+				return m.auth_error_esse3_unavailable();
 			default:
 				return m.onboarding_error_esse3_unknown();
 		}
@@ -224,6 +225,10 @@
 				return m.auth_error_timeout();
 			case 'no_connection':
 				return m.common_error_offline();
+			case 'unavailable':
+				return m.common_error_unavailable();
+			case 'no_private_token':
+				return m.onboarding_error_elearning_incomplete();
 			case 'no_window':
 				return m.onboarding_error_elearning_no_window();
 			default:
@@ -327,12 +332,6 @@
 				/>
 				<ForgotPassword />
 			</div>
-
-			<Checkbox
-				bind:checked={flow.esse3Remember}
-				label={m.onboarding_esse3_remember()}
-				disabled={flow.esse3Status === 'loading'}
-			/>
 
 			<Button
 				type="submit"

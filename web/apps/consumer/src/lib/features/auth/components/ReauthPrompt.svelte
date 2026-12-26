@@ -5,16 +5,16 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
-	import { Reauth } from '../reauth.svelte.ts';
+	import type { Reauth } from '../reauth.svelte.ts';
 	import ForgotPassword from './ForgotPassword.svelte';
 	import MoodleAuthFlow from './MoodleAuthFlow.svelte';
 
+	let { reauth }: { reauth: Reauth } = $props();
+
 	const id = $props.id();
-	const reauth = new Reauth();
 	const finePointer = matchMedia('(pointer: fine)').matches;
 
 	let online = $state(navigator.onLine);
@@ -31,8 +31,12 @@
 				return m.common_error_offline();
 			case 'timeout':
 				return m.auth_error_timeout();
+			case 'unavailable':
+				return reauth.isMoodle ? m.common_error_unavailable() : m.auth_error_esse3_unavailable();
 			case 'unknown':
-				return m.onboarding_error_esse3_unknown();
+				return reauth.isMoodle
+					? m.onboarding_error_elearning_unknown()
+					: m.onboarding_error_esse3_unknown();
 			default:
 				return undefined;
 		}
@@ -70,6 +74,10 @@
 				</div>
 			</div>
 
+			{#if reauth.steps > 1}
+				<p class="step">{m.auth_reauth_step({ step: reauth.step, total: reauth.steps })}</p>
+			{/if}
+
 			{#if reauth.isMoodle}
 				<p class="message">{m.auth_reauth_moodle_body()}</p>
 				{#if reauth.pending}
@@ -78,7 +86,10 @@
 						<span>{m.onboarding_elearning_completing()}</span>
 					</div>
 				{:else if online}
-					<MoodleAuthFlow onauthenticated={reauth.completeMoodle} />
+					{#if failureMessage}
+						<Banner tone="danger" message={failureMessage} role="alert" />
+					{/if}
+					<MoodleAuthFlow intro={false} onauthenticated={reauth.completeMoodle} />
 				{:else}
 					<Banner
 						tone="warning"
@@ -110,18 +121,13 @@
 							readonly={reauth.pending}
 							data-autofocus={finePointer || undefined}
 							error={reauth.failure === 'bad_credentials'
-								? m.auth_error_bad_credentials()
+								? m.auth_reauth_wrong_password()
 								: undefined}
 							bind:value={reauth.password}
 							oninput={reauth.edited}
 						/>
 						<ForgotPassword />
 					</div>
-					<Checkbox
-						bind:checked={reauth.remember}
-						label={m.onboarding_esse3_remember()}
-						disabled={reauth.pending}
-					/>
 					{#if !online}
 						<Banner
 							tone="warning"
@@ -185,6 +191,12 @@
 		font: var(--type-meta);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.step {
+		margin: 0 0 -10px;
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 
 	.message {

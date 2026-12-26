@@ -5,6 +5,7 @@
  * stays behind is swept at the next start, the student told once.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Secrets } from './accountStore.ts';
 import { memoryLocks, memoryStorage, resetMemoryStorage } from '#lib/testing/memoryStorage.ts';
 
 const shown = vi.hoisted(() => [] as unknown[]);
@@ -16,7 +17,9 @@ vi.mock('#lib/ui/toast.svelte.ts', () => ({
 	toast: { show: (toast: unknown) => shown.push(toast) }
 }));
 vi.mock('./accountSession.ts', () => ({
-	AccountSession: { open: async () => ({ dispose() {}, close() {}, retire() {} }) }
+	AccountSession: {
+		open: async () => ({ dispose() {}, close() {}, retire() {}, forgetRefusals() {} })
+	}
 }));
 
 const storage = memoryStorage();
@@ -31,7 +34,11 @@ async function seed(...accounts: string[]) {
 	const { vault } = await import('./vault.ts');
 	for (const [i, id] of accounts.entries()) {
 		await vault.set(`acct/${id}/account`, { id, username: id, careers: [], lastUsedAt: 10 - i });
-		await vault.set(`acct/${id}/secrets`, { password: id });
+		await vault.set(`acct/${id}/secrets`, {
+			password: id,
+			wsToken: 'made-up',
+			privateToken: 'made-up'
+		});
 		storage.stores.cache.set(`acct/${id}/-/grades`, { updatedAt: 1, plain: '[]' });
 	}
 	storage.stores.meta.set('activeAccountId', accounts[0] ?? null);
@@ -276,14 +283,15 @@ describe('what is kept for an account', () => {
 	it('is none for one that is not here, and an update writes none', async () => {
 		await seed('a');
 		const { accountStore } = await import('./accountStore.ts');
-		const update = vi.fn((secrets: object) => ({ ...secrets, wsToken: 'late' }));
+		const update = vi.fn((secrets: Secrets) => ({ ...secrets, wsToken: 'late' }));
 		await accountStore.updateSecrets('gone', update);
 		expect(update).not.toHaveBeenCalled();
 		expect(await accountStore.secrets('gone')).toBeUndefined();
 		expect(keys('vault', 'acct/gone/')).toEqual([]);
 		// One signing in for the first time has nothing kept either: that is written.
-		await accountStore.signInSecrets('new', (current) => ({ ...current, password: 'made-up' }));
-		expect(await accountStore.secrets('new')).toEqual({ password: 'made-up' });
+		const made = { password: 'made-up', wsToken: 'made-up', privateToken: 'made-up' };
+		await accountStore.signInSecrets('new', (current) => ({ ...current, ...made }));
+		expect(await accountStore.secrets('new')).toEqual(made);
 	});
 
 	it('loses no write of several at once', async () => {
@@ -296,6 +304,7 @@ describe('what is kept for an account', () => {
 		expect(await accountStore.secrets('a')).toEqual({
 			password: 'a',
 			wsToken: 'w',
+			privateToken: 'made-up',
 			compassToken: 'c'
 		});
 	});
@@ -348,8 +357,11 @@ describe('a mark written late', () => {
 				careers: [],
 				esse3Jwt: 'jwt'
 			} as never,
-			elearning: { learning: null, wsToken: 'ws', privateToken: null } as never,
-			remember: true,
+			elearning: {
+				learning: { userId: 1 } as never,
+				wsToken: 'ws',
+				privateToken: 'pt'
+			},
 			accountId: 'n-id'
 		});
 		expect(session.activeId).toBe('n-id');

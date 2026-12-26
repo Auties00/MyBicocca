@@ -108,7 +108,7 @@ describe('deliverToOpener', () => {
 		page(opener);
 		const tokens: MoodleAuthChannelMessage = {
 			type: 'tokens',
-			tokens: { wsToken: 'ws', privateToken: null }
+			tokens: { wsToken: 'ws', privateToken: 'private' }
 		};
 		const delivered = deliverToOpener(tokens, (message) => message.type === 'ack', {
 			timeoutMs: 1_500,
@@ -230,7 +230,7 @@ describe('listenForSignIn', () => {
 		expect(onAction).toHaveBeenLastCalledWith({ kind: 'take', state: 'abc' }, expect.any(Function));
 		expect(channel.said).toEqual([{ type: 'ack', state: 'abc' }]);
 
-		const tokens = { wsToken: 'ws', privateToken: null };
+		const tokens = { wsToken: 'ws', privateToken: 'private' };
 		window.message({ type: 'tokens', tokens }, popup);
 		expect(onAction).toHaveBeenLastCalledWith({ kind: 'tokens', tokens }, expect.any(Function));
 		expect(popup.postMessage).toHaveBeenLastCalledWith({ type: 'ack', state: undefined }, ORIGIN);
@@ -292,7 +292,7 @@ describe('listenForSignIn', () => {
 describe('the tokens handed to the opener', () => {
 	it('close a sign-in opened with a state once the opener takes them', async () => {
 		/* The sign-in and the tab that opened it, each posting to the other as browsers do: later. */
-		const tokens = { wsToken: 'ws', privateToken: null };
+		const tokens = { wsToken: 'ws', privateToken: 'private' };
 		const popup = {
 			postMessage: (data: unknown) => queueMicrotask(() => window.message(data, opener))
 		};

@@ -1,4 +1,4 @@
-import { createContext, untrack } from 'svelte';
+import { createContext, untrack, type Snippet } from 'svelte';
 import { page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import type { Href } from './types.ts';
@@ -166,6 +166,9 @@ export class PageChrome {
 		untrack(() => this.#ownOfflineNotice++);
 		return once(() => untrack(() => this.#ownOfflineNotice--));
 	}
+
+	/** What holds for every page: over the page, or over its own column beside a navigation pane. */
+	notice = $state.raw<Snippet>();
 
 	#paneNavigation = $state(0);
 

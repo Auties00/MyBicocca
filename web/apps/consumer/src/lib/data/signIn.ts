@@ -1,12 +1,7 @@
 import { deadline } from '#lib/api/signals.ts';
 import { MoodleTokenAuth, createMoodleApi } from '@mybicocca/data-api/elearning';
 import { createEsse3Api, type Esse3User } from '@mybicocca/data-api/esse3';
-import {
-	Esse3Token,
-	refusesCredentials,
-	withEsse3Auth,
-	type Esse3Jwt
-} from '#lib/api/auth/esse3Token.ts';
+import { CredentialsRefusedError, mintEsse3Jwt, type Esse3Jwt } from '#lib/api/auth/esse3Token.ts';
 import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { CookieJar } from '#lib/api/cookies.ts';
 import { LoginError } from '#lib/api/errors.ts';
@@ -15,9 +10,12 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { learningIdentity, toCareers, type Career, type LearningIdentity } from './account.ts';
 import { toDataError } from './errors.ts';
 
-/** `timeout`: the servers took too long, as opposed to a network that is down (`no_connection`). */
+/**
+ * `timeout`: the servers took too long, as opposed to a network that is down (`no_connection`) and to a
+ * service that answers that it is (`unavailable`).
+ */
 export type SignInFailure =
-	'bad_credentials' | 'already_signed_in' | 'no_connection' | 'timeout' | 'unknown';
+	'bad_credentials' | 'already_signed_in' | 'no_connection' | 'timeout' | 'unavailable' | 'unknown';
 
 /** The longest an Esse3 verification may take, whatever the servers do. */
 const ESSE3_DEADLINE_MS = 90_000;
@@ -30,19 +28,20 @@ export interface VerifiedEsse3Session {
 	password: string;
 	user: Esse3User;
 	careers: Career[];
-	esse3Jwt: Esse3Jwt | undefined;
+	esse3Jwt: Esse3Jwt;
 }
 
 /** A verified Moodle mobile-token sign-in, staged before onboarding finishes. */
 export interface VerifiedElearningSession {
 	wsToken: string;
-	privateToken: string | null;
+	privateToken: string;
 	learning: LearningIdentity;
 }
 
 /**
  * Verifies Esse3 credentials via REST JWT minting and reads the student's user profile and
- * careers, without persisting anything to the vault yet.
+ * careers, without persisting anything to the vault yet. The password is sent once, whatever comes back:
+ * the token it brings is good for all that is read here.
  */
 export async function verifyEsse3SignIn(
 	transport: Transport,
@@ -51,11 +50,16 @@ export async function verifyEsse3SignIn(
 ): Promise<{ ok: true; session: VerifiedEsse3Session } | { ok: false; reason: SignInFailure }> {
 	const signal = deadline(ESSE3_DEADLINE_MS);
 	const send = transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000, signal });
-	const token = new Esse3Token({ send, credentials: async () => ({ username, password }) });
-	const esse3 = createEsse3Api({ fetch: withEsse3Auth(send, token) });
 
 	try {
-		await token.authorization();
+		const esse3Jwt = await mintEsse3Jwt(send, { username, password });
+		const esse3 = createEsse3Api({
+			fetch: (input, init = {}) => {
+				const headers = new Headers(init.headers);
+				headers.set('Authorization', `Bearer ${esse3Jwt.jwt}`);
+				return send(input, { ...init, headers });
+			}
+		});
 		const [session, careers, segments] = await Promise.all([
 			esse3.auth.login(),
 			esse3.careers.getCareers(),
@@ -70,7 +74,7 @@ export async function verifyEsse3SignIn(
 				password,
 				user: session.user,
 				careers: mapped,
-				esse3Jwt: token.current
+				esse3Jwt
 			}
 		};
 	} catch (error) {
@@ -112,7 +116,9 @@ export async function verifyMoodleTokens(
  */
 export function classifySignInFailure(errors: readonly unknown[]): SignInFailure {
 	const refused = errors.some(
-		(error) => refusesCredentials(error) || (error instanceof LoginError && error.badCredentials)
+		(error) =>
+			error instanceof CredentialsRefusedError ||
+			(error instanceof LoginError && error.badCredentials)
 	);
 	if (refused) return 'bad_credentials';
 	const kinds = new Set(
@@ -120,5 +126,6 @@ export function classifySignInFailure(errors: readonly unknown[]): SignInFailure
 	);
 	if (kinds.has('offline')) return 'no_connection';
 	if (kinds.has('timeout')) return 'timeout';
-	return kinds.has('network') || kinds.has('unavailable') ? 'no_connection' : 'unknown';
+	if (kinds.has('network')) return 'no_connection';
+	return kinds.has('unavailable') ? 'unavailable' : 'unknown';
 }

@@ -1,3 +1,4 @@
+import { traceKey } from '#lib/data/localTraces.ts';
 import type { Career } from '#lib/data/account.ts';
 import { preselectedCareerId } from '#lib/data/account.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -135,7 +136,7 @@ export function compactLibraryName(reservation: Reservation): string {
 	return bookedLibrary(reservation)?.shortName ?? reservation.library;
 }
 
-const storageKey = (accountId: string) => `mybicocca:library-last:${accountId}`;
+const storageKey = (accountId: string) => traceKey('library-last', accountId);
 
 /** Remembers the library the student opened or booked last, whose campus then comes first. */
 export function rememberLibrary(accountId: string, siteId: string): void {

@@ -33,6 +33,8 @@
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
 		/** Called, by its code, when the sign-in fails or its tokens can't be taken. */
 		onerror?: (code: ElearningErrorCode | 'unknown') => void;
+		/** Says how the sign-in works; left out where the window around it already does. */
+		intro?: boolean;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
 		/** Opens the sign-in again; by default under a state of this flow's own. */
@@ -74,6 +76,7 @@
 	let {
 		onauthenticated,
 		onerror,
+		intro = true,
 		initialPopup = null,
 		launch = launchOwn,
 		accepts = (state) => issued.has(state)
@@ -279,10 +282,12 @@
 			</Button>
 		</div>
 	{:else}
-		<div class="intro-row">
-			<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
-			<p class="intro-copy">{m.onboarding_elearning_body()}</p>
-		</div>
+		{#if intro}
+			<div class="intro-row">
+				<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
+				<p class="intro-copy">{m.onboarding_elearning_body()}</p>
+			</div>
+		{/if}
 
 		{#if authError}
 			<Banner
@@ -290,7 +295,9 @@
 				role="alert"
 				message={authError === 'no_window'
 					? m.onboarding_error_elearning_no_window()
-					: m.onboarding_error_elearning_unknown()}
+					: authError === 'no_private_token'
+						? m.onboarding_error_elearning_incomplete()
+						: m.onboarding_error_elearning_unknown()}
 			/>
 		{/if}
 

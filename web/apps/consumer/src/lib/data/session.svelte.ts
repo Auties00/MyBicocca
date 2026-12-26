@@ -12,11 +12,12 @@ import {
 	type LearningIdentity
 } from './account.ts';
 import type { AccountApi, AccountSession } from './accountSession.ts';
-import { accountStore, readMeta, writeMeta } from './accountStore.ts';
+import { accountStore, readMeta, writeMeta, type SignInNeed } from './accountStore.ts';
 import { idbVolatile, limitStart, storageAnswered, StorageNotAnswering, visit } from './idb.ts';
 import { AnotherTabSilent, isPing, pong, silentTab } from './silentTabs.ts';
 import { holdRecords, silent } from './storedRecord.ts';
-import { withLock } from './locks.ts';
+import { forgetLocalTraces } from './localTraces.ts';
+import { RENEWAL_WAIT, withLock } from './locks.ts';
 import { ACCOUNTS_LOCK, sweepOrphans } from './orphans.ts';
 import { accountsChecked, atMost, checkAccounts, holdAccount } from './accountWrites.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
@@ -49,7 +50,6 @@ export type SignInResult = { ok: true; account: Account } | { ok: false; reason:
 export interface CommitOnboardingInput {
 	esse3: VerifiedEsse3Session;
 	elearning: VerifiedElearningSession;
-	remember: boolean;
 	/** The id onboarding staged the account under, so what it already read stays cached. */
 	accountId?: string;
 	affluences?: { email: string; authToken: string } | null;
@@ -74,6 +74,11 @@ class Session {
 	/** Most recently used first. */
 	accounts = $state.raw<Account[]>([]);
 	activeId = $state.raw<string | null>(null);
+	/**
+	 * The sign-ins that ended, by account: what is stored says so, for every tab and the next start, until
+	 * the student signs in again.
+	 */
+	needs = $state.raw<Readonly<Record<string, readonly SignInNeed[]>>>({});
 	/** Events for the shell to show, oldest first, until dismissed. */
 	events = $state.raw<AccountEvent[]>([]);
 	/** Whether the stored accounts have been read; until then nobody is signed in or out. */
@@ -95,8 +100,8 @@ class Session {
 	#apis = $state.raw<Readonly<Record<string, AccountSession>>>({});
 	readonly #opening = new Map<string, Promise<AccountSession>>();
 	#loading: Promise<void> | undefined;
-	/** Passwords not to remember, known to this tab only. */
-	#passwords: Record<string, string> = {};
+	/** The typed passwords on their way to Esse3, by account: sent once, however often it is confirmed. */
+	readonly #signingIn = new Map<string, Promise<SignInResult>>();
 	/** Accounts signed out in this tab, or being: never saved again (#save). */
 	readonly #leaving = new Set<string>();
 	/** The student was just told that some saved data stays until the next start. */
@@ -227,7 +232,7 @@ class Session {
 	async #commitOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
 		const since = visit();
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
-		const { esse3, elearning, remember, affluences, compassToken, coffeecApp } = input;
+		const { esse3, elearning, affluences, compassToken, coffeecApp } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
 		const id = existing?.id ?? input.accountId ?? randomUUID();
 		// Signed out before under the same id: written again from now on.
@@ -251,16 +256,18 @@ class Session {
 
 		await accountStore.signInSecrets(id, (current) => ({
 			...current,
-			...(remember ? { password: esse3.password } : {}),
+			password: esse3.password,
 			esse3Jwt: esse3.esse3Jwt,
+			esse3Refusal: undefined,
 			wsToken: elearning.wsToken,
-			privateToken: elearning.privateToken ?? current?.privateToken ?? null,
+			privateToken: elearning.privateToken,
+			keyRefusal: undefined,
+			pagesRefusal: undefined,
+			keyChecked: undefined,
 			...(compassToken ? { compassToken } : {}),
 			...(coffeecApp ? { coffeecApp } : {})
 		}));
 		await accountStore.saveJar(id, 'moodleWeb', []);
-		if (remember) delete this.#passwords[id];
-		else this.#passwords[id] = esse3.password;
 
 		if (affluences) {
 			const { libraryLinks } = await import('#lib/features/library/account.svelte.ts');
@@ -273,22 +280,27 @@ class Session {
 		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, transport));
 		await this.#setMeta(id);
-		this.events = this.events.filter(
-			(event) => !(event.accountId === id && event.type === 'reauth_required')
-		);
+		this.#met(id, 'esse3', 'moodle');
 		this.#broadcast();
 		return { account };
 	}
 
 	/**
-	 * Re-authenticates Esse3 for a stored account when its credentials stopped working, without
-	 * changing which account is active.
+	 * Signs a stored account in to Esse3 again with the password its student typed, without changing which
+	 * account is active. The password is sent once: confirming it again meanwhile joins the same sign-in.
 	 */
-	async reauthenticate(
-		accountId: string,
-		password: string,
-		remember: boolean
-	): Promise<SignInResult> {
+	reauthenticate(accountId: string, password: string): Promise<SignInResult> {
+		let signingIn = this.#signingIn.get(accountId);
+		if (signingIn === undefined) {
+			signingIn = this.#reauthenticate(accountId, password).finally(() =>
+				this.#signingIn.delete(accountId)
+			);
+			this.#signingIn.set(accountId, signingIn);
+		}
+		return signingIn;
+	}
+
+	async #reauthenticate(accountId: string, password: string): Promise<SignInResult> {
 		await this.load();
 		const account = this.accounts.find((item) => item.id === accountId);
 		if (account === undefined) return { ok: false, reason: 'unknown' };
@@ -298,19 +310,46 @@ class Session {
 			return { ok: true, account: refreshed };
 		}
 		if (password === '') return { ok: false, reason: 'bad_credentials' };
+		const typedAt = Date.now();
+		// Under the lock the saved password is sent under: never beside it, nor beside another tab's.
+		return withLock(
+			`auth:${accountId}:esse3`,
+			() => this.#signInAgain(account, password, typedAt),
+			{ waitMs: RENEWAL_WAIT.waitMs }
+		);
+	}
+
+	async #signInAgain(account: Account, password: string, typedAt: number): Promise<SignInResult> {
+		const accountId = account.id;
+		const secrets = await accountStore.secrets(accountId);
+		if (secrets === undefined) return { ok: false, reason: 'unknown' };
+		// While this waited, another tab had one typed there: accepted, or refused.
+		if (secrets.password === password && secrets.esse3Refusal === undefined) {
+			await this.#checkAccounts();
+			return { ok: true, account: this.accounts.find((item) => item.id === accountId) ?? account };
+		}
+		if (secrets.esse3TypedAt !== undefined && secrets.esse3TypedAt >= typedAt) {
+			return { ok: false, reason: 'bad_credentials' };
+		}
 
 		const { verifyEsse3SignIn } = await import('./signIn.ts');
 		const outcome = await verifyEsse3SignIn(liveTransport, account.username, password);
-		if (!outcome.ok) return outcome;
+		if (!outcome.ok) {
+			if (outcome.reason === 'bad_credentials') {
+				const esse3TypedAt = Date.now();
+				await accountStore.updateSecrets(accountId, (current) => ({ ...current, esse3TypedAt }));
+			}
+			return outcome;
+		}
 
 		const now = Date.now();
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,
-			...(remember ? { password } : { password: undefined }),
-			esse3Jwt: outcome.session.esse3Jwt
+			password,
+			esse3Jwt: outcome.session.esse3Jwt,
+			esse3Refusal: undefined,
+			esse3TypedAt: undefined
 		}));
-		if (remember) delete this.#passwords[accountId];
-		else this.#passwords[accountId] = password;
 		const updated = await this.#change(accountId, {
 			displayName: displayNameOf(outcome.session.user),
 			personId: outcome.session.user.personId ?? account.personId,
@@ -321,15 +360,9 @@ class Session {
 		});
 		// Signed out meanwhile, in another tab.
 		if (updated === undefined) return { ok: false, reason: 'unknown' };
+		this.#apis[accountId]?.forgetRefusals();
 		this.#setApi(accountId, await this.#createApi(updated, liveTransport));
-		this.events = this.events.filter(
-			(event) =>
-				!(
-					event.accountId === accountId &&
-					event.type === 'reauth_required' &&
-					(event.service === undefined || event.service === 'esse3')
-				)
-		);
+		this.#met(accountId, 'esse3');
 		this.#broadcast();
 		return { ok: true, account: updated };
 	}
@@ -345,7 +378,10 @@ class Session {
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,
 			wsToken: verified.session.wsToken,
-			privateToken: verified.session.privateToken ?? current.privateToken ?? null
+			privateToken: verified.session.privateToken,
+			keyRefusal: undefined,
+			pagesRefusal: undefined,
+			keyChecked: undefined
 		}));
 		await accountStore.saveJar(accountId, 'moodleWeb', []);
 		const updated = await this.#change(accountId, {
@@ -355,21 +391,9 @@ class Session {
 		if (updated === undefined) return { ok: false, reason: 'unknown' };
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		this.#setApi(accountId, await this.#createApi(updated, transport));
-		this.events = this.events.filter(
-			(event) =>
-				!(
-					event.accountId === accountId &&
-					event.type === 'reauth_required' &&
-					(event.service === 'moodle' || event.service === 'moodleWeb')
-				)
-		);
+		this.#met(accountId, 'moodle');
 		this.#broadcast();
 		return { ok: true, account: updated };
-	}
-
-	/** Whether the account keeps its password on this device, for silent re-logins. */
-	async remembers(accountId: string): Promise<boolean> {
-		return (await accountStore.secrets(accountId))?.password !== undefined;
 	}
 
 	/**
@@ -406,7 +430,7 @@ class Session {
 			accountStore.restore(accountId);
 			// It may still be wiped: nothing more is written of it before the accounts are read after that,
 			// or a token renewed later would put part of it back.
-			if (wiping && silent(error)) this.#checkAccounts(wiping);
+			if (wiping && silent(error)) void this.#checkAccounts(wiping);
 			records.release();
 			throw error;
 		}
@@ -424,7 +448,8 @@ class Session {
 		const remaining = this.accounts.filter((item) => item.id !== accountId);
 		const next = this.activeId === accountId ? (remaining[0]?.id ?? null) : this.activeId;
 		this.#setApi(accountId, undefined);
-		delete this.#passwords[accountId];
+		this.#met(accountId, 'esse3', 'moodle');
+		forgetLocalTraces(accountId);
 		this.accounts = remaining;
 		this.events = this.events.filter((event) => event.accountId !== accountId);
 		// A mark that gets no answer, or none in 5 s, still names the removed account: every start and
@@ -500,10 +525,14 @@ class Session {
 		const since = visit();
 		let answered = true;
 		let read = false;
+		let dropped: string[] = [];
 		try {
-			const [accounts, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+			const [stored, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+			const { accounts, needs, incomplete } = stored;
 			read = true;
+			dropped = incomplete;
 			this.accounts = byLastUse(accounts);
+			this.needs = needs;
 			// No account in use that is still here, but others are: the most recently used (a sign-out
 			// that removed an account's data and not yet its mark).
 			const active = accounts.some((account) => account.id === meta.activeAccountId)
@@ -531,7 +560,7 @@ class Session {
 			started();
 		}
 		// What gone accounts left, swept once the accounts were read from storage that keeps them.
-		if (read && !this.storageInMemory) this.swept = sweepOrphans().catch(() => []);
+		if (read && !this.storageInMemory) this.swept = this.#sweep(dropped.length > 0).catch(() => []);
 		if (!answered) return;
 		if (typeof BroadcastChannel !== 'undefined') {
 			this.#channel = new BroadcastChannel('mybicocca-session');
@@ -539,25 +568,36 @@ class Session {
 				// Another tab asking who is there (silentTabs.ts): answered, and nothing changed.
 				if (isPing(event.data)) return this.#channel?.postMessage(pong(event.data));
 				if ((event.data as { type?: unknown } | null)?.type === 'pong') return;
-				this.#checkAccounts();
+				void this.#checkAccounts();
 			};
 		}
 		if (typeof window !== 'undefined') {
 			// Back from the browser's cache, where no message of another tab's arrived.
 			window.addEventListener('pageshow', (event) => {
-				if (event.persisted) this.#checkAccounts();
+				if (event.persisted) void this.#checkAccounts();
 			});
 			// Put aside while they were read: what was read may be of before.
-			if (visit() !== since) this.#checkAccounts();
+			if (visit() !== since) void this.#checkAccounts();
 		}
+	}
+
+	/**
+	 * Removes what no account owns, and the incomplete ones with all that is theirs: their records first,
+	 * under the lock sign-in commits under, then the rest as what a gone account left.
+	 */
+	async #sweep(incomplete: boolean): Promise<string[]> {
+		if (incomplete) await withLock(ACCOUNTS_LOCK, () => accountStore.forgetIncomplete());
+		const swept = await sweepOrphans();
+		for (const id of swept) forgetLocalTraces(id);
+		return swept;
 	}
 
 	/**
 	 * Another page may have changed the accounts: they are read again, once `after` has ended, and nothing
 	 * is written of any before (accountWrites.ts). Storage that gives no answer is asked again once it does.
 	 */
-	#checkAccounts(after?: Promise<unknown>): void {
-		checkAccounts(async () => {
+	#checkAccounts(after?: Promise<unknown>): Promise<void> {
+		return checkAccounts(async () => {
 			await after?.catch(() => undefined);
 			await this.#readAccounts();
 		})
@@ -570,7 +610,7 @@ class Session {
 	}
 
 	async #readAccounts(): Promise<void> {
-		const [accounts, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+		const [{ accounts, needs }, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
 		const ids = new Set(accounts.map((account) => account.id));
 		// Signed out in another page: nothing this one still does may put part of them back.
 		for (const { id } of this.accounts) if (!ids.has(id)) void holdAccount(id);
@@ -583,6 +623,12 @@ class Session {
 		this.activeId = this.accounts.some((account) => account.id === meta.activeAccountId)
 			? meta.activeAccountId
 			: (this.accounts[0]?.id ?? null);
+		// Signed in again in another page: what failed here for want of it loads again.
+		const met = Object.keys(this.needs).filter((id) =>
+			this.needs[id].some((need) => !needs[id]?.includes(need))
+		);
+		this.needs = needs;
+		for (const id of met) if (ids.has(id)) cache.invalidate(accountPrefix(id));
 	}
 
 	/** Signs into the demo account, whose every request the demo fixtures answer. */
@@ -675,13 +721,11 @@ class Session {
 
 	async #createApi(account: Account, transport: Transport): Promise<AccountSession> {
 		const accountId = account.id;
-		const password = this.#passwords[accountId];
 		const { AccountSession } = await import('./accountSession.ts');
 		return AccountSession.open({
 			transport,
 			account: () => this.accounts.find((item) => item.id === accountId) ?? account,
-			...(password === undefined ? {} : { password }),
-			onReauthRequired: (service) => this.#emit({ type: 'reauth_required', accountId, service }),
+			onReauthRequired: (service) => this.#need(accountId, service),
 			onLearning: (learning) => void this.#learnt(accountId, learning)
 		});
 	}
@@ -691,16 +735,29 @@ class Session {
 		if (await this.#change(accountId, { learning })) this.#broadcast();
 	}
 
+	/** A sign-in of the account ended: shown once, however often it is found so. */
+	#need(accountId: string, need: SignInNeed): void {
+		const known = this.needs[accountId] ?? [];
+		if (known.includes(need)) return;
+		const order: SignInNeed[] = ['esse3', 'moodle'];
+		const needs = order.filter((item) => item === need || known.includes(item));
+		this.needs = { ...this.needs, [accountId]: needs };
+		// The active account's is asked for in place (ReauthPrompt); the others' said once.
+		if (known.length === 0 && accountId !== this.activeId) {
+			this.#emit({ type: 'reauth_required', accountId });
+		}
+		this.#broadcast();
+	}
+
+	/** The student signed in again, or the account is gone. */
+	#met(accountId: string, ...met: SignInNeed[]): void {
+		const { [accountId]: known = [], ...others } = this.needs;
+		const left = known.filter((need) => !met.includes(need));
+		this.needs = left.length > 0 ? { ...others, [accountId]: left } : others;
+	}
+
 	#emit(event: AccountEvent): void {
-		const repeated =
-			event.type === 'reauth_required' &&
-			this.events.some(
-				(item) =>
-					item.type === event.type &&
-					item.accountId === event.accountId &&
-					item.service === event.service
-			);
-		if (!repeated) this.events = [...this.events, event];
+		this.events = [...this.events, event];
 	}
 
 	#refreshCareersDaily(accountId: string): void {
@@ -715,6 +772,7 @@ class Session {
 		const previous = this.#apis[accountId];
 		if (previous === api) return;
 		previous?.retire();
+		if (api === undefined) previous?.forgetRefusals();
 		const next = Object.fromEntries(Object.entries(this.#apis).filter(([id]) => id !== accountId));
 		if (api !== undefined) next[accountId] = api;
 		this.#apis = next;
