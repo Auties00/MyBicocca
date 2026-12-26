@@ -28,9 +28,9 @@ const HEIGHT = 900;
 /**
  * Sweeps `route` (a path of this site) from `from` to `to` pixels wide, one pixel at a time. Each
  * width is checked for sideways overflow, a lost or outside control of the layer, a main part under
- * its least width, and, at every fourth width, a heading word split over lines and a column nothing
- * stands in. Returns what stayed wrong at each width, or why the sweep
- * could not run.
+ * its least width, and, at every fourth width, a word of a heading or of a row's name split over lines
+ * and a column nothing stands in. Returns what stayed wrong at each width, or why the sweep could not
+ * run.
  */
 export async function sweep(job: {
 	route: string;
@@ -75,9 +75,10 @@ export async function sweep(job: {
 			const hole = fourth && emptyColumn(doc);
 			if (hole)
 				return `nothing stands in column ${hole.column} of ${describe(hole.grid)} (${hole.empty}px empty of ${hole.columns.join(' + ')})`;
+			// Of the rows their names: beside a chip or a word of state these have the least room.
 			const heading =
 				fourth &&
-				[...doc.querySelectorAll('main h1, main h2')].find((e) => splits(e, range));
+				[...doc.querySelectorAll('main h1, main h2, main .row .title')].find((e) => splits(e, range));
 			if (heading)
 				return 'a word of "' + (heading.textContent ?? '').trim().slice(0, 30) + '" split over lines';
 			for (const css of press?.controls ?? []) {
