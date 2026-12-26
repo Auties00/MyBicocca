@@ -205,7 +205,7 @@
 
 	@media (hover: hover) {
 		.card:hover {
-			background-image: linear-gradient(var(--state-hover));
+			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 			transition-duration: var(--dur-spring), 0s;
 		}
 
@@ -216,7 +216,7 @@
 	}
 
 	.card:active {
-		background-image: linear-gradient(var(--state-press));
+		background-image: linear-gradient(var(--state-press), var(--state-press));
 		transform: scale(0.99);
 		transition-duration: var(--dur-instant);
 	}
