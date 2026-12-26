@@ -24,6 +24,8 @@ let pressed: HTMLElement | null = null;
 let pressing = false;
 /* What moved last: a pointer, or the keyboard (a key, or a press it made, as Enter on a button). */
 let pointer = false;
+/* Whether `focusBack` is at it. */
+let givingBack = false;
 
 /** Whether a pointer (a finger, a mouse) was used last, not the keyboard. */
 export function usedPointerLast(): boolean {
@@ -112,7 +114,14 @@ export function focusFell(opener: Element, page: Document = document): boolean {
  * say so.
  */
 export function focusBack(control: HTMLElement): void {
+	givingBack = true;
 	control.focus({ preventScroll: true, ...(pointer && { focusVisible: false }) } as FocusOptions);
+	givingBack = false;
+}
+
+/** In a `focus` event: whether a layer that closed gave the focus back to what opened it. */
+export function isGivenBack(): boolean {
+	return givingBack;
 }
 
 /** Once a layer has closed: the focus back to what opened it, if that is still shown and the focus fell. */
