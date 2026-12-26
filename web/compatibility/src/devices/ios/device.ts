@@ -896,7 +896,16 @@ return true;`,
 				continue;
 			}
 			const map = await this.mapping(before.viewport);
-			let { result, scale } = await this.look(before, map);
+			const looked = await this.look(before, map).catch(async (error: unknown) => {
+				// The page drew the control anew after it was marked, before the marks were painted: sought
+				// afresh, as where its place changed (the installed app just opened, rented Mac, iPadOS 26.5,
+				// 26 Dec 2026). With the control still marked it is the error it was.
+				if (await this.call('target', [])) throw error;
+				console.log(`${name}: gone from the page once it was marked (${messageOf(error)}); sought afresh`);
+				return undefined;
+			});
+			if (!looked) continue;
+			let { result, scale } = looked;
 			// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
 			// the screen says which part shows, and the control is marked in that part (a search result
 			// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
