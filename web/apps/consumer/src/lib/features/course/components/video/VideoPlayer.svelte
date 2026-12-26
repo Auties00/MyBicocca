@@ -43,6 +43,12 @@
 	/* What the teacher named is in their language (lang=""); the fallbacks are the UI's. */
 	const sectionNamed = $derived(item ? item.sectionTitle !== null : !!saved?.sectionTitle);
 	const titleNamed = $derived(item !== undefined || saved?.title !== undefined);
+	/* Until the course's name is known its line in the bar is kept, or the page would move down. */
+	const courseNaming = $derived(course.title === undefined && course.record.status === 'pending');
+	/* Until the course's contents tell both names their room is kept, or the list would move down. */
+	const naming = $derived(
+		!titleNamed && course.contents.data === undefined && course.contents.status === 'pending'
+	);
 
 	const hrefOf = (target: number) => coursePath(course.id, 'video', target);
 	/* Another recording leaves the page where it is. Chosen by hand it comes into sight, if it isn't. */
@@ -89,7 +95,7 @@
 	<header class="bar" bind:this={bar}>
 		<IconButton icon={IconArrowLeft} label={m.course_video_back_to_course()} onclick={back} />
 		<div class="titles">
-			<p class="course-title">{course.title ?? ''}</p>
+			<p class={['course-title', { naming: courseNaming }]}>{course.title ?? ''}</p>
 			<p class="now">{title}</p>
 		</div>
 	</header>
@@ -113,8 +119,14 @@
 				/>
 			</div>
 			<div class="details">
-				{#if section}<p class="section" lang={sectionNamed ? '' : undefined}>{section}</p>{/if}
-				<h1 class="title" lang={titleNamed ? '' : undefined}>{title}</h1>
+				{#if section}
+					<p class="section" lang={sectionNamed ? '' : undefined}>{section}</p>
+				{:else if naming}
+					<p class="section" aria-hidden="true">
+						<Skeleton variant="text" width="min(200px, 45%)" />
+					</p>
+				{/if}
+				<h1 class={['title', { naming }]} lang={titleNamed ? '' : undefined}>{title}</h1>
 				<p class="status">
 					{#if watched}
 						{m.course_module_watched()}
@@ -202,6 +214,11 @@
 		white-space: nowrap;
 	}
 
+	/* One line of its font. In em: older browsers don't know lh. */
+	.course-title.naming {
+		min-block-size: 1.38em;
+	}
+
 	.now {
 		overflow: hidden;
 		font: var(--type-ui-strong);
@@ -261,6 +278,13 @@
 		font: var(--type-title-l);
 		letter-spacing: var(--track-title-l);
 		text-wrap: balance;
+	}
+
+	/* In large text most names take a second line where the page is narrow. */
+	@media (width < 600px) {
+		:global(html[data-large-text]) .title.naming {
+			min-block-size: calc(2 * 1.15em);
+		}
 	}
 
 	.status {
