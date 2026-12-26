@@ -24,5 +24,7 @@
 	"ui_keys_step": "Elemento successivo o precedente",
 	"ui_keys_close": "Chiudi l’elemento aperto",
 	"ui_previous": "Precedente",
-	"ui_next": "Successivo"
+	"ui_next": "Successivo",
+	"ui_save_ready": "Il file è pronto. Per tenerlo sul dispositivo, scegli «Salva su File».",
+	"ui_save_or_share": "Salva o condividi"
 }

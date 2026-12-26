@@ -20,6 +20,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import { sessionAccountModel } from '#lib/shell/sessionAccounts.ts';
+	import SaveSheetHost from '#lib/ui/SaveSheetHost.svelte';
+	import { saveSheet } from '#lib/ui/saveSheet.svelte.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 
 	interface Props {
@@ -31,6 +33,7 @@
 	const account = $derived(sessionAccountModel());
 
 	useSearch();
+	saveSheet.belongsTo(() => session.activeId);
 
 	/*
 	 * Keyed on the account, not on session.current: signing the same account in again reopens its
@@ -108,5 +111,6 @@
 	<ProfilePane />
 	<PdfSheet />
 	<ReauthPrompt />
+	<SaveSheetHost />
 	<AppLockGate />
 {/if}
