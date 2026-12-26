@@ -8,10 +8,11 @@ import { openNewTab } from '#lib/newTab.ts';
 /**
  * A tab opened during the click, before its address is known: browsers (Safari above all) block
  * `window.open` once the click's activation has passed, as it has after a request. Call it
- * synchronously in the handler, then `go` to the address, or `close` it if there is none.
+ * synchronously in the handler, then `go` to the address, or `close` it if there is none. `go` says
+ * whether there was a tab to go there: none opened, or the student closed it, a link is needed instead.
  */
 export interface PendingTab {
-	go(url: string): void;
+	go(url: string): boolean;
 	close(): void;
 }
 
@@ -20,10 +21,9 @@ export function openPendingTab(): PendingTab {
 	if (tab) tab.opener = null;
 	return {
 		go(url) {
-			// The blank tab was blocked or closed: try once more, which at worst shows the popup bar.
-			// Another app showing this page without a second tab may refuse it, and nothing opens.
-			if (!tab || tab.closed) window.open(url, '_blank', 'noopener');
-			else tab.location.href = url;
+			if (!tab || tab.closed) return false;
+			tab.location.href = url;
+			return true;
 		},
 		close() {
 			tab?.close();
