@@ -24,6 +24,7 @@ import {
 	asksDesktop
 } from './features.ts';
 import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
+import { textBoxes } from './drawn.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
@@ -179,6 +180,8 @@ export const api = {
 	hasCamera,
 	canvasDrawn,
 	paintFailures,
+	// Where a picture of the page must show something (suite/drawn.ts).
+	textBoxes,
 	states,
 	axe
 } satisfies PageCore & Record<string, (...args: never[]) => unknown>;

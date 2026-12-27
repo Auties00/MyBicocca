@@ -1,12 +1,14 @@
 // Pictures of every page, for the visual gate: at a phone's size and a desktop's (Safari: a tablet's
 // and a desktop's), written to `pictures/` next to the configuration's ctrf.json as `<page>-<w>x<h>.png`.
 // The publish module compares them with main's approved baselines. Only targets with `pictures: true`
-// take them (one per engine).
+// take them (one per engine). A picture must show the page drawn (drawn.ts): a few of the lines of text
+// in view have something drawn in it; a blank one is written all the same and fails the scenario.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, pictureName, resize } from '../boxes.ts';
+import { drawnPicture, viewportLook } from '../drawn.ts';
 import { settled, visit } from '../steps.ts';
 
 area((c) => {
@@ -29,7 +31,10 @@ area((c) => {
 				// not waited for. A picture taken with the page still moving says so.
 				const rest = await d.call('still', []);
 				if (rest !== true) t.diagnostic(`${pictureName(route, box!)}: taken with the page ${rest}`);
-				await writeFile(join(folder, pictureName(route, box!)), await d.screenshot('viewport'));
+				const file = join(folder, pictureName(route, box!));
+				const { png, note } = await drawnPicture(pictureName(route, box!), () => viewportLook(d, true), (blank) => writeFile(file, blank));
+				if (note) t.diagnostic(note);
+				await writeFile(file, png);
 			}
 		});
 });

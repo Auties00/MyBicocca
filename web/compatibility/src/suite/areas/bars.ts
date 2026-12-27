@@ -1,14 +1,16 @@
 // The browser's own bars: as the page is swiped up and down they fold and come back, and in each of the
 // three states (as it opened, swiped up, swiped down) the app's tab bar is pressable, measured and
-// pictured; then a tab leads where it says. And every position the browser lets its address or tab bar
-// take on this screen (config/schema.ts's barPositions: Chrome and Firefox on phone-sized Android
-// screens; Safari's tab bar on iPhone and iPad; Firefox's toolbar on iOS) gets the dialog used in it,
-// the configuration's own position put back when the scenario ends.
+// pictured, the picture showing the page drawn (drawn.ts); then a tab leads where it says. And every
+// position the browser lets its address or tab bar take on this screen (config/schema.ts's
+// barPositions: Chrome and Firefox on phone-sized Android screens; Safari's tab bar on iPhone and
+// iPad; Firefox's toolbar on iOS) gets the dialog used in it, the configuration's own position put
+// back when the scenario ends.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { barPositions } from '../../config/schema.ts';
 import type { Device } from '../../devices/device.ts';
 import { area, scenario, skip, undo } from '../context.ts';
+import { drawnPicture, screenLook } from '../drawn.ts';
 import { useTheDialog } from '../layers.ts';
 import { inspect, onceFree, path, settled, until, visit } from '../steps.ts';
 
@@ -25,6 +27,7 @@ area((c) => {
 	scenario('the bars fold and come back', async (t, c) => {
 		const d = c.device;
 		if (!d.bars) skip(`${d.info.browser} on ${d.info.system} has no bars over the page`);
+		const measure = d.bars.measure.bind(d.bars);
 		if (d.orientation) await d.orientation.set('portrait');
 		await visit(d, c.site, 'services');
 		const nav = '[data-shell-tabbar] a[data-shell-destination]:not([aria-current])';
@@ -41,7 +44,10 @@ area((c) => {
 			const shown = await inspect(d, tabs ? nav : undefined);
 			const bars = await d.bars.measure();
 			states.push(`${state}: page ${Math.round(shown.height)}px high at ${Math.round(shown.top)}, bars ${bars.top}/${bars.bottom}px`);
-			await writeFile(join(folder, `${state}.png`), await d.screenshot('screen'));
+			const file = join(folder, `${state}.png`);
+			const { png, note } = await drawnPicture(`the bars ${state}`, () => screenLook(d, measure), (blank) => writeFile(file, blank), false);
+			if (note) t.diagnostic(note);
+			await writeFile(file, png);
 		}
 		t.diagnostic(`Bars: ${states.join('; ')} (pictures in bars/)`);
 		if (tabs) {

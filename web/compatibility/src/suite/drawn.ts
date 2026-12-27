@@ -1,0 +1,239 @@
+// Whether a picture of the page shows the page: where the document has text in view, a few of those
+// lines must have something drawn in the picture, their pixels not all one colour. Judged by the
+// picture itself, so that a browser that answers every question about the document and draws none of
+// it fails: Safari 27.2 on GitHub's macOS 26 runner drew nearly nothing of the app, and its 91
+// "picture" and 91 "paint" scenarios passed on blank pictures (first wave, 26 December 2026; page/drawn.ts).
+import { setTimeout as delay } from 'node:timers/promises';
+import { PNG } from 'pngjs';
+import type { Device } from '../devices/device.ts';
+import type { Viewport } from '../page/contract.ts';
+import type { TextBox } from '../page/drawn.ts';
+import { asWide, pictured } from './pixels.ts';
+
+/** A decoded picture: RGBA, four bytes a pixel, row after row. */
+export interface Picture {
+	width: number;
+	height: number;
+	data: Uint8Array;
+}
+
+/**
+ * Where the page's visual viewport lies in a picture: its top left corner, the picture's pixels to a
+ * CSS pixel, and the rows of the picture the page shows (a screen's bars cover the rest).
+ */
+export interface Placement {
+	left: number;
+	top: number;
+	scale: number;
+	shownTop: number;
+	shownBottom: number;
+}
+
+/** A line looked at: where it lies in the picture, and what was found there. */
+export interface Looked {
+	text: string;
+	box: { left: number; top: number; width: number; height: number };
+	/** The colour most of the box has, as #rrggbb. */
+	colour: string;
+	/** Pixels of the box that differ clearly from that colour. */
+	ink: number;
+	drawn: boolean;
+	/** In the page's own part (`main`). */
+	main?: boolean;
+}
+
+/** Lines looked at in one picture, at most. */
+export const LINES = 8;
+/** How far apart a channel must be from the box's own colour for a pixel to count as drawn on it. */
+const INK_STEP = 40;
+/** Looks before a picture with too little drawn fails, and the wait between them. */
+export const LOOKS = 3;
+const LOOK_MS = 700;
+/**
+ * Below this height (CSS px) a window may show none of the page's own text, only its bars and a picture:
+ * the library's list at 360 by 300 with text at 200 % (its first line just under the view). Higher
+ * windows showed a line of main on every page, even at 360 by 640 with text at 200 %.
+ */
+const LOW = 400;
+
+/**
+ * A viewport picture's placement: the visual viewport at the page's pixel ratio (Device.screenshot),
+ * with a desktop's scroll bar beside it where the bar takes room of its own (pixels.ts `pictured`,
+ * `asWide`); pinch zoom makes a CSS pixel that many pixels more.
+ */
+export function viewportPlacement(png: Buffer, view: Viewport, desktop: boolean): Placement {
+	const { scale } = asWide(png, pictured(view, desktop), view.devicePixelRatio);
+	return { left: 0, top: 0, scale: scale * view.visual.scale, shownTop: 0, shownBottom: png.readUInt32BE(20) };
+}
+
+/**
+ * A screen picture's placement (the bars' pictures, a phone or tablet upright): the page spans the
+ * screen's width, its top under the bars above it; only the rows between the bars show it, for a box
+ * the page counts as in view can lie under a bar that slid over it.
+ */
+export function screenPlacement(picture: { width: number; height: number }, view: Viewport, bars: { top: number; bottom: number }): Placement {
+	return { left: 0, top: bars.top, scale: picture.width / view.visual.width, shownTop: bars.top, shownBottom: picture.height - bars.bottom };
+}
+
+export function decode(png: Buffer): Picture {
+	const image = PNG.sync.read(png);
+	return { width: image.width, height: image.height, data: image.data };
+}
+
+const hex = (r: number, g: number, b: number) => '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+
+/**
+ * What a box of the picture holds: the colour most of it has (the mean of its most common colour,
+ * taken in steps of 16 a channel) and how many of its pixels differ from that colour by more than
+ * INK_STEP in a channel. A line of text drawn has its letters, anti-aliased or not, on its ground; a
+ * line not drawn is all ground.
+ */
+export function inkIn(picture: Picture, box: { left: number; top: number; width: number; height: number }) {
+	const x0 = Math.max(0, Math.floor(box.left)),
+		y0 = Math.max(0, Math.floor(box.top));
+	const x1 = Math.min(picture.width, Math.ceil(box.left + box.width)),
+		y1 = Math.min(picture.height, Math.ceil(box.top + box.height));
+	const counts = new Map<number, { n: number; r: number; g: number; b: number }>();
+	for (let y = y0; y < y1; y++)
+		for (let x = x0; x < x1; x++) {
+			const i = (y * picture.width + x) * 4;
+			const [r, g, b] = [picture.data[i], picture.data[i + 1], picture.data[i + 2]];
+			const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+			const bucket = counts.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+			bucket.n++;
+			bucket.r += r;
+			bucket.g += g;
+			bucket.b += b;
+			counts.set(key, bucket);
+		}
+	let most = { n: 0, r: 0, g: 0, b: 0 };
+	for (const bucket of counts.values()) if (bucket.n > most.n) most = bucket;
+	const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+	if (!most.n) return { colour: '#000000', ink: 0, area };
+	const [r, g, b] = [most.r / most.n, most.g / most.n, most.b / most.n];
+	let ink = 0;
+	for (let y = y0; y < y1; y++)
+		for (let x = x0; x < x1; x++) {
+			const i = (y * picture.width + x) * 4;
+			if (Math.abs(picture.data[i] - r) > INK_STEP || Math.abs(picture.data[i + 1] - g) > INK_STEP || Math.abs(picture.data[i + 2] - b) > INK_STEP) ink++;
+		}
+	return { colour: hex(r, g, b), ink, area };
+}
+
+/**
+ * Judges a picture by the page's lines of text (page/drawn.ts `textBoxes`, the largest first): the
+ * first LINES that lie wholly in the rows the picture shows of the page are looked at, and a line is
+ * drawn when at least 2% of its box, and 4 pixels, differ from the box's own colour. Half of them must
+ * be drawn, and never more than 3: a line under something the page does not know of (a bar, the
+ * browser's own window) is allowed for. No line in view: nothing to judge by, `need` 0.
+ */
+export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: Viewport) {
+	const margin = 2;
+	const looked: Looked[] = [];
+	for (const b of boxes) {
+		if (looked.length >= LINES) break;
+		const box = {
+			left: at.left + (b.left - view.visual.offsetLeft) * at.scale,
+			top: at.top + (b.top - view.visual.offsetTop) * at.scale,
+			width: b.width * at.scale,
+			height: b.height * at.scale
+		};
+		if (box.left < 0 || box.left + box.width > picture.width + margin) continue;
+		if (box.top < at.shownTop + margin || box.top + box.height > at.shownBottom - margin) continue;
+		const { colour, ink, area } = inkIn(picture, box);
+		looked.push({ text: b.text, box, colour, ink, drawn: ink >= Math.max(4, 0.02 * area), main: b.main });
+	}
+	const drawn = looked.filter((l) => l.drawn).length;
+	const need = Math.min(3, Math.ceil(looked.length / 2));
+	return { looked, drawn, need, ok: drawn >= need };
+}
+
+const where = (l: Looked) => `"${l.text}" at ${Math.round(l.box.left)},${Math.round(l.box.top)} ${Math.round(l.box.width)}x${Math.round(l.box.height)}`;
+
+/** The failure's words: what was looked at and found blank; `main`, none of the page's own lines was drawn. */
+export function blankMessage(what: string, verdict: ReturnType<typeof judge>, looks: number, main = false): string {
+	const blank = verdict.looked.filter((l) => !l.drawn && (!main || l.main));
+	const said = main
+		? `none of the page's own lines (in main) is drawn, ${verdict.looked.filter((l) => l.main).length} looked at; ${verdict.drawn} of ${verdict.looked.length} lines drawn in all`
+		: `${verdict.drawn} of ${verdict.looked.length} lines drawn, ${verdict.need} needed`;
+	return (
+		`${what}: the picture shows nothing drawn where the page has its text: ${said}, ` +
+		`at ${looks} look${looks === 1 ? '' : 's'} ${LOOK_MS / 1000} s apart; all one colour: ` +
+		blank
+			.slice(0, 4)
+			.map((l) => `${where(l)} (${l.colour}, ${l.ink} pixels otherwise)`)
+			.join('; ')
+	);
+}
+
+/** One look: the page's lines, its viewport and a picture, with where the viewport lies in it. */
+export interface Look {
+	png: Buffer;
+	boxes: TextBox[];
+	viewport: Viewport;
+	place: (picture: Picture) => Placement;
+	/** Lines of main shown below the view (page/drawn.ts `textBoxes`). */
+	below?: number;
+}
+
+/**
+ * Takes looks until a picture shows the page drawn, LOOKS at most, and returns that picture (to be
+ * written where the scenario keeps it); throws with what was blank after the last, `written` given the
+ * last picture first. `whole`: the picture is of the page's viewport, so the page's own part (`main`)
+ * decides: one of its lines in view must be drawn besides the share of all lines, or the menus and
+ * bars round a page that shows nothing would carry the verdict (the content faded out: all green, and
+ * bars drawn over a blank short page). In a low window (under LOW) whose page has its own text only
+ * below the view, the other lines judge it and a note says so. A screen's picture (the bars') may show
+ * no text; it returns a note when it had none in view to judge by.
+ */
+export async function drawnPicture(
+	what: string,
+	take: () => Promise<Look>,
+	written?: (png: Buffer) => Promise<void>,
+	whole = true
+): Promise<{ png: Buffer; note?: string }> {
+	for (let look = 1; ; look++) {
+		const { png, boxes, viewport, place, below = 0 } = await take();
+		const picture = decode(png);
+		const verdict = judge(picture, boxes, place(picture), viewport);
+		const verdictOf = (): { note?: string } | string => {
+			if (!whole) {
+				if (!verdict.looked.length) return { note: `${what}: no text in view to judge the picture by` };
+				return verdict.ok ? {} : blankMessage(what, verdict, look);
+			}
+			if (boxes.some((b) => b.main)) {
+				if (!verdict.ok) return blankMessage(what, verdict, look);
+				return verdict.looked.some((l) => l.main && l.drawn) ? {} : blankMessage(what, verdict, look, true);
+			}
+			const high = Math.round(viewport.visual.height);
+			if (below > 0 && high < LOW && verdict.looked.length) {
+				if (!verdict.ok) return blankMessage(what, verdict, look);
+				return { note: `${what}: the page's own text is below the view (${below} lines, the window ${high} px high), judged by the ${verdict.looked.length} lines in view` };
+			}
+			return `${what}: no line of the page's own text (in main) can be seen, at ${look} looks`;
+		};
+		const outcome = verdictOf();
+		if (typeof outcome !== 'string') return { png, ...outcome };
+		if (look < LOOKS) {
+			await delay(LOOK_MS);
+			continue;
+		}
+		await written?.(png);
+		throw Error(outcome);
+	}
+}
+
+/** A look at the page's viewport (Device.screenshot's `viewport`); `desktop`, in a desktop's window. */
+export async function viewportLook(d: Device, desktop: boolean): Promise<Look> {
+	const { boxes, viewport, below } = await d.call('textBoxes', [24], { again: true });
+	const png = await d.screenshot('viewport');
+	return { png, boxes, viewport, below, place: () => viewportPlacement(png, viewport, desktop) };
+}
+
+/** A look at the whole screen, bars included, with the bars measured then (a device with bars). */
+export async function screenLook(d: Device, measure: NonNullable<Device['bars']>['measure']): Promise<Look> {
+	const { boxes, viewport } = await d.call('textBoxes', [24], { again: true });
+	const bars = await measure();
+	const png = await d.screenshot('screen');
+	return { png, boxes, viewport, place: (picture) => screenPlacement(picture, viewport, bars) };
+}

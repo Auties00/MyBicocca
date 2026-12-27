@@ -1775,6 +1775,29 @@ for (const browserName of browsers)
 			assert.deepEqual(paint.fonts, ['CI Missing Web Font normal normal']);
 		});
 
+		test('the lines a picture must show: through what paints nothing, not under what covers them', async () => {
+			const lines = async (which: string) => {
+				await open('drawn', {}, `?case=${which}`);
+				const got = await call('textBoxes', 24);
+				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below };
+			};
+			// A see-through label or link stretched over a row or a card lets its text count.
+			assert.ok((await lines('label')).main.includes('Row under a label'));
+			const link = await lines('link');
+			assert.ok(link.main.includes('Card under a link') && link.main.includes('Open'), link.texts.join(' | '));
+			// A sheet, a ::before that paints and a picture cover it.
+			for (const [which, text] of [
+				['sheet', 'Row under a sheet'],
+				['before', 'Row under a white before'],
+				['image', 'Row under an image']
+			])
+				assert.ok(!(await lines(which)).texts.includes(text), `${which}: ${text} counted`);
+			// The page's own text below the view is counted there; a heading clipped to a pixel is not.
+			const below = await lines('below');
+			assert.deepEqual([below.main.length, below.below], [0, 2]);
+			assert.equal((await lines('hidden-below')).below, 0);
+		});
+
 		test('axe loads on demand and runs WCAG 2.2', async () => {
 			await open('checks');
 			const result = await call('axe');
