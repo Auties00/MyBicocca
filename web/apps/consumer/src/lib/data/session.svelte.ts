@@ -13,12 +13,20 @@ import {
 } from './account.ts';
 import type { AccountApi, AccountSession } from './accountSession.ts';
 import { accountStore, readMeta, writeMeta, type SignInNeed } from './accountStore.ts';
-import { idbVolatile, limitStart, storageAnswered, StorageNotAnswering, visit } from './idb.ts';
+import {
+	idbDeletePrefix,
+	idbKeys,
+	idbVolatile,
+	limitStart,
+	storageAnswered,
+	StorageNotAnswering,
+	visit
+} from './idb.ts';
 import { AnotherTabSilent, isPing, pong, silentTab } from './silentTabs.ts';
 import { holdRecords, silent } from './storedRecord.ts';
-import { forgetLocalTraces } from './localTraces.ts';
+import { forgetAllLocalTraces, forgetLocalTraces } from './localTraces.ts';
 import { RENEWAL_WAIT, withLock } from './locks.ts';
-import { ACCOUNTS_LOCK, sweepOrphans } from './orphans.ts';
+import { ACCOUNTS_LOCK, onboardings, sweepOrphans } from './orphans.ts';
 import { accountsChecked, atMost, checkAccounts, holdAccount } from './accountWrites.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -43,6 +51,18 @@ export interface CareerScope extends SessionScope {
 
 export function careerScope(scope: SessionScope, career: Career): CareerScope {
 	return { account: scope.account, api: scope.api, career };
+}
+
+/**
+ * Which account was in use, as marked; `otherwise` where the mark can't be read (an error): the
+ * accounts are what counts, and none is taken for signed out for want of their mark. Storage that gives
+ * no answer still fails the read (idb.ts).
+ */
+function activeMark(otherwise: string | null): Promise<{ activeAccountId: string | null }> {
+	return readMeta().catch((error: unknown) => {
+		if (silent(error)) throw error;
+		return { activeAccountId: otherwise };
+	});
 }
 
 export type SignInResult = { ok: true; account: Account } | { ok: false; reason: SignInFailure };
@@ -94,6 +114,11 @@ class Session {
 	 * forgotten on it.
 	 */
 	storageInMemory = $state(false);
+	/**
+	 * The accounts kept could not be read at the start (an error, not a storage that gives no answer):
+	 * that none is shown says nothing of a sign-out, until they are read (the app lock keeps its PIN).
+	 */
+	accountsUnread = $state(false);
 	/** The start's sweep of what gone accounts left (orphans.ts): whose it was. */
 	swept: Promise<string[]> | undefined;
 
@@ -233,7 +258,12 @@ class Session {
 		const since = visit();
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		const { esse3, elearning, affluences, compassToken, coffeecApp } = input;
-		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
+		// As stored by now as well: this page may have started without reading them (`accountsUnread`),
+		// and the same student signing in again is that account, not a second one.
+		const stored = await accountStore.accounts().catch(() => undefined);
+		const existing = [...this.accounts, ...(stored?.accounts ?? [])].find(
+			(acct) => acct.recordUserId === esse3.user.userId
+		);
 		const id = existing?.id ?? input.accountId ?? randomUUID();
 		// Signed out before under the same id: written again from now on.
 		this.#leaving.delete(id);
@@ -282,6 +312,9 @@ class Session {
 		await this.#setMeta(id);
 		this.#met(id, 'esse3', 'moodle');
 		this.#broadcast();
+		// Signed in on a start that couldn't read the accounts kept: all of them are taken over now, so
+		// that none stays kept unseen (a sign-out everywhere signs it out too, and the lock asks for it).
+		if (this.accountsUnread) await this.#readAccounts().catch(() => undefined);
 		return { account };
 	}
 
@@ -394,6 +427,41 @@ class Session {
 		this.#met(accountId, 'moodle');
 		this.#broadcast();
 		return { ok: true, account: updated };
+	}
+
+	/**
+	 * Removes the accounts kept that couldn't be read (`accountsUnread`), read or not: a PIN forgotten
+	 * costs every account it protects, those this page couldn't show as well. Not one another tab is
+	 * signing in under way (it holds its onboarding's lock), and under the lock sign-ins commit under.
+	 * Once all is removed nobody is left, and the lock goes; a removal that fails throws, and the mark
+	 * stays. Nothing where the accounts were read.
+	 */
+	async signOutUnseen(): Promise<void> {
+		if (!this.accountsUnread) return;
+		await withLock(ACCOUNTS_LOCK, async () => {
+			const staged = (await onboardings()) ?? new Set<string>();
+			const listed = await Promise.all([
+				idbKeys('vault', 'acct/'),
+				idbKeys('cache', 'acct/')
+			]).catch(() => undefined);
+			// Not even the keys can be listed: all of it goes, unless a sign-in under way would go with it.
+			if (listed === undefined) {
+				if (staged.size > 0) throw new Error('A sign-in is under way in another tab');
+				await idbDeletePrefix('vault', 'acct/');
+				await cache.remove(['acct'], { strict: true });
+				forgetAllLocalTraces(staged);
+				return;
+			}
+			const ids = new Set(listed.flat().flatMap((key) => /^acct\/([^/]+)\//.exec(key)?.[1] ?? []));
+			for (const id of ids) {
+				if (staged.has(id)) continue;
+				await idbDeletePrefix('vault', `acct/${id}/`);
+				await cache.remove(accountPrefix(id), { strict: true });
+				forgetLocalTraces(id);
+			}
+		});
+		this.accountsUnread = false;
+		this.#broadcast();
 	}
 
 	/**
@@ -527,7 +595,7 @@ class Session {
 		let read = false;
 		let dropped: string[] = [];
 		try {
-			const [stored, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+			const [stored, meta] = await Promise.all([accountStore.accounts(), activeMark(null)]);
 			const { accounts, needs, incomplete } = stored;
 			read = true;
 			dropped = incomplete;
@@ -551,7 +619,7 @@ class Session {
 			if (silent(error)) {
 				answered = false;
 				this.storageNotAnswering = true;
-			}
+			} else if (!read) this.accountsUnread = true;
 		} finally {
 			if (answered) {
 				this.storageInMemory = await idbVolatile().catch(() => false);
@@ -610,7 +678,11 @@ class Session {
 	}
 
 	async #readAccounts(): Promise<void> {
-		const [{ accounts, needs }, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
+		const [{ accounts, needs }, meta] = await Promise.all([
+			accountStore.accounts(),
+			activeMark(this.activeId)
+		]);
+		this.accountsUnread = false;
 		const ids = new Set(accounts.map((account) => account.id));
 		// Signed out in another page: nothing this one still does may put part of them back.
 		for (const { id } of this.accounts) if (!ids.has(id)) void holdAccount(id);

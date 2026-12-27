@@ -78,6 +78,8 @@ export const vault = {
 	/** The records under `prefix`, leaving out any the key no longer opens. */
 	async entries<T>(prefix: string): Promise<Array<[string, T]>> {
 		const sealed = await idbEntries<Sealed>('vault', prefix);
+		// The key itself unread is no record unreadable: it fails the read, which says nothing is there.
+		if (sealed.length > 0) await vaultKey();
 		const opened = await Promise.allSettled(
 			sealed.map(async ([key, value]) => [key, await unseal<T>(value)] as [string, T])
 		);

@@ -433,6 +433,9 @@ export class OnboardingController {
 	 */
 	#shows(step: OnboardingStep): boolean {
 		if (step === 'career') return this.careers.length > 1;
+		// A PIN in place is kept: it may well guard an account this start couldn't read (session's
+		// `accountsUnread`), and another student's would open it.
+		if (step === 'protection') return !appLock.enabled;
 		if (step !== 'elearning_courses') return true;
 		return (
 			this.elearningStatus === 'connected' &&
@@ -1291,7 +1294,12 @@ export class OnboardingController {
 			/* The calendar works without them: a failure here doesn't hold the account back. */
 			await this.#setUpCalendar(committed.account.id).catch(() => undefined);
 
-			if (this.mode === 'first_launch' && this.protectionEnabled && this.protectionPin) {
+			if (
+				this.mode === 'first_launch' &&
+				this.protectionEnabled &&
+				this.protectionPin &&
+				!appLock.enabled
+			) {
 				await appLock.enable(this.protectionPin, this.protectionTimeout);
 			}
 			this.protectionPin = '';

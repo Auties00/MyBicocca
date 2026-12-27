@@ -19,6 +19,7 @@ import {
 	takeTokens,
 	waitForTaken
 } from './moodleHandoffStore.ts';
+import { appLock } from '#lib/features/settings/lock/appLock.svelte.ts';
 import { stepHref } from './stepHref.ts';
 import {
 	ADD_ACCOUNT_STEPS,
@@ -247,6 +248,44 @@ describe('OnboardingController', () => {
 		flow.back();
 		expect(flow.step).toBe('theme');
 		expect(flow.themeStage).toBe('brightness');
+	});
+
+	it('offers no PIN where one is in place: it may guard an account this start could not read', () => {
+		const enabled = vi.spyOn(appLock, 'enabled', 'get').mockReturnValue(true);
+		try {
+			const flow = new OnboardingController('first_launch');
+			flow.jumpTo('coffeecapp');
+			flow.next();
+			expect(flow.step).toBe('complete');
+		} finally {
+			enabled.mockRestore();
+		}
+	});
+
+	it('sets no PIN of its own over one in place when the account is made', async () => {
+		const enabled = vi.spyOn(appLock, 'enabled', 'get').mockReturnValue(true);
+		const enable = vi.spyOn(appLock, 'enable').mockResolvedValue();
+		const completed = vi
+			.spyOn(session, 'completeOnboarding')
+			.mockResolvedValue({ account: { id: 'b' } as Account });
+		try {
+			const flow = new OnboardingController('first_launch');
+			flow.useEsse3({
+				username: 'b',
+				password: 'x',
+				user: { userId: 'b', firstName: 'B', lastName: 'B', personId: 2, fiscalCode: '' },
+				careers: [],
+				esse3Jwt: { jwt: 'j', expiresAt: 0 }
+			} as unknown as VerifiedEsse3Session);
+			flow.verifiedElearning = { wsToken: 'w', privateToken: 'p', learning: null } as never;
+			flow.confirmPin('1111');
+			expect((await flow.commit()).ok).toBe(true);
+			expect(enable).not.toHaveBeenCalled();
+		} finally {
+			enabled.mockRestore();
+			enable.mockRestore();
+			completed.mockRestore();
+		}
 	});
 
 	it('handles sub-stage navigation and fractional progress inside AccountProtection', () => {

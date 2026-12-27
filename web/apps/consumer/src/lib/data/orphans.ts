@@ -35,7 +35,7 @@ export function holdOnboarding(accountId: string): () => void {
 }
 
 /** The accounts onboardings stage in this browser's tabs; undefined where no tab can be asked. */
-async function onboardings(): Promise<Set<string> | undefined> {
+export async function onboardings(): Promise<Set<string> | undefined> {
 	const manager = locks();
 	if (!manager?.query) return undefined;
 	const { held = [], pending = [] } = await manager.query();

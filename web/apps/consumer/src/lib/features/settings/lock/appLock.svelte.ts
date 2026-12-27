@@ -87,13 +87,16 @@ export class AppLock {
 		this.#lastActive = Date.now();
 		// The PIN belongs to the people signed in on this browser: once the last of them signs out,
 		// here or in another tab, the next student to sign in starts without it. No account found is not
-		// a sign-out while the storage is only in memory: the accounts kept may be back at the next visit.
+		// a sign-out while the storage is only in memory, or where the accounts kept couldn't be read:
+		// they may be back at the next visit, and must find their lock.
 		$effect.root(() => {
 			let signedIn = false;
 			$effect(() => {
 				if (!session.loaded) return;
 				if (session.accounts.length > 0) signedIn = true;
-				else if (signedIn || !session.storageInMemory) untrack(() => this.forget());
+				// Only a read that worked can say that nobody is left.
+				else if (!session.accountsUnread && (signedIn || !session.storageInMemory))
+					untrack(() => this.forget());
 			});
 		});
 	}

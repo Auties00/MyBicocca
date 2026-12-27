@@ -64,6 +64,8 @@
 		signOutFailed = false;
 		try {
 			for (const account of [...session.accounts]) await session.signOut(account.id);
+			// And those kept that this start couldn't read: nobody stays behind a PIN no one knows.
+			await session.signOutUnseen();
 		} catch {
 			signOutFailed = true;
 		} finally {
