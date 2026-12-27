@@ -115,8 +115,10 @@ jobs:
           emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
           working-directory: web/compatibility
           # One line: the runner stops at a script line that fails. The emulator is ended after a red suite
-          # too, and the suite's exit code is the step's (src/devices/android/end-emulator.sh).
-          script: node src/cli/run.ts ${{ matrix.id }}; status=$?; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
+          # too, and the suite's exit code is the step's (src/devices/android/end-emulator.sh). Beside the
+          # suite, the host's memory and the emulator's process each minute, and at the end the kernel's word
+          # on a killed or faulted process, into the report (src/devices/android/host-record.sh).
+          script: sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
 
       # iOS.
       - name: Cache Appium
