@@ -957,6 +957,19 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `going on with an older list in the minute after the grace period doesn't give the attempt up`() {
+        for (closes in listOf(false, true)) afterTheEnd(seconds = 630, closes = closes) { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            vm.resumeAttempt(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+            assertThat(moodle.asked).isEmpty()
+            moodle.assertNotSubmitted()
+            vm.submitOverdue(id)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+        }
+    }
+
+    @Test
     fun `an attempt still listed as open after the quiz has closed doesn't fail again and again`() {
         // E-Learning ends the attempt by itself without a grace period.
         for (seconds in listOf(5L, 200L)) afterTheEnd(seconds, graceS = null, closes = true) { moodle, vm ->

@@ -224,6 +224,9 @@ class QuizDetailViewModel @AssistedInject constructor(
     private suspend fun reopenInTurn(accountId: AccountId, id: AttemptId, overdue: Boolean = false): Unit = try {
         left -= id
         val kept = observeDraftAnswers(accountId, id).first()
+        // The list may be older than the end, and once the grace period is over too, asking for the
+        // attempt itself would end it unsubmitted.
+        if (!overdue && kept.isEmpty() && mayHaveEnded(accountId, id)) runCatching { refreshAttempts(accountId, quizId) }
         val ended = overdue || listedState(accountId, id) == AttemptState.Overdue
         var late = false
         var outOfStep = false
