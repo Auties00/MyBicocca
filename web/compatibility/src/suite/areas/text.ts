@@ -152,9 +152,12 @@ area(() => {
 				const found = await d.call('smallTexts', [SMALLEST]);
 				if (found.length) problems.push(`${route} at ${named(box)}: ${found.slice(0, 8).join(', ')}`);
 			}
+			// The next page begins at the size the window has: an iPad's is dragged by its corner, 743 s of the
+			// scenario's 15 minutes when each page began with the phone's (26.5), and more than those on its side.
+			sizes.reverse();
 		}
 		if (problems.length) throw Error(problems.join(' || '));
-	});
+	}, { timeout: 30 * 60_000 });
 
 	// Icons that say something grow with enlarged text, half as large again at most; the tab bar's, whose
 	// labels are limited too, stay. A row's icon is the first row icon shown at each size, whatever the
