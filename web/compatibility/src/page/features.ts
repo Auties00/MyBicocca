@@ -227,12 +227,13 @@ export async function paintFailures(timeout = 5000) {
 
 /**
  * The error and empty states the page shows. Errors: every visible `role=alert` (an ErrorState's page
- * variant among them) and an ErrorState's notice over stale data. Empty: each EmptyState's title.
+ * variant among them) and an ErrorState's notice over stale data, but those `except` matches. Empty: each
+ * EmptyState's title.
  */
-export function states() {
+export function states(except?: string) {
 	const text = (e: Element) => (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 120);
 	const errors = [...document.querySelectorAll('[role="alert"], .stale[role="status"]')]
-		.filter((e) => shown(e) && text(e))
+		.filter((e) => shown(e) && text(e) && !(except && e.matches(except)))
 		.map((e) => describe(e) + ': ' + text(e));
 	const empties = [...document.querySelectorAll('.empty')]
 		.filter(shown)

@@ -9,7 +9,7 @@ import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { skip } from './context.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { audit, cannotPlay, fatal, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 import { messageShows, noMessage, turn } from './upright.ts';
 
 export const PIN = {
@@ -102,7 +102,7 @@ async function decodesClipAway(d: Device, site: Site) {
 
 /** Opens a layer as `layers` describes it, filled in if it says so; the keyboard put away after. */
 export async function openLayer(d: Device, site: Site, layer: Layer) {
-	await visit(d, site, layer.route);
+	await visit(d, site, layer.route, layer.needs === 'video' ? { player: false } : {});
 	if (layer.needs === 'video') await runSteps(d, layer.open).catch((error: unknown) => videoHere(d, site, layer.route, error));
 	else await runSteps(d, layer.open);
 	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
@@ -118,9 +118,8 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
  */
 export async function cannotOpen(d: Device, layer: { needs?: Layer['needs'] | Flow['needs'] }): Promise<string | undefined> {
 	if (layer.needs === 'video') {
-		// Opera for Linux ships without an H.264 decoder and says it plays it all the same.
-		if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
-		if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
+		const why = await cannotPlay(d);
+		if (why) return why;
 	}
 	if (layer.needs === 'camera' && !(await d.call('hasCamera', [], { again: true })))
 		return 'There is no camera here: the page offers no scanner';

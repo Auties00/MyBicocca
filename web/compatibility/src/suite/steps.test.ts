@@ -16,7 +16,7 @@ import { begin, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer } from './layers.ts';
-import { arrived, audit, eitherInReach, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, audit, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -617,6 +617,25 @@ describe('eitherInReach', () => {
 	});
 	it('is the press itself for a step with nothing to take instead', async () => {
 		assert.deepEqual(await eitherInReach(device([]), { css: '#go' }), { css: '#go', text: undefined });
+	});
+});
+
+describe('playerNotice', () => {
+	const device = (notice: boolean, plays: boolean, browser = 'chrome') =>
+		({
+			info: { browser, platform: 'desktop' },
+			call: async (fn: string) => (fn === 'exists' ? notice : fn === 'playsVideo' ? plays : Promise.reject(Error(`no ${fn}`)))
+		}) as unknown as Device;
+	const route = 'elearning/5101/video/510131';
+	it('lets the notice through, as no error of the page, where the browser cannot play the lessons (Chrome 91, Opera for Linux)', async () => {
+		assert.equal(await playerNotice(device(true, false), route), '.stage > .overlay.error');
+		assert.equal(await playerNotice(device(true, true, 'opera'), route), '.stage > .overlay.error');
+	});
+	it('fails on the notice where the browser plays the lessons', async () => {
+		await assert.rejects(playerNotice(device(true, true), route), /failure notice, though this browser plays the lessons/);
+	});
+	it('has nothing to let through where the player has its bar', async () => {
+		assert.equal(await playerNotice(device(false, false), route), undefined);
 	});
 });
 

@@ -481,6 +481,8 @@ interface VisitOptions {
 	timeout?: number;
 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
 	redirect?: boolean;
+	/** The page's lesson player need not have settled: the caller waits for its controls itself. */
+	player?: false;
 }
 
 /**
@@ -507,9 +509,10 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	await d.open(site.url(build, '__ci/blank'));
 	await d.call('forget', []);
 	await d.open(site.url(build, route));
-	await shown(d, route, options.timeout);
+	await shown(d, route, options.timeout, options.player);
+	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : undefined;
 	if (!options.redirect) await arrived(d, site, route, { build });
-	if (build === 'demo' && !options.alerts) await noAlerts(d, route);
+	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
 	else await notTurnedAway(d, route);
 	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
@@ -604,9 +607,32 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 	);
 }
 
+/** The lesson player's failure notice. */
+const PLAYER_FAILED = '.stage > .overlay.error';
+
+/** Why this browser cannot play the lessons, or nothing. Opera for Linux has no H.264 decoder and says it plays it all the same. */
+export async function cannotPlay(d: Device): Promise<string | undefined> {
+	if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
+	if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
+	return undefined;
+}
+
+/**
+ * Where the lesson player settled on its failure notice: right only in a browser that cannot play the
+ * lessons, which the report says (the bar was not there to check), and the notice is then no error of the
+ * page's (its selector, for `noAlerts`); in a browser that plays them it fails.
+ */
+export async function playerNotice(d: Device, route: string): Promise<string | undefined> {
+	if (!(await d.call('exists', [PLAYER_FAILED], { again: true }))) return undefined;
+	const why = await cannotPlay(d);
+	if (!why) throw Error(`${route}: the lesson player shows its failure notice, though this browser plays the lessons`);
+	noteInReport(`${route}: ${why}, so the lesson player shows its failure notice: its bar and controls were not there to be checked`);
+	return PLAYER_FAILED;
+}
+
 /** Waits until the page shows its content (no skeletons, the map ready). */
-export async function shown(d: Device, what: string, timeout = 45_000) {
-	await until(() => d.call('pending', [], { again: true, timeout: 15_000 }), (state) => state === true, what, timeout, 250);
+export async function shown(d: Device, what: string, timeout = 45_000, player = true) {
+	await until(() => d.call('pending', [player], { again: true, timeout: 15_000 }), (state) => state === true, what, timeout, 250);
 }
 
 /** Points a toolbar takes at the least: what an installed app's window must be shorter by than a tab's. */
@@ -632,8 +658,8 @@ export function unlikeAnApp(look: { standalone: boolean; homeScreen: boolean }, 
 }
 
 /** Fails when the page shows an ErrorState or a `role=alert`. */
-export async function noAlerts(d: Device, where: string) {
-	const { errors } = await d.call('states', [], { again: true });
+export async function noAlerts(d: Device, where: string, except?: string) {
+	const { errors } = await d.call('states', except === undefined ? [] : [except], { again: true });
 	if (errors.length) throw Error(`${where} shows an error: ${errors.join(' | ')}`);
 }
 

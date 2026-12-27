@@ -398,7 +398,7 @@ area(() => {
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
 		if (why) skip(why);
-		await visit(d, c.site, player.route);
+		await visit(d, c.site, player.route, { player: false });
 		// The controls come once the lesson has loaded, all at once.
 		await until(() => d.call('exists', ['button[aria-label="Impostazioni di riproduzione"]'], { again: true }), (e) => e, "the player's controls", 60_000);
 		await settled(d);
@@ -420,7 +420,7 @@ area(() => {
 		const why = await cannotOpen(d, player);
 		if (why) skip(why);
 		await turnUpright(d, 'portrait');
-		await visit(d, c.site, player.route);
+		await visit(d, c.site, player.route, { player: false });
 		// The controls come once the lesson has loaded, which a phone takes up to a minute for (player-menu's own step).
 		const full = FULL_SCREEN;
 		await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
@@ -455,7 +455,7 @@ area(() => {
 		const full = FULL_SCREEN;
 		for (const to of ['portrait', 'landscape'] as const) {
 			await turnUpright(d, 'portrait');
-			await visit(d, c.site, player.route);
+			await visit(d, c.site, player.route, { player: false });
 			await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
 			await settled(d);
 			await pressShowing(t, d, full);

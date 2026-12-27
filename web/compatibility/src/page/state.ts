@@ -7,12 +7,17 @@ import { THEME_KEY } from './options.ts';
  * What is still on its way, or true once the page has shown its content. The error page may give way
  * to the page again: the app reloads once when its code fails to load as it starts.
  */
-export function pending(): true | string {
+export function pending(player = true): true | string {
 	const heading = document.querySelector('main h1, h1');
 	if (heading?.textContent?.trim() === '500')
 		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
 	if (!heading) return 'no heading yet';
 	if (document.querySelector('.sk')) return 'still loading';
+	// A lesson player (Player.svelte) has settled once its bar or its failure notice is there: before
+	// that, axe and the layout checks would pass the page without the bar. `player` false: the caller
+	// waits for the player's controls itself, under its own limit.
+	if (player && [...document.querySelectorAll('.stage > video')].some((video) => !video.parentElement!.querySelector('.scrub, .overlay.error')))
+		return 'the lesson player shows neither its bar nor its failure notice yet';
 	// By the app's own marks (MapCanvas.svelte, MapView.svelte), there before the map's code has loaded.
 	// Where the map can't be drawn (no WebGL 2) it never is ready, and a note says so.
 	const waits = document.querySelector('.canvas:not(.ready)') && !document.querySelector('.failed[role="status"]');

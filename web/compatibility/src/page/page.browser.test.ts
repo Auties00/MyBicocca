@@ -3094,6 +3094,25 @@ for (const browserName of browsers)
 			assert.equal(await call('pending'), true);
 		});
 
+		test('a page with a lesson player is finished once its bar or its failure notice is there', async () => {
+			await open('clean');
+			assert.equal(await call('pending'), true);
+			const player = (inside: string) =>
+				browser.execute((html: string) => {
+					document.querySelector('.stage')?.remove();
+					document.body.insertAdjacentHTML('beforeend', `<div class="stage"><video></video>${html}</div>`);
+				}, inside);
+			await player('<div class="overlay" role="status"></div>');
+			assert.equal(await call('pending'), 'the lesson player shows neither its bar nor its failure notice yet');
+			assert.equal(await call('pending', false), true, 'a caller that waits for the controls itself');
+			await player('<div class="center"></div><div class="controls"><input class="scrub" type="range"></div>');
+			assert.equal(await call('pending'), true);
+			await player('<div class="overlay error" role="alert"><p class="error-title">Video non disponibile</p></div>');
+			assert.equal(await call('pending'), true);
+			assert.equal((await call('states')).errors.length, 1, 'the notice is an error of the page');
+			assert.deepEqual((await call('states', '.stage > .overlay.error')).errors, [], 'but the one let through');
+		});
+
 		test('inspect, layout shift and the rest answer JSON', async () => {
 			await open('controls');
 			const state = await call('inspect', '#save');
