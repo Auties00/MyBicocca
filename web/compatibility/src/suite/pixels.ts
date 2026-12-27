@@ -75,12 +75,18 @@ function back(picture: PNG, { x, y }: { x: number; y: number }) {
 export function restored(
 	before: Buffer,
 	after: Buffer,
-	options: { threshold?: number; noticeable?: number; redrawn?: boolean; within?: Part; shift?: { x: number; y: number } } = {}
+	options: { threshold?: number; noticeable?: number; redrawn?: boolean; within?: Part; shift?: { x: number; y: number }; anyHeight?: boolean } = {}
 ): Restored {
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
-	if (a.width !== b.width || a.height !== b.height) return { same: false, share: 1, otherSize: true };
+	const height = Math.min(a.height, b.height);
+	const whole = !options.within || options.within.top + options.within.height <= height;
+	if (a.width !== b.width || (a.height !== b.height && !(options.anyHeight && whole))) return { same: false, share: 1, otherSize: true };
 	if (options.shift) back(b, options.shift);
+	for (const picture of [a, b]) {
+		picture.data = picture.data.subarray(0, 4 * height * picture.width);
+		picture.height = height;
+	}
 	const threshold = options.threshold ?? 0.1;
 	let size = a.width * a.height;
 	if (options.within) {

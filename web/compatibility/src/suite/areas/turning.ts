@@ -13,6 +13,7 @@ import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
+import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
@@ -172,7 +173,9 @@ area(() => {
 		const [before, placed, seenBefore, box] = await still(d);
 		// Safari on an iPhone with iOS 26.5 may draw the page behind the dialog a screen pixel aside (below).
 		const safari265 = upright && c.target.kind === 'ios' && /^26\.5(\.|$)/.test(c.target.version);
-		const stood = safari265 ? await d.call('standing', []) : undefined;
+		// Safari on an iPhone with iOS 27 may change the look of its bar, and the window's height with it (below).
+		const safari27 = upright && c.target.kind === 'ios' && /^27\./.test(c.target.version);
+		const stood = safari265 || safari27 ? await d.call('standing', []) : undefined;
 		await turn(d, 'landscape');
 		if (upright) await messageShows(d, 'turned with the PIN dialog open');
 		else await inspect(d, PIN.submit);
@@ -182,7 +185,17 @@ area(() => {
 		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
 		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
-		if (moved !== placed) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placed} became ${moved}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
+		// Accepted as Safari's own, on iPhones with iOS 27 only: its bar came back in its other look, the window is a few
+		// pixels higher or lower for it, and the whole dialog stands in its middle as before (suite/otherBar.ts). The
+		// app's bars must be where they belong in it; of the pictures the dialog alone is compared.
+		const bar = safari27 ? withTheWindow(placed, moved, seenBefore, seenAfter) : undefined;
+		if (bar !== undefined) {
+			const astray = barsAstray(stood!.over, (await d.call('standing', [])).over, seenAfter.innerHeight - seenBefore.innerHeight);
+			if (astray) throw Error(`Safari drew its bar the other way after the turns, and ${astray}`);
+			t.diagnostic(
+				`known limit: Safari on iOS 27 drew its bar the other way after the phone was turned and turned back: the window went from ${seenBefore.innerHeight} to ${seenAfter.innerHeight} CSS px and the dialog, in its middle, ${Math.abs(bar).toFixed(2)} px ${bar < 0 ? 'up' : 'down'}; the app's bars stand where they belong in it, of the pictures the dialog alone was compared`
+			);
+		} else if (moved !== placed) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placed} became ${moved}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
 		// pixelmatch (suite/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
 		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
 		// of the dialog, whose places are compared to the hundredth of a pixel above. iOS 15 draws the
@@ -197,13 +210,14 @@ area(() => {
 		);
 		const apart = Math.max(...was.map((n, i) => Math.abs(n - is[i])));
 		// Less than a pixel of the screen: the page behind stands where it stood, and counts.
-		const other = enlarged && apart >= 1;
+		const elsewhere = enlarged && apart >= 1;
+		const other = elsewhere || bar !== undefined;
 		const at = (part: number[]) => part.map(Math.round).join(',');
-		if (other) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
+		if (elsewhere) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
 		const within = other ? box : undefined;
 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
 		const shift = other ? { x: boxAfter.left - box.left, y: boxAfter.top - box.top } : undefined;
-		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0), within, shift });
+		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
@@ -220,8 +234,8 @@ area(() => {
 			// 0.21% of the picture, while the place of every element at rest, every scroll and the window are what they
 			// were. The dialog, the top bar and the tab bar, all three, must be drawn as before, to the pixel, and nothing
 			// but that one move may have changed.
-			const stands = stood && (await d.call('standing', []));
-			if (stood?.dialog && stood.over.length === 3 && isDeepStrictEqual(stood, stands) && isDeepStrictEqual(seenBefore, seenAfter)) {
+			const stands = safari265 && (await d.call('standing', []));
+			if (stands && stood?.dialog && stood.over.length === 3 && isDeepStrictEqual(stood, stands) && isDeepStrictEqual(seenBefore, seenAfter)) {
 				const scale = seenAfter.devicePixelRatio;
 				const over = stood.over.map((o) => ({ left: o.left * scale, top: o.top * scale, right: o.right * scale, bottom: o.bottom * scale, radius: o.radius * scale }));
 				const behind = movedBehind(before, after, over);

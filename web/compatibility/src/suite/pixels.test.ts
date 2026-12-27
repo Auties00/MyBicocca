@@ -58,6 +58,26 @@ describe('restored after turning (pixelmatch)', () => {
 		return PNG.sync.write(p);
 	};
 
+	test('a part alone in a picture of another height: only where that is asked for and the part is whole in both', () => {
+		const tall = (height: number, top: number, size = 20) => {
+			const p = new PNG({ width: 100, height });
+			p.data.fill(255);
+			for (let y = top; y < top + size; y++) for (let x = 40; x < 60; x++) p.data.fill(30, 4 * (y * 100 + x), 4 * (y * 100 + x) + 3);
+			return PNG.sync.write(p);
+		};
+		const [within, shift] = [
+			{ left: 30, top: 30, width: 40, height: 40, corner: 0 },
+			{ x: 0, y: -5 }
+		];
+		assert.equal(restored(tall(100, 40), tall(90, 35), { within, shift }).otherSize, true);
+		assert.equal(restored(tall(100, 40), tall(90, 35), { within, shift, anyHeight: true }).share, 0);
+		assert.equal(restored(tall(90, 35), tall(100, 40), { within: { ...within, top: 25 }, shift: { x: 0, y: 5 }, anyHeight: true }).share, 0);
+		// The part itself changed, or did not move as far as its box.
+		assert.equal(restored(tall(100, 40), tall(90, 35, 18), { within, shift, anyHeight: true }).same, false);
+		assert.equal(restored(tall(100, 40), tall(90, 38), { within, shift, anyHeight: true }).same, false);
+		assert.equal(restored(tall(100, 40), tall(60, 35), { within, shift, anyHeight: true }).otherSize, true);
+	});
+
 	test('a part alone: what changed behind it and in its round corners is not counted, in it all is', () => {
 		const within = { left: 20, top: 20, width: 60, height: 60, corner: 8 };
 		const before = squares([40, 40, 20], [2, 2, 10], [20, 20, 6]);
