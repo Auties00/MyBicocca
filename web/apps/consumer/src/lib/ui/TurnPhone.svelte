@@ -93,13 +93,18 @@
 		inline-size: var(--upright-width);
 	}
 
+	/*
+	 * Safari 27 leaves the page as far up as the keyboard had moved it (`--vv-top`) once the keyboard has
+	 * gone with the turn, and what is fixed with it: the message reaches as much further down, and its
+	 * words stand in the middle of what is seen.
+	 */
 	.message {
 		position: fixed;
-		inset: 0;
+		inset: 0 0 calc(-1 * var(--vv-top));
 		z-index: 2147483000;
 		display: flex;
 		overflow: auto;
-		padding: calc(12px + var(--safe-top)) calc(24px + var(--safe-right))
+		padding: calc(12px + var(--safe-top) + var(--vv-top)) calc(24px + var(--safe-right))
 			calc(12px + var(--safe-bottom)) calc(24px + var(--safe-left));
 		background: var(--bg);
 		color: var(--text);
