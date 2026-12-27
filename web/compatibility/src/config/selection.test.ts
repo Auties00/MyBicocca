@@ -74,19 +74,47 @@ test('the first wave takes less than a day by the plan’s own minutes', () => {
 
 // What the workflow file itself must hold to for the second wave, which is started by hand.
 const workflow = readFileSync(fileURLToPath(new URL('../../../../.github/workflows/web-app.yml', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
+const blockOf = (job: string) => workflow.split(`\n  ${job}:\n`)[1]?.split(/\n  \w[\w-]*:\n/)[0] ?? '';
 /** One key of a job, as written. */
-const ofJob = (job: string, key: string) => {
-	const block = workflow.split(`\n  ${job}:\n`)[1]?.split(/\n  \w[\w-]*:\n/)[0] ?? '';
-	return new RegExp(`^    ${key}: (.*)$`, 'm').exec(block)?.[1];
-};
+const ofJob = (job: string, key: string) => new RegExp(`^    ${key}: (.*)$`, 'm').exec(blockOf(job))?.[1];
 
 test('only a push to main releases, after its own gate: no run started by hand does', () => {
 	assert.equal(ofJob('release', 'needs'), 'verified');
-	assert.equal(ofJob('release', 'if'), "github.event_name == 'push' && github.ref == 'refs/heads/main'");
+	// The status function is needed: without one GitHub skips the job when any before the gate was skipped.
+	assert.equal(ofJob('release', 'if'), "${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}");
 	// A push has no inputs, and so runs the first wave.
 	assert.ok(workflow.includes("\n  MYBICOCCA_SELECTION: ${{ inputs.selection || 'first' }}\n"));
 	const production = workflow.split(/\n(?=  \w[\w-]*:\n)/).filter((job) => /wrangler deploy|name: production/.test(job));
 	assert.deepEqual(production.map((job) => job.trim().split(':')[0]), ['release']);
+});
+
+test('a release and a rollback wait for each other, and a rollback for nothing else', () => {
+	const rollback = readFileSync(fileURLToPath(new URL('../../../../.github/workflows/web-app-rollback.yml', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
+	assert.ok(blockOf('release').includes('\n    concurrency:\n      group: web-production\n      cancel-in-progress: false\n'));
+	assert.ok(rollback.includes('\nconcurrency:\n  group: web-production\n  cancel-in-progress: false\n'));
+});
+
+test('the gate runs however the others ended, and needs every round of the matrix', () => {
+	assert.equal(ofJob('verified', 'if'), "always() && github.event.action != 'closed'");
+	assert.equal(ofJob('verified', 'continue-on-error'), undefined, 'a red gate would count as passed');
+	const jobs = [...workflow.matchAll(/^  (\w[\w-]*):$/gm)].map((m) => m[1]);
+	const rounds = jobs.filter((job) => ofJob(job, 'uses') === './.github/workflows/web-compatibility-group.yml');
+	assert.ok(rounds.length > 1);
+	const needs = (job: string) => ofJob(job, 'needs')?.slice(1, -1).split(', ').sort();
+	assert.deepEqual(needs('verified'), ['changes', 'check', 'report', ...rounds].sort());
+	assert.deepEqual(needs('report'), ['changes', 'check', ...rounds].sort());
+});
+
+test('the gate’s last step passes only when gate.ts does, which gets the comparison of pictures', () => {
+	const steps = blockOf('verified').split(/\n      - /);
+	const last = steps.at(-1)!.trimEnd();
+	assert.ok(last.endsWith('\n          node src/cli/gate.ts --visual visual.json'), last);
+	assert.ok(last.includes("\n        if: needs.changes.outputs.web == 'true'\n"));
+	assert.ok(last.includes('\n          test "${{ needs.check.result }}" = success\n'));
+	assert.doesNotMatch(last, /continue-on-error|\|\||set \+/);
+	const given = steps.filter((step) => /download-artifact/.test(step) && /name: visual\n\s+path: web\/compatibility$/.test(step.trimEnd()));
+	assert.equal(given.length, 1);
+	assert.match(blockOf('report'), /name: visual\n\s+path: web\/compatibility\/reports\/visual\.json\n/);
 });
 
 test('the second wave has a check of its own name, and its runs one the ticks are told by', () => {

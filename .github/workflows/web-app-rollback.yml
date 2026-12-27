@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version_id:
-        description: Target Cloudflare Version ID (blank for the previous deployment); none from before the last Durable Object migration
+        description: Target Cloudflare Version ID (blank for the one before what is live when the rollback starts, so name it if a release is running); none from before the last Durable Object migration
         type: string
         required: false
         default: ''
@@ -17,8 +17,9 @@ on:
 permissions:
   contents: read
 
+# The release's group (web-app.yml): it waits for a release that is running, not for a push's checks.
 concurrency:
-  group: web-app-refs/heads/main
+  group: web-production
   cancel-in-progress: false
 
 jobs:
@@ -81,6 +82,8 @@ jobs:
             echo "### Rolled back \`mybicocca-web\`"
             echo ""
             printf '**Reason:** %s\n' "$REASON"
+            echo ""
+            echo "A push to main whose run is still going releases over this once it is green: cancel the run if it has the same fault."
             echo ""
             echo '```'
             npx wrangler deployments list

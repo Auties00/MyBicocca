@@ -82,6 +82,14 @@ describe('re-running the gate when a page is ticked', () => {
 		assert.match((await approve({ env: event(), fetcher: pushed.fetcher })).why, /re-ran the gate of run 4/, 'any run at the head commit is the pull request’s');
 	});
 
+	test('never re-runs the gate of a push to main, after which main is released', async () => {
+		const runs = [
+			{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request', head_branch: 'feat' },
+			{ id: 4, created_at: '2026-12-20T13:00:00Z', head_sha: 'head1', event: 'push', head_branch: 'main' }
+		];
+		assert.match((await approve({ env: event(), fetcher: github({ runs }).fetcher })).why, /re-ran the gate of run 2/);
+	});
+
 	test('does nothing for another comment, another action, or someone without write access', async () => {
 		for (const [env, gh] of [
 			[event({ comment: { body: `${MARKER}`, user: { login: 'someone', type: 'User' } } }), github()],

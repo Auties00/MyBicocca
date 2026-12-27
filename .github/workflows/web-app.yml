@@ -584,8 +584,8 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # The required check. Nothing needs it, so approving pictures (ticking them in the bot's comment,
-  # then re-running this job) re-runs nothing else.
+  # The required check. Only the release needs it, which a pull request's run never has, so approving
+  # pictures (ticking them in the bot's comment, then re-running this job) re-runs nothing else.
   verified:
     # A name of its own for the second wave, so that it never passes for the first one's check.
     name: Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || '' }}
@@ -841,7 +841,14 @@ jobs:
     needs: verified
     # Only a push to main, after its own first wave's gate: a run started by hand releases nothing,
     # whatever it ran and however it ended. To release again, re-run the push's run.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Without a status function here GitHub would skip it: a job skipped anywhere before the gate (the
+    # second build of Firefox for iOS, the later rounds of Macs) counts, though the gate itself passed.
+    if: ${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    # The rollback's too: neither runs into the other, and a rollback waits for no compatibility run.
+    # Only one waits: a second rollback cancels a release still waiting for the first.
+    concurrency:
+      group: web-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
