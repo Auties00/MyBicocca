@@ -32,6 +32,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedE
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -141,12 +142,16 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
         val (api, token) = sessionManager.elearning(accountId)
         val auth = MoodleTokenAuth(token)
-        val attemptsResp = api.moodle.quiz.getUserAttempts(
-            quizId = quizId.value,
-            status = "all",
-            includePreviews = false,
-            auth = auth,
-        )
+        val attemptsResp = try {
+            api.moodle.quiz.getUserAttempts(
+                quizId = quizId.value,
+                status = "all",
+                includePreviews = false,
+                auth = auth,
+            )
+        } catch (e: MoodleException) {
+            throw if (e.errorCode in NOT_ACCESSIBLE) QuizNotAccessibleException(e) else e
+        }
         val rows = attemptsResp.attempts.map { it.toEntity(accountId) }
         quizDao.replaceAttempts(accountId.value, quizId.value, rows)
         quizDao.nameAnswers(accountId.value, quizId.value)
@@ -313,4 +318,9 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     }
 
     private data class RefreshKey(val accountId: AccountId, val courseId: CourseId)
+
+    private companion object {
+        /** Moodle's answers about a quiz that is hidden or deleted, or whose course the student has left. */
+        val NOT_ACCESSIBLE = setOf("requireloginerror", "invalidrecord", "activityisscheduledfordeletion", "invalidmoduleid")
+    }
 }

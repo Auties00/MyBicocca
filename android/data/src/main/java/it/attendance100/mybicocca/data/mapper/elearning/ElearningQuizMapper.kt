@@ -46,7 +46,8 @@ fun MoodleQuiz.toEntity(accountId: AccountId): QuizEntity =
         timeOpenMs = timeOpen.toMillisOrNullSec(),
         timeCloseMs = timeClose.toMillisOrNullSec(),
         timeLimitSeconds = timeLimit,
-        gracePeriodSeconds = gracePeriod?.toLong(),
+        // Moodle sends a length also when the quiz has no such period.
+        gracePeriodSeconds = gracePeriod?.toLong()?.takeIf { overdueHandling == "graceperiod" },
         maxAttempts = attempts,
         passGrade = null,
         sumGrades = sumGrades,

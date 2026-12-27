@@ -34,6 +34,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -215,6 +216,25 @@ class ElearningQuizRepositoryImplTest {
             MoodleException(statusCode = 200, errorCode = "stateoverdue", errorMessage = "")
         val refused = runCatching { repository.loadAttemptPage(accountId, attemptId, 0) }
         assertThat(refused.exceptionOrNull()).isInstanceOf(QuizAttemptOverdueException::class.java)
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `a quiz that is hidden, gone or left is told apart from an ended sign-in or maintenance`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        suspend fun refusedWith(code: String): Throwable? {
+            coEvery { elearningApi.moodle.quiz.getUserAttempts(any(), any(), any(), any(), any()) } throws
+                MoodleException(statusCode = 200, errorCode = code, errorMessage = "")
+            return runCatching { repository.refreshAttempts(accountId, quizId) }.exceptionOrNull()
+        }
+        for (code in listOf("requireloginerror", "invalidrecord", "activityisscheduledfordeletion", "invalidmoduleid")) {
+            assertThat(refusedWith(code)).isInstanceOf(QuizNotAccessibleException::class.java)
+        }
+        for (code in listOf("invalidtoken", "accessexception", "sitemaintenance", "forcepasswordchangenotice")) {
+            assertThat(refusedWith(code)).isInstanceOf(MoodleException::class.java)
+        }
+        coVerify(exactly = 0) { quizDao.replaceAttempts(any(), any(), any()) }
         scope.coroutineContext[Job]?.cancel()
     }
 

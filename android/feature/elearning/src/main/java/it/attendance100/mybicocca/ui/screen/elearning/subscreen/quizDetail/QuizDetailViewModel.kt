@@ -245,7 +245,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         var outOfStep = false
         val state = if (kept.isNotEmpty() && (ended || mayHaveEnded(accountId, id))) {
             try {
-                saveDraft(accountId, id, if (canAsk(accountId, id)) kept.newer(accountId, id) else kept)
+                saveDraft(accountId, id, if (canAsk(accountId, id)) kept.newer(accountId, id) else kept.notLeftOut())
             } catch (_: QuizAttemptOutOfStepException) {
                 outOfStep = true
                 saveDraft(accountId, id, kept.newer(accountId, id))
@@ -288,6 +288,9 @@ class QuizDetailViewModel @AssistedInject constructor(
         if (compared.leftOut.isNotEmpty()) leaveOut(accountId, id, compared.leftOut.map { it.slot })
         return compared.toSend
     }
+
+    /** Those to send without another look: E-Learning had something newer for the others already. */
+    private fun List<AttemptAnswer>.notLeftOut() = filter { it.leftOut == LeftOut.No }
 
     /** Forgets the answers of [slots] that went with a submission, unless they may have come too late. */
     private suspend fun dropArrived(accountId: AccountId, id: AttemptId, slots: List<Int>) {
@@ -332,14 +335,14 @@ class QuizDetailViewModel @AssistedInject constructor(
         var unsent = try {
             // Once the grace period is over, asking about the attempt would end it unsubmitted, while
             // the submission itself is still taken for a moment.
-            if (kept.isEmpty() || !canAsk(accountId, id)) UnsentAnswers(kept, emptyList())
+            if (kept.isEmpty() || !canAsk(accountId, id)) UnsentAnswers(kept.notLeftOut(), emptyList())
             else kept.comparedWith(loadAttemptQuestions(accountId, id))
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
             throw e
         } catch (_: Exception) {
-            UnsentAnswers(kept, emptyList())
+            UnsentAnswers(kept.notLeftOut(), emptyList())
         }
         var late = unsent.toSend.isNotEmpty() && isLate(endOf(accountId, id))
         // E-Learning submits the attempt also when it is too late for the answers, and then doesn't

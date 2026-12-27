@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.connectivity.ObserveConnectivityUseCase
@@ -111,8 +112,11 @@ class WaitingAnswers @Inject constructor(
     /** The student has seen what is left of the attempt. */
     suspend fun seen(attempt: EndedAttempt) {
         dropKept(attempt.accountId, attempt.attemptId, attempt.kept)
-        found.update { all -> all.filterNot { it.attemptId == attempt.attemptId && it.accountId == attempt.accountId } }
+        takeBack(attempt.accountId, attempt.attemptId)
     }
+
+    private fun takeBack(accountId: AccountId, attemptId: AttemptId) =
+        found.update { all -> all.filterNot { it.attemptId == attemptId && it.accountId == accountId } }
 
     private fun activeAccount() = observeActiveAccount().map { it?.id }.distinctUntilChanged()
 
@@ -121,11 +125,16 @@ class WaitingAnswers @Inject constructor(
             .distinctUntilChanged()
         var pause = PAUSE_MS
         while (true) {
-            val outcomes = kept.first { it.isNotEmpty() }.map { settle(accountId, it) }
-            val left = kept.first()
+            val before = kept.first { it.isNotEmpty() }
+            val outcomes = before.map { settle(accountId, it) }
             if (Outcome.Failed !in outcomes) pause = PAUSE_MS
-            if (outcomes.all { it == Outcome.Done }) kept.first { it != left }
-            else withTimeoutOrNull(pause) { kept.first { it != left } }
+            if (outcomes.all { it == Outcome.Done }) {
+                // Another attempt may have left answers here in the meantime.
+                kept.first { it != before }
+            } else {
+                val left = kept.first()
+                withTimeoutOrNull(pause) { kept.first { it != left } }
+            }
             if (Outcome.Failed in outcomes) pause = minOf(pause * 2, LONGEST_PAUSE_MS)
         }
     }
@@ -138,6 +147,7 @@ class WaitingAnswers @Inject constructor(
         if (quizId == null) Outcome.Done else {
             refreshAttempts(accountId, quizId)
             val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == kept.attemptId }
+            if (attempt?.state == AttemptState.InProgress || attempt?.state == AttemptState.Overdue) takeBack(accountId, kept.attemptId)
             when (attempt?.state) {
                 AttemptState.InProgress ->
                     if (kept.answers.none { it.leftOut == LeftOut.No }) Outcome.Done else send(accountId, quizId, attempt)
@@ -153,6 +163,10 @@ class WaitingAnswers @Inject constructor(
         Outcome.Waits
     } catch (_: QuizAttemptClosedException) {
         Outcome.Waits
+    } catch (_: QuizNotAccessibleException) {
+        if (isOverForGood(accountId, kept)) tell(accountId, kept, null)
+        // The teacher may show it again.
+        Outcome.Failed
     } catch (_: Exception) {
         Outcome.Failed
     }
@@ -176,7 +190,9 @@ class WaitingAnswers @Inject constructor(
             val (busy, free) = compared.toSend.partition { it.isWorkedOnElsewhere(questions) }
             if (free.isNotEmpty()) {
                 if (isWanted() || !isBefore(end, 0)) return@inBackground Outcome.Waits
-                saveDraft(accountId, attempt.id, free.map { it.sent(it.fields, arrived = false) })
+                val state = saveDraft(accountId, attempt.id, free.map { it.sent(it.fields, arrived = false) })
+                // In the very last moment E-Learning ends the attempt with it; what stayed is told next.
+                if (state == AttemptState.Finished || state == AttemptState.Abandoned) return@inBackground Outcome.Waits
             }
             if (busy.isEmpty()) Outcome.Done else Outcome.Waits
         } ?: Outcome.Waits
@@ -192,6 +208,16 @@ class WaitingAnswers @Inject constructor(
             it.pageIndex == page && it.isAutosaved &&
                 it.lastActionAt?.plusSeconds(WORKED_ON_S)?.isAfter(elearningTime()) != false
         }
+    }
+
+    /** Whether nothing can reach the attempt any more, as far as this device knows. */
+    private suspend fun isOverForGood(accountId: AccountId, kept: KeptAnswers): Boolean {
+        val quizId = kept.quizId ?: return false
+        val quiz = observeQuiz(accountId, quizId).first().valueOrNull()
+        val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == kept.attemptId }
+        val end = attempt?.endsAt ?: attempt?.let { quiz?.endOf(it) } ?: return false
+        val graceS = if (quiz == null) UNKNOWN_GRACE_S else quiz.gracePeriodSeconds ?: 0
+        return elearningTime().isAfter(end.plusSeconds(graceS + TAKEN_AFTER_END_S))
     }
 
     private fun isBefore(end: Instant?, seconds: Long) =
@@ -237,5 +263,9 @@ class WaitingAnswers @Inject constructor(
         const val ASK_AT_MOST_MS = 10_000L
         const val ASK_BEFORE_END_S = 20L
         const val WORKED_ON_S = 600L
+
+        /** The length a grace period has unless somebody changes it. */
+        const val UNKNOWN_GRACE_S = 86_400L
+        const val TAKEN_AFTER_END_S = 60L
     }
 }

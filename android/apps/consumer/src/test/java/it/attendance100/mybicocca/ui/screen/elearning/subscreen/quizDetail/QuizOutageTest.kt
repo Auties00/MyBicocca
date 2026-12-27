@@ -23,6 +23,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedE
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.DropKeptAnswersUseCase
@@ -51,6 +52,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -136,6 +138,9 @@ class QuizOutageTest {
 
         /** Whether the teacher keeps the review from the student. */
         var hidesReview = false
+
+        /** Whether the teacher keeps the whole quiz from the student. */
+        var hidesQuiz = false
 
         /** Whether both questions stand on one page. */
         var onOnePage = false
@@ -269,8 +274,11 @@ class QuizOutageTest {
 
         override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = forget(answers)
 
-        override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = kept.map { answers ->
-            if (answers.isEmpty()) emptyList() else listOf(KeptAnswers(current, quizId, "Quiz", answers))
+        /** What this device keeps of other attempts. */
+        val others = MutableStateFlow<List<KeptAnswers>>(emptyList())
+
+        override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = combine(kept, others) { answers, others ->
+            (if (answers.isEmpty()) emptyList() else listOf(KeptAnswers(current, quizId, "Quiz", answers))) + others
         }
 
         override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean): AttemptState =
@@ -285,6 +293,7 @@ class QuizOutageTest {
         override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
             listRefreshed()
             if (isDown) throw IOException("no answer")
+            if (hidesQuiz) throw QuizNotAccessibleException(IllegalStateException("requireloginerror"))
             listed = null
         }
 
@@ -1297,6 +1306,25 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `an answer that gave way before isn't sent where E-Learning can't be asked`() {
+        for (graceS in listOf(null, 60L)) for (seconds in listOf(90L, 120L)) for (submits in listOf(false, true)) {
+            val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
+            runTest(mainDispatcherRule.dispatcher) {
+                leftUnsent(moodle, "before")
+                moodle.autosavedElsewhere(1, "newer")
+                moodle.kept.value = moodle.kept.value.map { it.copy(leftOut = LeftOut.Untold) }
+                moodle.now = start.plusSeconds(seconds)
+                val vm = moodle.open()
+                if (submits) vm.submitOverdue(id) else vm.resumeAttempt(id)
+                testScheduler.runCurrent()
+                assertThat(moodle.asked).isNotEmpty()
+                assertWithMessage("$graceS $seconds $submits").that(moodle.answers).containsEntry(1, "newer")
+                vm.closeAttempt()
+            }
+        }
+    }
+
+    @Test
     fun `an answer stored by an older version goes only to a question still open`() {
         fun Moodle.asStoredBefore() { kept.value = kept.value.map { it.copy(known = null) } }
         val open = Moodle()
@@ -1507,6 +1535,47 @@ class QuizOutageTest {
                 assertThat(moodle.kept.value).isEmpty()
                 assertThat(moodle.asked).isEmpty()
             }
+        }
+    }
+
+    @Test
+    fun `answers another attempt leaves while one is being sent are seen too`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = { takesMs = 500 }) { waiting ->
+            wait(moodle, 1)
+            assertThat(moodle.answers).containsEntry(1, "before")
+            moodle.others.value = listOf(KeptAnswers(AttemptId(8), quizId, "Other", moodle.kept.value))
+            wait(moodle, 60)
+            assertThat(moodle.answers).containsEntry(1, "changed")
+            assertThat(waiting.ended.first()?.attemptId).isEqualTo(AttemptId(8))
+        }
+    }
+
+    @Test
+    fun `the student is told also when E-Learning shows nothing of the quiz any more`() {
+        val moodle = Moodle(end = start.plusSeconds(100), graceS = 600)
+        waiting(moodle, meanwhile = { hidesQuiz = true; now = start.plusSeconds(101) }) { waiting ->
+            // The teacher may show it again before the grace period is over.
+            wait(moodle, 600)
+            assertThat(waiting.ended.first()).isNull()
+            wait(moodle, 400)
+            val told = waiting.ended.first()!!
+            assertThat(told.missing).containsExactly(EndedAnswer(1, "1", "changed"))
+            assertThat(told.isSure).isFalse()
+            assertThat(moodle.asked).isEmpty()
+            // Shown again before the student has closed the notice, the attempt still waits for them.
+            assertThat(moodle.kept.value).hasSize(1)
+            moodle.hidesQuiz = false
+            moodle.state = AttemptState.Overdue
+            wait(moodle, 310)
+            assertThat(waiting.ended.first()).isNull()
+            assertThat(moodle.kept.value).hasSize(1)
+        }
+        val endless = Moodle()
+        waiting(endless, meanwhile = { hidesQuiz = true }) { waiting ->
+            wait(endless, 3_600)
+            assertThat(waiting.ended.first()).isNull()
+            assertThat(endless.kept.value).hasSize(1)
         }
     }
 

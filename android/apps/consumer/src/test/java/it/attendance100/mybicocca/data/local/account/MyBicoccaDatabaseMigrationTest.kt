@@ -162,9 +162,14 @@ class MyBicoccaDatabaseMigrationTest {
                 "INSERT INTO elearning_quiz_attempt_answers (account_id, attempt_id, slot, fields_json, known_json) " +
                     "VALUES ('acc', 7, 1, '{\"q1:answer\":\"one\"}', NULL)",
             )
+            db.execSQL(
+                "INSERT INTO elearning_quizzes (account_id, quiz_id, course_id, name, grace_period_seconds) " +
+                    "VALUES ('acc', 51, 3, 'Other', 86400)",
+            )
         }
         open { db ->
             val dao = db.elearningQuizDao()
+            assertThat(dao.observe("acc", 51).first()?.gracePeriodSeconds).isNull()
             val old = dao.observeAllAnswers("acc").first().single()
             assertThat(old.fieldsJson).isEqualTo("{\"q1:answer\":\"one\"}")
             assertThat(old.quizId).isNull()
