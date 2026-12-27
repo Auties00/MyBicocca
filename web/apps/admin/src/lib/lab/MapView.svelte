@@ -6,12 +6,14 @@
 	/* eslint-disable svelte/prefer-svelte-reactivity -- built anew on each run, never changed in place */
 	import type { Edit, Item } from '@mybicocca/lab-server/protocol';
 	import { onMount } from 'svelte';
+	import { hueOf, initials } from '#lib/ui/avatar.ts';
 	import { demoLab } from './demo.ts';
 	import {
 		draw,
 		gridImage,
 		pathsOf,
 		readPalette,
+		WRITING,
 		type Palette,
 		type Pen,
 		type Scene
@@ -31,10 +33,25 @@
 		type Snap
 	} from './geometry.ts';
 	import { cornerAt, hit, type Clickable } from './hit.ts';
+	import { lateUnsaved } from './unsaved.svelte.ts';
+	import type { Flights } from './beacon/flight.svelte.ts';
+	import { beaconModel } from './beacon/model.svelte.ts';
 	import { deletion, doubledBeacons, freeName } from './items.ts';
+	import { openedBy } from './others.ts';
+	import { pictures } from './pictures.svelte.ts';
 	import type { Lab } from './lab.ts';
 	import MapControls from './MapControls.svelte';
 	import Self from './MapView.svelte';
+	import {
+		facesWidth,
+		markSize,
+		MARKS,
+		placeNames,
+		spacingOf,
+		Sprites,
+		type FaceLook,
+		type Named
+	} from './marks.ts';
 	import {
 		extent,
 		framing,
@@ -43,34 +60,52 @@
 		stripAt,
 		toDrawing,
 		toPlan,
+		toScreen,
 		zoomed,
 		type Camera,
 		type Point,
 		type Strip
 	} from './stack.ts';
 
-	let { lab }: { lab: Lab } = $props();
+	interface Props {
+		lab: Lab;
+		/** How much of the map's right side something else lies over, in pixels. */
+		cover?: number;
+		/** Told where a beacon's mark is, so that it can fly from there. */
+		flights?: Flights;
+	}
+
+	let { lab, cover = 0, flights }: Props = $props();
 
 	const { venue, editor, walkable, readonly } = $derived(lab);
 
 	/** Pixels around an item that still count as on it. */
 	const REACH = 11;
 	const SNAP = 10;
-	const WIDE = { left: 104, right: 24, top: 24, bottom: 68 };
-	const NARROW = { left: 32, right: 12, top: 72, bottom: 72 };
+	const WIDE = { left: 104, right: 24, top: 28, bottom: 76 };
+	const NARROW = { left: 32, right: 12, top: 76, bottom: 76 };
+	/** Pixels per metre from which checkpoints and rooms are named, if there is room. */
+	const NAMED = { checkpoint: 6, room: 14 };
 
 	let host = $state<HTMLElement>();
 	let canvas = $state<HTMLCanvasElement>();
 	let palette = $state.raw<Palette>();
 	let size = $state.raw({ width: 0, height: 0 });
+	let ratio = $state(1);
+	const narrow = $derived(size.width <= 800);
 	/** Room for the controls that lie over the map. */
-	const margin = $derived(size.width < 600 ? NARROW : WIDE);
+	const margin = $derived(narrow ? NARROW : { ...WIDE, right: WIDE.right + cover });
+	const middle = $derived({
+		x: (size.width - (narrow ? 0 : cover)) / 2,
+		y: size.height / 2
+	});
 	let camera = $state.raw<Camera | null>(null);
 	let pointer = $state.raw<Point | null>(null);
 	let hover = $state<string | null>(null);
 	let pen = $state.raw<Pen | null>(null);
 	let box = $state.raw<[Point, Point] | null>(null);
 	let draft = $state.raw<ReadonlyMap<string, Fields>>(new Map());
+	let pulse = $state.raw<{ key: string; colour: string; t: number } | null>(null);
 	let spaceDown = $state(false);
 	let panning = $state(false);
 	/** Clicking the map focuses it for the keyboard, but the focus ring is for those who tab to it. */
@@ -91,6 +126,9 @@
 	const strips = $derived(stack(venue.items.floor.values(), drawnBoxes(venue.items.line.values())));
 	const paths = $derived(pathsOf(strips, venue.items.line.values()));
 	const doubled = $derived(doubledBeacons(venue.items.beacon.values()));
+	const doubles = $derived(new Map([...doubled].map(([id, same]) => [id, same.map((b) => b.id)])));
+	const unsaved = lateUnsaved(() => venue);
+	const waiting = $derived(new Set(unsaved().keys()));
 	const beacons = $derived(
 		[...venue.items.beacon.values()].filter((b) => b.fields.x != null && b.fields.y != null)
 	);
@@ -115,6 +153,90 @@
 				}
 			])
 		);
+	});
+
+	const others = $derived(openedBy(venue, lab.me.id));
+	/** Their faces, ready to be drawn. */
+	const open = $derived.by(() => {
+		const out = new Map<string, FaceLook[]>();
+		if (!palette) return out;
+		for (const [key, people] of others)
+			out.set(
+				key,
+				people.map(({ id }) => {
+					const sha = venue.profiles.get(id)?.picture;
+					return {
+						id,
+						initials: initials(venue.nameOf(id)),
+						colour: palette!.faces.get(hueOf(id))!,
+						picture: sha ? pictures.get(lab.api.pictureUrl(sha)) : undefined
+					};
+				})
+			);
+		return out;
+	});
+
+	const sprites = $derived.by(() => {
+		void beaconModel.version;
+		return palette && new Sprites(palette, ratio);
+	});
+
+	const spacing = $derived(spacingOf(beacons));
+	const mark = $derived(camera ? markSize(spacing, camera.scale) : MARKS.whole);
+	const nameRooms = $derived(!!camera && camera.scale >= NAMED.room);
+	const nameCheckpoints = $derived(!!camera && camera.scale >= NAMED.checkpoint);
+
+	/** What could be named now, the most important first. */
+	const named = $derived.by((): Named[] => {
+		if (!sprites) return [];
+		const stripOf = new Map(strips.map((s) => [s.floor, s]));
+		const { layers } = editor;
+		const one = (
+			key: string,
+			floor: string | null | undefined,
+			at: Point,
+			text: string,
+			reach: number,
+			{ weight, size }: { weight: number; size: number }
+		): Named[] => {
+			const strip = floor ? stripOf.get(floor) : undefined;
+			if (!strip) return [];
+			const faces = mark === MARKS.dot ? 0 : (others.get(key)?.length ?? 0);
+			// A room has no mark: the faces go on its name's left, so it needs room for them.
+			const beside = reach || !faces ? 0 : 2 * facesWidth(faces);
+			const width = sprites.width(text, weight, size) + beside;
+			return [{ key, at: toDrawing(strip, at), text, width, height: size + 2, reach, faces }];
+		};
+		const beaconName = ({ id, fields: f }: Item<'beacon'>) =>
+			one(`beacon ${id}`, f.floor, { x: f.x!, y: f.y! }, f.label, mark / 2, WRITING.beacon);
+		return [
+			...(layers.beacons ? beacons.flatMap(beaconName) : []),
+			...(layers.checkpoints
+				? checkpoints.flatMap(({ id, fields: f }) =>
+						one(`checkpoint ${id}`, f.floor, f, f.name, 8, WRITING.checkpoint)
+					)
+				: []),
+			...(layers.rooms && nameRooms
+				? rooms.flatMap(({ id, fields: f }) =>
+						f.number || editor.tool === 'room'
+							? one(`room ${id}`, f.floor, f, f.number || f.use || 'room', 0, WRITING.room)
+							: []
+					)
+				: [])
+		];
+	});
+
+	/** Names are placed anew at every quarter doubling, so they don't jump about while zooming. */
+	const step = $derived(camera ? Math.floor(4 * Math.log2(camera.scale)) : 0);
+	const names = $derived.by(() => {
+		const placed = placeNames(named, 2 ** (step / 4));
+		for (const key of placed.keys())
+			if (
+				(mark === MARKS.dot && key.startsWith('beacon ')) ||
+				(!nameCheckpoints && key.startsWith('checkpoint '))
+			)
+				placed.delete(key);
+		return placed;
 	});
 
 	const images = new WeakMap<object, { palette: Palette; image: HTMLCanvasElement }>();
@@ -150,7 +272,15 @@
 			lineOf: (id) => venue.get('line', id),
 			route: routeId === undefined ? undefined : venue.get('route', routeId),
 			checkpointOf: (id) => venue.get('checkpoint', id),
-			doubled: new Set(doubled.keys()),
+			beaconOf: (id) => venue.get('beacon', id),
+			doubled: doubles,
+			mark,
+			names,
+			waiting,
+			open,
+			pulse,
+			find: (key) => venue.find(key),
+			left: margin.left,
 			draft,
 			layers: { ...editor.layers },
 			selection: editor.selection,
@@ -161,25 +291,81 @@
 		}
 	);
 
+	/**
+	 * What the next frame draws, if anything. A frame that is already asked for is never taken back, and
+	 * one more follows each: an animation changes the scene at the start of a frame, which would put the
+	 * drawing off until it ends.
+	 */
+	let next: {
+		context: CanvasRenderingContext2D;
+		now: Scene;
+		colours: Palette;
+		made: Sprites;
+	} | null;
+	let asked = 0;
+
+	function paint(): void {
+		asked = 0;
+		if (!next) return;
+		const { context, now, colours, made } = next;
+		next = null;
+		asked = requestAnimationFrame(paint);
+		// Dragged to a screen with another density.
+		if (ratio !== devicePixelRatio) ratio = devicePixelRatio;
+		const [w, h] = [now.width, now.height].map((v) => Math.round(v * ratio));
+		if (context.canvas.width !== w) context.canvas.width = w;
+		if (context.canvas.height !== h) context.canvas.height = h;
+		draw(context, now, colours, made);
+	}
+
 	$effect(() => {
-		const [context, now, colours] = [canvas?.getContext('2d'), scene, palette];
-		if (!context || !now || !colours || !now.width) return;
-		const frame = requestAnimationFrame(() => {
-			const [w, h] = [now.width, now.height].map((v) => Math.round(v * devicePixelRatio));
-			if (context.canvas.width !== w) context.canvas.width = w;
-			if (context.canvas.height !== h) context.canvas.height = h;
-			draw(context, now, colours);
-		});
-		return () => cancelAnimationFrame(frame);
+		const [context, now, colours, made] = [canvas?.getContext('2d'), scene, palette, sprites];
+		if (!context || !now || !colours || !made || !now.width) return;
+		next = { context, now, colours, made };
+		asked ||= requestAnimationFrame(paint);
+	});
+
+	$effect(() => () => cancelAnimationFrame(asked));
+
+	/** Draws the marks and names of closer views ahead, so that the first zoom doesn't stop for them. */
+	$effect(() => {
+		const [made, colours, all] = [sprites, palette, beacons];
+		if (!made || !colours || beaconModel.kind === 'loading') return;
+		const jobs = [
+			...[MARKS.small, MARKS.whole].flatMap((px) =>
+				all.slice(0, 20).map(
+					({ id }) =>
+						() =>
+							void made.beacon(id, px, 'rest', false)
+				)
+			),
+			...all.map(({ fields }) => () => {
+				const colour = fields.status === 'mounted' ? colours.text : colours.muted;
+				made.text(fields.label, { ...WRITING.beacon, colour, ground: colours.paper });
+			})
+		];
+		const work = () => {
+			const until = performance.now() + 4;
+			while (jobs.length > 0 && performance.now() < until) jobs.shift()!();
+			if (jobs.length > 0) timer = setTimeout(work, 20);
+		};
+		let timer = setTimeout(work, 400);
+		return () => clearTimeout(timer);
 	});
 
 	onMount(() => {
 		const read = () => (palette = readPalette(host!));
 		read();
-		void document.fonts.ready.then(read);
+		beaconModel.load();
+		// Text on a canvas doesn't wait for its font, or ask for it.
+		void Promise.all([500, 700].map((w) => document.fonts.load(`${w} 12px 'Lab Roboto'`))).then(
+			read,
+			() => undefined
+		);
 		const theme = matchMedia('(prefers-color-scheme: dark)');
 		theme.addEventListener('change', read);
 		const resize = new ResizeObserver(([entry]) => {
+			ratio = devicePixelRatio;
 			const { width, height } = entry.contentRect;
 			size = { width, height };
 		});
@@ -196,6 +382,22 @@
 	$effect(() => {
 		if (!looked && strips.length > 0 && size.width > 0)
 			camera = framing(extent(strips), size, margin);
+	});
+
+	$effect(() => {
+		if (!flights) return;
+		flights.markOf = (id) => {
+			const f = venue.get('beacon', id)?.fields;
+			const strip = strips.find((s) => s.floor === f?.floor);
+			if (!strip || !camera || !canvas || !editor.layers.beacons || f?.x == null || f.y == null)
+				return null;
+			const p = toScreen(camera, toDrawing(strip, { x: f.x, y: f.y }));
+			const { left, top } = canvas.getBoundingClientRect();
+			const right = size.width - (narrow ? 0 : cover);
+			if (p.x < 0 || p.y < 0 || p.x > right || p.y > size.height) return null;
+			return { x: left + p.x, y: top + p.y, size: mark, clip: [top, top + size.height] };
+		};
+		return () => (flights.markOf = null);
 	});
 
 	let flight = 0;
@@ -248,18 +450,81 @@
 		}
 	}
 
+	/** Brings some places into view, with a little around them. */
+	function flyTo(places: { floor: string; points: Point[] }[]): boolean {
+		const spots = places.flatMap(({ floor, points }) => {
+			const strip = strips.find((s) => s.floor === floor);
+			return strip ? points.map((p) => toDrawing(strip, p)) : [];
+		});
+		if (spots.length === 0) return false;
+		const [x0, y0, x1, y1] = boxOf(spots.flatMap((p) => [p.x, p.y]));
+		const around = 6;
+		fly(framing([x0 - around, y0 - around, x1 + around, y1 + around], size, margin));
+		return true;
+	}
+
 	$effect(() => {
 		const wanted = editor.shown;
 		if (!wanted || !camera) return;
 		editor.shown = null;
-		const spots = spotsOf(wanted.key).flatMap(({ floor, points }) => {
-			const strip = strips.find((s) => s.floor === floor);
-			return strip ? points.map((p) => toDrawing(strip, p)) : [];
-		});
-		if (spots.length === 0) return;
-		const [x0, y0, x1, y1] = boxOf(spots.flatMap((p) => [p.x, p.y]));
-		const around = 6;
-		fly(framing([x0 - around, y0 - around, x1 + around, y1 + around], size, margin));
+		flyTo(spotsOf(wanted.key));
+	});
+
+	let pulsing = 0;
+	const PULSE_MS = 1800;
+
+	/** Rings around an item for a moment, in the colour of whoever has it open. */
+	function pointOut(key: string, colour: string): void {
+		cancelAnimationFrame(pulsing);
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const began = performance.now();
+		const step = (now: number) => {
+			const t = Math.max(now - began, 0) / PULSE_MS;
+			pulse = t < 1 ? { key, colour, t: still ? 0.2 : t } : null;
+			if (pulse) pulsing = requestAnimationFrame(step);
+		};
+		pulsing = requestAnimationFrame(step);
+	}
+
+	$effect(() => {
+		const to = editor.visited;
+		if (!to || !camera || !palette) return;
+		editor.visited = null;
+		const { floor, x, y, item } = to.at;
+		// What they have open may be far from the middle of what they see.
+		if (item && flyTo(spotsOf(item))) pointOut(item, palette.faces.get(hueOf(to.who))!);
+		else flyTo([{ floor, points: [{ x, y }] }]);
+	});
+
+	/** Where the others see me: the middle of what I see, and the last item I chose. */
+	const spot = $derived.by(() => {
+		const seen = camera && planAt(middle);
+		if (!seen) return null;
+		const [x0, y0, x1, y1] = seen.strip.bounds;
+		const within = (v: number, low: number, high: number) =>
+			Math.round(10 * Math.min(Math.max(v, low), high)) / 10;
+		return {
+			floor: seen.strip.floor,
+			x: within(seen.x, x0, x1),
+			y: within(seen.y, y0, y1),
+			item: [...editor.selection].at(-1) ?? null
+		};
+	});
+
+	const SETTLED_MS = 150;
+
+	$effect(() => {
+		const [to, now] = [venue, spot];
+		const timer = setTimeout(() => to.moveTo(now), SETTLED_MS);
+		return () => clearTimeout(timer);
+	});
+
+	$effect(() => {
+		const from = venue;
+		return () => {
+			cancelAnimationFrame(pulsing);
+			from.moveTo(null);
+		};
 	});
 
 	const at = (event: { clientX: number; clientY: number }): Point => {
@@ -295,7 +560,8 @@
 			floors.get(spot.strip.floor)!,
 			editor.routing ? ONLY_CHECKPOINTS : editor.layers,
 			REACH / camera.scale,
-			camera.scale > 14 ? REACH / camera.scale : 0
+			nameRooms ? REACH / camera.scale : 0,
+			Math.max(REACH, mark * 0.45) / camera.scale
 		);
 	}
 
@@ -638,9 +904,8 @@
 	}
 
 	function zoom(factor: number, around?: Point): void {
-		const middle = around ?? { x: size.width / 2, y: size.height / 2 };
 		looked = true;
-		if (camera) camera = zoomed(camera, middle, factor);
+		if (camera) camera = zoomed(camera, around ?? middle, factor);
 	}
 
 	/** Not passive, so the page itself doesn't zoom or scroll. */
@@ -690,6 +955,8 @@
 			event.preventDefault();
 			spaceDown = true;
 		} else if (key === 'Escape') {
+			// It closes an open list or menu first.
+			if (document.querySelector('[popover]:popover-open:not([aria-hidden])')) return;
 			if (gesture) cancel();
 			else if (pen?.points.length) pen = null;
 			else if (editor.placing || editor.routing) editor.placing = editor.routing = null;
@@ -753,8 +1020,7 @@
 
 	const nearest = $derived.by(() => {
 		if (!camera) return null;
-		const middle = fromScreen(camera, { x: size.width / 2, y: size.height / 2 });
-		return stripAt(strips, middle.y)?.floor ?? null;
+		return stripAt(strips, fromScreen(camera, middle).y)?.floor ?? null;
 	});
 </script>
 
@@ -764,7 +1030,7 @@
 	onblur={() => (spaceDown = false)}
 />
 
-<div class="map" bind:this={host}>
+<div class="map" bind:this={host} style:--cover="{narrow ? 0 : cover}px">
 	<canvas
 		bind:this={canvas}
 		tabindex="0"
@@ -806,7 +1072,8 @@
 		position: relative;
 		overflow: hidden;
 		min-block-size: 0;
-		background: var(--surface-sunken);
+		background: var(--map-ground);
+		container: map / inline-size;
 	}
 
 	canvas {
@@ -824,19 +1091,20 @@
 
 	.hint {
 		position: absolute;
-		inset-block-start: 12px;
-		inset-inline: 72px 12px;
+		inset-block-start: 14px;
+		inset-inline: 72px calc(12px + var(--cover));
 		inline-size: fit-content;
 		margin-inline: auto;
-		padding: 6px 12px;
+		padding: 8px 16px;
 		border-radius: var(--r-xs);
 		background: var(--text);
 		color: var(--bg);
-		font: var(--type-ui);
+		font: var(--type-ui-strong);
+		text-wrap: balance;
 		pointer-events: none;
 	}
 
-	@media (max-width: 800px) {
+	@container map (max-width: 800px) {
 		.hint {
 			inset-block: auto 72px;
 			inset-inline: 12px;

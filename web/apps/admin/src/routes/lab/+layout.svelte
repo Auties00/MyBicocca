@@ -1,17 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Role } from '@mybicocca/lab-server/protocol';
-	import IconX from '~icons/ph/x';
+	import IconX from '~icons/ph/x-bold';
+	import '#lib/ui/theme.css';
 	import { ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
+	import Here from '#lib/lab/Here.svelte';
 	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Tooltip from '#lib/ui/Tooltip.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -80,6 +84,8 @@
 		untrack(() => walkable.adopt(grids));
 	});
 
+	let width = $state(0);
+
 	const PAGES = [
 		['/lab', 'Map'],
 		['/lab/recordings', 'Recordings'],
@@ -96,8 +102,8 @@
 	}}
 />
 
-<div class="lab" data-page-fill="viewport">
-	<header>
+<div class="lab lab-theme" data-page-fill="viewport">
+	<header bind:clientWidth={width}>
 		<h1>{lab?.building ?? 'Lab'}</h1>
 		<nav aria-label="Lab">
 			{#each PAGES as [path, name] (path)}
@@ -109,7 +115,17 @@
 				</a>
 			{/each}
 		</nav>
-		{#if lab}<Status {lab} />{/if}
+		{#if lab}
+			<div class="now">
+				<Here
+					{lab}
+					most={width < 480 ? 3 : width < 800 ? 4 : 6}
+					onmap={() => void goto(resolve('/lab'))}
+					onphones={() => void goto(resolve('/lab/phones'))}
+				/>
+				<Status {lab} />
+			</div>
+		{/if}
 	</header>
 
 	{#if lab}
@@ -131,6 +147,7 @@
 			<Button variant="primary" onclick={start}>Try again</Button>
 		</div>
 	{/if}
+	<Tooltip />
 </div>
 
 <style>
@@ -143,53 +160,54 @@
 	header {
 		display: flex;
 		align-items: center;
-		gap: 20px;
-		min-block-size: 48px;
-		padding-inline: 16px;
-		border-block-end: 1px solid var(--hairline);
+		gap: 4px 20px;
+		min-block-size: 54px;
+		padding-inline: 20px 18px;
+		border-block-end: 1px solid var(--border);
 		background: var(--surface);
-	}
-
-	header > :global(.status) {
-		margin-inline-start: auto;
 	}
 
 	h1 {
 		font: var(--type-title-s);
+		font-size: 1.125rem;
 	}
 
 	nav {
 		display: flex;
-		align-self: stretch;
+		gap: 2px;
 	}
 
 	nav a {
-		position: relative;
 		display: grid;
 		align-items: center;
-		padding-inline: 10px;
+		min-block-size: 36px;
+		padding-inline: 13px;
+		border-radius: 12px;
 		color: var(--text-muted);
-		font: var(--type-ui);
+		font: var(--type-ui-strong);
 		text-decoration: none;
 	}
 
-	nav a:hover,
-	nav a[aria-current] {
+	nav a:hover {
+		background: var(--surface-hover);
 		color: var(--text);
 	}
 
-	nav a[aria-current]::after {
-		content: '';
-		position: absolute;
-		inset: auto 10px -1px;
-		block-size: 2px;
-		border-radius: 1px;
-		background: var(--accent);
+	nav a[aria-current] {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.now {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		margin-inline-start: auto;
 	}
 
 	.notice {
 		position: fixed;
-		inset-block-end: 68px;
+		inset-block-end: 76px;
 		inset-inline: 16px;
 		z-index: var(--z-band);
 		display: flex;
@@ -198,8 +216,8 @@
 		inline-size: fit-content;
 		max-inline-size: 60ch;
 		margin-inline: auto;
-		padding: 8px 8px 8px 16px;
-		border-radius: var(--r-sm);
+		padding: 8px 8px 8px 18px;
+		border-radius: var(--r-md);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-overlay);
 		font: var(--type-ui);
@@ -213,33 +231,26 @@
 		padding: 24px;
 	}
 
-	@media (max-width: 800px) {
-		header {
-			gap: 8px;
-			padding-inline: 12px;
-		}
-
-		header :global(.people) {
-			display: none;
-		}
-	}
-
-	@media (max-width: 480px) {
+	@media (max-width: 640px) {
 		header {
 			flex-wrap: wrap;
-			row-gap: 0;
+			padding: 4px 8px 6px 16px;
 		}
 
-		h1,
-		header > :global(.status) {
-			padding-block-start: 10px;
+		.now {
+			gap: 8px;
+			padding-inline-end: 6px;
 		}
 
 		nav {
 			order: 1;
 			flex-basis: 100%;
-			block-size: 40px;
-			margin-inline: -10px;
+			justify-content: space-between;
+			margin-inline-start: -8px;
+		}
+
+		nav a {
+			min-block-size: 44px;
 		}
 	}
 </style>

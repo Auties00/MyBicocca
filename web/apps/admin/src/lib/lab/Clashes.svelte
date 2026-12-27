@@ -42,17 +42,17 @@
 					{#if clash.field}
 						<p>
 							Now: {valueText(clash.field, clash.keptValue, venue)}
-							<span class="muted">({clash.keptBy})</span>
+							<span class="muted">({venue.nameOf(clash.keptBy)})</span>
 						</p>
 						<p>
 							Replaced: {valueText(clash.field, clash.lostValue, venue)}
-							<span class="muted">({clash.lostBy})</span>
+							<span class="muted">({venue.nameOf(clash.lostBy)})</span>
 						</p>
 					{:else}
 						<p>
 							{clash.lostValue === null
-								? `${clash.lostBy} deleted it, ${clash.keptBy} changed it meanwhile, so it is back.`
-								: `${clash.keptBy} deleted it while ${clash.lostBy} was changing it.`}
+								? `${venue.nameOf(clash.lostBy)} deleted it, ${venue.nameOf(clash.keptBy)} changed it meanwhile, so it is back.`
+								: `${venue.nameOf(clash.keptBy)} deleted it while ${venue.nameOf(clash.lostBy)} was changing it.`}
 						</p>
 					{/if}
 					{#if !readonly}
@@ -79,7 +79,7 @@
 
 <style>
 	details {
-		margin: 12px 12px 0;
+		margin: 14px 14px 0;
 		border-radius: var(--r-sm);
 		background: var(--warning-container);
 		color: var(--on-warning-container);
@@ -87,8 +87,9 @@
 	}
 
 	summary {
-		padding: 8px 12px;
+		padding: 10px 14px;
 		border-radius: inherit;
+		font: var(--type-ui-strong);
 		cursor: pointer;
 	}
 
@@ -97,7 +98,7 @@
 		gap: 12px;
 		max-block-size: 40dvh;
 		overflow-y: auto;
-		padding: 4px 12px 12px;
+		padding: 4px 14px 14px;
 	}
 
 	li {

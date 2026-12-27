@@ -1,33 +1,57 @@
-import type { AreaUse, Grid, Item, LineLayer } from '@mybicocca/lab-server/protocol';
+import type { AnyItem, AreaUse, Grid, Item, LineLayer } from '@mybicocca/lab-server/protocol';
+import { AVATAR_INK, avatarColour, HUES } from '#lib/ui/avatar.ts';
 import type { Fields } from './edits.ts';
 import type { Layer, Tool } from './editor.svelte.ts';
+import { haloOf, haloPath, haloShare } from './beacon/halo.ts';
 import { pointsOf, type Snap } from './geometry.ts';
+import {
+	CHOSEN_MARK,
+	facesBefore,
+	facesBeside,
+	MARKS,
+	type FaceLook,
+	type Sprites,
+	type TextStyle
+} from './marks.ts';
 import { height, toDrawing, toScreen, type Camera, type Point, type Strip } from './stack.ts';
 import { decode } from './walkable/rasterise.ts';
 
 const COLOURS = {
-	paper: '--surface',
-	edge: '--border',
-	wall: '--text',
-	opening: '--text-subtle',
-	stairs: '--text-muted',
+	paper: '--map-paper',
+	ground: '--map-ground',
+	edge: '--map-edge',
+	wall: '--map-wall',
+	opening: '--map-opening',
+	stairs: '--map-stairs',
 	text: '--text',
-	muted: '--text-muted',
+	muted: '--map-text',
 	accent: '--accent',
-	onAccent: '--on-accent',
-	halo: '--surface',
-	idle: '--text-subtle',
-	checkpoint: '--info',
-	selected: '--focus',
-	bad: '--danger-solid',
-	corridor: '--info-solid',
-	room: '--success-solid',
-	steps: '--warning-graphic',
-	lift: '--violet',
+	selected: '--accent-text',
+	warning: '--warning-graphic',
+	halo: '--halo',
+	haloLine: '--halo-line',
+	haloHover: '--halo-hover',
+	haloHoverLine: '--halo-hover-line',
+	haloOff: '--halo-off',
+	haloOffLine: '--halo-off-line',
+	dot: '--halo-dot',
+	shadow: '--case-shadow',
+	tape: '--tape',
+	tapeEdge: '--tape-edge',
+	tapeText: '--tape-text',
+	corridor: '--area-corridor',
+	room: '--area-room',
+	steps: '--area-stairs',
+	lift: '--area-lift',
 	blocked: '--danger-solid'
 } as const;
 
-export type Palette = Record<keyof typeof COLOURS, string> & { font: string };
+export type Palette = Record<keyof typeof COLOURS, string> & {
+	font: string;
+	/** The colour of each person without a picture, by hue. */
+	faces: ReadonlyMap<number, string>;
+	onFace: string;
+};
 
 /** The design tokens as colours a canvas takes, for the theme `host` is shown in. */
 export function readPalette(host: HTMLElement): Palette {
@@ -35,10 +59,14 @@ export function readPalette(host: HTMLElement): Palette {
 	host.append(probe);
 	const style = getComputedStyle(probe);
 	const palette = { font: getComputedStyle(host).fontFamily } as Palette;
-	for (const [name, token] of Object.entries(COLOURS)) {
-		probe.style.color = `var(${token})`;
-		palette[name as keyof typeof COLOURS] = style.color;
-	}
+	const read = (colour: string) => {
+		probe.style.color = colour;
+		return style.color;
+	};
+	for (const [name, token] of Object.entries(COLOURS))
+		palette[name as keyof typeof COLOURS] = read(`var(${token})`);
+	palette.faces = new Map(HUES.map((hue) => [hue, read(avatarColour(hue))]));
+	palette.onFace = read(AVATAR_INK);
 	probe.remove();
 	return palette;
 }
@@ -128,8 +156,22 @@ export interface Scene {
 	lineOf: (id: string) => Item<'line'> | undefined;
 	route: Item<'route'> | undefined;
 	checkpointOf: (id: string) => Item<'checkpoint'> | undefined;
-	/** Beacons that share a broadcast ID with another. */
-	doubled: ReadonlySet<string>;
+	/** For each beacon that shares a broadcast ID, the ids of the others. */
+	doubled: ReadonlyMap<string, readonly string[]>;
+	beaconOf: (id: string) => Item<'beacon'> | undefined;
+	/** How large beacons are now, one of `MARKS`. */
+	mark: number;
+	/** Where the names that fit go, from the middle of their marks. */
+	names: ReadonlyMap<string, Point>;
+	/** Keys of items with changes that aren't saved yet. */
+	waiting: ReadonlySet<string>;
+	/** Who else has which item open, by its key. */
+	open: ReadonlyMap<string, readonly FaceLook[]>;
+	/** An item pointed out for a moment, `t` of the way through. */
+	pulse: { key: string; colour: string; t: number } | null;
+	find: (key: string) => AnyItem | undefined;
+	/** Room left beside the drawing for the floors' names. */
+	left: number;
 	/** Fields being dragged, by item key. */
 	draft: ReadonlyMap<string, Fields>;
 	layers: Record<Layer, boolean>;
@@ -140,10 +182,19 @@ export interface Scene {
 	box: [Point, Point] | null;
 }
 
-const LABEL_SCALE = 6;
-const ROOM_SCALE = 14;
+/** The sizes and weights of what is written on the map. */
+export const WRITING = {
+	beacon: { weight: 700, size: 12 },
+	checkpoint: { weight: 500, size: 11 },
+	room: { weight: 500, size: 11 }
+} as const;
 
-export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palette): void {
+export function draw(
+	ctx: CanvasRenderingContext2D,
+	scene: Scene,
+	palette: Palette,
+	sprites: Sprites
+): void {
 	const { camera, strips, layers, selection } = scene;
 	const ratio = ctx.canvas.width / scene.width;
 	const view = () => ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -164,6 +215,10 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palet
 		const strip = floor ? stripOf.get(floor) : undefined;
 		return strip ? toScreen(camera, toDrawing(strip, p)) : null;
 	};
+	const visible = (p: Point, r = 40) =>
+		p.x > -r && p.y > -r && p.x < scene.width + r && p.y < scene.height + r;
+	const write = (text: string, at: Point, style: Omit<TextStyle, 'ground'>) =>
+		sprites.put(ctx, sprites.text(text, { ...style, ground: palette.paper }), at);
 	const now = <T extends object>(key: string, fields: T): T => {
 		const moved = scene.draft.get(key);
 		return moved ? { ...fields, ...moved } : fields;
@@ -268,16 +323,15 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palet
 	if (layers.rooms) {
 		for (const room of scene.rooms) {
 			const key = `room ${room.id}`;
-			const f = now(key, room.fields);
 			const chosen = selection.has(key) || scene.hover === key;
-			if (!chosen && (camera.scale < ROOM_SCALE || (!f.number && scene.tool !== 'room'))) continue;
+			if (!chosen && !scene.names.has(key)) continue;
+			const f = now(key, room.fields);
 			const at = spot(f.floor, f);
-			if (!at) continue;
-			label(ctx, palette, at.x, at.y, f.number || f.use || 'room', {
-				colour: chosen ? palette.selected : palette.muted,
-				weight: 500,
-				size: 11
-			});
+			if (at && visible(at))
+				write(f.number || f.use || 'room', at, {
+					...WRITING.room,
+					colour: chosen ? palette.selected : palette.muted
+				});
 		}
 	}
 
@@ -290,73 +344,195 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palet
 				return spot(f.floor, f);
 			})
 			.filter((p) => p !== null);
-		ctx.strokeStyle = palette.checkpoint;
+		const path = new Path2D();
+		stops.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
+		ctx.strokeStyle = palette.paper;
+		ctx.lineWidth = 6;
+		ctx.stroke(path);
+		ctx.strokeStyle = palette.tapeText;
 		ctx.lineWidth = 2.5;
 		ctx.setLineDash([8, 6]);
-		ctx.beginPath();
-		stops.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-		ctx.stroke();
+		ctx.stroke(path);
 		ctx.setLineDash([]);
 	}
 
 	if (layers.checkpoints) {
+		const px = scene.mark === MARKS.dot ? 11 : 15;
 		for (const cp of scene.checkpoints) {
 			const key = `checkpoint ${cp.id}`;
 			const f = now(key, cp.fields);
 			const at = spot(f.floor, f);
-			if (!at) continue;
+			if (!at || !visible(at)) continue;
 			const chosen = selection.has(key);
-			cross(ctx, at, chosen ? 8 : 5.5, chosen ? palette.selected : palette.checkpoint, palette, {
-				dashed: !f.measured
-			});
-			if (chosen || scene.hover === key || camera.scale >= LABEL_SCALE)
-				label(ctx, palette, at.x, at.y + 16, f.name, {
-					colour: chosen ? palette.selected : palette.checkpoint,
-					weight: 600,
-					size: 11
+			const large = chosen || scene.hover === key;
+			const size = large ? 19 : px;
+			sprites.put(ctx, sprites.cross(size, !!f.measured, chosen, scene.waiting.has(key)), at);
+			const name = scene.names.get(key) ?? (large ? { x: 0, y: 18 } : null);
+			if (name)
+				write(f.name, plus(at, name, large ? 4 : 0), {
+					...WRITING.checkpoint,
+					colour: chosen ? palette.selected : palette.tapeText
 				});
 		}
 	}
 
+	/** Several chosen ones stay small, or they would cover each other and the plan. */
+	const markPx = (key: string) => {
+		if (!key.startsWith('beacon ')) return scene.mark === MARKS.dot ? 11 : 15;
+		if (selection.has(key))
+			return selection.size > 1 ? Math.max(scene.mark, MARKS.small) : CHOSEN_MARK;
+		return scene.hover === key ? MARKS.whole : scene.mark;
+	};
+
 	if (layers.beacons) {
+		const place = (beacon: Item<'beacon'>) => {
+			const f = now(`beacon ${beacon.id}`, beacon.fields);
+			return f.x == null || f.y == null ? null : spot(f.floor, { x: f.x, y: f.y });
+		};
+		ctx.strokeStyle = palette.warning;
+		ctx.lineWidth = 2;
+		ctx.setLineDash([1, 5]);
+		for (const [id, others] of scene.doubled) {
+			for (const other of others) {
+				if (id > other) continue;
+				const [a, b] = [id, other].map((i) => scene.beaconOf(i)).map((i) => i && place(i));
+				if (!a || !b) continue;
+				ctx.beginPath();
+				ctx.moveTo(a.x, a.y);
+				ctx.lineTo(b.x, b.y);
+				ctx.stroke();
+			}
+		}
+		ctx.setLineDash([]);
+
+		const show = (beacon: Item<'beacon'>) => {
+			const at = place(beacon);
+			if (!at || !visible(at)) return;
+			const key = `beacon ${beacon.id}`;
+			const chosen = selection.has(key);
+			const pointed = scene.hover === key;
+			const up = beacon.fields.status === 'mounted';
+			const large = chosen || pointed;
+			const px = markPx(key);
+			const look = chosen ? 'chosen' : pointed ? 'hover' : up ? 'rest' : 'off';
+			const waiting = scene.waiting.has(key);
+			const from = scene.draft.has(key) && beacon.fields.x != null && beacon.fields.y != null;
+			if (from) {
+				const was = spot(beacon.fields.floor, { x: beacon.fields.x!, y: beacon.fields.y! });
+				if (was) moving(ctx, was, at, beacon.id, px, palette);
+			}
+			sprites.put(ctx, sprites.beacon(beacon.id, px, look, waiting), at);
+			if (scene.doubled.has(beacon.id))
+				sprites.put(ctx, sprites.warning(), { x: at.x + px * 0.42, y: at.y - px * 0.4 });
+			const name = scene.names.get(key) ?? (large ? { x: 0, y: scene.mark / 2 + 10 } : null);
+			if (name)
+				write(beacon.fields.label, plus(at, name, (px - scene.mark) / 2), {
+					...WRITING.beacon,
+					colour: chosen ? palette.selected : up || pointed ? palette.text : palette.muted
+				});
+		};
+		const above: Item<'beacon'>[] = [];
 		for (const beacon of scene.beacons) {
 			const key = `beacon ${beacon.id}`;
-			const f = now(key, beacon.fields);
-			if (f.x == null || f.y == null) continue;
-			const at = spot(f.floor, { x: f.x, y: f.y });
-			if (!at) continue;
-			const chosen = selection.has(key);
-			const live = f.status === 'mounted';
-			if (chosen) {
-				ctx.beginPath();
-				ctx.arc(at.x, at.y, 11, 0, 7);
-				ctx.strokeStyle = palette.selected;
-				ctx.lineWidth = 2.5;
-				ctx.stroke();
-			}
-			ctx.beginPath();
-			ctx.arc(at.x, at.y, scene.hover === key ? 7 : 6, 0, 7);
-			ctx.fillStyle = live ? palette.accent : palette.paper;
-			ctx.fill();
-			ctx.lineWidth = 2;
-			ctx.strokeStyle = live ? palette.halo : palette.idle;
-			ctx.stroke();
-			if (scene.doubled.has(beacon.id)) {
-				ctx.beginPath();
-				ctx.arc(at.x + 6, at.y - 6, 4, 0, 7);
-				ctx.fillStyle = palette.bad;
-				ctx.fill();
-				ctx.strokeStyle = palette.halo;
-				ctx.lineWidth = 1.5;
-				ctx.stroke();
-			}
-			if (chosen || scene.hover === key || camera.scale >= LABEL_SCALE)
-				label(ctx, palette, at.x, at.y - 16, f.label, {
-					colour: live ? palette.text : palette.muted,
-					weight: 600,
-					size: 12
-				});
+			if (selection.has(key) || scene.hover === key) above.push(beacon);
+			else show(beacon);
 		}
+		above.forEach(show);
+	}
+
+	/** Where an item is on screen, how large its mark is, and its outline if it has one. */
+	const placeOf = (key: string): { at: Point; px: number; outline?: Point[] } | null => {
+		const item = scene.find(key);
+		if (!item) return null;
+		if (item.kind === 'route') {
+			const first = item.fields.checkpoints.find((id) => scene.checkpointOf(id));
+			return first ? placeOf(`checkpoint ${first}`) : null;
+		}
+		if (item.kind === 'line' || item.kind === 'area') {
+			const f = now(key, item.fields);
+			const outline = pointsOf(f.points)
+				.map((p) => spot(f.floor, p))
+				.filter((p) => p !== null);
+			if (item.kind === 'area' && outline.length > 0) outline.push(outline[0]);
+			const [xs, ys] = [outline.map((p) => p.x), outline.map((p) => p.y)];
+			const middle = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+			return outline.length > 0 ? { at: { x: middle(xs), y: middle(ys) }, px: 0, outline } : null;
+		}
+		if (item.kind !== 'beacon' && item.kind !== 'checkpoint' && item.kind !== 'room') return null;
+		const f = now(key, item.fields);
+		const at = f.x == null || f.y == null ? null : spot(f.floor, { x: f.x, y: f.y });
+		return at && { at, px: markPx(key) };
+	};
+	const onLayer = (key: string): boolean => {
+		const item = scene.find(key);
+		switch (item?.kind) {
+			case 'beacon':
+				return layers.beacons;
+			case 'checkpoint':
+			case 'route':
+				return layers.checkpoints;
+			case 'room':
+				return layers.rooms;
+			case 'line':
+				return layers[item.fields.layer];
+			default:
+				return layers.walkable;
+		}
+	};
+	const follow = (points: readonly Point[]) => {
+		ctx.beginPath();
+		points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+	};
+
+	for (const [key, faces] of scene.open) {
+		const place = onLayer(key) ? placeOf(key) : null;
+		if (!place) continue;
+		const { at, px, outline } = place;
+		const item = scene.find(key);
+		const large = selection.has(key) || scene.hover === key;
+		const name = item?.kind === 'room' ? item.fields.number || item.fields.use || 'room' : null;
+		const unnamed = name !== null && !scene.names.has(key);
+		ctx.strokeStyle = faces[0].colour;
+		ctx.lineWidth = 2;
+		if (outline) {
+			follow(outline);
+			ctx.stroke();
+		}
+		if ((scene.mark === MARKS.dot || unnamed) && !large) {
+			if (outline) continue;
+			ctx.beginPath();
+			ctx.arc(at.x, at.y, px / 2 + 3.5, 0, 7);
+			ctx.stroke();
+			continue;
+		}
+		const { weight, size } = WRITING.room;
+		const spots =
+			name === null
+				? facesBeside(px, faces.length)
+				: facesBefore(sprites.width(name, weight, size), faces.length);
+		// From the back, so the first one is whole.
+		for (let i = spots.length - 1; i >= 0; i--) {
+			const more = i === 2 && faces.length > 3 ? faces.length - 2 : null;
+			sprites.put(ctx, sprites.face(more ?? faces[i]), {
+				x: at.x + spots[i].x,
+				y: at.y + spots[i].y
+			});
+		}
+	}
+
+	const pulsing = scene.pulse && placeOf(scene.pulse.key);
+	if (scene.pulse && pulsing) {
+		const wave = (scene.pulse.t * 2) % 1;
+		ctx.strokeStyle = scene.pulse.colour;
+		ctx.lineWidth = 3;
+		ctx.globalAlpha = 1 - wave ** 2;
+		if (pulsing.outline) follow(pulsing.outline);
+		else {
+			ctx.beginPath();
+			ctx.arc(pulsing.at.x, pulsing.at.y, pulsing.px / 2 + 5 + 16 * wave, 0, 7);
+		}
+		ctx.stroke();
+		ctx.globalAlpha = 1;
 	}
 
 	floorNames(ctx, scene, palette);
@@ -371,18 +547,61 @@ export function draw(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palet
 	}
 }
 
+/** A name's spot, pushed `more` further from its mark. */
+function plus(at: Point, name: Point, more: number): Point {
+	return {
+		x: at.x + name.x + Math.sign(name.x) * more,
+		y: at.y + name.y + Math.sign(name.y) * more
+	};
+}
+
+/** Where a dragged beacon was, and a crosshair on where it is now. */
+function moving(
+	ctx: CanvasRenderingContext2D,
+	was: Point,
+	at: Point,
+	id: string,
+	px: number,
+	palette: Palette
+): void {
+	ctx.strokeStyle = palette.selected;
+	ctx.lineWidth = 1.5;
+	ctx.setLineDash([4, 4]);
+	ctx.beginPath();
+	ctx.moveTo(was.x, was.y);
+	ctx.lineTo(at.x, at.y);
+	ctx.stroke();
+	ctx.save();
+	ctx.translate(was.x, was.y);
+	ctx.stroke(new Path2D(haloPath(haloOf(id), (px / 2) * haloShare(0))));
+	ctx.restore();
+	ctx.setLineDash([]);
+	const [near, far] = [px / 2 + 2, px / 2 + 14];
+	ctx.beginPath();
+	for (const [x, y] of [
+		[1, 0],
+		[-1, 0],
+		[0, 1],
+		[0, -1]
+	]) {
+		ctx.moveTo(at.x + x * near, at.y + y * near);
+		ctx.lineTo(at.x + x * far, at.y + y * far);
+	}
+	ctx.stroke();
+}
+
 /** Each floor's name beside it, kept on screen while its floor is. */
 function floorNames(ctx: CanvasRenderingContext2D, scene: Scene, palette: Palette): void {
 	const { camera, strips } = scene;
-	ctx.font = `600 15px ${palette.font}`;
+	ctx.font = `700 15px ${palette.font}`;
 	ctx.textAlign = 'right';
 	ctx.textBaseline = 'middle';
 	for (const s of strips) {
 		const middle = (s.top + height(s) / 2) * camera.scale + camera.y;
 		const edge = (s.bounds[0] - 0.6) * camera.scale + camera.x - 12;
 		ctx.lineWidth = 4;
-		ctx.strokeStyle = palette.halo;
-		const least = scene.width < 600 ? 24 : 76;
+		ctx.strokeStyle = palette.ground;
+		const least = scene.left - 24;
 		const x = Math.max(edge, least);
 		if (edge < least) ctx.strokeText(s.floor, x, middle);
 		ctx.fillStyle = palette.muted;
@@ -425,46 +644,4 @@ function handle(ctx: CanvasRenderingContext2D, at: Point, palette: Palette): voi
 	ctx.strokeStyle = palette.selected;
 	ctx.lineWidth = 1.5;
 	ctx.stroke();
-}
-
-/** A taped cross; dashed while its spot is only planned. */
-function cross(
-	ctx: CanvasRenderingContext2D,
-	at: Point,
-	r: number,
-	colour: string,
-	palette: Palette,
-	{ dashed }: { dashed: boolean }
-): void {
-	const path = new Path2D();
-	path.moveTo(at.x - r, at.y - r);
-	path.lineTo(at.x + r, at.y + r);
-	path.moveTo(at.x + r, at.y - r);
-	path.lineTo(at.x - r, at.y + r);
-	ctx.strokeStyle = palette.halo;
-	ctx.lineWidth = 5;
-	ctx.stroke(path);
-	if (dashed) ctx.setLineDash([3, 3]);
-	ctx.strokeStyle = colour;
-	ctx.lineWidth = 2.25;
-	ctx.stroke(path);
-	ctx.setLineDash([]);
-}
-
-function label(
-	ctx: CanvasRenderingContext2D,
-	palette: Palette,
-	x: number,
-	y: number,
-	text: string,
-	{ colour, weight, size }: { colour: string; weight: number; size: number }
-): void {
-	ctx.font = `${weight} ${size}px ${palette.font}`;
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	ctx.lineWidth = 3.5;
-	ctx.strokeStyle = palette.halo;
-	ctx.strokeText(text, x, y);
-	ctx.fillStyle = colour;
-	ctx.fillText(text, x, y);
 }

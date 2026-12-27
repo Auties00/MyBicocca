@@ -3,10 +3,10 @@
 </script>
 
 <script lang="ts">
-	import IconArrowsOut from '~icons/ph/arrows-out';
-	import IconMinus from '~icons/ph/minus';
-	import IconPlus from '~icons/ph/plus';
-	import IconStack from '~icons/ph/stack';
+	import IconArrowsOut from '~icons/ph/arrows-out-bold';
+	import IconMinus from '~icons/ph/minus-bold';
+	import IconPlus from '~icons/ph/plus-bold';
+	import IconStack from '~icons/ph/stack-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import { demoLab } from './demo.ts';
 	import type { Layer } from './editor.svelte.ts';
@@ -42,10 +42,10 @@
 	];
 
 	const CLASSES = [
-		['Corridor', '--info-solid'],
-		['Room', '--success-solid'],
-		['Stairs', '--warning-graphic'],
-		['Lift', '--violet']
+		['Corridor', '--area-corridor'],
+		['Room', '--area-room'],
+		['Stairs', '--area-stairs'],
+		['Lift', '--area-lift']
 	];
 
 	const outdated = $derived(
@@ -66,14 +66,21 @@
 		<Button
 			variant="quiet"
 			icon={IconArrowsOut}
-			label="Show the whole building (0)"
+			label="Show the whole building"
+			keys="0"
 			onclick={() => onfloor(null)}
 		/>
 	</div>
 
 	<div class="group zoom">
-		<Button variant="quiet" icon={IconMinus} label="Zoom out (−)" onclick={() => onzoom(1 / 1.4)} />
-		<Button variant="quiet" icon={IconPlus} label="Zoom in (+)" onclick={() => onzoom(1.4)} />
+		<Button
+			variant="quiet"
+			icon={IconMinus}
+			label="Zoom out"
+			keys="−"
+			onclick={() => onzoom(1 / 1.4)}
+		/>
+		<Button variant="quiet" icon={IconPlus} label="Zoom in" keys="+" onclick={() => onzoom(1.4)} />
 	</div>
 
 	<div class="group">
@@ -115,7 +122,7 @@
 <style>
 	.controls {
 		position: absolute;
-		inset-inline: 12px;
+		inset-inline: 12px calc(12px + var(--cover, 0px));
 		inset-block-end: 12px;
 		display: flex;
 		flex-wrap: wrap;
@@ -126,19 +133,25 @@
 	.group {
 		display: flex;
 		gap: 2px;
-		padding: 3px;
-		border-radius: var(--r-sm);
-		background: var(--surface-raised);
+		padding: 5px;
+		border-radius: 18px;
+		background: var(--surface);
 		box-shadow: var(--elev-1);
 		pointer-events: auto;
+	}
+
+	.group > :global(button) {
+		min-inline-size: 38px;
+		min-block-size: 38px;
+		border-radius: 13px;
 	}
 
 	.position {
 		align-items: center;
 		margin-inline-start: auto;
-		padding-inline: 12px;
-		font: var(--type-ui);
-		font-variant-numeric: tabular-nums;
+		padding-inline: 16px;
+		color: var(--text-muted);
+		font: var(--type-meta);
 		pointer-events: none;
 	}
 
@@ -146,38 +159,39 @@
 		position-area: block-start span-inline-end;
 		position: fixed;
 		inset: auto;
-		margin: 0 0 8px;
-		min-inline-size: 200px;
-		padding: 6px;
-		border-radius: var(--r-sm);
+		margin: 0 0 10px;
+		min-inline-size: 220px;
+		padding: 8px;
+		border-radius: var(--r-md);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-overlay);
+		color: var(--text);
 		font: var(--type-ui);
 	}
 
 	.layers label {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		min-block-size: 32px;
-		padding-inline: 8px;
+		gap: 12px;
+		min-block-size: 36px;
+		padding-inline: 10px;
 		border-radius: var(--r-xs);
 	}
 
 	.layers label:hover {
-		background: var(--state-hover);
+		background: var(--surface-hover);
 	}
 
 	.layers input {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
 	.layers ul {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 4px 12px;
-		margin: 4px 8px;
+		margin: 6px 12px 8px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -185,25 +199,24 @@
 	.layers li {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.layers p {
-		max-inline-size: 24ch;
-		margin: 8px;
+		max-inline-size: 26ch;
+		margin: 8px 12px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
 
 	.swatch {
-		inline-size: 10px;
-		block-size: 10px;
-		border-radius: 2px;
-		opacity: 0.55;
+		inline-size: 12px;
+		block-size: 12px;
+		border-radius: 4px;
 	}
 
 	/* On a small screen two fingers zoom, and the coordinates would cover the map. */
-	@media (max-width: 800px) {
+	@container map (max-width: 800px) {
 		.controls {
 			inset-inline: 8px;
 			inset-block-end: 8px;

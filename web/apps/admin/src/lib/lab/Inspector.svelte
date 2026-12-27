@@ -3,13 +3,16 @@
 </script>
 
 <script lang="ts">
-	import type { AnyItem } from '@mybicocca/lab-server/protocol';
-	import IconBack from '~icons/ph/arrow-left';
-	import IconFind from '~icons/ph/crosshair';
-	import IconPin from '~icons/ph/map-pin';
-	import IconTrash from '~icons/ph/trash';
+	import type { AnyItem, Edit } from '@mybicocca/lab-server/protocol';
+	import IconBack from '~icons/ph/arrow-left-bold';
+	import IconFind from '~icons/ph/crosshair-bold';
+	import IconPin from '~icons/ph/map-pin-fill';
+	import IconTrash from '~icons/ph/trash-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import Field from '#lib/ui/Field.svelte';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import BeaconFigure from './beacon/BeaconFigure.svelte';
+	import { HERO, type Flights } from './beacon/flight.svelte.ts';
 	import ChangeList from './ChangeList.svelte';
 	import { DEMO_ITEMS, demoLab } from './demo.ts';
 	import { KIND_NAMES } from './editor.svelte.ts';
@@ -17,13 +20,24 @@
 	import { groupsOf } from './fields.ts';
 	import { lengthOf } from './geometry.ts';
 	import Self from './Inspector.svelte';
-	import { deletion, doubledBeacons, titleOf } from './items.ts';
+	import { attention } from './attention.ts';
+	import Face from './Face.svelte';
+	import { deletion, doubledBeacons, printOf, titleOf } from './items.ts';
+	import { namedTogether, openedBy } from './others.ts';
 	import type { Lab } from './lab.ts';
 	import Photo from './Photo.svelte';
 	import RouteStops from './RouteStops.svelte';
+	import { lateUnsaved } from './unsaved.svelte.ts';
 	import { fullDate, when } from './when.ts';
 
-	let { lab, item }: { lab: Lab; item: AnyItem } = $props();
+	interface Props {
+		lab: Lab;
+		item: AnyItem;
+		/** Brings a beacon here from its row or mark. */
+		flights?: Flights;
+	}
+
+	let { lab, item, flights }: Props = $props();
 
 	const { venue, editor, readonly, walkable } = $derived(lab);
 	const key = $derived(keyOf(item));
@@ -31,10 +45,20 @@
 	const fields = $derived(item.fields as unknown as Record<string, unknown>);
 	const kindName = $derived(KIND_NAMES[item.kind][0]);
 
+	const concerns = $derived(
+		item.kind === 'beacon'
+			? (attention(venue.items.beacon.values(), venue.readings).find((a) => a.beacon.id === item.id)
+					?.concerns ?? [])
+			: []
+	);
 	const twins = $derived(
 		item.kind === 'beacon' ? doubledBeacons(venue.items.beacon.values()).get(item.id) : undefined
 	);
+	const quiet = $derived(concerns.find((c) => c.what === 'quiet'));
+	const there = $derived(openedBy(venue, lab.me.id).get(key) ?? []);
 	const reading = $derived(item.kind === 'beacon' ? venue.readings.get(item.id) : undefined);
+	const unsaved = lateUnsaved(() => venue);
+	const waiting = $derived(unsaved().get(key));
 	const placed = $derived(item.kind !== 'beacon' || (item.fields.x != null && !!item.fields.floor));
 	const routes = $derived(
 		item.kind === 'checkpoint'
@@ -57,6 +81,28 @@
 		editor.select();
 	}
 
+	const aloft = $derived(
+		!!flights && (flights.aloft.has(`row ${item.id}`) || flights.aloft.has(`mark ${item.id}`))
+	);
+
+	/** Only asked for once it is unfolded. */
+	let history = $state(false);
+	let scroller = $state<HTMLElement>();
+	/** The halo turns a quarter of a degree a pixel, as on the phone. */
+	let spin = $state(0);
+
+	function scrolled() {
+		spin = scroller!.scrollTop * 0.25;
+		if (flights) flights.spin = spin;
+	}
+
+	function hero(node: HTMLElement) {
+		if (flights) flights.hero = { node, scroller: scroller! };
+		return () => {
+			if (flights?.hero?.node === node) flights.hero = null;
+		};
+	}
+
 	/** Puts the cursor in the name of an item that was just made. */
 	function name(node: HTMLElement) {
 		if (editor.fresh !== key) return;
@@ -67,15 +113,29 @@
 	}
 </script>
 
-<article>
+<article aria-label={titleOf(item)}>
 	<header>
 		<Button
 			variant="quiet"
 			icon={IconBack}
 			label="Back to the list"
+			keys="Esc"
 			onclick={() => editor.select()}
 		/>
-		<h2>{titleOf(item)}</h2>
+		<div class="title">
+			<h2>{titleOf(item)}</h2>
+			<!-- Said before both change the same field, not only after. -->
+			<p role="status">
+				{#if there.length > 0}
+					{@const { who: names, have } = namedTogether(there.map((p) => venue.nameOf(p.id)))}
+					<span class="faces">
+						{#each there.slice(0, 3) as who (who.id)}<Face {lab} {who} size={18} />{/each}
+					</span>
+					<span class="names">{names}</span>
+					<span>{have} this open too</span>
+				{/if}
+			</p>
+		</div>
 		{#if placed}
 			<Button
 				variant="quiet"
@@ -85,11 +145,80 @@
 			/>
 		{/if}
 		{#if !readonly}
-			<Button variant="quiet" icon={IconTrash} label="Delete this {kindName}" onclick={remove} />
+			<Button
+				variant="quiet"
+				icon={IconTrash}
+				label="Delete this {kindName}"
+				keys="Del"
+				onclick={remove}
+			/>
 		{/if}
 	</header>
 
-	<div class="body" {@attach name}>
+	<div class="body" bind:this={scroller} onscroll={scrolled} {@attach name}>
+		{#if item.kind === 'beacon'}
+			<div class="top">
+				<span
+					class={[
+						'hero',
+						{
+							away: aloft,
+							plain: flights?.arrivedPlainly === item.id
+						}
+					]}
+					{@attach hero}
+				>
+					<BeaconFigure
+						id={item.id}
+						print={printOf(item)}
+						size={HERO}
+						turn={1}
+						{spin}
+						chosen
+						off={item.fields.status !== 'mounted'}
+						quiet={!!quiet}
+					/>
+				</span>
+				{#if reading}
+					<dl>
+						{#if reading.battMv != null}
+							<div>
+								<dt>Battery</dt>
+								<dd>{(reading.battMv / 1000).toFixed(2)} V</dd>
+							</div>
+						{/if}
+						{#if reading.rssi != null}
+							<div>
+								<dt>Signal</dt>
+								<dd>{`${reading.rssi}`.replace('-', '−')} dBm</dd>
+							</div>
+						{/if}
+						{#if reading.tempC != null}
+							<div>
+								<dt>Temperature</dt>
+								<dd>{Math.round(reading.tempC)} °C</dd>
+							</div>
+						{/if}
+						<div {@attach tooltip(() => ({ text: fullDate(reading.seenAtMs), side: 'bottom' }))}>
+							<dt>Last heard</dt>
+							<dd>{when(reading.seenAtMs)}</dd>
+						</div>
+					</dl>
+				{:else}
+					<p>
+						No phone has reported hearing it yet{quiet
+							? ', though others on this floor were heard'
+							: ''}.
+					</p>
+				{/if}
+			</div>
+		{/if}
+		{#if quiet?.days}
+			<p class="warning">
+				Not heard for {quiet.days === 1 ? 'a day' : `${quiet.days} days`}, though others on this
+				floor were. Its battery may be flat.
+			</p>
+		{/if}
 		{#if twins}
 			<p class="warning">
 				{twins.map(titleOf).join(' and ')}
@@ -121,6 +250,7 @@
 							{spec}
 							{readonly}
 							value={fields[spec.name]}
+							waiting={waiting?.has(spec.name)}
 							onchange={(value) => set({ [spec.name]: value })}
 						/>
 					</div>
@@ -129,29 +259,19 @@
 		{/each}
 
 		{#if item.kind === 'beacon'}
-			<div class="block">
-				<h3>Battery and signal</h3>
-				{#if reading}
-					<dl>
-						{#if reading.battMv != null}<dt>Battery</dt>
-							<dd>{(reading.battMv / 1000).toFixed(2)} V</dd>{/if}
-						{#if reading.tempC != null}<dt>Temperature</dt>
-							<dd>{Math.round(reading.tempC)} °C</dd>{/if}
-						{#if reading.rssi != null}<dt>Signal</dt>
-							<dd>{reading.rssi} dBm</dd>{/if}
-						<dt>Last heard</dt>
-						<dd title={fullDate(reading.seenAtMs)}>{when(reading.seenAtMs)}</dd>
-					</dl>
-				{:else}<p>No phone has reported hearing it yet.</p>{/if}
-				{#if item.fields.batteryResetAtMs}
-					<p>Battery changed {when(item.fields.batteryResetAtMs)}</p>
-				{/if}
-				{#if !readonly}
-					<Button onclick={() => set({ batteryResetAtMs: Date.now() })}>
-						I've just changed the battery
-					</Button>
-				{/if}
-			</div>
+			{#if !readonly || item.fields.batteryResetAtMs}
+				<div class="block">
+					<h3>Battery</h3>
+					{#if item.fields.batteryResetAtMs}
+						<p>Changed {when(item.fields.batteryResetAtMs)}</p>
+					{/if}
+					{#if !readonly}
+						<Button onclick={() => set({ batteryResetAtMs: Date.now() })}>
+							I've just changed the battery
+						</Button>
+					{/if}
+				</div>
+			{/if}
 			<div class="block">
 				<h3>Photo</h3>
 				<Photo {lab} beacon={item} />
@@ -181,70 +301,139 @@
 			</p>
 		{/if}
 
-		{#key key}
-			<details>
-				<summary>History</summary>
-				<ChangeList {lab} of={key} />
-			</details>
-		{/key}
+		<details bind:open={history}>
+			<summary>History</summary>
+			{#if history}{#key key}<ChangeList {lab} of={key} />{/key}{/if}
+		</details>
 	</div>
 </article>
 
 {#snippet preview()}
 	{@const demo = demoLab(['beacon b1'])}
+	{@const late = demoLab(['beacon b1'], { slow: true })}
+	{@const edit = { op: 'set', kind: 'beacon', id: 'b1', fields: { x: 3.4, place: 'By the lift' } }}
 	<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
 		{#each ['b1', 'c0', 'r1', 'hall-1'] as shown (shown)}
-			<div style="inline-size: 320px">
+			<div style="inline-size: 364px">
 				<Self lab={demo} item={DEMO_ITEMS.find((i) => i.id === shown)!} />
 			</div>
 		{/each}
-		<div style="inline-size: 320px">
+		<!-- Two changes that the server never confirms. -->
+		<div
+			style="inline-size: 364px"
+			{@attach () => void setTimeout(() => late.venue.edit([edit as Edit]), 100)}
+		>
+			<Self
+				lab={late}
+				item={(late.venue.get('beacon', 'b1') ?? DEMO_ITEMS.find((i) => i.id === 'b1'))!}
+			/>
+		</div>
+		<div style="inline-size: 364px">
 			<Self lab={demoLab([], { readonly: true })} item={DEMO_ITEMS.find((i) => i.id === 'c0')!} />
 		</div>
 	</div>
 {/snippet}
 
 <style>
+	article {
+		display: grid;
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+		block-size: 100%;
+		min-block-size: 0;
+		outline: none;
+	}
+
 	header {
-		position: sticky;
-		inset-block-start: 0;
-		z-index: var(--z-raised);
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		padding: 8px;
-		background: var(--surface);
+		/* The same with and without a second line, so that nothing moves while someone types. */
+		min-block-size: 62px;
+		padding: 6px 12px 4px;
+	}
+
+	.title {
+		flex: 1;
+		min-inline-size: 0;
+		padding-inline-start: 4px;
+	}
+
+	.title p {
+		display: flex;
+		align-items: center;
+		gap: 0.35em;
+		white-space: nowrap;
+	}
+
+	.faces {
+		display: flex;
+		flex: none;
+	}
+
+	.faces > :global(.avatar + .avatar) {
+		margin-inline-start: -5px;
+	}
+
+	/* A long address gives way, not what it is about. */
+	.names {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	h2 {
-		flex: 1;
-		min-inline-size: 0;
 		overflow: hidden;
-		font: var(--type-title-s);
-		letter-spacing: normal;
+		font: var(--type-title-m);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	h3 {
-		font: var(--type-ui-strong);
-		letter-spacing: normal;
+		font: var(--type-title-s);
 	}
 
 	.body {
 		display: grid;
-		gap: 20px;
-		padding: 4px 16px 24px;
+		align-content: start;
+		gap: 18px;
+		overflow-y: auto;
+		padding: 6px 18px 24px;
 	}
 
 	.body > :global(button) {
 		justify-self: start;
 	}
 
+	.top {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 18px;
+	}
+
+	.hero {
+		display: grid;
+	}
+
+	.away {
+		visibility: hidden;
+	}
+
+	.plain {
+		animation: appear 180ms;
+	}
+
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+
 	.group {
 		display: grid;
 		grid-template-columns: repeat(6, minmax(0, 1fr));
-		gap: 10px 8px;
+		gap: 12px 8px;
 	}
 
 	.group h3,
@@ -263,33 +452,36 @@
 	.block {
 		display: grid;
 		justify-items: start;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	dl {
 		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 2px 16px;
-		font: var(--type-ui);
-		font-variant-numeric: tabular-nums;
+		gap: 7px;
+	}
+
+	dl > div {
+		inline-size: fit-content;
 	}
 
 	dt,
 	p {
 		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 
 	dd {
 		margin: 0;
+		font: var(--type-ui-strong);
+		line-height: 1.25;
 	}
 
 	p {
-		font: var(--type-meta);
 		text-wrap: pretty;
 	}
 
 	.warning {
-		padding: 8px 12px;
+		padding: 10px 14px;
 		border-radius: var(--r-xs);
 		background: var(--warning-container);
 		color: var(--on-warning-container);
@@ -304,7 +496,7 @@
 	summary {
 		min-block-size: 32px;
 		align-content: center;
-		font: var(--type-ui-strong);
+		font: var(--type-title-s);
 		cursor: pointer;
 	}
 </style>

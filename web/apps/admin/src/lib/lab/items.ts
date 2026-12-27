@@ -1,6 +1,7 @@
 import type { AnyItem, Edit, Item, Kind } from '@mybicocca/lab-server/protocol';
 import { AREA_USES, LINE_LAYERS } from './editor.svelte.ts';
 import { keyOf } from './edits.ts';
+import type { Print } from './beacon/model.svelte.ts';
 import type { Venue } from './venue.svelte.ts';
 
 export function titleOf(item: AnyItem): string {
@@ -70,6 +71,18 @@ export function doubledBeacons(beacons: Iterable<Item<'beacon'>>): Map<string, I
 	}
 	return doubled;
 }
+
+/** The floor an item is on; null for a route, and for a beacon that isn't on the map. */
+export function floorOf(item: AnyItem): string | null {
+	if (item.kind === 'beacon' && item.fields.x == null) return null;
+	return (item.fields as { floor?: string | null }).floor || null;
+}
+
+/** What a beacon's case says, as in the phone app. */
+export const printOf = ({ fields }: Item<'beacon'>): Print => ({
+	name: fields.label,
+	below: [fields.building, fields.floor].filter(Boolean).join(' - ')
+});
 
 /** Deletes items, taking deleted checkpoints out of the routes through them. */
 export function deletion(venue: Venue, keys: Iterable<string>): Edit[] {

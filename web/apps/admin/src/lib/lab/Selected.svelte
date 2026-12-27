@@ -4,8 +4,8 @@
 
 <script lang="ts">
 	import type { LineLayer } from '@mybicocca/lab-server/protocol';
-	import IconBack from '~icons/ph/arrow-left';
-	import IconTrash from '~icons/ph/trash';
+	import IconBack from '~icons/ph/arrow-left-bold';
+	import IconTrash from '~icons/ph/trash-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import { demoLab } from './demo.ts';
 	import { KIND_NAMES, LINE_LAYERS } from './editor.svelte.ts';
@@ -35,6 +35,7 @@
 			variant="quiet"
 			icon={IconBack}
 			label="Back to the list"
+			keys="Esc"
 			onclick={() => editor.select()}
 		/>
 		<h2>{countOf(editor.selection, KIND_NAMES)}</h2>
@@ -66,19 +67,19 @@
 		display: grid;
 		justify-items: start;
 		gap: 12px;
-		padding: 8px 16px;
+		padding: 10px 18px;
 	}
 
 	header {
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		margin-inline-start: -8px;
+		margin-inline-start: -6px;
 	}
 
 	h2 {
-		font: var(--type-title-s);
-		letter-spacing: normal;
+		padding-inline-start: 4px;
+		font: var(--type-title-m);
 	}
 
 	p,

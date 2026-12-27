@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import { tick } from 'svelte';
+	import IconDown from '~icons/ph/caret-down-fill';
 	import type { FieldSpec } from './field.ts';
 	import Self from './Field.svelte';
 
@@ -11,11 +12,13 @@
 		spec: FieldSpec;
 		value: unknown;
 		readonly?: boolean;
+		/** Changed here, but not saved yet. */
+		waiting?: boolean;
 		/** Called with a valid new value once the person is done typing; null clears the field. */
 		onchange: (value: unknown) => void;
 	}
 
-	let { spec, value, readonly = false, onchange }: Props = $props();
+	let { spec, value, readonly = false, waiting = false, onchange }: Props = $props();
 
 	const id = $props.id();
 	let error = $state<string>();
@@ -63,6 +66,10 @@
 	}
 </script>
 
+{#snippet note()}
+	{#if waiting}<span class="waiting">not saved<span class="yet">&nbsp;yet</span></span>{/if}
+{/snippet}
+
 {#if spec.type === 'check'}
 	<label class="check">
 		<input
@@ -72,26 +79,30 @@
 			onchange={(e) => onchange(e.currentTarget.checked)}
 		/>
 		{spec.label}
+		{@render note()}
 	</label>
 {:else}
-	<div class="field">
-		<label for={id}>{spec.label}</label>
+	<div class={['field', { unsaved: waiting }]}>
+		<div class="about"><label for={id}>{spec.label}</label>{@render note()}</div>
 		{#if spec.type === 'choice'}
-			<select {id} disabled={readonly} onchange={(e) => change(e.currentTarget)}>
-				{#if !spec.required}<option value="" selected={!shown}>None</option>{/if}
-				{#each spec.options ?? [] as [key, name] (key)}
-					<option value={key} selected={key === shown}>{name}</option>
-				{/each}
-				{#if shown && !spec.options?.some(([key]) => key === shown)}
-					<option value={shown} selected>{shown}</option>
-				{/if}
-			</select>
+			<div class="box">
+				<select {id} disabled={readonly} onchange={(e) => change(e.currentTarget)}>
+					{#if !spec.required}<option value="" selected={!shown}>None</option>{/if}
+					{#each spec.options ?? [] as [key, name] (key)}
+						<option value={key} selected={key === shown}>{name}</option>
+					{/each}
+					{#if shown && !spec.options?.some(([key]) => key === shown)}
+						<option value={shown} selected>{shown}</option>
+					{/if}
+				</select>
+				{#if !readonly}<IconDown class="arrow" aria-hidden="true" />{/if}
+			</div>
 		{:else if spec.type === 'long' || spec.type === 'list'}
 			<textarea
 				{id}
-				rows="2"
+				rows={readonly ? 1 : 2}
 				{readonly}
-				value={shown}
+				value={readonly ? shown || '—' : shown}
 				aria-invalid={error ? true : undefined}
 				onchange={(e) => change(e.currentTarget)}
 				onkeydown={keydown}
@@ -104,7 +115,7 @@
 					inputmode={spec.type === 'number' ? 'decimal' : undefined}
 					list={spec.suggestions ? `${id}-list` : undefined}
 					{readonly}
-					value={shown}
+					value={readonly ? shown || '—' : shown}
 					autocomplete="off"
 					spellcheck="false"
 					aria-invalid={error ? true : undefined}
@@ -112,7 +123,7 @@
 					onchange={(e) => change(e.currentTarget)}
 					onkeydown={keydown}
 				/>
-				{#if spec.unit}<span class="unit">{spec.unit}</span>{/if}
+				{#if spec.unit && !(readonly && !shown)}<span class="unit">{spec.unit}</span>{/if}
 				{#if spec.suggestions}
 					<datalist id="{id}-list">
 						{#each spec.suggestions as s (s)}<option value={s}></option>{/each}
@@ -144,6 +155,15 @@
 		/>
 		<Self spec={{ label: 'Measured on site', type: 'check' }} value={true} onchange={() => {}} />
 		<Self spec={{ label: 'Read only', type: 'text' }} value="B12" readonly onchange={() => {}} />
+		<Self spec={{ label: 'Wall', type: 'text' }} value="north" waiting onchange={() => {}} />
+		<div style="inline-size: 104px">
+			<Self
+				spec={{ label: 'Height', type: 'number', digits: 2, unit: 'm' }}
+				value={2.4}
+				waiting
+				onchange={() => {}}
+			/>
+		</div>
 	</div>
 {/snippet}
 
@@ -152,11 +172,34 @@
 		display: grid;
 		gap: 4px;
 		min-inline-size: 0;
+		container-type: inline-size;
 	}
 
-	.field > label {
+	.about {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 6px;
+		padding-inline: 2px;
 		color: var(--text-muted);
 		font: var(--type-meta);
+		white-space: nowrap;
+	}
+
+	.about label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.waiting {
+		color: var(--text);
+		font: var(--type-label);
+	}
+
+	@container (max-width: 130px) {
+		.yet {
+			display: none;
+		}
 	}
 
 	.box {
@@ -169,14 +212,37 @@
 	textarea {
 		inline-size: 100%;
 		min-inline-size: 0;
-		min-block-size: 32px;
-		padding: 5px 8px;
-		border: 0;
+		min-block-size: 36px;
+		padding: 7px 10px;
+		border: 1px solid var(--border-strong);
 		border-radius: var(--r-xs);
 		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline-strong);
 		font: var(--type-ui);
-		font-variant-numeric: tabular-nums;
+	}
+
+	.unsaved :is(input, select, textarea) {
+		border-style: dashed;
+		border-color: var(--text);
+	}
+
+	select {
+		appearance: none;
+		padding-inline-end: 28px;
+	}
+
+	select option {
+		background: var(--surface-raised);
+		color: var(--text);
+	}
+
+	.box > :global(.arrow) {
+		position: absolute;
+		inset-inline-end: 10px;
+		align-self: center;
+		inline-size: 12px;
+		block-size: 12px;
+		color: var(--text-muted);
+		pointer-events: none;
 	}
 
 	textarea {
@@ -186,12 +252,12 @@
 	}
 
 	.box:has(.unit) input {
-		padding-inline-end: 32px;
+		padding-inline-end: 34px;
 	}
 
 	.unit {
 		position: absolute;
-		inset-inline-end: 8px;
+		inset-inline-end: 11px;
 		align-self: center;
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -200,14 +266,39 @@
 
 	@media (hover: hover) {
 		:is(input[type='text'], select, textarea):hover:not(:read-only, :disabled) {
-			box-shadow: inset 0 0 0 1px var(--border-strong);
+			border-color: var(--text);
+		}
+
+		select:hover:not(:disabled) {
+			border-color: var(--text);
 		}
 	}
 
-	:is(input, textarea):read-only,
+	/* Only to be read: the value as plain text, without a box that asks to be typed in. */
+	:is(input[type='text'], textarea):read-only,
 	select:disabled {
+		min-block-size: 0;
+		padding: 0 2px;
+		border-color: transparent;
 		background: transparent;
+		color: var(--text);
 		opacity: 1;
+		resize: none;
+	}
+
+	.box:has(input:read-only) .unit {
+		position: static;
+	}
+
+	.box:has(.unit):has(input:read-only) {
+		grid-template-columns: auto 1fr;
+		align-items: baseline;
+		justify-content: start;
+	}
+
+	.box:has(.unit) input:read-only {
+		field-sizing: content;
+		padding-inline-end: 4px;
 	}
 
 	:is(input[type='text'], select, textarea):focus-visible {
@@ -216,10 +307,11 @@
 	}
 
 	[aria-invalid='true'] {
-		box-shadow: inset 0 0 0 1px var(--danger);
+		border-color: var(--danger);
 	}
 
 	.error {
+		padding-inline: 2px;
 		color: var(--danger);
 		font: var(--type-meta);
 	}
@@ -227,14 +319,18 @@
 	.check {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 10px;
 		min-block-size: 32px;
 		font: var(--type-ui);
 	}
 
+	.check .waiting {
+		margin-inline-start: auto;
+	}
+
 	.check input {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
 	@media (pointer: coarse) {

@@ -125,6 +125,74 @@ export const DEMO_ITEMS: AnyItem[] = (
 	] satisfies Made[]
 ).map((item) => ({ ...item, rev: 1 }) as AnyItem);
 
+/**
+ * An invented building as full as the real ones will be: about 300 beacons on five long floors, to see
+ * and to measure how the map copes.
+ */
+export function crowdedItems(): AnyItem[] {
+	const floors = ['3', '2', '1', '0', '-1'];
+	const made = floors.flatMap((floor, n): Made[] => {
+		const line = (id: string, layer: 'walls' | 'openings' | 'stairs', points: number[]): Made => ({
+			kind: 'line',
+			id: `${id}-${floor}`,
+			fields: { floor, layer, points }
+		});
+		const bays = Array.from({ length: 26 }, (_, i) => 4 * i);
+		return [
+			{ kind: 'floor', id: floor, fields: { level: 3 - n, bounds: [0, 0, 104, 13] } },
+			line('outer', 'walls', [0, 0, 104, 0, 104, 13, 0, 13, 0, 0]),
+			...bays.flatMap((x, i): Made[] => [
+				line(`s${i}`, 'walls', [x, 0, x, 5, x + 2.6, 5]),
+				line(`n${i}`, 'walls', [x, 13, x, 7.6, x + 0.6, 7.6]),
+				line(`n2${i}`, 'walls', [x + 1.5, 7.6, x + 4, 7.6]),
+				line(`s2${i}`, 'walls', [x + 3.5, 5, x + 4, 5]),
+				line(`d${i}`, 'openings', [x + 2.6, 5, x + 2.6, 4.1, x + 3.5, 5]),
+				line(`e${i}`, 'openings', [x + 0.6, 7.6, x + 1.5, 8.5, x + 1.5, 7.6]),
+				...Array.from({ length: 64 }, (_, k) =>
+					line(`w${i}-${k}`, 'openings', [
+						x + k / 16,
+						k % 2 ? 0 : 13,
+						x + k / 16,
+						k % 2 ? 0.2 : 12.8
+					])
+				),
+				{
+					kind: 'room',
+					id: `room-${floor}-${i}`,
+					fields: {
+						floor,
+						number: `${floor === '-1' ? 'S' : floor}${String(i + 1).padStart(2, '0')}`,
+						use: 'office',
+						x: x + 2,
+						y: 2.5
+					}
+				}
+			]),
+			...Array.from({ length: 60 }, (_, k): Made => {
+				const label = `B${n * 60 + k + 1}`;
+				return {
+					kind: 'beacon',
+					id: label.toLowerCase(),
+					fields: {
+						label,
+						building: 'Demo',
+						floor,
+						x: 1.2 + 1.7 * k + ((k * 7) % 5) / 8,
+						y: k % 2 ? 7.5 : 5.1,
+						status: k % 29 === 11 ? 'missing' : 'mounted'
+					}
+				};
+			}),
+			...Array.from({ length: 7 }, (_, k): Made => ({
+				kind: 'checkpoint',
+				id: `cp${floor}-${k}`,
+				fields: { name: `CP${n * 7 + k}`, floor, x: 6 + 15 * k, y: 6.3, measured: k % 3 !== 2 }
+			}))
+		];
+	});
+	return made.map((item) => ({ ...item, rev: 1 }) as AnyItem);
+}
+
 export const DEMO_READINGS: Reading[] = [
 	{ beacon: 'b1', battMv: 2960, tempC: 21, rssi: -67, seenAtMs: NOW - 12 * MINUTE }
 ];
@@ -188,9 +256,20 @@ export const DEMO_PEOPLE: Present[] = [
 	{ kind: 'device', id: 'a', name: 'Phone A', at: null }
 ];
 
+interface DemoOptions {
+	items?: AnyItem[];
+	/** Who is connected. */
+	people?: Present[];
+	/** Never confirms a change, to show what waits to be saved. */
+	slow?: boolean;
+}
+
 /** A server in memory, holding the invented building. */
-export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
-	const items = new Map(DEMO_ITEMS.map((i) => [keyOf(i), i]));
+export function demoApi(
+	clashes: Clash[] = DEMO_CLASHES,
+	{ items: given = DEMO_ITEMS, people = DEMO_PEOPLE, slow = false }: DemoOptions = {}
+): BuildingApi {
+	const items = new Map(given.map((i) => [keyOf(i), i]));
 	const history: Change[] = [];
 	const grids = new Map<string, Grid>();
 	let rev = 7;
@@ -199,6 +278,7 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 		pictureUrl: (sha) => DEMO_PICTURES[sha] ?? '',
 		snapshot: () => Promise.resolve({ building: 'Demo', rev, items: [...items.values()] }),
 		change: ({ edits }: Batch) => {
+			if (slow) return new Promise(() => undefined);
 			rev++;
 			const changed: AnyItem[] = [];
 			for (const edit of edits) {
@@ -241,7 +321,7 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 			socket.send = () => undefined;
 			socket.close = () => undefined;
 			setTimeout(() => {
-				const hello: LiveMessage = { type: 'hello', rev, people: DEMO_PEOPLE, role: 'editor' };
+				const hello: LiveMessage = { type: 'hello', rev, people, role: 'editor' };
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
 			});
 			return socket;
@@ -252,9 +332,13 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 /** A web Lab on the invented building, for previews. */
 export function demoLab(
 	select: string[] = [],
-	{ readonly = false, tool = 'select' }: { readonly?: boolean; tool?: Tool } = {}
+	{
+		readonly = false,
+		tool = 'select',
+		...options
+	}: { readonly?: boolean; tool?: Tool } & DemoOptions = {}
 ): Lab {
-	const api = demoApi();
+	const api = demoApi(DEMO_CLASHES, options);
 	const venue = new Venue(api);
 	const editor = new Editor();
 	const walkable = new WalkableAreas(venue, api, !readonly);

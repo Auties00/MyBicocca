@@ -52,6 +52,13 @@ test('a beacon is quiet only when others on its own floor were heard later', () 
 	]);
 });
 
+test('a beacon added after the last walk is not quiet yet', () => {
+	const added = (id: string, daysAgo: number) => beacon(id, { createdAtMs: NOW - daysAgo * DAY });
+	expect(concernsOf([beacon('a'), added('new', 0.5), added('old', 3)], heard('a', 0))).toEqual([
+		['old', 'quiet null']
+	]);
+});
+
 test('a low battery counts until it is changed', () => {
 	const readings = [heard('a', 1, 2600), heard('b', 1, 2600), heard('c', 1, 2700)];
 	const changed = beacon('b', { batteryResetAtMs: NOW });

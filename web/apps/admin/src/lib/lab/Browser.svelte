@@ -4,19 +4,39 @@
 
 <script lang="ts">
 	import type { AnyItem, Kind } from '@mybicocca/lab-server/protocol';
-	import IconSearch from '~icons/ph/magnifying-glass';
-	import IconPlus from '~icons/ph/plus';
-	import IconWarning from '~icons/ph/warning';
+	import IconSearch from '~icons/ph/magnifying-glass-bold';
+	import IconPlus from '~icons/ph/plus-bold';
+	import IconWarning from '~icons/ph/warning-fill';
 	import Button from '#lib/ui/Button.svelte';
+	import BeaconFigure from './beacon/BeaconFigure.svelte';
+	import type { Flights } from './beacon/flight.svelte.ts';
 	import Self from './Browser.svelte';
 	import ChangeList from './ChangeList.svelte';
 	import { demoLab } from './demo.ts';
 	import { STATUSES } from './editor.svelte.ts';
 	import { keyOf } from './edits.ts';
-	import { byTitle, doubledBeacons, freeName, matches, titleOf } from './items.ts';
+	import {
+		byTitle,
+		doubledBeacons,
+		floorOf,
+		freeName,
+		matches,
+		printOf,
+		titleOf
+	} from './items.ts';
 	import type { Lab } from './lab.ts';
+	import Face from './Face.svelte';
+	import { namedTogether, openedBy } from './others.ts';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { lateUnsaved } from './unsaved.svelte.ts';
 
-	let { lab }: { lab: Lab } = $props();
+	interface Props {
+		lab: Lab;
+		/** Takes a beacon from its row to its details and back. */
+		flights?: Flights;
+	}
+
+	let { lab, flights }: Props = $props();
 
 	const { venue, editor, readonly } = $derived(lab);
 	const id = $props.id();
@@ -34,15 +54,12 @@
 	let query = $state('');
 	let tab = $state<Tab>('beacon');
 
+	const unsaved = lateUnsaved(() => venue);
+	const others = $derived(openedBy(venue, lab.me.id));
 	const doubled = $derived(doubledBeacons(venue.items.beacon.values()));
 
 	const itemsOf = (kind: Kind) =>
 		[...(venue.items[kind] as ReadonlyMap<string, AnyItem>).values()].sort(byTitle);
-
-	const floorOf = (item: AnyItem): string | null => {
-		if (item.kind === 'beacon' && (item.fields.x == null || !item.fields.floor)) return null;
-		return (item.fields as { floor?: string }).floor ?? null;
-	};
 
 	const groups = $derived.by((): { title: string; items: AnyItem[] }[] => {
 		if (query.trim())
@@ -139,7 +156,12 @@
 		</div>
 	{/if}
 
-	<div id="{id}-list" class="list" role={query.trim() ? undefined : 'tabpanel'}>
+	<div
+		id="{id}-list"
+		class="list"
+		role={query.trim() ? undefined : 'tabpanel'}
+		{@attach flights?.list}
+	>
 		{#if tab === 'changes' && !query.trim()}
 			<ChangeList {lab} />
 		{:else}
@@ -152,13 +174,56 @@
 				{/if}
 				<ul role="list">
 					{#each group.items as item (item.id)}
+						{@const key = keyOf(item)}
+						{@const there = others.get(key)}
+						{@const twin = item.kind === 'beacon' && doubled.has(item.id)}
 						<li>
-							<button onclick={() => editor.show(keyOf(item))}>
-								<span class="name">{titleOf(item)}</span>
-								{#if item.kind === 'beacon' && doubled.has(item.id)}
-									<span class="flag"><IconWarning aria-hidden="true" />Same ID as another</span>
+							<button class={['row', item.kind]} data-key={key} onclick={() => editor.show(key)}>
+								{#if item.kind === 'beacon'}
+									<span
+										class={['picture', { away: flights?.aloft.has(`row ${item.id}`) }]}
+										{@attach flights?.row(item.id)}
+									>
+										<BeaconFigure
+											id={item.id}
+											print={printOf(item)}
+											size={40}
+											off={item.fields.status !== 'mounted'}
+											waiting={unsaved().has(key)}
+										/>
+									</span>
+								{:else if item.kind === 'checkpoint'}
+									<svg
+										class={['tape', { planned: !item.fields.measured }]}
+										viewBox="-10 -10 20 20"
+										aria-hidden="true"
+									>
+										<path
+											d="M-2.2 -8H2.2V-2.2H8V2.2H2.2V8H-2.2V2.2H-8V-2.2H-2.2Z"
+											transform="rotate(45)"
+										/>
+									</svg>
 								{/if}
-								<span class="detail">{detail(item)}</span>
+								<span class="name">
+									{titleOf(item)}
+									{#if unsaved().has(key)}<small class="late">not saved yet</small>
+									{:else if twin}
+										<small class="flag"><IconWarning aria-hidden="true" />Same ID as another</small>
+									{:else if item.kind === 'beacon' && item.fields.place}
+										<small>{item.fields.place}</small>
+									{/if}
+								</span>
+								{#if there}
+									{@const { who: names, have } = namedTogether(
+										there.map((p) => venue.nameOf(p.id))
+									)}
+									{@const text = `${names} ${have} this open`}
+									<span class="there" {@attach tooltip(() => ({ text }))}>
+										{#each there.slice(0, 3) as who (who.id)}<Face {lab} {who} size={22} />{/each}
+										<span class="sr-only">{text}</span>
+									</span>
+								{/if}
+								<span class="detail figures">{detail(item)}</span>
 							</button>
 						</li>
 					{/each}
@@ -179,13 +244,13 @@
 </div>
 
 {#snippet preview()}
-	<div style="inline-size: 340px; block-size: 420px; display: grid"><Self lab={demoLab()} /></div>
+	<div style="inline-size: 364px; block-size: 420px; display: grid"><Self lab={demoLab()} /></div>
 {/snippet}
 
 <style>
 	.browser {
 		display: grid;
-		grid-template-rows: auto auto 1fr;
+		grid-template-rows: auto auto minmax(0, 1fr);
 		min-block-size: 0;
 		block-size: 100%;
 	}
@@ -193,24 +258,23 @@
 	.search {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		margin: 12px 12px 8px;
-		padding-inline: 10px;
-		border-radius: var(--r-xs);
+		gap: 10px;
+		margin: 14px 14px 8px;
+		padding-inline: 14px;
+		border-radius: var(--r-sm);
 		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		box-shadow: inset 0 0 0 1px var(--border-strong);
 		color: var(--text-muted);
 	}
 
 	.search:focus-within {
-		outline: 2px solid var(--focus);
-		outline-offset: -1px;
+		box-shadow: inset 0 0 0 2px var(--focus);
 	}
 
 	.search input {
 		flex: 1;
 		min-inline-size: 0;
-		min-block-size: 34px;
+		min-block-size: 42px;
 		border: 0;
 		background: none;
 		color: var(--text);
@@ -224,51 +288,54 @@
 
 	.tabs {
 		display: flex;
+		justify-content: space-between;
 		overflow-x: auto;
 		scrollbar-width: none;
-		padding-inline: 8px;
-		border-block-end: 1px solid var(--hairline);
+		padding: 0 14px 8px;
+		border-block-end: 1px solid var(--border);
 	}
 
 	.tabs button {
-		position: relative;
-		padding: 8px 7px;
+		flex: none;
+		min-block-size: 32px;
+		padding-inline: 8px;
+		border-radius: 10px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		font-weight: 500;
 	}
 
-	.tabs button:hover,
-	.tabs button[aria-selected='true'] {
+	.tabs button:hover {
+		background: var(--surface-hover);
 		color: var(--text);
 	}
 
-	.tabs button[aria-selected='true']::after {
-		content: '';
-		position: absolute;
-		inset: auto 7px -1px;
-		block-size: 2px;
-		border-radius: 1px;
-		background: var(--accent);
+	.tabs button[aria-selected='true'] {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.tabs button:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.list {
 		overflow-y: auto;
 		min-block-size: 0;
-		padding: 4px 12px 16px;
+		padding: 4px 10px 16px;
 	}
 
 	.list > :global(button) {
-		margin-block: 6px;
+		margin: 8px 6px 2px;
 	}
 
 	h3 {
 		position: sticky;
 		inset-block-start: -4px;
-		padding: 10px 8px 4px;
+		z-index: 1;
+		padding: 10px 8px 6px;
 		background: var(--surface);
-		font: var(--type-ui-strong);
-		letter-spacing: normal;
+		font: var(--type-title-s);
 	}
 
 	h3 span {
@@ -276,35 +343,115 @@
 		font: var(--type-meta);
 	}
 
-	li button {
+	/* Long lists only cost what is on screen. */
+	li {
+		content-visibility: auto;
+		contain-intrinsic-size: auto 48px;
+	}
+
+	.row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 12px;
 		inline-size: 100%;
-		min-block-size: 32px;
-		padding-inline: 8px;
-		border-radius: var(--r-xs);
+		min-block-size: 38px;
+		padding: 4px 10px;
+		border-radius: var(--r-sm);
 		font: var(--type-ui);
 		text-align: start;
 	}
 
-	li button:hover {
-		background: var(--state-hover);
+	.row:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.beacon {
+		padding-inline-start: 6px;
+	}
+
+	.row:hover {
+		--halo: var(--halo-hover);
+		--halo-line: var(--halo-hover-line);
+		background: var(--surface-hover);
+	}
+
+	.picture {
+		display: grid;
+	}
+
+	.away {
+		visibility: hidden;
+	}
+
+	.name {
+		display: grid;
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.beacon .name,
+	.checkpoint .name,
+	.route .name {
+		font-weight: 500;
+	}
+
+	small {
+		overflow: hidden;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.there {
+		display: flex;
+		flex: none;
+		margin-inline-start: auto;
+	}
+
+	.there > :global(.avatar + .avatar) {
+		margin-inline-start: -6px;
+	}
+
+	.there + .detail {
+		margin-inline-start: 0;
 	}
 
 	.detail {
+		flex: none;
 		margin-inline-start: auto;
 		color: var(--text-muted);
 		font: var(--type-meta);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.flag {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
-		gap: 4px;
-		color: var(--danger);
-		font: var(--type-meta);
+		gap: 5px;
+		color: var(--warning);
+	}
+
+	.late {
+		color: var(--text);
+		font: var(--type-label);
+	}
+
+	.tape {
+		flex: none;
+		inline-size: 20px;
+		block-size: 20px;
+	}
+
+	.tape path {
+		fill: var(--tape);
+		stroke: var(--tape-edge);
+		stroke-width: 1px;
+	}
+
+	.planned path {
+		fill: none;
+		stroke: var(--tape-text);
+		stroke-width: 1.5px;
 	}
 
 	p {
@@ -315,7 +462,11 @@
 	}
 
 	@media (pointer: coarse) {
-		li button {
+		.row {
+			min-block-size: 48px;
+		}
+
+		.tabs button {
 			min-block-size: 44px;
 		}
 	}

@@ -44,8 +44,10 @@ export function attention(
 			concerns.push({ what: 'battery', mv: reading.battMv });
 		const newest = lastHeard.get(floor ?? '');
 		if (newest) {
-			const days = reading ? Math.floor((newest - reading.seenAtMs) / DAY_MS) : null;
-			if (days === null || days >= 1) concerns.push({ what: 'quiet', days });
+			// One added after the last walk hasn't had a chance to be heard.
+			const since = reading?.seenAtMs ?? beacon.fields.createdAtMs ?? 0;
+			const days = Math.floor((newest - since) / DAY_MS);
+			if (days >= 1) concerns.push({ what: 'quiet', days: reading ? days : null });
 		}
 		if (!photo) concerns.push({ what: 'photo' });
 		if (!wall) concerns.push({ what: 'wall' });

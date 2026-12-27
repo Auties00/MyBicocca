@@ -1,5 +1,5 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the selection is replaced whole, never changed in place */
-import type { AreaUse, BeaconStatus, Kind, LineLayer } from '@mybicocca/lab-server/protocol';
+import type { AreaUse, BeaconStatus, Kind, LineLayer, Spot } from '@mybicocca/lab-server/protocol';
 
 export type Tool = 'select' | 'beacon' | 'checkpoint' | 'room' | 'line' | 'area';
 
@@ -63,6 +63,8 @@ export class Editor {
 	fresh = $state<string | null>(null);
 	/** Asks the map to show an item; a new object asks again. */
 	shown = $state.raw<{ key: string } | null>(null);
+	/** Asks the map to go where someone else is, without choosing anything there. */
+	visited = $state.raw<{ who: string; at: Spot } | null>(null);
 
 	pick(tool: Tool): void {
 		this.tool = tool;

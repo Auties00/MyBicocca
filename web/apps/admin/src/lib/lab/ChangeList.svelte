@@ -5,6 +5,7 @@
 <script lang="ts">
 	import type { Change } from '@mybicocca/lab-server/protocol';
 	import Button from '#lib/ui/Button.svelte';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { ApiError } from './api.ts';
 	import Self from './ChangeList.svelte';
 	import { demoLab } from './demo.ts';
@@ -106,7 +107,10 @@
 		{#each batches as batch (batch[0].rev)}
 			{@const first = batch[0]}
 			<li>
-				<p class="who" title={fullDate(first.atMs)}>{first.by}, {when(first.atMs)}</p>
+				<p class="who">
+					{venue.nameOf(first.by)},
+					<span {@attach tooltip(() => ({ text: fullDate(first.atMs) }))}>{when(first.atMs)}</span>
+				</p>
 				{#if batch.length === 1}
 					<p class="what">
 						{#if !of}
