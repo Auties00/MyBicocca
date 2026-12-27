@@ -11,13 +11,14 @@
 // reporter's stream. screen.ts then closes the browser and the site.
 import { after } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { context } from '../suite/context.ts';
+import { context, registerLast } from '../suite/context.ts';
 import { Env } from '../config/env.ts';
 import { suiteFiles } from './common.ts';
 
 // The process tests run files of their own (MYBICOCCA_TEST_SUITE); a configuration, its target's areas.
 const only = Env.parse(process.env).MYBICOCCA_TEST_SUITE;
 for (const file of only ? only.split(';') : suiteFiles(context().target)) await import(pathToFileURL(file).href);
+registerLast();
 
 after(() => {
 	setImmediate(() => process.emit('beforeExit', 0));

@@ -174,6 +174,15 @@ let current: Context | undefined;
 export function begin(context: Context) {
 	current = context;
 	dealt = 0;
+	lasts = [];
+}
+
+/** The scenarios kept back to run last (`ScenarioOptions.last`): registered once every area has defined its own. */
+let lasts: (() => void)[] = [];
+export function registerLast() {
+	const kept = lasts;
+	lasts = [];
+	for (const register of kept) register();
 }
 
 /** The context, or nothing outside a run (a unit test driving steps on a fake device). */
@@ -217,6 +226,12 @@ export interface ScenarioOptions {
 	timeout?: number;
 	/** Asks about the job's own machine, not about the app: every part of a target runs it. */
 	eachPart?: boolean;
+	/**
+	 * The targets where the scenario runs as the last of the target, after every other: one that can take
+	 * the whole device with it there, so that a loss costs it alone. In parts, it is the last part's last;
+	 * it counts as it ends.
+	 */
+	last?: (target: Target) => boolean;
 }
 
 /** Installed by the report and device modules, so this file stays free of their details. */
@@ -469,7 +484,9 @@ export function scenario(
 	const c = current;
 	if (!c) return;
 	if (!wanted(name)) return;
-	if (!options.eachPart && !partHas(dealt++, c.target.part)) return;
+	// Kept back to run last: in the target's last part, and dealt no turn, so that every other scenario keeps its part.
+	const last = options.last?.(c.target) ?? false;
+	if (!options.eachPart && !(last ? !c.target.part || c.target.part.index === c.target.part.of : partHas(dealt++, c.target.part))) return;
 	const context: Context = c;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
@@ -478,7 +495,7 @@ export function scenario(
 		timeout: RESTART_TIMEOUT + limit + HOOK_TIMEOUT * 4,
 		...(options.skip ? { skip: options.skip } : {})
 	};
-	test(name, testOptions, async (t) => {
+	const register = () => test(name, testOptions, async (t) => {
 		// A scenario whose simulator stood still gave no verdict: once more after the restart, within the
 		// limits of `ranAgainFor`; every other failure is the scenario's, as it came.
 		for (let attempt = 1; ; attempt++) {
@@ -495,6 +512,8 @@ export function scenario(
 			}
 		}
 	});
+	if (last) lasts.push(register);
+	else register();
 
 	/** One attempt at the scenario: what it always was. */
 	async function once(t: TestContext) {

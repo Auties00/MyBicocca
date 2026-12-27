@@ -27,7 +27,7 @@ registerHooks({
 const { targets } = await import('../../config/matrix.ts');
 const { wholes } = await import('../../config/parts.ts');
 const { findTarget, screenOf, suiteFiles } = await import('../../cli/common.ts');
-const { begin } = await import('../context.ts');
+const { begin, registerLast } = await import('../context.ts');
 
 const areas = new Map<string, typeof defines>();
 const out: Record<string, string[]> = {};
@@ -44,6 +44,7 @@ for (const id of new Set([...targets.map((t) => t.id), ...wholes(targets)])) {
 		}
 		for (const define of areas.get(file)!) define(context);
 	}
+	registerLast();
 	out[id] = [...names];
 }
 process.stdout.write(JSON.stringify(out));

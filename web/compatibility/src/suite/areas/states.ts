@@ -1,6 +1,7 @@
 // Error and empty states with the university stand-in's edge cases: no data at all, a great deal of
 // it, and very long names. No page may show an error (an ErrorState or `role=alert`: the demo has
 // every answer it needs), empty pages show their empty state, and every layout holds.
+import type { Target } from '../../config/schema.ts';
 import type { Fixture } from '../../page/options.ts';
 import { area, scenario } from '../context.ts';
 import { audit, fatal, path, runSteps, shown, visit } from '../steps.ts';
@@ -21,6 +22,13 @@ const ROUTES = [
 	'services/library/bookings'
 ];
 const FIXTURES: Fixture[] = ['empty', 'huge', 'long-names'];
+
+/**
+ * Where "fixture empty" runs last: with Chrome on Android 9 the emulator's renderer crashes (segfault in
+ * RenderThread) when the empty week page is photographed, and the emulator goes with it (CI runs 51976516744
+ * and 52051706632). Last of the target's last part, a loss there costs that scenario alone, which fails by name.
+ */
+export const emptyLast = (target: Target) => target.kind === 'android' && target.api === '28' && target.browser === 'chrome';
 
 area(() => {
 	for (const fixture of FIXTURES)
@@ -58,5 +66,5 @@ area(() => {
 			if (empty.length) t.diagnostic(`Empty states: ${empty.join(' | ')}`);
 			if (fixture === 'empty' && !empty.length) problems.push('No page showed an empty state with no data');
 			if (problems.length) throw Error(problems.join(' || '));
-		});
+		}, { last: fixture === 'empty' ? emptyLast : undefined });
 });

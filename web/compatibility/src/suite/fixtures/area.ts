@@ -7,6 +7,10 @@ import type { FakeDevice } from './devices.ts';
 
 area(() => {
 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'restarts') {
+		// Defined first, kept back to the end (ScenarioOptions.last).
+		scenario('kept for last', async (_t, c) => {
+			await c.device.open('kept for last');
+		}, { last: () => true });
 		scenario('dies', async (_t, c) => {
 			// The browser itself (the scenario holds a lease of it) dies under the scenario.
 			(context().device as unknown as FakeDevice).dead = true;

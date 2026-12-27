@@ -82,6 +82,8 @@ test('the job hands its restarts from one configuration to the next', { timeout:
 		assert.equal(status(r, 'the browser starts'), 'passed');
 		assert.equal(status(r, 'dies'), 'failed');
 		assert.equal(status(r, 'after'), 'passed', `configuration ${n}: the next scenario ran after the restart`);
+		assert.equal(r.results.tests.at(-1).name, 'kept for last', `configuration ${n}: a scenario kept back runs, after every other`);
+		assert.equal(status(r, 'kept for last'), 'passed');
 		assert.ok(lines().includes(`screen-${n} restarted`) && lines().includes(`screen-${n} closed`), lines().join('\n'));
 	}
 	assert.match(output(), /0 of 3 restarts left/);

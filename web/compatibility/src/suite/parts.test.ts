@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { imageChromeBelow } from '../config/android.ts';
 import { targets } from '../config/matrix.ts';
 import { whole, wholes } from '../config/parts.ts';
+import { emptyLast } from './areas/states.ts';
 
 /** They ask about the job's own machine (`eachPart`), as the start itself does. */
 const EACH = ['the browser starts', 'the policies took effect', 'the browser reads its flags', 'no window besides the page'];
@@ -40,15 +41,45 @@ describe('targets run in parts', () => {
 		}
 	});
 
+	test('"fixture empty" runs last with Chrome on Android 9, and where it was everywhere else', () => {
+		const android = (t: (typeof targets)[number]) => (t.kind === 'android' && !imageChromeBelow(t) ? t : undefined);
+		const nine = targets.filter((t) => android(t)?.api === '28' && t.browser === 'chrome');
+		const others = targets.filter((t) => (android(t)?.api === '28' && t.browser === 'firefox') || (android(t)?.api === '29' && t.browser === 'chrome'));
+		assert.ok(nine.length && others.length);
+		for (const t of nine) assert.ok(emptyLast(t), t.id);
+		for (const t of others) assert.ok(!emptyLast(t), t.id);
+		// Whole, and in parts the last part's: the last scenario of the target.
+		for (const id of wholes(nine)) assert.equal(listed[id].at(-1), 'fixture empty', id);
+		for (const t of nine) {
+			const lastPart = !t.part || t.part.index === t.part.of;
+			assert.equal(listed[t.id].includes('fixture empty'), lastPart, t.id);
+			if (lastPart) assert.equal(listed[t.id].at(-1), 'fixture empty', t.id);
+		}
+		// Elsewhere it stays where it was, right before the other fixtures.
+		for (const id of wholes(others)) {
+			const names = listed[id];
+			assert.equal(names[names.indexOf('fixture empty') + 1], 'fixture huge', id);
+		}
+		// Moved, nothing else changed: the same scenarios, the others in the same order as Firefox's on Android 9.
+		const firefox = wholes(others).find((id) => id.startsWith('android-28-'));
+		if (firefox) {
+			const nineWhole = listed[wholes(nine)[0]];
+			const common = (names: string[]) => names.filter((n) => n !== 'fixture empty' && listed[firefox].includes(n) && nineWhole.includes(n));
+			assert.deepEqual(common(nineWhole), common(listed[firefox]));
+		}
+	});
+
 	test('the lists are the real ones: hundreds of scenarios, and none for what is not tested', () => {
 		assert.ok(listed['android-29-tablet-chrome-2'].length > 800);
 		assert.ok(listed['android-29-tablet-chrome-2'].includes('interrupted network'));
 		assert.ok(listed['android-28-phone-chrome-image-1'].length < 10);
 	});
 
-	test('every Android target that runs the whole suite has two parts, and Firefox on Windows for ARM', () => {
+	test('every Android target that runs the whole suite has two parts, Chrome on Android 9 three, and Firefox on Windows for ARM two', () => {
+		const ninth = targets.filter((t) => t.kind === 'android' && t.api === '28' && t.browser === 'chrome' && !imageChromeBelow(t));
+		assert.ok(ninth.length >= 3, 'no Chrome on Android 9 in parts');
 		for (const t of targets) {
-			if (t.kind === 'android') assert.equal(t.part?.of, imageChromeBelow(t) ? undefined : 2, t.id);
+			if (t.kind === 'android') assert.equal(t.part?.of, imageChromeBelow(t) ? undefined : ninth.includes(t) ? 3 : 2, t.id);
 			else if (t.kind !== 'ios') assert.equal(t.part?.of, /^windows-11-arm-firefox/.test(t.id) ? 2 : undefined, t.id);
 			if (!t.part) continue;
 			const parts = targets.filter((o) => whole(o) === whole(t));
