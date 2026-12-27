@@ -48,11 +48,18 @@ export interface Text {
 
 /** How wide the app lays out a page that would be narrower, for the browser to fit it to the screen. */
 const FITTED = 320;
+/**
+ * How much less a page may be zoomed than before and still be the same 320 px page, fitted anew: Firefox
+ * draws it on a phone 300 CSS px wide either fitted or not yet, 300/320 apart, so the same text measured
+ * 164.7 and then 153.8 screen px (Android 10, text 200 % then 260 %, CI run 52091081027; the other way
+ * round in 51976516744). Never further than to 288 px (see below).
+ */
+const REFITTED = 288 / FITTED;
 
 /**
  * What is wrong with an Android page whose text a larger setting did not make larger on the screen. It
- * may stay so only at the app's limit, exactly, by its 1rem and by its letters, no smaller than it was, on
- * a page fitted to its screen; and the setting must be there: Firefox makes the CSS px larger with the
+ * may stay so only at the app's limit, exactly, by its 1rem and by its letters, no smaller than it was (in
+ * the page's own px, the page fitted anew allowed for: REFITTED), on a page fitted to its screen; and the setting must be there: Firefox makes the CSS px larger with the
  * text, by `least` times at least here, or the text stayed because nothing was set.
  * The letters are compared in the page's own px: Firefox zooms a page out to a quarter at most, so text
  * asked to be 400% leaves one a little wider than its screen, larger than before by as much.
@@ -64,6 +71,14 @@ export function notHeldAtLimit(before: Text, after: Text, least: number): string
 	const grown = widthGrowth(before.widths, after.widths);
 	const wrong = shortOfLimit(before.root, after.root, grown && (grown * before.scale) / after.scale);
 	if (wrong) return wrong;
-	if (after.high < before.high * 0.98) return `its lines are ${after.high.toFixed(1)} screen px high, less than the ${before.high.toFixed(1)} before`;
+	// Smaller on the screen only as the page is zoomed less, as far as fitting it anew explains: in the
+	// page's own px its lines are as high as before.
+	const inPage = (t: Text) => t.high / t.scale;
+	const zoomed = after.scale / before.scale;
+	if (after.high < before.high * 0.98 && (zoomed < REFITTED || inPage(after) < inPage(before) * 0.98))
+		return (
+			`its lines are ${after.high.toFixed(1)} screen px high, less than the ${before.high.toFixed(1)} before ` +
+			`(${inPage(after).toFixed(1)} and ${inPage(before).toFixed(1)} CSS px; the page zoomed ${zoomed.toFixed(3)} times as much)`
+		);
 	return undefined;
 }

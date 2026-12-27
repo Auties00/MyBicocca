@@ -53,3 +53,20 @@ test('text on Android may stay as large as it was at the limit alone', () => {
 	assert.match(held(text(32, 100, 4, 12))!, /400\.0 screen px high, less than the 450\.0 before/, 'a page shrunk further');
 	assert.match(held({ ...at200, ratio: 12, widths: {} })!, /no text/);
 });
+
+test('the same page fitted anew may draw its text smaller on the screen, by that fit alone', () => {
+	// Firefox 162, Android 10, a screen 300 CSS px wide at 4.8 screen px each: the 320 px page not yet
+	// fitted (164.7 screen px) and then fitted (153.8), its text at the limit both times (CI run 52091081027).
+	const page = (high: number, scale: number, ratio: number): Text => ({ root: 32, widths: { Servizi: 30 * scale }, high, scale, ratio, wide: 320 });
+	const before = page(164.7, 4.8, 9.6);
+	assert.equal(notHeldAtLimit(before, page(153.8, 4.5, 12.48), 1.3), undefined);
+	// And the other way round (51976516744): larger after, as before this rule.
+	assert.equal(notHeldAtLimit(page(153.9, 4.5, 9.6), page(164.6, 4.8, 12.48), 1.3), undefined);
+	// Text smaller in the page's own px stays red, however the page is zoomed.
+	assert.match(notHeldAtLimit(before, page(140, 4.5, 12.48), 1.3)!, /140\.0 screen px high, less than the 164\.7 before \(31\.1 and 34\.3 CSS px; the page zoomed 0\.938 times as much\)/);
+	assert.match(notHeldAtLimit(before, page(164.7 * 0.9, 4.8, 12.48), 1.3)!, /148\.2 screen px high, less than the 164\.7 before \(30\.9 and 34\.3 CSS px; the page zoomed 1\.000/);
+	// Zoomed out further than any fit of a 320 px page: red even with its text as high in CSS px.
+	assert.match(notHeldAtLimit(before, page(164.7 * 0.85, 4.8 * 0.85, 12.48), 1.3)!, /the page zoomed 0\.850 times as much/);
+	// And the setting that never came stays red first.
+	assert.match(notHeldAtLimit(before, page(153.8, 4.5, 9.6), 1.3)!, /the setting did not reach the page/);
+});
