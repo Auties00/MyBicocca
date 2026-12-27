@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
-	import Field from './Field.svelte';
+	import Field, { type FieldControl } from './Field.svelte';
 	import type { Icon } from './types.ts';
 
 	interface Props extends Omit<
@@ -22,6 +22,11 @@
 		icon?: Icon;
 		/** Inside the field on the right: a unit, an icon button. */
 		trailing?: Snippet;
+		/**
+		 * What comes after the typed text and goes without saying (the ending of an address): drawn only
+		 * where it leaves the field room for a few characters.
+		 */
+		ending?: Snippet;
 		id?: string;
 		/** The input element, for focusing it from outside. */
 		input?: HTMLInputElement;
@@ -38,6 +43,7 @@
 		labelLang,
 		icon: Glyph,
 		trailing,
+		ending,
 		id,
 		input = $bindable(),
 		'aria-describedby': describedby,
@@ -45,18 +51,29 @@
 	}: Props = $props();
 </script>
 
+{#snippet control(field: FieldControl)}
+	<input
+		{...rest}
+		bind:this={input}
+		bind:value
+		id={field.id}
+		aria-describedby={[field.describedby, describedby].filter(Boolean).join(' ') || undefined}
+		aria-invalid={field.invalid || invalid || undefined}
+	/>
+{/snippet}
+
 <Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet children(field)}
 		<div class={['box', { invalid: field.invalid || invalid, disabled: rest.disabled }]}>
 			{#if Glyph}<span class="glyph"><Glyph aria-hidden="true" /></span>{/if}
-			<input
-				{...rest}
-				bind:this={input}
-				bind:value
-				id={field.id}
-				aria-describedby={[field.describedby, describedby].filter(Boolean).join(' ') || undefined}
-				aria-invalid={field.invalid || invalid || undefined}
-			/>
+			{#if ending}
+				<span class="typed">
+					{@render control(field)}
+					<span class="ending">{@render ending()}</span>
+				</span>
+			{:else}
+				{@render control(field)}
+			{/if}
 			{#if trailing}<span class="trailing">{@render trailing()}</span>{/if}
 		</div>
 	{/snippet}
@@ -109,6 +126,34 @@
 		background: none;
 		outline: none;
 		font: var(--type-body);
+	}
+
+	/*
+	 * One line high: an ending that would leave the text less than 8 characters goes to a second line,
+	 * out of sight, and the text has the whole field. By the room alone, never by what is typed.
+	 * Painted no further, not `overflow: hidden`: that still scrolls to the ending when asked, the text gone.
+	 */
+	.typed {
+		flex: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: flex-start;
+		gap: 8px;
+		min-inline-size: 0;
+		block-size: var(--control-h);
+		contain: paint;
+	}
+
+	.typed input {
+		flex: 1 1 8ch;
+	}
+
+	.ending {
+		display: flex;
+		align-items: center;
+		block-size: var(--control-h);
+		margin-inline-end: -6px;
+		color: var(--text-muted);
 	}
 
 	input:focus-visible {

@@ -293,7 +293,7 @@
 						if (flow.esse3Failure === 'bad_credentials') flow.esse3Failure = null;
 					}}
 				>
-					{#snippet trailing()}
+					{#snippet ending()}
 						{#if showEsse3Suffix}
 							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<span
