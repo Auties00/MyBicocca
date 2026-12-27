@@ -9,7 +9,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { mayShift, SafariShift, withoutShift } from '../safariShift.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
-import { NORMAL, TEXT_LIMIT, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
+import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -67,22 +67,27 @@ async function drawnSize(d: Device, css: string) {
 async function grows(d: Device, site: Site, css: string, settings: Partial<Settings>, least: number, route = 'services', note?: (text: string) => void) {
 	const measure = async (): Promise<Text> => {
 		await visit(d, site, route);
-		const high = await drawnSize(d, css);
-		const { innerWidth, devicePixelRatio, visual } = await d.call('viewport', [], { again: true });
-		return {
-			high,
-			root: await d.call('rootSize', []),
-			widths: await d.call('lineWidths', []),
-			ratio: devicePixelRatio,
-			scale: devicePixelRatio * visual.scale,
-			wide: innerWidth
-		};
+		// Everything read between two reads of the zoom that agree, the page fitted anew in between measured again.
+		return measureText({
+			high: () => drawnSize(d, css),
+			zoom: async () => {
+				const v = await d.call('viewport', [], { again: true });
+				return v.devicePixelRatio * v.visual.scale;
+			},
+			window: async () => {
+				const { innerWidth, devicePixelRatio } = await d.call('viewport', [], { again: true });
+				return { ratio: devicePixelRatio, wide: innerWidth };
+			},
+			root: () => d.call('rootSize', []),
+			widths: () => d.call('lineWidths', [])
+		});
 	};
 	const before = await measure();
 	await apply(d, settings);
 	const after = await measure();
 	if (after.high >= before.high * least) return;
-	const short = `its text is drawn ${after.high.toFixed(1)} screen px high, ${before.high.toFixed(1)} before`;
+	const zoomed = (t: Text) => (t.zooms ? `, the zoom ${t.zooms.map((z) => z.toFixed(3)).join(' then ')} around it` : '');
+	const short = `its text is drawn ${after.high.toFixed(1)} screen px high${zoomed(after)}, ${before.high.toFixed(1)} before${zoomed(before)}`;
 	const wrong = note && d.info.platform === 'android' ? notHeldAtLimit(before, after, least) : 'it must grow';
 	if (wrong) throw Error(`${JSON.stringify(settings)} did not reach the page: ${short} (${wrong})`);
 	note!(`${JSON.stringify(settings)}: ${short}. That is the app's limit, 1rem at ${TEXT_LIMIT * NORMAL} px, checked`);

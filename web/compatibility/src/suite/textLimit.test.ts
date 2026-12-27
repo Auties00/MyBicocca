@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bodyFactor } from '../devices/ios/versions.ts';
-import { NORMAL, TEXT_LIMIT, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from './textLimit.ts';
+import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, steadyRead, widthGrowth, type Text } from './textLimit.ts';
 
 test("the limit is the app's own (app.html)", () => {
 	const app = readFileSync(new URL('../../../apps/consumer/src/app.html', import.meta.url), 'utf8');
@@ -69,4 +69,38 @@ test('the same page fitted anew may draw its text smaller on the screen, by that
 	assert.match(notHeldAtLimit(before, page(164.7 * 0.85, 4.8 * 0.85, 12.48), 1.3)!, /the page zoomed 0\.850 times as much/);
 	// And the setting that never came stays red first.
 	assert.match(notHeldAtLimit(before, page(153.8, 4.5, 9.6), 1.3)!, /the setting did not reach the page/);
+});
+
+test('the height is read again while the zoom moves around it, and the zoom read before and after is kept', async () => {
+	const seq = (values: number[]) => {
+		let i = 0;
+		return async () => values[Math.min(i++, values.length - 1)];
+	};
+	// Fitted anew during the first read: the zoom 4.8 then 4.5; the second read holds still at 4.5.
+	assert.deepEqual(await steadyRead(seq([164.7, 153.8]), seq([4.8, 4.5, 4.5, 4.5])), { size: 153.8, zooms: [4.5, 4.5] });
+	// Still at once: one read.
+	assert.deepEqual(await steadyRead(seq([164.7]), seq([4.8, 4.8])), { size: 164.7, zooms: [4.8, 4.8] });
+	// Never still: the third try, with both zooms to say so.
+	assert.deepEqual(await steadyRead(seq([1, 2, 3, 4]), seq([1, 2, 3, 4, 5, 6, 7, 8])), { size: 3, zooms: [5, 6] });
+});
+
+test('the rule takes the zoom read around the text, not a later one: a page fitted anew afterwards stays green', async () => {
+	// The same page both times, its lines 36.6 CSS px high: at 4.5 before; after the setting read at 4.21
+	// all through, and fitted back to 4.5 just afterwards (a07edf1's case, ct/refit.mts).
+	const page = (zoom: number, ratio: number, later = zoom) => {
+		let zooms = 0;
+		return measureText({
+			high: async () => 36.6 * zoom,
+			zoom: async () => (zooms++ < 2 ? zoom : later),
+			window: async () => ({ ratio, wide: 320 }),
+			root: async () => 32,
+			widths: async () => ({ Servizi: 30 * zoom })
+		});
+	};
+	const before = await page(4.5, 9.6);
+	const after = await page(4.21, 12.48, 4.5);
+	assert.deepEqual([after.scale, after.zooms], [4.21, [4.21, 4.21]]);
+	assert.equal(notHeldAtLimit(before, after, 1.3), undefined);
+	// Read as before this change, the height at 4.21 and the zoom and widths a call later at 4.5: red, the wave's figures.
+	assert.match(notHeldAtLimit(before, { ...after, scale: 4.5, widths: { Servizi: 30 * 4.5 } }, 1.3)!, /154\.1 screen px high, less than the 164\.7 before \(34\.2 and 36\.6 CSS px; the page zoomed 1\.000/);
 });

@@ -44,6 +44,8 @@ export interface Text {
 	scale: number;
 	/** The window's width, in CSS px. */
 	wide: number;
+	/** The zoom (screen px in a CSS px) read just before and just after `high`, where known. */
+	zooms?: [number, number];
 }
 
 /** How wide the app lays out a page that would be narrower, for the browser to fit it to the screen. */
@@ -81,4 +83,40 @@ export function notHeldAtLimit(before: Text, after: Text, least: number): string
 			`(${inPage(after).toFixed(1)} and ${inPage(before).toFixed(1)} CSS px; the page zoomed ${zoomed.toFixed(3)} times as much)`
 		);
 	return undefined;
+}
+
+/**
+ * A size read between two reads of the page's zoom, read again while the zoom moved (Firefox may fit the
+ * page anew in between: then the size and the zoom belong to different states), `tries` times at most.
+ * Returns the size with the zoom as read before and after it, the last try's if it never held still.
+ */
+export async function steadyRead<T>(size: () => Promise<T>, zoom: () => Promise<number>, tries = 3): Promise<{ size: T; zooms: [number, number] }> {
+	for (let n = 1; ; n++) {
+		const first = await zoom();
+		const value = await size();
+		const then = await zoom();
+		if (Math.abs(then - first) <= 0.001 * first || n >= tries) return { size: value, zooms: [first, then] };
+	}
+}
+
+/** The page's calls one measure of its text takes (areas/text.ts `grows`). */
+export interface TextReads {
+	/** The middle height of its lines, in the screen's px. */
+	high: () => Promise<number>;
+	/** The screen's px in a CSS px as the page is zoomed now. */
+	zoom: () => Promise<number>;
+	/** The screen's px in a CSS px before zoom, and the window's width in CSS px. */
+	window: () => Promise<{ ratio: number; wide: number }>;
+	root: () => Promise<number>;
+	widths: () => Promise<Record<string, number>>;
+}
+
+/** One measure of the page's text, all of it between two reads of the zoom that agree (steadyRead), at that zoom. */
+export async function measureText(reads: TextReads): Promise<Text> {
+	const { size: read, zooms } = await steadyRead(
+		async () => ({ high: await reads.high(), ...(await reads.window()), root: await reads.root(), widths: await reads.widths() }),
+		reads.zoom
+	);
+	// The rule's zoom is the one read around all of it, not a later one.
+	return { ...read, scale: zooms[1], zooms };
 }
