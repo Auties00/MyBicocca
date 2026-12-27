@@ -197,9 +197,12 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
  * MIN_PART high; the audit names it (NARROW_STRIP).
  */
 function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[]): boolean {
-	const found = blockers.filter((b): b is Element => !!b && !belongs(b, target)).map((b) => coverer(b, target));
+	const covering = (hits: (Element | null)[]) =>
+		hits.filter((b): b is Element => !!b && !belongs(b, target)).map((b) => coverer(b, target)).filter((b): b is Element => !!b);
+	const found = new Set(covering(blockers));
+	const at = target.getBoundingClientRect();
 	const wide = Math.min(MIN_PART, r.width);
-	const covers = [...new Set(found.filter((b): b is Element => !!b))]
+	const covers = [...found]
 		.map((b) => b.getBoundingClientRect())
 		.filter((c) => c.right > r.left && c.left < r.right && c.bottom > r.top && c.top < r.bottom);
 	if (!covers.length) return false;
@@ -214,6 +217,7 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 		{ x: right - r.left, y: 0, w: r.right - right, h: r.height }
 	].filter((b) => b.w >= wide && b.h >= MIN_PART);
 	const holder = target as HTMLElement;
+	const more = new Set<Element>();
 	for (const band of bands) {
 		// A box over the band, inside the control, so the browser scrolls it into view as it would the
 		// control: through every scrolling ancestor, clear of nothing but the view's edges.
@@ -244,8 +248,13 @@ function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[
 		// Hit only once the control is static again: positioned, it would paint over what covers it.
 		if (square.every(([a, b]) => belongs(document.elementFromPoint(a, b), target))) return true;
 		if (scrolledClear(target, square)) return true;
+		for (const e of covering(square.map(([a, b]) => document.elementFromPoint(a, b)))) if (!found.has(e)) more.add(e);
 	}
-	return false;
+	// The next card of a pile, which had stood under the day heads as the spots were looked at (the calendar's
+	// week, Firefox on Android, 26 Dec 2026): what it leaves free is less, and tried again.
+	if (!more.size) return false;
+	const now = target.getBoundingClientRect();
+	return reachableStrip(target, new DOMRect(r.left + now.left - at.left, r.top + now.top - at.top, r.width, r.height), [...found, ...more]);
 }
 
 /**

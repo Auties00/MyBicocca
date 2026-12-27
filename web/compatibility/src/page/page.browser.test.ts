@@ -955,6 +955,11 @@ for (const browserName of browsers)
 			assert.equal(covered('Led'), false, problems.join(' | '));
 			assert.equal(covered('Hidden'), true, problems.join(' | '));
 			assert.equal(covered('Sliver'), true, problems.join(' | '));
+			assert.deepEqual(
+				problems.filter((p) => /Pile|Over it/.test(p)).map((p) => /"(.+?)"/.exec(p)![1]),
+				['Pile sliver'],
+				problems.join(' | ')
+			);
 			// Narrower than a finger: its whole width must be free, and the line says that the rule was used.
 			const narrow = problems.filter((p) => p.startsWith(NARROW_STRIP));
 			assert.deepEqual(narrow, [`${NARROW_STRIP}button.card "Thin", 7 px wide`]);
