@@ -9,6 +9,7 @@
 	import IconPin from '~icons/ph/map-pin-fill';
 	import IconTrash from '~icons/ph/trash-fill';
 	import Button from '#lib/ui/Button.svelte';
+	import Disclosure from '#lib/ui/Disclosure.svelte';
 	import Field from '#lib/ui/Field.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import BeaconFigure from './beacon/BeaconFigure.svelte';
@@ -86,8 +87,6 @@
 		!!flights && (flights.aloft.has(`row ${item.id}`) || flights.aloft.has(`mark ${item.id}`))
 	);
 
-	/** Only asked for once it is unfolded. */
-	let history = $state(false);
 	let scroller = $state<HTMLElement>();
 	/** The halo turns a quarter of a degree a pixel, as on the phone. */
 	let spin = $state(0);
@@ -305,10 +304,9 @@
 			</p>
 		{/if}
 
-		<details bind:open={history}>
-			<summary>History</summary>
-			{#if history}{#key key}<ChangeList {lab} of={key} />{/key}{/if}
-		</details>
+		<Disclosure title="History">
+			{#key key}<ChangeList {lab} of={key} />{/key}
+		</Disclosure>
 	</div>
 </article>
 
@@ -495,12 +493,5 @@
 		color: var(--accent-text);
 		text-decoration: underline;
 		text-underline-offset: 2px;
-	}
-
-	summary {
-		min-block-size: 32px;
-		align-content: center;
-		font: var(--type-title-s);
-		cursor: pointer;
 	}
 </style>

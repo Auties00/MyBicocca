@@ -10,6 +10,8 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
+	import Fold from '#lib/ui/Fold.svelte';
+	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from './api.ts';
 	import { DEMO_PROFILES, demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -26,6 +28,7 @@
 	const id = $props.id();
 
 	let picking = $state(false);
+	let picker = $state<HTMLElement>();
 	let people = $state.raw<Person[]>();
 	let problem = $state<string>();
 	let linking = $state(false);
@@ -113,14 +116,19 @@
 				variant="quiet"
 				icon={IconLink}
 				aria-expanded={picking}
+				aria-controls="{id}-others"
 				onclick={choose}
 			>
 				Link another login
 			</Button>
 		</div>
 	{/if}
-	{#if picking}
-		<div class="others" {@attach (node) => node.scrollIntoView({ block: 'nearest' })}>
+	<Fold
+		open={picking}
+		id="{id}-others"
+		onopened={() => picker?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
+	>
+		<div class="others" bind:this={picker}>
 			{#if problem}
 				<p class="problem" role="alert">{problem}</p>
 			{:else if !others}
@@ -151,7 +159,7 @@
 				</p>
 			{/if}
 		</div>
-	{/if}
+	</Fold>
 </section>
 
 <Confirm

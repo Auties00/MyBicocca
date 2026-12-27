@@ -1,5 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- bookkeeping that nothing renders */
 import type { Print } from './model.svelte.ts';
+import { still } from '#lib/ui/still.ts';
 
 /** How the phone app moves a beacon between its list and its details. */
 export const FLIGHT_MS = 450;
@@ -69,8 +70,6 @@ export const spotOf = (node: Element, share = 1): Spot => {
 
 /** Whether a spot's middle can be seen between two edges. */
 const seen = (spot: Spot, [top, bottom]: [number, number]) => spot.y > top && spot.y < bottom;
-
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Flies beacons between a row or map mark and their details. Several can be under way: opening one

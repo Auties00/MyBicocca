@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { still } from '#lib/ui/still.ts';
 	import { fade } from 'svelte/transition';
 	import Flight from './beacon/Flight.svelte';
 	import { Flights } from './beacon/flight.svelte.ts';
@@ -64,8 +65,6 @@
 			to?.focus({ preventScroll: !!now });
 		});
 	});
-
-	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
 <div class="page">
