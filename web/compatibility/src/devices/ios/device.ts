@@ -1538,6 +1538,10 @@ return true;`,
 				window: parseVersion(core.sim.version).major >= 26 || before.window === 'stage-manager' ? before.window : 'full'
 			};
 			await core.session();
+			// It boots upright. `reset` puts the window back before it turns the device, and took the picture of an
+			// upright iPad for one on its side: "1032x1376 on a 1376x1032 screen: not full", and every scenario
+			// after it was not run (iPadOS 26.5, 26 Dec 2026).
+			core.state.orientation = await this.readOrientation();
 			await show(core, this.sim());
 			await this.reset();
 			await this.prepare();
