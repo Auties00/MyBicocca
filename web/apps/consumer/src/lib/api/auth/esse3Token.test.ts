@@ -572,6 +572,73 @@ describe('withEsse3Auth', () => {
 		expect(response.status).toBe(200);
 		expect(server.mints).toEqual(['Basic', 'Basic']);
 	});
+
+	it('renews once for one token, however many requests it had refused', async () => {
+		const server = esse3();
+		const token = new Esse3Token({
+			send: server.send,
+			credentials: async () => credentials,
+			health
+		});
+		await token.authorization();
+		server.revoke();
+		// Five requests left with the revoked token, answered one after the other.
+		const slow: typeof fetch = async (input, init) => {
+			const delay = Number(new URL(String(input)).searchParams.get('d') ?? 0);
+			const answer = await server.send(input, init);
+			await new Promise((done) => setTimeout(done, delay));
+			return answer;
+		};
+		const send = withEsse3Auth(slow, token);
+		const answers = await Promise.all(
+			[0, 40, 80, 120, 160].map((d) => send(`https://s3w.si.unimib.it/e3rest/api/x?d=${d}`))
+		);
+		expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 200, 200]);
+		expect(server.mints).toEqual(['Basic', 'Basic']);
+	});
+
+	it('sends the password no more for what refuses the student, not the token', async () => {
+		const server = esse3();
+		const token = new Esse3Token({
+			send: server.send,
+			credentials: async () => credentials,
+			health
+		});
+		const refusing: typeof fetch = async (input, init) =>
+			String(input).endsWith('/forbidden')
+				? new Response(null, { status: 401 })
+				: server.send(input, init);
+		const send = withEsse3Auth(refusing, token);
+		for (let k = 0; k < 10; k++) {
+			expect((await send('https://s3w.si.unimib.it/e3rest/api/forbidden')).status).toBe(401);
+		}
+		// The first token, and the one minted when the address refused it: no more.
+		expect(server.mints).toEqual(['Basic', 'Basic']);
+		// Elsewhere the token works, and a token refused there is still renewed.
+		expect((await send('https://s3w.si.unimib.it/e3rest/api/x')).status).toBe(200);
+		server.revoke();
+		expect((await send('https://s3w.si.unimib.it/e3rest/api/x')).status).toBe(200);
+		expect(server.mints).toEqual(['Basic', 'Basic', 'Basic']);
+	});
+
+	it('a reading refused does not keep a booking to the same address from renewing', async () => {
+		const server = esse3();
+		const token = new Esse3Token({
+			send: server.send,
+			credentials: async () => credentials,
+			health
+		});
+		const address = 'https://s3w.si.unimib.it/e3rest/api/slot';
+		const readsRefused: typeof fetch = async (input, init = {}) =>
+			String(input) === address && (init.method ?? 'GET') === 'GET'
+				? new Response(null, { status: 401 })
+				: server.send(input, init);
+		const send = withEsse3Auth(readsRefused, token);
+		expect((await send(address)).status).toBe(401);
+		server.revoke();
+		expect((await send(address, { method: 'POST' })).status).toBe(200);
+		expect(server.mints).toEqual(['Basic', 'Basic', 'Basic']);
+	});
 });
 
 describe('basic', () => {

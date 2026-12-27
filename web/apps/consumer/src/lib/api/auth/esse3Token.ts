@@ -104,8 +104,12 @@ export class Esse3Token {
 		return `Bearer ${await this.#mint(false)}`;
 	}
 
-	/** Mints a token in place of one Esse3 refused, from the password. */
-	async renew(): Promise<string> {
+	/**
+	 * Mints a token in place of `refused`, the `Authorization` Esse3 refused, from the password. Once per
+	 * token: where another took its place meanwhile (several requests refused with one token), that one.
+	 */
+	async renew(refused: string): Promise<string> {
+		if (this.#jwt !== undefined && refused !== `Bearer ${this.#jwt}`) return this.authorization();
 		return `Bearer ${await this.#mint(true)}`;
 	}
 
@@ -306,21 +310,41 @@ async function requestJwt(
 	]);
 }
 
+/** How many addresses that refuse a fresh token are remembered (`withEsse3Auth`). */
+const REFUSING_KEPT = 50;
+
 /**
  * Sends Esse3 requests with the rolling token; a 401 mints a new one and retries once, and a
- * second 401 reaches the SDK, which throws it as an `Esse3Error`.
+ * second 401 reaches the SDK, which throws it as an `Esse3Error`. An address that refused the token
+ * minted for it as well refuses the student, not the token (something they may not see): asked again,
+ * its 401 reaches the SDK at once, rather than send the password each time. Until it answers otherwise.
  */
 export function withEsse3Auth(send: typeof fetch, token: Esse3Token): typeof fetch {
+	const refusing = new Set<string>();
 	return async (input, init = {}) => {
 		const attempt = (authorization: string) => {
 			const headers = new Headers(init.headers);
 			headers.set('Authorization', authorization);
 			return send(input, { ...init, headers });
 		};
-		const response = await attempt(await token.authorization());
-		if (response.status !== 401) return response;
+		// By method too: what refuses a reading of an address need not refuse a booking sent to it.
+		const method = init.method ?? (input instanceof Request ? input.method : 'GET');
+		const address = `${method} ${input instanceof Request ? input.url : String(input)}`;
+		const authorization = await token.authorization();
+		const response = await attempt(authorization);
+		if (response.status !== 401) {
+			refusing.delete(address);
+			return response;
+		}
+		if (refusing.has(address)) return response;
 		await response.body?.cancel();
-		return attempt(await token.renew());
+		const again = await attempt(await token.renew(authorization));
+		if (again.status !== 401) refusing.delete(address);
+		else {
+			refusing.add(address);
+			if (refusing.size > REFUSING_KEPT) refusing.delete(refusing.values().next().value as string);
+		}
+		return again;
 	};
 }
 
