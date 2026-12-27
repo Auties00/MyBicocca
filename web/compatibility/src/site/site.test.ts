@@ -356,6 +356,13 @@ describe('collection', () => {
 		await page('calendar?never');
 		await pause(2200);
 		assert.deepEqual(untagged(site.errors), ['aborted request: demo GET /calendar?never']);
+		// Neither did one of the suite's own (of its addresses, the network slows only the recording's).
+		site.reset();
+		site.network = 'slow';
+		await page('__ci/stream/never');
+		await pause(2200);
+		assert.ok(site.requests.some((r) => r.endsWith(' demo aborted GET /__ci/stream/never')), site.requests.slice(-5).join('\n'));
+		assert.deepEqual(site.errors, []);
 		site.reset();
 	});
 

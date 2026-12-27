@@ -393,8 +393,10 @@ class TestSite implements Site {
 			const relay = url.pathname.startsWith(RELAY);
 			if (relay && finished) this.#answers++;
 			if (late || cut || navigated || relay || ICON_PROBE.test(url.pathname)) return;
-			// A page given up on counts unless another document follows (the browser went elsewhere).
-			if (!finished && page)
+			// A page given up on counts unless another document follows (the browser went elsewhere). The suite's
+			// own pages are left out, as they say nothing of the app: Safari asks for one more often than it was
+			// told to, and gives one up (iOS 18.6, CI run 51976516744).
+			if (!finished && page && !url.pathname.startsWith('/__ci/'))
 				setTimeout(() => {
 					const followed = this.#navigations.some((at) => at > started);
 					if (!followed && generation === this.#generation)
