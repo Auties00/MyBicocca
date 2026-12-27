@@ -186,6 +186,13 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* "Specializzazione" is 115 px wide: with 14 px on each side it lost its last letter to a new line. */
+	@media (width < 340px) {
+		.tile {
+			padding-inline: 10px;
+		}
+	}
+
 	/* Each tile answers to its own width: the grid has two columns on phones, four from tablets. */
 	@container area-tile (width >= 200px) {
 		.tile {

@@ -268,6 +268,16 @@ it('two buttons of a decision stand one above the other where a word fits neithe
 	expect(at(320)['grid-template-columns']).not.toContain('auto-fit');
 });
 
+it('an area of the catalog has its longest word whole on the narrowest phone', () => {
+	const tile = (width: number) =>
+		styles('features/elearning/components/catalog/AreaTile.svelte', '.tile', width);
+	// Two tiles beside each other, 10 px between them and 16 px at the sides of the page.
+	expect((320 - 42) / 2 - 2 * parseFloat(tile(320)['padding-inline'])).toBeGreaterThan(115.2);
+	expect(tile(340)).toMatchObject({ padding: '12px 14px 14px' });
+	expect(tile(340)).not.toHaveProperty('padding-inline');
+	expect((340 - 42) / 2 - 2 * 14).toBeGreaterThan(115.2);
+});
+
 it('a fact goes under its icon in a narrow card, where container queries are unknown too', () => {
 	const facts = css('ui/Facts.svelte');
 	for (const query of [
