@@ -41,6 +41,8 @@ export interface Corner {
 	move(dx: number, dy: number): Promise<Card>;
 	/** Waits a little for the page to follow its window. */
 	wait(): Promise<void>;
+	/** Shuts what the browser itself has opened beside the page, where it says that there is such a thing. */
+	closeSide(): Promise<void>;
 	readonly screen: Size;
 	readonly pointsPerCss: number;
 	readonly limits: Limits;
@@ -140,6 +142,8 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 		for (let i = 0; !SIDES.every(fits); i++) {
 			if (i === 8) throw new DeviceFault(`${size} asked: the window is ${card.width}x${card.height} points, but its page says it is ${page.width}x${page.height}${c.pointsPerCss === 1 ? '' : ` at ${c.pointsPerCss} points a pixel`}. It does not follow its window, or is laid out wider`);
 			await c.wait();
+			// Narrower than its window: the browser's own sidebar may stand beside it.
+			if (i === 1 && card.width - page.width * c.pointsPerCss > 2) await c.closeSide();
 			page = await c.page();
 		}
 	};

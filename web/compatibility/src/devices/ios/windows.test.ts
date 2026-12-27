@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WindowMode } from '../device.ts';
-import { setWindow } from './windows.ts';
+import { closeSide, setWindow } from './windows.ts';
 
 type Step = `menu's ${WindowMode}` | `menu's ${WindowMode} does nothing` | 'turn' | 'activate';
 
@@ -115,4 +115,66 @@ test('window modes before iPadOS 26', { concurrency: true }, async (t) => {
 		await reset();
 	});
 	await Promise.all(cases);
+});
+
+test("Safari's own sidebar beside the page", async (t) => {
+	/** What Safari says of its window and its page, before and after its sidebar is shut. */
+	const safari = (outer: number, inner: number, { percent = 100, browser = 'safari', follows = 0 } = {}) => {
+		const said = { outer, inner, shut: 0, reads: 0 };
+		const core = { target: { browser }, state: { zoom: { percent } }, mappings: new Map([['page', 1]]), context: 'WEBVIEW' as string | undefined };
+		const d = { core, native: {}, toWeb: async () => void (core.context = 'WEBVIEW'), script: async (_: string, __: boolean, zoom: number) => said.outer - (said.shut && said.reads++ >= follows ? (said.outer * 100) / percent : said.inner) * zoom };
+		const shutSidebar = async () => void said.shut++;
+		return { said, core, run: () => closeSide(d as unknown as Parameters<typeof closeSide>[0], { shutSidebar }) };
+	};
+	const log = t.mock.method(console, 'log', () => {});
+	for (const [outer, inner, percent] of [[1180, 840, 100], [562, 552, 100], [1180, 672, 125]] as const) {
+		const { said, core, run } = safari(outer, inner, { percent });
+		await run();
+		assert.equal(said.shut, 1);
+		assert.equal(core.mappings.size, 0);
+		await run();
+		assert.equal(said.shut, 1);
+	}
+	assert.equal(log.mock.callCount(), 3);
+	// Its page follows a moment later: what is told is what it came to.
+	const late = safari(1180, 840, { follows: 2 });
+	await late.run();
+	assert.equal(late.said.shut, 1);
+	assert.match(String(log.mock.calls.at(-1)?.arguments[0]), /took 340 points .* 0 are taken now$/);
+	// Nothing beside it: as wide as its window, both of them late, laid out wider, at a page zoom.
+	for (const [outer, inner, percent] of [[1180, 1180, 100], [1142, 1143, 100], [562, 562, 100], [562, 700, 100], [1180, 944, 125], [1180, 2360, 50]] as const) {
+		const { said, run } = safari(outer, inner, { percent });
+		await run();
+		assert.equal(said.shut, 0);
+	}
+	const firefox = safari(1180, 840, { browser: 'firefox' });
+	await firefox.run();
+	assert.equal(firefox.said.shut, 0);
+});
+
+test("iPadOS 26: a sidebar left open is shut as the browser's window changes its mode", async (t) => {
+	t.mock.method(console, 'log', () => {});
+	const screen = { width: 1180, height: 820 };
+	const done: string[] = [];
+	let open = true;
+	const core = {
+		sim: { version: '26.0' },
+		target: { device: 'iPad (A16)', browser: 'safari' },
+		state: { window: 'ipados-windows' as WindowMode, orientation: 'landscape', zoom: { percent: 100 } },
+		mappings: new Map()
+	};
+	const d = { core, native: {}, toWeb: async () => {}, screenPoints: async () => ({ screen }), script: async () => (open ? 340 : 0) };
+	const hands = {
+		appWindow: async () => ({ x: 0, y: 0, ...screen }),
+		multitask: async () => void done.push('menu'),
+		divide: async () => {},
+		settings: async (_: unknown, __: string, [name]: string[]) => void done.push(name!),
+		shutSidebar: async () => {
+			open = false;
+			done.push('sidebar');
+		}
+	};
+	await setWindow(d as unknown as Parameters<typeof setWindow>[0], 'full', hands as unknown as Parameters<typeof setWindow>[2]);
+	assert.equal(core.state.window, 'full');
+	assert.deepEqual(done, ['Full-Screen Apps', 'sidebar']);
 });

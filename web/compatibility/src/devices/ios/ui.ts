@@ -834,6 +834,28 @@ export async function windowCard(ui: Native, screen: Size): Promise<Rect> {
 	}
 }
 
+/** Safari's button for its sidebar, and the one that only an open sidebar has beside it. */
+const SIDEBAR_BUTTON = 'type == "XCUIElementTypeButton" AND name == "SidebarButton"';
+const SIDEBAR_OPEN = 'type == "XCUIElementTypeButton" AND name == "NewTabGroupButton"';
+
+/**
+ * Shuts Safari's sidebar by its own button, as a person does. In a window too narrow to draw the one it
+ * holds open (`closeSide` in windows.ts) the button opens it over the page first: shut from there, it is
+ * shut for wide windows too (iPadOS 26.0, rented Mac, 27 Dec 2026).
+ */
+export async function shutSidebar(ui: Native) {
+	if (!(await displayed(ui, SIDEBAR_OPEN)).length) {
+		await press(ui, SIDEBAR_BUTTON, "Safari's sidebar button");
+		await appear(ui, SIDEBAR_OPEN, "Safari's sidebar did not open for its button", 5000);
+	}
+	await press(ui, SIDEBAR_BUTTON, "The open sidebar's button");
+	const end = Date.now() + 5000;
+	while ((await displayed(ui, SIDEBAR_OPEN)).length) {
+		if (Date.now() > end) throw new DeviceFault("Safari's sidebar did not shut for its button");
+		await delay(250);
+	}
+}
+
 /** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
 export async function moveWindow(ui: Native, dx: number, dy: number, screen: Size): Promise<Rect> {
 	const r = await windowCard(ui, screen);

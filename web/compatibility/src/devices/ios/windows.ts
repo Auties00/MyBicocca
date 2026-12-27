@@ -20,7 +20,7 @@ type View = Pick<
 >;
 
 /** `hands`: the touches it is done by, a stand-in's in the tests. */
-export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui, 'appWindow' | 'multitask' | 'divide'> = ui) {
+export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui, 'appWindow' | 'multitask' | 'divide' | 'settings' | 'shutSidebar'> = ui) {
 	const { core } = d;
 	const modes = windowModes(core.sim.version, core.target.device);
 	if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
@@ -42,7 +42,7 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 			// Each by its names across 26.x: "Full-Screen Apps" on 26.5 (rented Mac, 24 Dec 2026).
 			const option = { full: ['Full-Screen Apps', 'Full Screen Apps'], 'ipados-windows': ['Windowed Apps'], 'stage-manager': ['Stage Manager'] }[mode as 'full'];
 			// A row of Settings' own list: its search does not always find the page (ui.ts `settings`).
-			await ui.settings(d.native, 'Multitasking & Gestures', option, true).catch((error: Error) => {
+			await hands.settings(d.native, 'Multitasking & Gestures', option, true).catch((error: Error) => {
 				// Listed by model in versions.ts, proven here: a wrong list fails the run, naming the iPad.
 				if (mode === 'stage-manager' && /is not on the screen/.test(error.message))
 					throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
@@ -87,6 +87,35 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 	}
 	core.context = undefined;
 	await d.toWeb();
+	if (settings) await closeSide(d, hands);
+}
+
+/**
+ * Safari on iPadOS 26.0 opens its sidebar by itself as a window as narrow as a phone's is made wider: from about
+ * 1045 points on it is drawn, and the page is 340 narrower than its window (840 of 1180); below, the page is 10
+ * narrower with nothing drawn there (552 of 562). It stays so until the sidebar is shut (iPad (A16), rented Mac,
+ * 27 Dec 2026). Shut here as a person does, so that the page has its window again.
+ *
+ * Only by what Safari itself says: its window's width, and less for the page. A page that has not followed its
+ * window yet, or is laid out wider, does not say that, and stays the fault it is.
+ */
+export async function closeSide(d: Pick<View, 'core' | 'native' | 'script' | 'toWeb'>, hands: Pick<typeof ui, 'shutSidebar'> = ui) {
+	const { core } = d;
+	if (core.target.browser !== 'safari') return;
+	const beside = () => d.script<number>('return outerWidth - innerWidth * arguments[0]', true, core.state.zoom.percent / 100);
+	const taken = await beside();
+	if (taken <= 2) return;
+	await hands.shutSidebar(d.native);
+	core.mappings.clear();
+	core.context = undefined;
+	await d.toWeb();
+	// Safari gives the page its window back a moment after the sidebar is gone.
+	let left = await beside();
+	for (let i = 0; left > 2 && i < 20; i++) {
+		await delay(250);
+		left = await beside();
+	}
+	console.log(`Safari's own sidebar took ${Math.round(taken)} points of the window beside the page: shut by its button, ${Math.round(left)} are taken now`);
 }
 
 async function isWhole(d: View, hands: Pick<typeof ui, 'appWindow'>): Promise<boolean> {
@@ -144,6 +173,7 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 				return card;
 			},
 			wait: () => delay(250),
+			closeSide: () => closeSide(d),
 			screen,
 			pointsPerCss: webView ? webView.width / viewport.visual.width : 1,
 			limits: found[core.state.orientation]

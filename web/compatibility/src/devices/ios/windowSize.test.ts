@@ -75,6 +75,7 @@ function ipad(least: Size, limits: Limits = {}, card: Card = { x: 0, y: 32, widt
 			return card;
 		},
 		wait: async () => {},
+		closeSide: async () => {},
 		screen: SCREEN,
 		pointsPerCss: 1,
 		limits
@@ -353,6 +354,30 @@ test("a narrow window has a phone's bars, above and below: its page is lower by 
 	const top = ipad({ width: 375, height: 486 }, {}, { x: 0, y: 0, width: 411, height: 1079 });
 	assert.deepEqual(await top.corner.page(), { width: 411, height: 887 });
 	assert.deepEqual(await sizeWindow(top.corner, { width: 411, height: 915 }), { width: 411, height: 915 });
+});
+
+test("the browser's own sidebar beside the page is shut, and the page has its window again", async () => {
+	const fake = ipad({ width: 375, height: 486 });
+	let side = false;
+	let shut = 0;
+	const drag = async (dx: number, dy: number) => {
+		const before = fake.now().width;
+		const card = await fake.corner.drag(dx, dy);
+		// As Safari 26.0: open once a window as narrow as a phone's is made wider.
+		if (before < 400 && card.width > 400) side = true;
+		return card;
+	};
+	const page = async () => {
+		const size = await fake.corner.page();
+		return side && size.width > 400 ? { ...size, width: size.width - 10 } : size;
+	};
+	const closeSide = async () => void ((side = false), shut++);
+	const corner: Corner = { ...fake.corner, drag, page, closeSide };
+	for (const asked of [{ width: 375, height: 600 }, { width: 600, height: 600 }, { width: 700, height: 600 }]) assert.deepEqual(await sizeWindow(corner, asked), asked);
+	assert.equal(shut, 1);
+	// One that does not shut is a fault still.
+	await sizeWindow(corner, { width: 375, height: 600 });
+	await assert.rejects(sizeWindow({ ...corner, closeSide: async () => {} }, { width: 600, height: 600 }), /It does not follow its window/);
 });
 
 test('a page that follows its window a little later is waited for', async () => {
