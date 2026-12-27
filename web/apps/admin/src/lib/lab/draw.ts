@@ -9,6 +9,7 @@ import {
 	facesBefore,
 	facesBeside,
 	MARKS,
+	TAG,
 	type FaceLook,
 	type Sprites,
 	type TextStyle
@@ -26,6 +27,8 @@ const COLOURS = {
 	text: '--text',
 	muted: '--map-text',
 	accent: '--accent',
+	onAccent: '--on-accent',
+	tag: '--surface-raised',
 	selected: '--accent-text',
 	warning: '--warning-graphic',
 	halo: '--halo',
@@ -48,6 +51,8 @@ const COLOURS = {
 
 export type Palette = Record<keyof typeof COLOURS, string> & {
 	font: string;
+	/** For the codes of beacons. */
+	mono: string;
 	/** The colour of each person without a picture, by hue. */
 	faces: ReadonlyMap<number, string>;
 	onFace: string;
@@ -58,7 +63,8 @@ export function readPalette(host: HTMLElement): Palette {
 	const probe = document.createElement('span');
 	host.append(probe);
 	const style = getComputedStyle(probe);
-	const palette = { font: getComputedStyle(host).fontFamily } as Palette;
+	const { fontFamily: font } = getComputedStyle(host);
+	const palette = { font, mono: style.getPropertyValue('--font-mono') } as Palette;
 	const read = (colour: string) => {
 		probe.style.color = colour;
 		return style.color;
@@ -430,6 +436,13 @@ export function draw(
 					...WRITING.beacon,
 					colour: chosen ? palette.selected : up || pointed ? palette.text : palette.muted
 				});
+			const { code } = beacon.fields;
+			if (!code) return;
+			const over = scene.mark / 2 + TAG.height / 2 + 3;
+			const tag =
+				scene.names.get(`code ${beacon.id}`) ??
+				(large ? { x: 0, y: name && name.y < 0 ? over : -over } : null);
+			if (tag) sprites.put(ctx, sprites.tag(code, chosen), plus(at, tag, (px - scene.mark) / 2));
 		};
 		const above: Item<'beacon'>[] = [];
 		for (const beacon of scene.beacons) {

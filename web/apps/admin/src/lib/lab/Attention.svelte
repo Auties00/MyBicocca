@@ -13,6 +13,7 @@
 	import { attention, isPressing } from './attention.ts';
 	import Self from './Attention.svelte';
 	import BeaconFigure from './beacon/BeaconFigure.svelte';
+	import Code from './beacon/Code.svelte';
 	import type { Flights } from './beacon/flight.svelte.ts';
 	import { asText, CONCERNS, wrongWith, type Entry } from './checklist.ts';
 	import Checklist from './Checklist.svelte';
@@ -126,10 +127,13 @@
 						class={['picture', { away: flights?.aloft.has(`row ${beacon.id}`) }]}
 						{@attach flights?.row(beacon.id)}
 					>
-						<BeaconFigure id={beacon.id} print={printOf(beacon)} size={40} />
+						<BeaconFigure id={beacon.id} print={printOf(beacon)} size={50} />
 					</span>
 					<span class="what">
-						<span class="name">{titleOf(beacon)}</span>
+						<span class="name">
+							{titleOf(beacon)}
+							{#if beacon.fields.code}<Code code={beacon.fields.code} />{/if}
+						</span>
 						{#each concerns as c (c.what)}
 							<small class={{ pressing: isPressing(c) }}>
 								{wrongWith(c)}
@@ -282,6 +286,9 @@
 	}
 
 	.name {
+		display: flex;
+		align-items: center;
+		gap: 7px;
 		font: var(--type-ui-strong);
 	}
 

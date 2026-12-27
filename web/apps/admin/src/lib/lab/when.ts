@@ -13,6 +13,15 @@ export function when(ms: number, now = Date.now()): string {
 	return date.format(ms);
 }
 
+/** "5 min ago", "3 h ago", "12 d ago". */
+export function briefly(ms: number, now = Date.now()): string {
+	const minutes = Math.round((now - ms) / 60_000);
+	if (minutes < 1) return 'now';
+	if (minutes < 60) return `${minutes} min ago`;
+	const hours = Math.round(minutes / 60);
+	return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
+}
+
 /** The same without the time, for what is only known to the hour: "on 21 December". */
 export function lastSeen(ms: number, now = Date.now()): string {
 	return now - ms < 12 * 60 * 60_000 ? when(ms, now) : `on ${dayOf(ms, now)}`;

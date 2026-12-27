@@ -49,6 +49,7 @@
 		placeNames,
 		spacingOf,
 		Sprites,
+		TAG,
 		type FaceLook,
 		type Named
 	} from './marks.ts';
@@ -212,7 +213,16 @@
 			return [{ key, at: toDrawing(strip, at), text, width, height: size + 2, reach, faces }];
 		};
 		const beaconName = ({ id, fields: f }: Item<'beacon'>) =>
-			one(`beacon ${id}`, f.floor, { x: f.x!, y: f.y! }, f.label, mark / 2, WRITING.beacon);
+			one(`beacon ${id}`, f.floor, { x: f.x!, y: f.y! }, f.label, mark / 2, WRITING.beacon).map(
+				(n) => ({ ...n, flagged: doubled.has(id) })
+			);
+		const beaconCode = ({ id, fields: { floor, x, y, code } }: Item<'beacon'>): Named[] => {
+			const strip = floor && code ? stripOf.get(floor) : undefined;
+			if (!strip || !code) return [];
+			const at = toDrawing(strip, { x: x!, y: y! });
+			const [width, height] = [sprites.tagWidth(code), TAG.height];
+			return [{ key: `code ${id}`, at, text: code, width, height, reach: mark / 2, above: true }];
+		};
 		return [
 			...(layers.beacons ? beacons.flatMap(beaconName) : []),
 			...(layers.checkpoints
@@ -226,7 +236,8 @@
 							? one(`room ${id}`, f.floor, f, f.number || f.use || 'room', 0, WRITING.room)
 							: []
 					)
-				: [])
+				: []),
+			...(layers.beacons ? beacons.flatMap(beaconCode) : [])
 		];
 	});
 
@@ -236,7 +247,7 @@
 		const placed = placeNames(named, 2 ** (step / 4));
 		for (const key of placed.keys())
 			if (
-				(mark === MARKS.dot && key.startsWith('beacon ')) ||
+				(mark === MARKS.dot && /^(beacon|code) /.test(key)) ||
 				(!nameCheckpoints && key.startsWith('checkpoint '))
 			)
 				placed.delete(key);
@@ -346,6 +357,7 @@
 			...all.map(({ fields }) => () => {
 				const colour = fields.status === 'mounted' ? colours.text : colours.muted;
 				made.text(fields.label, { ...WRITING.beacon, colour, ground: colours.paper });
+				if (fields.code) made.tag(fields.code, false);
 			})
 		];
 		const work = () => {

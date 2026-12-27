@@ -117,7 +117,7 @@
 				{/if}
 			</div>
 		{/if}
-		<div id="{id}-list" popover class="list" bind:this={list}>
+		<div id="{id}-list" popover class="list pops" bind:this={list}>
 			<h2>Here now</h2>
 			<ul role="list">
 				{#each here as p (p.id)}

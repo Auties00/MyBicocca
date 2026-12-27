@@ -1,5 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the selection is replaced whole, never changed in place */
 import type { AreaUse, BeaconStatus, Kind, LineLayer, Spot } from '@mybicocca/lab-server/protocol';
+import type { Sort } from './items.ts';
 
 export type Tool = 'select' | 'beacon' | 'checkpoint' | 'room' | 'line' | 'area';
 
@@ -55,6 +56,8 @@ export class Editor {
 		checkpoints: true,
 		walkable: false
 	});
+	/** How the list shows the beacons. */
+	list = $state<{ sort: Sort; tiles: boolean }>({ sort: 'floor', tiles: false });
 	/** The beacon the next click on the map puts there. */
 	placing = $state<string | null>(null);
 	/** The route the next clicked checkpoints are added to. */

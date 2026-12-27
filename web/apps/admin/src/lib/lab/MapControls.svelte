@@ -69,7 +69,7 @@
 			{lab.building}
 			<IconDown class="down" aria-hidden="true" />
 		</Button>
-		<div id="{id}-buildings" popover class="menu" bind:this={menu}>
+		<div id="{id}-buildings" popover class="menu pops" bind:this={menu}>
 			{#each lab.me.buildings as building (building)}
 				<label>
 					<input
@@ -110,7 +110,7 @@
 		<Button variant="quiet" icon={IconStack} popovertarget="{id}-layers"
 			><span class="word">Layers</span></Button
 		>
-		<div id="{id}-layers" popover class="menu">
+		<div id="{id}-layers" popover class="menu pops">
 			{#each LAYERS as [layer, name] (layer)}
 				<label>
 					<input type="checkbox" bind:checked={editor.layers[layer]} />
@@ -212,6 +212,7 @@
 	}
 
 	.menu {
+		--from: 6px;
 		position-area: block-start span-inline-end;
 		position: fixed;
 		inset: auto;

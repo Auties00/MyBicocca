@@ -126,7 +126,8 @@
 	<Fold
 		open={picking}
 		id="{id}-others"
-		onopened={() => picker?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
+		onopened={() =>
+			picker?.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' })}
 	>
 		<div class="others" bind:this={picker}>
 			{#if problem}

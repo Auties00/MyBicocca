@@ -50,6 +50,10 @@ export interface Named {
 	reach: number;
 	/** How many faces are beside the mark, which names must not cover. */
 	faces?: number;
+	/** Whether a warning is on the mark's upper right. */
+	flagged?: boolean;
+	/** A beacon's code, which goes above the mark rather than below. */
+	above?: boolean;
 }
 
 /** Someone who has an item open, as drawn on the map. */
@@ -59,6 +63,9 @@ export interface FaceLook {
 	colour: string;
 	picture: HTMLImageElement | undefined;
 }
+
+/** A beacon's code on the map, in pixels. */
+export const TAG = { size: 10.5, height: 16 } as const;
 
 export const FACE = 18;
 const FACE_STEP = 12;
@@ -110,9 +117,13 @@ export function placeNames(names: readonly Named[], scale: number): Map<string, 
 				if (x0 < c && a < x1 && y0 < d && b < y1) return false;
 		return true;
 	};
-	for (const { at, reach, faces = 0 } of names) {
-		if (!reach) continue;
+	for (const { at, reach, faces = 0, flagged, above } of names) {
+		if (!reach || above) continue;
 		const [x, y] = [at.x * scale, at.y * scale];
+		if (flagged) {
+			const [fx, fy] = [x + reach * 0.84, y - reach * 0.8];
+			take([fx - 7, fy - 7, fx + 7, fy + 7]);
+		}
 		const half = FACE / 2 + 1;
 		for (const f of facesBeside(2 * reach, faces))
 			take([x + f.x - half, y + f.y - half, x + f.x + half, y + f.y + half]);
@@ -120,8 +131,9 @@ export function placeNames(names: readonly Named[], scale: number): Map<string, 
 		take([x - r, y - r, x + r, y + r]);
 	}
 	const placed = new Map<string, Point>();
-	for (const { key, at, width: w, height: h, reach } of names) {
-		const down = reach + h / 2 + 1;
+	for (const { key, at, width: w, height: h, reach, above } of names) {
+		// A code clears the warning on its mark's corner.
+		const down = above ? -(reach + h / 2 + 3) : reach + h / 2 + 1;
 		const aside = reach + w / 2 + 3;
 		const spots = reach
 			? [
@@ -341,17 +353,41 @@ export class Sprites {
 		});
 	}
 
-	#font = (weight: number, size: number) => `${weight} ${size}px ${this.#palette.font}`;
+	#font = (weight: number, size: number, family = this.#palette.font) =>
+		`${weight} ${size}px ${family}`;
 
-	width(text: string, weight: number, size: number): number {
-		const key = `${weight} ${size} ${text}`;
+	width(text: string, weight: number, size: number, family?: string): number {
+		const key = `${weight} ${size} ${family} ${text}`;
 		let width = this.#widths.get(key);
 		if (width === undefined) {
-			this.#ruler.font = this.#font(weight, size);
+			this.#ruler.font = this.#font(weight, size, family);
 			width = this.#ruler.measureText(text).width;
 			this.#widths.set(key, width);
 		}
 		return width;
+	}
+
+	/** How wide a beacon's code is with the tag it is on. */
+	tagWidth = (code: string) => this.width(code, 700, TAG.size, this.#palette.mono) + 10;
+
+	/** The code of a beacon's case, on a tag as in the phone app. */
+	tag(code: string, chosen: boolean): HTMLCanvasElement {
+		const p = this.#palette;
+		const width = this.tagWidth(code);
+		return this.#sprite(`k ${chosen} ${code}`, width + 4, TAG.height + 4, (ctx) => {
+			ctx.beginPath();
+			ctx.roundRect(-width / 2 + 0.5, -TAG.height / 2 + 0.5, width - 1, TAG.height - 1, 5);
+			ctx.fillStyle = chosen ? p.accent : p.tag;
+			ctx.fill();
+			ctx.strokeStyle = chosen ? p.accent : p.haloLine;
+			ctx.lineWidth = 0.75;
+			ctx.stroke();
+			ctx.font = this.#font(700, TAG.size, p.mono);
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'alphabetic';
+			ctx.fillStyle = chosen ? p.onAccent : p.text;
+			ctx.fillText(code, 0, TAG.size * 0.35);
+		});
 	}
 
 	text(text: string, { colour, ground, weight, size }: TextStyle): HTMLCanvasElement {

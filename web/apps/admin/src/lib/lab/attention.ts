@@ -1,10 +1,9 @@
 import type { Item, Reading } from '@mybicocca/lab-server/protocol';
+import { isFlat } from './beacon/battery.ts';
 import { byTitle, doubledBeacons } from './items.ts';
 
 type Beacon = Item<'beacon'>;
 
-/** An estimate: a new battery reads about 3300, and its voltage only drops near the end. */
-const LOW_BATTERY_MV = 2700;
 const DAY_MS = 86_400_000;
 
 export type Concern =
@@ -41,10 +40,7 @@ export function attention(
 		const concerns: Concern[] = [];
 		const others = doubled.get(beacon.id);
 		if (others) concerns.push({ what: 'doubled', others });
-		// A battery changed since the reading makes it say nothing about the new one.
-		const changed = beacon.fields.batteryResetAtMs ?? 0;
-		if (reading?.battMv && reading.battMv < LOW_BATTERY_MV && reading.seenAtMs > changed)
-			concerns.push({ what: 'battery', mv: reading.battMv });
+		if (isFlat(beacon.fields, reading)) concerns.push({ what: 'battery', mv: reading!.battMv! });
 		const newest = lastHeard.get(floor ?? '');
 		if (newest) {
 			// One added after the last walk hasn't had a chance to be heard.

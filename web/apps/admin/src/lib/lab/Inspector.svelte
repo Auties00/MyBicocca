@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import type { AnyItem, Edit } from '@mybicocca/lab-server/protocol';
+	import type { AnyItem, Edit, Item } from '@mybicocca/lab-server/protocol';
 	import IconBack from '~icons/ph/arrow-left-bold';
 	import IconFind from '~icons/ph/crosshair-bold';
 	import IconPin from '~icons/ph/map-pin-fill';
@@ -11,9 +11,20 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Disclosure from '#lib/ui/Disclosure.svelte';
 	import Field from '#lib/ui/Field.svelte';
-	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
-	import BeaconFigure from './beacon/BeaconFigure.svelte';
-	import { HERO, type Flights } from './beacon/flight.svelte.ts';
+	import Battery from './beacon/Battery.svelte';
+	import {
+		estimate,
+		lasting,
+		lifeDays,
+		SLOTS,
+		slotsOf,
+		USUAL_INTERVAL_MS
+	} from './beacon/battery.ts';
+	import Code from './beacon/Code.svelte';
+	import Facts, { type Fact } from './beacon/Facts.svelte';
+	import type { Flights } from './beacon/flight.svelte.ts';
+	import { idsOf } from './beacon/ids.ts';
+	import Stage from './beacon/Stage.svelte';
 	import ChangeList from './ChangeList.svelte';
 	import { DEMO_ITEMS, demoLab } from './demo.ts';
 	import { KIND_NAMES } from './editor.svelte.ts';
@@ -23,13 +34,13 @@
 	import Self from './Inspector.svelte';
 	import { attention } from './attention.ts';
 	import Face from './Face.svelte';
-	import { deletion, doubledBeacons, printOf, titleOf } from './items.ts';
+	import { deletion, doubledBeacons, titleOf } from './items.ts';
 	import { namedTogether, openedBy } from './others.ts';
 	import type { Lab } from './lab.ts';
 	import Photo from './Photo.svelte';
 	import RouteStops from './RouteStops.svelte';
 	import { lateUnsaved } from './unsaved.svelte.ts';
-	import { fullDate, when } from './when.ts';
+	import { fullDay, when } from './when.ts';
 
 	interface Props {
 		lab: Lab;
@@ -83,9 +94,56 @@
 		editor.select();
 	}
 
-	const aloft = $derived(
-		!!flights && (flights.aloft.has(`row ${item.id}`) || flights.aloft.has(`mark ${item.id}`))
+	type Tab = 'general' | 'uid' | 'ibeacon' | 'telemetry';
+	const id = $props.id();
+	let chosen = $state<Tab>('general');
+	const ids = $derived(item.kind === 'beacon' ? idsOf(item.fields) : undefined);
+	/** Only those that there is something to say about. */
+	const tabs = $derived(
+		(
+			[
+				['general', 'General', true],
+				['uid', 'Eddystone UID', !!ids?.uids.length],
+				['ibeacon', 'iBeacon', !!ids?.ibeacons.length],
+				['telemetry', 'Telemetry', !!reading]
+			] as const
+		).filter(([, , shown]) => shown)
 	);
+	const tab = $derived(tabs.some(([t]) => t === chosen) ? chosen : 'general');
+
+	const facts = $derived.by((): Fact[][] => {
+		if (tab === 'uid')
+			return ids!.uids.map(({ namespace, instance }) => [
+				{ name: 'Namespace', value: namespace, code: true },
+				{ name: 'Instance', value: instance, code: true }
+			]);
+		if (tab === 'ibeacon')
+			return ids!.ibeacons.map(({ uuid, major, minor }) => [
+				{ name: 'UUID', value: uuid, code: true },
+				{ name: 'Major', value: major },
+				{ name: 'Minor', value: minor }
+			]);
+		if (!reading) return [];
+		const { battMv, rssi, tempC, seenAtMs } = reading;
+		const all: (Fact | false)[] = [
+			battMv != null && { name: 'Battery', value: `${(battMv / 1000).toFixed(2)} V` },
+			tempC != null && { name: 'Temperature', value: `${Math.round(tempC)} °C` },
+			rssi != null && { name: 'Signal when last heard', value: `${rssi} dBm`.replace('-', '−') },
+			{ name: 'Last heard', value: when(seenAtMs) }
+		];
+		return [all.filter((f) => !!f)];
+	});
+
+	/** Arrow keys move between tabs. */
+	function tabKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+		const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+		if (!step) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const next = (tabs.findIndex(([t]) => t === tab) + step + tabs.length) % tabs.length;
+		chosen = tabs[next][0];
+		(event.currentTarget.parentElement!.children[next] as HTMLElement).focus();
+	}
 
 	let scroller = $state<HTMLElement>();
 	/** The halo turns a quarter of a degree a pixel, as on the phone. */
@@ -94,13 +152,6 @@
 	function scrolled() {
 		spin = scroller!.scrollTop * 0.25;
 		if (flights) flights.spin = spin;
-	}
-
-	function hero(node: HTMLElement) {
-		if (flights) flights.hero = { node, scroller: scroller! };
-		return () => {
-			if (flights?.hero?.node === node) flights.hero = null;
-		};
 	}
 
 	/** Puts the cursor in the name of an item that was just made. */
@@ -123,7 +174,10 @@
 			onclick={() => editor.select()}
 		/>
 		<div class="title">
-			<h2>{titleOf(item)}</h2>
+			<h2>
+				<span>{titleOf(item)}</span>
+				{#if item.kind === 'beacon' && item.fields.code}<Code code={item.fields.code} />{/if}
+			</h2>
 			<!-- Said before both change the same field, not only after. -->
 			<p role="status">
 				{#if there.length > 0}
@@ -157,61 +211,7 @@
 
 	<div class="body" bind:this={scroller} onscroll={scrolled} {@attach name}>
 		{#if item.kind === 'beacon'}
-			<div class="top">
-				<span
-					class={[
-						'hero',
-						{
-							away: aloft,
-							plain: flights?.arrivedPlainly === item.id
-						}
-					]}
-					{@attach hero}
-				>
-					<BeaconFigure
-						id={item.id}
-						print={printOf(item)}
-						size={HERO}
-						turn={1}
-						{spin}
-						chosen
-						off={item.fields.status !== 'mounted'}
-						quiet={!!quiet}
-					/>
-				</span>
-				{#if reading}
-					<dl>
-						{#if reading.battMv != null}
-							<div>
-								<dt>Battery</dt>
-								<dd>{(reading.battMv / 1000).toFixed(2)} V</dd>
-							</div>
-						{/if}
-						{#if reading.rssi != null}
-							<div>
-								<dt>Signal</dt>
-								<dd>{`${reading.rssi}`.replace('-', '−')} dBm</dd>
-							</div>
-						{/if}
-						{#if reading.tempC != null}
-							<div>
-								<dt>Temperature</dt>
-								<dd>{Math.round(reading.tempC)} °C</dd>
-							</div>
-						{/if}
-						<div {@attach tooltip(() => ({ text: fullDate(reading.seenAtMs), side: 'bottom' }))}>
-							<dt>Last heard</dt>
-							<dd>{when(reading.seenAtMs)}</dd>
-						</div>
-					</dl>
-				{:else}
-					<p>
-						No phone has reported hearing it yet{quiet
-							? ', though others on this floor were heard'
-							: ''}.
-					</p>
-				{/if}
-			</div>
+			<Stage {lab} beacon={item} {flights} {scroller} {spin} quiet={!!quiet} />
 		{/if}
 		{#if flat}
 			<p class="warning">Its battery is nearly flat. Change it at the next visit.</p>
@@ -221,6 +221,8 @@
 				Not heard for {quiet.days === 1 ? 'a day' : `${quiet.days} days`}, though others on this
 				floor were. Its battery may be flat.
 			</p>
+		{:else if quiet}
+			<p class="warning">No phone has heard it yet, though others on this floor were heard.</p>
 		{/if}
 		{#if twins}
 			<p class="warning">
@@ -244,6 +246,66 @@
 			</Button>
 		{/if}
 
+		{#if tabs.length > 1}
+			<div class="tabs" role="tablist" aria-label="Details">
+				{#each tabs as [key, name] (key)}
+					<button
+						role="tab"
+						class={key}
+						aria-selected={tab === key}
+						aria-controls="{id}-tab"
+						tabindex={tab === key ? 0 : -1}
+						onclick={() => (chosen = key)}
+						onkeydown={tabKey}>{name}</button
+					>
+				{/each}
+			</div>
+		{/if}
+
+		{#if tab !== 'general' && item.kind === 'beacon'}
+			<div class="parts" id="{id}-tab" role="tabpanel">
+				{#each facts as part, i (i)}<Facts facts={part} />{/each}
+				{#if tab === 'telemetry'}{@render battery(item)}{/if}
+			</div>
+		{:else}
+			{@render general()}
+		{/if}
+	</div>
+</article>
+
+{#snippet battery(beacon: Item<'beacon'>)}
+	{@const guess = estimate(beacon.fields)}
+	{@const life = lifeDays(beacon.fields)}
+	{@const slots = slotsOf(beacon.fields).map((s) => SLOTS[s])}
+	{#if !readonly || beacon.fields.batteryResetAtMs}
+		<div class="battery">
+			<h3>Battery <Battery fields={beacon.fields} {reading} /></h3>
+			{#if beacon.fields.batteryResetAtMs}
+				<p class="main">
+					{#if guess}Replace by about {fullDay(guess.replaceByMs)}{:else}Changed{/if}
+				</p>
+				<p>Changed {when(beacon.fields.batteryResetAtMs)}</p>
+			{:else}
+				<p>Nobody has noted when it was changed, so how long it lasts isn't known.</p>
+			{/if}
+			{#if life}
+				<p>
+					CR2477 · {slots.join(' + ')} every {beacon.fields.intervalMs ?? USUAL_INTERVAL_MS} ms · {lasting(
+						life
+					)}
+				</p>
+			{/if}
+			{#if !readonly}
+				<Button onclick={() => set({ batteryResetAtMs: Date.now() })}>
+					I've just changed the battery
+				</Button>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet general()}
+	<div class="parts" id="{id}-tab" role={tabs.length > 1 ? 'tabpanel' : undefined}>
 		{#each groups as group, i (i)}
 			<div class="group">
 				{#if group.title}<h3>{group.title}</h3>{/if}
@@ -262,19 +324,7 @@
 		{/each}
 
 		{#if item.kind === 'beacon'}
-			{#if !readonly || item.fields.batteryResetAtMs}
-				<div class="block">
-					<h3>Battery</h3>
-					{#if item.fields.batteryResetAtMs}
-						<p>Changed {when(item.fields.batteryResetAtMs)}</p>
-					{/if}
-					{#if !readonly}
-						<Button onclick={() => set({ batteryResetAtMs: Date.now() })}>
-							I've just changed the battery
-						</Button>
-					{/if}
-				</div>
-			{/if}
+			{@render battery(item)}
 			<div class="block">
 				<h3>Photo</h3>
 				<Photo {lab} beacon={item} />
@@ -308,7 +358,7 @@
 			{#key key}<ChangeList {lab} of={key} />{/key}
 		</Disclosure>
 	</div>
-</article>
+{/snippet}
 
 {#snippet preview()}
 	{@const demo = demoLab(['beacon b1'])}
@@ -385,8 +435,14 @@
 	}
 
 	h2 {
-		overflow: hidden;
+		display: flex;
+		align-items: center;
+		gap: 9px;
 		font: var(--type-title-m);
+	}
+
+	h2 > span:first-child {
+		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -407,29 +463,70 @@
 		justify-self: start;
 	}
 
-	.top {
+	.parts {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
 		gap: 18px;
 	}
 
-	.hero {
-		display: grid;
+	.parts > :global(button) {
+		justify-self: start;
 	}
 
-	.away {
-		visibility: hidden;
+	.tabs {
+		display: flex;
+		gap: 2px;
+		margin-inline: -8px;
+		padding-block: 6px;
+		overflow-x: auto;
+		border-block: 1px solid var(--border);
+		scrollbar-width: none;
 	}
 
-	.plain {
-		animation: appear 180ms;
+	.tabs button {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		min-block-size: 32px;
+		padding-inline: 9px;
+		border-radius: 10px;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		font-weight: 500;
 	}
 
-	@keyframes appear {
-		from {
-			opacity: 0;
-		}
+	.tabs button:hover {
+		background: var(--surface-hover);
+		color: var(--text);
+	}
+
+	.tabs button[aria-selected='true'] {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.tabs button:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.tabs button:not(.general)::before {
+		inline-size: 7px;
+		block-size: 7px;
+		border-radius: 50%;
+		background: var(--dot);
+		content: '';
+	}
+
+	.uid {
+		--dot: var(--uid);
+	}
+
+	.ibeacon {
+		--dot: var(--ibeacon);
+	}
+
+	.telemetry {
+		--dot: var(--tlm);
 	}
 
 	.group {
@@ -457,28 +554,34 @@
 		gap: 8px;
 	}
 
-	dl {
+	.battery {
 		display: grid;
-		gap: 7px;
+		justify-items: start;
+		gap: 5px;
+		padding: 12px 14px 14px;
+		border-radius: var(--r-md);
+		background: var(--surface-sunken);
 	}
 
-	dl > div {
-		inline-size: fit-content;
+	.battery h3 {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		inline-size: 100%;
 	}
 
-	dt,
+	.battery .main {
+		color: var(--text);
+		font: var(--type-ui);
+	}
+
+	.battery > :global(button) {
+		margin-block-start: 6px;
+	}
+
 	p {
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-
-	dd {
-		margin: 0;
-		font: var(--type-ui-strong);
-		line-height: 1.25;
-	}
-
-	p {
 		text-wrap: pretty;
 	}
 

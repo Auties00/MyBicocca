@@ -3,8 +3,10 @@
 </script>
 
 <script lang="ts">
-	import type { AnyItem, Kind } from '@mybicocca/lab-server/protocol';
+	import type { AnyItem, Item, Kind } from '@mybicocca/lab-server/protocol';
 	import { tick } from 'svelte';
+	import IconTiles from '~icons/material-symbols/grid-view-rounded';
+	import IconSort from '~icons/material-symbols/sort-rounded';
 	import IconNext from '~icons/ph/caret-right-bold';
 	import IconSearch from '~icons/ph/magnifying-glass-bold';
 	import IconPlus from '~icons/ph/plus-bold';
@@ -12,12 +14,11 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { attention, isPressing } from './attention.ts';
 	import Attention from './Attention.svelte';
-	import BeaconFigure from './beacon/BeaconFigure.svelte';
 	import type { Flights } from './beacon/flight.svelte.ts';
+	import BeaconEntry from './BeaconEntry.svelte';
 	import Self from './Browser.svelte';
 	import ChangeList from './ChangeList.svelte';
 	import { demoLab } from './demo.ts';
-	import { STATUSES } from './editor.svelte.ts';
 	import { keyOf } from './edits.ts';
 	import {
 		byTitle,
@@ -25,13 +26,14 @@
 		floorOf,
 		freeName,
 		matches,
-		printOf,
-		titleOf
+		sorted,
+		SORTS,
+		titleOf,
+		type Sort
 	} from './items.ts';
 	import type { Lab } from './lab.ts';
-	import Face from './Face.svelte';
-	import { namedTogether, openedBy } from './others.ts';
-	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { openedBy } from './others.ts';
+	import There from './There.svelte';
 	import { lateUnsaved } from './unsaved.svelte.ts';
 
 	interface Props {
@@ -72,6 +74,12 @@
 		list?.querySelector<HTMLElement>(on ? 'button' : '.concerns')?.focus({ preventScroll: true });
 	}
 
+	const placed = $derived(
+		[...venue.items.beacon.values()].filter((b) => b.fields.x != null).length
+	);
+	const beyond = $derived(venue.items.beacon.size - placed);
+	let sorting = $state<HTMLElement>();
+
 	const unsaved = lateUnsaved(() => venue);
 	const others = $derived(openedBy(venue, lab.me.id));
 	const doubled = $derived(doubledBeacons(venue.items.beacon.values()));
@@ -88,6 +96,10 @@
 		if (tab === 'changes') return [];
 		const all = itemsOf(tab);
 		if (tab === 'route') return [{ title: '', items: all }];
+		if (tab === 'beacon' && editor.list.sort !== 'floor')
+			return [
+				{ title: '', items: sorted(all as Item<'beacon'>[], editor.list.sort, venue.readings) }
+			].filter((g) => g.items.length > 0);
 		const shown = tab === 'room' ? all.filter((r) => titleOf(r) !== 'corridor') : all;
 		const byFloor = Map.groupBy(shown, floorOf);
 		const level = (floor: string | null) =>
@@ -102,11 +114,6 @@
 
 	function detail(item: AnyItem): string {
 		switch (item.kind) {
-			case 'beacon': {
-				if (item.fields.status !== 'mounted') return STATUSES[item.fields.status];
-				const mv = venue.readings.get(item.id)?.battMv;
-				return mv == null ? '' : `${(mv / 1000).toFixed(2)} V`;
-			}
 			case 'checkpoint':
 				return item.fields.measured ? '' : 'Not measured';
 			case 'route':
@@ -204,6 +211,43 @@
 					<IconNext class="next" aria-hidden="true" />
 				</button>
 			{/if}
+			{#if tab === 'beacon' && !query.trim() && venue.items.beacon.size > 0}
+				<div class="bar">
+					<p class="figures">{placed} on the map{beyond > 0 ? `, ${beyond} to place` : ''}</p>
+					<Button
+						variant="quiet"
+						icon={IconSort}
+						label="Sort by"
+						aria-label="Sorted by {SORTS[editor.list.sort].toLowerCase()}"
+						tipSide="bottom"
+						popovertarget="{id}-sort"
+					>
+						{SORTS[editor.list.sort]}
+					</Button>
+					<Button
+						variant="quiet"
+						icon={IconTiles}
+						label="Show as tiles"
+						tipSide="bottom"
+						pressed={editor.list.tiles}
+						onclick={() => (editor.list.tiles = !editor.list.tiles)}
+					/>
+				</div>
+				<div id="{id}-sort" popover class="sort pops" bind:this={sorting}>
+					{#each Object.entries(SORTS) as [sort, name] (sort)}
+						<label>
+							<input
+								type="radio"
+								name="{id}-sort"
+								checked={editor.list.sort === sort}
+								onchange={() => (editor.list.sort = sort as Sort)}
+								onclick={() => sorting?.hidePopover()}
+							/>
+							{name}
+						</label>
+					{/each}
+				</div>
+			{/if}
 			{#if tab === 'route' && !query.trim() && !readonly}
 				<Button variant="quiet" icon={IconPlus} onclick={newRoute}>New route</Button>
 			{/if}
@@ -211,59 +255,46 @@
 				{#if group.title}
 					<h3>{group.title} <span>{group.items.length}</span></h3>
 				{/if}
-				<ul role="list">
+				{@const tiles = editor.list.tiles && group.items[0].kind === 'beacon'}
+				<ul role="list" class={{ tiles }}>
 					{#each group.items as item (item.id)}
 						{@const key = keyOf(item)}
-						{@const there = others.get(key)}
-						{@const twin = item.kind === 'beacon' && doubled.has(item.id)}
-						<li>
-							<button class={['row', item.kind]} data-key={key} onclick={() => editor.show(key)}>
-								{#if item.kind === 'beacon'}
-									<span
-										class={['picture', { away: flights?.aloft.has(`row ${item.id}`) }]}
-										{@attach flights?.row(item.id)}
-									>
-										<BeaconFigure
-											id={item.id}
-											print={printOf(item)}
-											size={40}
-											off={item.fields.status !== 'mounted'}
-											waiting={unsaved().has(key)}
-										/>
-									</span>
-								{:else if item.kind === 'checkpoint'}
-									<svg
-										class={['tape', { planned: !item.fields.measured }]}
-										viewBox="-10 -10 20 20"
-										aria-hidden="true"
-									>
-										<path
-											d="M-2.2 -8H2.2V-2.2H8V2.2H2.2V8H-2.2V2.2H-8V-2.2H-2.2Z"
-											transform="rotate(45)"
-										/>
-									</svg>
-								{/if}
-								<span class="name">
-									{titleOf(item)}
-									{#if unsaved().has(key)}<small class="late">not saved yet</small>
-									{:else if twin}
-										<small class="flag"><IconWarning aria-hidden="true" />Same ID as another</small>
-									{:else if item.kind === 'beacon' && item.fields.place}
-										<small>{item.fields.place}</small>
+						<li class={item.kind}>
+							{#if item.kind === 'beacon'}
+								<BeaconEntry
+									{lab}
+									beacon={item}
+									{flights}
+									tile={tiles}
+									floor={!!query.trim() || editor.list.sort !== 'floor'}
+									waiting={unsaved().has(key)}
+									doubled={doubled.has(item.id)}
+									there={others.get(key)}
+								/>
+							{:else}
+								<button class={['row', item.kind]} data-key={key} onclick={() => editor.show(key)}>
+									{#if item.kind === 'checkpoint'}
+										<svg
+											class={['tape', { planned: !item.fields.measured }]}
+											viewBox="-10 -10 20 20"
+											aria-hidden="true"
+										>
+											<path
+												d="M-2.2 -8H2.2V-2.2H8V2.2H2.2V8H-2.2V2.2H-8V-2.2H-2.2Z"
+												transform="rotate(45)"
+											/>
+										</svg>
 									{/if}
-								</span>
-								{#if there}
-									{@const { who: names, have } = namedTogether(
-										there.map((p) => venue.nameOf(p.id))
-									)}
-									{@const text = `${names} ${have} this open`}
-									<span class="there" {@attach tooltip(() => ({ text }))}>
-										{#each there.slice(0, 3) as who (who.id)}<Face {lab} {who} size={22} />{/each}
-										<span class="sr-only">{text}</span>
+									<span class="name">
+										{titleOf(item)}
+										{#if unsaved().has(key)}<small class="late">not saved yet</small>{/if}
 									</span>
-								{/if}
-								<span class="detail figures">{detail(item)}</span>
-							</button>
+									<span class="end">
+										<There {lab} who={others.get(key)} />
+										<span class="detail figures">{detail(item)}</span>
+									</span>
+								</button>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -283,7 +314,7 @@
 </div>
 
 {#snippet preview()}
-	<div style="inline-size: 364px; block-size: 420px; display: grid"><Self lab={demoLab()} /></div>
+	<div style="inline-size: 364px; block-size: 520px; display: grid"><Self lab={demoLab()} /></div>
 {/snippet}
 
 <style>
@@ -424,10 +455,77 @@
 		font: var(--type-meta);
 	}
 
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin-block-start: 4px;
+	}
+
+	.bar p {
+		flex: 1;
+		padding: 0 8px;
+		font: var(--type-meta);
+	}
+
+	.bar > :global(.button:not(.bare)) {
+		anchor-name: --sort;
+		padding-inline: 10px;
+		font: var(--type-meta);
+		font-weight: 500;
+	}
+
+	.sort {
+		position: fixed;
+		position-anchor: --sort;
+		position-area: block-end span-inline-start;
+		inset: auto;
+		min-inline-size: 190px;
+		margin: 4px 0 0;
+		padding: 8px;
+		border-radius: var(--r-md);
+		background: var(--surface-raised);
+		box-shadow: var(--elev-overlay);
+		color: var(--text);
+		font: var(--type-ui);
+	}
+
+	.sort label {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-block-size: 36px;
+		padding-inline: 10px;
+		border-radius: var(--r-xs);
+	}
+
+	.sort label:hover {
+		background: var(--surface-hover);
+	}
+
+	.sort input {
+		inline-size: 18px;
+		block-size: 18px;
+	}
+
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+		gap: 6px;
+	}
+
 	/* Long lists only cost what is on screen. */
 	li {
 		content-visibility: auto;
 		contain-intrinsic-size: auto 48px;
+	}
+
+	li.beacon {
+		contain-intrinsic-size: auto 78px;
+	}
+
+	.tiles > li.beacon {
+		contain-intrinsic-size: auto 148px;
 	}
 
 	.row {
@@ -446,22 +544,8 @@
 		outline-offset: -2px;
 	}
 
-	.beacon {
-		padding-inline-start: 6px;
-	}
-
 	.row:hover {
-		--halo: var(--halo-hover);
-		--halo-line: var(--halo-hover-line);
 		background: var(--surface-hover);
-	}
-
-	.picture {
-		display: grid;
-	}
-
-	.away {
-		visibility: hidden;
 	}
 
 	.name {
@@ -470,7 +554,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.beacon .name,
 	.checkpoint .name,
 	.route .name {
 		font-weight: 500;
@@ -484,32 +567,17 @@
 		white-space: nowrap;
 	}
 
-	.there {
+	.end {
 		display: flex;
 		flex: none;
+		align-items: center;
+		gap: 10px;
 		margin-inline-start: auto;
-	}
-
-	.there > :global(.avatar + .avatar) {
-		margin-inline-start: -6px;
-	}
-
-	.there + .detail {
-		margin-inline-start: 0;
 	}
 
 	.detail {
-		flex: none;
-		margin-inline-start: auto;
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-
-	.flag {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		color: var(--warning);
 	}
 
 	.late {

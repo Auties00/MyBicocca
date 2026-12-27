@@ -80,8 +80,12 @@ export const DEMO_ITEMS: AnyItem[] = (
 			id: 'b1',
 			fields: {
 				label: 'B1',
-				code: 'DEMO-01',
+				code: 'K4M2',
 				broadcastId: 'ed:00000000000000000000:000000000001',
+				otherIds: ['ib:00000000-0000-0000-0000-000000000000:0:1'],
+				slots: ['UID', 'TLM', 'IBEACON'],
+				frames: ['ed_uid', 'ed_tlm'],
+				batteryResetAtMs: NOW - 30 * 24 * 60 * MINUTE,
 				mac: '02:00:00:00:00:01',
 				building: 'Demo',
 				floor: '1',
@@ -100,6 +104,8 @@ export const DEMO_ITEMS: AnyItem[] = (
 			id: 'b2',
 			fields: {
 				label: 'B2',
+				code: 'R7TX',
+				slots: ['UID'],
 				broadcastId: 'ed:00000000000000000000:000000000001',
 				building: 'Demo',
 				floor: '1',
@@ -108,7 +114,11 @@ export const DEMO_ITEMS: AnyItem[] = (
 				status: 'mounted'
 			}
 		},
-		{ kind: 'beacon', id: 'b3', fields: { label: 'B3', building: 'Demo', status: 'spare' } },
+		{
+			kind: 'beacon',
+			id: 'b3',
+			fields: { label: 'B3', code: 'H93V', building: 'Demo', status: 'spare' }
+		},
 		{
 			kind: 'checkpoint',
 			id: 'c0',
@@ -126,6 +136,11 @@ export const DEMO_ITEMS: AnyItem[] = (
 		{ kind: 'route', id: 'r1', fields: { name: 'R1', checkpoints: ['c0', 'c1', 'c2'] } }
 	] satisfies Made[]
 ).map((item) => ({ ...item, rev: 1 }) as AnyItem);
+
+const LETTERS = 'ACDEFHJKLMNPRTUVWXY3479';
+/** An invented code, as wide as the real ones. */
+const codeOf = (n: number) =>
+	[7, 11, 13, 17].map((k, i) => LETTERS[(n * k + i * 5) % LETTERS.length]).join('');
 
 /**
  * An invented building as full as the real ones will be: about 300 beacons on five long floors, to see
@@ -177,6 +192,9 @@ export function crowdedItems(): AnyItem[] {
 					id: label.toLowerCase(),
 					fields: {
 						label,
+						code: codeOf(n * 60 + k),
+						slots: [['UID'], ['UID', 'TLM'], ['UID', 'TLM', 'IBEACON', 'URL']][k % 3],
+						batteryResetAtMs: k % 4 ? NOW - k * 24 * 24 * 60 * MINUTE : null,
 						building: 'Demo',
 						floor,
 						x: 1.2 + 1.7 * k + ((k * 7) % 5) / 8,

@@ -51,6 +51,27 @@ describe('names', () => {
 		expect(with2).toEqual({ x: 27, y: 0 });
 	});
 
+	it('leave the place above for the code, which never takes that of a name', () => {
+		const code = (key: string, x: number, y: number) => ({
+			...named(`code ${key}`, x, y),
+			above: true
+		});
+		const alone = placeNames([named('a', 0, 0), code('a', 0, 0)], 20);
+		expect([alone.get('a')!.y > 0, alone.get('code a')!.y < 0]).toEqual([true, true]);
+		// The mark below pushes the name up, and its code to the side.
+		const close = [named('a', 0, 0), named('b', 0, 1.2), code('a', 0, 0), code('b', 0, 1.2)];
+		const placed = placeNames(close, 20);
+		expect(placed.get('a')!.y).toBeLessThan(0);
+		expect(placed.get('code a')).toEqual({ x: 27, y: 0 });
+	});
+
+	it('leave the warning on a mark alone', () => {
+		const below = named('b', 0, 1.2);
+		const flagged = { ...named('a', 0, 0), flagged: true };
+		// It is on the upper right, and the other beacon below.
+		expect(placeNames([flagged, below], 20).get('a')).toEqual({ x: -27, y: 0 });
+	});
+
 	it('are left out where there is no room', () => {
 		const crowd = Array.from({ length: 81 }, (_, i) => named(`${i}`, i % 9, Math.floor(i / 9)));
 		const placed = placeNames(crowd, 20);
