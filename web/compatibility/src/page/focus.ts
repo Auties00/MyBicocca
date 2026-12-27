@@ -304,6 +304,8 @@ export function focusState() {
 		/** Which of them are links: Vivaldi's Tab passes over those (suite/focusWalk.ts). */
 		links: list.flatMap((e, at) => (e.matches('a[href], area[href]') ? [at] : [])),
 		/** Whether the document has the focus at all: not while the browser's own interface holds it. */
-		pageFocused: document.hasFocus()
+		pageFocused: document.hasFocus(),
+		/** Whether the focus is in the field of a saved password, not a new one's or a PIN's: see `secondEscape` (suite/focusWalk.ts). */
+		password: active instanceof HTMLInputElement && active.type === 'password' && active.autocomplete.endsWith('current-password')
 	};
 }

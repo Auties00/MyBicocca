@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { passedOver, passesLinks, walkDialog, type Focus, type Walker } from './focusWalk.ts';
+import { closedByEscape, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
 
 // A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
 // stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
@@ -189,4 +189,44 @@ test('what is no link is asked for there too, and every link once one is reached
 	assert.deepEqual((await walkDialog(one.walker, one.start, true)).problems, ['Tab went round the dialog without reaching: link "Dispensa"']);
 	const all = pass([], 0);
 	assert.deepEqual(await walkDialog(all.walker, all.start, true), { problems: [], inside: true, passed: [] });
+});
+
+test('a second Escape is allowed for the field of a saved password in Safari on a Mac alone', () => {
+	const at = { layer: 'dialog' as const, inside: true, password: true };
+	assert.match(secondEscape(true, at) ?? '', /saved password/);
+	assert.equal(secondEscape(false, at), null, 'another browser, or Safari on an iPhone');
+	assert.equal(secondEscape(true, { ...at, password: false }), null, 'another field, a PIN\u2019s among them');
+	assert.equal(secondEscape(true, { ...at, inside: false }), null, 'a field behind the dialog');
+	assert.equal(secondEscape(true, { ...at, layer: 'popover' }), null, 'no dialog');
+});
+
+test('a dialog that takes two Escapes fails without that reason, one that takes three fails with it', async () => {
+	/** A layer that closes at the `takes`-th Escape, and what was done to it, in order. */
+	const escapes = (takes: number) => {
+		const did: string[] = [];
+		const pressed = () => did.filter((one) => one === 'Escape').length;
+		const steps = {
+			press: async () => void did.push('Escape'),
+			wait: async (ms: number) => void did.push(`${ms} ms`),
+			closed: async (what: string) => {
+				if (pressed() < takes) throw Error(`Timed out waiting for ${what}`);
+			}
+		};
+		return { did, run: (why: string | null) => closedByEscape(steps, why) };
+	};
+	const plain = escapes(1);
+	assert.equal(await plain.run(null), null);
+	assert.deepEqual(plain.did, ['Escape'], 'pressed at once without a reason');
+	const one = escapes(1);
+	assert.equal(await one.run('a password field'), null);
+	assert.deepEqual(one.did, [`${OFFER_WAIT} ms`, 'Escape'], 'no second press where the first closed it');
+	const two = escapes(2);
+	assert.equal(await two.run('a password field'), 'The first Escape did not close the dialog (a password field); the second did');
+	assert.deepEqual(two.did, [`${OFFER_WAIT} ms`, 'Escape', 'Escape']);
+	const without = escapes(2);
+	await assert.rejects(without.run(null), /waiting for Escape to close it/);
+	assert.deepEqual(without.did, ['Escape']);
+	const three = escapes(3);
+	await assert.rejects(three.run('a password field'), /Escape, pressed twice, to close it/);
+	assert.deepEqual(three.did, [`${OFFER_WAIT} ms`, 'Escape', 'Escape']);
 });

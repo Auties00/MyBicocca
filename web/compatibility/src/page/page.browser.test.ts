@@ -2111,6 +2111,27 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('the focus in the field of a saved password is told from the one in a PIN\u2019s', async () => {
+			await open('checks');
+			const saved = (type: string, autocomplete: string) =>
+				browser.execute(
+					(type: string, autocomplete: string) => {
+						const input = document.createElement('input');
+						input.type = type;
+						input.setAttribute('autocomplete', autocomplete);
+						document.body.prepend(input);
+						input.focus();
+					},
+					type,
+					autocomplete
+				).then(async () => (await call('focusState')).password);
+			assert.equal(await saved('password', 'current-password'), true);
+			assert.equal(await saved('password', 'new-password'), false);
+			assert.equal(await saved('password', 'one-time-code'), false, 'a PIN');
+			assert.equal(await saved('password', 'off'), false);
+			assert.equal(await saved('text', 'current-password'), false, 'shown in the clear');
+		});
+
 		test('the focus back on the field of a label counts as back on the opener', async () => {
 			await open('checks');
 			assert.equal(await call('seek', { css: '#lock-art' }), 'found');

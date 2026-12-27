@@ -156,3 +156,43 @@ export async function walkDialog(walker: Walker, start: Focus, linksPassed = fal
 	}
 	return finish(true);
 }
+
+/**
+ * Why a dialog may take a second Escape here, in words for the report; null where the first must close it.
+ * In Safari on a Mac the first Escape in the field for the current password leaves the dialog open and the second
+ * closes it; from a PIN's field, a password field too, the first closes it (Safari 27.3.1). Safari puts its key
+ * for saved passwords into the former: most likely the first Escape goes to that offer.
+ */
+export const secondEscape = (safariOnMac: boolean, focus: Pick<Focus, 'layer' | 'inside' | 'password'>) =>
+	safariOnMac && focus.layer === 'dialog' && focus.inside && focus.password ? 'the focus was in a field for a saved password, where Safari makes its offer' : null;
+
+/**
+ * How long such a dialog stays open before its first Escape, in ms. In a new Safari session it took
+ * three Escapes when the first came within 0.4 s of the opening (6 sessions of 6), and two when it came after 1.2 s (2 of 2).
+ */
+export const OFFER_WAIT = 1500;
+
+/**
+ * Presses Escape and waits for the layer to close. Only where `why` gives the reason (`secondEscape`) does it
+ * wait `OFFER_WAIT` before that, and press once more if the layer is still open. Returns what the report says of
+ * the second press, null without one; throws if the layer stays open.
+ */
+export async function closedByEscape(
+	{ press, closed, wait }: { press: () => Promise<unknown>; closed: (what: string, ms: number) => Promise<unknown>; wait: (ms: number) => Promise<unknown> },
+	why: string | null
+): Promise<string | null> {
+	if (why !== null) await wait(OFFER_WAIT);
+	await press();
+	if (why === null) {
+		await closed('Escape to close it', 8000);
+		return null;
+	}
+	const first = await closed('Escape to close it', 3000).then(
+		() => true,
+		() => false
+	);
+	if (first) return null;
+	await press();
+	await closed('Escape, pressed twice, to close it', 8000);
+	return `The first Escape did not close the dialog (${why}); the second did`;
+}

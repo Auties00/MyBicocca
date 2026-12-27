@@ -4,6 +4,7 @@
 // move on only by closing);
 // and the on-screen keyboard covering part of the page (a real one on phones and tablets, the visual
 // viewport as real phones' keyboards leave it on desktops) never hides the dialog's field or buttons.
+import { setTimeout as delay } from 'node:timers/promises';
 import { DIALOG, layers, toEsse3, USERNAME } from '../../config/scenarios.ts';
 import type { Device } from '../../devices/device.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -12,7 +13,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-import { passedOver, passesLinks, walkDialog } from '../focusWalk.ts';
+import { closedByEscape, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -108,15 +109,22 @@ area((c) => {
 			const open = await d.call('depth', []);
 			const away = await keyboardAway(d, (text) => t.diagnostic(text));
 			if (away) throw Error([...problems, away].join(' | '));
-			await key('Escape');
 			// The first one empties a search box.
 			if (layer.fill) {
+				await key('Escape');
 				const again = await keyboardAway(d, (text) => t.diagnostic(text));
 				if (again) throw Error([...problems, again].join(' | '));
-				await key('Escape');
 			}
-			let closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, 'Escape to close it', 8000).then(
-				() => true,
+			const safariOnMac = c.target.browser === 'safari' && desktop;
+			let closed = await closedByEscape(
+				{
+					press: () => key('Escape'),
+					closed: (what, ms) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms),
+					wait: (ms) => delay(ms)
+				},
+				secondEscape(safariOnMac, first)
+			).then(
+				(said) => (said && t.diagnostic(said), true),
 				(e: unknown) => (problems.push(messageOf(e)), false)
 			);
 			// A control may open more than one layer (a dialog, and the camera's scanner over it): each
@@ -180,7 +188,7 @@ area((c) => {
 						if (again) throw Error([...problems, again].join(' | '));
 						await key('Escape');
 						await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000).then(
-							() => t.diagnostic('The first Escape after the walk did not close the dialog (it emptied a field); the second did'),
+							() => t.diagnostic(`The first Escape after the walk did not close the dialog (${secondEscape(safariOnMac, start) ?? 'it emptied a field'}); the second did`),
 							(e: unknown) => problems.push(messageOf(e))
 						);
 					}
@@ -208,7 +216,7 @@ area((c) => {
 				if (said) t.diagnostic(said);
 				// Safari's plain Tab makes fewer stops than the Option+Tab pressed above (scripts.ts `focusKey`), and
 				// may leave from any of them: by closing too.
-				if (c.target.browser === 'safari' && desktop) {
+				if (safariOnMac) {
 					const plain = await openAgain();
 					let stops = 0;
 					for (let i = 0; i < Math.max(1, plain.stops) + 1; i++) {
