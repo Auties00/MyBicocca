@@ -1,12 +1,14 @@
 // The layers that open over a page (config/scenarios.ts' layers), and the PIN dialog most scenarios
 // open: how a student opens, uses and closes them.
+import { setTimeout as delay } from 'node:timers/promises';
 import { madeUpCamera } from '../config/camera.ts';
 import { DIALOG, layers } from '../config/scenarios.ts';
 import type { Flow, Layer, Target } from '../config/schema.ts';
 import type { Device, Point } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
-import { skip } from './context.ts';
+import { noteInReport, skip } from './context.ts';
+import { closedByEscape, secondEscape } from './focusWalk.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
 import { audit, cannotPlay, fatal, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
@@ -183,16 +185,24 @@ export function layerFits(layer: Pick<Layer, 'wide' | 'phone'>, target: Target, 
 /** Closes the top layer as the device's user would: Escape on a keyboard, its close button by touch. */
 export async function closeLayer(d: Device, layer: Layer) {
 	const open = await d.call('depth', [], { again: true });
+	const closed = (what: string, ms: number) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms);
 	if (d.key && !d.info.touch) {
-		await d.key('Escape');
+		const key = d.key.bind(d);
+		// Safari on a Mac may take the first for its offer of a saved password (focusWalk.ts).
+		const why = d.info.browser === 'safari' ? secondEscape(true, await d.call('focusState', [], { again: true })) : null;
 		// The first one empties a search box.
-		if (layer.fill) await d.key('Escape');
-	} else {
-		const closer = await d.call('closer', []);
-		if (!closer) return 'it has no close button to press';
-		await onceFree(() => d.press({ css: closer }));
+		if (layer.fill) await key('Escape');
+		const said = await closedByEscape(
+			{ press: () => key('Escape'), closed: (what, ms) => closed(`${layer.name} to close (${what})`, ms), wait: (ms) => delay(ms) },
+			why
+		);
+		if (said) noteInReport(`${layer.name}: ${said}`);
+		return undefined;
 	}
-	await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, `${layer.name} to close`, 8000);
+	const closer = await d.call('closer', []);
+	if (!closer) return 'it has no close button to press';
+	await onceFree(() => d.press({ css: closer }));
+	await closed(`${layer.name} to close`, 8000);
 	return undefined;
 }
 

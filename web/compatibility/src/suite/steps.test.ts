@@ -433,6 +433,27 @@ describe('what a scenario asks of the device itself', () => {
 		assert.equal(asked.times, 2);
 	});
 
+	it("closes a layer with Escape: a second one only in Safari's field for a saved password", async () => {
+		/** The layer closes with the `needed`th Escape; the presses it took. */
+		const closing = async (browser: string, password: boolean, needed: number, layer: Partial<Layer> = {}) => {
+			const page = fake('page', 'http://127.0.0.1/', { info: { browser, system: 'Test', touch: false } as unknown as Device['info'] });
+			let presses = 0;
+			page.device.key = async () => void presses++;
+			const call = page.device.call;
+			page.device.call = (async (fn: string, args: unknown[], options?: unknown) => {
+				if (fn === 'depth') return presses < needed ? 1 : 0;
+				if (fn === 'focusState') return { layer: 'dialog', inside: true, password };
+				return (call as (...a: unknown[]) => Promise<unknown>)(fn, args, options);
+			}) as Device['call'];
+			await closeLayer(page.device, { name: 'a password', ...layer } as Layer);
+			return presses;
+		};
+		assert.equal(await closing('safari', true, 1), 1);
+		assert.equal(await closing('safari', true, 2), 2);
+		assert.equal(await closing('chrome', false, 2, { fill: 'esami' } as unknown as Partial<Layer>), 2, 'the first empties a search box');
+		await Promise.all(['safari', 'chrome'].map((browser) => assert.rejects(closing(browser, browser === 'chrome', 2), /a password to close \(Escape to close it\)/)));
+	});
+
 	it('a text waits for its field in the same way', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		const { asked, act } = saying('#user: busy');
