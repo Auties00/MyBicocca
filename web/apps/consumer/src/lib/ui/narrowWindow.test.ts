@@ -267,6 +267,24 @@ describe('in a window of 130 px', () => {
 			});
 	});
 
+	it('the buttons beside a row go under it where they leave its text a syllable', () => {
+		// A row 118 px wide (134 at 300%) kept 50 px beside one: "sup-" in larger text has 54.
+		for (const query of ['@container (width < 200px)', `${old}@media (width < 232px)`]) {
+			expect(rule(['.has-actions > .inner', '.has-actions > .actions'], query)).toEqual({
+				'grid-column': '1 / -1'
+			});
+			expect(rule(['.has-actions > .inner'], query)).toEqual({ 'padding-inline-end': '16px' });
+			expect(rule(['.has-actions > .actions'], query)).toEqual({
+				'justify-self': 'end',
+				'padding-block-end': '8px'
+			});
+		}
+		expect(rule(['.has-actions'], '')).toMatchObject({
+			display: 'grid',
+			'grid-template-columns': 'minmax(0, 1fr) auto'
+		});
+	});
+
 	it('the rules of a narrower row come after those of a wider one', () => {
 		const source = readFileSync(new URL('./ListRow.svelte', import.meta.url), 'utf8');
 		const places = [

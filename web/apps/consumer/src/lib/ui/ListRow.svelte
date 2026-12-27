@@ -545,7 +545,8 @@
 
 	/*
 	 * Beside an icon, a switch or an arrow a row this narrow leaves its text a word's width or less (a
-	 * phone's page zoomed to 200%): the text takes the whole row, under the icon where there is one.
+	 * phone's page zoomed to 200%): the text takes the whole row, under the icon where there is one. The
+	 * row's own buttons go under it: beside "Iscriviti" a name had one letter to a line at 300%.
 	 */
 	@container (width < 200px) {
 		.row > .inner,
@@ -560,6 +561,20 @@
 		:global(html[data-large-text]) .has-leading > .inner {
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+		}
+
+		.has-actions > .inner,
+		.has-actions > .actions {
+			grid-column: 1 / -1;
+		}
+
+		.has-actions > .inner {
+			padding-inline-end: 16px;
+		}
+
+		.has-actions > .actions {
+			justify-self: end;
+			padding-block-end: 8px;
 		}
 	}
 
@@ -616,6 +631,20 @@
 			:global(html[data-large-text]) .has-leading > .inner {
 				grid-template-columns: minmax(0, 1fr) auto auto;
 				grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+			}
+
+			.has-actions > .inner,
+			.has-actions > .actions {
+				grid-column: 1 / -1;
+			}
+
+			.has-actions > .inner {
+				padding-inline-end: 16px;
+			}
+
+			.has-actions > .actions {
+				justify-self: end;
+				padding-block-end: 8px;
 			}
 		}
 	}
