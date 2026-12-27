@@ -11,6 +11,7 @@
 		"./tokens.css": "./src/tokens.css",
 		"./base.css": "./src/base.css",
 		"./fonts.css": "./src/fonts.css",
+		"./bareLayers": "./src/bareLayers.ts",
 		"./legacyStyles": "./src/legacyStyles.ts",
 		"./smallText": "./src/smallText.ts",
 		"./iconGrowth": "./src/iconGrowth.ts"

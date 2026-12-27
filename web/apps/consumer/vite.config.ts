@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { relayPlugin } from '@mybicocca/relay/vite';
+import { bareLayers } from '@mybicocca/styles/bareLayers';
 import { legacyStyles } from '@mybicocca/styles/legacyStyles';
 import { iconGrowth } from '@mybicocca/styles/iconGrowth';
 import { smallText } from '@mybicocca/styles/smallText';
@@ -386,6 +387,7 @@ export default defineConfig(({ mode }) => ({
 		Icons({ compiler: 'svelte' }),
 		relayPlugin(),
 		mapAssetsPlugin(),
+		bareLayers(),
 		offlinePlugin(mode === 'demo')
 	],
 	environments: {
