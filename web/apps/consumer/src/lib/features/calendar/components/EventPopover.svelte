@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { anchors, anchorsBadly } from '#lib/ui/anchoring.ts';
+	import { followMoves } from '#lib/ui/followMoves.ts';
 	import { holdStill, letGo } from '#lib/ui/holdStill.ts';
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
-	import { systemEdges } from '#lib/ui/windowRoom.ts';
+	import { systemEdges, windowSize } from '#lib/ui/windowRoom.ts';
 	import { onTabLeft } from '#lib/ui/tabLeft.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
@@ -24,11 +26,8 @@
 
 	let { eventId, event, courses, onclose }: Props = $props();
 
-	/* Chrome 125 to 128 anchor but call the placement inset-area: placed by hand there (see Popover). */
-	const anchored =
-		typeof CSS !== 'undefined' &&
-		CSS.supports('anchor-name', '--a') &&
-		CSS.supports('position-area', 'block-end');
+	const anchored = anchors();
+	const wouldAnchor = anchorsBadly();
 
 	/* Without a top layer the page's container holds it (overPage.ts): in Firefox 115, 256 px beside. */
 	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
@@ -57,7 +56,7 @@
 		({ x, y } = placeBeside(
 			rect,
 			{ width: surface.offsetWidth, height: surface.offsetHeight },
-			{ width: window.innerWidth, height: window.innerHeight },
+			windowSize(),
 			systemEdges()
 		));
 	}
@@ -98,6 +97,19 @@
 		return followWhileOpen(() => {
 			if (isPopoverOpen(open)) place(id);
 		});
+	});
+
+	/* In Safari, which would anchor, also where nothing tells that the card moved: an iPad is turned. */
+	$effect(() => {
+		const id = event ? eventId : null;
+		const open = surface;
+		if (!id || !open || !wouldAnchor) return;
+		return followMoves(
+			() => card(id),
+			() => {
+				if (isPopoverOpen(open)) place(id);
+			}
+		);
 	});
 
 	/*
@@ -248,6 +260,7 @@
 	.manual {
 		margin: 0;
 		inset: var(--y) auto auto var(--x);
+		position-anchor: auto;
 		position-area: none;
 		position-try-fallbacks: none;
 	}

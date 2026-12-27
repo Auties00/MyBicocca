@@ -19,6 +19,16 @@ export function systemEdges(): { top: number; bottom: number } {
 	return { top: px('--safe-top'), bottom: px('--safe-bottom') };
 }
 
+/**
+ * The window's size in the pixels boxes are told in. In a page zoomed with two fingers Safari's window
+ * is only the part on screen: there it is the page's.
+ */
+export function windowSize(): { width: number; height: number } {
+	if (pinchScale() === 1) return { width: window.innerWidth, height: window.innerHeight };
+	const { clientWidth: width, clientHeight: height } = document.documentElement;
+	return { width, height };
+}
+
 /** An element's box in the window without its own transform: where it stands once it has opened. */
 export function untransformed(element: HTMLElement): Box {
 	const { left, top } = element.getBoundingClientRect();
@@ -51,4 +61,20 @@ export function squeezed(box: HTMLElement, trigger: HTMLElement): boolean {
 	const { top, bottom } = trigger.getBoundingClientRect();
 	const below = window.innerHeight - bottom;
 	return untransformed(box).top >= top ? top > below : below > top;
+}
+
+/**
+ * The side of its trigger for what the app itself places above or below it, and the height free there:
+ * the side it asks for, unless it does not fit there and the other has more room.
+ */
+export function sideWithRoom(
+	above: boolean,
+	height: number,
+	trigger: Pick<Box, 'top' | 'bottom'>,
+	room: Pick<Box, 'top' | 'bottom'>
+): { above: boolean; high: number } {
+	const over = trigger.top - room.top;
+	const under = room.bottom - trigger.bottom;
+	const [here, there] = above ? [over, under] : [under, over];
+	return height > here && there > here ? { above: !above, high: there } : { above, high: here };
 }

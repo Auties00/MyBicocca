@@ -1,4 +1,4 @@
-import { systemEdges } from './windowRoom.ts';
+import { systemEdges, windowSize } from './windowRoom.ts';
 
 /*
  * For browsers without popovers of their own (Chrome before 114, Firefox before 125, Safari before 17):
@@ -33,12 +33,8 @@ export interface Room {
  */
 export function roomIn(holder: HTMLElement | undefined): Room {
 	const system = systemEdges();
-	const room = {
-		left: 0,
-		top: system.top,
-		right: window.innerWidth,
-		bottom: window.innerHeight - system.bottom
-	};
+	const { width, height } = windowSize();
+	const room = { left: 0, top: system.top, right: width, bottom: height - system.bottom };
 	if (!holder || holder === document.body) return { ...room, origin: { x: 0, y: 0 } };
 	const probe = document.createElement('div');
 	probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';

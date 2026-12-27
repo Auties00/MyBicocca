@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { leavesWindow, squeezed, systemEdges, untransformed } from './windowRoom.ts';
+import { leavesWindow, sideWithRoom, squeezed, systemEdges, untransformed } from './windowRoom.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -124,4 +124,17 @@ it('every menu that leaves the window is placed again inside it, and scrolls the
 	expect(source).toMatch(/\.popover \{[^}]*overflow: auto;/);
 	// Neither place lets it reach into what the system keeps.
 	expect(source).toContain('calc(100% - 12px - max(var(--safe-top), var(--safe-bottom)))');
+});
+
+it('a menu placed by hand goes to the side with more room, only where it does not fit on its own', () => {
+	const window = { top: 0, bottom: 800 };
+	const low = { top: 700, bottom: 744 };
+	expect(sideWithRoom(false, 300, low, window)).toEqual({ above: true, high: 700 });
+	expect(sideWithRoom(false, 50, low, window)).toEqual({ above: false, high: 56 });
+	expect(sideWithRoom(true, 300, low, window)).toEqual({ above: true, high: 700 });
+	// Higher than both: the higher side, and it scrolls there.
+	expect(sideWithRoom(true, 900, { top: 100, bottom: 144 }, window)).toEqual({
+		above: false,
+		high: 656
+	});
 });

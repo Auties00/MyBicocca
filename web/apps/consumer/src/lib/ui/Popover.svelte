@@ -16,13 +16,15 @@
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
 	import { afterPress, followPresses } from './afterPress.ts';
+	import { anchors, anchorsBadly } from './anchoring.ts';
+	import { followMoves } from './followMoves.ts';
 	import { holdStill, letGo } from './holdStill.ts';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 	import { tapOnlyCloses } from './tapBeside.ts';
 	import { onTabLeft } from './tabLeft.ts';
 	import { closeOnEscape, roomIn, topHolder, type Room } from './topHolder.ts';
-	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
+	import { leavesWindow, sideWithRoom, squeezed, untransformed } from './windowRoom.ts';
 
 	interface Props {
 		/** Renders the opener; spread the given props on it. */
@@ -53,11 +55,9 @@
 
 	const id = $props.id();
 	const anchor = `--popover-${id}`;
-	/* Chrome 125 to 128 anchor but call the placement inset-area: those are placed by hand. */
-	const anchored =
-		typeof CSS !== 'undefined' &&
-		CSS.supports('anchor-name', '--a') &&
-		CSS.supports('position-area', 'block-end');
+	const anchored = anchors();
+	/* Safari from 26 on: by hand, but where the browser's own placement would put it. */
+	const inItsPlace = anchorsBadly();
 	/* The placement on the other side, up or down, of the trigger. */
 	const ACROSS: Record<PopoverPlacement, PopoverPlacement> = {
 		'bottom-start': 'top-start',
@@ -85,6 +85,17 @@
 	/* On the other side of the trigger than `placement` says. */
 	let turned = $state(false);
 	const side = $derived(turned ? ACROSS[placement] : placement);
+
+	/*
+	 * None has been pressed where it is mounted open: an account menu that was a sheet a moment ago. And
+	 * the one pressed may be gone with the menu still open: the app's bar brings another as it narrows.
+	 */
+	function button(): HTMLElement | null {
+		const shows = (element: HTMLElement) => element.getBoundingClientRect().width > 0;
+		if (opener && shows(opener)) return opener;
+		const buttons = document.querySelectorAll<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`);
+		return [...buttons].find(shows) ?? opener;
+	}
 
 	/* A click on the trigger first light-dismisses the open popover; don't reopen it right after. */
 	const reopenGuard = 250;
@@ -119,7 +130,8 @@
 			surface.style.setProperty('--room-wide', `${room.right - room.left}px`);
 			surface.style.setProperty('--room-high', `${room.bottom - room.top}px`);
 		}
-		if (!anchored && source) place(source);
+		const beside = button();
+		if (!anchored && beside) place(beside);
 		try {
 			surface.showPopover(source ? { source } : undefined);
 		} catch {
@@ -138,6 +150,7 @@
 			}
 		}
 		if (byHand) keepInside(surface, room);
+		if (inItsPlace) placeBeside();
 	}
 
 	/* In the DOM at once, for what is measured next. */
@@ -176,6 +189,40 @@
 		y += Math.max(room.top + margin, Math.min(top, room.bottom - h - margin)) - top;
 	}
 
+	/*
+	 * What the browser's own placement does as well: on the side with more room, no higher than that,
+	 * clear of the system's edges, and never over its trigger.
+	 */
+	function placeBeside() {
+		const source = button();
+		if (!surface || !source) return;
+		const beside = source.getBoundingClientRect();
+		/* Its part of the page is gone, and it with it. */
+		if (!beside.width) return;
+		const room = roomIn(undefined);
+		/* As high as it would be with room for all of it: what it had scrolled to is lost by that. */
+		const scrolled = surface.scrollTop;
+		surface.style.removeProperty('--room-high');
+		/* Beside its button it has the window's height, also if it stood above another a moment ago. */
+		if (placement.startsWith('right')) setSide(surface, false);
+		else {
+			const above = placement.startsWith('top');
+			/* The gap to the trigger and the margin to the edge. */
+			const around = 6 + 8;
+			const free = sideWithRoom(above, surface.offsetHeight + around, beside, room);
+			setSide(surface, free.above !== above);
+			surface.style.setProperty('--room-high', `${free.high - around + 16}px`);
+		}
+		surface.scrollTop = scrolled;
+		place(source);
+		keepInside(surface, room);
+	}
+
+	/* An anchored one follows its trigger by itself: as the page scrolls, and as an iPad is turned. */
+	$effect(() => {
+		if (open && inItsPlace) return followMoves(button, placeBeside);
+	});
+
 	$effect(followPresses);
 
 	/* Moved to open, it is no longer where Svelte would find it to remove. */
@@ -192,9 +239,7 @@
 		/* A dialog opened from inside it keeps its own Tab. */
 		const dialog = event.target instanceof Element ? event.target.closest('dialog') : null;
 		if (dialog && surface.contains(dialog)) return;
-		const anchor =
-			opener ?? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`);
-		const out = tabOut(event, surface, anchor);
+		const out = tabOut(event, surface, button());
 		if (!out) return;
 		event.preventDefault();
 		/*
@@ -261,7 +306,7 @@
 		'aria-expanded': open,
 		'aria-controls': id,
 		'aria-haspopup': kind,
-		style: `anchor-name: ${anchor}`
+		style: anchored ? `anchor-name: ${anchor}` : ''
 	});
 </script>
 
@@ -281,7 +326,7 @@
 		popover="auto"
 		role={kind === 'menu' ? 'presentation' : 'dialog'}
 		aria-label={kind === 'menu' ? undefined : label}
-		style:position-anchor={anchor}
+		style:position-anchor={anchored ? anchor : undefined}
 		style:inline-size={width}
 		style:--x={x === undefined ? undefined : `${x - origin.x}px`}
 		style:--y={y === undefined ? undefined : `${y - origin.y}px`}

@@ -96,6 +96,15 @@ it('a menu keeps to the part of its dialog in the window, and is placed from whe
 	expect(room(still).origin).toEqual({ x: 0, y: 0 });
 });
 
+it('in a page pinched to twice its size a menu has the room of the page, not of the part on screen', () => {
+	const body = page();
+	const documentElement = { clientWidth: 360, clientHeight: 640 };
+	Object.assign(document, { documentElement });
+	const seen = { innerWidth: 180, innerHeight: 320 };
+	vi.stubGlobal('window', { ...seen, visualViewport: { scale: 2, width: 180, height: 320 } });
+	expect(room(body)).toMatchObject({ left: 0, top: 0, right: 360, bottom: 640 });
+});
+
 it('Escape closes the menu alone, and is left to a dialog over it', () => {
 	const body = page();
 	let press: ((event: unknown) => void) | undefined;

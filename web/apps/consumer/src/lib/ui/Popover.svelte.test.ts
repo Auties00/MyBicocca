@@ -1,13 +1,20 @@
 import { parseHTML } from 'linkedom';
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type { PopoverPlacement, PopoverTriggerProps } from './Popover.svelte';
 
 let page: Document;
 let shown: object;
 let anchors = true;
+let vendor = 'Google Inc.';
 let Popover: (typeof import('./Popover.svelte'))['default'];
 /** How the menu is drawn: at 97% and 4 px lower while it opens, above its button. */
 let drawn = { transform: 'none', left: 12, top: 408.5 };
+/** Its button: at the foot of the app's bar, in a window of 1280 x 800. */
+const AT_THE_FOOT = { left: 12, top: 634, right: 244, bottom: 688, width: 232 };
+let button: typeof AT_THE_FOOT;
+const frames = new Map<number, () => void>();
+let lastFrame = 0;
 
 /** A page Svelte can build the menu in: linkedom, and what of a browser it has not. */
 beforeAll(async () => {
@@ -37,9 +44,14 @@ beforeAll(async () => {
 		Text: dom.Text,
 		Comment: dom.Comment,
 		CSS: { supports: () => anchors, escape: (text: string) => text },
+		navigator: {
+			get vendor() {
+				return vendor;
+			}
+		},
 		customElements: { get: () => undefined },
-		requestAnimationFrame: () => 1,
-		cancelAnimationFrame: () => {},
+		requestAnimationFrame: (run: () => void) => (frames.set(++lastFrame, run), lastFrame),
+		cancelAnimationFrame: (id: number) => frames.delete(id),
 		getComputedStyle: () => ({
 			getPropertyValue: () => '',
 			transform: drawn.transform,
@@ -55,10 +67,23 @@ beforeAll(async () => {
 		}
 	};
 	for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
+	const { matches } = dom.HTMLElement.prototype;
 	Object.assign(dom.HTMLElement.prototype, {
-		showPopover() {},
-		hidePopover() {},
-		getBoundingClientRect: () => ({ left: drawn.left, top: drawn.top, right: 244, bottom: 739 })
+		showPopover(this: HTMLElement) {
+			this.classList.add(':popover-open');
+		},
+		hidePopover(this: HTMLElement) {
+			this.classList.remove(':popover-open');
+		},
+		matches(this: HTMLElement, selector: string) {
+			if (/^:(popover-)?open$/.test(selector)) throw new SyntaxError(selector);
+			return matches.call(this, selector);
+		},
+		getBoundingClientRect(this: HTMLElement) {
+			if (this.localName === 'button')
+				return this.isConnected ? button : { left: 0, top: 0, right: 0, bottom: 0, width: 0 };
+			return { left: drawn.left, top: drawn.top, right: 244, bottom: 739 };
+		}
 	});
 	Object.defineProperties(dom.HTMLElement.prototype, {
 		offsetWidth: { configurable: true, value: 233 },
@@ -69,12 +94,20 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-function build() {
+/** Beside which edge of its button the menu is asked to stand. */
+let placement = $state<PopoverPlacement>('bottom-start');
+
+function build(open = false) {
 	shown = mount(Popover, {
 		target: page.body,
 		props: {
-			trigger: createRawSnippet((props: () => { onclick: (event: MouseEvent) => void }) => ({
-				render: () => '<button>Marco Rossi</button>',
+			open,
+			get placement() {
+				return placement;
+			},
+			trigger: createRawSnippet((props: () => PopoverTriggerProps) => ({
+				render: () =>
+					`<button style="${props().style}" aria-controls="${props()['aria-controls']}">Marco Rossi</button>`,
 				setup: (button) => button.addEventListener('click', props().onclick as EventListener)
 			})),
 			children: createRawSnippet(() => ({ render: () => '<a href="/settings">Impostazioni</a>' })),
@@ -86,7 +119,11 @@ function build() {
 
 beforeEach(() => {
 	drawn = { transform: 'none', left: 12, top: 408.5 };
+	button = AT_THE_FOOT;
+	placement = 'bottom-start';
+	frames.clear();
 	anchors = true;
+	vendor = 'Google Inc.';
 	build();
 });
 afterEach(() => unmount(shown));
@@ -135,4 +172,144 @@ it('is left alone where the app places it itself', async () => {
 	press();
 	toggles('closed');
 	expect(style('inset')).toBe('');
+});
+
+it('in Safari neither a menu nor its button carries an anchor, closed or open', async () => {
+	const button = () => page.querySelector('button')!.getAttribute('style') ?? '';
+	const carried = () => [button(), style('position-anchor'), menu().classList.contains('manual')];
+	expect(carried()).toEqual([
+		expect.stringContaining('anchor-name: --popover-'),
+		expect.stringContaining('--popover-'),
+		false
+	]);
+	await unmount(shown);
+	vendor = 'Apple Computer, Inc.';
+	build();
+	expect(carried()).toEqual(['', '', true]);
+	press();
+	toggles('open');
+	expect(carried()).toEqual(['', '', true]);
+	toggles('closed');
+	expect(carried()).toEqual(['', '', true]);
+});
+
+/** Safari from 26 on: the menu, open or closed, is placed by the app. */
+async function inSafari(open = false) {
+	await unmount(shown);
+	vendor = 'Apple Computer, Inc.';
+	build(open);
+}
+const stands = () => [menu().dataset.side, style('--x'), style('--y')];
+/** Its menu is told to be open, as the browser does right after. */
+function opened() {
+	menu().dispatchEvent(Object.assign(new page.defaultView!.Event('toggle'), { newState: 'open' }));
+	flushSync();
+}
+function nextFrame() {
+	const due = [...frames.values()];
+	frames.clear();
+	due.forEach((run) => run());
+	flushSync();
+}
+
+it('in Safari it opens on the side with room, and stays beside its button as that moves', async () => {
+	await inSafari();
+	press();
+	expect(stands()).toEqual(['top-start', '12px', '628px']);
+	// Between the button and the window's upper edge, 6 px and 8 px from them.
+	expect(style('--room-high')).toBe('636px');
+	opened();
+	nextFrame();
+	expect(stands()).toEqual(['top-start', '12px', '628px']);
+	// The page is laid out again: no scroll and no resize tells of it.
+	button = { left: 300, top: 40, right: 532, bottom: 94, width: 232 };
+	nextFrame();
+	expect(stands()).toEqual(['bottom-start', '300px', '100px']);
+	menu().dispatchEvent(
+		Object.assign(new page.defaultView!.Event('toggle'), { newState: 'closed' })
+	);
+	flushSync();
+	nextFrame();
+	button = AT_THE_FOOT;
+	nextFrame();
+	expect(stands()).toEqual(['bottom-start', '300px', '100px']);
+});
+
+it('in Safari a menu that is open as it is mounted stands beside its button too', async () => {
+	await inSafari(true);
+	expect(stands()).toEqual(['top-start', '12px', '628px']);
+});
+
+it('in Safari a menu that is placed again keeps what it had scrolled to', async () => {
+	await inSafari();
+	press();
+	opened();
+	nextFrame();
+	/* Without its limit it needs no scrolling, and the browser takes it back to its start. */
+	let scrolled = 120;
+	Object.defineProperties(menu(), {
+		offsetHeight: { get: () => (style('--room-high') ? 330 : ((scrolled = 0), 900)) },
+		scrollTop: { get: () => scrolled, set: (to: number) => (scrolled = to) }
+	});
+	button = { ...AT_THE_FOOT, top: 600, bottom: 654 };
+	nextFrame();
+	expect(style('--y')).toBe('594px');
+	expect(scrolled).toBe(120);
+});
+
+it('where nothing is anchored a menu that is open as it is mounted stands by its button', async () => {
+	await unmount(shown);
+	anchors = false;
+	button = { left: 300, top: 40, right: 532, bottom: 94, width: 232 };
+	build(true);
+	expect(stands()).toEqual(['bottom-start', '300px', '100px']);
+});
+
+it('in Safari an open menu goes to the button that takes the place of its own, on its side', async () => {
+	await inSafari();
+	button = { left: 12, top: 100, right: 244, bottom: 154, width: 232 };
+	placement = 'top-start';
+	press();
+	opened();
+	nextFrame();
+	// No room above it: turned to stand below.
+	expect(stands()).toEqual(['bottom-start', '12px', '160px']);
+	expect(style('--room-high')).not.toBe('');
+	// The app's bar becomes the narrow one as an iPad is turned upright.
+	const own = page.querySelector('button')!;
+	const next = page.createElement('button');
+	next.setAttribute('aria-controls', own.getAttribute('aria-controls')!);
+	own.replaceWith(next);
+	button = { left: 16, top: 700, right: 64, bottom: 748, width: 48 };
+	placement = 'right-end';
+	flushSync();
+	nextFrame();
+	expect(stands()).toEqual(['right-end', '70px', '748px']);
+	expect(style('--room-high')).toBe('');
+	// And back.
+	next.replaceWith(own);
+	button = { left: 12, top: 634, right: 244, bottom: 688, width: 232 };
+	placement = 'top-start';
+	flushSync();
+	nextFrame();
+	expect(stands()).toEqual(['top-start', '12px', '628px']);
+});
+
+it('in Safari a menu opened again stands where its button is now', async () => {
+	await inSafari();
+	press();
+	opened();
+	nextFrame();
+	expect(stands()).toEqual(['top-start', '12px', '628px']);
+	toggles('closed');
+	menu().hidePopover();
+	menu().dispatchEvent(
+		Object.assign(new page.defaultView!.Event('toggle'), { newState: 'closed' })
+	);
+	flushSync();
+	button = { left: 300, top: 40, right: 532, bottom: 94, width: 232 };
+	const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+	press();
+	expect(stands()).toEqual(['bottom-start', '300px', '100px']);
+	now.mockRestore();
 });
