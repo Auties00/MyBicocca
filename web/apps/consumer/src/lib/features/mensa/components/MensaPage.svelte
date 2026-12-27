@@ -1166,7 +1166,11 @@
 		detailOrderOpen = true;
 	}
 
+	/** Asked for once, the sign-in card no longer waits for the menu. */
+	let signInWanted = $state(false);
+
 	function scrollToSignIn() {
+		signInWanted = true;
 		requestAnimationFrame(() => {
 			document
 				.getElementById('mensa-sign-in')
@@ -2063,7 +2067,7 @@
 				{/if}
 			</section>
 
-			<aside class="side-column">
+			<aside class="side-column" class:waiting={!signInWanted && !schedule.data && !schedule.error}>
 				{#if detailDishId !== undefined && currentDish && !isNarrow}
 					<section class="panel dish-detail">
 						{@render dishDetailBody(true)}
@@ -3904,6 +3908,17 @@
 			place-items: start center;
 			min-block-size: 100vh;
 			padding-block-start: 96px;
+		}
+		/* Unseen until then: on a day without a menu it would come up from below. For a moment only, as a
+		   slow menu must not hold back the sign-in or the barcode, and never while someone is in it. */
+		.side-column.waiting:not(:focus-within) {
+			animation: unseen 2s;
+		}
+	}
+	@keyframes unseen {
+		from,
+		to {
+			visibility: hidden;
 		}
 	}
 	.mobile-cart-bar {
