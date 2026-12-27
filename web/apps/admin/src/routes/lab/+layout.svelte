@@ -12,7 +12,7 @@
 	import Here from '#lib/lab/Here.svelte';
 	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
-	import Profile from '#lib/lab/Profile.svelte';
+	import ProfileCard from '#lib/lab/ProfileCard.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
 	import Brand from '#lib/ui/Brand.svelte';
@@ -23,8 +23,8 @@
 
 	let lab = $state.raw<Lab>();
 	let problem = $state<string>();
-	/** Whose profile is being changed. */
-	let changing = $state<string | null>(null);
+	/** Whose profile is open. */
+	let seen = $state<string | null>(null);
 
 	setLab(() => lab!);
 
@@ -52,7 +52,18 @@
 		};
 		venue.open();
 		const editor = new Editor();
-		return { building, choose, me: who, readonly, api, account, venue, editor, walkable };
+		return {
+			building,
+			choose,
+			me: who,
+			readonly,
+			api,
+			account,
+			venue,
+			editor,
+			walkable,
+			showProfile: (who) => (seen = who)
+		};
 	}
 
 	function choose(building: string) {
@@ -137,7 +148,7 @@
 					href={resolve(path)}
 					aria-current={page.url.pathname === resolve(path) ? 'page' : undefined}
 				>
-					{name}
+					<span>{name}</span>
 				</a>
 			{/each}
 		</nav>
@@ -146,9 +157,7 @@
 				<Here
 					{lab}
 					most={width < 480 ? 3 : width < 800 ? 4 : 6}
-					onmap={() => void goto(resolve('/lab'))}
 					onphones={() => void goto(resolve('/lab/phones'))}
-					onme={() => (changing = lab!.me.id)}
 				/>
 				<Status {lab} />
 			</div>
@@ -157,7 +166,7 @@
 
 	{#if lab}
 		{@render children()}
-		<Profile {lab} bind:who={changing} />
+		<ProfileCard {lab} bind:who={seen} onmap={() => void goto(resolve('/lab'))} />
 		{#if lab.venue.notice}
 			<div class="notice" role="status">
 				{lab.venue.notice}
@@ -189,7 +198,7 @@
 		display: flex;
 		align-items: center;
 		gap: 4px 20px;
-		min-block-size: 54px;
+		min-block-size: 55px;
 		padding-inline: 20px 18px;
 		border-block-end: 1px solid var(--border);
 		background: var(--surface);
@@ -213,6 +222,11 @@
 		color: var(--text-muted);
 		font: var(--type-ui-strong);
 		text-decoration: none;
+	}
+
+	/* Centred by its capitals, like the words of the logo. */
+	nav span {
+		text-box: trim-both cap alphabetic;
 	}
 
 	nav a:hover {

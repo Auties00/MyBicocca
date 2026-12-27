@@ -22,7 +22,7 @@
 	/* The ring is the colour of what is behind it, so that it cuts the dot out. */
 	.dot {
 		position: absolute;
-		inset: auto -1px -1px auto;
+		inset: auto var(--in, -1px) var(--in, -1px) auto;
 		z-index: 2;
 		inline-size: var(--dot);
 		block-size: var(--dot);

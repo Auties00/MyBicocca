@@ -1,4 +1,5 @@
-import type { Present } from '@mybicocca/lab-server/protocol';
+import type { Present, Spot } from '@mybicocca/lab-server/protocol';
+import { floorOf, titleOf } from './items.ts';
 import type { Venue } from './venue.svelte.ts';
 
 /** Who else has each item open, by the item's key. Nobody can be told of without a connection. */
@@ -16,6 +17,15 @@ export function openedBy(
 		else open.set(item, [person]);
 	}
 	return open;
+}
+
+/** Where someone is on the map: "On floor 2", or "Has B12 open, on floor 2". */
+export function whereabouts(venue: Pick<Venue, 'find'>, at: Spot | null): string {
+	if (!at) return 'Not on the map';
+	const item = at.item ? venue.find(at.item) : undefined;
+	if (!item || item.kind === 'floor') return `On floor ${at.floor}`;
+	const floor = floorOf(item);
+	return `Has ${titleOf(item)} open${floor ? `, on floor ${floor}` : ''}`;
 }
 
 /** "Ada", "Ada and Grace" or "Ada and 2 others", and what goes with it: "has" or "have". */

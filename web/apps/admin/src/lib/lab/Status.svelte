@@ -93,6 +93,10 @@
 		white-space: nowrap;
 	}
 
+	.text {
+		text-box: trim-both cap alphabetic;
+	}
+
 	.status :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;

@@ -17,6 +17,8 @@ export interface Lab {
 	venue: Venue;
 	editor: Editor;
 	walkable: WalkableAreas;
+	/** Shows who someone is, by one of their emails. */
+	showProfile: (who: string) => void;
 }
 
 export const [getLab, setLab] = createContext<() => Lab>();

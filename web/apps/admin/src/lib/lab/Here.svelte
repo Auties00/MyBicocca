@@ -9,24 +9,20 @@
 	import { DEMO_PEOPLE, DEMO_PROFILES, demoLab } from './demo.ts';
 	import Face from './Face.svelte';
 	import Self from './Here.svelte';
-	import { floorOf, titleOf } from './items.ts';
 	import type { Lab } from './lab.ts';
+	import { whereabouts } from './others.ts';
 
 	interface Props {
 		lab: Lab;
 		/** How many pictures fit before the rest become a number. */
 		most?: number;
-		/** Opens the map, if another page is open. */
-		onmap?: () => void;
 		/** Opens the list of phones. */
 		onphones?: () => void;
-		/** Opens this person's own profile. */
-		onme?: () => void;
 	}
 
-	let { lab, most = 5, onmap, onphones, onme }: Props = $props();
+	let { lab, most = 5, onphones }: Props = $props();
 
-	const { venue, editor, me } = $derived(lab);
+	const { venue, me } = $derived(lab);
 	const id = $props.id();
 	/** Fingers get the whole list instead: the pictures are too small to hit, and have no tooltip. */
 	const touch = new MediaQuery('(pointer: coarse)');
@@ -35,33 +31,13 @@
 
 	const nameOf = (p: Present) => (p.kind === 'person' ? venue.nameOf(p.id) : p.name);
 
-	/** Where they are, in words. */
-	function whereabouts(p: Present): string {
-		if (p.kind === 'device') return 'Connected. Open Phones';
-		if (p.id === me.id) return 'Change your name or picture';
-		if (!p.at) return 'Not on the map now';
-		const item = p.at.item ? venue.find(p.at.item) : undefined;
-		if (!item || item.kind === 'floor') return `On floor ${p.at.floor}`;
-		const floor = floorOf(item);
-		return `Has ${titleOf(item)} open${floor ? `, on floor ${floor}` : ''}`;
-	}
+	const about = (p: Present) =>
+		`${nameOf(p)}${p.id === me.id ? ' (you)' : ''}\n${p.kind === 'device' ? 'Connected. Open Phones' : whereabouts(venue, p.at)}`;
 
-	const about = (p: Present) => `${nameOf(p)}${p.id === me.id ? ' (you)' : ''}\n${whereabouts(p)}`;
-	const reachable = (p: Present) => p.kind === 'device' || p.id === me.id || !!p.at;
-
-	function goTo(p: Present): void {
-		if (!reachable(p)) return;
+	function open(p: Present): void {
 		list?.hidePopover();
-		if (p.kind === 'device') {
-			onphones?.();
-			return;
-		}
-		if (p.id === me.id) {
-			onme?.();
-			return;
-		}
-		editor.visited = { who: p.id, at: p.at! };
-		onmap?.();
+		if (p.kind === 'device') onphones?.();
+		else lab.showProfile(p.id);
 	}
 
 	/** Me first, then the other people, then the phones. */
@@ -84,8 +60,7 @@
 			<button
 				class="one"
 				aria-label={about(p).replace('\n', '. ')}
-				aria-disabled={!reachable(p)}
-				onclick={() => goTo(p)}
+				onclick={() => open(p)}
 				{@attach tooltip(() => ({ text: about(p), side: 'bottom' }))}
 			>
 				<Face {lab} who={p} />
@@ -122,11 +97,13 @@
 			<ul role="list">
 				{#each here as p (p.id)}
 					<li>
-						<button class="row" disabled={!reachable(p)} onclick={() => goTo(p)}>
+						<button class="row" onclick={() => open(p)}>
 							<Face {lab} who={p} />
 							<span>
 								<b>{nameOf(p)}{p.id === me.id ? ' (you)' : ''}</b>
-								<small>{whereabouts(p)}</small>
+								<small>
+									{p.kind === 'device' ? 'Connected' : whereabouts(venue, p.at)}
+								</small>
 							</span>
 						</button>
 					</li>
@@ -163,6 +140,7 @@
 	.alone {
 		color: var(--text-muted);
 		font: var(--type-meta);
+		text-box: trim-both cap alphabetic;
 	}
 
 	.stack {
@@ -196,12 +174,8 @@
 		z-index: 1;
 	}
 
-	button.one:hover:not([aria-disabled='true']) {
+	button.one:hover {
 		translate: 0 -2px;
-	}
-
-	[aria-disabled='true'] {
-		cursor: default;
 	}
 
 	.more {
@@ -252,12 +226,8 @@
 		text-align: start;
 	}
 
-	.row:hover:not(:disabled) {
+	.row:hover {
 		background: var(--surface-hover);
-	}
-
-	.row:disabled {
-		cursor: default;
 	}
 
 	.row > span:last-child {

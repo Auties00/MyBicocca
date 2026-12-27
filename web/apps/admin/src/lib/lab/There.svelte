@@ -25,7 +25,19 @@
 	{@const { who: names, have } = namedTogether(there.map((p) => lab.venue.nameOf(p.id)))}
 	{@const text = `${names} ${have} this open`}
 	<span class="there" {@attach tooltip(() => ({ text }))}>
-		{#each there.slice(0, 3) as who (who.id)}<Face {lab} {who} {size} />{/each}
+		{#each there.slice(0, 3) as who (who.id)}
+			<!-- The row around it is a button already; the title bar has the same for the keyboard. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<span
+				class="one"
+				onclick={(e) => {
+					e.stopPropagation();
+					lab.showProfile(who.id);
+				}}
+			>
+				<Face {lab} {who} {size} />
+			</span>
+		{/each}
 		<span class="sr-only">{text}</span>
 	</span>
 {/if}
@@ -41,7 +53,11 @@
 		flex: none;
 	}
 
-	.there > :global(.avatar + .avatar) {
+	.one {
+		display: grid;
+	}
+
+	.one + .one {
 		margin-inline-start: -6px;
 	}
 </style>

@@ -33,7 +33,7 @@
 	import { lengthOf } from './geometry.ts';
 	import Self from './Inspector.svelte';
 	import { attention } from './attention.ts';
-	import Face from './Face.svelte';
+	import FaceButton from './FaceButton.svelte';
 	import { deletion, doubledBeacons, titleOf } from './items.ts';
 	import { namedTogether, openedBy } from './others.ts';
 	import type { Lab } from './lab.ts';
@@ -183,7 +183,11 @@
 				{#if there.length > 0}
 					{@const { who: names, have } = namedTogether(there.map((p) => venue.nameOf(p.id)))}
 					<span class="faces">
-						{#each there.slice(0, 3) as who (who.id)}<Face {lab} {who} size={18} />{/each}
+						{#each there.slice(0, 3) as who (who.id)}<FaceButton
+								{lab}
+								who={who.id}
+								size={18}
+							/>{/each}
 					</span>
 					<span class="names">{names}</span>
 					<span>{have} this open too</span>
@@ -422,7 +426,7 @@
 		flex: none;
 	}
 
-	.faces > :global(.avatar + .avatar) {
+	.faces > :global(button + button) {
 		margin-inline-start: -5px;
 	}
 

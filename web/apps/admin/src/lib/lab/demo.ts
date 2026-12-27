@@ -551,6 +551,7 @@ export function demoLab(
 		account,
 		venue,
 		editor,
-		walkable
+		walkable,
+		showProfile: () => undefined
 	};
 }

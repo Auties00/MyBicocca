@@ -10,18 +10,17 @@
 	import IconPhone from '~icons/ph/device-mobile-bold';
 	import IconTrash from '~icons/ph/trash-fill';
 	import IconX from '~icons/ph/x-bold';
-	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
 	import Online from '#lib/ui/Online.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
-	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from './api.ts';
 	import CodeBoxes from './CodeBoxes.svelte';
 	import Computer from './Computer.svelte';
 	import { demoLab } from './demo.ts';
+	import FaceButton from './FaceButton.svelte';
 	import type { Lab } from './lab.ts';
 	import { lookOf } from './phones/phones.ts';
 	import Self from './Phones.svelte';
@@ -122,11 +121,6 @@
 			: ''
 	);
 	const here = $derived(new Set(connected.split(',')));
-
-	const pictureOf = (email: string) => {
-		const sha = venue.profiles.get(email)?.picture;
-		return sha ? lab.api.pictureUrl(sha) : undefined;
-	};
 
 	/** Brings the tile of the device that just arrived into view. */
 	const welcome = (device: Device) => (node: HTMLElement) => {
@@ -235,16 +229,13 @@
 							{device.name}{#if look.name}<span class="model">{` - ${look.name}`}</span>{/if}
 						</h3>
 						<p>
-							<button
-								class="by"
-								aria-label="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}"
-								{@attach tooltip(() => ({
-									text: `Paired by ${venue.nameOf(by)} on ${dayOf(device.pairedAtMs)}`,
-									tap: true
-								}))}
-							>
-								<Avatar id={by} name={venue.nameOf(by)} picture={pictureOf(by)} size={22} />
-							</button>
+							<FaceButton
+								{lab}
+								who={by}
+								size={22}
+								tip="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}"
+								label="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}. Show the profile"
+							/>
 							{online ? 'Connected now' : `Last seen ${lastSeen(device.seenAtMs)}`}
 						</p>
 					</div>
@@ -513,13 +504,6 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-	}
-
-	.by {
-		display: grid;
-		flex: none;
-		border-radius: 50%;
-		cursor: default;
 	}
 
 	.text {

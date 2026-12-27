@@ -11,7 +11,9 @@
 
 	interface Props {
 		open: boolean;
-		title: string;
+		title?: string;
+		/** Instead of the title. The words that name the dialog have to carry this id. */
+		header?: Snippet<[id: string]>;
 		/** In pixels, if there is room. */
 		width?: number;
 		/** Asked before Escape or a click outside closes it. */
@@ -19,7 +21,14 @@
 		children?: Snippet;
 	}
 
-	let { open = $bindable(), title, width = 420, mayClose = () => true, children }: Props = $props();
+	let {
+		open = $bindable(),
+		title,
+		header,
+		width = 420,
+		mayClose = () => true,
+		children
+	}: Props = $props();
 
 	const id = $props.id();
 	let dialog = $state<HTMLDialogElement>();
@@ -57,7 +66,7 @@
 	}}
 >
 	<div class="inside">
-		<h2 id="{id}-title">{title}</h2>
+		{#if header}{@render header(`${id}-title`)}{:else}<h2 id="{id}-title">{title}</h2>{/if}
 		{@render children?.()}
 	</div>
 </dialog>

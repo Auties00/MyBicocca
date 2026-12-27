@@ -11,15 +11,14 @@
 	import IconHandle from '~icons/ph/dots-six-vertical-bold';
 	import IconLock from '~icons/ph/lock-simple-fill';
 	import IconEdit from '~icons/material-symbols/edit-rounded';
-	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
-	import Online from '#lib/ui/Online.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from './api.ts';
 	import { among, placed, sameOrder, stepped, type Place } from './arranging.ts';
 	import { demoLab } from './demo.ts';
+	import FaceButton from './FaceButton.svelte';
 	import type { Lab } from './lab.ts';
 	import Self from './People.svelte';
 	import Profile from './Profile.svelte';
@@ -27,7 +26,7 @@
 
 	let { lab }: { lab: Lab } = $props();
 
-	const { readonly, me, venue, account, api } = $derived(lab);
+	const { readonly, me, venue, account } = $derived(lab);
 	const id = $props.id();
 
 	let people = $state.raw<Person[]>();
@@ -329,7 +328,7 @@
 </script>
 
 {#snippet tile(person: Person, inHand = false)}
-	{@const { email, name, picture, logins, always, seenAtMs } = person}
+	{@const { email, name, logins, always, seenAtMs } = person}
 	{@const emails = name ? logins : logins.slice(1)}
 	{#if editing}
 		<button
@@ -343,15 +342,15 @@
 			<IconHandle aria-hidden="true" />
 		</button>
 	{/if}
-	<div class="face">
-		<Avatar
-			id={email}
-			name={nameOf(person)}
-			picture={picture ? api.pictureUrl(picture) : undefined}
-			size={44}
-		/>
-		{#if online.has(email)}<Online />{/if}
-	</div>
+	<FaceButton
+		{lab}
+		who={email}
+		size={44}
+		online={online.has(email)}
+		tip={editing ? 'Change the profile' : 'Show the profile'}
+		label="{editing ? 'Change the profile' : 'Profile'} of {nameOf(person)}"
+		onclick={editing ? () => (changing = email) : undefined}
+	/>
 	<div class="who">
 		<h4>
 			{nameOf(person)}{#if email === me.id}<span class="you">You</span>{/if}
@@ -684,12 +683,6 @@
 		.handle {
 			inline-size: 44px;
 		}
-	}
-
-	.face {
-		position: relative;
-		display: grid;
-		flex: none;
 	}
 
 	.who {

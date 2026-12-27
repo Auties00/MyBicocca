@@ -6,8 +6,6 @@ export interface Tip {
 	/** The shortcut that does the same, such as "Ctrl+Z". */
 	keys?: string;
 	side?: 'top' | 'right' | 'bottom';
-	/** Also shown when tapped, for something whose tap does nothing else. */
-	tap?: boolean;
 }
 
 /** The one tooltip that can be open. `Tooltip.svelte`, once a page, draws it. */
@@ -47,9 +45,6 @@ export function tooltip(tip: () => Tip | undefined): Attachment<HTMLElement> {
 		const focus = () => {
 			if (node.matches(':focus-visible')) shownTip.show(node, tip);
 		};
-		const click = () => {
-			if (tip()?.tap) shownTip.show(node, tip);
-		};
 		const mine = () => shownTip.of?.on === node;
 		const leave = () => {
 			if (mine()) shownTip.leave();
@@ -62,7 +57,6 @@ export function tooltip(tip: () => Tip | undefined): Attachment<HTMLElement> {
 			on(node, 'pointerenter', over),
 			on(node, 'pointerleave', leave),
 			on(node, 'pointerdown', hide),
-			on(node, 'click', click),
 			on(node, 'focus', focus),
 			on(node, 'blur', hide)
 		];
