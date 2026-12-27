@@ -4,6 +4,7 @@
 // 51320866412, iOS 15.5: a menu left open after "page zoom 50%" was pressed shut by every later
 // restore, and 537 scenarios failed on "no Page Zoom").
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { desktopSite, Untouched, zoom, type Native } from './ui.ts';
 
@@ -163,6 +164,88 @@ test('Safari 18 and later: Page Zoom by its two buttons, from the zoom the devic
 test('Safari 18 and later: with no zoom known, no percentage is guessed', async () => {
 	const { ui } = safari18({ open: false, percent: 100 });
 	await assert.rejects(zoom(ui, 125), /shows no Page Zoom/);
+});
+
+/** iOS 27's menu as it was read (fixtures/ios-27-page-menu.xml); a press on its "Page Zoom" leaves a bar with the two buttons, named as on iOS 26.5. */
+function safari27(state: { at: 'page' | 'menu' | 'bar'; percent: number }, bar = ['Decrease text size', 'Increase text size']) {
+	const clicks: string[] = [];
+	const tree = readFileSync(new URL('./fixtures/ios-27-page-menu.xml', import.meta.url), 'utf8');
+	const items = [...tree.matchAll(/<XCUIElementTypeButton [^>]*>/g)].map(([tag]) => {
+		const at = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)![1].replaceAll('&amp;', '&');
+		return { name: at('name'), label: at('label'), visible: at('visible') === 'true', y: Number(at('y')) };
+	});
+	const button = { ...items.find((i) => i.name === 'MoreMenuButton')!, visible: true };
+	assert.ok(items.length > 12);
+	const there = () => (state.at === 'menu' ? items : state.at === 'bar' ? bar.map((label) => ({ name: label, label, visible: true, y: 700 })) : [button]);
+	const known = (id: string) => there().find((i) => i.name === id);
+	const browser = {
+		findElements: async (_using: string, predicate: string) =>
+			there()
+				.filter((i) => (/MATCHES|Translation/.test(predicate) ? false : predicate.includes('XCUIElementTypeStaticText') || predicate.includes(`"${i.label}"`) || predicate.includes(`"${i.name}"`)))
+				.map((i) => ({ ELEMENT: i.name })),
+		isElementDisplayed: async (id: string) => known(id)?.visible ?? false,
+		getElementAttribute: async (id: string, name: string) => (name === 'label' ? known(id)!.label : name === 'name' ? id : name === 'type' ? 'XCUIElementTypeButton' : null),
+		getElementRect: async (id: string) => ({ x: 24, y: known(id)!.y, width: 370, height: 68 }),
+		elementClick: async (id: string) => {
+			assert.ok(known(id)?.visible, `${id} was pressed out of sight`);
+			clicks.push(id);
+			if (id === 'MoreMenuButton') state.at = 'menu';
+			else if (id === 'Page Zoom') state.at = 'bar';
+			else if (bar.includes(id)) state.percent = STEPS[STEPS.indexOf(state.percent) + (id === bar[1] ? 1 : -1)];
+			else assert.fail(`${id} was pressed`);
+		},
+		execute: async (name: string) => {
+			assert.equal(name, 'mobile: tap', 'nothing is scrolled');
+			state.at = 'page';
+		}
+	};
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 402, height: 874 }) } as unknown as Native;
+	return { ui, clicks };
+}
+
+test('iOS 27: Page Zoom behind its own item of the menu, by its two buttons, and closed after', async () => {
+	const state = { at: 'page' as const, percent: 100 } as Parameters<typeof safari27>[0];
+	const { ui, clicks } = safari27(state);
+	assert.equal(await zoom(ui, 125, 100), 100);
+	assert.deepEqual(state, { at: 'page', percent: 125 });
+	assert.deepEqual(clicks, ['MoreMenuButton', 'Page Zoom', 'Increase text size', 'Increase text size']);
+	assert.equal(await zoom(ui, 100, 125), 125);
+	assert.deepEqual(state, { at: 'page', percent: 100 });
+});
+
+test('iOS 27: buttons of other names behind Page Zoom are an error that names them, the zoom untouched', { timeout: 30_000 }, async () => {
+	const { ui } = safari27({ at: 'page', percent: 100 }, ['Smaller', 'Larger']);
+	await assert.rejects(zoom(ui, 125, 100), (error: Error) => error instanceof Untouched && /"Page Zoom" was pressed .*"Smaller".*"Larger"/.test(error.message));
+});
+
+test('a mere heading "Page Zoom" over a percentage below the fold: the menu is scrolled to it as before', { timeout: 30_000 }, async () => {
+	const state = { open: false, scrolled: false, percent: 100 };
+	const clicks: string[] = [];
+	const row = ['Decrement', 'percent', 'Increment'];
+	const shown = () => ['PageFormatMenuButton', ...(state.open ? ['Page Zoom', 'Request Desktop Website', ...(state.scrolled ? row : [])] : [])];
+	const labelOf = (id: string) => (id === 'percent' ? `${state.percent}%` : id);
+	const browser = {
+		findElements: async (_using: string, predicate: string) =>
+			shown()
+				.filter((id) => (predicate.includes('MATCHES') ? id === 'percent' : predicate.includes('Translation') ? false : predicate === 'type == "XCUIElementTypeButton"' ? id !== 'percent' && id !== 'Page Zoom' : predicate.includes(`"${id}"`)))
+				.map((id) => ({ ELEMENT: id })),
+		isElementDisplayed: async (id: string) => shown().includes(id),
+		getElementAttribute: async (id: string, name: string) => (name === 'label' ? labelOf(id) : name === 'type' ? 'XCUIElementTypeButton' : null),
+		getElementRect: async (id: string) => ({ x: 100 + 60 * Math.max(0, row.indexOf(id)), y: 300, width: 40, height: 40 }),
+		elementClick: async (id: string) => {
+			clicks.push(id);
+			if (id === 'PageFormatMenuButton') state.open = !state.open;
+			else if (row.includes(id)) state.percent = STEPS[STEPS.indexOf(state.percent) + (id === 'Increment' ? 1 : -1)];
+		},
+		execute: async () => {
+			state.scrolled = true;
+		}
+	};
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 874, height: 402 }) } as unknown as Native;
+	assert.equal(await zoom(ui, 125, 100), 100);
+	assert.equal(state.percent, 125);
+	assert.equal(state.open, false);
+	assert.deepEqual(clicks, ['PageFormatMenuButton', 'Page Zoom', 'Increment', 'Increment', 'PageFormatMenuButton']);
 });
 
 /** Safari 17.5's menu on a turned iPhone SE, 283 points of it in sight below 70: `site` is its item, 354 below its top; `never`: it never counts as shown. */

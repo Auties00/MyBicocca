@@ -441,6 +441,7 @@ const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 export async function zoom(ui: Native, percent: number, known?: number): Promise<number> {
 	if (!ZOOM_STEPS.includes(percent)) throw new Unsupported(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
+	await behindPageZoom(ui);
 	if (known !== undefined && (await zoomShown(ui)) === undefined && (await displayed(ui, ZOOM_LARGER)).length) return zoomByButtons(ui, known, percent);
 	let first: number | undefined;
 	let tapped = 0;
@@ -480,6 +481,27 @@ export async function zoom(ui: Native, percent: number, known?: number): Promise
 		// What failed is the error; a menu left open is found open by the next `openPageMenu`.
 		await closePageMenu(ui).catch(() => {});
 		throw error;
+	}
+}
+
+/**
+ * iOS 27: the open page menu has only an item "Page Zoom" (GitHub run 52034764708), and behind it the two
+ * buttons (Apple's iPhone guide). The suite scrolled past it, to a list without either (run 52029287756).
+ * Nothing where the menu shows Page Zoom itself, has no such item, or stays open under the press: that
+ * was a heading, and the percentage is looked for further down as before.
+ */
+async function behindPageZoom(ui: Native): Promise<void> {
+	const shown = async () => (await displayed(ui, ZOOM_LARGER)).length > 0 || (await zoomShown(ui)) !== undefined;
+	if (await shown()) return;
+	const item = await menuItem(ui, 'Page Zoom');
+	if (!item) return;
+	await ui.browser.elementClick(item);
+	for (const end = Date.now() + 5000; !(await shown()); await delay(300)) {
+		if (Date.now() <= end) continue;
+		if (await menuOpen(ui)) return;
+		const seen = await contents(ui);
+		await closePageMenu(ui).catch(() => {});
+		throw new Untouched(`Safari's "Page Zoom" was pressed and shows no buttons this suite knows; the screen shows ${seen}`);
 	}
 }
 

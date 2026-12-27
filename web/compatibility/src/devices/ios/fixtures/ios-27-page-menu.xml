@@ -1,0 +1,62 @@
+<!-- Safari's page menu as it opens: iPhone 402x874, iOS 27.2, a large text size (GitHub run 52034764708); the page and the bars left out but for the menu's own button. -->
+<XCUIElementTypeApplication>
+  <XCUIElementTypeButton type="XCUIElementTypeButton" name="MoreMenuButton" label="Page Menu" enabled="true" visible="false" accessible="true" x="30" y="743" width="53" height="53" index="0" traits="Button"/>
+  <XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" enabled="true" visible="true" accessible="false" x="24" y="276" width="370" height="874" index="1" traits="">
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="286" width="370" height="68" index="0" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Translate-en_US" label="Translate to English" enabled="false" visible="true" accessible="true" x="24" y="286" width="370" height="68" index="0" traits="NotEnabled, Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="48" y="363" width="322" height="2" index="1" traits=""/>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="374" width="370" height="68" index="2" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="FastAddBookmark" label="Add to Bookmarks" enabled="true" visible="true" accessible="true" x="24" y="374" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="441" width="370" height="68" index="3" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Add Bookmark to…" label="Add Bookmark to…" enabled="true" visible="true" accessible="true" x="24" y="441" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="48" y="519" width="322" height="1" index="4" traits=""/>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="530" width="370" height="68" index="5" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="FindOnPage" label="Find on Page" enabled="true" visible="true" accessible="true" x="24" y="530" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="597" width="370" height="68" index="6" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Page Zoom" label="Page Zoom" enabled="true" visible="true" accessible="true" x="24" y="597" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="664" width="370" height="69" index="7" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="NotifyMeWhenButton" label="Notify Me" enabled="true" visible="true" accessible="true" x="24" y="664" width="370" height="69" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="true" accessible="true" x="24" y="732" width="370" height="68" index="8" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Scribble" label="Hide Distracting Items" enabled="true" visible="true" accessible="true" x="24" y="732" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="48" y="809" width="322" height="2" index="9" traits=""/>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="false" accessible="true" x="24" y="820" width="370" height="68" index="10" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="MagicExtensionsEntryPageMenuButton" label="Describe Extension" enabled="true" visible="false" accessible="true" x="24" y="820" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="48" y="897" width="322" height="2" index="11" traits=""/>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="false" accessible="true" x="24" y="908" width="370" height="68" index="12" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Tab Actions" label="Tab Actions" enabled="true" visible="false" accessible="true" x="24" y="908" width="370" height="68" index="0" traits="Button">
+        <XCUIElementTypeImage type="XCUIElementTypeImage" name="chevron.forward" label="Forward" enabled="true" visible="false" accessible="false" x="349" y="932" width="15" height="21" index="0" traits="Image"/>
+      </XCUIElementTypeButton>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="false" accessible="true" x="24" y="976" width="370" height="68" index="13" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="Privacy &amp; Security" label="Privacy &amp; Security" enabled="true" visible="false" accessible="true" x="24" y="976" width="370" height="68" index="0" traits="Button">
+        <XCUIElementTypeImage type="XCUIElementTypeImage" name="chevron.forward" label="Forward" enabled="true" visible="false" accessible="false" x="349" y="999" width="15" height="22" index="0" traits="Image"/>
+      </XCUIElementTypeButton>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="false" accessible="true" x="24" y="1043" width="370" height="68" index="14" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="ToggleDesktopMobileWebsite" label="Request Desktop Website" enabled="true" visible="false" accessible="true" x="24" y="1043" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeCell type="XCUIElementTypeCell" enabled="true" visible="false" accessible="true" x="24" y="1110" width="370" height="68" index="15" traits="">
+      <XCUIElementTypeButton type="XCUIElementTypeButton" name="HideToolbar" label="Hide Toolbar" enabled="true" visible="false" accessible="true" x="24" y="1110" width="370" height="68" index="0" traits="Button"/>
+    </XCUIElementTypeCell>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 3 pages" label="Vertical scroll bar, 3 pages" enabled="true" visible="true" accessible="false" x="361" y="306" width="30" height="460" index="16" traits="Adjustable">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="388" y="309" width="3" height="267" index="0" traits=""/>
+    </XCUIElementTypeOther>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="62" y="733" width="278" height="30" index="17" traits="Adjustable">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="66" y="760" width="272" height="3" index="0" traits=""/>
+    </XCUIElementTypeOther>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 3 pages" label="Vertical scroll bar, 3 pages" enabled="true" visible="true" accessible="false" x="361" y="306" width="30" height="460" index="18" traits="Adjustable">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="388" y="309" width="3" height="267" index="0" traits=""/>
+    </XCUIElementTypeOther>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="62" y="733" width="278" height="30" index="19" traits="Adjustable">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="66" y="760" width="272" height="3" index="0" traits=""/>
+    </XCUIElementTypeOther>
+  </XCUIElementTypeCollectionView>
+</XCUIElementTypeApplication>
