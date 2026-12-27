@@ -2729,6 +2729,58 @@ for (const browserName of browsers)
 			await browser.waitUntil(async () => /\/fixtures\/clean\.html$/.test(await browser.getUrl()));
 		});
 
+		test('a control under a keyboard that is going waits for it, and is not scrolled to', async () => {
+			// The onboarding's next step: a page longer than the window, its button in a bar at the lower edge.
+			await open('clean');
+			await browser.execute(() => {
+				document.body.innerHTML =
+					'<main style="height: 250vh"></main><input id="typed"><div style="position: sticky; bottom: 0; height: 60px; background: #fff"><button id="go-on" style="height: 48px">Go on</button></div>';
+				scrollTo(0, 0);
+			});
+			const look = async () => [await call('seek', { css: '#go-on' }), (await browser.execute(() => Math.round(scrollY))) > 0];
+			assert.deepEqual(await look(), ['found', false], 'no keyboard');
+			await call('fakeKeyboard', { height: 200, offsetTop: 0 });
+			assert.deepEqual(await look(), ['busy', false], 'going');
+			assert.deepEqual(await look(), ['busy', false], 'still going');
+			await call('fakeKeyboard', null);
+			assert.deepEqual(await look(), ['found', false], 'gone');
+			// One that stays with nobody typing: a person scrolls after all.
+			await call('fakeKeyboard', { height: 200, offsetTop: 0 });
+			assert.deepEqual(await look(), ['busy', false], 'a second one has its own time');
+			await delay(3200);
+			assert.deepEqual(await look(), ['found', true], 'it stays');
+			// Its time does not count for the next keyboard, though the control was in reach in between.
+			await call('fakeKeyboard', null);
+			await browser.execute(() => scrollTo(0, 0));
+			assert.deepEqual(await look(), ['found', false], 'gone, in reach');
+			await call('fakeKeyboard', { height: 200, offsetTop: 0 });
+			assert.deepEqual(await look(), ['busy', false], 'a third one waits again');
+			// While someone types it stays as well: no wait.
+			await call('fakeKeyboard', null);
+			await browser.execute(() => {
+				(document.querySelector('#typed') as HTMLElement).focus({ preventScroll: true });
+				scrollTo(0, 0);
+			});
+			await look();
+			await browser.execute(() => scrollTo(0, 0));
+			await call('fakeKeyboard', { height: 200, offsetTop: 0 });
+			assert.deepEqual(await look(), ['found', true], 'typing');
+			await call('fakeKeyboard', null);
+			// A browser that makes the window itself lower for the keyboard.
+			await browser.execute(() => {
+				(document.activeElement as HTMLElement).blur();
+				scrollTo(0, 0);
+			});
+			const size = await browser.getWindowSize();
+			assert.deepEqual(await look(), ['found', false], 'the whole window');
+			// The button leaves the window, as under a keyboard: at the page's end, and no longer in a bar.
+			await browser.execute(() => ((document.querySelector('#go-on') as HTMLElement).parentElement!.style.position = 'static'));
+			await browser.setWindowSize(size.width, size.height - 250);
+			assert.deepEqual(await look(), ['busy', false], 'a lower window');
+			await browser.setWindowSize(size.width, size.height);
+			assert.deepEqual(await look(), ['found', true], 'the whole window again');
+		});
+
 		test('the service worker and the map say what became of them', async () => {
 			await open('clean');
 			const worker = await call('workerState');

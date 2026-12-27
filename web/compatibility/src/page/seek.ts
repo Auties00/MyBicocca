@@ -409,6 +409,8 @@ export function unseen(what: { css: string; text?: string; within?: Within }): s
 }
 
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
+	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
+	const going = keyboardGoing(missingHeight());
 	const wanted = what.text?.toLocaleLowerCase();
 	const found: HTMLElement[] = [];
 	let unavailable: 'disabled' | 'busy' | undefined;
@@ -448,12 +450,53 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 		reveal(target, 'center', 'nearest');
 		return reach(target);
 	};
-	const one = (found.length > 1 && (found.find(reach) || found.find(scrolled))) || found[0];
+	const within = found.find(reach);
+	if (!within && going) return 'busy';
+	const one = within || (found.length > 1 && found.find(scrolled)) || found[0];
 	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
 	// the scroll can come over a control scrolled to for nothing.
-	if (found.length === 1 && !reach(one)) scrolled(one);
+	if (found.length === 1 && !within) scrolled(one);
 	one.setAttribute(TARGET, '');
 	return 'found';
+}
+
+/** Less height than this missing from the window is a toolbar's, more a keyboard's. */
+const KEYS_LEAST = 140;
+/** How long a keyboard nobody types on may take to go: then it stays, and the control is scrolled to over it. */
+const KEYS_GOING = 3000;
+/** Since when the window has been short with nobody typing. */
+let shortSince: number | undefined;
+/** The most height seen, for each width and zoom of the window. */
+const tallest = new Map<string, number>();
+
+/**
+ * How much of the most height seen at this width and zoom is missing now. Not `innerHeight` less the
+ * visible height: Firefox on Android takes the keyboard off both (568 px to 287 each, measured on the
+ * API 34 emulator, 26 Dec 2026), as the app's page asks with `interactive-widget=resizes-content`.
+ */
+function missingHeight(): number {
+	const { width, height, scale } = viewport().visual;
+	const key = Math.round(width) + '@' + scale.toFixed(2);
+	const most = Math.max(height, tallest.get(key) ?? 0);
+	tallest.set(key, most);
+	return most - height;
+}
+
+/**
+ * Whether the keyboard is on its way out: the window still short of its height, and no field left to type
+ * in. A person sees the page change and waits. Scrolled at once, the onboarding's careers went to their end
+ * for a "Continua" that stood under the last of the keyboard, and Firefox drew them elsewhere than it said:
+ * the press met a career (Firefox on Android 14, CI runs 51976516744 and 52006833427).
+ */
+function keyboardGoing(short: number): boolean {
+	const at = document.activeElement;
+	const typing = at instanceof HTMLElement && at.matches('input, textarea, iframe, [contenteditable="true"]');
+	if (typing || short < KEYS_LEAST) {
+		shortSince = undefined;
+		return false;
+	}
+	shortSince ??= performance.now();
+	return performance.now() - shortSince < KEYS_GOING;
 }
 
 /**
