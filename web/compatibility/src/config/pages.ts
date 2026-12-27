@@ -148,3 +148,29 @@ export function landing(route: string, width: number, supported = true): { to?: 
 	if (!lands || !supported || width < (lands.mayFrom ?? lands.from)) return { must: false };
 	return { to: lands.at, must: width >= lands.from };
 }
+
+/**
+ * The pages that show nothing of the demo's data below their heading: the app's own words, dates, numbers and
+ * the student's address alone. Every other page has to show some of it (suite/areas/pages.ts); these any text.
+ */
+export const OWN_WORDS: readonly string[] = [
+	'login?tour',
+	'login?tour&step=language',
+	'login?tour&step=theme',
+	'elearning/5101/forum/7501/new',
+	'services',
+	'services/attendance/E3101Q106',
+	'services/attendance/check-in',
+	'services/results/1001031',
+	'services/questionnaires/25102/1',
+	'services/appointments/book',
+	'services/appointments/book/62',
+	'services/library/services',
+	'services/library/account',
+	'services/library/login',
+	'services/library/cancel',
+	'services/coffeecapp'
+];
+
+/** Whether a page shows the app's own words alone: one of the above, and all of the settings. */
+export const ownWords = (route: string) => OWN_WORDS.includes(route) || /^settings\b/.test(route);

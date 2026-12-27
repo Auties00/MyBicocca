@@ -81,3 +81,22 @@ export function mainTexts(): string[] {
 	}
 	return texts;
 }
+
+/** The part of a page around its heading: the way back, a course's name, a line below it, its buttons. */
+const headed = (e: Element) => !!e.closest('h1') || !!e.closest('header')?.querySelector('h1, [data-detail-focus]');
+
+/**
+ * The texts the page's own area holds below the part around its heading, which stands there before any data
+ * does. With `heard`, those for screen readers alone and what its parts are called too: a lecture in the
+ * week shows its course's initials and says its name.
+ */
+export function contentTexts(heard: boolean): string[] {
+	const texts: string[] = [];
+	for (const e of area()?.querySelectorAll('*') ?? []) {
+		if (e.closest(CODE) || headed(e) || !(heard ? met(e) : seen(e))) continue;
+		const own = ownWords(e);
+		if (own) texts.push(own);
+		if (heard) texts.push(...['aria-label', 'title', 'alt'].map((name) => e.getAttribute(name) ?? '').filter(Boolean));
+	}
+	return texts;
+}

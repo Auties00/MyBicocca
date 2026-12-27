@@ -2794,6 +2794,17 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('mainTexts'), [], 'nothing where only the heading is left');
 		});
 
+		test('contentTexts: what stands below the heading and what is around it, heard or only seen', async () => {
+			await open('words');
+			const html = `<header><a href="#">Tasse</a><h1>Terza rata</h1><p>Contributo</p></header>
+				<article><header><b>PS</b></header><span class="sr">Probabilit\u00e0</span><i role="img" aria-label="Pagata">.</i></article>`;
+			await browser.execute((html: string) => void (document.querySelector('main')!.innerHTML = html), html);
+			assert.deepEqual(await call('contentTexts', false), ['PS', '.']);
+			assert.deepEqual(await call('contentTexts', true), ['PS', 'Probabilit\u00e0', '.', 'Pagata']);
+			await browser.execute(() => document.querySelector('article')!.remove());
+			assert.deepEqual(await call('contentTexts', true), [], 'none where the head alone is left');
+		});
+
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {
 			await open('checks');
 			const has = await browser.execute(() => {

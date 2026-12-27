@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { appPath } from './app.ts';
-import { landing, LANDS, pages } from './pages.ts';
+import { landing, LANDS, OWN_WORDS, ownWords, pages } from './pages.ts';
 import { flows, layers } from './scenarios.ts';
 
 const APP = appPath('src/');
@@ -151,4 +151,10 @@ test('a page that goes on by design does so at the widths it says, to the addres
 		assert.ok(lands.at.startsWith('/'), `${route}: ${lands.at} is an address of the site`);
 		assert.ok((lands.mayFrom ?? lands.from) <= lands.from, route);
 	}
+});
+
+test('the pages of the app\u2019s own words are pages, and few of them', () => {
+	assert.deepEqual(OWN_WORDS.filter((route) => !(pages as readonly string[]).includes(route)), []);
+	assert.ok(ownWords('settings') && ownWords('settings/files') && !ownWords('services/refunds'));
+	assert.ok(pages.filter(ownWords).length < pages.length / 3);
 });

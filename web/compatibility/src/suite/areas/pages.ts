@@ -4,10 +4,11 @@
 // The sign-in page of the production build as well, and the month on a small phone with its longest
 // date. The Profile beside the navigation rail is a pane over the calendar at its own address (the app's
 // features/profile/pane.svelte.ts), a page elsewhere: either way its address stays, and it shows.
-import { pages } from '../../config/pages.ts';
+import { ownWords, pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
+import { demoTexts, fromTheDemo } from '../../site/demoTexts.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
 import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -48,6 +49,22 @@ async function profileShown(d: Device, site: Site, route: string) {
 		(state) => state === 'shown',
 		`the Profile, in its page or its pane, under "${title ?? 'the course'}"`
 	);
+}
+
+/**
+ * Waits until the page shows something below its heading and what stands around it (a course's name, the way
+ * back), which are there before any data is: a text of the demo's (a fee, a teacher, a dish), read from the
+ * demo's own files, or on a page that shows none (config/pages.ts' ownWords) any text a person sees. A page
+ * whose data never came, with its heading and no more, passed every other check: nothing of it lay wrong.
+ */
+async function filled(d: Device, route: string) {
+	const own = ownWords(route);
+	const texts = () => d.call('contentTexts', [!own], { again: true });
+	if (own) await until(texts, (all) => all.length > 0, `${route} to show something below its heading`);
+	else {
+		const known = await demoTexts();
+		await until(texts, (all) => fromTheDemo(all, known).length > 0, `${route} to show some of the demo's data below its heading`);
+	}
 }
 
 /** Small phones with the browser's bars showing: the folded agenda and the floating button share a line. */
@@ -98,6 +115,8 @@ area(() => {
 			for (const box of sizes) {
 				if (box) await resize(d, box);
 				if (profile) await profileShown(d, c.site, route);
+				// Once, in the first window: the narrowest, with no list beside the page that could stand for it.
+				if (box === sizes[0]) await filled(d, route).catch((e: unknown) => problems.push(messageOf(e)));
 				const where = named(box);
 				await audit(d, where).catch((e: unknown) => problems.push(messageOf(e)));
 				if (await d.call('openSheet', [])) {

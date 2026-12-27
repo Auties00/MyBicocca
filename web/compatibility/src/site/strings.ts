@@ -23,10 +23,10 @@ export interface UiStrings {
 type Message = string | { match?: Record<string, string> }[];
 
 /** Every text a catalogue message can show: the message, or each of its variants. */
-const texts = (message: Message): string[] =>
+export const texts = (message: Message): string[] =>
 	typeof message === 'string' ? [message] : message.flatMap((one) => Object.values(one.match ?? {}));
 
-async function catalogue(language: string) {
+export async function catalogue(language: string) {
 	const folder = join(APP_DIR, 'messages', language);
 	const messages: Record<string, Message> = {};
 	for (const file of (await readdir(folder)).sort())
