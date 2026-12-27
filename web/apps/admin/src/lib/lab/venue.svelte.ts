@@ -10,10 +10,12 @@ import {
 	type Item,
 	type Kind,
 	type LiveMessage,
+	type PageMessage,
 	type Present,
 	type Profile,
 	type Reading,
-	type Role
+	type Role,
+	type Spot
 } from '@mybicocca/lab-server/protocol';
 import { ApiError, type BuildingApi } from './api.ts';
 import { edited, keyOf, replay, reversed, stepOf, type Step } from './edits.ts';
@@ -26,6 +28,8 @@ const KINDS: Kind[] = ['floor', 'line', 'area', 'room', 'beacon', 'checkpoint', 
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
 const PING_MS = 30_000;
 const UNDO_STEPS = 200;
+/** Others see where this person went this much later, however fast the map moves. */
+const SPOT_MS = 400;
 const CHANGED_SINCE = 'Part of this has been changed again since, so that part was left alone.';
 
 const nothing = () => Object.fromEntries(KINDS.map((k) => [k, new Map()])) as unknown as Items;
@@ -70,6 +74,8 @@ export class Venue {
 	readonly #redo: Step[][] = [];
 	#socket: WebSocket | null = null;
 	#failures = 0;
+	#spot: Spot | null = null;
+	#spotTimer: ReturnType<typeof setTimeout> | undefined;
 	#timers = new Set<ReturnType<typeof setTimeout>>();
 	#closed = false;
 
@@ -96,6 +102,21 @@ export class Venue {
 		return this.profiles.get(who)?.name ?? who;
 	}
 
+	/** Lets the others see where on the map this person is; null while they are on another page. */
+	moveTo(spot: Spot | null): void {
+		if (JSON.stringify(spot) === JSON.stringify(this.#spot)) return;
+		this.#spot = spot;
+		this.#spotTimer ??= setTimeout(() => {
+			this.#spotTimer = undefined;
+			this.#saySpot();
+		}, SPOT_MS);
+	}
+
+	#saySpot(): void {
+		if (this.link !== 'live') return;
+		this.#socket?.send(JSON.stringify({ type: 'at', at: this.#spot } satisfies PageMessage));
+	}
+
 	open(): void {
 		this.#closed = false;
 		void this.#connect();
@@ -105,6 +126,8 @@ export class Venue {
 		this.#closed = true;
 		for (const t of this.#timers) clearTimeout(t);
 		this.#timers.clear();
+		clearTimeout(this.#spotTimer);
+		this.#spotTimer = undefined;
 		this.#socket?.close();
 		this.#socket = null;
 	}
@@ -322,6 +345,7 @@ export class Venue {
 				this.#failures = 0;
 				this.people = message.people;
 				this.role = message.role;
+				if (this.#spot) this.#saySpot();
 				if (message.rev > this.#rev) void this.#catchUp().catch(() => this.#socket?.close());
 				void this.#send();
 				return;
@@ -338,6 +362,9 @@ export class Venue {
 				return;
 			case 'people':
 				this.people = message.people;
+				return;
+			case 'at':
+				this.people = this.people.map((p) => (p.id === message.id ? { ...p, at: message.at } : p));
 				return;
 			case 'profiles':
 				void this.#api

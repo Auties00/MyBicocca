@@ -2,16 +2,20 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
 import type { Actor, Grid, LiveMessage, Present, RecordingInfo, Role } from './protocol.ts';
-import { isId, isKind, isRecord, parseBatch, parseReadings } from './schema.ts';
+import { isId, isKind, isRecord, parseBatch, parsePageMessage, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 const MAX_LIVE_ITEMS = 300;
+const MAX_PAGE_MESSAGE = 1024;
 const BACKUP_HOUR_UTC = 2;
 const DAILY_BACKUPS_KEPT = 60;
 
 /** Set by the Worker after it has checked who is asking. */
 export const ACTOR_HEADER = 'X-Lab-Actor';
+
+/** What a connection remembers about whoever is behind it. */
+type Attached = Present & { saidAtMs: number };
 
 export const backupPrefix = (building: string) => `backups/${building}/`;
 
@@ -173,7 +177,7 @@ export class LabBuilding extends DurableObject<Env> {
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [actor.id]);
 		const { kind, id, name } = actor;
-		server.serializeAttachment({ kind, id, name } satisfies Present);
+		server.serializeAttachment({ kind, id, name, at: null, saidAtMs: 0 } satisfies Attached);
 		const people = this.#people();
 		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, role: actor.role };
 		server.send(JSON.stringify(hello));
@@ -181,12 +185,14 @@ export class LabBuilding extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	/** Everyone connected, once each however many pages they have open. */
+	/** Everyone connected, once each: with several pages open, they are where they last moved. */
 	#people(leaving?: WebSocket): Present[] {
 		const present = this.ctx
 			.getWebSockets()
 			.filter((ws) => ws !== leaving && ws.readyState === WebSocket.OPEN)
-			.map((ws) => ws.deserializeAttachment() as Present);
+			.map((ws) => ws.deserializeAttachment() as Attached)
+			.sort((a, b) => a.saidAtMs - b.saidAtMs)
+			.map(({ kind, id, name, at }): Present => ({ kind, id, name, at }));
 		return [...new Map(present.map((p) => [p.id, p])).values()].sort((a, b) =>
 			a.name.localeCompare(b.name)
 		);
@@ -203,8 +209,19 @@ export class LabBuilding extends DurableObject<Env> {
 		}
 	}
 
-	/** Clients only listen; changes go through POST, which answers with what became of them. */
-	override webSocketMessage(): void {}
+	/** Pages only say where they are; changes go through POST, which answers with what became of them. */
+	override webSocketMessage(ws: WebSocket, text: string | ArrayBuffer): void {
+		if (typeof text !== 'string' || text.length > MAX_PAGE_MESSAGE) return;
+		const said = parsePageMessage(text);
+		const who = ws.deserializeAttachment() as Attached;
+		if (!said || who.kind !== 'person') return;
+		ws.serializeAttachment({ ...who, at: said.at, saidAtMs: Date.now() } satisfies Attached);
+		const others = this.ctx.getWebSockets().filter((other) => {
+			const { kind, id } = other.deserializeAttachment() as Attached;
+			return kind === 'person' && id !== who.id;
+		});
+		this.#tell({ type: 'at', id: who.id, at: said.at }, others);
+	}
 
 	override webSocketClose(ws: WebSocket): void {
 		this.#tell({ type: 'people', people: this.#people(ws) });

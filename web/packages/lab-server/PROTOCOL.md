@@ -20,8 +20,8 @@ and download nothing. `GET /lab/api/people` lists everyone who has signed in, an
 their order and roles with `PUT` and `{"order": [emails], "roles": [{"email", "role"}]}`, all or
 nothing. The emails in `LAB_EDITORS` are always editors, so there is someone to start with.
 
-`GET /lab/api/profiles` gives everyone's name and picture, to viewers too. Editors change them with
-`PUT` and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
+`GET /lab/api/profiles` gives everyone's name and picture, to viewers too. Everyone changes their own,
+and editors anyone's, with `PUT` and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
 (JPEG, PNG or WebP, up to 200 kB). `POST /lab/api/linked-picture` with `{"url"}` answers with a picture
 from another site, because browsers may not read those themselves.
 
@@ -45,7 +45,8 @@ Every batch of edits makes a new **revision** of the building.
     same field after it, the new value wins and the old one is kept as a **clash** for an editor.
   - A 400 means the batch will never be accepted; its `edit` says which edit is wrong.
 - `GET live` is a WebSocket that reports changes. Send `ping` to keep it open. On `refresh`, or after
-  a pause, ask for a snapshot since the last revision you have.
+  a pause, ask for a snapshot since the last revision you have. A page may say where on the map it is
+  with `{"type": "at", "at": {"floor", "x", "y", "item"}}`, or `null`; the other pages hear of it.
 - `POST readings` takes what a phone last heard from beacons. It isn't part of the history.
 - `PUT grids/<floor>` saves the walkable areas, which the web Lab works out from the plan. They are
   `stale` once the plan changed after `planRev`.

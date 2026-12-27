@@ -13,11 +13,14 @@ let sent: Batch[];
 /** What the server does with the next batches; null lets them through. */
 let answer: ((batch: Batch) => Promise<BatchResult>) | null;
 let say: (message: LiveMessage) => void;
+/** What this page told the server about itself. */
+let said: string[];
 
 beforeEach(async () => {
 	vi.useFakeTimers();
 	const demo = demoApi([]);
 	sent = [];
+	said = [];
 	answer = null;
 	api = {
 		...demo,
@@ -27,6 +30,7 @@ beforeEach(async () => {
 		},
 		live: () => {
 			const socket = demo.live();
+			socket.send = (text) => void said.push(String(text));
 			say = (message) =>
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
 			return socket;
@@ -121,4 +125,31 @@ test('it is known which fields of which items are still unsaved', async () => {
 	answer = null;
 	await vi.advanceTimersByTimeAsync(60_000);
 	expect(venue.unsaved.size).toBe(0);
+});
+
+test('moving over the map is told once it settles, and again after a lost connection', async () => {
+	const spot = (x: number) => ({ floor: '1', x, y: 2, item: null });
+	const told = () => said.filter((t) => t !== 'ping').map((t) => JSON.parse(t) as unknown);
+	for (const x of [1, 2, 3]) venue.moveTo(spot(x));
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told()).toEqual([{ type: 'at', at: spot(3) }]);
+	venue.moveTo(spot(3));
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told()).toHaveLength(1);
+
+	say({ type: 'hello', rev: 7, people: [], role: 'editor' });
+	expect(told()).toHaveLength(2);
+	venue.moveTo(null);
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told().at(-1)).toEqual({ type: 'at', at: null });
+});
+
+test("someone else's move updates only them", async () => {
+	const at = { floor: '2', x: 1, y: 1, item: 'checkpoint c2' };
+	say({ type: 'at', id: 'ada@example.org', at });
+	expect(venue.people.map((p) => [p.name, p.at?.item])).toEqual([
+		['ada@example.org', 'checkpoint c2'],
+		['editor@example.org', undefined],
+		['Phone A', undefined]
+	]);
 });

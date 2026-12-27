@@ -178,9 +178,14 @@ export const DEMO_PROFILES: Profile[] = [
 ];
 
 export const DEMO_PEOPLE: Present[] = [
-	{ kind: 'person', id: 'ada@example.org', name: 'ada@example.org' },
-	{ kind: 'person', id: 'editor@example.org', name: 'editor@example.org' },
-	{ kind: 'device', id: 'a', name: 'Phone A' }
+	{
+		kind: 'person',
+		id: 'ada@example.org',
+		name: 'ada@example.org',
+		at: { floor: '1', x: 16, y: 3.8, item: 'beacon b2' }
+	},
+	{ kind: 'person', id: 'editor@example.org', name: 'editor@example.org', at: null },
+	{ kind: 'device', id: 'a', name: 'Phone A', at: null }
 ];
 
 /** A server in memory, holding the invented building. */

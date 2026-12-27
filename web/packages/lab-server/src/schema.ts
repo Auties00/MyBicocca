@@ -6,6 +6,7 @@ import {
 	type Edit,
 	type Kind,
 	type LineLayer,
+	type PageMessage,
 	type Reading
 } from './protocol.ts';
 
@@ -217,4 +218,24 @@ export function parseReadings(v: unknown): Parsed<Reading[]> {
 		});
 	}
 	return { ok: true, value: out };
+}
+
+/** What an open page says about itself, or null if it is nothing we know. */
+export function parsePageMessage(text: string): PageMessage | null {
+	let v: unknown;
+	try {
+		v = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isRecord(v) || v.type !== 'at') return null;
+	if (v.at === null) return { type: 'at', at: null };
+	if (!isRecord(v.at)) return null;
+	const { floor, x, y, item } = v.at;
+	if (!isId(floor) || metres(x) || metres(y)) return null;
+	if (item !== null) {
+		const [kind, id, more] = typeof item === 'string' ? item.split(' ') : [];
+		if (!isKind(kind) || !isId(id) || more !== undefined) return null;
+	}
+	return { type: 'at', at: { floor, x: x as number, y: y as number, item: item as string | null } };
 }

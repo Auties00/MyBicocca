@@ -55,6 +55,7 @@ async function listen(email: string) {
 	socket.accept();
 	return {
 		socket,
+		messages,
 		last: (type: string) => expect.poll(() => messages.findLast((m) => m.type === type))
 	};
 }
@@ -101,9 +102,7 @@ describe('people', () => {
 			['GET', '/lab/api/devices'],
 			['GET', '/lab/api/people'],
 			['PUT', '/lab/api/people', { order: [], roles: [{ email: VIEWER, role: 'editor' }] }],
-			['PUT', '/lab/api/profiles', { email: VIEWER, name: 'V', picture: null }],
-			['PUT', `/lab/api/pictures/${'0'.repeat(64)}`],
-			['POST', '/lab/api/linked-picture', { url: 'https://pictures.example.com/ada.png' }]
+			['PUT', '/lab/api/profiles', { email: EDITOR, name: 'E', picture: null }]
 		];
 		for (const [method, path, body] of refused)
 			expect([method, path, await status(server.as(VIEWER, method, path, body))]).toEqual([
@@ -243,14 +242,14 @@ describe('choosing who edits', () => {
 
 describe('names and pictures', () => {
 	const ADA = 'ada@example.org';
-	const save = (email: string, name: string | null, picture: string | null) =>
-		status(server.as(EDITOR, 'PUT', '/lab/api/profiles', { email, name, picture }));
-	const upload = async (content: string, type = 'image/webp') => {
+	const save = (email: string, name: string | null, picture: string | null, by = EDITOR) =>
+		status(server.as(by, 'PUT', '/lab/api/profiles', { email, name, picture }));
+	const upload = async (content: string, type = 'image/webp', by = EDITOR) => {
 		const sha = createHash('sha256').update(content).digest('hex');
 		const sent = server.raw(`${ADMIN}/lab/api/pictures/${sha}`, {
 			method: 'PUT',
 			headers: {
-				'Cf-Access-Jwt-Assertion': await accessToken(EDITOR),
+				'Cf-Access-Jwt-Assertion': await accessToken(by),
 				Origin: ADMIN,
 				'Content-Type': type
 			},
@@ -284,6 +283,19 @@ describe('names and pictures', () => {
 		page.socket.close();
 	});
 
+	test('a viewer changes their own, and nobody else can through a phone', async () => {
+		await role(VIEWER);
+		const own = await upload('own', 'image/webp', VIEWER);
+		expect(own.status).toBe(200);
+		expect(await save('Viewer@example.org', 'Vera', own.sha, VIEWER)).toBe(200);
+		expect(await listed()).toContainEqual(
+			expect.objectContaining({ email: VIEWER, name: 'Vera', role: 'viewer' })
+		);
+		const { token } = await server.pairPhone('Not a person');
+		const profile = { email: VIEWER, name: 'x', picture: null };
+		expect(await status(server.phone(token, 'PUT', '/lab/api/profiles', profile))).toBe(403);
+	});
+
 	test('nonsense is refused', async () => {
 		await role(ADA);
 		expect(await save(ADA, 'x'.repeat(61), null)).toBe(400);
@@ -313,6 +325,58 @@ describe('names and pictures', () => {
 			['https://pictures.example.com/missing.png', 422]
 		] as const)
 			expect([url, await status(get(url))]).toEqual([url, refused]);
+	});
+});
+
+describe('where everyone is', () => {
+	const ADA = 'ada@example.org';
+	const at = { floor: '1', x: 3, y: 4.5, item: 'beacon b1' };
+	const say = (page: { socket: { send(text: string): void } }, message: unknown) =>
+		page.socket.send(typeof message === 'string' ? message : JSON.stringify(message));
+
+	test('other pages hear it, and those who come later see it', async () => {
+		const ada = await listen(ADA);
+		const viewer = await listen(VIEWER);
+		await viewer.last('hello').toBeTruthy();
+		say(ada, { type: 'at', at });
+		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
+		const later = await listen(EDITOR);
+		await later
+			.last('hello')
+			.toMatchObject({
+				people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
+			});
+
+		const second = await listen(ADA);
+		await second
+			.last('hello')
+			.toMatchObject({
+				people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
+			});
+		say(ada, { type: 'at', at: null });
+		await viewer.last('at').toEqual({ type: 'at', id: ADA, at: null });
+		for (const page of [ada, viewer, later, second]) page.socket.close();
+	});
+
+	test('nonsense is ignored', async () => {
+		const ada = await listen(ADA);
+		const viewer = await listen(VIEWER);
+		await viewer.last('hello').toBeTruthy();
+		for (const wrong of [
+			'not json',
+			'x'.repeat(2000),
+			{ type: 'role', role: 'editor' },
+			{ type: 'at', at: { ...at, x: '3' } },
+			{ type: 'at', at: { ...at, floor: '<b>' } },
+			{ type: 'at', at: { ...at, item: 'secret b1' } },
+			{ type: 'at', at: { ...at, item: 'beacon b1 b2' } }
+		])
+			say(ada, wrong);
+		const fine = { ...at, item: null };
+		say(ada, { type: 'at', at: { ...fine, extra: 1 } });
+		await viewer.last('at').toEqual({ type: 'at', id: ADA, at: fine });
+		expect(viewer.messages.filter((m) => m.type === 'at')).toHaveLength(1);
+		for (const page of [ada, viewer]) page.socket.close();
 	});
 });
 

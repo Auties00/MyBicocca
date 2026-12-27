@@ -204,8 +204,26 @@ export interface Arrangement {
 	roles: { email: string; role: Role }[];
 }
 
+/** Where someone is on the map: the middle of what they see, and the key of the item they have open. */
+export interface Spot {
+	floor: string;
+	x: number;
+	y: number;
+	/** Like "beacon b1". */
+	item: string | null;
+}
+
 /** Someone with the web Lab open, or a paired phone that is connected. */
-export type Present = Pick<Actor, 'kind' | 'id' | 'name'>;
+export interface Present extends Pick<Actor, 'kind' | 'id' | 'name'> {
+	/** Null while they aren't on the map; phones never say. */
+	at: Spot | null;
+}
+
+/** What an open page tells the server about itself, whenever it changes. */
+export interface PageMessage {
+	type: 'at';
+	at: Spot | null;
+}
 
 export interface Device {
 	id: string;
@@ -226,6 +244,8 @@ export type LiveMessage =
 	/** Too many items to send: ask for a snapshot since the last revision you have. */
 	| { type: 'refresh'; rev: number }
 	| { type: 'people'; people: Present[] }
+	/** One person moved on the map. Only other people's pages hear it. */
+	| { type: 'at'; id: string; at: Spot | null }
 	/** Someone's name, picture or place in the list changed. */
 	| { type: 'profiles' }
 	| { type: 'readings'; readings: Reading[] }

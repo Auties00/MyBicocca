@@ -97,10 +97,29 @@ async function account(
 		const people = await registry.people();
 		return json(people.map(({ email, name, picture }): Profile => ({ email, name, picture })));
 	}
-	if (what === 'GET pictures') return photo(request, env, pictureKey, id, MAX_PICTURE_BYTES);
-	if (actor.role !== 'editor') return fail(403, 'editors only');
 	const everywhere = (tell: (of: ReturnType<typeof buildingStub>) => Promise<unknown>) =>
 		Promise.all(buildings(env).map((b) => tell(buildingStub(env, b))));
+	switch (what) {
+		case 'GET pictures':
+		case 'PUT pictures':
+			return photo(request, env, pictureKey, id, MAX_PICTURE_BYTES);
+		case 'POST linked-picture':
+			return linkedPicture(await readJson(request, 4096));
+		case 'PUT profiles': {
+			const profile = parseProfile(await readJson(request, 4096));
+			if (!profile) return fail(400, 'an email, a name and a picture are needed');
+			if (actor.role !== 'editor' && profile.email !== actor.id)
+				return fail(403, 'only editors change how others are shown');
+			if (profile.picture !== null && !(await env.FILES.head(pictureKey(profile.picture))))
+				return fail(409, 'send the picture first');
+			const done = await registry.setProfile(profile);
+			if (!done) return fail(404, 'no such person');
+			if (done.unused) await env.FILES.delete(pictureKey(done.unused));
+			await everywhere((b) => b.tellProfiles());
+			return json({});
+		}
+	}
+	if (actor.role !== 'editor') return fail(403, 'editors only');
 	switch (what) {
 		case 'POST codes':
 			return json(await registry.createCode(actor.name));
@@ -127,21 +146,6 @@ async function account(
 			});
 			return json({});
 		}
-		case 'PUT profiles': {
-			const profile = parseProfile(await readJson(request, 4096));
-			if (!profile) return fail(400, 'an email, a name and a picture are needed');
-			if (profile.picture !== null && !(await env.FILES.head(pictureKey(profile.picture))))
-				return fail(409, 'send the picture first');
-			const done = await registry.setProfile(profile);
-			if (!done) return fail(404, 'no such person');
-			if (done.unused) await env.FILES.delete(pictureKey(done.unused));
-			await everywhere((b) => b.tellProfiles());
-			return json({});
-		}
-		case 'PUT pictures':
-			return photo(request, env, pictureKey, id, MAX_PICTURE_BYTES);
-		case 'POST linked-picture':
-			return linkedPicture(await readJson(request, 4096));
 		default:
 			return fail(404, 'nothing here');
 	}
