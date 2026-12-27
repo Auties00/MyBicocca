@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, standing, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, redrawPartlySeen, standing, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -194,6 +194,9 @@ export class AndroidDevice implements Device {
 	#resetNotes: string[] = [];
 	/** What the device did of its own during the scenario (Device.actionNotes). */
 	#actionNotes: string[] = [];
+	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
+	#redrawn = false;
+	#redraws = 0;
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
 	#schemeRead = false;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
@@ -1377,21 +1380,43 @@ export class AndroidDevice implements Device {
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
 		let frozen: number | undefined;
-		await this.call('paint', []);
-		try {
-			// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
-			// on a page just drawn: a picture that is the last one again is no try (`seekMarkers`).
-			({ markers, frozen } = await seekMarkers({
-				shot: () => this.#e.screenshot(),
-				find: (png) => findMarkersOff(png, near),
-				pause: () => this.#sleep(300),
-				now: () => Date.now(),
-				checked: () => checkLease('Looking for the markers')
-			}));
-		} finally {
-			await this.call('erase', []).catch((error) => {
-				if (isDead(error)) throw error;
-			});
+		// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
+		// on a page just drawn: a picture that is the last one again is no try (`seekMarkers`).
+		const search = async (fresh: boolean) => {
+			await this.call('paint', fresh ? [false, true] : []);
+			try {
+				return await seekMarkers({
+					shot: () => this.#e.screenshot(),
+					find: (png) => findMarkersOff(png, near),
+					pause: () => this.#sleep(300),
+					now: () => Date.now(),
+					checked: () => checkLease('Looking for the markers')
+				});
+			} finally {
+				await this.call('erase', []).catch((error) => {
+					if (isDead(error)) throw error;
+				});
+			}
+		};
+		({ markers, frozen } = await search(false));
+		// Part of a set seen, the keyboard down: drawn again in a layer of its own and looked at once more, once
+		// a press, where the control stood still (`redrawPartlySeen`). Said and counted, so that a device that
+		// needs it often shows.
+		if ('covered' in markers && !this.#redrawn && !(await this.#e.keyboardShown())) {
+			const redraw = () => {
+				this.#redrawn = true;
+				this.#redraws++;
+				return search(true);
+			};
+			const again = await redrawPartlySeen(markers, before, { target: () => this.call('target', []), redraw });
+			if (again) {
+				// Only a whole set is taken: with none at all in the second picture, the looks below that a set
+				// seen in part has (lifted, held still) would be lost.
+				if (again.seen && 'found' in again.seen.markers) ({ markers, frozen } = again.seen);
+				const line = `${name}: ${again.note} (marks drawn again for ${this.#redraws} press${this.#redraws === 1 ? '' : 'es'} on this device)`;
+				console.log(`::notice title=Marks drawn again::${this.info.browser}: ${line}`);
+				this.#actionNotes.push(line);
+			}
 		}
 		if (!('found' in markers)) {
 			// Under the keyboard, a person puts the keyboard away and looks again.
@@ -1493,6 +1518,7 @@ export class AndroidDevice implements Device {
 	 * Not with the keyboard up: the finger would land on its keys.
 	 */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
+		this.#redrawn = false;
 		try {
 			return await this.#prove(what);
 		} catch (error) {

@@ -617,6 +617,32 @@ for (const browserName of browsers)
 			assert.ok(markersIn(await screenshot()).every((m) => m === null), 'no mark left on screen');
 		});
 
+		test('paint in a layer of its own draws the same marks, and a real cover over any of them still hides it', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			const found = await call('target');
+			assert.ok(found);
+			const plain = await call('paint');
+			const seen = markersIn(await screenshot());
+			assert.deepEqual(await call('paint', false, true), plain, 'the same places');
+			const fresh = markersIn(await screenshot());
+			fresh.forEach((mark, i) => assert.ok(mark && seen[i] && Math.abs(mark.x - seen[i].x) <= 1 && Math.abs(mark.y - seen[i].y) <= 1, `mark ${i} where it was`));
+			await call('erase');
+			assert.equal(await call('exists', '[data-ci-marker]'), false);
+			// A bar of the page's over the top, the middle or the foot mark, as over the control: hidden in the fresh layer too.
+			for (const [i, down] of plain.entries()) {
+				await browser.execute((y: number) => {
+					const bar = Object.assign(document.createElement('div'), { id: 'mark-cover' });
+					bar.style.cssText = `position:fixed;left:0;right:0;top:${y - 6}px;height:12px;background:#800;z-index:2147483647`;
+					document.body.append(bar);
+				}, down);
+				await call('paint', false, true);
+				assert.equal(markersIn(await screenshot())[i], null, `mark ${i} under the bar`);
+				await call('erase');
+				await browser.execute(() => document.getElementById('mark-cover')?.remove());
+			}
+		});
+
 		test('paint puts a field’s marks in its parent, over the field', async () => {
 			await open('controls');
 			assert.equal(await call('seek', { css: '#name' }), 'found');

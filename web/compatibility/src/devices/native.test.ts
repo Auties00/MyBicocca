@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -170,6 +170,58 @@ test('a control is sought again only once it and the window hold still in two lo
 	const moving = await watch(Array.from({ length: 30 }, () => at((y += 5), 540)));
 	assert.equal(moving.still, false, 'never still');
 	assert.ok(moving.now >= 5000 && moving.now < 6000, `given up after ${moving.now} ms`);
+});
+
+test('a set seen in part is drawn again once, where the control stood still, and what the second picture shows is said', async () => {
+	const at = (y: number, x = 20, high = 780) =>
+		({ rect: { x, y, width: 600, height: 150 }, viewport: { innerHeight: high, visual: { offsetTop: 0, height: high } } }) as unknown as Placed;
+	const button = control(100, 1000, 600, 150);
+	const set = markers(400, 1012, 1138);
+	// Something of the page's over the top, the middle or the foot of the control: a real cover, there in both pictures.
+	const over = (y: number) => ({ x: 0, y, w: 1080, h: 40, colour: '#202124' });
+	const covers = { top: over(995), middle: over(1055), foot: over(1120) };
+	const second = async (shapes: Parameters<typeof picture>[2], places: (Placed | null)[] = [at(330), at(330)]) => {
+		let looks = 0;
+		let redrawn = 0;
+		const first = findMarkers(picture(1080, 2340, [button, ...set.slice(1)]));
+		const again = await redrawPartlySeen(first, at(330), {
+			target: async () => places[Math.min(looks++, places.length - 1)] ?? null,
+			redraw: async () => (redrawn++, { markers: findMarkers(picture(1080, 2340, shapes)) })
+		});
+		return { first, again, redrawn };
+	};
+	// The screen left the top mark off (Firefox, API 31): the second picture shows the whole set, which is taken.
+	const stale = await second([button, ...set]);
+	assert.deepEqual(stale.first, { covered: true, seen: 2 });
+	assert.deepEqual(stale.again?.seen?.markers, { found: { x: 400, y: 1075 } });
+	assert.match(stale.again!.note, /^2 of the 3 marker colours seen; drawn again in a layer of their own: a whole set$/);
+	// A real cover over the top, the middle or the foot shows in the second picture too: still no whole set.
+	for (const [where, cover] of Object.entries(covers)) {
+		const covered = await second([button, ...set, cover]);
+		assert.ok(covered.again?.seen && !('found' in covered.again.seen.markers), `${where}: ${JSON.stringify(covered.again)}`);
+		assert.match(covered.again!.note, /drawn again in a layer of their own: (partly covered|no marker)/, where);
+	}
+	// A cover that comes only after the first picture is there in the second: no whole set either.
+	const later = await second([button, ...set, covers.middle]);
+	assert.ok(later.again?.seen && !('found' in later.again.seen.markers), JSON.stringify(later.again));
+	// The control moved before the second picture: not drawn again. Moved during it: the first picture stands.
+	const before = await second([button, ...set], [at(380)]);
+	assert.equal(before.redrawn, 0);
+	assert.equal(before.again?.seen, undefined);
+	assert.match(before.again!.note, /not drawn again: the control moved$/);
+	const during = await second([button, ...set], [at(330), at(380)]);
+	assert.equal(during.redrawn, 1);
+	assert.equal(during.again?.seen, undefined, 'the whole set of a control that moved is not taken');
+	assert.match(during.again!.note, /the control moved meanwhile: the first picture stands$/);
+	const gone = await second([button, ...set], [at(330), null]);
+	assert.equal(gone.again?.seen, undefined, 'nor one taken off the page');
+	// Moved across only, or the page view moved under it (the window grew): moved all the same.
+	assert.equal((await second([button, ...set], [at(330, 40)])).redrawn, 0, 'moved across');
+	assert.equal((await second([button, ...set], [at(330, 20, 640)])).redrawn, 0, 'the page view moved');
+	assert.equal((await second([button, ...set], [at(330), at(330, 20, 640)])).again?.seen, undefined, 'the page view moved during it');
+	// Only a set seen in part is drawn again: a whole one, none at all or two copies are not.
+	for (const first of [{ found: { x: 1, y: 2 } }, { missing: true, screen: { width: 1, height: 1 } }, { ambiguous: true, count: 2 }] as const)
+		assert.equal(await redrawPartlySeen(first, at(330), { target: async () => at(330), redraw: async () => assert.fail('drawn again') }), undefined);
 });
 
 test('a control in an open dialog not drawn yet is looked for again, for 5 s at most', async () => {

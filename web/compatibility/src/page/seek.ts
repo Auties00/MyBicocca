@@ -524,9 +524,11 @@ export function target(): { rect: Rect; viewport: Viewport } | null {
 
 /**
  * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
- * that its clipping and the top layer apply to them too.
+ * that its clipping and the top layer apply to them too. `fresh`: in a layer of their own, for a second
+ * look where a screen showed part of a set with nothing known over it (devices/native.ts
+ * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart.
  */
-export async function paint(whole: boolean | Band = false): Promise<number[]> {
+export async function paint(whole: boolean | Band = false, fresh = false): Promise<number[]> {
 	const control = marked();
 	if (!control) throw Error('Nothing is marked: seek a control first');
 	erase();
@@ -574,7 +576,9 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 	const sheet = holder.ownerDocument.createElement('span');
 	sheet.setAttribute(MARKER, '');
 	sheet.setAttribute('aria-hidden', 'true');
-	sheet.style.cssText = 'display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:2147483647;pointer-events:none;margin:0;padding:0;border:0;opacity:1;filter:none';
+	sheet.style.cssText =
+		'display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:2147483647;pointer-events:none;margin:0;padding:0;border:0;opacity:1;filter:none' +
+		(fresh ? ';will-change:transform;transform:translateZ(0)' : '');
 	MARKERS.forEach((color, i) => {
 		const mark = holder.ownerDocument.createElement('span');
 		mark.setAttribute(MARKER, '');

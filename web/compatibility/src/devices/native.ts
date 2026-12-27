@@ -96,6 +96,31 @@ export async function holdsStill(
 	return false;
 }
 
+/** Whether a control stands where it stood, in a page view that did not move. */
+const samePlace = (a: Placed, b: Placed | null) =>
+	!!b && Math.abs(b.rect.x - a.rect.x) <= 1 && Math.abs(b.rect.y - a.rect.y) <= 1 && !viewMoved(a.viewport, b.viewport);
+
+/**
+ * A second picture where the first showed part of a set (`covered`): Firefox on the API 31 and 32
+ * emulators left small changes off the screen, the upper marks on a sign-in field and button in full
+ * view with nothing over them (first wave, run 51976516744, its films). The marks are drawn again in a
+ * layer of their own (`redraw`) and looked for once more, only where the control stood still and in its
+ * place up to the second picture; else the first picture stands. `judge` is the same for both: a real
+ * cover shows in the second as in the first. Undefined where there is nothing to look at again.
+ */
+export async function redrawPartlySeen<Seen extends { markers: Markers }>(
+	first: Markers,
+	before: Placed,
+	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> }
+): Promise<{ seen?: Seen; note: string } | undefined> {
+	if (!('covered' in first)) return undefined;
+	const why = `${first.seen} of the 3 marker colours seen`;
+	if (!samePlace(before, await look.target())) return { note: `${why}; not drawn again: the control moved` };
+	const seen = await look.redraw();
+	if (!samePlace(before, await look.target())) return { note: `${why}; drawn again, the control moved meanwhile: the first picture stands` };
+	return { seen, note: `${why}; drawn again in a layer of their own: ${'found' in seen.markers ? 'a whole set' : explainMarkers(seen.markers)}` };
+}
+
 /** The time between two looks at a dialog that is open and not drawn, and how long it may stay so. */
 const UNSEEN_LOOK = 200;
 const UNSEEN_LIMIT = 5000;
