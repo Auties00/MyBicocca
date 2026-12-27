@@ -149,14 +149,11 @@
 		text-transform: uppercase;
 	}
 
+	/* Whole, on as many lines as it takes, as the section under it: most tabs name them nowhere else. */
 	.title {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
+		overflow-wrap: break-word;
 	}
 
 	.title-lines {
@@ -167,7 +164,6 @@
 		font: var(--type-meta);
 	}
 
-	/* Whole, on as many lines as it takes: nothing else on the page says which part it is in. */
 	.section {
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -221,10 +217,6 @@
 	:global(html[data-large-text]) .time {
 		font-size: min(0.75rem, 14px);
 		white-space: nowrap;
-	}
-
-	:global(html[data-large-text]) .title {
-		display: block;
 	}
 
 	/* Side by side while the button's word fits whole, otherwise one under the other. */

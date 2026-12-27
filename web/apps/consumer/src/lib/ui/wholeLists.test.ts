@@ -42,6 +42,13 @@ describe('a list names things in full on a small phone, on a zoomed page and in 
 		expect(styles('ui/ListGroup.svelte', '.head', 280)).not.toHaveProperty('flex-wrap');
 	});
 
+	it('the recording to go on with is named whole at every width: letters set wider apart need the lines', () => {
+		const card = 'features/course/components/ContinueWatching.svelte';
+		for (const name of ['.title', '.section'])
+			for (const width of [195, 375, 1280])
+				expect(cut(styles(card, name, width)), `${name}, ${width} px`).toBe(false);
+	});
+
 	it('the timetable of a room, whose closures are drawn otherwise', () => {
 		const room = 'features/map/components/RoomDetail.svelte';
 		expect(cut(styles(room, '.title', 1280))).toBe(true);
