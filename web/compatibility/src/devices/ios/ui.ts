@@ -150,6 +150,15 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	}
 }
 
+/** Whether Settings shows the option as chosen, asked for 2 s: its value is then 1 (iPadOS 26.5). */
+async function chosen(ui: Native, predicate: string): Promise<boolean> {
+	for (let look = 0; look < 5; look++) {
+		if (look) await delay(500);
+		for (const id of await displayed(ui, predicate)) if (String(await ui.browser.getElementAttribute(id, 'value').catch(gone)) === '1') return true;
+	}
+	return false;
+}
+
 /**
  * Opens Settings at a page and presses an option there; the option by any of its names, the first
  * Settings shows ("Full-Screen Apps" on iPadOS 26.5, "Full Screen Apps" before), whole or before the
@@ -159,6 +168,9 @@ export async function appWindow(ui: Native): Promise<Rect> {
  * a row of its sidebar, and the fifth scenario in a row that needed it ended ios-26.5-tablet-1 (rented
  * Mac, 24 Dec 2026). Without `fromList`, or when the list does not have the page, by the search field.
  * Settings starts afresh: a search or a page an earlier visit left open is not where either way begins.
+ * An option it does not show as chosen after the press is pressed once more: one press of 32 was not taken
+ * ("Full-Screen Apps" without its tick 15 s later, iPadOS 26.5, 26 Dec 2026). What the option does, the
+ * caller checks, as an iPadOS may not say which is chosen.
  */
 export async function settings(ui: Native, page: string, option: string | readonly string[], fromList = false) {
 	const names = typeof option === 'string' ? [option] : option;
@@ -170,6 +182,11 @@ export async function settings(ui: Native, page: string, option: string | readon
 		await delay(1600);
 		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR))) await throughSearch(ui, page);
 		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+		if (!(await chosen(ui, named(names)))) {
+			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
+			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+			if (!(await chosen(ui, named(names)))) console.log(`Nor after the second press`);
+		}
 	} finally {
 		await turnTo(ui, 'auto');
 		await ui.browser.execute('mobile: activateApp', { bundleId: ui.bundle });

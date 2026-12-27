@@ -35,14 +35,16 @@ test('any other error of the session is not taken for an element gone', async ()
 /**
  * A stand-in Settings: a first list that may hold the page, a search that finds it only when told to
  * (iPadOS 26.5 on the rented Mac, 24 Dec 2026: "No Results for “Multitasking & Gestures”", the page a
- * row of the sidebar), and the page's options as 26.5 labels them.
+ * row of the sidebar), and the page's options as 26.5 labels them, the chosen one with the value 1.
+ * `missed`: how many presses on an option it does not take.
  */
-function settingsApp(list: string[], found?: string, moving = 0) {
+function settingsApp(list: string[], found?: string, moving = 0, missed = 0) {
 	const settingsAsked: { defaultActiveApplication: string; waitForIdleTimeout: number }[] = [];
 	const looks: string[] = [];
 	const pressed: string[] = [];
 	const typed: string[] = [];
 	const shown = new Set(list);
+	let chosen = '';
 	const page = ['Full-Screen Apps, Always use apps full screen and swipe Home to switch between them.', 'Windowed Apps, Resize and arrange multiple windows in a single space to multitask with ease.'];
 	const matches = (id: string, predicate: string) =>
 		id === 'search'
@@ -64,13 +66,14 @@ function settingsApp(list: string[], found?: string, moving = 0) {
 			pressed.push(id);
 			if (id === list[0]) assert.ok(moving <= 0, 'pressed while the list still ran on');
 			if (id === 'Multitasking & Gestures') for (const r of page) shown.add(r);
+			if (page.includes(id) && missed-- <= 0) chosen = id;
 		},
 		elementClear: async () => {},
 		elementSendKeys: async (_id: string, text: string) => {
 			typed.push(text);
 			if (found) shown.add(found);
 		},
-		getElementAttribute: async () => typed.at(-1)
+		getElementAttribute: async (id: string) => (page.includes(id) ? (id === chosen ? '1' : null) : typed.at(-1))
 	} as unknown as WebdriverIO.Browser;
 	const ui: Native = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 820, height: 1180 }) };
 	return { ui, pressed, typed, settingsAsked };
@@ -101,6 +104,19 @@ test('Settings from its own list: the page as a row there, then the option by it
 	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
 	assert.deepEqual(app.pressed, ['Multitasking & Gestures', 'Full-Screen Apps, Always use apps full screen and swipe Home to switch between them.']);
 	assert.deepEqual(app.typed, [], 'the search field is not used');
+});
+
+test('an option Settings does not show as chosen after the press is pressed once more, and no more', { timeout: 60_000 }, async (t) => {
+	const log = t.mock.method(console, 'log', () => {});
+	const option = 'Full-Screen Apps, Always use apps full screen and swipe Home to switch between them.';
+	for (const [missed, said] of [[1, 1], [9, 2]] as const) {
+		log.mock.resetCalls();
+		const app = settingsApp(['Multitasking & Gestures'], undefined, 0, missed);
+		await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
+		assert.deepEqual(app.pressed, ['Multitasking & Gestures', option, option]);
+		assert.equal(log.mock.calls.length, said);
+		assert.match(String(log.mock.calls[0]!.arguments[0]), /does not show Full-Screen Apps or Full Screen Apps as chosen/);
+	}
 });
 
 test('Settings by its search when its list does not have the page', { timeout: 60_000 }, async () => {
