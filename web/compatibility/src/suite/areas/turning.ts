@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
+import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { asWide, movedAside, movedBehind, restored, type Part } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
@@ -150,6 +151,11 @@ async function pressShowing(t: { diagnostic(message: string): void }, d: Device,
 		}
 	}
 }
+
+const FULL_SCREEN = 'button[aria-label="Schermo intero"]';
+const NO_FULL_SCREEN = `The suite's own app has no full screen for its pages ("the player's full-screen button")`;
+/** Whether the target is the suite's own app, which has no full screen for its pages. */
+const hasNoFullScreen = (target: Target) => target.kind === 'android' && target.browser === 'webview';
 
 area(() => {
 	// On a phone, turned, the message covers the dialog (suite/upright.ts); turned back, the dialog must be as
@@ -382,11 +388,32 @@ area(() => {
 		await noMessage(d, 'turned back after the toast');
 	});
 
+	// A browser that has full screen for the page, or for the video alone (an iPhone), gets the player's
+	// button; one that says it has none does not: a press would do nothing. That one is the suite's own app,
+	// whose WebView has no `onShowCustomView`, like many apps that show a link inside themselves. Any other
+	// browser saying so fails here, and so does a missing button.
+	scenario("the player's full-screen button", async (t, c) => {
+		const d = c.device;
+		const player = layerNamed('player-menu');
+		const why = await cannotOpen(d, player);
+		if (why) skip(why);
+		await visit(d, c.site, player.route);
+		// The controls come once the lesson has loaded, all at once.
+		await until(() => d.call('exists', ['button[aria-label="Impostazioni di riproduzione"]'], { again: true }), (e) => e, "the player's controls", 60_000);
+		await settled(d);
+		const says = await d.call('fullScreen', []);
+		const button = await d.call('exists', [FULL_SCREEN]);
+		t.diagnostic(`Full screen for a page: the browser says ${says ?? 'nothing'}, the player shows ${button ? 'its button' : 'no button'}`);
+		if (hasNoFullScreen(c.target) !== (says === false)) throw Error(`${d.info.browser} on ${d.info.system} says ${says ?? 'nothing'} of full screen for a page`);
+		if (button !== (says !== false)) throw Error(button ? 'The player offers a full screen the browser does not have' : 'The player offers no full screen, and the browser has it');
+	});
+
 	// A video in full screen may turn on a phone: no message over it; left while the phone is still turned,
 	// the message at once; upright, the page again.
 	scenario('a full-screen video turns on a phone', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
+		if (hasNoFullScreen(c.target)) skip(NO_FULL_SCREEN);
 		if (!d.leaveVideo && !d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key to leave full screen with`);
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
@@ -394,7 +421,7 @@ area(() => {
 		await turnUpright(d, 'portrait');
 		await visit(d, c.site, player.route);
 		// The controls come once the lesson has loaded, which a phone takes up to a minute for (player-menu's own step).
-		const full = 'button[aria-label="Schermo intero"]';
+		const full = FULL_SCREEN;
 		await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
 		// The player sizes its video a few times as the lesson loads: pressed once it holds still.
 		await settled(d);
@@ -420,10 +447,11 @@ area(() => {
 	scenario('Back leaves a full-screen video', async (t, c) => {
 		const d = c.device;
 		if (!d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key`);
+		if (hasNoFullScreen(c.target)) skip(NO_FULL_SCREEN);
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
 		if (why) skip(why);
-		const full = 'button[aria-label="Schermo intero"]';
+		const full = FULL_SCREEN;
 		for (const to of ['portrait', 'landscape'] as const) {
 			await turnUpright(d, 'portrait');
 			await visit(d, c.site, player.route);

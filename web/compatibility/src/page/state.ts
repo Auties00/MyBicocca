@@ -99,6 +99,9 @@ export const focused = (css: string) =>
 
 export const exists = (css: string) => !!document.querySelector(css);
 
+/** What the browser says of full screen for a page; null: nothing (an iPhone, which enlarges the video itself). */
+export const fullScreen = (): boolean | null => (document as { fullscreenEnabled?: boolean }).fullscreenEnabled ?? null;
+
 /** The path a link leads to. */
 export const destination = (css: string) =>
 	document.querySelector<HTMLAnchorElement>(css)?.pathname ?? null;

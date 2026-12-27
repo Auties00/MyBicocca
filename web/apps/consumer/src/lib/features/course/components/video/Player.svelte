@@ -29,6 +29,7 @@
 	import { kalturaEntryQuery } from '../../queries.ts';
 	import { markWatched } from '../../video/completion.ts';
 	import { renditionLabel } from '../../video/hls.ts';
+	import { offersFullscreen } from '../../video/offersFullscreen.ts';
 	import { saveProgress, type VideoProgress } from '../../video/progress.ts';
 	import {
 		loadMaster,
@@ -105,6 +106,7 @@
 	const loadedTo = $derived(buffered.find((range) => range.start <= currentTime + 1)?.end ?? 0);
 	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	const pip = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
+	const fullscreenOffered = typeof document !== 'undefined' && offersFullscreen(document);
 
 	/** The recording being played, as it was when it started: saves after a switch use it. */
 	interface Recording {
@@ -332,7 +334,7 @@
 		{ keys: [['j'], ['left']], label: m.course_video_back() },
 		{ keys: [['l'], ['right']], label: m.course_video_forward() },
 		{ keys: [['m']], label: m.course_video_keys_mute() },
-		{ keys: [['f']], label: m.course_video_fullscreen() },
+		...(fullscreenOffered ? [{ keys: [['f']], label: m.course_video_fullscreen() }] : []),
 		...(onprevious ? [{ keys: [['shift', 'p']], label: m.course_video_keys_previous() }] : []),
 		...(onnext ? [{ keys: [['shift', 'n']], label: m.course_video_keys_next() }] : [])
 	]);
@@ -349,9 +351,9 @@
 			arrowleft: () => seekBy(-SKIP_SECONDS),
 			l: () => seekBy(SKIP_SECONDS),
 			arrowright: () => seekBy(SKIP_SECONDS),
-			f: () => void toggleFullscreen(),
 			m: () => (muted = !muted)
 		};
+		if (fullscreenOffered) actions.f = () => void toggleFullscreen();
 		if (event.shiftKey && key === 'n' && onnext) actions.n = onnext;
 		if (event.shiftKey && key === 'p' && onprevious) actions.p = onprevious;
 		const action = actions[key];
@@ -616,16 +618,18 @@
 						<IconPictureInPicture aria-hidden="true" />
 					</button>
 				{/if}
-				<button
-					type="button"
-					class="control"
-					onclick={() => void toggleFullscreen()}
-					aria-label={fullscreen ? m.course_video_exit_fullscreen() : m.course_video_fullscreen()}
-				>
-					{#if fullscreen}<IconCornersIn aria-hidden="true" />{:else}<IconCornersOut
-							aria-hidden="true"
-						/>{/if}
-				</button>
+				{#if fullscreenOffered}
+					<button
+						type="button"
+						class="control"
+						onclick={() => void toggleFullscreen()}
+						aria-label={fullscreen ? m.course_video_exit_fullscreen() : m.course_video_fullscreen()}
+					>
+						{#if fullscreen}<IconCornersIn aria-hidden="true" />{:else}<IconCornersOut
+								aria-hidden="true"
+							/>{/if}
+					</button>
+				{/if}
 			</div>
 		</div>
 	{/if}
