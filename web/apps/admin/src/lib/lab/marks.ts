@@ -318,8 +318,8 @@ export class Sprites {
 			ctx.fillStyle = count ? p.paper : p.onFace;
 			ctx.font = this.#font(700, 9);
 			ctx.textAlign = 'center';
-			ctx.textBaseline = 'middle';
-			ctx.fillText(count ? `+${who}` : who.initials, 0, 0.5);
+			ctx.textBaseline = 'alphabetic';
+			ctx.fillText(count ? `+${who}` : who.initials, 0, 9 * 0.3555);
 		});
 	}
 

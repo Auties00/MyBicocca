@@ -10,11 +10,13 @@
 	import IconDone from '~icons/ph/check-bold';
 	import IconHandle from '~icons/ph/dots-six-vertical-bold';
 	import IconLock from '~icons/ph/lock-simple-fill';
-	import IconEdit from '~icons/ph/pencil-simple-fill';
+	import IconEdit from '~icons/material-symbols/edit-rounded';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
+	import Online from '#lib/ui/Online.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from './api.ts';
 	import { among, placed, sameOrder, stepped, type Place } from './arranging.ts';
 	import { demoLab } from './demo.ts';
@@ -323,8 +325,6 @@
 		const which = n === 1 ? 'The phone or computer' : `The ${n} phones or computers`;
 		return `${which} they paired can still make changes until you remove ${n === 1 ? 'it' : 'them'} under Phones.`;
 	}
-
-	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
 {#snippet tile(person: Person, inHand = false)}
@@ -342,12 +342,15 @@
 			<IconHandle aria-hidden="true" />
 		</button>
 	{/if}
-	<Avatar
-		id={email}
-		name={nameOf(person)}
-		picture={picture ? api.pictureUrl(picture) : undefined}
-		size={44}
-	/>
+	<div class="face">
+		<Avatar
+			id={email}
+			name={nameOf(person)}
+			picture={picture ? api.pictureUrl(picture) : undefined}
+			size={44}
+		/>
+		{#if online.has(email)}<Online />{/if}
+	</div>
 	<div class="who">
 		<h4>
 			{nameOf(person)}{#if email === me.id}<span class="you">You</span>{/if}
@@ -356,7 +359,7 @@
 	</div>
 	<div class="state">
 		{#if online.has(email)}
-			<p class="here"><span class="dot"></span>Here now</p>
+			<p class="here">Here now</p>
 		{:else}
 			<p>Last seen {lastSeen(seenAtMs)}</p>
 		{/if}
@@ -551,6 +554,7 @@
 
 	.lists {
 		display: grid;
+		align-items: start;
 		gap: 16px;
 	}
 
@@ -641,6 +645,7 @@
 	}
 
 	.hand {
+		--ring: var(--surface-raised);
 		position: fixed;
 		inset: 0 auto auto 0;
 		z-index: var(--z-band);
@@ -680,6 +685,12 @@
 		}
 	}
 
+	.face {
+		position: relative;
+		display: grid;
+		flex: none;
+	}
+
 	.who {
 		flex: 1;
 		min-inline-size: 0;
@@ -711,7 +722,6 @@
 		gap: 2px;
 	}
 
-	.here,
 	.always {
 		display: flex;
 		align-items: center;
@@ -720,13 +730,6 @@
 
 	.state .here {
 		color: var(--success);
-	}
-
-	.dot {
-		inline-size: 8px;
-		block-size: 8px;
-		border-radius: 50%;
-		background: var(--success-solid);
 	}
 
 	.nobody {

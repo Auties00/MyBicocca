@@ -184,7 +184,8 @@
 	}
 
 	.one:has(> :global(.device)) {
-		border-radius: 10px;
+		--shape-ring: var(--surface);
+		box-shadow: none;
 	}
 
 	.one + .one {

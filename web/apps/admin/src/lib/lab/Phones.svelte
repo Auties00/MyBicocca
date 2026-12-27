@@ -13,9 +13,12 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
+	import Fold from '#lib/ui/Fold.svelte';
+	import Online from '#lib/ui/Online.svelte';
+	import Shape from '#lib/ui/Shape.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from './api.ts';
-	import { haloOf, haloPath } from './beacon/halo.ts';
 	import CodeBoxes from './CodeBoxes.svelte';
 	import Computer from './Computer.svelte';
 	import { demoLab } from './demo.ts';
@@ -125,8 +128,6 @@
 		return sha ? lab.api.pictureUrl(sha) : undefined;
 	};
 
-	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 	/** Brings the tile of the device that just arrived into view. */
 	const welcome = (device: Device) => (node: HTMLElement) => {
 		if (device.id === arrived?.id)
@@ -154,41 +155,43 @@
 		{/if}
 	</header>
 
-	{#if code}
-		<section class={['pairing', { late: left < 60_000 }]} aria-labelledby="{id}-code">
-			<svg class="fuse" aria-hidden="true">
-				<rect class="track" pathLength="1" />
-				{#if left > 0}<rect pathLength="1" style:stroke-dasharray="{share.toFixed(4)} 1" />{/if}
-			</svg>
-			<div class="top">
-				<div>
-					<h3 id="{id}-code">
-						{left > 0 ? 'Type this code on the phone' : 'This code is no longer valid'}
-					</h3>
-					<p>
-						{left > 0
-							? 'In Lab, open Record, then Server.'
-							: 'A code works once and for ten minutes.'}
-					</p>
+	<Fold open={!!code}>
+		{#if code}
+			<section class={['pairing', { late: left < 60_000 }]} aria-labelledby="{id}-code">
+				<svg class="fuse" aria-hidden="true">
+					<rect class="track" pathLength="1" />
+					{#if left > 0}<rect pathLength="1" style:stroke-dasharray="{share.toFixed(4)} 1" />{/if}
+				</svg>
+				<div class="top">
+					<div>
+						<h3 id="{id}-code">
+							{left > 0 ? 'Type this code on the phone' : 'This code is no longer valid'}
+						</h3>
+						<p>
+							{left > 0
+								? 'In Lab, open Record, then Server.'
+								: 'A code works once and for ten minutes.'}
+						</p>
+					</div>
+					{#if left > 0}
+						<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
+					{/if}
+					<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
 				</div>
 				{#if left > 0}
-					<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
+					<CodeBoxes code={code.code}>
+						<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
+					</CodeBoxes>
+				{:else}
+					<div>
+						<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
+							Make a new one
+						</Button>
+					</div>
 				{/if}
-				<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
-			</div>
-			{#if left > 0}
-				<CodeBoxes code={code.code}>
-					<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
-				</CodeBoxes>
-			{:else}
-				<div>
-					<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
-						Make a new one
-					</Button>
-				</div>
-			{/if}
-		</section>
-	{/if}
+			</section>
+		{/if}
+	</Fold>
 
 	<div role="status" class={{ silent: !arrived }}>
 		{#if arrived}
@@ -217,34 +220,31 @@
 					{@attach welcome(device)}
 				>
 					<div class={['stage', { lit: online }]}>
-						<svg viewBox="-50 -50 100 100" aria-hidden="true">
-							<path d={haloPath(haloOf(device.id), 48)} />
-						</svg>
+						<div class="shape"><Shape of={device.name} /></div>
 						{#if look.picture}
 							<img src={look.picture} alt="" />
 						{:else}
-							<Computer width={92} />
+							<Computer width={76} />
 						{/if}
-						<button
-							class="by"
-							aria-label="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}"
-							{@attach tooltip(() => ({
-								text: `Paired by ${venue.nameOf(by)} on ${dayOf(device.pairedAtMs)}`,
-								tap: true
-							}))}
-						>
-							<Avatar id={by} name={venue.nameOf(by)} picture={pictureOf(by)} size={26} />
-						</button>
+						{#if online}<Online size={15} />{/if}
 					</div>
 					<div class="text">
 						<h3>
 							{device.name}{#if look.name}<span class="model">{` - ${look.name}`}</span>{/if}
 						</h3>
-						{#if online}
-							<p class="online"><span class="dot"></span>Connected now</p>
-						{:else}
-							<p>Last seen {lastSeen(device.seenAtMs)}</p>
-						{/if}
+						<p>
+							<button
+								class="by"
+								aria-label="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}"
+								{@attach tooltip(() => ({
+									text: `Paired by ${venue.nameOf(by)} on ${dayOf(device.pairedAtMs)}`,
+									tap: true
+								}))}
+							>
+								<Avatar id={by} name={venue.nameOf(by)} picture={pictureOf(by)} size={22} />
+							</button>
+							{online ? 'Connected now' : `Last seen ${lastSeen(device.seenAtMs)}`}
+						</p>
 					</div>
 					<Button
 						variant="quiet"
@@ -477,44 +477,46 @@
 		background: var(--surface-sunken);
 	}
 
-	.stage > :global(:not(.by)) {
+	.stage > :global(*) {
 		grid-area: 1 / 1;
 	}
 
-	.stage > svg:first-child {
-		inline-size: 112px;
-		block-size: 112px;
-		fill: var(--halo-off);
+	.shape {
+		--shape: var(--halo-off);
+		inline-size: 108px;
+		block-size: 108px;
 	}
 
-	.lit > svg:first-child {
-		fill: var(--halo);
+	.lit > .shape {
+		--shape: var(--halo);
 	}
 
 	.stage img {
-		max-inline-size: 96px;
-		max-block-size: 104px;
+		max-inline-size: 78px;
+		max-block-size: 84px;
+	}
+
+	.stage > :global(:is(img, svg)) {
 		z-index: 1;
 	}
 
-	.stage > :global(svg + svg) {
-		z-index: 1;
+	.text p {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 
 	.by {
-		position: absolute;
-		inset: auto -4px -4px auto;
-		z-index: 2;
 		display: grid;
+		flex: none;
 		border-radius: 50%;
-		box-shadow: 0 0 0 3px var(--surface);
 		cursor: default;
 	}
 
 	.text {
 		flex: 1;
 		display: grid;
-		gap: 3px;
+		gap: 6px;
 		min-inline-size: 0;
 		padding-block-start: 10px;
 		overflow-wrap: anywhere;
@@ -523,16 +525,6 @@
 	.model {
 		color: var(--text-muted);
 		font-weight: 400;
-	}
-
-	.online {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-	}
-
-	p.online {
-		color: var(--success);
 	}
 
 	.new::after {

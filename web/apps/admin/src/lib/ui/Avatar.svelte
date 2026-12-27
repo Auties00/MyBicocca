@@ -1,11 +1,16 @@
 <script lang="ts" module>
 	export { preview };
+
+	/** The size of the letters, of 100 for the whole circle, and how high Roboto's capitals are. */
+	const LETTER = 42;
+	const CAPITAL = 0.711;
 </script>
 
 <script lang="ts">
 	import IconPhone from '~icons/ph/device-mobile-bold';
 	import { AVATAR_INK, avatarColour, hueOf, initials } from './avatar.ts';
 	import Self from './Avatar.svelte';
+	import Shape from './Shape.svelte';
 
 	interface Props {
 		/** What stays the same when the name changes: an email, or a device's id. */
@@ -26,14 +31,21 @@
 <span
 	class={['avatar', { device }]}
 	style:--size="{size}px"
-	style:--ground={device ? 'var(--container)' : avatarColour(hueOf(id))}
+	style:--ground={device ? 'none' : avatarColour(hueOf(id))}
 	style:--ink={device ? 'var(--on-container)' : AVATAR_INK}
 	aria-hidden="true"
 >
-	{#if device}<IconPhone />
+	{#if device}
+		<Shape of={name} />
+		<IconPhone class="icon" />
 	{:else if picture && broken !== picture}
 		<img src={picture} alt="" draggable="false" onerror={() => (broken = picture)} />
-	{:else}{initials(name)}{/if}
+	{:else}
+		<!-- Drawn, because a line of text puts its letters on whole pixels and a little off the middle. -->
+		<svg class="letters" viewBox="0 0 100 100">
+			<text x="50" y={50 + (CAPITAL * LETTER) / 2}>{initials(name)}</text>
+		</svg>
+	{/if}
 </span>
 
 {#snippet preview()}
@@ -45,7 +57,9 @@
 		{/each}
 		<Self id="a" name="Ada" picture={face} />
 		<Self id="b" name="Broken picture" picture="data:," />
-		<Self id="c" name="Phone A" device />
+		{#each ['Phone A', 'Phone B', 'Desk PC', 'Old phone'] as phone (phone)}
+			<Self id={phone} name={phone} device />
+		{/each}
 		<Self id="Ada" name="Ada" size={56} />
 		<Self id="Ada" name="Ada" size={20} />
 	</div>
@@ -62,22 +76,34 @@
 		border-radius: 50%;
 		background: var(--ground);
 		color: var(--ink);
-		font: 500 calc(var(--size) * 0.42) / 1 var(--font-ui);
 		user-select: none;
 	}
 
+	.avatar > :global(*) {
+		grid-area: 1 / 1;
+	}
+
 	.device {
-		border-radius: 30%;
+		--shape: var(--container);
+		overflow: visible;
 	}
 
-	.device :global(svg) {
-		inline-size: 62%;
-		block-size: 62%;
+	.device > :global(.icon) {
+		z-index: 1;
+		inline-size: 50%;
+		block-size: 50%;
 	}
 
-	img {
+	img,
+	.letters {
 		inline-size: 100%;
 		block-size: 100%;
 		object-fit: cover;
+	}
+
+	text {
+		fill: currentcolor;
+		font: 500 42px var(--font-ui);
+		text-anchor: middle;
 	}
 </style>
