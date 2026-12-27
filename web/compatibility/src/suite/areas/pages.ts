@@ -9,7 +9,7 @@ import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
-import { arrived, audit, fatal, shown, sought, until, visit } from '../steps.ts';
+import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
 
@@ -36,20 +36,18 @@ async function profileShown(d: Device, site: Site, route: string) {
 	// As a page or a pane; a course beside the list from 1280 px (config/pages.ts' LANDS).
 	await arrived(d, site, route, { wait: true });
 	await shown(d, route);
-	const where = await until(
-		async () =>
-			(await d.call('seek', [{ css: 'dialog[open] .profile' }], { again: true })) === 'found'
-				? 'pane'
-				: (await d.call('seek', [{ css: 'main .profile' }], { again: true })) === 'found'
-					? 'page'
-					: 'neither',
-		(w) => w !== 'neither',
-		"the Profile's body, in its page or its pane"
-	);
-	const pane = where === 'pane';
 	const title = profileTitle(route);
-	if (pane) await sought(d, { css: 'dialog[open] h2.title', text: title ?? 'Insegnamento' });
-	else await sought(d, { css: 'main h1', text: title });
+	const found = async (css: string, text?: string) => (await d.call('seek', [{ css, text }], { again: true })) === 'found';
+	// Looked at anew each time: as the window changes, the page may stand a moment longer before it is the pane.
+	await until(
+		async () => {
+			if (await found('dialog[open] .profile')) return (await found('dialog[open] h2.title', title ?? 'Insegnamento')) ? 'shown' : 'the pane without its title';
+			if (await found('main .profile')) return (await found('main h1', title)) ? 'shown' : 'the page without its heading';
+			return 'neither page nor pane';
+		},
+		(state) => state === 'shown',
+		`the Profile, in its page or its pane, under "${title ?? 'the course'}"`
+	);
 }
 
 /** Small phones with the browser's bars showing: the folded agenda and the floating button share a line. */
