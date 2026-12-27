@@ -29,7 +29,8 @@ import {
 	type Control
 } from './dom.ts';
 import { lostColours } from './colours.ts';
-import { NARROW_STRIP } from './options.ts';
+import { asksDesktop } from './features.ts';
+import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
 import { brokenTitle, brokenWords } from './words.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
@@ -60,19 +61,68 @@ function sideways(): string | undefined {
  * (Firefox zooms to a field) shows part of itself by nature, so only a scale within 0.02 of the
  * viewport's own initial-scale counts (31-phone-firefox-1 and 29-phone-chrome-1 in CI: "width=569,
  * initial-scale=0.975" with 450 pixels shown, and every press there found no marker).
+ *
+ * Not so the desktop site Firefox for Android asks for on its own on a large screen (a tablet, an unfolded
+ * foldable): it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
+ * and zooms to a field the person types in, to scale 1 there, which the viewport asks for too (846 of 980
+ * shown, android-35-foldable-firefox-3, CI run 51976516744). There an open dialog and its buttons are
+ * judged against what the screen shows instead, and the zoom is said as a note (DESKTOP_SITE_ZOOMED).
  */
-function widerThanShown(): string | undefined {
+function widerThanShown(): string[] {
 	const vv = window.visualViewport;
-	if (!vv) return undefined;
+	if (!vv) return [];
 	const content = document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '';
 	const asked = Number(/initial-scale=([\d.]+)/.exec(content)?.[1] ?? 1);
-	if (Math.abs(vv.scale - asked) > 0.02) return undefined;
+	if (Math.abs(vv.scale - asked) > 0.02) return [];
 	// What the screen shows, in the page's pixels at the scale the page asked for: within the 0.02 above,
 	// the scale may still differ a little from it (the app accepts that after a field is left).
 	const laid = document.documentElement.clientWidth;
 	const shown = (vv.width * vv.scale) / asked;
-	if (laid - shown <= 2) return undefined;
-	return `The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
+	if (laid - shown <= 2) return [];
+	const numbers = `${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
+	if (desktopSite(laid))
+		return [`${DESKTOP_SITE_ZOOMED}${Math.round(laid - shown)} px a pan away, ${numbers}`, ...outsideShown(vv)];
+	return [`The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${numbers}`];
+}
+
+/** The width Firefox lays the desktop site out at, whatever the viewport asks. */
+const DESKTOP_WIDTH = 980;
+
+/**
+ * Whether this is the desktop site Firefox for Android asked for on its own: Firefox, a touch screen, a
+ * user agent that names neither Android nor a phone, and the page laid out DESKTOP_WIDTH wide.
+ */
+function desktopSite(laid: number): boolean {
+	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && laid === DESKTOP_WIDTH;
+}
+
+/**
+ * The open dialogs and popovers (a menu, a select's list) not wholly inside what the screen shows (`vv`,
+ * in the window's pixels), and their buttons not wholly inside it across: how far a dialog body scrolls
+ * is judged by its own check.
+ */
+function outsideShown(vv: VisualViewport): string[] {
+	const left = vv.offsetLeft;
+	const top = vv.offsetTop;
+	const right = left + vv.width;
+	const bottom = top + vv.height;
+	const span = (r: DOMRect) => `${Math.round(r.left)} to ${Math.round(r.right)} across, ${Math.round(r.top)} to ${Math.round(r.bottom)} down`;
+	const seen = `of ${Math.round(left)} to ${Math.round(right)} across, ${Math.round(top)} to ${Math.round(bottom)} down shown`;
+	const out: string[] = [];
+	const open = [...document.querySelectorAll('dialog[open]'), ...[...document.querySelectorAll(POPOVERS)].filter(popped)];
+	for (const dialog of open) {
+		if (!shown(dialog)) continue;
+		const r = dialog.getBoundingClientRect();
+		if (r.left < left - 2 || r.right > right + 2 || r.top < top - 2 || r.bottom > bottom + 2)
+			out.push(`A ${dialog.matches('dialog') ? 'dialog' : 'popover'} off what the screen shows: ${describe(dialog)} (${span(r)} ${seen})`);
+		for (const e of dialog.querySelectorAll(CONTROLS)) {
+			if (!shown(e)) continue;
+			const c = e.getBoundingClientRect();
+			if (c.width > 0 && (c.left < left - 2 || c.right > right + 2))
+				out.push(`A button off what the screen shows: ${describe(e)} (${span(c)} ${seen})`);
+		}
+	}
+	return out;
 }
 
 /**
@@ -722,7 +772,7 @@ export async function audit(scope?: string): Promise<string[]> {
 	couldNotRead();
 	problems.push(
 		...collect('the width of the page', () => [sideways()]),
-		...collect('the width of the screen', () => [widerThanShown()]),
+		...collect('the width of the screen', widerThanShown),
 		...[...root.querySelectorAll('*')].flatMap((e) => collect(e, () => [held(e)])),
 		...collect('the open menus', menusUnder)
 	);

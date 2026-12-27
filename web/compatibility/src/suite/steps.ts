@@ -12,7 +12,7 @@ import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
-import { NARROW_STRIP } from '../page/options.ts';
+import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
@@ -631,7 +631,7 @@ export async function audit(d: Device, where: string, scope?: string) {
 	const end = Date.now() + patience(d);
 	for (;;) {
 		lines = await d.call('audit', scope === undefined ? [] : [scope], { timeout: 60_000 });
-		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP));
+		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
 		if (!problems.length || Date.now() > end) break;
 		await delay(400);
 	}

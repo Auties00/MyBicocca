@@ -26,6 +26,7 @@ import type { PageApi } from './index.ts';
 import {
 	AXE_PATH,
 	ERROR_PATH,
+	DESKTOP_SITE_ZOOMED,
 	NARROW_STRIP,
 	PROBE_DOC_PARAM,
 	PROBE_PATH,
@@ -969,13 +970,18 @@ for (const browserName of browsers)
 
 		test('the audit says a page laid out wider than the screen shows at the scale it asked, not one a little zoomed', async () => {
 			await open('clean');
-			// The visible part as a phone reports it: a stand-in, the window's own being the whole window.
-			const fake = (scale: number, asked: number, short: number) =>
+			// The visible part as a phone reports it: a stand-in, the window's own being the whole window. `as`: the
+			// browser as the page sees it (its user agent, touch points), the width laid out and the viewport's width.
+			type As = { agent?: string; touch?: number; laid?: number; width?: string };
+			const fake = (scale: number, asked: number, short: number, as: As = {}) =>
 				browser.execute(
-					(scale, asked, short) => {
+					(scale, asked, short, as: As) => {
+						if (as.agent) Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => as.agent });
+						if (as.touch !== undefined) Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => as.touch });
+						if (as.laid) Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => as.laid });
 						let meta = document.querySelector('meta[name="viewport"]');
 						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
-						meta.setAttribute('content', `width=device-width, initial-scale=${asked}`);
+						meta.setAttribute('content', `width=${as.width ?? 'device-width'}, initial-scale=${asked}`);
 						const laid = document.documentElement.clientWidth;
 						const width = ((laid - short) * asked) / scale;
 						const real = window.visualViewport!;
@@ -996,7 +1002,8 @@ for (const browserName of browsers)
 					},
 					scale,
 					asked,
-					short
+					short,
+					as
 				);
 			const wider = async () => (await call('audit')).filter((p) => p.startsWith('The page is laid out'));
 			await fake(0.975, 0.975, 76);
@@ -1007,6 +1014,65 @@ for (const browserName of browsers)
 			assert.deepEqual(await wider(), [], 'Firefox a little off the scale asked, all of it shown');
 			await fake(1.5, 1, 300);
 			assert.deepEqual(await wider(), [], 'a page the person zoomed');
+			// The fault the check was made for, planted again: the page laid out 569 wide at 0.975, 450 shown
+			// (31-phone-firefox-1 and 29-phone-chrome-1), also where the browser asks as a desktop.
+			const firefoxDesktop = 'Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0';
+			const planted = /^The page is laid out 119 px wider than the screen shows: 569 px at scale 0\.975, 450 shown at the scale asked \(0\.975\)$/;
+			await fake(0.975, 0.975, 119, { laid: 569, width: '569' });
+			assert.match((await wider()).join(' | '), planted);
+			await fake(0.975, 0.975, 119, { laid: 569, width: '569', agent: firefoxDesktop, touch: 5 });
+			assert.match((await wider()).join(' | '), planted, 'the desktop agent alone skips nothing');
+			// The desktop site Firefox for Android asks for on an unfolded foldable, zoomed to a field to scale 1: 846 of
+			// its 980 px shown (android-35-foldable-firefox-3). Said as a note, not as a problem.
+			const site = { laid: 980, agent: firefoxDesktop, touch: 5 };
+			await fake(1, 1, 134, site);
+			assert.deepEqual(await wider(), [], 'the desktop site zoomed by the browser');
+			const zoomed = (await call('audit')).filter((p) => p.startsWith(DESKTOP_SITE_ZOOMED));
+			assert.deepEqual(zoomed, [`${DESKTOP_SITE_ZOOMED}134 px a pan away, 980 px at scale 1.000, 846 shown at the scale asked (1)`]);
+			// The same numbers anywhere else are still the fault: no touch screen, a phone's agent, another width.
+			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }])
+				assert.match((await (await fake(1, 1, 134, as), wider())).join(' | '), /^The page is laid out \d+ px wider than the screen shows/, JSON.stringify(as));
+			// Skipped there, an open dialog and its buttons are judged against what the screen shows: whole inside, nothing
+			// said; reaching past its right side, the dialog and its button are.
+			const place = (left: number) =>
+				browser.execute((left: number) => {
+					document.getElementById('far')?.remove();
+					const dialog = Object.assign(document.createElement('dialog'), { id: 'far' });
+					dialog.style.cssText = `position:fixed;margin:0;left:${left}px;top:40px;width:200px;height:100px;padding:0`;
+					const close = Object.assign(document.createElement('button'), { textContent: 'Chiudi' });
+					close.style.marginLeft = '150px';
+					dialog.append(close);
+					document.body.append(dialog);
+					dialog.show();
+				}, left);
+			const off = async () => (await call('audit')).filter((p) => / off what the screen shows: /.test(p));
+			await place(100);
+			await fake(1, 1, 134, site);
+			assert.deepEqual(await off(), [], 'a dialog whole inside');
+			await place(760);
+			await fake(1, 1, 134, site);
+			const outside = await off();
+			assert.ok(outside.some((p) => /^A dialog off what the screen shows: /.test(p)), outside.join(' | '));
+			assert.ok(outside.some((p) => /^A button off what the screen shows: .*Chiudi/.test(p)), outside.join(' | '));
+			// An open popover (a menu) a pan away is said the same way; one whole inside is not.
+			const menu = (left: number) =>
+				browser.execute((left: number) => {
+					document.getElementById('far')?.remove();
+					document.getElementById('menu-far')?.remove();
+					const pop = Object.assign(document.createElement('div'), { id: 'menu-far' });
+					pop.setAttribute('popover', '');
+					pop.style.cssText = `position:fixed;margin:0;inset:auto;left:${left}px;top:40px;width:200px;height:100px;padding:0`;
+					pop.append(Object.assign(document.createElement('button'), { textContent: 'Rinomina' }));
+					document.body.append(pop);
+					pop.showPopover();
+				}, left);
+			await menu(100);
+			await fake(1, 1, 134, site);
+			assert.deepEqual(await off(), [], 'a menu whole inside');
+			await menu(760);
+			await fake(1, 1, 134, site);
+			const away = await off();
+			assert.ok(away.some((p) => /^A popover off what the screen shows: /.test(p)), away.join(' | '));
 		});
 
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {

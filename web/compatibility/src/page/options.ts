@@ -114,6 +114,13 @@ export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
  */
 export const NARROW_STRIP = 'Narrow, reached by its free strip: ';
 
+/**
+ * How a line of the layout audit starts that is no problem either: the desktop site Firefox for Android
+ * asks for on its own (a tablet, an unfolded foldable), zoomed by Firefox to a field, so that part of the
+ * page is a pan away. The report names each time, so that it can be counted (`widerThanShown`).
+ */
+export const DESKTOP_SITE_ZOOMED = 'The desktop site, zoomed by the browser: ';
+
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 
