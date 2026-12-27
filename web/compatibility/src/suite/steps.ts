@@ -327,6 +327,7 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 				case 'press': {
 					const next = steps[i + 1];
 					pressedAt = next?.do === 'tab' && next.to === 'opened' ? await path(d) : undefined;
+					if (next?.do === 'at' && next.passing) await d.call('addresses', ['keep']);
 					await pressSteadily(d, { css: step.css, text: step.text }, step.timeout);
 					break;
 				}
@@ -359,7 +360,16 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 				case 'at': {
 					const pattern = new RegExp(step.path);
 					const lacks = step.lacks === undefined ? undefined : new RegExp(step.lacks);
-					if (!lacks) await until(() => path(d), (p) => pattern.test(p), `the address ${step.path}`, step.timeout ?? 20_000);
+					if (step.passing) {
+						if (steps[i - 1]?.do !== 'press') throw Error('Only a press before it says since when');
+						await until(
+							() => d.call('addresses', ['read'], { again: true }),
+							(paths) => paths.some((p) => pattern.test(p)),
+							`the page to stand at ${step.path} since the press`,
+							step.timeout ?? 20_000
+						);
+						await d.call('addresses', ['drop']);
+					} else if (!lacks) await until(() => path(d), (p) => pattern.test(p), `the address ${step.path}`, step.timeout ?? 20_000);
 					else
 						await until(
 							async () => {

@@ -1040,7 +1040,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			see('main', 'Controlla la tua email'),
 			gone('main form'),
 			press('main button', 'Collega le prenotazioni'),
-			at('^/services/library/login$'),
+			// The email's page goes on to the bookings by itself, some ten seconds after it opens (the demo opens the link):
+			// that it was there is asked, not that it still is (a slow machine's iPad, iOS 15.5, 26 Dec 2026).
+			{ do: 'at', path: '^/services/library/login$', passing: true },
 			at('^/services/library/bookings$'),
 			see('main', 'Da confermare'),
 			// The demo's three and this one, booked once.

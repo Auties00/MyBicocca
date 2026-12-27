@@ -9,6 +9,7 @@
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
+import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
@@ -196,6 +197,54 @@ describe('at, with what the address must lack', () => {
 			runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state', timeout: 800 }]),
 			/waiting for the address \^\/login\$ without moodle_state \(last: \/login\?step=elearning#moodle_state=abc\)/
 		);
+	});
+});
+
+describe('at, for a page that goes on by itself', () => {
+	const goingOn = (passing?: true): Step[] => [press('#link'), { do: 'at', path: '^/login$', passing, timeout: 800 }, { do: 'at', path: '^/bookings$', timeout: 800 }];
+	/** A page the press sends through `through`, the last of them where it stays; what was asked of its addresses. */
+	const going = (through: string[]) => {
+		const page = fake('page', 'http://127.0.0.1/library');
+		const asked: string[] = [];
+		let paths = ['/login', '/library'];
+		const { call } = page.device;
+		page.device.call = (async (fn: string, args: unknown[]) => {
+			if (fn !== 'addresses') return (call as (fn: string, args: unknown[]) => Promise<unknown>)(fn, args);
+			asked.push(args[0] as string);
+			if (args[0] === 'keep') paths = [new URL(page.url).pathname];
+			return paths;
+		}) as unknown as Device['call'];
+		page.device.press = async () => {
+			paths.push(...through);
+			page.url = `http://127.0.0.1${paths.at(-1)}`;
+		};
+		return { device: page.device, asked };
+	};
+
+	it('is met by an address already left when the press is over, kept from before the press until then', async () => {
+		const page = going(['/login', '/bookings']);
+		await runSteps(page.device, goingOn(true));
+		assert.deepEqual(page.asked, ['keep', 'read', 'drop']);
+	});
+
+	it('fails when the page never stood there since the press, though it had before, or when it does not go on', async () => {
+		await assert.rejects(runSteps(going(['/bookings']).device, goingOn(true)), /waiting for the page to stand at \^\/login\$ since the press/);
+		await assert.rejects(runSteps(going(['/login']).device, goingOn(true)), /waiting for the address \^\/bookings\$/);
+	});
+
+	it('is refused without a press right before it', async () => {
+		await assert.rejects(runSteps(going([]).device, goingOn(true).slice(1)), /Only a press before it/);
+	});
+
+	it('changes no other `at`: an address already left fails it, and the page is not asked for the ones before', async () => {
+		const page = going(['/login', '/bookings']);
+		await assert.rejects(runSteps(page.device, goingOn()), /waiting for the address \^\/login\$ \(last: \/bookings\)/);
+		assert.deepEqual(page.asked, []);
+	});
+
+	it('is asked by one step of the flows alone, the page known to go on', () => {
+		const passing = [...flows, ...calendarFlows].flatMap((flow) => flow.steps.map((step) => ({ flow: flow.name, step }))).filter(({ step }) => step.do === 'at' && step.passing);
+		assert.deepEqual(passing.map(({ flow, step }) => [flow, step.do === 'at' && step.path]), [['library-unlinked', '^/services/library/login$']]);
 	});
 });
 

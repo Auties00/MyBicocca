@@ -2,6 +2,7 @@
 // Arguments and results are JSON. Importing this module runs nothing: entry.ts makes it the page
 // bundle.
 import type { PageCore } from './contract.ts';
+import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
 import { still, viewport } from './dom.ts';
 import { axe } from './axe.ts';
@@ -80,6 +81,7 @@ export const api = {
 	pressArm,
 	pressSeen,
 	historyMoves,
+	addresses,
 	target,
 	paint,
 	erase,

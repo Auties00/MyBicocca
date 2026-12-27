@@ -23,9 +23,11 @@ export const Step = z.discriminatedUnion('do', [
 	z.object({ do: z.literal('gone'), css: z.string(), frame: z.string().optional(), timeout: z.number().optional() }),
 	/**
 	 * The page's path matches `path`; with `lacks`, its query and fragment also hold nothing that
-	 * pattern matches (a hand-off's parameter the app must have dropped from the address).
+	 * pattern matches (a hand-off's parameter the app must have dropped from the address). With `passing`,
+	 * right after a press, it is also met when the page stood there since that press: only for a page that
+	 * goes on by itself, which a slow device may find gone already.
 	 */
-	z.object({ do: z.literal('at'), path: z.string(), lacks: z.string().optional(), timeout: z.number().optional() }),
+	z.object({ do: z.literal('at'), path: z.string(), lacks: z.string().optional(), passing: z.literal(true).optional(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('key'), key: z.string() }),
 	/** The browser's own navigation, as a student uses it in the middle of a task. */
 	z.object({ do: z.literal('back') }),

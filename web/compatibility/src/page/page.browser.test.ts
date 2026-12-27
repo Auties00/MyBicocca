@@ -448,6 +448,20 @@ for (const browserName of browsers)
 			assert.match(after?.click ?? '', /Save/, `the click counted on the page ${restored ? 'restored' : 'loaded again'}`);
 		});
 
+		test('addresses keeps a path the page left by itself, from `keep` to `drop` only', async () => {
+			await open('controls');
+			const stand = (path: string) => browser.execute((to) => history.replaceState({}, '', to), path).then(() => delay(500));
+			await stand('/before');
+			assert.deepEqual(await call('addresses', 'keep'), ['/before']);
+			await stand('/email');
+			await stand('/bookings');
+			assert.deepEqual(await call('addresses', 'read'), ['/before', '/email', '/bookings']);
+			assert.deepEqual(await call('addresses', 'drop'), []);
+			await stand('/later');
+			await stand('/last');
+			assert.deepEqual(await call('addresses', 'read'), ['/last'], 'nothing is kept once dropped');
+		});
+
 		test('historyMoves tells the app\u2019s own history.back from a Back of the browser\u2019s', async () => {
 			await open('controls');
 			await browser.execute(() => {
