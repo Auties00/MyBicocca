@@ -66,7 +66,7 @@ import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { within } from '../../time.ts';
 import { ownLines, takeOwn } from './ownScripts.ts';
-import { CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
+import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
 	cameraIsDenied,
@@ -428,7 +428,9 @@ export class IosDevice implements Device {
 			});
 		this.popups = {
 			answer: () => this.guard('popups', () => this.answer()),
-			windows: () => this.guard('popups', () => this.windows())
+			windows: () => this.guard('popups', () => this.windows()),
+			// Safari has the camera refused beforehand (`prepare`); for its in-app sheet nothing is written.
+			...(core.target.browser === 'sfsafariviewcontroller' && { refuseCamera: () => this.guard('popups', () => this.refuseCamera()) })
 		};
 		// No film on iOS 27: recording the screen is load a hosted Mac on the xcode-27 image does not have
 		// to spare (loadOff.ts). The pictures at a failure stay.
@@ -1435,6 +1437,15 @@ return true;`,
 			await delay(800);
 		}
 		return answered;
+	}
+
+	/** Declines Safari's camera question, where it stands over the page; whether it did. */
+	private async refuseCamera(): Promise<boolean> {
+		const [decline] = await ui.find(this.native, '-ios class chain', CAMERA_REFUSED);
+		if (!decline) return false;
+		await this.driver.elementClick(decline);
+		await delay(800);
+		return true;
 	}
 
 	private async windows(): Promise<string[]> {

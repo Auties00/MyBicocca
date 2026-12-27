@@ -159,3 +159,10 @@ test('a keyboard the driver sees is put away as in every other browser, whatever
 	await device.hideKeyboard();
 	assert.deepEqual(did.filter((step) => step !== 'asked the page'), ['hidden by the driver']);
 });
+
+test("Safari's camera question is declined by itself in the in-app sheet alone, and left be where it does not stand there", async () => {
+	const { device, did } = session('sfsafariviewcontroller', true);
+	assert.equal(await device.popups!.refuseCamera!(), false);
+	assert.deepEqual(did, []);
+	for (const browser of ['safari', 'firefox', 'wkwebview'] as const) assert.equal(session(browser, true).device.popups!.refuseCamera, undefined, browser);
+});

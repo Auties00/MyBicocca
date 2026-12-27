@@ -309,6 +309,11 @@ export interface Device {
 	popups?: {
 		answer(): Promise<string[]>;
 		windows(): Promise<string[]>;
+		/**
+		 * Declines the browser's own question whether the page may use the camera, and nothing else; false
+		 * where it does not stand there. Only where that question cannot be kept from coming.
+		 */
+		refuseCamera?(): Promise<boolean>;
 	};
 	/** The text of one of the browser's own pages (`chrome://policy`, `chrome://version`). */
 	inspect?: (url: string) => Promise<string>;

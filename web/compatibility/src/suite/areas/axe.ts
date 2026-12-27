@@ -6,9 +6,9 @@ import { layers } from '../../config/scenarios.ts';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, fits, named, PHONE, resize, type Box } from '../boxes.ts';
-import { layerFits, leftOut, openLayer } from '../layers.ts';
+import { cameraRefused, layerFits, leftOut, openLayer, opensScanner } from '../layers.ts';
 import { apply, storeTheme } from '../settings.ts';
-import { axeFailures as axe, visit } from '../steps.ts';
+import { axeFailures as axe, settled, visit } from '../steps.ts';
 
 /** Wide enough for what stands beside the calendar in every view. */
 const WIDE: Box = [1440, 900];
@@ -51,6 +51,7 @@ area((c) => {
 				const why = await leftOut(d, c.target, layer, box);
 				if (why) skip(why);
 				await openLayer(d, c.site, layer);
+				if (opensScanner(layer) && (await cameraRefused(d, (line) => t.diagnostic(line)))) await settled(d);
 				const fails = await axe(d, t, `${layer.name} open`);
 				if (fails.length) throw Error(fails.join(' | '));
 			});

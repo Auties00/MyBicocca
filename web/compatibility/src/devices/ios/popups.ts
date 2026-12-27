@@ -68,6 +68,14 @@ export function buttons(popup: Popup) {
 	return `type == "XCUIElementTypeButton" AND label IN {${popup.decline.map(quote).join(', ')}}`;
 }
 
+/**
+ * The declining button of the camera question, in the question itself (a class chain): not the "Cancel" of
+ * another window, and nothing at all while another question stands there.
+ */
+export const CAMERA_REFUSED =
+	'**/XCUIElementTypeAlert[`label CONTAINS[c] "Access the Camera" OR label CONTAINS[c] "use your camera"`]' +
+	`/**/XCUIElementTypeButton[\`label IN {${[...DONT_ALLOW, 'Cancel'].map(quote).join(', ')}}\`]`;
+
 /** Every window over the page: alerts and sheets, the page's own `alert()` included. */
 export const WINDOWS = 'type IN {"XCUIElementTypeAlert", "XCUIElementTypeSheet"}';
 

@@ -8,7 +8,7 @@ import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
 import { crashSummary, siteOptions, tempFolder } from './provision.ts';
 import { iosTargets } from '../../config/ios.ts';
-import { POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
+import { CAMERA_REFUSED, POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
 import type { IosTarget } from './versions.ts';
@@ -103,6 +103,11 @@ test('popups are found and declined in iOS 15 and later wordings', () => {
 	assert.match(camera.find, /Access the Camera/);
 	assert.match(camera.find, /use your camera/);
 	assert.equal(buttons(camera), 'type == "XCUIElementTypeButton" AND label IN {"Don\u2019t Allow", "Don\'t Allow", "Cancel"}');
+	// Declined right after the scanner opened, the button is taken from the question itself: no other window's.
+	assert.equal(
+		CAMERA_REFUSED,
+		'**/XCUIElementTypeAlert[`label CONTAINS[c] "Access the Camera" OR label CONTAINS[c] "use your camera"`]/**/XCUIElementTypeButton[`label IN {"Don\u2019t Allow", "Don\'t Allow", "Cancel"}`]'
+	);
 	const password = POPUPS.find((p) => p.name === 'Declining to save the password')!;
 	assert.match(password.find, /Save Password\?/);
 	assert.match(password.find, /Would you like to save this password/);

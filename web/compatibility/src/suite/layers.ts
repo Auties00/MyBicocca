@@ -114,6 +114,35 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await settled(d);
 }
 
+/** Whether a layer opens on the scanner where there is a camera: the page then asks for it at once. */
+export const opensScanner = (layer: Pick<Layer, 'needs' | 'scans'>) => layer.needs === 'camera' || !!layer.scans;
+
+/** How long the browser's camera question may take to stand over the scanner: under 5 s on iOS 27.2 (run 52089260966). */
+const CAMERA_ASKED = 8000;
+
+/**
+ * Declines the camera question the scanner just opened brings up, as `popups.refuseCamera` does; whether it did.
+ * For a scenario that only looks at the layer (axe): it ended with the question over the page. One that presses on
+ * meets it by itself. Both are said in the report, the question declined and none in the time: one that comes later
+ * still fails the scenario at its end.
+ */
+export async function cameraRefused(d: Device, say: (line: string) => void, wait = CAMERA_ASKED): Promise<boolean> {
+	const popups = d.popups;
+	if (!popups?.refuseCamera || !(await d.call('hasCamera', [], { again: true }))) return false;
+	const end = Date.now() + wait;
+	for (;;) {
+		if (await popups.refuseCamera()) {
+			say("The browser's camera question came over the scanner: declined");
+			return true;
+		}
+		if (Date.now() > end) {
+			say(`The browser did not ask for the camera in ${wait / 1000} s`);
+			return false;
+		}
+		await delay(300);
+	}
+}
+
 /**
  * Why the browser cannot open a layer at all, or carry out a flow's steps as they are written (a flow
  * for the page with no camera where it has one, its twin for the camera elsewhere), or nothing.
