@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeCaches } from '#lib/testing/fakeCaches.ts';
 import { type BundleFile, joinBundle, packIndex } from './bundle.ts';
+import { Handover } from './handover.ts';
 import { type KeptBundle, OfflineFiles } from './offlineFiles.ts';
 
 const CODE = '/_app/immutable/';
@@ -106,6 +107,8 @@ class World {
 	hang?: string;
 	/** Aborted: a newer version waits. */
 	newer = new AbortController();
+	/** The worker's own, where the browser shows it nothing of its registration (Firefox 115 and 125). */
+	handover?: Handover;
 
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const path = input instanceof Request ? new URL(input.url).pathname : String(input);
@@ -147,8 +150,8 @@ class World {
 				caches: this.caches.asCacheStorage(),
 				fetch: this.fetch,
 				room: async () => this.room,
-				replacing: () => this.replacing,
-				stop: this.newer.signal
+				replacing: () => this.handover?.newer ?? this.replacing,
+				stop: this.handover?.signal ?? this.newer.signal
 			}
 		);
 	}
@@ -495,6 +498,37 @@ describe('an update', () => {
 		world.replacing = true;
 		await worker.fill(alone);
 		expect(world.caches.paths('start-v2')).toEqual(['/', ...v2.scripts]);
+	});
+
+	it('touches nothing of a newer version that said it is installed, where the browser does not', async () => {
+		const handover = (world.handover = new Handover('v1', () => undefined, vi.fn()));
+		handover.inCharge = true;
+		const worker = await installed(v1);
+		world.host = v2;
+		await world.worker(v2).install();
+		handover.installed('v2');
+		await worker.fill(alone);
+		expect(world.caches.paths('start-v2')).toEqual(['/', ...v2.scripts]);
+	});
+
+	it('told so falsely, opens as before, and has the whole app once started again', async () => {
+		const handover = (world.handover = new Handover('v1', () => undefined, vi.fn()));
+		handover.inCharge = true;
+		const worker = await installed(v1, false);
+		world.hang = v1.bundles[1].url;
+		const filling = handover.hold(worker.fill(alone));
+		await vi.waitFor(() => expect(world.fetched).toContain(world.hang));
+		handover.installed('v0');
+		handover.installed('v0');
+		await filling;
+		world.hang = undefined;
+		const code = await worker.code(ask(`${CODE}shared.js`), later);
+		expect(await code.text()).toBe(v1.files.get(`${CODE}shared.js`)?.body);
+
+		world.handover = new Handover('v1', () => undefined, vi.fn());
+		const again = world.worker(v1);
+		expect(await again.fill(alone)).toBe(true);
+		expect(await offline(again, v1)).toEqual({ page: 'v1', missing: [] });
 	});
 
 	it('serves an open page of the newer version from its bundles', async () => {

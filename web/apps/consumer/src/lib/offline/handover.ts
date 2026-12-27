@@ -19,11 +19,45 @@ export class Handover {
 	 * then: before, it is this one. Workers cannot read their own state in every browser (Firefox).
 	 */
 	inCharge = false;
-	readonly #isOneWaiting: () => boolean;
+	#newer = false;
+	readonly #version: string;
+	readonly #isOneWaiting: () => boolean | undefined;
+	readonly #tell: () => void;
 	readonly #left = new AbortController();
 
-	constructor(isOneWaiting: () => boolean) {
+	/**
+	 * `isOneWaiting`: undefined where the browser shows a worker nothing of its registration. Measured:
+	 * so in Firefox 115.47 and 125.0.3; shown in Firefox 162.0.2, Chromium 160 and WebKit 27.2.
+	 */
+	constructor(version: string, isOneWaiting: () => boolean | undefined, tell: () => void) {
+		this.#version = version;
 		this.#isOneWaiting = isOneWaiting;
+		this.#tell = tell;
+	}
+
+	/**
+	 * A page asks this worker for its files. The one waiting says once more that it is installed: an
+	 * older one the browser had stopped by then, and started again since, never heard it. Pages ask at
+	 * every start.
+	 */
+	asked(waiting: boolean): void {
+		if (waiting) this.#tell();
+		else this.inCharge = true;
+	}
+
+	/**
+	 * A version says it is installed. Heeded only where the browser does not say so itself, from any
+	 * version but this one: after a rollback the one that waits has the older number. A false word
+	 * costs the downloads for offline use, until the browser starts this worker again.
+	 */
+	installed(version: unknown): void {
+		if (typeof version !== 'string' || version === this.#version) return;
+		if (this.inCharge && this.#isOneWaiting() === undefined) this.#newer = true;
+	}
+
+	/** Whether a newer version is known to wait. */
+	get newer(): boolean {
+		return this.#newer || !!this.#isOneWaiting();
 	}
 
 	/** Aborted once a newer version waits: for the downloads no open page is waiting for. */
@@ -36,7 +70,7 @@ export class Handover {
 		let looking: ReturnType<typeof setInterval> | undefined;
 		const newer = new Promise<void>((leave) => {
 			const look = () => {
-				if (!this.inCharge || !this.#isOneWaiting()) return;
+				if (!this.inCharge || !this.newer) return;
 				this.#left.abort();
 				leave();
 			};

@@ -33,7 +33,15 @@ const staticFolders = new Set(
 		.map((path) => at(path.slice(0, path.indexOf('/') + 1)))
 );
 
-const handover = new Handover(() => !!self.registration.waiting);
+/** Each version says here that it is installed, for an older one its browser tells nothing. */
+const versions = new BroadcastChannel('mybicocca-versions');
+const tell = () => versions.postMessage(version);
+
+const handover = new Handover(
+	version,
+	() => (self.registration.active ? !!self.registration.waiting : undefined),
+	tell
+);
 
 const files = new OfflineFiles(
 	{
@@ -57,13 +65,16 @@ const files = new OfflineFiles(
 			const { quota, usage } = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
 			return quota === undefined ? undefined : quota - (usage ?? 0);
 		},
-		replacing: () => !!(self.registration.installing || self.registration.waiting),
+		replacing: () =>
+			handover.newer || !!(self.registration.installing || self.registration.waiting),
 		stop: handover.signal
 	}
 );
 
 if (!dev) {
-	self.addEventListener('install', (event) => event.waitUntil(files.install()));
+	versions.addEventListener('message', ({ data }) => handover.installed(data));
+
+	self.addEventListener('install', (event) => event.waitUntil(files.install().then(tell)));
 
 	self.addEventListener('activate', (event) => {
 		handover.inCharge = true;
@@ -100,7 +111,7 @@ if (!dev) {
 			return;
 		}
 		if (!isKeepOffline(data)) return;
-		if (!data.waiting) handover.inCharge = true;
+		handover.asked(data.waiting);
 		// Older versions' files can go once no page of theirs is open: this one's is the only page.
 		const alone = async () =>
 			data.version === version &&
