@@ -65,6 +65,9 @@ export class PlaybackFailure extends Error {
 	}
 }
 
+/** How long a stream may take to begin before the student is told, as long as a request may take. */
+export const START_LIMIT_MS = 30_000;
+
 /**
  * A stream playing in a `<video>`: natively in Safari, else through hls.js, loaded on demand. Others
  * say they play HLS too, but Firefox on Android never gets past loading a blob and Chrome there
@@ -81,12 +84,21 @@ export class StreamSource {
 	readonly #video: HTMLVideoElement;
 	readonly #blob: string;
 	readonly #fallback: string;
+	readonly #onfail: (error: Error) => void;
+	/** Aborted once the stream has begun, or failed for good. */
+	#starting = new AbortController();
 	#hls: Hls | undefined;
 
-	private constructor(video: HTMLVideoElement, master: MasterPlaylist, fallback: string) {
+	private constructor(
+		video: HTMLVideoElement,
+		master: MasterPlaylist,
+		fallback: string,
+		onfail: (error: Error) => void
+	) {
 		this.#video = video;
 		this.master = master;
 		this.#fallback = fallback;
+		this.#onfail = onfail;
 		this.#blob = URL.createObjectURL(
 			new Blob([writeMaster(master, master.renditions)], { type: 'application/vnd.apple.mpegurl' })
 		);
@@ -94,20 +106,17 @@ export class StreamSource {
 
 	/**
 	 * Plays `master` in `video`. Rejects with `UnsupportedPlayback` where no HLS plays, with the
-	 * signal's reason once it aborts before the video is touched; `onfail` hears of a failure
-	 * hls.js can't recover from.
+	 * signal's reason once it aborts before the video is touched. `onfail` hears of a failure the
+	 * stream doesn't recover from, and of one that hasn't begun in START_LIMIT_MS: it may still begin.
 	 */
 	static async attach(
 		video: HTMLVideoElement,
 		master: MasterPlaylist,
 		entryId: string,
-		{
-			signal,
-			onfail
-		}: { signal: AbortSignal; onfail: (error: PlaybackFailure | UnsupportedPlayback) => void }
+		{ signal, onfail }: { signal: AbortSignal; onfail: (error: Error) => void }
 	): Promise<StreamSource> {
 		const native = () => {
-			const source = new StreamSource(video, master, fallbackUrl(entryId));
+			const source = new StreamSource(video, master, fallbackUrl(entryId), onfail);
 			source.#play(source.#blob);
 			return source;
 		};
@@ -119,7 +128,7 @@ export class StreamSource {
 			if (playsHls) return native();
 			throw new UnsupportedPlayback();
 		}
-		const source = new StreamSource(video, master, fallbackUrl(entryId));
+		const source = new StreamSource(video, master, fallbackUrl(entryId), onfail);
 		const hls = new Hls();
 		let recovered = false;
 		hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -127,12 +136,13 @@ export class StreamSource {
 			/* No decoder for any rendition (a Chromium without H.264): hls.js says so once, and recovering
 			   would load nothing more, so the player would show its spinner for ever. */
 			if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR)
-				onfail(new UnsupportedPlayback());
+				source.#fail(new UnsupportedPlayback());
 			else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
 				recovered = true;
 				hls.recoverMediaError();
-			} else onfail(new PlaybackFailure(data.details));
+			} else source.#fail(new PlaybackFailure(data.details));
 		});
+		source.#awaitStart();
 		hls.loadSource(source.#blob);
 		hls.attachMedia(video);
 		source.#hls = hls;
@@ -141,16 +151,35 @@ export class StreamSource {
 
 	#play(url: string): void {
 		const video = this.#video;
-		if (url === this.#blob) {
-			const refused = () => {
-				if (video.src === this.#blob && video.readyState === 0) video.src = this.#fallback;
-			};
-			video.addEventListener('error', refused, { once: true });
-			video.addEventListener('loadedmetadata', () => video.removeEventListener('error', refused), {
-				once: true
-			});
-		}
+		video.addEventListener(
+			'error',
+			() => {
+				if (video.src === this.#blob) video.src = this.#fallback;
+				else this.#fail(new PlaybackFailure(`media error ${video.error?.code}`));
+			},
+			{ signal: this.#awaitStart() }
+		);
 		video.src = url;
+	}
+
+	/** Watches a stream begin; the signal aborts once it has, or once it has failed. */
+	#awaitStart(): AbortSignal {
+		this.#starting.abort();
+		const starting = new AbortController();
+		this.#starting = starting;
+		const { signal } = starting;
+		const late = setTimeout(
+			() => this.#onfail(new DOMException('The stream has not begun', 'TimeoutError')),
+			START_LIMIT_MS
+		);
+		signal.addEventListener('abort', () => clearTimeout(late));
+		this.#video.addEventListener('loadedmetadata', () => starting.abort(), { signal });
+		return signal;
+	}
+
+	#fail(error: Error): void {
+		this.#starting.abort();
+		this.#onfail(error);
 	}
 
 	/** Pins rendition `index`, or goes back to automatic with -1, keeping the place. */
@@ -179,6 +208,7 @@ export class StreamSource {
 	}
 
 	destroy(): void {
+		this.#starting.abort();
 		this.#hls?.destroy();
 		this.#video.removeAttribute('src');
 		this.#video.load();
