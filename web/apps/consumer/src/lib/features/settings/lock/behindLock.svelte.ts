@@ -36,6 +36,22 @@ export function onceClosed(open: () => void): Promise<void> {
 	return tick().finally(open);
 }
 
+/**
+ * Marks `gate`, the lock screen, and all that holds it, so that a print leaves out the rest (AppLockGate's
+ * styles): only covered, the page's text would stand in a saved PDF, to be read without the PIN. Returns
+ * what takes the marks away.
+ */
+export function aloneOnPaper(gate: Element): () => void {
+	const holders: Element[] = [];
+	for (let at = gate.parentElement; at; at = at.parentElement) holders.push(at);
+	gate.toggleAttribute('data-lock', true);
+	for (const holder of holders) holder.toggleAttribute('data-holds-lock', true);
+	return () => {
+		gate.removeAttribute('data-lock');
+		for (const holder of holders) holder.removeAttribute('data-holds-lock');
+	};
+}
+
 /** Takes the whole page off the screen, dialogs too, or puts it back. */
 export function hidePage(hidden: boolean): void {
 	document.body.style.display = hidden ? 'none' : '';

@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
-	import { hidePage, keepBehindLock, neverOpen, onceClosed } from '../../lock/behindLock.svelte.ts';
+	import {
+		aloneOnPaper,
+		hidePage,
+		keepBehindLock,
+		neverOpen,
+		onceClosed
+	} from '../../lock/behindLock.svelte.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
@@ -11,11 +17,14 @@
 	/* Tab goes round inside it, never out to the browser's interface. */
 	let releaseTab: (() => void) | null = null;
 	let releasePage: (() => void) | null = null;
+	let releasePaper: (() => void) | null = null;
 	const letGo = () => {
 		releaseTab?.();
 		releaseTab = null;
 		releasePage?.();
 		releasePage = null;
+		releasePaper?.();
+		releasePaper = null;
 	};
 
 	$effect(() => appLock.watch());
@@ -33,6 +42,7 @@
 	function show() {
 		if (!dialog) return;
 		dialog.showModal();
+		releasePaper ??= aloneOnPaper(dialog);
 		hidePage(false);
 		releaseTab ??= keepTabInside(dialog);
 		releasePage ??= markModal();
@@ -100,5 +110,11 @@
 
 	.gate::backdrop {
 		background: var(--bg, Canvas);
+	}
+
+	@media print {
+		:global([data-holds-lock] > :not([data-holds-lock]):not([data-lock])) {
+			display: none !important;
+		}
 	}
 </style>
