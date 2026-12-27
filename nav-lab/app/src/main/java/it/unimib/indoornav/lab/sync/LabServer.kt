@@ -1,5 +1,6 @@
 package it.unimib.indoornav.lab.sync
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -87,6 +88,7 @@ class LabServer(address: String, private val token: String?, private val buildin
     }
 
     private fun request(path: String) = Request.Builder().url("${base}lab/api/$path").apply {
+        header("X-Lab-Model", MODEL)
         token?.let { header("Authorization", "Bearer $it") }
     }
 
@@ -117,6 +119,9 @@ class LabServer(address: String, private val token: String?, private val buildin
         private const val NORMAL = 1000
         private const val ACCESS_REMOVED = 4401
         private val JSON = "application/json".toMediaType()
+
+        /** What the web Lab shows this phone as. A header may only hold plain ASCII. */
+        private val MODEL = Build.MODEL.orEmpty().filter { it in ' '..'~' }.trim()
 
         private val client by lazy {
             OkHttpClient.Builder()
