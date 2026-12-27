@@ -368,3 +368,10 @@ it('in a page Firefox enlarged, a dialog has the room of one in a page as narrow
 	// "Annulla" at 200% is 102 px of the 208 a Pixel 2 shows then; a button keeps 16 px beside its word.
 	expect(208 - margins! - 2 * padding! - 2 * 16).toBeGreaterThanOrEqual(102);
 });
+
+/* "Inquadra" at 200% is 118 px of the 211 a small phone shows then: beside its icon it had 107. */
+it('in a page Firefox enlarged, a button of a dialog puts its icon over a label too long beside it', () => {
+	expect(css('ui/Button.svelte')).toContain(
+		':global(dialog[data-narrow]) .btn:not(.icon-only) { flex-wrap: wrap; gap: 4px 6px; }'
+	);
+});

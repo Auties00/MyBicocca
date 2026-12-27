@@ -327,4 +327,10 @@
 			gap: 4px 6px;
 		}
 	}
+
+	/* So does it in a dialog that Firefox's zoom on a field leaves as narrow: "Inquadra" broke in two. */
+	:global(dialog[data-narrow]) .btn:not(.icon-only) {
+		flex-wrap: wrap;
+		gap: 4px 6px;
+	}
 </style>
