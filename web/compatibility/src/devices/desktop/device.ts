@@ -72,6 +72,7 @@ import {
 	systemName,
 	type Driver
 } from './processes.ts';
+import { FirefoxHistory } from './firefoxHistory.ts';
 import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
@@ -1009,6 +1010,8 @@ class Desktop implements DesktopDevice {
 		return this.guard(async () => (this.#calls.navigated(), this.#traverse(await this.on(), 'forward')));
 	}
 
+	readonly #firefoxHistory = new FirefoxHistory();
+
 	/**
 	 * Back or Forward as the browser's buttons do. Firefox's browsingContext.traverseHistory fails
 	 * with "History was not updated for index N" when the entry it went to did not stay (the page it
@@ -1022,7 +1025,8 @@ class Desktop implements DesktopDevice {
 			return;
 		}
 		try {
-			await (way === 'back' ? s.back() : s.forward());
+			if (this.engine === 'firefox' && s.isBidi) await this.#firefoxHistory.go(s, way, this.#handle);
+			else await (way === 'back' ? s.back() : s.forward());
 		} catch (error) {
 			if (isDead(error) || !/History was not updated for index/.test(String(error))) throw error;
 			const at = await s.getUrl().then((url) => new URL(url), () => undefined);

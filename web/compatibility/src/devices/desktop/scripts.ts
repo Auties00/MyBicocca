@@ -111,6 +111,14 @@ export const RELOAD = `setTimeout(function () { location.reload(); }, 0); return
 /** `[id, readyState]` of the document now in the window (ORIGIN's id). */
 export const DOCUMENT = `return [${DOC}, document.readyState];`;
 
+/** Before Back or Forward without WebdriverIO's events: answers this document's id, and notes a move told to it. */
+export const LEAVING = `window.__ciMoved = false;
+addEventListener('popstate', function () { window.__ciMoved = true; }, { capture: true, once: true });
+return ${DOC};`;
+
+/** `[id, readyState, told]`: the document now in the window, and whether it was told of the move since LEAVING. */
+export const ARRIVED = `return [${DOC}, document.readyState, window.__ciMoved === true];`;
+
 /** `[readyState, href]` of the document in a window: a new tab's first page, once it is interactive. */
 export const PLACE = 'return [document.readyState, location.href];';
 
