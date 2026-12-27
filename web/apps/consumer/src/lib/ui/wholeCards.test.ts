@@ -41,6 +41,34 @@ it('the room of an exam goes under its time where both do not fit a line', () =>
 	});
 });
 
+describe('the status goes under a name whose longest word does not fit beside it ("Programmazione", 360 px)', () => {
+	const card = 'ui/BookingCard.svelte';
+
+	it.each([320, 360, 389, 390, 393, 402, 430, 768, 1280])('%i px', (width) => {
+		for (const large of [false, true]) {
+			expect(styles(card, '.main', width, large)['flex-wrap']).toBe('wrap');
+			const text = styles(card, '.text', width, large);
+			expect(text).toMatchObject({
+				display: 'flex',
+				'flex-direction': 'column',
+				'max-inline-size': '100%'
+			});
+			// Its least width is its longest word's, unless something sets one.
+			expect(text['min-inline-size'] ?? 'auto').toBe('auto');
+			expect(text).not.toHaveProperty('overflow');
+		}
+	});
+
+	it('but not under a long subtitle that keeps to one line: its length does not count', () => {
+		for (const width of [320, 360, 389, 390, 393, 402, 430, 768, 1280])
+			for (const large of [false, true]) {
+				const subtitle = styles(card, '.subtitle', width, large);
+				expect(subtitle['inline-size']).toBe(subtitle['white-space'] === 'nowrap' ? '0' : 'auto');
+				expect(subtitle['min-inline-size']).toBe('100%');
+			}
+	});
+});
+
 it('the name of a course has a line of its own on a zoomed page, not a letter beside its star', () => {
 	const card = 'features/elearning/components/CourseCard.svelte';
 	for (const width of [195, 319])
