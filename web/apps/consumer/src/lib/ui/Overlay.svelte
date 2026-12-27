@@ -445,6 +445,17 @@
 			transform: translateY(var(--drag));
 		}
 
+		/*
+		 * Firefox up to 160 on Android paints what is fixed only as far down as the page was seen with
+		 * its toolbar out. Once that folds, a sheet ends lower: what stands wholly below, as the words
+		 * on its button, was gone as the sheet came to rest. What may move is painted whole.
+		 */
+		@supports (-moz-appearance: none) {
+			.overlay[open] {
+				will-change: transform;
+			}
+		}
+
 		.overlay.closing[open] {
 			transform: translateY(100%);
 		}
