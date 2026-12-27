@@ -46,6 +46,8 @@ export type MoodleAuthChannelMessage =
 	| { type: 'ready'; state: string }
 	| { type: 'tokens'; tokens: MoodleTokens; state?: string }
 	| { type: 'error'; code: ElearningErrorCode; state?: string }
+	/** The student left the sign-in without signing in: nothing failed, and nothing is coming. */
+	| { type: 'given_up'; state?: string }
 	| { type: 'ack'; state?: string }
 	/** Said at once by the tab taking the tokens, before its storage work: the sign-in waits for its `ack`. */
 	| { type: 'taking'; state: string }

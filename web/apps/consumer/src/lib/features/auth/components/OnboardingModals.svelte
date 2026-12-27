@@ -393,6 +393,7 @@
 					await flow.completeElearning(tokens);
 				}}
 				onerror={(code) => flow.failMoodle(code)}
+				ongivenup={() => flow.leftMoodle()}
 			/>
 		{/if}
 	{/if}

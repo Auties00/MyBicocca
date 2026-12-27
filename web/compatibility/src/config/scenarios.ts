@@ -644,6 +644,24 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// Given up: the app's own way back, above the university's page, closes the sign-in's tab (or, in
+		// the page itself, goes back), and the onboarding shows its step again, not waiting.
+		name: 'sign-in-given-up',
+		prod: true,
+		route: 'login',
+		steps: [
+			...toEsse3Signed,
+			next('Accedi con UniMiB'),
+			toSignIn,
+			see('input[name=j_username]'),
+			press('main.remote-tab button', 'Torna all’app'),
+			tab('page'),
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			gone(DIALOG),
+			title('Collega E-Learning')
+		]
+	},
+	{
 		// The demo's own first launch: a palette and the dark theme chosen on the way, every service left
 		// for later, into the calendar with the demo student's lessons.
 		name: 'onboarding',
@@ -784,7 +802,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// Left on the way: Back from E-Learning's sign-in, opened in the same tab, comes back to its step
 		// in the onboarding with what was done before it kept, and the hand-off's state gone from the
-		// address; one Back more is the courses' last year.
+		// address; so does the sign-in's own way back to the app. One Back more is the courses' last year.
 		name: 'sign-in-same-tab-abandoned',
 		prod: true,
 		noWindows: true,
@@ -795,6 +813,11 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			at('^/login/moodle-remote$'),
 			see('main.remote-tab'),
 			{ do: 'back' },
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			title('Collega E-Learning'),
+			next('Accedi con UniMiB'),
+			at('^/login/moodle-remote$'),
+			press('main.remote-tab button', 'Torna all’app'),
 			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
 			title('Collega E-Learning'),
 			{ do: 'back' },

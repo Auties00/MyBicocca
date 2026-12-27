@@ -15,6 +15,7 @@
 		acknowledges,
 		failureAddress,
 		finishSignIn,
+		giveUpSignIn,
 		MOODLE_TAKING_TIMEOUT_MS,
 		readSignInQuery,
 		type SignInOutcome
@@ -28,7 +29,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 
-	type TabPhase = 'checking' | 'browsing' | 'closing' | 'delivered' | 'no_opener';
+	type TabPhase = 'checking' | 'browsing' | 'closing' | 'delivered' | 'no_opener' | 'given_up';
 
 	/*
 	 * The one-time state this sign-in was opened with, the onboarding to go back to (checked) and
@@ -60,6 +61,8 @@
 	 * back to shows it. So the wait for one is short.
 	 */
 	const FAILURE_ANSWER_MS = 350;
+	/* The same for a sign-in given up: a tab asleep hears of it once it wakes. */
+	const GIVEN_UP_ANSWER_MS = 350;
 	const FAILURE_CLOSE_GRACE_MS = 150;
 
 	/* Stops waiting for answers as the page goes. */
@@ -85,7 +88,8 @@
 				endBack = backFromSignIn(outcome.to, BACK_GRACE_MS);
 				break;
 			case 'no_opener':
-				phase = 'no_opener';
+			case 'given_up':
+				phase = outcome.kind;
 				break;
 			default:
 				outcome satisfies never;
@@ -133,6 +137,33 @@
 		});
 	}
 
+	function openerOpen(): boolean {
+		try {
+			const opener = window.opener as Window | null;
+			return opener !== null && !opener.closed;
+		} catch {
+			return false;
+		}
+	}
+
+	/* Without signing in: not a failure, and never while the tokens are on their way. */
+	function handleGiveUp(): void {
+		if (phase !== 'browsing') return;
+		phase = 'closing';
+		const { state } = handoff;
+		void giveUpSignIn(handoff, resolve('calendar'), {
+			told: () => tell({ type: 'given_up', ...(state ? { state } : {}) }, GIVEN_UP_ANSWER_MS),
+			openerOpen,
+			close: () =>
+				new Promise((stillHere) => {
+					window.close();
+					graceTimer = setTimeout(stillHere, CLOSE_GRACE_MS);
+				})
+		}).then((outcome) => {
+			if (!leaving.signal.aborted) apply(outcome);
+		});
+	}
+
 	onDestroy(() => {
 		leaving.abort();
 		clearTimeout(graceTimer);
@@ -146,7 +177,11 @@
 
 {#if phase === 'browsing'}
 	<main id="main" class="remote-tab" data-page-fill="viewport">
-		<MoodleRemoteBrowser onauthenticated={handleAuthenticated} onerror={handleError} />
+		<MoodleRemoteBrowser
+			onauthenticated={handleAuthenticated}
+			onerror={handleError}
+			ongiveup={handleGiveUp}
+		/>
 	</main>
 {:else if phase === 'closing' || phase === 'checking'}
 	<main id="main" class="remote-tab" data-page-fill="viewport"></main>
@@ -167,8 +202,16 @@
 			{:else}
 				<span class="badge warn"><IconWarning aria-hidden="true" /></span>
 				<h1>{m.onboarding_elearning_undelivered_title()}</h1>
-				<p>{m.onboarding_elearning_undelivered_body()}</p>
-				<Button variant="solid" href={resolve('login')} data-sveltekit-reload>
+				<p>
+					{phase === 'given_up'
+						? m.onboarding_elearning_given_up_body()
+						: m.onboarding_elearning_undelivered_body()}
+				</p>
+				<Button
+					variant="solid"
+					href={phase === 'given_up' ? resolve('calendar') : resolve('login')}
+					data-sveltekit-reload
+				>
 					{m.auth_back_to_app()}
 				</Button>
 			{/if}

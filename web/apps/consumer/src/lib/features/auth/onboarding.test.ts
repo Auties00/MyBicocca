@@ -394,6 +394,19 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		);
 	});
 
+	it('shows the step again once the sign-in is given up, ready for another under the same state', async () => {
+		const { browser, flow, state } = await launched({} as Window);
+		flow.leftMoodle();
+		expect(flow.moodleModalOpen).toBe(false);
+		expect(flow.moodlePopup).toBeNull();
+		expect(flow.elearningError).toBeNull();
+		expect(flow.step).toBe('elearning');
+
+		flow.openMoodleAuth();
+		expect(opened(browser.open.mock.calls[1][0]).state).toBe(state);
+		expect(flow.moodleModalOpen).toBe(true);
+	});
+
 	it('opens the sign-in at once under the state, bound to this onboarding', async () => {
 		const { browser, flow, state, back, same } = await launched({} as Window);
 		expect(state).not.toBe('');

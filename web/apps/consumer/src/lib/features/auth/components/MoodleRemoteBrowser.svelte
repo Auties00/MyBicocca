@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import IconArrowLeft from '~icons/ph/arrow-left';
 	import {
 		MOODLE_BROWSER_SESSION_PATH,
 		clampViewport,
@@ -9,6 +10,7 @@
 	} from '@mybicocca/relay/browser-protocol';
 	import type { ElearningErrorCode, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from '#lib/ui/Button.svelte';
 	import { DomMirrorController } from '../domMirrorClient.ts';
 	import { GOING_AWAY, LeaveHold } from '../leaveHold.ts';
 
@@ -20,9 +22,11 @@
 		 * its tokens; `code` is what the page that opened the sign-in is told.
 		 */
 		onerror?: (message: string, code: ElearningErrorCode) => void;
+		/** Called when the student goes back to the app without signing in. */
+		ongiveup: () => void;
 	}
 
-	let { onauthenticated, onerror }: Props = $props();
+	let { onauthenticated, onerror, ongiveup }: Props = $props();
 
 	let stageEl = $state<HTMLDivElement>();
 	let mirrorHostEl = $state<HTMLDivElement>();
@@ -109,6 +113,8 @@
 	}
 
 	let hasPainted = $state(false);
+	/* Signed in, and the tokens on their way: too late to give up, and an end comes by itself. */
+	let completing = $state(false);
 
 	let remoteWidth = 420;
 	let remoteHeight = 640;
@@ -185,6 +191,7 @@
 		failed = false;
 		authenticated = false;
 		hasPainted = false;
+		completing = false;
 
 		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 		if (runId !== activeRun || destroyed || !mirrorHostEl) return;
@@ -282,6 +289,9 @@
 			}
 
 			case 'status':
+				completing = msg.phase === 'completing';
+				break;
+
 			case 'nav':
 				break;
 
@@ -437,6 +447,12 @@
 />
 
 <div class="remote-browser">
+	<!-- A page opened from an iPhone's Home Screen has no bar of the browser's, and nothing else closes it. -->
+	<div class="app-bar">
+		<Button variant="ghost" icon={IconArrowLeft} loading={completing} onclick={() => ongiveup()}>
+			{m.auth_back_to_app()}
+		</Button>
+	</div>
 	<div class="stage" bind:this={stageEl}>
 		<div class={['mirror-host', { visible: hasPainted }]} bind:this={mirrorHostEl}></div>
 
@@ -459,13 +475,27 @@
 		inset-inline: 0;
 		inset-block-start: var(--vv-top, 0px);
 		display: grid;
-		grid-template-rows: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
 		inline-size: 100%;
-		padding: var(--safe-top) var(--safe-right) var(--sheet-safe-bottom) var(--safe-left);
+		padding: 0 var(--safe-right) var(--sheet-safe-bottom) var(--safe-left);
 		background: #fff;
 		color-scheme: light;
 		overflow: hidden;
+	}
+
+	/*
+	 * The app's own row, above the university's page and never over it: the stage below is what is
+	 * left, and the page is laid out for that. Its colours are a pair, whichever theme they are of.
+	 */
+	.app-bar {
+		display: flex;
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: calc(4px + var(--safe-top)) calc(4px + var(--safe-right)) 4px
+			calc(4px + var(--safe-left));
+		border-block-end: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
 	}
 
 	.stage {

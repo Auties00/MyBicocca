@@ -33,6 +33,8 @@
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
 		/** Called, by its code, when the sign-in fails or its tokens can't be taken. */
 		onerror?: (code: ElearningErrorCode | 'unknown') => void;
+		/** Called when the student left the sign-in without signing in; by default it can be opened again here. */
+		ongivenup?: () => void;
 		/** Says how the sign-in works; left out where the window around it already does. */
 		intro?: boolean;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
@@ -76,6 +78,7 @@
 	let {
 		onauthenticated,
 		onerror,
+		ongivenup,
 		intro = true,
 		initialPopup = null,
 		launch = launchOwn,
@@ -92,6 +95,8 @@
 	let closePollTimer: ReturnType<typeof setInterval> | undefined;
 	let closeGraceTimer: ReturnType<typeof setTimeout> | undefined;
 	let handled = false;
+	/* A sign-in of this flow was given up while the window opened last still stood. */
+	let leftOne = false;
 	/* This tab has the sign-in: a sign-in tab asking again is answered, so it never says it was lost. */
 	let delivered = false;
 
@@ -116,7 +121,9 @@
 					stopWatchingPopup();
 					// Brief grace window in case the tab closed right as the callback finished.
 					closeGraceTimer = setTimeout(() => {
-						if (!handled && stage === 'waiting') popupClosedEarly = true;
+						if (handled || stage !== 'waiting') return;
+						if (leftOne) giveUp();
+						else popupClosedEarly = true;
 					}, 500);
 				}
 			} catch {
@@ -125,7 +132,31 @@
 		}, 700);
 	}
 
+	function popupOpen(): boolean {
+		try {
+			return activePopup !== null && !activePopup.closed;
+		} catch {
+			return false;
+		}
+	}
+
+	/* Nothing failed: no message, and the sign-in may be opened again. */
+	function giveUp(): void {
+		stopWatchingPopup();
+		try {
+			activePopup?.close();
+		} catch {
+			// Ignore cross-origin close restrictions.
+		}
+		activePopup = null;
+		leftOne = false;
+		popupClosedEarly = false;
+		if (ongivenup) ongivenup();
+		else stage = 'ready';
+	}
+
 	function launchRemote(): void {
+		leftOne = false;
 		popupClosedEarly = false;
 		authError = null;
 		stage = 'waiting';
@@ -227,6 +258,13 @@
 					break;
 				case 'error':
 					handleRemoteError(action.code, reply);
+					break;
+				case 'given_up':
+					reply();
+					if (handled || taking.size > 0 || stage !== 'waiting') break;
+					// An earlier sign-in, or this one heard on the channel first: the window decides.
+					if (!action.own && popupOpen()) leftOne = true;
+					else giveUp();
 					break;
 				case 'ignore':
 					break;

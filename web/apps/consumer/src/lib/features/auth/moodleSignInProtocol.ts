@@ -121,7 +121,9 @@ export type SignInOutcome =
 	| { kind: 'close' }
 	| { kind: 'return'; to: string }
 	| { kind: 'back'; to: string }
-	| { kind: 'no_opener' };
+	| { kind: 'no_opener' }
+	/** Given up, and still here: this page would not close, and the one that opened it is there. */
+	| { kind: 'given_up' };
 
 export interface SignInDelivery {
 	/** Seals the tokens under the state (`leaveTokens`). */
@@ -158,6 +160,33 @@ export async function finishSignIn(
 	if (sameTab && returnPath !== null) return { kind: 'back', to: returnPath };
 	if (await delivery.acknowledged(state, MOODLE_ACK_TIMEOUT_MS)) return { kind: 'close' };
 	return returnPath === null ? { kind: 'no_opener' } : { kind: 'return', to: returnPath };
+}
+
+export interface GivingUp {
+	/** Tells the tab that opened the sign-in: whether it answers. */
+	told: () => Promise<boolean>;
+	/** Whether the window that opened this one is still there, awake or not. */
+	openerOpen: () => boolean;
+	/** Closes this page; it comes back only where the page is still there. */
+	close: () => Promise<void>;
+}
+
+/**
+ * What the sign-in page does when the student leaves it without signing in: back in this tab's own
+ * history when it came from there; else it tells the tab waiting for it and closes. Where it does not
+ * close, it goes to the app (`home`, or the onboarding it came from) in this very tab, but only with
+ * no MyBicocca behind it: a second one is never opened by itself.
+ */
+export async function giveUpSignIn(
+	{ returnPath, sameTab }: SignInHandoff,
+	home: string,
+	{ told, openerOpen, close }: GivingUp
+): Promise<SignInOutcome> {
+	const to = returnPath ?? home;
+	if (sameTab) return { kind: 'back', to };
+	const answered = await told();
+	await close();
+	return answered || openerOpen() ? { kind: 'given_up' } : { kind: 'return', to };
 }
 
 /**
@@ -213,6 +242,8 @@ export type SignInMessageAction =
 	| { kind: 'take'; state: string }
 	| { kind: 'tokens'; tokens: MoodleTokens; state?: string }
 	| { kind: 'error'; code: ElearningErrorCode | 'unknown'; state?: string }
+	/** `own`: said by the window this tab opened last, not by an earlier sign-in still open. */
+	| { kind: 'given_up'; own: boolean; state?: string }
 	| { kind: 'ignore' };
 
 /**
@@ -242,6 +273,10 @@ export function routeSignInMessage(
 		const ours = state === undefined ? fromOwnPopup : accepts(state);
 		const code = typeof msg.code === 'string' && isErrorCode(msg.code) ? msg.code : 'unknown';
 		return ours ? { kind: 'error', code, state } : { kind: 'ignore' };
+	}
+	if (msg.type === 'given_up') {
+		const ours = state === undefined ? fromOwnPopup : accepts(state);
+		return ours ? { kind: 'given_up', own: fromOwnPopup, state } : { kind: 'ignore' };
 	}
 	return { kind: 'ignore' };
 }

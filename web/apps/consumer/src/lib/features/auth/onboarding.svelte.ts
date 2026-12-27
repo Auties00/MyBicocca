@@ -777,6 +777,16 @@ export class OnboardingController {
 		this.moodleModalOpen = true;
 	}
 
+	/**
+	 * The sign-in left without signing in: the step as it was, its sheet closed, as when this tab comes
+	 * back from one. Its state stays, for the next.
+	 */
+	leftMoodle(): void {
+		if (this.elearningStatus === 'loading' || this.elearningStatus === 'connected') return;
+		this.moodlePopup = null;
+		this.moodleModalOpen = false;
+	}
+
 	/** No window for the sign-in, and nothing kept for this tab to go there itself: said plainly. */
 	#noWindow(): void {
 		this.moodlePopup = null;

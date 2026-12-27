@@ -5,12 +5,14 @@ import {
 	elearningErrorCode,
 	failureAddress,
 	finishSignIn,
+	giveUpSignIn,
 	onePerKey,
 	readSignInQuery,
 	remoteLoginUrl,
 	resumePath,
 	routeSignInMessage,
 	safeReturnPath,
+	type GivingUp,
 	type SignInDelivery
 } from './moodleSignInProtocol.ts';
 
@@ -198,6 +200,59 @@ describe('finishSignIn', () => {
 	});
 });
 
+describe('giveUpSignIn', () => {
+	const page = (answered: boolean, open: boolean) => {
+		const done: string[] = [];
+		const fake: GivingUp = {
+			told: async () => {
+				done.push('told');
+				return answered;
+			},
+			openerOpen: () => open,
+			close: async () => void done.push('close')
+		};
+		return { done, fake };
+	};
+	const handoff = { state: 'abc', returnPath: '/login?moodle_state=abc', sameTab: false };
+
+	it('tells the tab waiting for it, then closes', async () => {
+		const { done, fake } = page(true, true);
+		await giveUpSignIn(handoff, '/calendar', fake);
+		expect(done).toEqual(['told', 'close']);
+	});
+
+	it('opens no second MyBicocca where it does not close and the first is there, awake or not', async () => {
+		for (const [answered, open] of [
+			[true, true],
+			[true, false],
+			[false, true]
+		] as const) {
+			expect(await giveUpSignIn(handoff, '/calendar', page(answered, open).fake)).toEqual({
+				kind: 'given_up'
+			});
+		}
+	});
+
+	it('goes to the app in this tab where it does not close and no other is there', async () => {
+		expect(await giveUpSignIn(handoff, '/calendar', page(false, false).fake)).toEqual({
+			kind: 'return',
+			to: '/login?moodle_state=abc'
+		});
+		expect(
+			await giveUpSignIn({ ...handoff, returnPath: null }, '/calendar', page(false, false).fake)
+		).toEqual({ kind: 'return', to: '/calendar' });
+	});
+
+	it('goes back in this tab when it came from there, telling and closing nothing', async () => {
+		const { done, fake } = page(false, false);
+		expect(await giveUpSignIn({ ...handoff, sameTab: true }, '/calendar', fake)).toEqual({
+			kind: 'back',
+			to: '/login?moodle_state=abc'
+		});
+		expect(done).toEqual([]);
+	});
+});
+
 describe('the messages of a sign-in', () => {
 	const mine = (state: string) => state === 'mine';
 
@@ -252,6 +307,22 @@ describe('the messages of a sign-in', () => {
 				state: undefined
 			});
 		}
+	});
+
+	it('takes a sign-in as given up for its own state, or from its own window, and says which', () => {
+		const left = { type: 'given_up' };
+		for (const own of [true, false]) {
+			expect(routeSignInMessage({ ...left, state: 'mine' }, mine, own)).toEqual({
+				kind: 'given_up',
+				own,
+				state: 'mine'
+			});
+			expect(routeSignInMessage({ ...left, state: 'other' }, mine, own)).toEqual({
+				kind: 'ignore'
+			});
+		}
+		expect(routeSignInMessage(left, mine, true)).toEqual({ kind: 'given_up', own: true });
+		expect(routeSignInMessage(left, mine, false)).toEqual({ kind: 'ignore' });
 	});
 
 	it('ignores answers and anything else', () => {

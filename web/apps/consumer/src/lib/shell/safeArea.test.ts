@@ -43,6 +43,7 @@ describe('beside the camera of a phone on its side', () => {
 	});
 
 	it.each([
+		['lib/features/auth/components/MoodleRemoteBrowser.svelte', '.app-bar'],
 		['lib/features/quiz/components/AttemptBar.svelte', '.bar'],
 		['lib/features/quiz/components/AttemptDock.svelte', '.dock'],
 		['lib/features/course/components/video/VideoPlayer.svelte', '.bar'],
