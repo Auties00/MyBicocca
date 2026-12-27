@@ -593,6 +593,42 @@ describe("app.html's guard asks the server before it reloads", () => {
 		expect(page.storage.getItem('mybicocca:auto-reloads')).toBeNull();
 	});
 
+	it('takes a rejection with no reason in a page being left for its code cut off, and keeps it from the report', async () => {
+		// Firefox 162 for Android: the page left 100 ms after its start rejected twice with nothing
+		// (android-29-phone-firefox-3-part1, first wave); the desktop's names the module cut off.
+		for (const leaving of [true, false]) {
+			const page = open();
+			if (leaving) page.dispatch('beforeunload');
+			let prevented = 0;
+			for (let k = 0; k < 2; k++)
+				page.dispatch('unhandledrejection', {
+					reason: undefined,
+					preventDefault: () => prevented++
+				});
+			if (leaving) page.dispatch('pagehide');
+			await page.wait(60_000);
+			// Leaving: taken in hand, nothing reloaded. Staying: none of its business, as before.
+			expect(prevented).toBe(leaving ? 2 : 0);
+			expect(page.reloads).toBe(0);
+		}
+	});
+
+	it('takes it so too in a tab whose start was repaired before: no message over a page being left', async () => {
+		const storage = memoryStorage();
+		storage.setItem('mybicocca:preload-reload-for', '-');
+		const page = open({ storage });
+		page.dispatch('beforeunload');
+		let prevented = 0;
+		for (let k = 0; k < 2; k++)
+			page.dispatch('unhandledrejection', { reason: undefined, preventDefault: () => prevented++ });
+		expect(prevented).toBe(2);
+		expect(page.failed.hidden).toBe(true);
+		page.dispatch('pagehide');
+		await page.wait(1000);
+		expect(page.failed.hidden).toBe(true);
+		expect(page.reloads).toBe(0);
+	});
+
 	it('says so where nothing shows after 2 s without an answer, and reloads once one comes', async () => {
 		const page = open();
 		page.cut();

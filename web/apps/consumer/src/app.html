@@ -354,7 +354,12 @@
 				// The last are Safari's words for a file that came as a page (CODE_NOT_LOADED there).
 				var lostCode =
 					/dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type/i;
-				if (!lostCode.test(message)) return;
+				/* Firefox rejects an import it cancels with no reason at all (its source: ModuleLoaderBase, a
+				   load "Canceled"), as the page leaves; only an import that failed to arrive names its module.
+				   Seen on Android: twice "undefined" 127 ms after a page left 100 ms after its start (Firefox
+				   162, 26 December 2026). Taken as code cut off while the page leaves, never otherwise. */
+				var cutLeaving = reason === undefined && (leaving.since || leaving.gone);
+				if (!lostCode.test(message) && !cutLeaving) return;
 				if (window.__mybicoccaReloading) {
 					lost = true;
 					return event.preventDefault();
@@ -434,7 +439,10 @@
 				try {
 					before = sessionStorage.getItem(triedKey) || '';
 					tried = before.split(' ').filter(Boolean);
-					if (tried.length && (!code || tried.length >= 6 || tried.indexOf(code) >= 0))
+					if (
+						tried.length &&
+						((!code && !cutLeaving) || tried.length >= 6 || tried.indexOf(code) >= 0)
+					)
 						return giveUp();
 					sessionStorage.setItem(key, sessionStorage.getItem(key) || '0');
 				} catch (e) {
