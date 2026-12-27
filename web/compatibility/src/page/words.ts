@@ -61,3 +61,23 @@ export function* brokenWords(e: Element): Generator<string> {
 		yield `${MISSING} "${found[1]}" in ${name ? `the ${name} of ` : ''}${whose}${whose.includes(near) ? '' : `: "${near}"`}`;
 	}
 }
+
+/** The page's own area: the Profile's in its pane over the calendar, else `main`. */
+const area = () => document.querySelector('dialog[open] .profile') ?? document.querySelector('main');
+
+/** Whether an element has a place a person sees: not the 1 px a text for screen readers alone has. */
+function seen(e: Element) {
+	const r = e.getBoundingClientRect();
+	return met(e) && r.width > 1 && r.height > 1;
+}
+
+/** The texts the page's own area shows besides its heading, an element's own text each. */
+export function mainTexts(): string[] {
+	const texts: string[] = [];
+	for (const e of area()?.querySelectorAll('*') ?? []) {
+		if (e.closest(CODE) || e.closest('h1') || !seen(e)) continue;
+		const own = ownWords(e);
+		if (own) texts.push(own);
+	}
+	return texts;
+}

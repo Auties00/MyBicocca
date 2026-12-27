@@ -2783,6 +2783,17 @@ for (const browserName of browsers)
 			assert.equal((await words('main button')).length, 1, 'the title of the page counts whatever is looked at');
 		});
 
+		test('mainTexts: what the page shows besides its heading', async () => {
+			await open('words');
+			const texts = await call('mainTexts');
+			assert.ok(texts.includes('Paga') && texts.some((text) => text.startsWith('Annullato')), texts.join(' | '));
+			assert.ok(!texts.includes('Tasse') && !texts.includes('NaN €'), 'neither its heading nor what is hidden');
+			await browser.execute(() => {
+				for (const e of document.querySelectorAll<HTMLElement>('main > :not(h1)')) e.style.setProperty('display', 'none', 'important');
+			});
+			assert.deepEqual(await call('mainTexts'), [], 'nothing where only the heading is left');
+		});
+
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {
 			await open('checks');
 			const has = await browser.execute(() => {

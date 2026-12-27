@@ -72,6 +72,7 @@ import {
 import { screenful, textSpacing } from './spacing.ts';
 import { sweep } from './sweep.ts';
 import { translate } from './translate.ts';
+import { mainTexts } from './words.ts';
 
 export const api = {
 	// The contract's core: finding a control, and the marks native taps look for.
@@ -97,6 +98,7 @@ export const api = {
 	rootSize,
 	smallTexts,
 	iconSize,
+	mainTexts,
 	still,
 	inspect,
 	turnMessage,
