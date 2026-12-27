@@ -66,6 +66,12 @@ class Fake {
 		log('restart ends');
 	};
 	reopen = async () => {};
+	covered = which === 'covered' ? "The screen does not show the browser's page" : undefined;
+	notShown = () => {
+		const why = this.covered;
+		this.covered = undefined;
+		return why;
+	};
 	close = async () => log('close');
 }
 
@@ -187,6 +193,24 @@ if (which === 'stopped') {
 	scenario('never runs', async (_t, c) => {
 		await c.device.open('x');
 	});
+}
+
+if (which === 'covered') {
+	scenario('runs all the same', async (_t, c) => {
+		await c.device.open('x');
+	});
+	scenario('restarted under a window', async () => {
+		fake.covered = 'Covered after the restart';
+	});
+	scenario('fails by itself there', async () => {
+		fake.covered = 'Covered again';
+		throw Error('the press did not land');
+	});
+	scenario('skips there', async () => {
+		fake.covered = 'Covered, then skipped';
+		skip('no hinge to fold');
+	});
+	scenario('after', async () => {});
 }
 
 if (which === 'flaky-start') {

@@ -27,6 +27,7 @@ import {
 	type Display,
 	type Size
 } from './display.ts';
+import { clearDesktop, isHostedWindows } from './desktop.ts';
 import {
 	ensureScreen,
 	holding,
@@ -413,6 +414,7 @@ export async function provision(
 			installed,
 			await windowsScreen(target.kind === 'desktop' ? target.scale : 1, cacheDir)
 		);
+	if (system && isHostedWindows()) await clearDesktop({ x: 0, y: 0, ...(installed.screen ?? readDisplay().current) });
 	// A Mac's display, set to a mode that holds the suite's windows; none does, and the target fails here (macDisplay.ts).
 	if (system && process.platform === 'darwin') installed.screen = macScreen(target.id);
 	if (system) {

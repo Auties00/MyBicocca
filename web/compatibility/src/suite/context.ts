@@ -452,7 +452,12 @@ export function start(name = 'the browser starts') {
 		);
 		t.diagnostic(`The app: production ${c.site.versions.prod ?? 'with no version'}, demo ${c.site.versions.demo ?? 'with no version'}`);
 		for (const note of c.device.startNotes?.() ?? []) t.diagnostic(note);
+		// The browser runs, with something over it: said and failed here, and the scenarios after it still
+		// run, each to fail or pass by itself.
+		const hidden = c.device.notShown?.();
+		if (hidden) await quietly(() => hooks.failed(name, Error(hidden), c), 'failed');
 		await quietly(() => hooks.finished(name, c), 'finished');
+		if (hidden) throw Error(hidden);
 	});
 }
 
@@ -528,12 +533,23 @@ export function scenario(
 			// can be asked: not the API 28 image's Chrome 69, whose screen alone is read.
 			const site = c.target.kind === 'android' && !imageChromeBelow(c.target) ? await askedSite(lease) : undefined;
 			await begun();
+			let hidden: string | undefined;
+			let skipped: Error | undefined;
 			try {
 				await run(t, view(c, lease, () => live));
+			} catch (error) {
+				// Kept until it is known whether the screen showed the browser: a skip would hide that it did not.
+				if (!(error instanceof Skip || error instanceof Unsupported)) throw error;
+				skipped = error;
 			} finally {
+				// A restart before or during the scenario that the screen never showed.
+				hidden = live ? lease.notShown?.() : undefined;
+				if (hidden) t.diagnostic(hidden);
 				for (const note of lease.actionNotes?.() ?? []) t.diagnostic(note);
 				if (site !== undefined && live) t.diagnostic(siteNote(site, await askedSite(lease)));
 			}
+			if (hidden) throw Error(hidden);
+			if (skipped) throw skipped;
 			// On iOS what of the browser's own a scenario leaves over the page (a sheet, an alert, a menu)
 			// is its finding: closed only by the next reset, it would otherwise pass unseen.
 			if (c.target.kind === 'ios' && lease.popups) {

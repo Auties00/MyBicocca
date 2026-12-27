@@ -199,6 +199,8 @@ export interface Device {
 	systemState?: () => Promise<{ browser: string; resumed: string | null; windows: string[]; events: string[] }>;
 	/** What the browser's start needed besides opening the address (a question answered, the browser brought forward), for the report. */
 	startNotes?: () => string[];
+	/** Why the browser's last start was not proven on the screen (Windows: another program's window over it); said once, and it fails the scenario it is said to. */
+	notShown?: () => string | undefined;
 	/** What the last reset found worth saying with the scenario that follows it (Android: the system started again). */
 	resetNotes?: () => string[];
 	/** What the device did of its own during the scenario, worth saying with it (Android: a first swipe made again); taken once. */

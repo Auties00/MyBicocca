@@ -108,3 +108,28 @@ describe('a swipe in screen pixels on a window', () => {
 		await assert.rejects(swipe(w as never, { x: 300, y: 700 }, { x: 300, y: 400 }, 300), /none was/);
 	});
 });
+
+describe('a control that the screen does not show', () => {
+	onGitHub();
+	const covered = () => {
+		const { w } = window();
+		const png = new PNG({ width: 1280, height: 960 });
+		png.data.fill(245);
+		w.screenshot = async () => PNG.sync.write(png);
+		return w as typeof w & { overIt?(): Promise<string[]> };
+	};
+
+	it('is refused, with the window of another program that lies over the browser', async () => {
+		const w = covered();
+		w.overIt = async () => ['Setup "Choose privacy settings" (B, 2560×1600 at 0,0)'];
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: over the browser lies Setup "Choose privacy settings".*"missing":true/);
+	});
+
+	it('is refused as well when no window lies over it, or none can be listed', async () => {
+		const w = covered();
+		w.on = async () => ({ getWindowRect: async () => ({ x: 0, y: 0, width: 1280, height: 1000 }) }) as never;
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"missing":true/);
+		w.overIt = async () => Promise.reject(Error('no list'));
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"missing":true/);
+	});
+});

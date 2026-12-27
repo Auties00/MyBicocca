@@ -120,6 +120,18 @@ test('a browser that did not start fails the first scenario and the rest as not 
 	assert.match(by('never runs')!.error!, /^Not run: .*did not start: no browser here/);
 });
 
+test('a browser that runs under another window fails its start by name, and the rest runs', async () => {
+	const { by, lines } = await runCase('covered');
+	assert.match(by('the browser starts')!.error!, /^The screen does not show/);
+	assert.ok(lines.some((l) => l.startsWith('hook failed the browser starts: The screen does not show')), lines.join('\n'));
+	assert.deepEqual(lines.filter((l) => l.startsWith('launch ')), ['launch 1']);
+	assert.equal(by('runs all the same')?.status, 'pass');
+	assert.equal(by('restarted under a window')?.error, 'Covered after the restart');
+	assert.equal(by('fails by itself there')?.error, 'the press did not land');
+	assert.equal(by('skips there')?.error, 'Covered, then skipped');
+	assert.equal(by('after')?.status, 'pass', 'said once');
+});
+
 test('a browser whose first start fails is started once more, before any scenario, and only once', async () => {
 	const { by, lines } = await runCase('flaky-start');
 	assert.equal(by('the browser starts')?.status, 'pass');

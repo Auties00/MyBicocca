@@ -46,6 +46,7 @@ import { CdpTarget, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
 import { closedItself, isDead } from './errors.ts';
+import { ERASE_PROOF, isHostedWindows, NotShown, overBrowser, PAINT_PROOF, provenOnScreen, staysOver } from './desktop.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { ABANDON, checkpoint, lease } from './lease.ts';
@@ -184,6 +185,8 @@ class Desktop implements DesktopDevice {
 	/** Where the viewport starts in the window, in CSS pixels, measured at start. */
 	#bars = { left: 0, top: 0 };
 	#startNotes: string[] = [];
+	/** Why the last start was not proven on the screen, until it is asked for (Device.notShown). */
+	#notShown?: string;
 	#launches = 0;
 	/** Starts asked for, so that one given up on knows it. */
 	#starts = 0;
@@ -264,7 +267,8 @@ class Desktop implements DesktopDevice {
 				this.guard(() => settings.change(this, changes, () => this.relaunch()));
 		this.popups = {
 			answer: () => this.guard(() => this.#windows.answer()),
-			windows: () => this.guard(async () => (await this.#windows.others()).map((w) => w.name))
+			// WebDriver lists the browser's own windows only: another program's over them is Windows' to name.
+			windows: () => this.guard(async () => [...(await this.#windows.others()).map((w) => w.name), ...(await staysOver(() => this.overIt()))])
 		};
 		if (this.engine !== 'safari') this.inspect = (url) => this.guard(() => readPage(this, url));
 		this.opened = (expect) => this.guard(() => this.openedTab(expect));
@@ -523,6 +527,14 @@ class Desktop implements DesktopDevice {
 		this.#startNotes = [];
 		if (this.engine === 'safari') await this.#settings.measureMin(s, this.usual);
 		else if (!this.#app) await this.checkScreen();
+		if (!this.options.headless && !this.#app && isHostedWindows()) {
+			this.#notShown = undefined;
+			const late = await this.#proveOnScreen(s).catch((error: unknown) => {
+				if (!(error instanceof NotShown)) throw error;
+				this.#notShown = error.message;
+			});
+			if (late) this.#startNotes.push(late);
+		}
 		await this.#settings.emulate(this);
 		if (this.viewport || this.#settings.current.zoom !== 100)
 			await this.#settings.resize(this, this.viewport);
@@ -546,6 +558,41 @@ class Desktop implements DesktopDevice {
 			this.#startNotes.push(note);
 			if (this.#launches > 1) console.log(`opera started again: ${note}`);
 		}
+	}
+
+	/** Proves that the screen shows this browser's page, on the blank tab, where nothing can cover the markers. */
+	#proveOnScreen(s: Session): Promise<string | undefined> {
+		return provenOnScreen({
+			paint: () => s.executeScript(PAINT_PROOF, []),
+			erase: () => s.executeScript(ERASE_PROOF, []),
+			picture: async () => grabStill(await this.#place(s)),
+			over: () => this.overIt()
+		});
+	}
+
+	/** Where the browser's window is on the screen, in its pixels. */
+	async #place(s: Session): Promise<Region> {
+		const rect = await s.getWindowRect();
+		return {
+			x: Math.max(0, Math.round(rect.x * this.scale)),
+			y: Math.max(0, Math.round(rect.y * this.scale)),
+			width: Math.round(rect.width * this.scale),
+			height: Math.round(rect.height * this.scale)
+		};
+	}
+
+	/** The windows of other programs that lie over this one (desktop.ts): none but on a hosted Windows. */
+	async overIt(): Promise<string[]> {
+		if (this.options.headless || !isHostedWindows()) return [];
+		return overBrowser(this.target.browser, await this.#place(await this.on()));
+	}
+
+	/** Said once (Device.notShown). */
+	notShown(): string | undefined {
+		const o = this.#owner;
+		const why = o.#notShown;
+		o.#notShown = undefined;
+		return why;
 	}
 
 	/** What the last start needed besides opening the address, for the report (Device.startNotes). */
@@ -1070,16 +1117,7 @@ class Desktop implements DesktopDevice {
 		return this.guard(async () => {
 			const s = await this.on();
 			// The real screen only where nothing else is on it (film.ts); elsewhere the page's own picture.
-			if (of === 'screen' && !this.options.headless && screenMayBeFilmed()) {
-				const rect = await s.getWindowRect();
-				const region: Region = {
-					x: Math.max(0, Math.round(rect.x * this.scale)),
-					y: Math.max(0, Math.round(rect.y * this.scale)),
-					width: Math.round(rect.width * this.scale),
-					height: Math.round(rect.height * this.scale)
-				};
-				return grabStill(region);
-			}
+			if (of === 'screen' && !this.options.headless && screenMayBeFilmed()) return grabStill(await this.#place(s));
 			if (s.isBidi) {
 				const { data } = await s.browsingContextCaptureScreenshot({
 					context: this.#handle,

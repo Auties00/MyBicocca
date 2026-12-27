@@ -34,6 +34,8 @@ export interface InputWindow {
 	screenshot(of: 'viewport' | 'screen'): Promise<Buffer>;
 	/** The page's real height in the window (a viewport emulated or not): settings.ts' `shownHeight`. */
 	shownHeight?(): Promise<number>;
+	/** The windows of other programs over this one, as text (desktop.ts). */
+	overIt?(): Promise<string[]>;
 }
 
 /**
@@ -101,7 +103,8 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 			});
 			return found.found;
 		}
-		const why = await clipped(w);
+		const over = (await w.overIt?.().catch(() => [])) ?? [];
+		const why = over.length ? `over the browser lies ${over.join('; ')}` : await clipped(w);
 		throw Error(
 			`${describeControl(what)} is not drawn where it can be pressed: ${why ? why + ': ' : ''}${JSON.stringify(found)}`
 		);
