@@ -8,12 +8,14 @@
 	import { tick, type Snippet } from 'svelte';
 	import Button from './Button.svelte';
 	import Self from './Confirm.svelte';
+	import Dialog from './Dialog.svelte';
 
 	interface Props {
 		open: boolean;
 		title: string;
 		/** What the button that goes ahead says, as a verb: "Delete for good". */
 		action: string;
+		cancel?: string;
 		danger?: boolean;
 		/** The dialog stays, with its buttons off, until this is done, and says so if it fails. */
 		onconfirm: () => void | Promise<void>;
@@ -21,18 +23,22 @@
 		children?: Snippet;
 	}
 
-	let { open = $bindable(), title, action, danger = false, onconfirm, children }: Props = $props();
+	let {
+		open = $bindable(),
+		title,
+		action,
+		cancel = 'Cancel',
+		danger = false,
+		onconfirm,
+		children
+	}: Props = $props();
 
-	const id = $props.id();
-	let dialog = $state<HTMLDialogElement>();
+	let actions = $state<HTMLElement>();
 	let busy = $state(false);
 	let problem = $state<string>();
 
 	$effect(() => {
-		if (open && !dialog?.open) {
-			problem = undefined;
-			dialog?.showModal();
-		} else if (!open && dialog?.open) dialog.close();
+		if (open) problem = undefined;
 	});
 
 	async function go() {
@@ -46,33 +52,23 @@
 		} finally {
 			busy = false;
 		}
+		if (!problem) return;
 		// The buttons lost it while they were off.
 		await tick();
-		dialog?.querySelector<HTMLElement>('.actions button')?.focus();
+		actions?.querySelector('button')?.focus();
 	}
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="{id}-title"
-	oncancel={(e) => busy && e.preventDefault()}
-	onclose={() => (open = false)}
-	onpointerdown={(e) => {
-		if (e.target === dialog && !busy) open = false;
-	}}
->
-	<div class="inside">
-		<h2 id="{id}-title">{title}</h2>
-		{@render children?.()}
-		{#if problem}<p class="problem" role="alert">That didn't work: {problem}</p>{/if}
-		<div class="actions">
-			<Button variant="quiet" disabled={busy} autofocus onclick={() => (open = false)}>
-				Cancel
-			</Button>
-			<Button variant={danger ? 'danger' : 'primary'} disabled={busy} onclick={go}>{action}</Button>
-		</div>
+<Dialog bind:open {title} mayClose={() => !busy}>
+	{@render children?.()}
+	{#if problem}<p class="problem" role="alert">That didn't work: {problem}.</p>{/if}
+	<div class="actions" bind:this={actions}>
+		<Button variant="quiet" disabled={busy} autofocus onclick={() => (open = false)}>
+			{cancel}
+		</Button>
+		<Button variant={danger ? 'danger' : 'primary'} disabled={busy} onclick={go}>{action}</Button>
 	</div>
-</dialog>
+</Dialog>
 
 {#snippet preview()}
 	<div style="display: flex; gap: 8px">
@@ -94,32 +90,6 @@
 {/snippet}
 
 <style>
-	dialog {
-		inline-size: min(420px, 100vw - 32px);
-		margin: auto;
-		border-radius: var(--r-lg);
-		background: var(--surface-raised);
-		color: var(--text);
-		box-shadow: var(--elev-overlay);
-	}
-
-	dialog::backdrop {
-		background: var(--scrim);
-	}
-
-	.inside {
-		display: grid;
-		gap: 12px;
-		padding: 22px 22px 18px;
-		color: var(--text-muted);
-		font: var(--type-ui);
-	}
-
-	h2 {
-		color: var(--text);
-		font: var(--type-title-m);
-	}
-
 	.problem {
 		color: var(--danger);
 	}
@@ -130,28 +100,5 @@
 		justify-content: flex-end;
 		gap: 8px;
 		margin-block-start: 8px;
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		dialog[open] {
-			animation: rise 180ms var(--ease-out);
-		}
-
-		dialog[open]::backdrop {
-			animation: appear 180ms;
-		}
-	}
-
-	@keyframes rise {
-		from {
-			opacity: 0;
-			translate: 0 10px;
-		}
-	}
-
-	@keyframes appear {
-		from {
-			opacity: 0;
-		}
 	}
 </style>

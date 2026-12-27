@@ -76,7 +76,7 @@
 		/>
 	</div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error}.</p>{/if}
 
 {#snippet preview()}
 	{@const b1 = { kind: 'beacon', id: 'b1', rev: 1, fields: { label: 'B1', status: 'mounted' } }}

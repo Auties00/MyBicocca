@@ -48,6 +48,7 @@
 	onkeydown={(e) => e.key === 'Escape' && shownTip.hide()}
 	onscrollcapture={() => shownTip.of && shownTip.hide()}
 	onresize={() => shownTip.hide()}
+	onpointerdowncapture={() => shownTip.hide()}
 />
 
 <!-- Controls have their own names, so this only repeats what a screen reader already says. -->

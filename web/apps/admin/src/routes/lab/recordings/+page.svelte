@@ -9,7 +9,7 @@
 
 <style>
 	main {
-		overflow-y: auto;
-		padding: 24px 16px;
+		min-block-size: 0;
+		min-inline-size: 0;
 	}
 </style>

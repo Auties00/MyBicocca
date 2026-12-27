@@ -5,7 +5,7 @@
 <script lang="ts">
 	/* eslint-disable svelte/prefer-svelte-reactivity -- built anew on each run, never changed in place */
 	import type { Edit, Item } from '@mybicocca/lab-server/protocol';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { hueOf, initials } from '#lib/ui/avatar.ts';
 	import { demoLab } from './demo.ts';
 	import {
@@ -56,6 +56,9 @@
 		extent,
 		framing,
 		fromScreen,
+		inView,
+		keptInView,
+		reveal,
 		stack,
 		stripAt,
 		toDrawing,
@@ -63,6 +66,7 @@
 		toScreen,
 		zoomed,
 		type Camera,
+		type Margin,
 		type Point,
 		type Strip
 	} from './stack.ts';
@@ -94,7 +98,7 @@
 	let ratio = $state(1);
 	const narrow = $derived(size.width <= 800);
 	/** Room for the controls that lie over the map. */
-	const margin = $derived(narrow ? NARROW : { ...WIDE, right: WIDE.right + cover });
+	const margin: Margin = $derived(narrow ? NARROW : { ...WIDE, right: WIDE.right + cover });
 	const middle = $derived({
 		x: (size.width - (narrow ? 0 : cover)) / 2,
 		y: size.height / 2
@@ -378,10 +382,43 @@
 
 	/** Whether the person has looked elsewhere than at the whole building. */
 	let looked = false;
+	let flight = 0;
+	/** Where the running flight ends. */
+	let heading: Camera | null = null;
+	/** The item it flies to, if it is for one. */
+	let aimed = '';
 
 	$effect(() => {
 		if (!looked && strips.length > 0 && size.width > 0)
 			camera = framing(extent(strips), size, margin);
+	});
+
+	let framed: { size: typeof size; margin: Margin; middle: Point } | null = null;
+
+	/** When the window changes, what was in the middle stays there and a chosen item stays in view. */
+	$effect(() => {
+		const now = { size, margin, middle };
+		untrack(() => {
+			const before = framed;
+			framed = now;
+			if (!before?.size.width || !now.size.width || !looked || !camera) return;
+			// On a phone, opening an item also gives the map more room.
+			if (heading && aimed) {
+				halt();
+				flyTo(spotsOf(aimed), aimed);
+				return;
+			}
+			land();
+			const seen = [...editor.selection].flatMap(spotsOf).flatMap(onDrawing);
+			const kept =
+				seen.length === 1 && inView(camera, seen[0], before.size, before.margin) ? seen[0] : null;
+			camera = {
+				...camera,
+				x: camera.x + middle.x - before.middle.x,
+				y: camera.y + middle.y - before.middle.y
+			};
+			if (kept) camera = keptInView(camera, kept, size, margin);
+		});
 	});
 
 	$effect(() => {
@@ -400,16 +437,27 @@
 		return () => (flights.markOf = null);
 	});
 
-	let flight = 0;
+	function halt(): void {
+		cancelAnimationFrame(flight);
+		heading = null;
+	}
+
+	/** Ends a running flight where it was going. */
+	function land(): void {
+		if (heading) camera = heading;
+		halt();
+	}
 
 	function fly(to: Camera): void {
-		cancelAnimationFrame(flight);
+		halt();
+		aimed = '';
 		looked = true;
 		const start = camera;
 		if (!start || matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			camera = to;
 			return;
 		}
+		heading = to;
 		const began = performance.now();
 		const step = (now: number) => {
 			const t = Math.min((now - began) / 220, 1);
@@ -421,6 +469,7 @@
 				y: mix(start.y, to.y)
 			};
 			if (t < 1) flight = requestAnimationFrame(step);
+			else heading = null;
 		};
 		flight = requestAnimationFrame(step);
 	}
@@ -450,24 +499,37 @@
 		}
 	}
 
-	/** Brings some places into view, with a little around them. */
-	function flyTo(places: { floor: string; points: Point[] }[]): boolean {
-		const spots = places.flatMap(({ floor, points }) => {
-			const strip = strips.find((s) => s.floor === floor);
-			return strip ? points.map((p) => toDrawing(strip, p)) : [];
-		});
-		if (spots.length === 0) return false;
-		const [x0, y0, x1, y1] = boxOf(spots.flatMap((p) => [p.x, p.y]));
-		const around = 6;
-		fly(framing([x0 - around, y0 - around, x1 + around, y1 + around], size, margin));
+	function onDrawing({ floor, points }: { floor: string; points: Point[] }): Point[] {
+		const strip = strips.find((s) => s.floor === floor);
+		return strip ? points.map((p) => toDrawing(strip, p)) : [];
+	}
+
+	/** Whether items of this kind are more than dots or nameless now. */
+	function readable(key: string): boolean {
+		if (key.startsWith('beacon ')) return mark !== MARKS.dot;
+		return key.startsWith('room ') ? nameRooms : nameCheckpoints;
+	}
+
+	/** Brings an item, or a spot, into view. False if it isn't on the map. */
+	function flyTo(places: { floor: string; points: Point[] }[], key = ''): boolean {
+		const spots = places.flatMap(onDrawing);
+		if (spots.length === 0 || !camera) return false;
+		const box = boxOf(spots.flatMap((p) => [p.x, p.y]));
+		const to = reveal(heading ?? camera, box, size, margin, readable(key));
+		if (to) {
+			fly(to);
+			aimed = key;
+		}
 		return true;
 	}
 
 	$effect(() => {
 		const wanted = editor.shown;
-		if (!wanted || !camera) return;
+		if (!wanted || !camera || !palette) return;
 		editor.shown = null;
-		flyTo(spotsOf(wanted.key));
+		// The map may not have to move, so an item that was open already says where it is.
+		if (flyTo(spotsOf(wanted.key), wanted.key) && wanted.again)
+			pointOut(wanted.key, palette.selected);
 	});
 
 	let pulsing = 0;
@@ -492,7 +554,7 @@
 		editor.visited = null;
 		const { floor, x, y, item } = to.at;
 		// What they have open may be far from the middle of what they see.
-		if (item && flyTo(spotsOf(item))) pointOut(item, palette.faces.get(hueOf(to.who))!);
+		if (item && flyTo(spotsOf(item), item)) pointOut(item, palette.faces.get(hueOf(to.who))!);
 		else flyTo([{ floor, points: [{ x, y }] }]);
 	});
 
@@ -594,7 +656,7 @@
 		canvas!.setPointerCapture(event.pointerId);
 		clicked = true;
 		canvas!.focus({ preventScroll: true });
-		cancelAnimationFrame(flight);
+		halt();
 		const p = at(event);
 		fingers.set(event.pointerId, p);
 		if (fingers.size === 2) {
@@ -801,7 +863,15 @@
 			case 'beacon': {
 				const used = [...venue.items.beacon.values()].map((b) => b.fields.label);
 				const label = freeName('New ', used);
-				const fields = { label, status: 'mounted', building: lab.building, floor, x, y };
+				const fields = {
+					label,
+					status: 'mounted',
+					building: lab.building,
+					floor,
+					x,
+					y,
+					createdAtMs: Date.now()
+				};
 				venue.edit([{ op: 'set', kind: 'beacon', id, fields }]);
 				return editor.made(`beacon ${id}`);
 			}
@@ -905,6 +975,7 @@
 
 	function zoom(factor: number, around?: Point): void {
 		looked = true;
+		halt();
 		if (camera) camera = zoomed(camera, around ?? middle, factor);
 	}
 
@@ -912,7 +983,7 @@
 	function wheel(node: HTMLCanvasElement) {
 		const turned = (event: WheelEvent) => {
 			event.preventDefault();
-			cancelAnimationFrame(flight);
+			halt();
 			const px = event.deltaMode === 1 ? 32 : 1;
 			if (event.shiftKey && camera)
 				camera = { ...camera, x: camera.x - (event.deltaX || event.deltaY) * px };
@@ -977,7 +1048,10 @@
 			if (editor.selection.size > 0 && !readonly) {
 				const step = event.shiftKey ? 0.1 : 0.01;
 				keep(shifted(dx * step, dy * step));
-			} else if (camera) camera = { ...camera, x: camera.x - dx * 80, y: camera.y + dy * 80 };
+			} else if (camera) {
+				halt();
+				camera = { ...camera, x: camera.x - dx * 80, y: camera.y + dy * 80 };
+			}
 		} else if (key in TOOLS && !readonly) editor.pick(TOOLS[key as keyof typeof TOOLS]);
 	}
 

@@ -55,6 +55,7 @@
 		item.kind === 'beacon' ? doubledBeacons(venue.items.beacon.values()).get(item.id) : undefined
 	);
 	const quiet = $derived(concerns.find((c) => c.what === 'quiet'));
+	const flat = $derived(concerns.some((c) => c.what === 'battery'));
 	const there = $derived(openedBy(venue, lab.me.id).get(key) ?? []);
 	const reading = $derived(item.kind === 'beacon' ? venue.readings.get(item.id) : undefined);
 	const unsaved = lateUnsaved(() => venue);
@@ -212,6 +213,9 @@
 					</p>
 				{/if}
 			</div>
+		{/if}
+		{#if flat}
+			<p class="warning">Its battery is nearly flat. Change it at the next visit.</p>
 		{/if}
 		{#if quiet?.days}
 			<p class="warning">

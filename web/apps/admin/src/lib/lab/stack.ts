@@ -81,7 +81,7 @@ export interface Camera {
 	y: number;
 }
 
-export const MIN_SCALE = 1.5;
+export const MIN_SCALE = 1;
 export const MAX_SCALE = 400;
 
 export const toScreen = (c: Camera, p: Point): Point => ({
@@ -100,12 +100,21 @@ export function zoomed(c: Camera, at: Point, factor: number): Camera {
 	return { scale, x: at.x - (at.x - c.x) * k, y: at.y - (at.y - c.y) * k };
 }
 
+export interface View {
+	width: number;
+	height: number;
+}
+
+/** The outer pixels of a view that something else lies over. */
+export interface Margin {
+	left: number;
+	right: number;
+	top: number;
+	bottom: number;
+}
+
 /** Shows a box of the drawing centred in the view. */
-export function framing(
-	[x0, y0, x1, y1]: Readonly<Box>,
-	view: { width: number; height: number },
-	margin: { left: number; right: number; top: number; bottom: number }
-): Camera {
+export function framing([x0, y0, x1, y1]: Readonly<Box>, view: View, margin: Margin): Camera {
 	const w = Math.max(view.width - margin.left - margin.right, 50);
 	const h = Math.max(view.height - margin.top - margin.bottom, 50);
 	const scale = Math.min(
@@ -117,4 +126,64 @@ export function framing(
 		x: margin.left + w / 2 - ((x0 + x1) / 2) * scale,
 		y: margin.top + h / 2 - ((y0 + y1) / 2) * scale
 	};
+}
+
+/** How much of the building stays in view around whatever is brought there, in metres across. */
+const AROUND_M = 30;
+/** Pixels between an item and the edge from which it counts as in view. */
+const ROOM = 28;
+
+const within = (p: Point, view: View, margin: Margin, room = ROOM) =>
+	p.x >= margin.left + room &&
+	p.x <= view.width - margin.right - room &&
+	p.y >= margin.top + room &&
+	p.y <= view.height - margin.bottom - room;
+
+/** Whether a spot on the drawing lies in the free part of the view. */
+export const inView = (c: Camera, spot: Point, view: View, margin: Margin) =>
+	within(toScreen(c, spot), view, margin);
+
+/**
+ * How to look at a box of the drawing without losing what is around it. Null if it can be seen well
+ * already; `readable` says whether things have a good size as it is.
+ */
+export function reveal(
+	now: Camera,
+	[x0, y0, x1, y1]: Readonly<Box>,
+	view: View,
+	margin: Margin,
+	readable: boolean
+): Camera | null {
+	const free = Math.max(view.width - margin.left - margin.right, 50);
+	const closest = free / AROUND_M;
+	const good = readable || now.scale >= closest * 0.99;
+	const corners = [
+		{ x: x0, y: y0 },
+		{ x: x1, y: y1 }
+	];
+	if (good && corners.every((p) => inView(now, p, view, margin))) return null;
+	const middle = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+	const at = (scale: number): Camera => {
+		const [cx, cy] = [
+			(margin.left + view.width - margin.right) / 2,
+			(margin.top + view.height - margin.bottom) / 2
+		];
+		return { scale, x: cx - middle.x * scale, y: cy - middle.y * scale };
+	};
+	const moved = at(now.scale);
+	if (good && now.scale <= closest * 1.01 && corners.every((p) => inView(moved, p, view, margin)))
+		return moved;
+	const around = 6;
+	const whole = framing([x0 - around, y0 - around, x1 + around, y1 + around], view, margin);
+	return whole.scale > closest ? at(closest) : whole;
+}
+
+/** Moves the view just enough to bring a spot back into its free part. */
+export function keptInView(c: Camera, spot: Point, view: View, margin: Margin): Camera {
+	const p = toScreen(c, spot);
+	const clamp = (v: number, low: number, high: number) =>
+		low > high ? (low + high) / 2 : Math.min(Math.max(v, low), high);
+	const x = clamp(p.x, margin.left + ROOM, view.width - margin.right - ROOM);
+	const y = clamp(p.y, margin.top + ROOM, view.height - margin.bottom - ROOM);
+	return { ...c, x: c.x + x - p.x, y: c.y + y - p.y };
 }

@@ -175,6 +175,10 @@
 			grid-template-rows: minmax(0, 1fr) 44dvh;
 		}
 
+		.page:has(.list:not(.behind) :global(.attention)) {
+			grid-template-rows: minmax(0, 1fr) 62dvh;
+		}
+
 		aside {
 			position: relative;
 			inset: auto;

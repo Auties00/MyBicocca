@@ -1,5 +1,5 @@
 import { createContext } from 'svelte';
-import type { BuildingApi, Me } from './api.ts';
+import type { AccountApi, BuildingApi, Me } from './api.ts';
 import type { Editor } from './editor.svelte.ts';
 import type { WalkableAreas } from './plan.svelte.ts';
 import type { Venue } from './venue.svelte.ts';
@@ -11,6 +11,7 @@ export interface Lab {
 	/** True for viewers, who may look but not change anything. */
 	readonly: boolean;
 	api: BuildingApi;
+	account: AccountApi;
 	venue: Venue;
 	editor: Editor;
 	walkable: WalkableAreas;

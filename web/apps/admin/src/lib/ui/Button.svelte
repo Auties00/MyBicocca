@@ -20,6 +20,9 @@
 		tipSide?: Tip['side'];
 		/** A toggle that is on. */
 		pressed?: boolean;
+		/** Makes it a link that downloads this file from the server, under the name in `download`. */
+		href?: string;
+		download?: string;
 		children?: Snippet;
 	}
 
@@ -30,6 +33,7 @@
 		keys,
 		tipSide,
 		pressed,
+		href,
 		children,
 		type = 'button',
 		...rest
@@ -45,18 +49,20 @@
 	);
 </script>
 
-<button
-	{type}
+<svelte:element
+	this={href === undefined ? 'button' : 'a'}
+	type={href === undefined ? type : undefined}
+	{href}
 	{...rest}
-	class={[variant, { bare: !children }]}
-	aria-label={children ? undefined : label}
+	class={['button', variant, { bare: !children }]}
+	aria-label={children ? rest['aria-label'] : label}
 	aria-keyshortcuts={spoken}
 	aria-pressed={pressed}
 	{@attach tooltip(() => (label ? { text: label, keys, side: tipSide } : undefined))}
 >
 	{#if Icon}<Icon aria-hidden="true" />{/if}
 	{#if children}<span>{@render children()}</span>{/if}
-</button>
+</svelte:element>
 
 {#snippet preview()}
 	<div style="display: flex; flex-wrap: wrap; gap: 8px">
@@ -67,11 +73,12 @@
 		<Self variant="quiet" icon={IconPlus} label="Add" keys="A" />
 		<Self variant="quiet" icon={IconPlus} label="Can't be added now" disabled />
 		<Self variant="quiet" pressed>On</Self>
+		<Self href="#Button" download="demo.txt">A link</Self>
 	</div>
 {/snippet}
 
 <style>
-	button {
+	.button {
 		--bg: var(--surface-hover);
 		--bg-hover: color-mix(in oklab, var(--surface-hover), var(--text) 9%);
 		--bg-press: color-mix(in oklab, var(--surface-hover), var(--text) 16%);
@@ -87,10 +94,11 @@
 		color: var(--fg);
 		font: var(--type-ui-strong);
 		white-space: nowrap;
+		text-decoration: none;
 		transition: background-color 140ms var(--ease-out);
 	}
 
-	button :global(svg) {
+	.button :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;
 	}
@@ -119,7 +127,7 @@
 		--fg: var(--on-danger-container);
 	}
 
-	button[aria-pressed='true'] {
+	.button[aria-pressed='true'] {
 		--bg: var(--container);
 		--bg-hover: var(--container-hover);
 		--bg-press: var(--container-press);
@@ -127,23 +135,23 @@
 	}
 
 	@media (hover: hover) {
-		button:hover:not(:disabled) {
+		.button:hover:not(:disabled) {
 			background: var(--bg-hover);
 			transition-duration: 0s;
 		}
 	}
 
-	button:active:not(:disabled) {
+	.button:active:not(:disabled) {
 		background: var(--bg-press);
 	}
 
-	button:disabled {
+	.button:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
 
 	@media (pointer: coarse) {
-		button {
+		.button {
 			min-block-size: 44px;
 		}
 

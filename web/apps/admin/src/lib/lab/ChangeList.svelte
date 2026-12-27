@@ -99,7 +99,10 @@
 {#if status === 'loading'}
 	<p class="note">Loading the history…</p>
 {:else if status === 'failed'}
-	<p class="note">{problem}. <button class="link" onclick={() => load()}>Try again</button></p>
+	<p class="note">
+		The changes didn't load: {problem}.
+		<button class="link" onclick={() => load()}>Try again</button>
+	</p>
 {:else if batches.length === 0}
 	<p class="note">Nothing has been changed yet.</p>
 {:else}

@@ -20,9 +20,11 @@
 		onmap?: () => void;
 		/** Opens the list of phones. */
 		onphones?: () => void;
+		/** Opens this person's own profile. */
+		onme?: () => void;
 	}
 
-	let { lab, most = 5, onmap, onphones }: Props = $props();
+	let { lab, most = 5, onmap, onphones, onme }: Props = $props();
 
 	const { venue, editor, me } = $derived(lab);
 	const id = $props.id();
@@ -36,22 +38,26 @@
 	/** Where they are, in words. */
 	function whereabouts(p: Present): string {
 		if (p.kind === 'device') return 'Connected. Open Phones';
-		if (!p.at) return p.id === me.id ? '' : 'Not on the map now';
+		if (p.id === me.id) return 'Change your name or picture';
+		if (!p.at) return 'Not on the map now';
 		const item = p.at.item ? venue.find(p.at.item) : undefined;
 		if (!item || item.kind === 'floor') return `On floor ${p.at.floor}`;
 		const floor = floorOf(item);
 		return `Has ${titleOf(item)} open${floor ? `, on floor ${floor}` : ''}`;
 	}
 
-	const about = (p: Present) =>
-		p.id === me.id ? `${nameOf(p)} (you)` : `${nameOf(p)}\n${whereabouts(p)}`;
-	const reachable = (p: Present) => p.kind === 'device' || (!!p.at && p.id !== me.id);
+	const about = (p: Present) => `${nameOf(p)}${p.id === me.id ? ' (you)' : ''}\n${whereabouts(p)}`;
+	const reachable = (p: Present) => p.kind === 'device' || p.id === me.id || !!p.at;
 
 	function goTo(p: Present): void {
 		if (!reachable(p)) return;
 		list?.hidePopover();
 		if (p.kind === 'device') {
 			onphones?.();
+			return;
+		}
+		if (p.id === me.id) {
+			onme?.();
 			return;
 		}
 		editor.visited = { who: p.id, at: p.at! };
@@ -72,10 +78,8 @@
 
 {#snippet faces()}
 	{#each shown as p (p.id)}
-		{#if touch.current || p.id === me.id}
-			<span class="one" {@attach tooltip(() => ({ text: about(p), side: 'bottom' }))}>
-				<Face {lab} who={p} />
-			</span>
+		{#if touch.current}
+			<span class="one"><Face {lab} who={p} /></span>
 		{:else}
 			<button
 				class="one"
@@ -122,7 +126,7 @@
 							<Face {lab} who={p} />
 							<span>
 								<b>{nameOf(p)}{p.id === me.id ? ' (you)' : ''}</b>
-								{#if p.id !== me.id}<small>{whereabouts(p)}</small>{/if}
+								<small>{whereabouts(p)}</small>
 							</span>
 						</button>
 					</li>

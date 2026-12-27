@@ -3,15 +3,17 @@ import type {
 	Batch,
 	Change,
 	Clash,
+	Device,
 	Grid,
 	Item,
 	LiveMessage,
+	Person,
 	Present,
 	Profile,
 	Reading,
 	Recording
 } from '@mybicocca/lab-server/protocol';
-import type { BuildingApi } from './api.ts';
+import { ApiError, type AccountApi, type BuildingApi } from './api.ts';
 import { edited, keyOf, stepOf } from './edits.ts';
 import { Editor, type Tool } from './editor.svelte.ts';
 import type { Lab } from './lab.ts';
@@ -212,20 +214,50 @@ export const DEMO_CLASHES: Clash[] = [
 	}
 ];
 
-export const DEMO_RECORDINGS: Recording[] = [
-	{
-		id: 'demo-1',
-		name: '2026-12-21_1030_R1_1',
-		venueRev: 7,
-		size: 4_200_000,
-		sha256: '0'.repeat(64),
-		uploadedAtMs: NOW,
-		uploadedBy: 'Phone A',
-		setup: { building: 'Demo', test: 'R1' },
-		phone: { model: 'Demo Phone' },
-		clock: { wall_ms: NOW - 40 * MINUTE }
-	}
-];
+/** Invented walks: visits a few days apart, and among the newest some that say little. */
+export function demoRecordings(visits: readonly number[] = [6, 3]): Recording[] {
+	const phones = [
+		{ label: 'A1', model: 'SM-S928B', os: '16' },
+		{ label: 'A2', model: 'Pixel 9 Pro', os: '16' },
+		{ label: 'B1', model: 'XQ-DQ54', os: '15' }
+	];
+	const made = visits.flatMap((many, v) =>
+		Array.from({ length: many }, (_, i): Recording => {
+			const start = NOW - (4 * v * 24 * 60 + 7 * i) * MINUTE;
+			const phone = phones[(i + v) % phones.length];
+			const [route, dir, mode] = [`R${1 + (i % 3)}`, i % 2 ? 'back' : 'out', 'hand-low'];
+			const test = `E5-route=${route}-dir=${dir}-pace=normal-mode=${mode}-layout=1`;
+			const stamp = new Date(start).toISOString().slice(0, 16).replaceAll(/[-:]/g, '');
+			return {
+				id: `demo-${v}-${i}`,
+				name: `${stamp.replace('T', '-')}00_${phone.label}_${test}`,
+				venueRev: 7,
+				size: 1_400_000 + ((i * 7) % 11) * 310_000,
+				sha256: '0'.repeat(64),
+				uploadedAtMs: start + 9 * MINUTE,
+				uploadedBy: `Phone ${phone.label}`,
+				durationMs: (38 + ((i * 29) % 120)) * 1000,
+				setup: {
+					operator: 'Ada',
+					marker: i % 2 ? 'Grace' : '',
+					building: 'Demo',
+					floor: 1,
+					test_id: test,
+					carry_mode: mode,
+					recording_mode: 'guided',
+					notes: i === 1 ? 'The lift was out of order, so I walked round it.' : ''
+				},
+				phone,
+				clock: { wall_ms: start }
+			};
+		})
+	);
+	const [, , silent, plain] = made;
+	if (silent)
+		Object.assign(silent, { setup: {}, phone: {}, clock: {}, venueRev: null, durationMs: null });
+	if (plain) Object.assign(plain, { phone: { model: 'XYZ-123' }, uploadedBy: 'Desk PC' });
+	return made;
+}
 
 const face = (skin: string, hair: string, ground: string) =>
 	`data:image/svg+xml,${encodeURIComponent(
@@ -233,7 +265,7 @@ const face = (skin: string, hair: string, ground: string) =>
 	)}`;
 
 /** Drawn faces, by the hash that stands for each. */
-const DEMO_PICTURES: Record<string, string> = {
+const DRAWN: Record<string, string> = {
 	ada: face('#e8b48f', '#3b2314', '#cfe3d4'),
 	grace: face('#a8714b', '#1b1512', '#f0d9a8')
 };
@@ -256,26 +288,74 @@ export const DEMO_PEOPLE: Present[] = [
 	{ kind: 'device', id: 'a', name: 'Phone A', at: null }
 ];
 
+const DAY = 24 * 60 * MINUTE;
+
+const demoDevices = (): Device[] =>
+	(
+		[
+			['a', 'Phone A', 'SM-S928B', 'editor@example.org', 9, 0.02],
+			['b', 'Phone B', 'Pixel 9 Pro', 'ada@example.org', 5, 0.1],
+			['pc', 'Desk PC', 'computer', 'grace@example.org', 4, 2],
+			['old', 'Old phone', null, 'someone.with.a.very.long.address@example.org', 3, 3],
+			['new', 'The blue phone from the drawer in the office', 'XYZ-123', 'ada@example.org', 30, 20]
+		] as const
+	).map(([id, name, model, pairedBy, paired, seen]) => ({
+		id,
+		name,
+		model,
+		pairedBy,
+		pairedAtMs: Date.now() - paired * DAY,
+		seenAtMs: Date.now() - seen * DAY
+	}));
+
+const demoMembers = (): Person[] =>
+	DEMO_PROFILES.map((p, i) => ({
+		...p,
+		role: i < 3 ? 'editor' : 'viewer',
+		always: i === 2,
+		seenAtMs: Date.now() - i * 1.3 * DAY
+	}));
+
 interface DemoOptions {
 	items?: AnyItem[];
+	clashes?: Clash[];
+	readings?: Reading[];
+	recordings?: Recording[];
+	devices?: Device[];
+	/** Everyone who ever signed in. */
+	members?: Person[];
 	/** Who is connected. */
 	people?: Present[];
 	/** Never confirms a change, to show what waits to be saved. */
 	slow?: boolean;
 }
 
-/** A server in memory, holding the invented building. */
-export function demoApi(
-	clashes: Clash[] = DEMO_CLASHES,
-	{ items: given = DEMO_ITEMS, people = DEMO_PEOPLE, slow = false }: DemoOptions = {}
-): BuildingApi {
+/** A server in memory, holding the invented building and the invented people. */
+export function demoServer({
+	items: given = DEMO_ITEMS,
+	clashes = DEMO_CLASHES,
+	readings = DEMO_READINGS,
+	recordings = demoRecordings(),
+	devices = demoDevices(),
+	members = demoMembers(),
+	people = DEMO_PEOPLE,
+	slow = false
+}: DemoOptions = {}): { api: BuildingApi; account: AccountApi } {
+	const pictures = new Map(Object.entries(DRAWN));
+	const sockets = new Set<WebSocket>();
+	const tell = (message: LiveMessage) =>
+		sockets.forEach((s) =>
+			s.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
+		);
+	const soon = () => new Promise((done) => setTimeout(done, 300));
 	const items = new Map(given.map((i) => [keyOf(i), i]));
 	const history: Change[] = [];
 	const grids = new Map<string, Grid>();
 	let rev = 7;
-	return {
-		profiles: () => Promise.resolve(DEMO_PROFILES),
-		pictureUrl: (sha) => DEMO_PICTURES[sha] ?? '',
+	const api: BuildingApi = {
+		profiles: () =>
+			Promise.resolve(members.map(({ email, name, picture }) => ({ email, name, picture }))),
+		pictureUrl: (sha) => pictures.get(sha) ?? '',
 		snapshot: () => Promise.resolve({ building: 'Demo', rev, items: [...items.values()] }),
 		change: ({ edits }: Batch) => {
 			if (slow) return new Promise(() => undefined);
@@ -305,21 +385,26 @@ export function demoApi(
 			),
 		clashes: () => Promise.resolve(clashes),
 		settleClash: () => Promise.resolve(undefined),
-		readings: () => Promise.resolve(DEMO_READINGS),
+		readings: () => Promise.resolve(readings),
 		grids: () => Promise.resolve([...grids.values()]),
 		saveGrid: (floor, planRev, grid) => {
 			grids.set(floor, { floor, planRev, stale: false, grid });
 			return Promise.resolve(undefined);
 		},
-		recordings: () => Promise.resolve(DEMO_RECORDINGS),
-		removeRecording: () => Promise.resolve(undefined),
+		recordings: () => Promise.resolve(recordings),
+		removeRecording: async (id) => {
+			await soon();
+			recordings = recordings.filter((r) => r.id !== id);
+			tell({ type: 'recordings' });
+		},
 		recordingUrl: () => '#',
 		photoUrl: () => '',
 		putPhoto: () => Promise.resolve(undefined),
 		live: () => {
 			const socket = new EventTarget() as WebSocket;
 			socket.send = () => undefined;
-			socket.close = () => undefined;
+			socket.close = () => void sockets.delete(socket);
+			sockets.add(socket);
 			setTimeout(() => {
 				const hello: LiveMessage = { type: 'hello', rev, people, role: 'editor' };
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
@@ -327,7 +412,52 @@ export function demoApi(
 			return socket;
 		}
 	};
+	const account: AccountApi = {
+		devices: () => Promise.resolve(devices),
+		removeDevice: async (id) => {
+			await soon();
+			devices = devices.filter((d) => d.id !== id);
+		},
+		people: () => Promise.resolve(members),
+		arrange: async ({ order, roles }) => {
+			await soon();
+			const place = (p: Person) => (order.indexOf(p.email) + 1 || Infinity) - 1;
+			members = members
+				.map((p) => ({ ...p, role: roles.find((r) => r.email === p.email)?.role ?? p.role }))
+				.sort((a, b) => place(a) - place(b));
+			tell({ type: 'profiles' });
+		},
+		saveProfile: async (profile) => {
+			await soon();
+			members = members.map((p) => (p.email === profile.email ? { ...p, ...profile } : p));
+			tell({ type: 'profiles' });
+		},
+		putPicture: (sha, picture) => {
+			pictures.set(sha, URL.createObjectURL(picture));
+			return Promise.resolve();
+		},
+		linkedPicture: async (url) => {
+			await soon();
+			if (!url.includes('ada')) throw new ApiError(422, 'that address has no picture');
+			return (await fetch(DRAWN.ada)).blob();
+		},
+		/** Some seconds later an invented phone uses it. */
+		pairingCode: () => {
+			const now = Date.now();
+			const phone = { id: `c${now}`, name: 'Phone C', model: 'SM-S918B', seenAtMs: now };
+			setTimeout(() => {
+				devices = [
+					{ ...phone, pairedBy: 'editor@example.org', pairedAtMs: Date.now() },
+					...devices
+				];
+			}, 9000);
+			return Promise.resolve({ code: 'K7QMW3XH', endsAtMs: now + 10 * MINUTE });
+		}
+	};
+	return { api, account };
 }
+
+export const demoApi = (clashes?: Clash[]) => demoServer({ clashes }).api;
 
 /** A web Lab on the invented building, for previews. */
 export function demoLab(
@@ -338,7 +468,7 @@ export function demoLab(
 		...options
 	}: { readonly?: boolean; tool?: Tool } & DemoOptions = {}
 ): Lab {
-	const api = demoApi(DEMO_CLASHES, options);
+	const { api, account } = demoServer(options);
 	const venue = new Venue(api);
 	const editor = new Editor();
 	const walkable = new WalkableAreas(venue, api, !readonly);
@@ -357,6 +487,7 @@ export function demoLab(
 		},
 		readonly,
 		api,
+		account,
 		venue,
 		editor,
 		walkable

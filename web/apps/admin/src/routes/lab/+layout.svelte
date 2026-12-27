@@ -7,11 +7,12 @@
 	import type { Role } from '@mybicocca/lab-server/protocol';
 	import IconX from '~icons/ph/x-bold';
 	import '#lib/ui/theme.css';
-	import { ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
+	import { account, ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
 	import Here from '#lib/lab/Here.svelte';
 	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
+	import Profile from '#lib/lab/Profile.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -21,6 +22,8 @@
 
 	let lab = $state.raw<Lab>();
 	let problem = $state<string>();
+	/** Whose profile is being changed. */
+	let changing = $state<string | null>(null);
 
 	setLab(() => lab!);
 
@@ -48,7 +51,7 @@
 			if (venue.link !== 'loading') walkable.changed(changes);
 		};
 		venue.open();
-		return { building, me: who, readonly, api, venue, editor: new Editor(), walkable };
+		return { building, me: who, readonly, api, account, venue, editor: new Editor(), walkable };
 	}
 
 	function close() {
@@ -122,6 +125,7 @@
 					most={width < 480 ? 3 : width < 800 ? 4 : 6}
 					onmap={() => void goto(resolve('/lab'))}
 					onphones={() => void goto(resolve('/lab/phones'))}
+					onme={() => (changing = lab!.me.id)}
 				/>
 				<Status {lab} />
 			</div>
@@ -130,6 +134,7 @@
 
 	{#if lab}
 		{@render children()}
+		<Profile {lab} bind:who={changing} />
 		{#if lab.venue.notice}
 			<div class="notice" role="status">
 				{lab.venue.notice}

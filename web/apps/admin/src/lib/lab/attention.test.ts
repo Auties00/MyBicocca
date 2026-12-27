@@ -1,6 +1,6 @@
 import type { Item, ItemFields, Reading } from '@mybicocca/lab-server/protocol';
 import { expect, test } from 'vitest';
-import { attention } from './attention.ts';
+import { attention, isPressing, type Concern } from './attention.ts';
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -89,4 +89,15 @@ test('shared IDs come first, then batteries, silence and missing details', () =>
 		['c', 'quiet 3'],
 		['d', 'wall']
 	]);
+});
+
+test('a missing photo or wall side is not pressing', () => {
+	const kinds: Concern[] = [
+		{ what: 'doubled', others: [] },
+		{ what: 'battery', mv: 2600 },
+		{ what: 'quiet', days: null },
+		{ what: 'photo' },
+		{ what: 'wall' }
+	];
+	expect(kinds.filter(isPressing).map((c) => c.what)).toEqual(['doubled', 'battery', 'quiet']);
 });

@@ -4,10 +4,14 @@
 
 <script lang="ts">
 	import type { AnyItem, Kind } from '@mybicocca/lab-server/protocol';
+	import { tick } from 'svelte';
+	import IconNext from '~icons/ph/caret-right-bold';
 	import IconSearch from '~icons/ph/magnifying-glass-bold';
 	import IconPlus from '~icons/ph/plus-bold';
 	import IconWarning from '~icons/ph/warning-fill';
 	import Button from '#lib/ui/Button.svelte';
+	import { attention, isPressing } from './attention.ts';
+	import Attention from './Attention.svelte';
 	import BeaconFigure from './beacon/BeaconFigure.svelte';
 	import type { Flights } from './beacon/flight.svelte.ts';
 	import Self from './Browser.svelte';
@@ -53,6 +57,20 @@
 
 	let query = $state('');
 	let tab = $state<Tab>('beacon');
+	/** Shows only the beacons with something to check. */
+	let checking = $state(false);
+	let list = $state<HTMLElement>();
+
+	const concerns = $derived(attention(venue.items.beacon.values(), venue.readings));
+	const pressing = $derived(concerns.filter((e) => e.concerns.some(isPressing)).length);
+	const incomplete = $derived(concerns.length - pressing);
+
+	async function check(on: boolean) {
+		checking = on;
+		await tick();
+		if (list) list.scrollTop = 0;
+		list?.querySelector<HTMLElement>(on ? 'button' : '.concerns')?.focus({ preventScroll: true });
+	}
 
 	const unsaved = lateUnsaved(() => venue);
 	const others = $derived(openedBy(venue, lab.me.id));
@@ -159,12 +177,33 @@
 	<div
 		id="{id}-list"
 		class="list"
+		bind:this={list}
 		role={query.trim() ? undefined : 'tabpanel'}
 		{@attach flights?.list}
 	>
 		{#if tab === 'changes' && !query.trim()}
 			<ChangeList {lab} />
+		{:else if tab === 'beacon' && checking && !query.trim()}
+			<Attention {lab} entries={concerns} {flights} onback={() => check(false)} />
 		{:else}
+			{#if tab === 'beacon' && !query.trim() && concerns.length > 0}
+				<button class={['concerns', { calm: pressing === 0 }]} onclick={() => check(true)}>
+					{#if pressing > 0}<IconWarning aria-hidden="true" />{/if}
+					<span>
+						{#if pressing > 0}
+							<span class="figures">{pressing}</span>
+							{pressing === 1 ? 'needs' : 'need'} attention
+						{/if}
+						{#if incomplete > 0}
+							<small>
+								<span class="figures">{incomplete}</span>
+								{pressing > 0 ? 'more without' : 'without'} a photo or wall side
+							</small>
+						{/if}
+					</span>
+					<IconNext class="next" aria-hidden="true" />
+				</button>
+			{/if}
 			{#if tab === 'route' && !query.trim() && !readonly}
 				<Button variant="quiet" icon={IconPlus} onclick={newRoute}>New route</Button>
 			{/if}
@@ -325,8 +364,50 @@
 		padding: 4px 10px 16px;
 	}
 
-	.list > :global(button) {
+	.list > :global(.button) {
 		margin: 8px 6px 2px;
+	}
+
+	.concerns {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		inline-size: 100%;
+		min-block-size: 44px;
+		margin-block: 6px 2px;
+		padding: 7px 14px;
+		border-radius: var(--r-sm);
+		background: var(--surface-hover);
+		font: var(--type-ui-strong);
+		text-align: start;
+	}
+
+	.concerns small {
+		display: block;
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
+
+	.concerns.calm {
+		background: none;
+	}
+
+	.concerns:hover {
+		background: color-mix(in oklab, var(--surface-hover), var(--text) 9%);
+	}
+
+	.concerns > :global(svg) {
+		flex: none;
+		inline-size: 18px;
+		block-size: 18px;
+		color: var(--warning-graphic);
+	}
+
+	.concerns > :global(.next) {
+		inline-size: 13px;
+		block-size: 13px;
+		margin-inline-start: auto;
+		color: var(--text-muted);
 	}
 
 	h3 {
@@ -459,6 +540,17 @@
 		color: var(--text-muted);
 		font: var(--type-ui);
 		text-wrap: pretty;
+	}
+
+	/* A phone needs the room for the list, which has its own way back. */
+	@media (max-width: 800px) {
+		.browser:has(:global(.attention)) :is(.search, .tabs) {
+			display: none;
+		}
+
+		.browser:has(:global(.attention)) {
+			grid-template-rows: minmax(0, 1fr);
+		}
 	}
 
 	@media (pointer: coarse) {

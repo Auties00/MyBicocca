@@ -15,6 +15,9 @@ export type Concern =
 	| { what: 'photo' }
 	| { what: 'wall' };
 
+/** Whether it can spoil the positioning, rather than only being missing from the notes. */
+export const isPressing = ({ what }: Concern) => what !== 'photo' && what !== 'wall';
+
 /**
  * The mounted beacons with something to check, and what, most pressing first. A floor nobody walked
  * says nothing about its beacons, so a quiet one is only one that others on its floor outlasted.
