@@ -49,6 +49,14 @@ export const STILL_BEFORE = 500;
  */
 export class ClickedElsewhere extends Error {}
 
+/**
+ * A press no finger of which reached the page, while the browser did something of its own with the tap
+ * (`away` in `clicked`): Safari on an iPhone takes a tap near the bottom edge, its bars folded, to bring
+ * them back, and gives the page nothing (ios-17.5-phone-3, CI run 51976516744: the tab bar under the
+ * folded bars, then above Safari's toolbar). A person taps once more where the control now stands.
+ */
+export class TapTaken extends Error {}
+
 const deviceGone = (error: unknown) => error instanceof DeviceDied || error instanceof Abandoned;
 
 /** Arms the page's count; the document's id, or null where the page cannot be asked (said by the wait). */
@@ -75,7 +83,16 @@ export async function clicked(
 	d: Calls,
 	what: { css: string; text?: string },
 	armed: string | null,
-	{ wait = CLICK_WAIT, busyWait = BUSY_WAIT }: { wait?: number; busyWait?: number } = {}
+	{
+		wait = CLICK_WAIT,
+		busyWait = BUSY_WAIT,
+		away
+	}: {
+		wait?: number;
+		busyWait?: number;
+		/** Asked once, where no finger reached the page in `wait`: what the browser did with the tap instead, if anything. */
+		away?: () => Promise<string | undefined>;
+	} = {}
 ): Promise<string | undefined> {
 	if (armed === null) return 'the page could not be asked before the press: its click not waited for';
 	const started = Date.now();
@@ -83,6 +100,7 @@ export async function clicked(
 	let upAt: number | undefined;
 	let idleSince: number | undefined;
 	let busy = false;
+	let askedAway = false;
 	const after = () => `${((Date.now() - started) / 1000).toFixed(1)} s after the press`;
 	// Said only where the busy page was waited for past the click's own time: a page busy for a
 	// moment as its click came is every page.
@@ -131,6 +149,13 @@ export async function clicked(
 				seen.up,
 				seen.downOnControl ?? null
 			);
+		// No finger on the page at all past the click's own time, the page idle (a busy page may still have
+		// the tap queued, and a second one would press twice): the browser may have taken the tap itself.
+		if (away && !askedAway && !seen.down && !seen.up && idleSince !== undefined && Date.now() - Math.max(started, idleSince) > wait) {
+			askedAway = true;
+			const instead = await away();
+			if (instead) throw new TapTaken(`${describeControl(what)}: the finger never reached the page: ${instead}`);
+		}
 		if (Date.now() > last)
 			throw Error(
 				upAt !== undefined

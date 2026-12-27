@@ -36,7 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked, ClickedElsewhere, NoClick } from '../clicked.ts';
+import { armClick, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
@@ -1076,16 +1076,36 @@ return true;`,
 				// Before the arm: nothing runs between the arm and the tap.
 				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
 				const p = toPoints(at, scale);
+				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
+				const shown = (await this.viewport()).visual.height;
 				const armed = await armClick(this);
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
 				let note: string | ClickedElsewhere | null | undefined;
 				try {
-					note = await clicked(this, what, armed);
+					note = await clicked(this, what, armed, {
+						away: async () => {
+							// A question that fails says nothing moved: the press then ends as it would have.
+							const now = await this.viewport().then(
+								(v) => v.visual.height,
+								() => shown
+							);
+							return Math.abs(now - shown) > 4
+								? `the page's visible height changed (${Math.round(shown)} px, then ${Math.round(now)}): Safari's bars or the keyboard`
+								: undefined;
+						}
+					});
 				} catch (error) {
 					// Never more than two taps: either cause gives the first one, and only the first, again.
 					if (attempt === 0 && error instanceof ClickedElsewhere) note = error;
+					else if (attempt === 0 && error instanceof TapTaken) {
+						const line = `${error.message}: pressed once more where the control now stands`;
+						console.log(line);
+						this.acted.push(line);
+						await delay(500);
+						continue;
+					}
 					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
 						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;

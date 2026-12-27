@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armClick, clicked, ClickedElsewhere } from './clicked.ts';
+import { armClick, clicked, ClickedElsewhere, TapTaken } from './clicked.ts';
 import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
@@ -27,6 +27,39 @@ function device(answers: (PressSeen | null | Error | { lateBy: number; then: Err
 		}) as never
 	};
 }
+
+test('a tap the browser took for itself, no finger on the page, ends early as TapTaken; else as before', async () => {
+	// Safari brought its folded bars back with the tap: said after the click's own time, not after 20 s.
+	let asked = 0;
+	const away = async () => (asked++, "the page's visible height changed (844 px, then 722): Safari's bars or the keyboard");
+	const started = Date.now();
+	await assert.rejects(clicked(device([none]), what, 'a', { wait: 100, busyWait: 5000, away }), (e: unknown) => e instanceof TapTaken && /the finger never reached the page: the page's visible height changed/.test(e.message));
+	assert.ok(Date.now() - started < 2000, 'ended at the click\'s time');
+	assert.equal(asked, 1);
+	// Nothing of the browser's: the long wait and its words, as before.
+	await assert.rejects(clicked(device([none]), what, 'a', { wait: 100, busyWait: 300, away: async () => undefined }), /the finger never reached the page in 0.3 s/);
+	// A finger that did reach the page is never asked about.
+	let never = 0;
+	await assert.rejects(clicked(device([up]), what, 'a', { wait: 100, busyWait: 5000, away: async () => (never++, 'moved') }), /no click reached the page in 0.1 s after the finger was up/);
+	assert.equal(never, 0);
+	// Not asked before the click's own time: a finger that comes after half of it is pressed once, and that is all.
+	let early = 0;
+	const half = device([none, none, none, none, none, { ...up, click: 'BUTTON "Avanti"' }]);
+	assert.equal(await clicked(half, what, 'a', { wait: 1000, busyWait: 5000, away: async () => (early++, 'moved') }), undefined);
+	assert.equal(early, 0, 'not asked within the click\'s time');
+	// Nor while the page is held: its tap may still be queued. Held past the click's time, then the finger and the click come.
+	let busy = 0;
+	const held = { ...none, held: 900 };
+	const queued = device([...Array<PressSeen>(8).fill(held), { ...up, click: 'BUTTON "Avanti"' }]);
+	assert.match((await clicked(queued, what, 'a', { wait: 100, busyWait: 5000, away: async () => (busy++, 'moved') }))!, /the page busy meanwhile/);
+	assert.equal(busy, 0, 'not asked while the page was held');
+	// Nor while a finger is down on the page: a long press, its up and click after the click's time.
+	let pressed = 0;
+	const downOnly = { ...none, down: 'BUTTON "Avanti"', downOnControl: true };
+	const long = device([...Array<PressSeen>(8).fill(downOnly), { ...up, click: 'BUTTON "Avanti"' }]);
+	assert.equal(await clicked(long, what, 'a', { wait: 100, busyWait: 5000, away: async () => (pressed++, 'moved') }), undefined);
+	assert.equal(pressed, 0, 'not asked while a finger was down');
+});
 
 test('a press ends at its click, also one that comes late', async () => {
 	assert.equal(await clicked(device([{ ...up, click: 'BUTTON "Avanti"' }]), what, 'a'), undefined);
