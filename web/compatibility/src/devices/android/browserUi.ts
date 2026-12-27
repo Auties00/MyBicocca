@@ -252,8 +252,12 @@ async function step(ui: BrowserUi, pattern: string, where: string) {
 	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
 }
 
-/** The browser's menu button by its label (text or description), and by its resource id. */
-const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti)$';
+/**
+ * The browser's menu button by its label (text or description), and by its resource id. Opera has two:
+ * the page's, beside the address, holds what is asked of the page ("Disposizione desktop"); the other,
+ * "Personalizza Opera e accedi ai contenuti salvati", holds the browser's own.
+ */
+export const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|page menu with .*|menu della pagina .*)$';
 const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**

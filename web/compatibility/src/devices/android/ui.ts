@@ -344,7 +344,7 @@ export function shownNames(nodes: UiNode[], limit = 40): string[] {
  * `mainMenu.desktop.site.on` (android-36-tablet-firefox-1, CI run 51780356296, a tablet where it is
  * on from the start): a word after the name is allowed, the state is read from the tag.
  */
-export const DESKTOP_SITE = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop)(\s\S+)?$/i;
+export const DESKTOP_SITE = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop|desktop layout|disposizione desktop)(\s\S+)?$/i;
 
 /**
  * The OK of the explanation Android 10's settings show once, the first time their dark theme is

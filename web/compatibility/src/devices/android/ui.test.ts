@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
+import { MENU_LABEL, closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -198,6 +198,16 @@ test("the close button of the browser's own tab answers no question", () => {
 	// Also one drawn over the strip: the tab's own are those inside it, not those at its place.
 	const over = card.replace('[1080,900][1160,980]', '[1080,150][1160,220]');
 	assert.equal(answerable(parseHierarchy(tablet.replace(/<\/hierarchy>\s*$/, `${over}</hierarchy>`)), [OPERA_PKG, 'android'])?.node.bounds.top, 150);
+});
+
+test("Opera's page menu is the one opened, by its one button, and names the desktop site its own way", () => {
+	for (const screen of ['opera-105-page-bar-top.xml', 'opera-105-page-bar-bottom.xml', 'opera-105-tablet-tab.xml']) {
+		const buttons = named(parseHierarchy(captured(screen)), javaPattern(MENU_LABEL));
+		assert.deepEqual(buttons.map((n) => n.desc), ['Menu della pagina con funzioni di condivisione, traduzione e altro'], screen);
+	}
+	// `desktop_site` in the pinned APK, on `page_menu_desktop_site`.
+	for (const name of ['Disposizione desktop', 'Desktop layout']) assert.match(name, DESKTOP_SITE);
+	assert.doesNotMatch('Impostazioni desktop', DESKTOP_SITE);
 });
 
 test("answering declines the browser's question, never the page's buttons", () => {
