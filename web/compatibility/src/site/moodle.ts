@@ -4,7 +4,7 @@
 // and messages are repeated here), and once Moodle hands over its mobile tokens the tab gives them to
 // the onboarding and closes. This stand-in plays the relay's browser: the mirrored page is a sign-in
 // form drawn here, which accepts the student's password alone (Esse3's rule: `PASSWORD`), shows
-// the IdP's error for any other, and hands over `WS_TOKEN`, the only token Moodle's web service
+// the IdP's error for any other (as does the SPID provider's page, one press away), and hands over `WS_TOKEN`, the only token Moodle's web service
 // accepts here (src/site/university.ts). Nothing leaves this machine.
 //
 //   GET  /relay/x/moodle-browser/config    no bot check
@@ -47,20 +47,27 @@ export interface Student {
 	password: string;
 }
 
+/** What the sign-in shows: the university's form, the same after a refusal, or a SPID provider's. */
+type Shown = 'form' | 'refused' | 'spid';
+
 /**
  * The sign-in page as the mirror shows it: the body's markup, and the preorder ids of its elements
  * (phantom-stream's `nodeIds`), by which the tab names what the student types into and presses.
  */
-function page(error: boolean) {
+function page(shown: Shown) {
+	const spid = shown === 'spid';
 	const html =
-		'<main class="idp"><h1>Accesso ai servizi online</h1><p>Università degli Studi di Milano-Bicocca</p>' +
-		(error ? `<p class="error" role="alert">${REFUSED}</p>` : '') +
+		(spid
+			? '<main class="idp"><h1>Accesso con SPID</h1><p>Gestore di prova</p>'
+			: '<main class="idp"><h1>Accesso ai servizi online</h1><p>Università degli Studi di Milano-Bicocca</p>') +
+		(shown === 'refused' ? `<p class="error" role="alert">${REFUSED}</p>` : '') +
 		'<form id="login" method="post">' +
 		'<label for="username">Nome utente</label>' +
 		'<input id="username" name="j_username" type="text" autocomplete="username">' +
 		'<label for="password">Password</label>' +
 		'<input id="password" name="j_password" type="password" autocomplete="current-password">' +
 		'<button type="submit" name="_eventId_proceed">Accedi</button>' +
+		(spid ? '' : '<button type="button" name="spid">Entra con SPID</button>') +
 		'</form></main>';
 	const tags = [...html.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/g)];
 	const ids = tags.map((_, i) => String(i + 1));
@@ -71,7 +78,8 @@ function page(error: boolean) {
 		form: idOf(/^<form/),
 		username: idOf(/name="j_username"/),
 		password: idOf(/name="j_password"/),
-		submit: idOf(/^<button/)
+		submit: idOf(/^<button type="submit"/),
+		spid: idOf(/name="spid"/)
 	};
 }
 
@@ -98,18 +106,19 @@ button { font: inherit; margin-top: 16px; padding: 12px; border: 0; border-radiu
 export function signIn(student: Student, options: { down?: boolean } = {}): WSEvents {
 	const names = [student.username, student.username.split('@')[0]];
 	let doc = 0;
-	let shown = page(false);
+	let shown = page('form');
 	const typed = new Map<string, string>();
 	const send = (socket: WSContext, message: unknown) => socket.send(JSON.stringify(message));
-	const show = (socket: WSContext, error: boolean) => {
+	const show = (socket: WSContext, what: Shown) => {
 		doc += 1;
-		shown = page(error);
+		shown = page(what);
+		const host = what === 'spid' ? 'spid.example' : 'idp.unimib.it';
 		typed.clear();
 		send(socket, {
 			type: 'nav',
-			url: 'https://idp.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s' + doc,
-			host: 'idp.unimib.it',
-			externalIdp: false,
+			url: `https://${host}/idp/profile/SAML2/Redirect/SSO?execution=e1s${doc}`,
+			host,
+			externalIdp: what === 'spid',
 			canGoBack: false
 		});
 		send(socket, {
@@ -133,7 +142,7 @@ export function signIn(student: Student, options: { down?: boolean } = {}): WSEv
 				viewportHeight: 640,
 				pageWidth: 420,
 				pageHeight: 640,
-				url: 'https://idp.unimib.it/idp/profile/SAML2/Redirect/SSO',
+				url: `https://${host}/idp/profile/SAML2/Redirect/SSO`,
 				title: 'Accesso ai servizi online',
 				streamSessionId: 'ci-' + doc,
 				snapshotId: doc
@@ -145,7 +154,7 @@ export function signIn(student: Student, options: { down?: boolean } = {}): WSEv
 		const name = typed.get(shown.username) ?? '';
 		const password = typed.get(shown.password) ?? '';
 		if (!names.includes(name.trim().toLowerCase()) || password !== student.password)
-			return show(socket, true);
+			return show(socket, 'refused');
 		send(socket, { type: 'status', phase: 'completing' });
 		send(socket, { type: 'auth_success', wsToken: WS_TOKEN, privateToken: PRIVATE_TOKEN });
 	};
@@ -156,7 +165,7 @@ export function signIn(student: Student, options: { down?: boolean } = {}): WSEv
 				return;
 			}
 			send(socket, { type: 'status', phase: 'navigating' });
-			show(socket, false);
+			show(socket, 'form');
 		},
 		onMessage: (event, socket) => {
 			let message: { type?: string; docSeq?: number; nodeId?: string; value?: string; key?: string };
@@ -176,6 +185,7 @@ export function signIn(student: Student, options: { down?: boolean } = {}): WSEv
 					break;
 				case 'dom_click':
 					if (message.nodeId === shown.submit) submit(socket);
+					else if (message.nodeId && message.nodeId === shown.spid) show(socket, 'spid');
 					break;
 				case 'dom_key':
 					if (message.key === 'Enter') submit(socket);

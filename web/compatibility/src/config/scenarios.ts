@@ -822,6 +822,38 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// A wrong password, then a SPID provider's page: pages that take the first one's place, so Back
+		// from the third is the onboarding's step, as from the first. Then the sign-in, by SPID.
+		name: 'sign-in-same-tab-pages',
+		prod: true,
+		noWindows: true,
+		route: 'login',
+		steps: [
+			...toEsse3Signed,
+			next('Accedi con UniMiB'),
+			at('^/login/moodle-remote$'),
+			fill('input[name=j_username]', USERNAME),
+			fill('input[name=j_password]', 'sbagliata'),
+			press('button', 'Accedi'),
+			see('[role=alert]', 'Le credenziali inserite non sono corrette'),
+			press('button', 'Entra con SPID'),
+			see('h1', 'Accesso con SPID'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			title('Collega E-Learning'),
+			next('Accedi con UniMiB'),
+			at('^/login/moodle-remote$'),
+			press('button', 'Entra con SPID'),
+			see('h1', 'Accesso con SPID'),
+			fill('input[name=j_username]', USERNAME),
+			fill('input[name=j_password]', PASSWORD),
+			press('button', 'Accedi'),
+			tab('page'),
+			{ do: 'at', path: '^/login$', lacks: 'moodle_state' },
+			title('E-Learning ·')
+		]
+	},
+	{
 		// Forward to E-Learning's sign-in again, after coming back from it: a sign-in like the first, and
 		// Back from it, each time, is its step in the onboarding with what was done before it kept; then
 		// the courses, a year at a time, and the careers. Forward also says the entries are the student's own:

@@ -48,6 +48,18 @@ describe("Moodle's sign-in stand-in", () => {
 		assert.ok(!sent.some((m) => m.type === 'auth_success'));
 	});
 
+	it("goes to a SPID provider's page, a new one, which signs in too", () => {
+		const { sent, page, id, send, type } = tab();
+		send({ type: 'dom_click', nodeId: id(/name="spid"/) });
+		assert.equal(page().docSeq, 2);
+		assert.match(page().payload.html, /Accesso con SPID/);
+		assert.equal(sent.filter((m) => m.type === 'nav').at(-1).externalIdp, true);
+		type('j_username', STUDENT.username);
+		type('j_password', STUDENT.password);
+		send({ type: 'dom_click', nodeId: id(/^<button/) });
+		assert.ok(sent.some((m) => m.type === 'auth_success'));
+	});
+
 	it("hands over Moodle's token for the student's password, by the button, Enter or the form", () => {
 		for (const submit of ['button', 'enter', 'form'] as const) {
 			const { sent, id, send, type } = tab();
