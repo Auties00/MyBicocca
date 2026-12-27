@@ -507,6 +507,13 @@ area(() => {
 				await turnUpright(d, 'landscape');
 				await answerFullScreenHint(t, d, 'Full screen, turned');
 			}
+			// Still full screen, now and a second later: a video that left it by itself on the turn would let Back pass
+			// with nothing to leave.
+			for (const wait of [0, 1000]) {
+				if (wait) await delay(wait);
+				const { fullscreen, screen } = await d.call('turnMessage', [], { again: true });
+				if (!fullscreen) throw Error(`The video left full screen by itself, ${to === 'landscape' ? 'turned' : 'upright'}, before Back was pressed (${screen})`);
+			}
 			const at = await d.call('url', [], { again: true });
 			// One Back, never a second.
 			await d.backKey!();
