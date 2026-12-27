@@ -1238,7 +1238,9 @@ class Desktop implements DesktopDevice {
 
 	/** Asks the running browser for an app window; returns its handle, or nothing if none came. */
 	appWindow(url: string): Promise<string | undefined> {
-		const args = [`--user-data-dir=${this.profileForBrowser()}`, `--app=${url}`];
+		// The driver starts the browser with this `--test-type`. Without it here too, Chromium's warning about
+		// `--no-sandbox` (Edge 119, Brave) lands in the app's window: a bar no student has.
+		const args = [`--user-data-dir=${this.profileForBrowser()}`, `--app=${url}`, '--test-type=webdriver'];
 		return this.#windows.added(async () => {
 			if (this.options.installed?.image) {
 				this.#driver?.exec?.(['microsoft-edge', ...args]);
