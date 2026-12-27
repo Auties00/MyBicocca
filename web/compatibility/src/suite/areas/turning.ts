@@ -16,7 +16,7 @@ import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
-import { audit, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
@@ -244,19 +244,47 @@ area(() => {
 		}
 	});
 
-	scenario('turning a tablet on every page', async (_t, c) => {
-		const d = c.device;
-		if (d.orientation && staysUpright(c.target, c.screen)) skip('A phone stays upright: "a turned phone asks to be turned back"');
-		// Chrome 120 and 124 crashed on this jump: one resize crosses 1024 px and splits the page.
-		const problems: string[] = [];
-		for (const route of ['services', 'services/fees', 'settings/security', 'elearning', 'map']) {
-			await turn(d, 'portrait', [800, 1120]);
-			await visit(d, c.site, route);
-			await turn(d, 'landscape', [640, 1210]);
-			await audit(d, route).catch((e: unknown) => problems.push(messageOf(e)));
-		}
-		if (problems.length) throw Error(problems.join(' || '));
-	});
+	// Upright, to the side and back on the pages whose layout changes most between a tablet's two widths (820
+	// and 1180 on an iPad): the calendar's views, the lists beside their detail from 1024 px (ListDetail.svelte),
+	// a course. After each turn the page must answer within 20 s: iPadOS 26.0 hung the calendar's day view for
+	// good on the way to the side (27 Dec 2026). Without a turn, a window is resized across 1024 px in one go
+	// (Chrome 120 and 124 crashed on that jump). In two, each well within a scenario's time on a slow iPad.
+	for (const [name, routes] of [
+		['calendar, map, services and settings', ['calendar?view=day', 'calendar?view=week', 'calendar?view=month', 'map', 'services', 'services/fees', 'settings/security']],
+		['E-Learning, results and exam booking', ['elearning', 'elearning/5101', 'elearning/5101/forum/7101', 'elearning/catalog', 'services/results', 'services/exams/book']]
+	] as const)
+		scenario(`turning a tablet both ways: ${name}`, async (t, c) => {
+			const d = c.device;
+			if (d.orientation && staysUpright(c.target, c.screen)) skip('A phone stays upright: "a turned phone asks to be turned back"');
+			const what = c.target.kind === 'ios' ? 'the iPad' : d.orientation ? 'the tablet' : 'the window';
+			const problems: string[] = [];
+			for (const route of routes) {
+				const start = Date.now();
+				await turn(d, 'portrait', [800, 1120]);
+				await visit(d, c.site, route);
+				for (const to of ['landscape', 'portrait'] as const) {
+					// A page that hangs answers nothing, and on iOS the turn itself waits for it: 20 s from the turn on,
+					// then said at once, by name, rather than at the scenario's end. Elsewhere the turn has its own
+					// limit (Android turns a second time after 15 s, for up to 30 s more), and the page 20 s after it.
+					const turned = (async () => {
+						if (d.orientation) await d.orientation.set(to);
+						else await resize(d, to === 'portrait' ? [800, 1120] : [1210, 640]);
+						await d.call('pending', [], { timeout: 20_000 });
+					})();
+					const limit = c.target.kind === 'ios' ? 20 : 70;
+					const failed: unknown = await Promise.race([turned.then(() => undefined, (e: unknown) => e), delay(limit * 1000, Error(`nothing within ${limit} s`), { ref: false })]);
+					if (failed !== undefined) {
+						if (fatal(failed)) throw failed;
+						const why = `${route}: the page did not answer after ${what} was turned ${to === 'landscape' ? 'to the side' : 'upright'} (${messageOf(failed)})`;
+						throw Error([...problems, why].join(' || '), { cause: failed });
+					}
+					await settled(d);
+					await audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`).catch((e: unknown) => problems.push(messageOf(e)));
+				}
+				t.diagnostic(`${route}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
+			}
+			if (problems.length) throw Error(problems.join(' || '));
+		});
 
 	scenario('turning while typing', async (_t, c) => {
 		const d = c.device;
