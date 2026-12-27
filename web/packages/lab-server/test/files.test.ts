@@ -82,7 +82,10 @@ test("a recording's length runs from its first reading to its last, whatever the
 	};
 	await server.phone(token, 'PUT', `${DATA}/recordings/rec-long/info`, info);
 	const all = (await (await server.as(VIEWER, 'GET', `${DATA}/recordings`)).json()) as Recording[];
-	expect(all.find((r) => r.id === 'rec-long')!.durationMs).toBe(61_500);
+	expect(all.find((r) => r.id === 'rec-long')).toMatchObject({
+		durationMs: 61_500,
+		rows: { acc: 9, ble: 4, rtt: 0 }
+	});
 	await server.as(EDITOR, 'DELETE', `${DATA}/recordings/rec-long`);
 });
 

@@ -158,6 +158,8 @@ export interface Recording {
 	uploadedBy: string;
 	/** From its first sensor reading to its last; null if manifest.json doesn't tell. */
 	durationMs: number | null;
+	/** How many readings there are of each kind, by the names manifest.json has for them. */
+	rows: Record<string, number>;
 	/** From manifest.json: what was recorded, on which phone and when. */
 	setup: Record<string, unknown>;
 	phone: Record<string, unknown>;

@@ -586,6 +586,13 @@ function durationOf(streams: Record<string, unknown>): number | null {
 	return last > first ? Math.round((last - first) / 1e6) : null;
 }
 
+const rowsOf = (streams: Record<string, unknown>) =>
+	Object.fromEntries(
+		Object.entries(streams).flatMap(([name, s]) =>
+			isRecord(s) && typeof s.rows === 'number' ? [[name, s.rows]] : []
+		)
+	);
+
 function toRecording(r: RecordingRow): Recording {
 	const manifest = JSON.parse(r.manifest) as Record<string, unknown>;
 	const part = (key: string) => (isRecord(manifest[key]) ? manifest[key] : {});
@@ -598,6 +605,7 @@ function toRecording(r: RecordingRow): Recording {
 		uploadedAtMs: r.uploaded_at_ms,
 		uploadedBy: r.uploaded_by,
 		durationMs: durationOf(part('streams')),
+		rows: rowsOf(part('streams')),
 		setup: part('setup'),
 		phone: part('phone'),
 		clock: part('clock')

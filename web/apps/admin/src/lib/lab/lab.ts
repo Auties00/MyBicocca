@@ -7,6 +7,8 @@ import type { Venue } from './venue.svelte.ts';
 /** Everything the web Lab's pages share about the open building. */
 export interface Lab {
 	building: string;
+	/** Opens another building, one of `me.buildings`. */
+	choose: (building: string) => void;
 	me: Me;
 	/** True for viewers, who may look but not change anything. */
 	readonly: boolean;

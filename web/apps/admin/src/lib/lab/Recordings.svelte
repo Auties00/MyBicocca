@@ -4,13 +4,16 @@
 
 <script lang="ts">
 	import type { Recording } from '@mybicocca/lab-server/protocol';
+	import { SvelteSet } from 'svelte/reactivity';
 	import IconDown from '~icons/ph/caret-down-bold';
 	import IconDownload from '~icons/ph/download-simple-bold';
 	import IconSearch from '~icons/ph/magnifying-glass-bold';
 	import IconTrash from '~icons/ph/trash-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
+	import Fold from '#lib/ui/Fold.svelte';
 	import Input from '#lib/ui/Input.svelte';
+	import Shape from '#lib/ui/Shape.svelte';
 	import { ApiError } from './api.ts';
 	import { demoLab, demoRecordings } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -21,9 +24,11 @@
 		megabytes,
 		notesOf,
 		phoneOf,
+		readingsOf,
 		sizeOf,
 		startOf,
 		testOf,
+		titleOf,
 		visitsOf
 	} from './recordings.ts';
 	import Self from './Recordings.svelte';
@@ -38,7 +43,8 @@
 	let problem = $state<string>();
 	let query = $state('');
 	let phone = $state<string | null>(null);
-	let unfolded = $state<string | null>(null);
+	/** Any number of them, because closing one above would pull the next from under the pointer. */
+	const unfolded = new SvelteSet<string>();
 	let deleting = $state.raw<Recording | null>(null);
 	/** Kept while the dialog fades, so that its text doesn't change under the eyes. */
 	let named = $state.raw<Recording | null>(null);
@@ -93,13 +99,16 @@
 		// The button that asked is gone, and the keyboard's place with it.
 		setTimeout(() => document.getElementById(`${id}-row-${next?.id}`)?.focus());
 	}
-
-	const titleOf = (r: Recording) => testOf(r).title ?? r.name;
 </script>
 
-{#snippet drawing(picture: string | null)}
-	<span class="drawing">
-		{#if picture}<img src={picture} alt="" loading="lazy" />{/if}
+{#snippet chips(all: { name: string; value: string }[])}
+	<span class="chips">
+		{#each all as { name, value } (`${name} ${value}`)}
+			<span class="chip"
+				>{#if name}<span class="name">{name}</span>{/if}
+				{value}</span
+			>
+		{/each}
 	</span>
 {/snippet}
 
@@ -123,7 +132,7 @@
 						bare
 						icon={IconSearch}
 						type="search"
-						placeholder="Test, phone, notes or file name"
+						placeholder="Test, route, phone, notes…"
 						bind:value={query}
 						onkeydown={(e) => e.key === 'Escape' && (query = '')}
 					/>
@@ -170,7 +179,8 @@
 							{@const from = phoneOf(r)}
 							{@const start = startOf(r)}
 							{@const notes = notesOf(r)}
-							{@const open = unfolded === r.id}
+							{@const readings = readingsOf(r)}
+							{@const open = unfolded.has(r.id)}
 							<li class={{ open }}>
 								<div class="row">
 									<button
@@ -178,20 +188,23 @@
 										class="main"
 										aria-expanded={open}
 										aria-controls="{id}-{r.id}"
-										onclick={() => (unfolded = open ? null : r.id)}
+										onclick={() => (open ? unfolded.delete(r.id) : unfolded.add(r.id))}
 									>
 										<span class="time figures">
 											{#if start === null}<span class="sr-only">Time unknown</span>
 											{:else}{clockTime(start)}{/if}
 										</span>
-										{@render drawing(from.picture)}
+										<span class="phone">
+											<Shape of={from.name} />
+											{#if from.picture}<img src={from.picture} alt="" loading="lazy" />{/if}
+										</span>
 										<span class="what">
 											<span class="test">
-												<b>{titleOf(r)}</b>{test.about ? `, ${test.about}` : ''}<IconDown
-													class="fold"
-													aria-hidden="true"
-												/>
+												{#if test.code}<span class="code">{test.code}</span>{/if}
+												<b>{test.name ?? r.name}</b>
+												<IconDown class="fold" aria-hidden="true" />
 											</span>
+											{#if test.fields.length > 0}{@render chips(test.fields)}{/if}
 											<span class="from">
 												{from.name}{#if from.model}<span class="model">, {from.model}</span>{/if}
 											</span>
@@ -232,8 +245,8 @@
 										</div>
 									{/if}
 								</div>
-								{#if open}
-									<div class="more" id="{id}-{r.id}">
+								<Fold {open} id="{id}-{r.id}">
+									<div class="more">
 										<dl>
 											{#if start === null}
 												<div>
@@ -242,16 +255,23 @@
 												</div>
 											{/if}
 											{#each detailsOf(r) as [name, value] (name)}
-												<div class={{ wide: value.length > 40 }}>
+												<div class={{ wide: name === 'File name' }}>
 													<dt>{name}</dt>
 													<dd>{value}</dd>
 												</div>
 											{/each}
-											<div>
-												<dt>Uploaded</dt>
-												<dd>{fullDate(r.uploadedAtMs)}</dd>
-											</div>
 										</dl>
+										{#if readings.length > 0}
+											<div>
+												<p class="label">Readings</p>
+												{@render chips(
+													readings.map(({ name, count: n }) => ({
+														name,
+														value: n.toLocaleString('en')
+													}))
+												)}
+											</div>
+										{/if}
 										{#if !readonly}
 											<div class="delete">
 												<Button variant="danger" icon={IconTrash} onclick={() => ask(r)}>
@@ -260,7 +280,7 @@
 											</div>
 										{/if}
 									</div>
-								{/if}
+								</Fold>
 							</li>
 						{/each}
 					</ul>
@@ -308,9 +328,9 @@
 	{#if named}
 		{@const start = startOf(named)}
 		<p>
-			<b>{titleOf(named)}</b>{testOf(named).about ? `, ${testOf(named).about}` : ''}, from {phoneOf(
-				named
-			).name}{start === null ? '' : ` on ${fullDate(start)}`}.
+			<b>{titleOf(named)}</b>, from {phoneOf(named).name}{start === null
+				? ''
+				: ` on ${fullDate(start)}`}.
 		</p>
 		<p>
 			It is deleted for everyone and can't be brought back. The phone still has its own copy only if
@@ -436,7 +456,7 @@
 	/* Long lists only cost what is on screen. */
 	li {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 64px;
+		contain-intrinsic-size: auto 104px;
 	}
 
 	li + li {
@@ -453,12 +473,12 @@
 	.main {
 		flex: 1;
 		display: grid;
-		grid-template-columns: 44px 26px minmax(0, 1fr) auto;
+		grid-template-columns: 44px 64px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 14px;
 		min-inline-size: 0;
-		min-block-size: 64px;
-		padding: 10px 12px 10px 18px;
+		min-block-size: 84px;
+		padding: 12px 12px 12px 18px;
 		text-align: start;
 	}
 
@@ -478,22 +498,34 @@
 		color: var(--text-muted);
 	}
 
-	.drawing {
+	.phone {
 		display: grid;
 		place-items: center;
-		block-size: 40px;
+		align-self: start;
+		block-size: 64px;
 	}
 
-	.drawing img {
-		max-inline-size: 28px;
-		max-block-size: 40px;
+	.phone > :global(*) {
+		grid-area: 1 / 1;
+	}
+
+	.phone > img {
+		z-index: 1;
+		max-inline-size: 36px;
+		max-block-size: 48px;
 	}
 
 	.what {
 		display: grid;
-		gap: 1px;
+		gap: 6px;
 		min-inline-size: 0;
 		overflow-wrap: anywhere;
+	}
+
+	.test {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 
 	b {
@@ -501,14 +533,48 @@
 		font-weight: 500;
 	}
 
+	.test b {
+		font: var(--type-title-s);
+	}
+
+	/* Told apart by a tint of the text, so that they also show on a row that is pointed at. */
+	.code,
+	.chip,
+	.notes {
+		background: color-mix(in oklab, var(--text) 8%, transparent);
+	}
+
+	.code {
+		padding: 1px 7px;
+		border-radius: 7px;
+		background: var(--container);
+		color: var(--on-container);
+		font: 700 0.75rem / 1.5 var(--font-ui);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.chip {
+		padding: 2px 9px;
+		border-radius: 8px;
+		font: 500 0.78125rem / 1.4 var(--font-ui);
+	}
+
+	.name {
+		color: var(--text-muted);
+		font-weight: 400;
+	}
+
 	.test :global(.fold) {
-		display: inline;
+		flex: none;
 		inline-size: 11px;
 		block-size: 11px;
-		margin-inline-start: 7px;
-		vertical-align: -1px;
 		color: var(--text-muted);
-		transition: rotate 140ms var(--ease-out);
+		transition: rotate 260ms var(--ease-out);
 	}
 
 	.open .test :global(.fold) {
@@ -522,7 +588,12 @@
 	}
 
 	.notes {
+		justify-self: start;
+		max-inline-size: 64ch;
+		padding: 6px 11px;
+		border-radius: var(--r-xs);
 		font: var(--type-meta);
+		white-space: pre-line;
 	}
 
 	.facts {
@@ -549,7 +620,7 @@
 	.more {
 		display: grid;
 		gap: 14px;
-		padding: 4px 20px 18px 102px;
+		padding: 6px 20px 20px 154px;
 	}
 
 	dl {
@@ -558,11 +629,16 @@
 		gap: 10px 20px;
 	}
 
+	.label {
+		margin-block-end: 5px;
+	}
+
 	.wide {
 		grid-column: 1 / -1;
 	}
 
-	dt {
+	dt,
+	.label {
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -596,7 +672,7 @@
 	}
 
 	.ghost {
-		block-size: 64px;
+		block-size: 88px;
 		margin-block-end: 2px;
 		border-radius: 6px;
 		background: var(--surface);
@@ -640,13 +716,19 @@
 		}
 
 		.main {
-			grid-template: 'picture what' auto 'picture facts' auto / 26px minmax(0, 1fr);
-			gap: 1px 14px;
+			grid-template: 'picture what' auto 'picture facts' 1fr / 56px minmax(0, 1fr);
+			gap: 5px 12px;
 			padding: 10px 4px 10px 14px;
 		}
 
-		.drawing {
+		.phone {
 			grid-area: picture;
+			block-size: 56px;
+		}
+
+		.phone > img {
+			max-inline-size: 32px;
+			max-block-size: 42px;
 		}
 
 		.what {
@@ -693,7 +775,7 @@
 		}
 
 		.more {
-			padding-inline: 54px 16px;
+			padding-inline: 16px;
 		}
 
 		.delete {

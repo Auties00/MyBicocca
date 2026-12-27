@@ -226,7 +226,10 @@ export function demoRecordings(visits: readonly number[] = [6, 3]): Recording[] 
 			const start = NOW - (4 * v * 24 * 60 + 7 * i) * MINUTE;
 			const phone = phones[(i + v) % phones.length];
 			const [route, dir, mode] = [`R${1 + (i % 3)}`, i % 2 ? 'back' : 'out', 'hand-low'];
-			const test = `E5-route=${route}-dir=${dir}-pace=normal-mode=${mode}-layout=1`;
+			const test =
+				i % 5 === 4
+					? 'E8-route=L1-mode=lift'
+					: `E5-route=${route}-dir=${dir}-pace=normal-mode=${mode}-layout=1`;
 			const stamp = new Date(start).toISOString().slice(0, 16).replaceAll(/[-:]/g, '');
 			return {
 				id: `demo-${v}-${i}`,
@@ -237,6 +240,7 @@ export function demoRecordings(visits: readonly number[] = [6, 3]): Recording[] 
 				uploadedAtMs: start + 9 * MINUTE,
 				uploadedBy: `Phone ${phone.label}`,
 				durationMs: (38 + ((i * 29) % 120)) * 1000,
+				rows: { marks: [5, 2, 0][i % 3], ble: 610 + i * 7, acc: 8400, gyro: 8390, baro: 1050 },
 				setup: {
 					operator: 'Ada',
 					marker: i % 2 ? 'Grace' : '',
@@ -254,7 +258,14 @@ export function demoRecordings(visits: readonly number[] = [6, 3]): Recording[] 
 	);
 	const [, , silent, plain] = made;
 	if (silent)
-		Object.assign(silent, { setup: {}, phone: {}, clock: {}, venueRev: null, durationMs: null });
+		Object.assign(silent, {
+			setup: {},
+			phone: {},
+			clock: {},
+			rows: {},
+			venueRev: null,
+			durationMs: null
+		});
 	if (plain) Object.assign(plain, { phone: { model: 'XYZ-123' }, uploadedBy: 'Desk PC' });
 	return made;
 }
@@ -509,6 +520,7 @@ export function demoLab(
 	const role = readonly ? 'viewer' : 'editor';
 	return {
 		building: 'Demo',
+		choose: () => undefined,
 		me: {
 			kind: 'person',
 			id: 'editor@example.org',
