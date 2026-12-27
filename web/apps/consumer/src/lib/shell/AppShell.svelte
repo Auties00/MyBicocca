@@ -17,6 +17,7 @@
 	import NavSidebar from './NavSidebar.svelte';
 	import { shellHref } from './nav.ts';
 	import OfflineBand, { type BandStatus } from './OfflineBand.svelte';
+	import { onPageLeft } from './pageLeft.ts';
 	import { setupPageTransitions } from './pageTransitions.ts';
 	import { registerPaletteProvider } from './palette.svelte.ts';
 	import { shell } from './shell.svelte.ts';
@@ -155,6 +156,7 @@
 
 	const tabs = setupTabMemory(chrome);
 	const destinationHref = (id: DestinationId) => tabs.href(id);
+	onPageLeft(() => shell.closeLayers());
 	setupPageTransitions((navigation) => tabs.scrollFor(navigation), chrome.syncHeading);
 	afterNavigate(({ type }) => {
 		if (type === 'popstate' && window.scrollY > 0) {

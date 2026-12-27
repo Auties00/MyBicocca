@@ -26,6 +26,7 @@
 	import type { AccountModel } from './account.ts';
 	import { secondaryDestinations } from '#lib/ui/destinations.ts';
 	import { shellHref } from './nav.ts';
+	import { onPageLeft } from './pageLeft.ts';
 	import { shell } from './shell.svelte.ts';
 	import { compact } from '#lib/ui/media.ts';
 
@@ -44,6 +45,7 @@
 	let pending = $state<string>();
 	let error = $state<string>();
 	let signOutOpen = $state(false);
+	let signingOut = false;
 
 	const active = $derived(model.accounts.find((a) => a.id === model.activeId));
 	const addHref = $derived(internalHref(model.addAccountHref));
@@ -65,6 +67,9 @@
 	function close() {
 		shell.accountOpen = false;
 	}
+
+	/* One going on keeps its dialog, which says so if it fails. */
+	onPageLeft(() => (signOutOpen &&= signingOut));
 
 	function openProfile() {
 		close();
@@ -176,8 +181,13 @@
 		errorMessage={(error) =>
 			error instanceof AnotherTabSilent ? m.shell_sign_out_other_tab() : m.ui_error_generic()}
 		onconfirm={async () => {
-			await model.signOut(active.id);
-			close();
+			signingOut = true;
+			try {
+				await model.signOut(active.id);
+				close();
+			} finally {
+				signingOut = false;
+			}
 		}}
 	/>
 {/if}
