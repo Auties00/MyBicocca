@@ -350,6 +350,29 @@ export function attemptDeadline(
 	return seconds !== null && seconds > 0 ? seconds * SECOND : null;
 }
 
+/** How long after a quiz's grace period Moodle still takes a submission, unless the site says otherwise. */
+const LAST_MINUTE_MS = 60_000;
+/** A question about an attempt can arrive this much after it was sent, and a clock never asked of be wrong. */
+const ON_ITS_WAY_MS = 15_000;
+const CLOCK_UNKNOWN_MS = 300_000;
+
+/**
+ * Whether an overdue attempt can still be submitted, but is lost by asking Moodle for its access rules: for a
+ * minute after the grace period Moodle takes the submission, while the question has it abandon the attempt.
+ */
+export function lostIfAsked(
+	{ endtime }: Pick<AttemptAccess, 'endtime'>,
+	gracePeriod: number | null | undefined,
+	now: number,
+	clockKnown: boolean
+): boolean {
+	if (!endtime) return false;
+	if (gracePeriod === null || gracePeriod === undefined) return true;
+	const end = (endtime + gracePeriod) * SECOND;
+	const around = clockKnown ? ON_ITS_WAY_MS : CLOCK_UNKNOWN_MS;
+	return now >= end - around && now <= end + LAST_MINUTE_MS + around;
+}
+
 /**
  * Whether an attempt still in progress has run out of time, by Moodle's access rules. Asking them
  * lets Moodle close it as the quiz says (submit it, abandon it or hold it overdue), so attempts

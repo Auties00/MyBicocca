@@ -31,6 +31,7 @@
 		asksCheck,
 		attemptDeadline,
 		isOpenAttempt,
+		lostIfAsked,
 		pageCount,
 		type TimerPhase
 	} from '../model.ts';
@@ -99,12 +100,15 @@
 
 	/**
 	 * `options`, whose reloads (on focus, on reconnecting) give back the answer there is while
-	 * nothing but the submission may be sent.
+	 * nothing but the submission may be sent: while answers wait for it, and where `lost` says so.
 	 */
-	function held<T>(options: QueryOptions<T>): QueryOptions<T> {
+	function held<T>(
+		options: QueryOptions<T>,
+		lost: (data: T) => boolean = () => false
+	): QueryOptions<T> {
 		const load = () => {
 			const { data } = cache.peek<T>(options.key);
-			const hold = data !== undefined && untrack(() => attempt.onlySubmits);
+			const hold = data !== undefined && untrack(() => attempt.onlySubmits || lost(data));
 			return hold ? Promise.resolve(data) : options.load();
 		};
 		return { ...options, load };
@@ -142,7 +146,13 @@
 		() =>
 			session.current &&
 			!ending.finished &&
-			held(attemptAccessQuery(session.current, quizId, attemptId))
+			held(
+				attemptAccessQuery(session.current, quizId, attemptId),
+				// Here an attempt can still be in progress that ran out while this tab was asleep.
+				(rules) =>
+					(overdue || quiz?.overdueHandling === 'graceperiod') &&
+					lostIfAsked(rules, quiz?.gracePeriod, attempt.now(), attempt.ahead !== undefined)
+			)
 	);
 
 	const loadCode = $derived(errorCode(attempt.loadError));
