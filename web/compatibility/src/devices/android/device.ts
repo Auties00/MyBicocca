@@ -71,7 +71,7 @@ import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { answerable, controls, fullScreenHint, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, TabStuck } from './closeTabs.ts';
 
@@ -2058,11 +2058,36 @@ export class AndroidDevice implements Device {
 	 * link's long-press menu a swipe left behind) is closed with Back first, and reported.
 	 */
 	async #pageView(): Promise<Bounds | null> {
-		const nodes = await this.#tree();
-		const view = pageView(nodes, this.#pkg());
-		if (view || !(await this.#closeOwnDialog(nodes))) return view;
-		return pageView(await this.#tree(), this.#pkg());
+		return (await this.#pageViewOrKept(false)).view;
 	}
+
+	/**
+	 * As `#pageView`, and with `keep` the view where it stood last where the system's tree leaves the browser
+	 * out while it is in front (ui.ts `keptPageView`): only to swipe where a finger would, never to measure.
+	 */
+	async #pageViewOrKept(keep: boolean): Promise<{ view: Bounds | null; kept: boolean }> {
+		let nodes = await this.#tree();
+		let view = pageView(nodes, this.#pkg());
+		if (!view && (await this.#closeOwnDialog(nodes))) view = pageView((nodes = await this.#tree()), this.#pkg());
+		const { width, height } = await display(this.#e);
+		const where = `${width}x${height} ${this.#placed ?? '-'} ${this.#window}`;
+		if (view) {
+			this.#views.set(where, view);
+			return { view, kept: false };
+		}
+		if (!keep) return { view: null, kept: false };
+		const resumed = resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
+		const kept = keptPageView(nodes, this.#pkg(), resumed, this.#views.get(where));
+		if (kept) {
+			const line = `${this.info.browser}: the system's tree listed none of its window while it was in front; swiped where its page view stood last (${where})`;
+			console.log(`::warning title=Page view kept::${line}`);
+			this.#actionNotes.push(line);
+		}
+		return { view: kept, kept: kept !== null };
+	}
+
+	/** Where the page view stood last, by the screen's size, where the bar is and the window: `#pageViewOrKept`. */
+	readonly #views = new Map<string, Bounds>();
 
 	/** Closes a dialog of the browser's own over the page (ui.ts `ownDialog`) with Back. Whether one was. */
 	async #closeOwnDialog(nodes: UiNode[]): Promise<string | undefined> {
@@ -2084,14 +2109,21 @@ export class AndroidDevice implements Device {
 	}
 
 	async #foldBars(): Promise<boolean> {
-		const view = await this.#pageView();
+		const { view, kept } = await this.#pageViewOrKept(true);
 		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
 		const before = view.top + (screen - view.bottom);
 		const x = (view.left + view.right) / 2;
 		const height = view.bottom - view.top;
+		// Swiped where it last stood: whether the bars folded is the page's word on its own height then.
+		const shown = async () => {
+			const { innerHeight, visual } = await this.call('viewport', [], { again: true });
+			return Math.max(innerHeight, visual.height);
+		};
+		const was = kept ? await shown() : 0;
 		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.35, 450);
 		await this.#sleep(900);
+		if (kept) return (await shown()) > was + 4;
 		const after = await this.#measureBars();
 		return after.top + after.bottom < before - 4;
 	}

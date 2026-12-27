@@ -24,6 +24,7 @@ import {
 	ownDialog,
 	tabsOpen,
 	otherWindows,
+	keptPageView,
 	pageView,
 	addressBarEditing,
 	parseHierarchy,
@@ -269,6 +270,33 @@ test("a popup menu's list is the one scrolled: not another app's, not the empty 
 
 /** A captured dump in ./fixtures (see each file's first line for where it was taken). */
 const captured = (name: string) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
+
+test("a page view kept for a tree that leaves the browser's window out, only while it is in front", () => {
+	// Android 9, Firefox in front with its page on the screen: the tree lists System UI's nodes alone.
+	const nodes = parseHierarchy(captured('firefox-136-tree-without-browser.xml'));
+	const firefox = 'org.mozilla.firefox';
+	const last = { left: 0, top: 260, right: 720, bottom: 1184 };
+	assert.equal(pageView(nodes, firefox), null);
+	assert.deepEqual(keptPageView(nodes, firefox, firefox, last), last);
+	// Not with another app in front, nor without a place it stood before.
+	assert.equal(keptPageView(nodes, firefox, 'com.android.settings', last), null);
+	assert.equal(keptPageView(nodes, firefox, null, last), null);
+	assert.equal(keptPageView(nodes, firefox, firefox, undefined), null);
+	// Not where the browser's window is listed: a page view it lacks is its own to say.
+	const listed = parseHierarchy(captured('firefox-136-menu-end.xml'));
+	assert.equal(keptPageView(listed, firefox, firefox, last), null);
+	// An empty tree, as Android 9 gave once too: kept.
+	assert.deepEqual(keptPageView([], firefox, firefox, last), last);
+	// Not with anything listed over the swipe's stretch: the shade, a dialog of the system's or another app's.
+	const over = (pkg: string, id: string, bounds: string) =>
+		parseHierarchy(`<hierarchy><node package="${pkg}" class="android.widget.FrameLayout" resource-id="${id}" bounds="${bounds}" /></hierarchy>`);
+	for (const extra of [
+		over('com.android.systemui', 'com.android.systemui:id/notification_panel', '[0,0][720,1280]'),
+		over('android', 'android:id/aerr_wait', '[60,500][660,800]'),
+		over('com.android.packageinstaller', 'com.android.packageinstaller:id/dialog_container', '[60,500][660,900]')
+	])
+		assert.equal(keptPageView([...nodes, ...extra], firefox, firefox, last), null);
+});
 
 test("Firefox 115's menu list never says it scrolls, and is still scrolled (a captured dump)", () => {
 	const nodes = parseHierarchy(captured('firefox-115-menu-landscape.xml'));

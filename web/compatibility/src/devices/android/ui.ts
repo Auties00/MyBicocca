@@ -551,7 +551,27 @@ export function repeatedDialog(answered: string[], limit = 3): string | null {
 	return null;
 }
 
+/**
+ * The page's view where it last stood at this size, turn and window, to swipe in, while the system's tree lists
+ * not one node of the browser's and the browser is the app in front: Android 9's tree left Firefox's window out
+ * for minutes, System UI's bars alone listed, while the screen showed the page (seven scenarios of
+ * android-28-phone-firefox-1, first wave). Never where the browser is not in front, nor where its window is
+ * listed without a page, nor where anything listed lies on the stretch the swipe goes over (the middle, 35 to
+ * 70 % down the view): the shade, a dialog of the system's or another app's, a keyboard.
+ */
+export function keptPageView(nodes: UiNode[], pkg: string, resumed: string | null, kept: Bounds | undefined): Bounds | null {
+	if (!kept || resumed !== pkg || nodes.some((node) => node.pkg === pkg)) return null;
+	const x = (kept.left + kept.right) / 2;
+	const height = kept.bottom - kept.top;
+	const [from, to] = [kept.top + height * 0.35, kept.top + height * 0.7];
+	const over = nodes.some(
+		({ bounds: b }) => area(b) > 0 && b.left <= x && x <= b.right && b.top < to && b.bottom > from
+	);
+	return over ? null : kept;
+}
+
 /** The package of the activity `dumpsys activity activities` says is resumed (in front), or null. */
+
 export function resumedPackage(dump: string): string | null {
 	return dump.match(/(?:mResumedActivity|topResumedActivity)[:=]\s*ActivityRecord\{\S+ \S+ ([\w.]+)\//)?.[1] ?? null;
 }
