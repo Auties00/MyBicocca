@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { dotsDrawn, closePageMenu, displayed, gone, leaveVideo, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -171,8 +171,10 @@ test("iOS 26.5's text size bar, which has no menu button, is closed by a touch o
 	assert.deepEqual(taps, [{ x: 240, y: 378 }], 'one touch, in the page above the bar');
 });
 
+const UPRIGHT = { width: 820, height: 1180 };
+
 /** SpringBoard's corner of a window at 202,175 (iPadOS 26.5): the grabber, the cards, and what a drag does. */
-function springboard(cardsAfter: number, covered = () => false) {
+function springboard(cardsAfter: number, covered = () => false, rects = { grabber: { x: 599, y: 870, width: 40, height: 40 }, card: { x: 202, y: 175, width: 418, height: 715 } }) {
 	const drags: unknown[] = [];
 	let cards = 1;
 	const browser = {
@@ -182,7 +184,7 @@ function springboard(cardsAfter: number, covered = () => false) {
 				? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'grabber' }]
 				: Array.from({ length: cards }, (_, i) => ({ 'element-6066-11e4-a52f-4d0cdf86b8b9': `card${i}` })),
 		isElementDisplayed: async () => !covered(),
-		getElementRect: async () => ({ x: 599, y: 870, width: 40, height: 40 }),
+		getElementRect: async (id: string) => (id === 'grabber' ? rects.grabber : rects.card),
 		execute: async (_name: string, args: unknown) => {
 			drags.push(args);
 			cards = cardsAfter;
@@ -194,22 +196,35 @@ function springboard(cardsAfter: number, covered = () => false) {
 
 test("an iPad's window is resized by SpringBoard's corner grabber, from its middle", { timeout: 30_000 }, async () => {
 	const sb = springboard(1);
-	await resizeWindow(sb.ui, -100, -200);
+	await resizeWindow(sb.ui, -100, -200, UPRIGHT);
 	assert.deepEqual(sb.drags, [{ fromX: 619, fromY: 890, toX: 519, toY: 690, duration: (sb.drags[0] as { duration: number }).duration }]);
 });
 
 test("a window's corner under the keyboard is dragged once the keyboard is away, and a corner that stays hidden fails", { timeout: 30_000 }, async () => {
 	let keys = true;
 	const sb = springboard(1, () => keys);
-	await resizeWindow(sb.ui, -100, -200, async () => !(keys = false));
+	await resizeWindow(sb.ui, -100, -200, UPRIGHT, async () => !(keys = false));
 	assert.equal(sb.drags.length, 1);
 	const hidden = springboard(1, () => true);
-	await assert.rejects(resizeWindow(hidden.ui, -100, -200, async () => false), /no corner to resize it by/);
+	await assert.rejects(resizeWindow(hidden.ui, -100, -200, UPRIGHT, async () => false), /no corner to resize it by/);
 	assert.equal(hidden.drags.length, 0);
 });
 
+test("on an iPad on its side, SpringBoard's corner and window are turned to where the screen shows them", { timeout: 30_000 }, async () => {
+	// As the iPad Pro on 26.5 said it, and drew it with the corner at 1132,886 of 1376x1032.
+	const turned = { width: 1376, height: 1032 };
+	const sb = springboard(1, () => false, { grabber: { x: 126, y: 1112, width: 41, height: 40 }, card: { x: 146, y: 244, width: 854, height: 888 } });
+	const seen = { x: 244, y: 32, width: 888, height: 854 };
+	assert.deepEqual(await resizeWindow(sb.ui, -100, -200, turned), seen);
+	assert.deepEqual(await moveWindow(sb.ui, 30, 80, turned), seen);
+	assert.deepEqual(
+		(sb.drags as Record<string, number>[]).map(({ fromX, fromY, toX, toY }) => ({ fromX, fromY, toX, toY })),
+		[{ fromX: 1132, fromY: 886, toX: 1032, toY: 686 }, { fromX: 688, fromY: 36, toX: 718, toY: 116 }]
+	);
+});
+
 test('a drag that makes another window of the browser fails loudly', { timeout: 30_000 }, async () => {
-	await assert.rejects(resizeWindow(springboard(2).ui, -100, -100), /changed the browser's windows from 1 to 2/);
+	await assert.rejects(resizeWindow(springboard(2).ui, -100, -100, UPRIGHT), /changed the browser's windows from 1 to 2/);
 });
 
 test("the multitasking dots are touched where they are drawn, in Slide Over too", () => {

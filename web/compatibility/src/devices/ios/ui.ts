@@ -19,7 +19,8 @@ export interface Native {
 	window(): Promise<{ width: number; height: number }>;
 }
 
-type Rect = { x: number; y: number; width: number; height: number };
+type Size = { width: number; height: number };
+type Rect = Size & { x: number; y: number };
 
 export const labelled = (labels: string[], type = 'XCUIElementTypeButton') =>
 	`type == ${quote(type)} AND (label IN {${labels.map(quote).join(', ')}} OR name IN {${labels.map(quote).join(', ')}})`;
@@ -746,6 +747,17 @@ export function noStageManager(model: string, version: string, place: string) {
 const GRABBER = 'name == "resize-grabber"';
 
 /**
+ * Where the screen shows what SpringBoard has of a window. On an iPad on its side its tree still has the
+ * window and its corner as an upright iPad would, while a touch lands on the screen as it is turned (iPad
+ * Pro, iPadOS 26.5, 26 Dec 2026: the corner said at 0,1376 and drawn at 1376,1032 of 1376x1032): dragged
+ * at the tree's place, it stayed as it was, or the window was thrown aside.
+ */
+function onScreen(r: Rect, screen: Size): Rect {
+	if (screen.width <= screen.height) return r;
+	return { x: r.y, y: screen.height - r.x - r.width, width: r.height, height: r.width };
+}
+
+/**
  * iPadOS 26 windows: resizes the browser's window by its corner (points), as a person does: the grabber SpringBoard draws there
  * ("resize-grabber", "Resize Safari"), held and dragged. XCUITest gives the app's window at 0,0 while
  * iPadOS 26.5 showed it at 202,175: a corner taken from that frame was a point of the page, where holding
@@ -756,7 +768,7 @@ const GRABBER = 'name == "resize-grabber"';
  * away, as a person does, and says whether it was up, and the corner is looked for once more.
  * Gives the window it left.
  */
-export async function resizeWindow(ui: Native, dx: number, dy: number, uncover?: () => Promise<boolean>): Promise<Rect> {
+export async function resizeWindow(ui: Native, dx: number, dy: number, screen: Size, uncover?: () => Promise<boolean>): Promise<Rect> {
 	await ui.native();
 	await turnTo(ui, 'com.apple.springboard');
 	try {
@@ -772,35 +784,35 @@ export async function resizeWindow(ui: Native, dx: number, dy: number, uncover?:
 		}
 		if (!grabbers.length) throw new DeviceFault("The browser's window shows no corner to resize it by");
 		if (grabbers.length > 1 || before.length > 1) console.log(`The browser has ${before.length} windows and ${grabbers.length} corners: the first is resized`);
-		const r = await rectOf(ui, grabbers[0]!);
+		const r = onScreen(await rectOf(ui, grabbers[0]!), screen);
 		const from = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 		await hold(ui, from, { x: from.x + dx, y: from.y + dy }, 0.6);
 		await delay(1200);
 		const after = await windowCards(ui);
 		if (after.length !== before.length)
 			throw new DeviceFault(`Resizing the window changed the browser's windows from ${before.length} to ${after.length}: the drag met the page, not the window's corner`);
-		return await rectOf(ui, after[0]!);
+		return onScreen(await rectOf(ui, after[0]!), screen);
 	} finally {
 		await turnTo(ui, 'auto');
 	}
 }
 
 /** The browser's window on the screen (iPadOS 26 and later), where XCUITest's own frame has it at 0,0. */
-export async function windowCard(ui: Native): Promise<Rect> {
+export async function windowCard(ui: Native, screen: Size): Promise<Rect> {
 	await ui.native();
 	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const [card] = await windowCards(ui);
 		if (!card) throw new DeviceFault('SpringBoard lists no window of the browser');
-		return await rectOf(ui, card);
+		return onScreen(await rectOf(ui, card), screen);
 	} finally {
 		await turnTo(ui, 'auto');
 	}
 }
 
 /** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
-export async function moveWindow(ui: Native, dx: number, dy: number): Promise<Rect> {
-	const r = await windowCard(ui);
+export async function moveWindow(ui: Native, dx: number, dy: number, screen: Size): Promise<Rect> {
+	const r = await windowCard(ui, screen);
 	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const from = { x: r.x + r.width / 2, y: r.y + 4 };
@@ -809,7 +821,7 @@ export async function moveWindow(ui: Native, dx: number, dy: number): Promise<Re
 	} finally {
 		await turnTo(ui, 'auto');
 	}
-	return windowCard(ui);
+	return windowCard(ui, screen);
 }
 
 /** The browser's windows as SpringBoard lists them, one card each (iPadOS 26 and later). */

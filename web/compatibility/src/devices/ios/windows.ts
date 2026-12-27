@@ -72,7 +72,7 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 		// the rented Mac, 24 Dec 2026: Windowed Apps on, Safari's window 820x1180 on an 820x1180 screen, only
 		// its corner showing): made smaller as a person does it, by that corner.
 		if (settings && mode !== 'full' && windowFits('full', own, screen)) {
-			await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4), () => keysAway(d));
+			await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4), screen, () => keysAway(d));
 			own = await hands.appWindow(d.native);
 		}
 		if (!windowFits(mode, own, screen))
@@ -132,14 +132,14 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 				const v = await d.viewport();
 				return { width: v.innerWidth, height: v.innerHeight };
 			},
-			card: () => ui.windowCard(d.native),
+			card: () => ui.windowCard(d.native, screen),
 			drag: async (dx, dy) => {
-				const card = await ui.resizeWindow(d.native, dx, dy, () => keysAway(d));
+				const card = await ui.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
 				forget();
 				return card;
 			},
 			move: async (dx, dy) => {
-				const card = await ui.moveWindow(d.native, dx, dy);
+				const card = await ui.moveWindow(d.native, dx, dy, screen);
 				forget();
 				return card;
 			},
