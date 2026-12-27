@@ -3,10 +3,13 @@
 	import Kbd from './Kbd.svelte';
 	import { roomIn, topHolder } from './topHolder.ts';
 	import { tooltipId, tooltipState } from './tooltip.svelte.ts';
+	import { tooltipAt } from './tooltipPlace.ts';
 
 	let el = $state<HTMLElement>();
 	let x = $state(0);
 	let y = $state(0);
+	/* No place found yet: no size, or no side clear of its control (`tooltipAt`). */
+	let unplaced = $state(false);
 
 	const gap = 8;
 	const margin = 8;
@@ -18,32 +21,33 @@
 
 	function place(tip: HTMLElement, shown: Shown, holder: HTMLElement | undefined) {
 		const room = roomIn(holder);
-		const a = shown.anchor.getBoundingClientRect();
-		const w = tip.offsetWidth;
-		const h = tip.offsetHeight;
-		let side = shown.placement;
-		if (side === 'top' && a.top - h - gap < room.top + margin) side = 'bottom';
-		else if (side === 'bottom' && a.bottom + h + gap > room.bottom - margin) side = 'top';
-		else if (side === 'right' && a.right + w + gap > room.right - margin) side = 'left';
-		else if (side === 'left' && a.left - w - gap < room.left + margin) side = 'right';
-
-		let left =
-			side === 'left'
-				? a.left - w - gap
-				: side === 'right'
-					? a.right + gap
-					: a.left + a.width / 2 - w / 2;
-		let top =
-			side === 'top'
-				? a.top - h - gap
-				: side === 'bottom'
-					? a.bottom + gap
-					: a.top + a.height / 2 - h / 2;
-		left = Math.min(Math.max(left, room.left + margin), room.right - w - margin);
-		top = Math.min(Math.max(top, room.top + margin), room.bottom - h - margin);
-		x = left - room.origin.x;
-		y = top - room.origin.y;
+		const at = tooltipAt(
+			shown.anchor.getBoundingClientRect(),
+			tip.offsetWidth,
+			tip.offsetHeight,
+			room,
+			shown.placement,
+			gap,
+			margin
+		);
+		unplaced = !at;
+		if (!at) return;
+		x = at.left - room.origin.x;
+		y = at.top - room.origin.y;
 	}
+
+	/* Placed again once it has its size: a label measured before its text was laid out has none. */
+	$effect(() => {
+		if (!el) return;
+		const tip = el;
+		const resized = new ResizeObserver(() => {
+			const shown = tooltipState.current;
+			if (shown && isPopoverOpen(tip))
+				place(tip, shown, layered ? undefined : topHolder(shown.anchor));
+		});
+		resized.observe(tip);
+		return () => resized.disconnect();
+	});
 
 	$effect(() => {
 		const shown = tooltipState.current;
@@ -81,6 +85,7 @@
 	popover="manual"
 	role={tooltipState.current ? 'tooltip' : undefined}
 	style:transform="translate({x}px, {y}px)"
+	style:visibility={unplaced ? 'hidden' : undefined}
 >
 	{#if tooltipState.current}
 		<span>{tooltipState.current.text}</span>
