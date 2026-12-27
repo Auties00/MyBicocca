@@ -1,3 +1,4 @@
+import { curtain } from '#lib/ui/curtain.svelte.ts';
 import { hasMod, isTypingTarget } from '#lib/ui/platform.ts';
 import { allDestinations } from '#lib/ui/destinations.ts';
 import type { ShellPath } from './nav.ts';
@@ -16,13 +17,14 @@ const chordWindow = 1500;
  * App-wide keys: ⌘K/Ctrl+K and `/` open the palette, Ctrl/⌘+B folds the sidebar, `?` lists the
  * shortcuts, `g` then a letter jumps to a destination. Only ⌘K works while typing: Ctrl/⌘+B is an
  * editor's bold there. Listens in the capture phase so a page's own single-key shortcuts see
- * `defaultPrevented` for keys the shell took. Returns the cleanup.
+ * `defaultPrevented` for keys the shell took. None of them works while the app is locked: what they open
+ * would come up after the PIN. Returns the cleanup.
  */
 export function installShortcuts(actions: ShortcutActions): () => void {
 	let chordAt = 0;
 
 	function keydown(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.isComposing) return;
+		if (event.defaultPrevented || event.isComposing || curtain.down) return;
 		const key = event.key.toLowerCase();
 		const mod = hasMod(event) && !event.altKey && !event.shiftKey;
 

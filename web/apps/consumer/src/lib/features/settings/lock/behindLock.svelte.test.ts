@@ -15,7 +15,12 @@ vi.mock('#lib/data/session.svelte.ts', () => ({
 
 /** Told of a changed title, as the page's own observer is: by hand. */
 let titleChanged = () => {};
-const page = { title: '', head: {}, body: { style: { display: '' } } };
+const page = {
+	title: '',
+	head: {},
+	body: { style: { display: '' } },
+	documentElement: new EventTarget()
+};
 /** Runs what waits for the next drawing. */
 let frames: (() => void)[] = [];
 const draw = () => frames.splice(0).forEach((then) => then());
@@ -61,6 +66,22 @@ beforeEach(() => {
 	leave = $effect.root(keepBehindLock);
 	flushSync();
 	return () => leave();
+});
+
+it('keeps the keys from the page behind the lock, and only then', () => {
+	const goesOn = () => {
+		const event = new Event('keydown', { bubbles: true });
+		page.documentElement.dispatchEvent(event);
+		return !event.cancelBubble;
+	};
+	expect(goesOn()).toBe(true);
+	change(() => (lock.locked = true));
+	expect(goesOn()).toBe(false);
+	change(() => (lock.locked = false));
+	expect(goesOn()).toBe(true);
+	change(() => (lock.locked = true));
+	leave();
+	expect(goesOn()).toBe(true);
 });
 
 it('takes the messages away as the app is locked, and their words with them', () => {

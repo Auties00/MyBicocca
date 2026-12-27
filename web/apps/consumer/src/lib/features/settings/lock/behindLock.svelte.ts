@@ -85,8 +85,12 @@ export function neverOpen(covered: () => boolean, open: () => void): () => void 
 	return look;
 }
 
+/* The pages listen on the window, for shortcuts that work wherever the focus is. */
+const keepKey = (event: KeyboardEvent) => event.stopPropagation();
+
 /**
- * Keeps the app's messages and dialogs from coming over the lock screen, where anyone could read them.
+ * Keeps the app's messages and dialogs from coming over the lock screen, where anyone could read them,
+ * and the keys pressed there from the page behind it: one would leave that page, or save a draft.
  * Called by the component that shows it; when that goes, the account has signed out.
  */
 export function keepBehindLock(): void {
@@ -98,6 +102,7 @@ export function keepBehindLock(): void {
 	function lift(sameAccount: boolean) {
 		locked = false;
 		curtain.down = false;
+		document.documentElement.removeEventListener('keydown', keepKey);
 		toast.reveal(sameAccount);
 	}
 
@@ -107,6 +112,7 @@ export function keepBehindLock(): void {
 			if (lock && !locked) {
 				[locked, account, same] = [true, active, true];
 				curtain.down = true;
+				document.documentElement.addEventListener('keydown', keepKey);
 				toast.conceal();
 				uncoverTitle = coverTitle();
 			} else if (locked) {
