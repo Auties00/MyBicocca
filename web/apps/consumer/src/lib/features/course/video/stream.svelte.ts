@@ -46,7 +46,10 @@ function fallbackUrl(entryId: string): string {
 	return `${stream}/x36xhzz.m3u8`;
 }
 
-/** The browser plays HLS neither natively nor through Media Source Extensions. */
+/**
+ * The browser plays HLS neither natively nor through Media Source Extensions, or decodes none of the
+ * stream's renditions.
+ */
 export class UnsupportedPlayback extends Error {
 	constructor() {
 		super('This browser plays no HLS');
@@ -98,7 +101,10 @@ export class StreamSource {
 		video: HTMLVideoElement,
 		master: MasterPlaylist,
 		entryId: string,
-		{ signal, onfail }: { signal: AbortSignal; onfail: (error: PlaybackFailure) => void }
+		{
+			signal,
+			onfail
+		}: { signal: AbortSignal; onfail: (error: PlaybackFailure | UnsupportedPlayback) => void }
 	): Promise<StreamSource> {
 		const native = () => {
 			const source = new StreamSource(video, master, fallbackUrl(entryId));
@@ -118,7 +124,11 @@ export class StreamSource {
 		let recovered = false;
 		hls.on(Hls.Events.ERROR, (_event, data) => {
 			if (!data.fatal) return;
-			if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+			/* No decoder for any rendition (a Chromium without H.264): hls.js says so once, and recovering
+			   would load nothing more, so the player would show its spinner for ever. */
+			if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR)
+				onfail(new UnsupportedPlayback());
+			else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
 				recovered = true;
 				hls.recoverMediaError();
 			} else onfail(new PlaybackFailure(data.details));
