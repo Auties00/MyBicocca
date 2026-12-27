@@ -25,6 +25,7 @@ import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
 import { run, simctl, until, xcrun } from './shell.ts';
+import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
 	CAMERA_DENIED_SQL,
@@ -47,6 +48,7 @@ import {
 	runtimeId,
 	runtimeSource,
 	screenCommands,
+	parseVersion,
 	type IosTarget
 } from './versions.ts';
 
@@ -363,12 +365,31 @@ async function createSimulator(target: IosTarget): Promise<string> {
 }
 
 /** Boots and waits until SpringBoard accepts app launches (before XCTest starts). */
-export async function boot(udid: string, target: IosTarget, token?: Token) {
+export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000) {
 	const s = sim(udid, token);
+	const ios27 = parseVersion(target.version).major >= 27;
+	// iOS 27 on the xcode-27 image: no other simulator left and the machine settled before the boot.
+	const before = ios27 ? await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs) : undefined;
+	if (before) console.log(before);
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	await s.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
+	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
+	// the first page (loadOff.ts).
+	if (ios27) {
+		const lines = await takeLoadOff(
+			async () => (await s.spawnProcess(['launchctl', 'list'])).stdout,
+			(label) => s.spawnProcess(['launchctl', 'remove', label]),
+			() => settle(undefined, settleMs)
+		);
+		for (const line of lines) console.log(line);
+		try {
+			writeLoadOff(target.id, before ? [before, ...lines] : lines);
+		} catch (error) {
+			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
+		}
+	}
 	await s.launchApp(SAFARI, 10);
 	await delay(firstLife(target.version));
 	await s.terminateApp(SAFARI).catch(() => {});
@@ -382,7 +403,10 @@ export async function reboot(udid: string, target: IosTarget, token?: Token) {
 		const device = Object.values(await s.getDevices()).flat().find((d) => d.udid === udid);
 		return !device || /shutdown/i.test(device.state);
 	});
-	await boot(udid, target, token);
+	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 10 of them:
+	// 3 before the boot (the 1-minute load falls by e a minute at best: from 170 to 6 takes 3.3) and 1 after,
+	// not 5 and 8 as at the first boot.
+	await boot(udid, target, token, 60_000, 3 * 60_000);
 	await configure(udid, target, token);
 }
 

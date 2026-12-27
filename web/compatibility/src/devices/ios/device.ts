@@ -43,6 +43,7 @@ import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
+import { readLoadOff } from './loadOff.ts';
 import {
 	crop,
 	estimate,
@@ -338,7 +339,7 @@ export class IosDevice implements Device {
 	readonly keyboard: NonNullable<Device['keyboard']>;
 	readonly bars: NonNullable<Device['bars']>;
 	readonly popups: NonNullable<Device['popups']>;
-	readonly film: NonNullable<Device['film']>;
+	readonly film?: NonNullable<Device['film']>;
 	readonly apply: NonNullable<Device['apply']>;
 	readonly windowing?: Device['windowing'];
 	readonly window?: Device['window'];
@@ -421,10 +422,13 @@ export class IosDevice implements Device {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows())
 		};
-		this.film = {
-			start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
-			stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
-		};
+		// No film on iOS 27: recording the screen is load a hosted Mac on the xcode-27 image does not have
+		// to spare (loadOff.ts). The pictures at a failure stay.
+		if (parseVersion(core.sim.version).major < 27)
+			this.film = {
+				start: (file) => this.guard('film', () => timed('film', () => filmStart(this, file))),
+				stop: () => this.guard('film', () => timed('film', () => filmStop(this)))
+			};
 		this.apply = (settings) => this.guard('apply', () => change(this, settings));
 		const major = parseVersion(core.sim.version).major;
 		if (isTablet(core.target)) {
@@ -1060,6 +1064,15 @@ return true;`,
 
 	locate(what: { css: string; text?: string }) {
 		return this.guard('locate', async () => (await this.mark(what)).at);
+	}
+
+	/** Said with the start: on iOS 27, that it is not filmed and what was taken off the machine (loadOff.ts). */
+	startNotes() {
+		if (parseVersion(this.core.sim.version).major < 27) return [];
+		return [
+			'No film on iOS 27: recording the screen is load a hosted Mac of the xcode-27 image cannot spare; the pictures at a failure stay',
+			...readLoadOff(this.core.target.id)
+		];
 	}
 
 	actionNotes() {

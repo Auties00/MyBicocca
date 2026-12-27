@@ -73,7 +73,7 @@ test("an abandoned lease cannot end the next scenario's film", async () => {
 	core.film = film;
 	const copy = device.lease();
 	copy.abandon();
-	await assert.rejects(copy.film.stop(), Abandoned);
+	await assert.rejects(copy.film!.stop(), Abandoned);
 	assert.deepEqual(sent, []);
 	assert.equal(core.film, film);
 });
