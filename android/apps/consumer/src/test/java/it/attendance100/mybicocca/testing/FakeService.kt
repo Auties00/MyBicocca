@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.testing
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.URLProtocol
-import org.robolectric.MavenRoboSettings
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -19,18 +18,32 @@ import java.util.Collections
 import kotlin.concurrent.thread
 
 /**
- * Sends everything that is not for this machine to a closed port, so no test can reach a real
- * service. It stays on for the whole test process, where Robolectric also fetches the Android it
- * runs when the machine doesn't have it yet: only the repository it takes that from is let through.
+ * Sends every HTTP request that is not for this machine to a closed port, so no test can reach a
+ * real service that way; a bare socket isn't stopped. It stays on for the whole test process, where
+ * Robolectric also downloads the Android it runs when the machine doesn't have it yet. Only that
+ * download is let through, wherever its repository redirects it: what counts is who opens the
+ * connection, not the address.
  */
 object NoNetwork : ProxySelector() {
-    private val robolectric = URI(MavenRoboSettings.getMavenRepositoryUrl())
+    private const val DOWNLOAD = "org.robolectric.internal.dependency.MavenArtifactFetcher\$FetchToFileTask"
 
     override fun select(uri: URI): List<Proxy> =
-        if (uri.host == "127.0.0.1" || uri.isForRobolectric()) listOf(Proxy.NO_PROXY)
+        if (uri.host == "127.0.0.1" || uri.scheme == "https" && isOpenedByDownload()) listOf(Proxy.NO_PROXY)
         else listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 1)))
 
-    private fun URI.isForRobolectric() = scheme == "https" && host == robolectric.host
+    /**
+     * Whether the first code outside the JDK that led here is Robolectric's download itself. One of
+     * its frames further down says nothing: tests run beneath them. In doubt it's not the download.
+     */
+    private fun isOpenedByDownload(): Boolean = runCatching {
+        val opener = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk { frames ->
+            frames.iterator().asSequence()
+                .dropWhile { it.declaringClass == NoNetwork::class.java }
+                .firstOrNull { it.declaringClass.classLoader != null }
+                ?.let { it.className to it.methodName }
+        }
+        opener == DOWNLOAD to "call"
+    }.getOrDefault(false)
 
     override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
     fun install() = setDefault(this)
@@ -60,8 +73,9 @@ private const val MAINTENANCE = "<!doctype html><html><head><title>Manutenzione<
 fun page(status: Int) = Answer(status, MAINTENANCE, "text/html")
 
 /** A made-up service on this machine that keeps its connections open. */
-class FakeService(@Volatile var answer: (Asked) -> Answer = { Answer() }) : AutoCloseable {
-    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+class FakeService(private val socket: ServerSocket, @Volatile var answer: (Asked) -> Answer) : AutoCloseable {
+    constructor(answer: (Asked) -> Answer = { Answer() }) : this(ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")), answer)
+
     val port: Int = socket.localPort
     val asked: MutableList<Asked> = Collections.synchronizedList(mutableListOf())
 
