@@ -30,6 +30,7 @@ import {
 } from './dom.ts';
 import { lostColours } from './colours.ts';
 import { NARROW_STRIP } from './options.ts';
+import { brokenTitle, brokenWords } from './words.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
 function view() {
@@ -781,6 +782,8 @@ export async function audit(scope?: string): Promise<string[]> {
 			problems.push(...collect(e, () => [split(e) ? 'A word split over lines: ' + describe(e) : undefined]));
 		for (const e of root.querySelectorAll('*'))
 			problems.push(...collect(e, () => [cutOff(e) ? 'Cut off text: ' + describe(e) : undefined]));
+		problems.push(...collect('the title of the page', brokenTitle));
+		for (const e of [root, ...root.querySelectorAll('*')]) problems.push(...collect(e, () => brokenWords(e)));
 		problems.push(...collect('the colours', () => lostColours(root)));
 		if (root.matches('dialog')) problems.push(...collect('the sides of the sheet', () => offSheet(root)));
 		if (root === document.body) {

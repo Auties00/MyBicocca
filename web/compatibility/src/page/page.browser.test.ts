@@ -2751,6 +2751,38 @@ for (const browserName of browsers)
 			await browser.execute(() => document.getElementById('ci-added')?.remove());
 		});
 
+		test('the audit finds what a program writes for a value it does not have, in all a person reads or hears', async () => {
+			await open('words');
+			const words = async (scope?: string) => (await call('audit', ...(scope ? [scope] : []))).filter((p) => p.startsWith('A value the app did not have: ')).map((p) => p.slice(30));
+			assert.deepEqual(await words(), [], 'none in a page as it should be');
+			const plant = (html: string) => browser.execute((html: string) => void (document.getElementById('planted')!.innerHTML = html), html);
+			for (const [html, found] of [
+				['<p>NaN\u00a0€</p>', /^"NaN" in p "NaN €"/],
+				['<p>Voto: undefined/30</p>', /^"undefined" in p/],
+				['<p>12 <b>null</b> CFU</p>', /^"null" in b/],
+				['<p>Entro il Invalid Date</p>', /^"Invalid Date" in p/],
+				['<p>[object Object]</p>', /^"\[object Object\]" in p/],
+				['<p>(undefined)</p>', /^"undefined" in p/],
+				['<p>30NaN</p>', /^"NaN" in p/],
+				['<p class="sr">Pagato: null</p>', /^"null" in p/],
+				['<button aria-label="Paga NaN €">Paga</button>', /^"NaN" in the aria-label of button/],
+				['<img alt="Foto di undefined" width="40" height="40">', /^"undefined" in the alt of img/],
+				['<input value="undefined" aria-label="Nome">', /^"undefined" in the value of input/],
+				['<textarea aria-label="Nota">Voto: null</textarea>', /^"null" in the value of textarea/],
+				['<b id="by" hidden>null</b><button aria-labelledby="by">Paga</button>', /^"null" in the aria-labelledby of button/],
+				['<svg width="40" height="40"><title>undefined</title><rect width="40" height="40" /></svg>', /^"undefined" in title/]
+			] as [string, RegExp][]) {
+				await plant(html);
+				const problems = await words();
+				assert.equal(problems.length, 1, `${html}: ${problems.join(' | ') || 'nothing found'}`);
+				assert.match(problems[0], found);
+			}
+			await plant('');
+			await browser.execute(() => void (document.title = 'undefined · MyBicocca'));
+			assert.match((await words())[0] ?? '', /^"undefined" in the title of the page/);
+			assert.equal((await words('main button')).length, 1, 'the title of the page counts whatever is looked at');
+		});
+
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {
 			await open('checks');
 			const has = await browser.execute(() => {
