@@ -1,22 +1,34 @@
 package it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -60,15 +72,17 @@ class QuizSheetTest {
     val compose = createComposeRule()
 
     private val control = SheetDismissControl {}
+    private var fontScale by mutableFloatStateOf(1f)
+    private var width by mutableStateOf(411.dp)
 
     /** The sheet with an attempt that [listed] says is still open or not, in a quiz that has closed. */
-    private fun show(state: AttemptUiState, listed: AttemptState? = null): QuizDetailViewModel {
+    private fun show(state: AttemptUiState, listed: AttemptState? = null, hasClosed: Boolean = true): QuizDetailViewModel {
         val quizId = QuizId(50)
         val ended = Instant.now().minusSeconds(60)
         val viewModel: QuizDetailViewModel = mockk(relaxed = true) {
             every { quiz } returns MutableStateFlow(
                 if (listed == null) Loadable.NotYetLoaded
-                else Loadable.Loaded(Quiz(quizId, CourseId(3), 9, "Quiz", null, null, ended, null, null, null, null, 1.0, 1.0, null, null, null)),
+                else Loadable.Loaded(Quiz(quizId, CourseId(3), 9, "Quiz", null, null, ended.takeIf { hasClosed }, null, null, 1, null, 1.0, 1.0, null, null, null)),
             )
             every { attempts } returns MutableStateFlow(
                 if (listed == null) Loadable.NotYetLoaded
@@ -89,7 +103,11 @@ class QuizSheetTest {
                 LocalIsTestEnvironment provides true,
                 LocalSheetDismissControl provides control,
             ) {
-                BicoccaTheme(dark = false) { QuizDetailPage(quizId = 50, courseId = 3, viewModel = viewModel) }
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    BicoccaTheme(dark = false) {
+                        Box(Modifier.width(width)) { QuizDetailPage(quizId = 50, courseId = 3, viewModel = viewModel) }
+                    }
+                }
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
@@ -130,6 +148,37 @@ class QuizSheetTest {
         compose.onNodeWithTag(QuizDetailTestTags.attempt(7)).performClick()
         verify { viewModel.resumeAttempt(AttemptId(7)) }
         verify(exactly = 0) { viewModel.submitOverdue(any()) }
+    }
+
+    @Test
+    fun `both buttons show their whole label, however large the letters`() {
+        show(AttemptUiState.Idle, listed = AttemptState.Finished, hasClosed = false)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val labels = listOf(R.string.elearning_quiz_attempts_exhausted, R.string.elearning_quiz_history).map(context::getString)
+        // In between, the pair may stand either way as long as nothing is cut.
+        for ((letters, wide, sideBySide) in listOf(
+            Triple(1f, 411.dp, true), Triple(1f, 360.dp, true), Triple(1.3f, 360.dp, null), Triple(1.6f, 411.dp, null), Triple(2f, 320.dp, false),
+        )) {
+            fontScale = letters
+            width = wide
+            compose.mainClock.advanceTimeBy(1_000)
+            for (label in labels) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val lines = layouts.single()
+                val last = lines.lineCount - 1
+                val shown = "$label at $letters on $wide"
+                // The overflow flags are also set for a label that fits.
+                assertWithMessage("$shown, up to its last letter").that(lines.getLineEnd(last)).isEqualTo(label.length)
+                assertWithMessage("$shown, height").that(lines.getLineBottom(last)).isAtMost(lines.size.height + 1f)
+                assertWithMessage("$shown, width").that((0..last).maxOf { lines.getLineRight(it) - lines.getLineLeft(it) }).isAtMost(lines.size.width + 1f)
+                if (sideBySide == true || ' ' !in label) assertWithMessage("$shown, lines").that(lines.lineCount).isEqualTo(1)
+            }
+            val (primary, history) = listOf(QuizDetailTestTags.PRIMARY_ACTION, QuizDetailTestTags.HISTORY_ACTION)
+                .map { compose.onNodeWithTag(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+            assertWithMessage("side by side at $letters on $wide").that(primary.top == history.top).isEqualTo(sideBySide ?: (primary.top == history.top))
+        }
     }
 
     @Test
