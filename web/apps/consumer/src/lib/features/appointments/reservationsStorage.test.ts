@@ -11,7 +11,8 @@ const disk = {
 	updatedAt: 0,
 	/** Reads wait for this to be called; undefined: they answer at once. */
 	hold: undefined as Promise<void> | undefined,
-	silent: false
+	silent: false,
+	reads: 0
 };
 let answer: (() => void) | undefined;
 const told = vi.fn();
@@ -27,6 +28,7 @@ vi.mock('#lib/data/queryStore.ts', async () => {
 	return {
 		idbPersistence: {
 			read: async () => {
+				disk.reads++;
 				if (disk.hold) await disk.hold;
 				if (disk.silent) throw new StorageNotAnswering();
 				return disk.stored === undefined
@@ -138,6 +140,50 @@ describe('kept bookings when the storage is slow or silent', () => {
 				'B'
 			])
 		);
+	});
+
+	it('"Riprova" reads again where the storage answers a new read, though not the one it left waiting', async () => {
+		disk.silent = true;
+		const { reservationsQuery } = await import('./reservations.ts');
+		const { cache } = await import('#lib/data/query.svelte.ts');
+		const options = reservationsQuery(scope());
+		await cache
+			.fetch(options.key, options.load, options.policy ?? { staleMs: 0 })
+			.catch(() => undefined);
+		expect(cache.peek(options.key).error).toMatchObject({ storageNotAnswering: true });
+		// New reads answer; the one left waiting never does (no late answer).
+		disk.silent = false;
+		await cache.refresh(options.key);
+		expect(cache.peek<Reservation[]>(options.key).data?.map((item) => item.code)).toEqual([
+			'A',
+			'B'
+		]);
+	});
+
+	it('two reads asked at once read once, and a late answer of the one before changes nothing', async () => {
+		disk.silent = true;
+		const { reservationsQuery, saveReservation } = await import('./reservations.ts');
+		const { cache } = await import('#lib/data/query.svelte.ts');
+		const current = scope();
+		const options = reservationsQuery(current);
+		await cache
+			.fetch(options.key, options.load, options.policy ?? { staleMs: 0 })
+			.catch(() => undefined);
+		// A booking made while nothing could be read: kept to be merged.
+		await saveReservation(current, booking('C', 7));
+		await vi.waitFor(() => expect(told).toHaveBeenCalled());
+		disk.silent = false;
+		const before = disk.reads;
+		const [one, two] = await Promise.all([options.load(), options.load()]);
+		expect(disk.reads - before).toBe(1);
+		expect(one.map((item) => item.code)).toEqual(['A', 'B', 'C']);
+		expect(two.map((item) => item.code)).toEqual(['A', 'B', 'C']);
+		await vi.waitFor(() => expect(codes()).toEqual(['A', 'B', 'C']));
+		// The read left waiting answers after all: nothing lost, nothing twice.
+		answer?.();
+		await new Promise((done) => setTimeout(done, 50));
+		expect(codes()).toEqual(['A', 'B', 'C']);
+		expect((await options.load()).map((item) => item.code)).toEqual(['A', 'B', 'C']);
 	});
 
 	it('a save the storage never answers ends, says the booking is not kept here, and fails nothing', async () => {

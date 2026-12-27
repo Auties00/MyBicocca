@@ -57,9 +57,11 @@ export class StoredRecord<T> {
 		const answered = options.answered ?? storageAnswered;
 		this.#onread = options.onread ?? (() => undefined);
 		this.#onunsaved = options.onunsaved ?? (() => undefined);
-		this.#read = () =>
+		// `generation`: the read's number; one that a newer read followed says nothing any more.
+		this.#read = (generation) =>
 			persistence.read(key, encrypted).then(
 				(entry) => {
+					if (generation !== this.#generation) return;
 					this.#state = 'read';
 					this.#stored = entry?.data as T | undefined;
 					// What is stored with the changes kept meanwhile: what the screen shows, and what is written next.
@@ -67,10 +69,13 @@ export class StoredRecord<T> {
 					this.#onread(this.#changed(this.#stored));
 				},
 				(error: unknown) => {
+					if (generation !== this.#generation) return;
 					if (silent(error)) {
 						this.#state = 'unreadable';
-						// Read again once the storage answers, and write what was kept meanwhile.
+						// Read again once the storage answers, and write what was kept meanwhile; not where a
+						// newer read was asked for meanwhile (`retry`), which tells for itself.
 						void answered().then(() => {
+							if (generation !== this.#generation) return;
 							this.#reading = undefined;
 							if (!this.#held) void this.#flush();
 						});
@@ -91,7 +96,10 @@ export class StoredRecord<T> {
 		records.add(this as StoredRecord<unknown>);
 	}
 
-	readonly #read: () => Promise<void>;
+	readonly #read: (generation: number) => Promise<void>;
+	/** The number of the last read asked for, and whether it has ended. */
+	#generation = 0;
+	#done = false;
 	readonly #write: (entry: PersistedEntry, since: number) => Promise<void>;
 	/** What is stored now, another tab's last write included. */
 	readonly #fresh: () => Promise<PersistedEntry | undefined>;
@@ -100,8 +108,31 @@ export class StoredRecord<T> {
 
 	/** Reads the record once (again after storage that did not answer answers). */
 	load(): Promise<void> {
-		this.#reading ??= this.#read();
+		if (this.#reading === undefined) {
+			const generation = ++this.#generation;
+			this.#done = false;
+			this.#reading = this.#read(generation).finally(() => {
+				if (generation === this.#generation) this.#done = true;
+			});
+		}
 		return this.#reading;
+	}
+
+	/**
+	 * As `load`, and once more where the last read got no answer and none is under way: a student's
+	 * "Riprova", where the storage would answer a new read though not the one it left waiting. Each read
+	 * waits as long as any (idb.ts). Never two at once, and a late answer to the one before changes
+	 * nothing: what is kept to be merged stays kept, once.
+	 */
+	retry(): Promise<void> {
+		if (this.#state !== 'unreadable' || !this.#done) return this.load();
+		this.#reading = undefined;
+		const reading = this.load();
+		// As when the storage answers late: what was kept meanwhile is written, now that it can be read.
+		void reading.then(() => {
+			if (this.#state === 'read' && this.#changes.length && !this.#held) void this.#flush();
+		});
+		return reading;
 	}
 
 	/** Whether the record could not be read because the storage gave no answer. */

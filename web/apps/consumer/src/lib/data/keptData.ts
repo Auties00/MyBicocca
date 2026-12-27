@@ -42,12 +42,13 @@ export class KeptData<T> {
 	}
 
 	/**
-	 * What is stored, with the changes made here.
+	 * What is stored, with the changes made here: read again where the last read got no answer (a
+	 * "Riprova", the page shown again).
 	 *
 	 * @throws StorageNotAnswering While the storage gives no answer: it is not known.
 	 */
 	async read(): Promise<T> {
-		await this.#record.load();
+		await this.#record.retry();
 		const value = this.#record.value;
 		if (value === undefined) throw new StorageNotAnswering();
 		return value.data ?? (await this.empty());
