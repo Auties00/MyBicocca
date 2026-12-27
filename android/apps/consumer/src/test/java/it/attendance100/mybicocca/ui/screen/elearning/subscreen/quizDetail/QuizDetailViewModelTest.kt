@@ -90,6 +90,9 @@ class QuizDetailViewModelTest {
         elearningTime = mockk(relaxed = true),
         submitAttempt = submitAttempt,
         loadReview = loadReview,
+        dropKept = mockk(relaxed = true),
+        leaveOut = mockk(relaxed = true),
+        turns = AttemptTurns(),
     )
 
     @Test

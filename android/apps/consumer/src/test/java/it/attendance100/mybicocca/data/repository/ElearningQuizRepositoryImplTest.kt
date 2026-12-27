@@ -74,7 +74,7 @@ class ElearningQuizRepositoryImplTest {
 
     private fun newRepository(scope: CoroutineScope): ElearningQuizRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
-        coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, token)
+        coEvery { sessionManager.elearning(any()) } returns ElearningSession(elearningApi, token)
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
         return ElearningQuizRepositoryImpl(sessionManager, quizDao, syncStateDao, stalePolicy, scope, ElearningClock())
     }
@@ -187,9 +187,11 @@ class ElearningQuizRepositoryImplTest {
 
         coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
             MoodleProcessAttemptResponse(state = "overdue")
+        coEvery { quizDao.quizOf(any(), any()) } returns 50
+        coEvery { quizDao.nameOf(any(), 50) } returns "Quiz"
         assertThat(repository.saveDraft(accountId, attemptId, answers)).isEqualTo(AttemptState.Overdue)
         // Only what was sent: a newer answer may be there by now.
-        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) }) }
+        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId).copy(quizId = 50, quizName = "Quiz") }) }
         coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
         // Past the end this call would close the attempt without the answers.
         val quiz = elearningApi.moodle.quiz
@@ -217,7 +219,7 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
-    fun `submitAttempt processes the flattened items and clears the draft answers`() = runTest {
+    fun `submitAttempt processes the flattened items and leaves the draft answers to its caller`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
         val answers = listOf(
@@ -234,7 +236,8 @@ class ElearningQuizRepositoryImplTest {
             elearningApi.moodle.quiz.processAttempt(attemptId.value, capture(items), true, false, emptyList(), auth)
         }
         assertThat(items.captured).hasSize(2)
-        coVerify { quizDao.deleteAnswers(accountId.value, attemptId.value) }
+        coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
+        coVerify(exactly = 0) { quizDao.deleteSent(any()) }
         scope.coroutineContext[Job]?.cancel()
     }
 

@@ -15,6 +15,8 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptPage
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
+import it.attendance100.mybicocca.domain.model.elearning.quiz.LeftOut
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
@@ -23,13 +25,16 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdue
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.DropKeptAnswersUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.KeepQuizDraftUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LeaveOutAnswersUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptPageUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptQuestionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptReviewUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveDraftAnswersUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizAttemptsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizBestGradeUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveKeptAnswersUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.RefreshQuizAttemptsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SaveQuizDraftUseCase
@@ -48,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -99,9 +105,15 @@ class QuizOutageTest {
         /** The attempt that is open; the next one has the same questions, unanswered. */
         var current = id
 
-        private suspend fun <T> reach(answer: () -> T): T {
+        /** Whether a request is on its way, or its answer. */
+        var isAsked = false
+
+        private suspend fun <T> reach(answer: () -> T): T = try {
+            isAsked = true
             delay(takesMs)
-            return answer().also { delay(takesMs) }
+            answer().also { delay(takesMs) }
+        } finally {
+            isAsked = false
         }
         var losesNextReply = false
 
@@ -119,9 +131,27 @@ class QuizOutageTest {
         val asked = mutableListOf<String>()
         val kept = MutableStateFlow<List<AttemptAnswer>>(emptyList())
 
+        /** The answers that E-Learning's web page has saved on its own, with what was there before. */
+        val autosaved = mutableMapOf<Int, Pair<String, Instant>>()
+
+        /** Whether the teacher keeps the review from the student. */
+        var hidesReview = false
+
+        /** Whether both questions stand on one page. */
+        var onOnePage = false
+        var turns = AttemptTurns()
+        var listRefreshed = {}
+
         fun answeredElsewhere(slot: Int, text: String) {
+            autosaved -= slot
             answers[slot] = text
             sequence[slot] = sequence.getValue(slot) + 1
+        }
+
+        /** What E-Learning's web page saves by itself: the number stays, and the next real save drops it. */
+        fun autosavedElsewhere(slot: Int, text: String) {
+            autosaved[slot] = (autosaved[slot]?.first ?: answers.getValue(slot)) to now
+            answers[slot] = text
         }
 
         var tried = 0
@@ -153,10 +183,11 @@ class QuizOutageTest {
         }
 
         private fun question(slot: Int) = AttemptQuestion(
-            slot = slot, type = "shortanswer", pageIndex = slot - 1,
+            slot = slot, type = "shortanswer", pageIndex = if (onOnePage) 0 else slot - 1,
             html = """<div class="formulation"><input type="hidden" name="q$slot:sequencecheck" value="${sequence[slot]}">""" +
                 """<div class="qtext">?</div><input type="text" name="q$slot:answer" value="${answers[slot]}"></div>""",
             state = "todo", mark = null, maxMark = 1.0, flagged = false, sequenceCheck = "${sequence[slot]}",
+            number = "$slot", lastActionAt = autosaved[slot]?.second ?: start, isAutosaved = slot in autosaved,
         )
 
         private fun take(given: List<AttemptAnswer>) {
@@ -165,6 +196,8 @@ class QuizOutageTest {
             }
             given.forEach {
                 val text = it.fields.getValue("q${it.slot}:answer").trim()
+                val before = autosaved.remove(it.slot)?.first
+                if (before != null) answers[it.slot] = before
                 if (answers[it.slot] != text) answeredElsewhere(it.slot, text)
             }
         }
@@ -214,23 +247,43 @@ class QuizOutageTest {
         override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
             delay(writesMs)
             kept.value = kept.value.filterNot { old -> answers.any { it.slot == old.slot } } + answers
-            return reach { process(answers, submit = false) }.also {
+            return reach { process(answers, submit = false) }.also { state ->
                 delay(writesMs)
-                kept.value = kept.value.filterNot { old -> answers.any { it.slot == old.slot && it.fields == old.fields } }
+                if (state == AttemptState.InProgress || state == AttemptState.Overdue) forget(answers)
             }
         }
 
         override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) {
             delay(writesMs)
-            kept.value = kept.value.filter { old -> old.slot in leftOut && unsent.none { it.slot == old.slot } } + unsent
+            kept.value = kept.value.filter { old -> old.slot in leftOut && unsent.none { it.slot == old.slot } }
+                .map { it.copy(leftOut = LeftOut.Told) } + unsent
+        }
+
+        private fun forget(answers: List<AttemptAnswer>) {
+            kept.value = kept.value.filterNot { old -> answers.any { it.slot == old.slot && it.fields == old.fields } }
+        }
+
+        override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) {
+            kept.value = kept.value.map { if (it.slot in slots && it.leftOut == LeftOut.No) it.copy(leftOut = LeftOut.Untold) else it }
+        }
+
+        override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = forget(answers)
+
+        override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = kept.map { answers ->
+            if (answers.isEmpty()) emptyList() else listOf(KeptAnswers(current, quizId, "Quiz", answers))
         }
 
         override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean): AttemptState =
-            reach { process(answers, submit = true) }.also { kept.value = emptyList() }
+            reach { process(answers, submit = true) }
 
-        override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview = mockk(relaxed = true)
+        override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview {
+            if (isDown) throw IOException("no answer")
+            if (hidesReview) throw IllegalStateException("noreview")
+            return AttemptReview(attemptId, listOf(AttemptPage(attemptId, 0, null, listOf(question(1), question(2)))), null, null, null, null)
+        }
 
         override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
+            listRefreshed()
             if (isDown) throw IOException("no answer")
             listed = null
         }
@@ -246,7 +299,13 @@ class QuizOutageTest {
             flowOf(Loadable.Loaded(listOf(QuizAttempt(current, quizId, 1, 1, listed ?: state, null, start, finishedAt, null, null, false))))
     }
 
-    private fun Moodle.open() = QuizDetailViewModel(
+    /** The app started anew, with nothing of the one before but what is kept on this device. */
+    private fun Moodle.open(): QuizDetailViewModel {
+        turns = AttemptTurns()
+        return page()
+    }
+
+    private fun Moodle.page() = QuizDetailViewModel(
         key = SheetRoute.QuizDetail(quizId = quizId.value, courseId = 3),
         savedState = SavedStateHandle(),
         observeActiveAccount = mockk {
@@ -266,6 +325,9 @@ class QuizOutageTest {
         elearningTime = ElearningTimeUseCase(this),
         submitAttempt = SubmitQuizAttemptUseCase(this),
         loadReview = LoadAttemptReviewUseCase(this),
+        dropKept = DropKeptAnswersUseCase(this),
+        leaveOut = LeaveOutAnswersUseCase(this),
+        turns = turns,
     )
 
     private val QuizDetailViewModel.attempt get() = attemptUi.value as AttemptUiState.InProgress
@@ -282,6 +344,10 @@ class QuizOutageTest {
         val question = attempt.page.questions.single()
         setAnswer(question.slot, question.parseQuestion().model.baseFields + ("q${question.slot}:answer" to text))
     }
+
+    /** What this device keeps of an ended attempt, for WaitingAnswers to tell. */
+    private val Moodle.stayed: List<String?>
+        get() = kept.value.filter { it.leftOut == LeftOut.No }.map { it.fields["q${it.slot}:answer"] }
 
     private suspend fun QuizDetailViewModel.told(): QuizDetailOneShotEvent =
         oneShotEvents.first { it !is QuizDetailOneShotEvent.AttemptStarted && it !is QuizDetailOneShotEvent.RefreshFailed }
@@ -693,7 +759,8 @@ class QuizOutageTest {
             moodle.isDown = false
             wait(moodle, 16)
             assertThat(moodle.answers).containsEntry(1, "")
-            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = true))
+            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+            assertThat(moodle.stayed).containsExactly("one")
         }
     }
 
@@ -746,7 +813,7 @@ class QuizOutageTest {
                 wait(moodle, 1)
             }
             assertWithMessage("attempt $seed is over").that(moodle.state).isEqualTo(AttemptState.Finished)
-            val warned = told.any { it is QuizDetailOneShotEvent.AttemptClosed || it == QuizDetailOneShotEvent.TimeUp(late = true) }
+            val warned = moodle.stayed == listOf(typed) || told.any { it is QuizDetailOneShotEvent.AttemptClosed }
             if (!warned) assertWithMessage("attempt $seed, answer").that(moodle.answers[1]).isEqualTo(typed)
         }
     }
@@ -765,7 +832,7 @@ class QuizOutageTest {
             vm.leave()
             wait(moodle, 20)
             assertThat(moodle.answers).containsEntry(1, "one")
-            assertThat(vm.told()).isInstanceOf(QuizDetailOneShotEvent.AttemptClosed::class.java)
+            assertThat(moodle.stayed).containsExactly("one, better")
         }
     }
 
@@ -781,7 +848,8 @@ class QuizOutageTest {
             vm.type("one, better")
             wait(moodle, 5)
             assertThat(moodle.answers).containsEntry(1, "one")
-            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = true))
+            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+            assertThat(moodle.stayed).containsExactly("one, better")
         }
     }
 
@@ -830,7 +898,8 @@ class QuizOutageTest {
             wait(moodle, 16)
             assertThat(moodle.state).isEqualTo(AttemptState.Finished)
             assertThat(moodle.answers).containsEntry(1, "")
-            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = true))
+            assertThat(vm.told()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+            assertThat(moodle.stayed).containsExactly("one")
         }
     }
 
@@ -916,7 +985,8 @@ class QuizOutageTest {
             assertThat(moodle.asked.last()).isEqualTo("submit 1")
             assertThat(moodle.state).isEqualTo(AttemptState.Finished)
             assertThat(moodle.answers).containsEntry(1, "")
-            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = true))
+            assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+            assertThat(moodle.stayed).containsExactly("one")
         }
     }
 
@@ -951,7 +1021,8 @@ class QuizOutageTest {
                 vm.submitOverdue(id)
                 assertThat(moodle.asked).containsExactly(if (answer == null) "submit 0" else "submit 1")
                 assertThat(moodle.state).isEqualTo(AttemptState.Finished)
-                assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = answer != null))
+                assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
+                assertThat(moodle.stayed).isEqualTo(listOfNotNull(answer))
             }
         }
     }
@@ -1184,6 +1255,48 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `an answer the web page has only saved by itself stays too`() {
+        val moodle = Moodle()
+        resuming(moodle, meanwhile = { autosavedElsewhere(1, "from elsewhere") }) { vm ->
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+    }
+
+    @Test
+    fun `it stays also shortly before the end`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        resuming(moodle, meanwhile = { autosavedElsewhere(1, "from elsewhere"); now = start.plusSeconds(50) }) { vm ->
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+    }
+
+    @Test
+    fun `it stays also after the end with a grace period`() {
+        val moodle = Moodle(end = start.plusSeconds(100), graceS = 600)
+        resuming(moodle, meanwhile = { autosavedElsewhere(1, "from elsewhere"); now = start.plusSeconds(130) }) {
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+        }
+    }
+
+    @Test
+    fun `it stays also when a save is tried again after an outage`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("changed")
+            moodle.isDown = true
+            vm.onSaveDraft()
+            wait(moodle, 5)
+            assertThat(vm.attempt.unsaved).isTrue()
+            moodle.autosavedElsewhere(1, "from elsewhere")
+            moodle.isDown = false
+            wait(moodle, 60)
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+        }
+    }
+
+    @Test
     fun `an answer stored by an older version goes only to a question still open`() {
         fun Moodle.asStoredBefore() { kept.value = kept.value.map { it.copy(known = null) } }
         val open = Moodle()
@@ -1231,6 +1344,238 @@ class QuizOutageTest {
             assertThat(moodle.answers).containsEntry(1, "changed")
             assertThat(vm.shown).isEqualTo("changed")
             assertThat(moodle.state).isEqualTo(AttemptState.InProgress)
+        }
+    }
+
+    // Sent from anywhere in the app
+
+    private val account = MutableStateFlow<Account?>(mockk(relaxed = true) { every { id } returns AccountId("acc-1") })
+    private val isOnline = MutableStateFlow(true)
+    private val isInFront = MutableStateFlow(true)
+
+    /** Leaves "changed" unsent over "before", and has the app go on without the quiz page. */
+    private fun waiting(
+        moodle: Moodle = Moodle(),
+        meanwhile: Moodle.() -> Unit = {},
+        block: suspend TestScope.(WaitingAnswers) -> Unit,
+    ) = runTest(mainDispatcherRule.dispatcher) {
+        leftUnsent(moodle, "before")
+        moodle.turns = AttemptTurns()
+        moodle.meanwhile()
+        val waiting = WaitingAnswers(
+            observeActiveAccount = mockk { every { this@mockk.invoke() } returns account },
+            observeConnectivity = mockk { every { this@mockk.invoke() } returns isOnline },
+            observeKept = ObserveKeptAnswersUseCase(moodle),
+            observeQuiz = ObserveQuizUseCase(moodle),
+            observeAttempts = ObserveQuizAttemptsUseCase(moodle),
+            refreshAttempts = RefreshQuizAttemptsUseCase(moodle),
+            loadQuestions = LoadAttemptQuestionsUseCase(moodle),
+            loadReview = LoadAttemptReviewUseCase(moodle),
+            saveDraft = SaveQuizDraftUseCase(moodle),
+            leaveOut = LeaveOutAnswersUseCase(moodle),
+            dropKept = DropKeptAnswersUseCase(moodle),
+            elearningTime = ElearningTimeUseCase(moodle),
+            turns = moodle.turns,
+        )
+        waiting.start(backgroundScope, isInFront)
+        testScheduler.runCurrent()
+        block(waiting)
+    }
+
+    @Test
+    fun `an answer left on this device goes by itself once the app is open`() {
+        val moodle = Moodle(end = start.plusSeconds(3600))
+        waiting(moodle) {
+            assertThat(moodle.answers).containsEntry(1, "changed")
+            assertThat(moodle.kept.value).isEmpty()
+            assertThat(moodle.state).isEqualTo(AttemptState.InProgress)
+            assertThat(moodle.asked).containsExactly("summary", "process 1").inOrder()
+            wait(moodle, 600)
+            assertThat(moodle.asked).hasSize(2)
+        }
+    }
+
+    @Test
+    fun `nothing goes while the app is behind, offline or with another account`() {
+        for (stop in listOf(isInFront, isOnline)) {
+            stop.value = false
+            val moodle = Moodle()
+            waiting(moodle) {
+                wait(moodle, 300)
+                assertThat(moodle.asked).isEmpty()
+                stop.value = true
+                testScheduler.runCurrent()
+                assertThat(moodle.answers).containsEntry(1, "changed")
+            }
+        }
+        val mine = account.value
+        account.value = null
+        val moodle = Moodle()
+        waiting(moodle) {
+            wait(moodle, 300)
+            assertThat(moodle.asked).isEmpty()
+            account.value = mine
+            testScheduler.runCurrent()
+            assertThat(moodle.answers).containsEntry(1, "changed")
+        }
+    }
+
+    @Test
+    fun `an outage is tried ever less often, and at once when the line comes back`() {
+        val moodle = Moodle()
+        var rounds = 0
+        waiting(moodle, meanwhile = { isDown = true; listRefreshed = { rounds++ } }) {
+            wait(moodle, 1_800)
+            assertThat(rounds).isIn(6..10)
+            moodle.isDown = false
+            isOnline.value = false
+            testScheduler.runCurrent()
+            isOnline.value = true
+            testScheduler.runCurrent()
+            assertThat(moodle.answers).containsEntry(1, "changed")
+        }
+    }
+
+    @Test
+    fun `a newer answer from elsewhere stays, and this one is left alone`() {
+        val ways = listOf<Moodle.() -> Unit>({ answeredElsewhere(1, "web") }, { autosavedElsewhere(1, "web") })
+        for (way in ways) {
+            val moodle = Moodle()
+            waiting(moodle, meanwhile = way) {
+                wait(moodle, 1_200)
+                assertThat(moodle.answers).containsEntry(1, "web")
+                assertThat(moodle.asked).containsExactly("summary")
+                assertThat(moodle.kept.value.single().leftOut).isEqualTo(LeftOut.Untold)
+            }
+        }
+    }
+
+    @Test
+    fun `it waits while somebody works on the same page on the web`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = { onOnePage = true; autosavedElsewhere(2, "web") }) {
+            wait(moodle, 540)
+            assertThat(moodle.asked).doesNotContain("process 1")
+            wait(moodle, 120)
+            assertThat(moodle.answers).containsEntry(1, "changed")
+            assertThat(moodle.answers).containsEntry(2, "web")
+        }
+    }
+
+    @Test
+    fun `nothing is asked or sent in the last seconds, after the end or in the grace period`() {
+        for (graceS in listOf(null, 600L)) for (seconds in listOf(85L, 99L, 101L, 200L)) {
+            val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
+            waiting(moodle, meanwhile = { now = start.plusSeconds(seconds) }) {
+                wait(moodle, 400)
+                assertThat(moodle.asked).isEmpty()
+                assertThat(moodle.kept.value).hasSize(1)
+            }
+        }
+    }
+
+    @Test
+    fun `an attempt open on the quiz page is left to that page`() {
+        val moodle = Moodle()
+        isInFront.value = false
+        waiting(moodle) {
+            val vm = moodle.page()
+            vm.resumeAttempt(id)
+            vm.type("newer")
+            moodle.asked.clear()
+            isInFront.value = true
+            wait(moodle, 50)
+            assertThat(moodle.asked).isEmpty()
+            wait(moodle, 20)
+            assertThat(moodle.answers).containsEntry(1, "newer")
+            vm.closeAttempt()
+        }
+    }
+
+    @Test
+    fun `answers left when the attempt ended are told once, until the student has seen them`() {
+        for (isHidden in listOf(false, true)) for (state in listOf(AttemptState.Finished, AttemptState.Abandoned)) {
+            val moodle = Moodle()
+            waiting(moodle, meanwhile = { this.state = state; hidesReview = isHidden }) { waiting ->
+                val told = waiting.ended.first()!!
+                assertThat(told.quizName).isEqualTo("Quiz")
+                assertThat(told.missing).containsExactly(EndedAnswer(1, "1", "changed"))
+                assertThat(told.isSure).isEqualTo(!isHidden)
+                assertThat(moodle.kept.value).hasSize(1)
+                waiting.seen(told)
+                assertThat(waiting.ended.first()).isNull()
+                assertThat(moodle.kept.value).isEmpty()
+                assertThat(moodle.asked).isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `an answer that arrived after all isn't told as missing, nor one of an older version`() {
+        val arrived = Moodle()
+        waiting(arrived, meanwhile = { state = AttemptState.Finished; answers[1] = "changed" }) { waiting ->
+            assertThat(waiting.ended.first()).isNull()
+            assertThat(arrived.kept.value).isEmpty()
+        }
+        val old = Moodle()
+        waiting(old, meanwhile = { state = AttemptState.Finished; kept.value = kept.value.map { it.copy(text = null) } }) { waiting ->
+            assertThat(waiting.ended.first()).isNull()
+            assertThat(old.kept.value).isEmpty()
+        }
+    }
+
+    @Test
+    fun `an answer that gave way to a newer one is told as that`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = { answeredElsewhere(1, "web") }) { waiting ->
+            moodle.state = AttemptState.Finished
+            isOnline.value = false
+            testScheduler.runCurrent()
+            isOnline.value = true
+            testScheduler.runCurrent()
+            val told = waiting.ended.first()!!
+            assertThat(told.missing).isEmpty()
+            assertThat(told.replaced).containsExactly(EndedAnswer(1, "1", "changed"))
+        }
+    }
+
+    @Test
+    fun `whatever happens, it submits nothing, replaces nothing newer and loses nothing silently`() = repeat(400) { seed ->
+        val random = Random(seed)
+        val graceS = listOf(null, 60L, 600L).random(random)
+        val moodle = Moodle(end = start.plusSeconds(400), graceS = graceS, closes = random.nextBoolean())
+        waiting(moodle, meanwhile = { takesMs = random.nextLong(3_000); onOnePage = random.nextBoolean() }) { waiting ->
+            var web: String? = null
+            var arrived = false
+            repeat(60) {
+                val isRunning = moodle.now < moodle.end!!.minusSeconds(1)
+                when (random.nextInt(8)) {
+                    0 -> moodle.isDown = !moodle.isDown
+                    1 -> moodle.losesNextReply = true
+                    2 -> isOnline.value = !isOnline.value
+                    3 -> isInFront.value = !isInFront.value
+                    // In the seconds between the look and the save nothing tells that it is there.
+                    4 -> if (isRunning && !moodle.isAsked) moodle.autosavedElsewhere(1, "web $it".also { text -> web = text })
+                    5 -> if (isRunning) moodle.answeredElsewhere(1, "web $it".also { text -> web = text })
+                }
+                wait(moodle, random.nextLong(1, 25))
+                if (moodle.answers[1] == "changed") arrived = true
+                if (web != null) assertThat(moodle.answers).containsEntry(1, web)
+            }
+            moodle.isDown = false
+            moodle.losesNextReply = false
+            if (moodle.state == AttemptState.InProgress || moodle.state == AttemptState.Overdue) moodle.state = AttemptState.Finished
+            isOnline.value = false
+            isInFront.value = true
+            testScheduler.runCurrent()
+            isOnline.value = true
+            wait(moodle, 700)
+            assertThat(moodle.asked.filter { it.startsWith("submit") }).isEmpty()
+            val told = waiting.ended.first()
+            when {
+                moodle.answers[1] == "changed" -> assertWithMessage("$seed").that(told).isNull()
+                !arrived -> assertWithMessage("$seed").that(told).isNotNull()
+            }
         }
     }
 }

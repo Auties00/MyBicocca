@@ -1,0 +1,241 @@
+package it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail
+
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
+import it.attendance100.mybicocca.domain.model.elearning.quiz.LeftOut
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
+import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.connectivity.ObserveConnectivityUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.DropKeptAnswersUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ElearningTimeUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LeaveOutAnswersUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptQuestionsUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.LoadAttemptReviewUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveKeptAnswersUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizAttemptsUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.RefreshQuizAttemptsUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SaveQuizDraftUseCase
+import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.comparedWith
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.isIn
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.sent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** An answer that stayed on this device, as the student is told about it. */
+data class EndedAnswer(val slot: Int, val number: String?, val text: String)
+
+/**
+ * An attempt that ended with answers left on this device.
+ *
+ * @property missing Those E-Learning doesn't have.
+ * @property isSure Whether E-Learning shows that it doesn't have them; it may hide the review.
+ * @property replaced Those it has newer ones for, given elsewhere.
+ */
+data class EndedAttempt(
+    val accountId: AccountId,
+    val attemptId: AttemptId,
+    val quizName: String?,
+    val missing: List<EndedAnswer>,
+    val isSure: Boolean,
+    val replaced: List<EndedAnswer>,
+    val kept: List<AttemptAnswer>,
+)
+
+/**
+ * Sends the answers that stayed on this device, wherever in the app the student is, while it is in
+ * front and online. It only ever saves answers of an attempt that is surely still running: it starts,
+ * opens and submits none, and asks nothing about one whose time is up, which could end it. An answer
+ * goes only after a look at what E-Learning has, and not where it has a newer one.
+ *
+ * What is left once an attempt has ended waits in [ended] for the student to see it.
+ */
+@Singleton
+class WaitingAnswers @Inject constructor(
+    private val observeActiveAccount: ObserveActiveAccountUseCase,
+    private val observeConnectivity: ObserveConnectivityUseCase,
+    private val observeKept: ObserveKeptAnswersUseCase,
+    private val observeQuiz: ObserveQuizUseCase,
+    private val observeAttempts: ObserveQuizAttemptsUseCase,
+    private val refreshAttempts: RefreshQuizAttemptsUseCase,
+    private val loadQuestions: LoadAttemptQuestionsUseCase,
+    private val loadReview: LoadAttemptReviewUseCase,
+    private val saveDraft: SaveQuizDraftUseCase,
+    private val leaveOut: LeaveOutAnswersUseCase,
+    private val dropKept: DropKeptAnswersUseCase,
+    private val elearningTime: ElearningTimeUseCase,
+    private val turns: AttemptTurns,
+) {
+    private val found = MutableStateFlow<List<EndedAttempt>>(emptyList())
+    private var started = false
+
+    /** The first ended attempt to tell the active account about, while none is open. */
+    val ended: Flow<EndedAttempt?> = combine(found, activeAccount(), turns.open) { found, account, open ->
+        found.firstOrNull { it.accountId == account }.takeIf { open.isEmpty() }
+    }.distinctUntilChanged()
+
+    /** Idempotent: the activity's onCreate can run more than once per process. */
+    fun start(scope: CoroutineScope, isInFront: Flow<Boolean>) {
+        if (started) return
+        started = true
+        scope.launch {
+            combine(activeAccount(), observeConnectivity(), isInFront) { account, online, inFront ->
+                account.takeIf { online && inFront }
+            }.distinctUntilChanged().collectLatest { if (it != null) watch(it) }
+        }
+    }
+
+    /** The student has seen what is left of the attempt. */
+    suspend fun seen(attempt: EndedAttempt) {
+        dropKept(attempt.accountId, attempt.attemptId, attempt.kept)
+        found.update { all -> all.filterNot { it.attemptId == attempt.attemptId && it.accountId == attempt.accountId } }
+    }
+
+    private fun activeAccount() = observeActiveAccount().map { it?.id }.distinctUntilChanged()
+
+    private suspend fun watch(accountId: AccountId) {
+        val kept = combine(observeKept(accountId), turns.open) { kept, open -> kept.filter { it.attemptId !in open } }
+            .distinctUntilChanged()
+        var pause = PAUSE_MS
+        while (true) {
+            val outcomes = kept.first { it.isNotEmpty() }.map { settle(accountId, it) }
+            val left = kept.first()
+            if (Outcome.Failed !in outcomes) pause = PAUSE_MS
+            if (outcomes.all { it == Outcome.Done }) kept.first { it != left }
+            else withTimeoutOrNull(pause) { kept.first { it != left } }
+            if (Outcome.Failed in outcomes) pause = minOf(pause * 2, LONGEST_PAUSE_MS)
+        }
+    }
+
+    private enum class Outcome { Done, Waits, Failed }
+
+    private suspend fun settle(accountId: AccountId, kept: KeptAnswers): Outcome = try {
+        val quizId = kept.quizId
+        // Without its quiz there is no way to ask how the attempt stands without touching it.
+        if (quizId == null) Outcome.Done else {
+            refreshAttempts(accountId, quizId)
+            val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == kept.attemptId }
+            when (attempt?.state) {
+                AttemptState.InProgress ->
+                    if (kept.answers.none { it.leftOut == LeftOut.No }) Outcome.Done else send(accountId, quizId, attempt)
+                // They go along when the student submits it.
+                AttemptState.Overdue -> Outcome.Done
+                AttemptState.Finished, AttemptState.Abandoned, null -> tell(accountId, kept, attempt)
+                else -> Outcome.Done
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: QuizAttemptOutOfStepException) {
+        Outcome.Waits
+    } catch (_: QuizAttemptClosedException) {
+        Outcome.Waits
+    } catch (_: Exception) {
+        Outcome.Failed
+    }
+
+    private suspend fun send(accountId: AccountId, quizId: QuizId, attempt: QuizAttempt): Outcome {
+        val quiz = observeQuiz(accountId, quizId).first().valueOrNull()
+        // Its own settings may say more than the list; without either nothing is known about the end.
+        if (quiz == null && attempt.endsAt == null) return Outcome.Failed
+        val end = attempt.endsAt ?: quiz?.endOf(attempt)
+        return turns.inBackground(attempt.id) { isWanted ->
+            val answers = observeKept(accountId).first().firstOrNull { it.attemptId == attempt.id }
+                ?.answers.orEmpty().filter { it.leftOut == LeftOut.No }
+            if (answers.isEmpty()) return@inBackground Outcome.Done
+            // A question that arrives after the end would end the attempt without the answers.
+            if (!isBefore(end, ASK_BEFORE_END_S)) return@inBackground Outcome.Waits
+            val questions = withTimeoutOrNull(ASK_AT_MOST_MS) { loadQuestions(accountId, attempt.id) }
+                ?: return@inBackground Outcome.Failed
+            val compared = answers.comparedWith(questions)
+            dropKept(accountId, attempt.id, compared.arrived)
+            if (compared.leftOut.isNotEmpty()) leaveOut(accountId, attempt.id, compared.leftOut.map { it.slot })
+            val (busy, free) = compared.toSend.partition { it.isWorkedOnElsewhere(questions) }
+            if (free.isNotEmpty()) {
+                if (isWanted() || !isBefore(end, 0)) return@inBackground Outcome.Waits
+                saveDraft(accountId, attempt.id, free.map { it.sent(it.fields, arrived = false) })
+            }
+            if (busy.isEmpty()) Outcome.Done else Outcome.Waits
+        } ?: Outcome.Waits
+    }
+
+    /**
+     * Whether somebody has the web page with this question open and typed there lately. A save from
+     * here would make that page's next one fail, with everything on it.
+     */
+    private fun AttemptAnswer.isWorkedOnElsewhere(questions: List<AttemptQuestion>): Boolean {
+        val page = questions.firstOrNull { it.slot == slot }?.pageIndex
+        return questions.any {
+            it.pageIndex == page && it.isAutosaved &&
+                it.lastActionAt?.plusSeconds(WORKED_ON_S)?.isAfter(elearningTime()) != false
+        }
+    }
+
+    private fun isBefore(end: Instant?, seconds: Long) =
+        end == null || elearningTime().isBefore(end.minusSeconds(seconds))
+
+    private suspend fun tell(accountId: AccountId, kept: KeptAnswers, attempt: QuizAttempt?): Outcome {
+        val questions = try {
+            attempt?.let { loadReview(accountId, it.id).pages.flatMap { page -> page.questions } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw e
+        } catch (_: Exception) {
+            // The teacher may hide it.
+            null
+        }.orEmpty()
+        // Without words they come from an older version, perhaps from attempts of long ago.
+        val done = kept.answers.filter { it.text == null || it.leftOut == LeftOut.Told || it.isIn(questions) == true }
+        dropKept(accountId, kept.attemptId, done)
+        val left = kept.answers - done.toSet()
+        found.update { all ->
+            val others = all.filterNot { it.attemptId == kept.attemptId && it.accountId == accountId }
+            if (left.isEmpty()) return@update others
+            val (missing, replaced) = left.partition { it.leftOut == LeftOut.No }
+            others + EndedAttempt(
+                accountId = accountId,
+                attemptId = kept.attemptId,
+                quizName = kept.quizName,
+                missing = missing.map { it.told() },
+                isSure = missing.all { it.isIn(questions) == false },
+                replaced = replaced.map { it.told() },
+                kept = left,
+            )
+        }
+        return Outcome.Done
+    }
+
+    private fun AttemptAnswer.told() = EndedAnswer(slot, number, text.orEmpty())
+
+    private companion object {
+        const val PAUSE_MS = 30_000L
+        const val LONGEST_PAUSE_MS = 300_000L
+        const val ASK_AT_MOST_MS = 10_000L
+        const val ASK_BEFORE_END_S = 20L
+        const val WORKED_ON_S = 600L
+    }
+}

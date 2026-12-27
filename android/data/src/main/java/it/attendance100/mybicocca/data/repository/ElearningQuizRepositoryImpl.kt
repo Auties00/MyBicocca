@@ -4,6 +4,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.elearning.ElearningClock
+import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptAnswerEntity
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncScope
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDao
@@ -23,6 +24,8 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
+import it.attendance100.mybicocca.domain.model.elearning.quiz.LeftOut
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
@@ -101,6 +104,20 @@ class ElearningQuizRepositoryImpl @Inject constructor(
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(Dispatchers.Default)
 
+    override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> =
+        quizDao.observeAllAnswers(accountId.value)
+            .map { rows ->
+                rows.groupBy { it.attemptId }.map { (attemptId, answers) ->
+                    KeptAnswers(
+                        attemptId = AttemptId(attemptId),
+                        quizId = answers.firstNotNullOfOrNull { it.quizId }?.let(::QuizId),
+                        quizName = answers.firstNotNullOfOrNull { it.quizName },
+                        answers = answers.map { it.toDomain() },
+                    )
+                }
+            }
+            .flowOn(Dispatchers.Default)
+
     override suspend fun refreshForCourse(accountId: AccountId, courseId: CourseId, force: Boolean) {
         val key = RefreshKey(accountId, courseId)
         val deferred = courseRefreshInFlight.computeIfAbsent(key) {
@@ -113,15 +130,16 @@ class ElearningQuizRepositoryImpl @Inject constructor(
 
     private suspend fun doRefreshForCourse(accountId: AccountId, courseId: CourseId, force: Boolean) {
         if (!force && !isStale(accountId, ElearningSyncScope.COURSE_QUIZZES, courseId.value.toLong())) return
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val response = api.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = MoodleTokenAuth(token))
         val rows = response.quizzes.map { it.toEntity(accountId) }
         quizDao.replaceForCourse(accountId.value, courseId.value, rows)
+        rows.forEach { quizDao.nameAnswers(accountId.value, it.quizId) }
         stamp(accountId, ElearningSyncScope.COURSE_QUIZZES, courseId.value.toLong())
     }
 
     override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val auth = MoodleTokenAuth(token)
         val attemptsResp = api.moodle.quiz.getUserAttempts(
             quizId = quizId.value,
@@ -131,6 +149,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         )
         val rows = attemptsResp.attempts.map { it.toEntity(accountId) }
         quizDao.replaceAttempts(accountId.value, quizId.value, rows)
+        quizDao.nameAnswers(accountId.value, quizId.value)
         runCatching {
             val best = api.moodle.quiz.getUserBestGrade(quizId.value, auth = auth)
             val quizMaxGrade = quizDao.observe(accountId.value, quizId.value).firstOrNull()?.maxGrade
@@ -140,7 +159,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     }
 
     override suspend fun startAttempt(accountId: AccountId, quizId: QuizId, force: Boolean): AttemptId {
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val response = api.moodle.quiz.startAttempt(
             quizId = quizId.value,
             preflightData = emptyList(),
@@ -157,7 +176,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         attemptId: AttemptId,
         page: Int,
     ): AttemptPage {
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val resp = attemptCall {
             api.moodle.quiz.getAttemptData(attemptId.value, page, preflightData = emptyList(), auth = MoodleTokenAuth(token))
         }
@@ -172,17 +191,34 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         attemptId: AttemptId,
         unsent: List<AttemptAnswer>,
         leftOut: List<Int>,
-    ) = quizDao.replaceAnswers(accountId.value, attemptId.value, unsent.map { it.toEntity(accountId, attemptId) }, leftOut)
+    ) = quizDao.replaceAnswers(accountId.value, attemptId.value, rowsOf(accountId, attemptId, unsent), leftOut)
+
+    override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) =
+        quizDao.markLeftOut(accountId.value, attemptId.value, slots, LeftOut.Untold.name)
+
+    override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) =
+        quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) })
+
+    private suspend fun rowsOf(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        answers: List<AttemptAnswer>,
+    ): List<QuizAttemptAnswerEntity> {
+        if (answers.isEmpty()) return emptyList()
+        val quizId = quizDao.quizOf(accountId.value, attemptId.value)
+        val name = quizId?.let { quizDao.nameOf(accountId.value, it) }
+        return answers.map { it.toEntity(accountId, attemptId).copy(quizId = quizId, quizName = name) }
+    }
 
     override suspend fun saveDraft(
         accountId: AccountId,
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
     ): AttemptState {
-        val rows = answers.map { it.toEntity(accountId, attemptId) }
+        val rows = rowsOf(accountId, attemptId, answers)
         quizDao.upsertAnswers(rows)
         val items = answers.toApiItems()
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         // Not save_attempt: once the time is up that closes the attempt without these answers.
         val answer = attemptCall {
             api.moodle.quiz.processAttempt(
@@ -195,13 +231,12 @@ class ElearningQuizRepositoryImpl @Inject constructor(
             )
         }
         val state = AttemptState.fromRaw(answer.state)
-        if (state == AttemptState.Finished || state == AttemptState.Abandoned) quizDao.deleteAnswers(accountId.value, attemptId.value)
-        else quizDao.deleteSent(rows)
+        if (state != AttemptState.Finished && state != AttemptState.Abandoned) quizDao.deleteSent(rows)
         return state
     }
 
     override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> {
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         return attemptCall {
             api.moodle.quiz.getAttemptSummary(attemptId.value, preflightData = emptyList(), auth = MoodleTokenAuth(token))
         }.questions.map { it.toDomain(it.page) }
@@ -219,7 +254,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         timeUp: Boolean,
     ): AttemptState {
         val items = answers.toApiItems()
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val answer = attemptCall {
             api.moodle.quiz.processAttempt(
                 attemptId = attemptId.value,
@@ -230,12 +265,11 @@ class ElearningQuizRepositoryImpl @Inject constructor(
                 auth = MoodleTokenAuth(token),
             )
         }
-        quizDao.deleteAnswers(accountId.value, attemptId.value)
         return AttemptState.fromRaw(answer.state)
     }
 
     override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview {
-        val (api, token) = sessionManager.elearning()
+        val (api, token) = sessionManager.elearning(accountId)
         val resp = api.moodle.quiz.getAttemptReview(attemptId.value, auth = MoodleTokenAuth(token))
         quizDao.upsertAttempts(listOf(resp.attempt.toEntity(accountId)))
         return resp.toDomain(attemptId)

@@ -44,6 +44,35 @@ interface QuizDao {
     )
     fun observeAnswers(accountId: String, attemptId: Int): Flow<List<QuizAttemptAnswerEntity>>
 
+    @Query("SELECT * FROM elearning_quiz_attempt_answers WHERE account_id = :accountId ORDER BY attempt_id, slot")
+    fun observeAllAnswers(accountId: String): Flow<List<QuizAttemptAnswerEntity>>
+
+    /** The quiz of an attempt, also after its row has gone, as long as answers for it are here. */
+    @Query(
+        "SELECT quiz_id FROM elearning_quiz_attempts WHERE account_id = :accountId AND attempt_id = :attemptId " +
+            "UNION ALL SELECT quiz_id FROM elearning_quiz_attempt_answers " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND quiz_id IS NOT NULL LIMIT 1"
+    )
+    suspend fun quizOf(accountId: String, attemptId: Int): Int?
+
+    @Query("SELECT name FROM elearning_quizzes WHERE account_id = :accountId AND quiz_id = :quizId")
+    suspend fun nameOf(accountId: String, quizId: Int): String?
+
+    /** Fills in the quiz of answers that were kept before it was on this device. */
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET quiz_id = :quizId, quiz_name = " +
+            "COALESCE((SELECT name FROM elearning_quizzes WHERE account_id = :accountId AND quiz_id = :quizId), quiz_name) " +
+            "WHERE account_id = :accountId AND (quiz_id = :quizId OR attempt_id IN " +
+            "(SELECT attempt_id FROM elearning_quiz_attempts WHERE account_id = :accountId AND quiz_id = :quizId))"
+    )
+    suspend fun nameAnswers(accountId: String, quizId: Int)
+
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET left_out = :leftOut " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND slot IN (:slots) AND left_out != 'Told'"
+    )
+    suspend fun markLeftOut(accountId: String, attemptId: Int, slots: List<Int>, leftOut: String)
+
     @Upsert
     suspend fun upsertQuizzes(rows: List<QuizEntity>)
 
@@ -86,6 +115,7 @@ interface QuizDao {
     @Transaction
     suspend fun replaceAnswers(accountId: String, attemptId: Int, rows: List<QuizAttemptAnswerEntity>, alsoKept: List<Int>) {
         deleteAnswersExcept(accountId, attemptId, rows.map { it.slot } + alsoKept)
+        if (alsoKept.isNotEmpty()) markLeftOut(accountId, attemptId, alsoKept, "Told")
         if (rows.isNotEmpty()) upsertAnswers(rows)
     }
 

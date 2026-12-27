@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptPage
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
@@ -42,6 +43,9 @@ interface ElearningQuizRepository {
     /** Streams the answers of an attempt that have not reached the platform yet, in slot order. */
     fun observeDraftAnswers(accountId: AccountId, attemptId: AttemptId): Flow<List<AttemptAnswer>>
 
+    /** Streams the answers of all attempts that this device keeps, by attempt. */
+    fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>>
+
     /**
      * Syncs a course's quizzes into the cache. Skipped while the cached data is fresher than
      * the staleness policy unless [force]d.
@@ -68,16 +72,27 @@ interface ElearningQuizRepository {
 
     /**
      * Makes [unsent] the answers of an attempt that this device keeps, without sending them. Those
-     * kept for the slots in [leftOut] stay as they are; any others have arrived or been taken back.
+     * kept for the slots in [leftOut], which the student is told about, stay; any others have
+     * arrived or been taken back.
      */
     suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>)
+
+    /**
+     * Has this device leave the answers for [slots] alone from now on: the platform has newer ones
+     * from elsewhere. The student hasn't been told yet; [keepDraft] says that they have.
+     */
+    suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>)
+
+    /** Drops [answers] from this device, but not one that has taken the place of one of them since. */
+    suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>)
 
     /**
      * Saves the given answers locally and to the platform's attempt autosave. The local write
      * happens first, so an interrupted attempt keeps its answers when the remote save fails, and
      * goes once the platform has them, unless a newer one has taken its place. The platform's clock
      * decides what this is: before the end of the time a save, after it the submission with these
-     * answers in it. The state says which.
+     * answers in it. The state says which; when it is over the answers stay here, since the
+     * platform may have found them too late.
      *
      * Throws [QuizAttemptClosedException] when the attempt is over, as [loadAttemptPage] and
      * [submitAttempt] do, and [QuizAttemptOutOfStepException] when it has moved on meanwhile.
@@ -90,8 +105,9 @@ interface ElearningQuizRepository {
 
     /**
      * Submits the attempt for grading with the final answers ([timeUp] marks an expired time
-     * limit) and clears the locally persisted drafts. The state says how it ended: past the grace
-     * period the platform abandons the attempt instead. The cached attempt list is not refreshed
+     * limit). The state says how it ended: past the grace period the platform abandons the attempt
+     * instead. The answers stay on this device, since the platform may have found them too late;
+     * callers drop those that arrived with [keepDraft]. The cached attempt list is not refreshed
      * here; callers refresh attempts afterwards to surface the finished state and best grade.
      */
     suspend fun submitAttempt(

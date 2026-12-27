@@ -87,6 +87,7 @@ import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptReviewContent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptWizard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.formatGradeValue
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.hasArrived
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuizDetailOneShotEvent
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
@@ -192,6 +193,9 @@ fun QuizDetailPage(
                 confirmClose = false
             }
         }
+
+        // Most often the last answers arrive while the student reads the question.
+        LaunchedEffect(confirmClose) { if (confirmClose) viewModel.onSaveDraft() }
 
         val currentAttempt = remember(attempts, lastInProgress) {
             attempts.firstOrNull { it.id == lastInProgress?.attemptId }
@@ -374,7 +378,7 @@ fun QuizDetailPage(
 
                 QuizSheetPage.ConfirmClose -> SheetConfirmPage(
                     body = stringResource(
-                        if (lastInProgress?.unsaved == true) R.string.elearning_quiz_confirm_close_unsaved
+                        if (lastInProgress?.answers?.any { !it.hasArrived } == true) R.string.elearning_quiz_confirm_close_unsaved
                         else R.string.elearning_quiz_confirm_close_body,
                     ),
                     onConfirm = {
@@ -447,7 +451,7 @@ private fun QuizOverviewPage(
             if (open?.state == AttemptState.Overdue) {
                 IconRow(
                     icon = Icons.Outlined.Timer,
-                    label = stringResource(R.string.elearning_quiz_overdue_title),
+                    label = stringResource(R.string.elearning_quiz_overdue_title).uppercase(),
                     value = stringResource(R.string.elearning_quiz_overdue_body),
                 )
             }

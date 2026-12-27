@@ -12,6 +12,8 @@ import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarE
 import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
 import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
 import kotlinx.coroutines.flow.first
+import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptAnswerEntity
+import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptEntity
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -150,6 +152,49 @@ class MyBicoccaDatabaseMigrationTest {
         db.accountDao().delete("acc")
         assertThat(dao.calendars("acc")).isEmpty()
         assertThat(dao.settings("acc")).isEmpty()
+    }
+
+    @Test
+    fun `version 12 keeps unsent quiz answers and learns their quiz`() = runBlocking {
+        create(12) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(
+                "INSERT INTO elearning_quiz_attempt_answers (account_id, attempt_id, slot, fields_json, known_json) " +
+                    "VALUES ('acc', 7, 1, '{\"q1:answer\":\"one\"}', NULL)",
+            )
+        }
+        open { db ->
+            val dao = db.elearningQuizDao()
+            val old = dao.observeAllAnswers("acc").first().single()
+            assertThat(old.fieldsJson).isEqualTo("{\"q1:answer\":\"one\"}")
+            assertThat(old.quizId).isNull()
+            assertThat(old.text).isNull()
+            assertThat(old.leftOut).isEqualTo("No")
+            assertThat(dao.quizOf("acc", 7)).isNull()
+
+            dao.replaceAttempts("acc", 50, listOf(QuizAttemptEntity("acc", 7, 50, 1, 1, "inprogress", null, null, null, null, null, false, 5_000)))
+            dao.nameAnswers("acc", 50)
+            assertThat(dao.observeAllAnswers("acc").first().single().quizId).isEqualTo(50)
+            assertThat(dao.quizOf("acc", 7)).isEqualTo(50)
+            // The attempt has gone from E-Learning's list, its answers have not.
+            dao.replaceAttempts("acc", 50, emptyList())
+            assertThat(dao.quizOf("acc", 7)).isEqualTo(50)
+        }
+    }
+
+    @Test
+    fun `an answer the student was told about isn't untold again`() = runBlocking {
+        create(12) { it.execSQL(ACCOUNT) }
+        open { db ->
+            val dao = db.elearningQuizDao()
+            val row = QuizAttemptAnswerEntity("acc", 7, 1, "{}", null, 50, "Quiz", "one", "1")
+            dao.replaceAnswers("acc", 7, listOf(row, row.copy(slot = 2)), emptyList())
+            dao.markLeftOut("acc", 7, listOf(1), "Untold")
+            assertThat(dao.observeAllAnswers("acc").first().map { it.leftOut }).containsExactly("Untold", "No").inOrder()
+            dao.replaceAnswers("acc", 7, emptyList(), alsoKept = listOf(1))
+            dao.markLeftOut("acc", 7, listOf(1), "Untold")
+            assertThat(dao.observeAllAnswers("acc").first().single().leftOut).isEqualTo("Told")
+        }
     }
 
     private suspend fun open(block: suspend (MyBicoccaDatabase) -> Unit) {

@@ -15,6 +15,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
@@ -93,6 +94,12 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
 
     override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) =
         drafts.update { it + (attemptId to unsent) }
+
+    override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = flowOf(emptyList())
+
+    override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) = Unit
+
+    override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = Unit
 
     override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
         drafts.update { it + (attemptId to answers) }

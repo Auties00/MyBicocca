@@ -12,9 +12,18 @@ package it.attendance100.mybicocca.domain.model.elearning.quiz
  * @property known What the platform may have for the question from this device: the answer it had
  *   when this one was given, and those sent since without an answer. Anything else it has comes
  *   from elsewhere. Null when that isn't known.
+ * @property text The answer in words, to show it once the question can't be loaded any more; null
+ *   when an older version of the app kept it.
+ * @property number The number the platform shows for the question.
  */
 data class AttemptAnswer(
     val slot: Int,
     val fields: Map<String, String>,
     val known: List<Map<String, String>>? = null,
+    val text: String? = null,
+    val number: String? = null,
+    val leftOut: LeftOut = LeftOut.No,
 )
+
+/** Whether an answer stays on this device because the platform has a newer one from elsewhere. */
+enum class LeftOut { No, Untold, Told }

@@ -12,45 +12,98 @@ import org.jsoup.Jsoup
  *
  * @property toSend Answers E-Learning has nothing newer for.
  * @property leftOut Answers to questions E-Learning has got another one to meanwhile, which stays.
+ * @property arrived Answers E-Learning has already.
  */
-data class UnsentAnswers(val toSend: List<AttemptAnswer>, val leftOut: List<LeftOutAnswer>)
+data class UnsentAnswers(
+    val toSend: List<AttemptAnswer>,
+    val leftOut: List<LeftOutAnswer>,
+    val arrived: List<AttemptAnswer> = emptyList(),
+)
 
 /** @property text What the student had answered here, for them to give it again; empty when unreadable. */
 data class LeftOutAnswer(val slot: Int, val text: String)
 
 /**
  * An answer kept here is the newer one while E-Learning still has what it had when that was given,
- * or what this device sent since. The first of these counts only with its sequence number, which
- * goes up when the attempt moves on elsewhere. Without that knowledge only a question still open on
- * E-Learning gets the answer.
+ * or what this device sent since. Both count only with their sequence number, which goes up when the
+ * attempt moves on elsewhere. An answer that E-Learning's web page saves on its own leaves the number
+ * as it is, but says so. Without that knowledge only a question still open on E-Learning gets the
+ * answer, and one that was checked there, and can't be answered any more, never does.
  */
 fun List<AttemptAnswer>.comparedWith(questions: List<AttemptQuestion>): UnsentAnswers {
     val toSend = mutableListOf<AttemptAnswer>()
     val leftOut = mutableListOf<LeftOutAnswer>()
+    val arrived = mutableListOf<AttemptAnswer>()
     forEach { kept ->
-        val model = questions.firstOrNull { it.slot == kept.slot }?.parseQuestion()?.model
+        val question = questions.firstOrNull { it.slot == kept.slot }
+        val model = question?.parseQuestion()?.model
         val theirs = model?.savedAnswer()
         val ours = kept.fields.filterKeys { it in theirs?.fields.orEmpty() }
         val known = kept.known
         when {
-            model == null || theirs == null || ours.isEmpty() -> leftOut += LeftOutAnswer(kept.slot, "")
-            ours == theirs.fields -> Unit
-            if (known == null) theirs.isOpen else known.any(model::isStill) ->
+            question == null || model == null || theirs == null || ours.isEmpty() -> leftOut += LeftOutAnswer(kept.slot, "")
+            ours == theirs.fields -> arrived += kept
+            question.isLocked() ->
+                if (ours.all { (name, value) -> value.readsAs(theirs.fields[name]) }) arrived += kept
+                else leftOut += LeftOutAnswer(kept.slot, model.textOf(ours))
+            if (known == null) theirs.isOpen && !question.isAutosaved else known.any(question::isStill) ->
                 // With the hidden fields of now: they say where the attempt has got to.
-                toSend += AttemptAnswer(kept.slot, model.baseFields + ours, known = listOf(model.onElearning()))
-            ours.all { (name, value) -> value.readsAs(theirs.fields[name]) } -> Unit
+                toSend += AttemptAnswer(
+                    slot = kept.slot,
+                    fields = model.baseFields + ours,
+                    known = listOf(question.onElearning()),
+                    text = model.textOf(ours),
+                    number = question.number,
+                )
+            ours.all { (name, value) -> value.readsAs(theirs.fields[name]) } -> arrived += kept
             else -> leftOut += LeftOutAnswer(kept.slot, model.textOf(ours))
         }
     }
-    return UnsentAnswers(toSend, leftOut)
+    return UnsentAnswers(toSend, leftOut, arrived)
 }
 
-/** What E-Learning has for the question: its answer, and the sequence number if the page gives one. */
-fun QuestionUiModel.onElearning(): Map<String, String> =
-    baseFields.filterKeys(::isSequence) + savedAnswer()?.fields.orEmpty()
+/**
+ * What E-Learning has for the question: its answer, the sequence number if the page gives one, and
+ * for an answer the web page saved on its own the time of that, which nothing else tells apart.
+ */
+fun AttemptQuestion.onElearning(): Map<String, String> {
+    val model = parseQuestion().model
+    val savedAt = if (isAutosaved) mapOf(SAVED_AT to lastActionAt?.epochSecond.toString()) else emptyMap()
+    return model.baseFields.filterKeys(::isSequence) + model.savedAnswer()?.fields.orEmpty() + savedAt
+}
 
-private fun QuestionUiModel.isStill(known: Map<String, String>) =
-    onElearning().all { (name, value) -> value.readsAs(known[name]) || (isSequence(name) && name !in known) }
+private fun AttemptQuestion.isStill(known: Map<String, String>): Boolean {
+    val now = onElearning()
+    if (now.any { (name, value) -> !isNote(name) && !value.readsAs(known[name]) }) return false
+    val number = now.entries.firstOrNull { isSequence(it.key) }
+    val sentWith = known[SENT_WITH]
+    return when {
+        // It can only have arrived as the next one, or not at all if E-Learning had the same already.
+        sentWith != null -> !isAutosaved && number?.value.let { it == sentWith || it == sentWith.toIntOrNull()?.plus(1)?.toString() }
+        isAutosaved -> known[SAVED_AT] == now[SAVED_AT] && known[number?.key] == number?.value
+        else -> number == null || number.key !in known || known[number.key] == number.value
+    }
+}
+
+/** Whether the question can't be answered any more, as once it has been checked on the web. */
+private fun AttemptQuestion.isLocked(): Boolean {
+    val inputs = Jsoup.parseBodyFragment(html).select(
+        "div.formulation input:not([type=hidden]):not([type=submit]):not([type=button]), " +
+            "div.formulation select, div.formulation textarea",
+    )
+    return inputs.isNotEmpty() && inputs.all { it.hasAttr("disabled") || it.hasAttr("readonly") }
+}
+
+/** Whether the review of an ended attempt shows this answer; null when that can't be told from it. */
+fun AttemptAnswer.isIn(review: List<AttemptQuestion>): Boolean? {
+    val theirs = review.firstOrNull { it.slot == slot }?.parseQuestion()?.model?.savedAnswer()?.fields ?: return null
+    val ours = fields.filterKeys { it in theirs }
+    if (ours.isEmpty()) return null
+    return ours.all { (name, value) -> value.readsAs(theirs[name]) }
+}
+
+/** An answer in words, as this question shows it. */
+fun AttemptQuestion.textOf(fields: Map<String, String>): String = parseQuestion().model.textOf(fields)
 
 /** Moodle keeps short answers without the blanks around them. */
 private fun String.readsAs(other: String?) = other != null && trim(*BLANKS) == other.trim(*BLANKS)
@@ -64,17 +117,25 @@ fun AttemptAnswer.differsInBlanks(questions: List<AttemptQuestion>): Boolean {
 
 /** Whether E-Learning is known to have exactly this answer. */
 val AttemptAnswer.hasArrived: Boolean
-    get() = known?.singleOrNull()?.filterKeys { !isSequence(it) }
+    get() = known?.singleOrNull()?.filterKeys { !isNote(it) }
         ?.let { it.isNotEmpty() && it.all { (name, value) -> fields[name] == value } } ?: false
 
 /** The answer after it was sent; until E-Learning says so, it may have this one or an earlier one. */
 fun AttemptAnswer.sent(sent: Map<String, String>, arrived: Boolean): AttemptAnswer {
     // Its arrival itself makes the sequence number go up.
-    val now = sent.filterKeys { !isSequence(it) }
+    val number = sent.entries.firstOrNull { isSequence(it.key) }?.value
+    val now = sent.filterKeys { !isNote(it) } + (number?.let { mapOf(SENT_WITH to it) } ?: emptyMap())
     return copy(known = if (arrived) listOf(now) else known?.let { (it + listOf(now)).distinct() })
 }
 
 private fun isSequence(name: String) = name.endsWith("sequencecheck")
+
+/** What stands beside the answer itself in [AttemptAnswer.known]. */
+private fun isNote(name: String) = isSequence(name) || name == SENT_WITH || name == SAVED_AT
+
+/** The sequence number an answer was sent with, and the time of one the web page saved on its own. */
+private const val SENT_WITH = "sent:with"
+private const val SAVED_AT = "saved:at"
 
 /** An answer in words, as the question shows it. */
 private fun QuestionUiModel.textOf(fields: Map<String, String>): String = when (this) {

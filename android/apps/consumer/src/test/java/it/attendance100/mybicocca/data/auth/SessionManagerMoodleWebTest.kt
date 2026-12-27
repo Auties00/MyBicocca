@@ -377,6 +377,21 @@ class SessionManagerMoodleWebTest {
     }
 
     @Test
+    fun `a request for one account never goes out with the token of another`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA, wsToken = "a".repeat(32), privateToken = "priv-a")
+        h.seedTokens(accountB, wsToken = "b".repeat(32), privateToken = "priv-b")
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+        assertThat(h.sessionManager.elearning(accountA).wsToken).isEqualTo("a".repeat(32))
+        assertThat(runCatching { h.sessionManager.elearning(accountB) }.isFailure).isTrue()
+
+        h.sessionManager.switchAccount(accountB)
+        h.sessionManager.activeAccount.first { it?.id == accountB }
+        assertThat(runCatching { h.sessionManager.elearning(accountA) }.isFailure).isTrue()
+        assertThat(h.sessionManager.elearning(accountB).wsToken).isEqualTo("b".repeat(32))
+    }
+
+    @Test
     fun `switching account mid-renewal does not overwrite the newly active account's ElearningApi`() = runTest {
         val h = Harness(this)
         h.seedTokens(accountA, wsToken = "a".repeat(32), privateToken = "priv-a")
