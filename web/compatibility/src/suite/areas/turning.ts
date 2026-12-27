@@ -15,7 +15,7 @@ import { asWide, movedAside, movedBehind, restored, type Part } from '../pixels.
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
-import { audit, inspect, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, inspect, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
@@ -141,7 +141,7 @@ async function pressShowing(t: { diagnostic(message: string): void }, d: Device,
 			t.diagnostic(`${css}: the player's controls had stepped aside; one tap on the picture brought them back`);
 		}
 		try {
-			await d.press({ css });
+			await onceFree(() => d.press({ css }));
 			if (round > 0) t.diagnostic(`${css}: pressed in round ${round + 1}, ${Date.now() - started} ms after it began`);
 			return;
 		} catch (error) {
@@ -257,7 +257,7 @@ area(() => {
 		if (staysUpright(c.target, c.screen)) skip(TURNED_BY);
 		await d.orientation.set('portrait');
 		await openPin(d, c.site);
-		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
+		if (!(await d.keyboard.shown())) await onceFree(() => d.press({ css: PIN.field }));
 		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		for (const to of ['landscape', 'portrait'] as const) {
 			await d.orientation.set(to);
@@ -271,7 +271,7 @@ area(() => {
 		await d.keyboard.hide();
 		await settled(d);
 		await inspect(d, PIN.submit);
-		await d.press({ css: PIN.cancel });
+		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	});
 
@@ -297,7 +297,7 @@ area(() => {
 			await inspect(d, PIN.submit);
 			await inspect(d, PIN.cancel);
 		}
-		await d.press({ css: PIN.cancel });
+		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	});
 
@@ -321,7 +321,7 @@ area(() => {
 		if (placed < 100) t.diagnostic(`The services page scrolls only ${placed} px here: the scroll place is not proven`);
 		else if (Math.abs(back - placed) > 2) throw Error(`Turned back, the page stands at ${back} px, not at ${placed} px`);
 		await openPin(d, c.site);
-		await d.fill({ css: PIN.field }, '2468');
+		await onceFree(() => d.fill({ css: PIN.field }, '2468'));
 		if (d.keyboard) await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		await noMessage(d, 'upright, the keyboard up');
 		const before = await d.call('fieldKept', [PIN.field]);
@@ -333,7 +333,7 @@ area(() => {
 		if (!after) throw Error('Turned back, the PIN sheet is gone');
 		if (after.value !== before?.value) throw Error(`Turned back, the field holds "${after.value}", not "${before?.value}"`);
 		if (before?.focused && !after.focused) throw Error('Turned back, the field has lost the focus');
-		await d.press({ css: PIN.cancel });
+		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	});
 
@@ -484,7 +484,7 @@ area(() => {
 		}
 		await runSteps(d, layerNamed('pin-create').open);
 		await until(() => d.call('exists', [PIN.field], { again: true }), (e) => e, 'the PIN dialog');
-		await d.fill({ css: PIN.field }, '2468');
+		await onceFree(() => d.fill({ css: PIN.field }, '2468'));
 		await turnUpright(d, 'landscape');
 		await messageShows(d, 'turned with the PIN sheet open');
 		for (const times of ['once', 'twice']) {

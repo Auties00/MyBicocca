@@ -924,7 +924,7 @@ return true;`,
 			if (sought !== 'found') {
 				// Which of several, and what keeps each from a press: a menu open but invisible, one covered.
 				const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
-				throw Error(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : 'disabled'}`);
+				throw Error(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : sought}`);
 			}
 			const before = await this.call('target', []);
 			if (!before) throw Error(`${name}: nothing marked`);

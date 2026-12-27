@@ -9,7 +9,7 @@ import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { skip } from './context.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, fatal, inspect, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { audit, fatal, inspect, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 import { messageShows, noMessage, turn } from './upright.ts';
 
 export const PIN = {
@@ -191,7 +191,7 @@ export async function closeLayer(d: Device, layer: Layer) {
 	} else {
 		const closer = await d.call('closer', []);
 		if (!closer) return 'it has no close button to press';
-		await d.press({ css: closer });
+		await onceFree(() => d.press({ css: closer }));
 	}
 	await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, `${layer.name} to close`, 8000);
 	return undefined;
@@ -236,7 +236,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	await inspect(d);
 	if (options.keyboard) {
 		if (!d.keyboard) skip(`${d.info.browser} on ${d.info.system} has no on-screen keyboard`);
-		if (!(await d.keyboard.shown())) await d.press({ css: PIN.field });
+		if (!(await d.keyboard.shown())) await onceFree(() => d.press({ css: PIN.field }));
 		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
 		await settled(d);
 		await inspect(d, PIN.field);
@@ -247,7 +247,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	// Where the field shows: the drags start there, inside the dialog, which takes all that shows. Asked
 	// once, since it brings the field back into view.
 	const tiny = options.keyboard && (await d.call('exists', [PIN.dialog + '[data-tiny]']));
-	const from = tiny ? await d.locate({ css: PIN.field }) : undefined;
+	const from = tiny ? await onceFree(() => d.locate({ css: PIN.field })) : undefined;
 	// From the top down: one above the other, in large text, Cancel is the lower one, and in a tiny dialog
 	// under the edge still once the other shows (Firefox on a small phone, text at 200 %).
 	for (const action of [PIN.submit, PIN.cancel]) {
@@ -255,7 +255,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 		await inspect(d, action);
 	}
 	if (await d.call('exists', [PIN.invalid])) throw Error('The empty PIN is refused before it is sent');
-	await d.press({ css: PIN.submit });
+	await onceFree(() => d.press({ css: PIN.submit }));
 	await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
 	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
 	await settled(d);
@@ -274,7 +274,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 		await d.orientation.set((await d.orientation.get()) === 'portrait' ? 'landscape' : 'portrait');
 		await settled(d);
 	}
-	await d.press({ css: PIN.cancel });
+	await onceFree(() => d.press({ css: PIN.cancel }));
 	await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	await inspect(d);
 }

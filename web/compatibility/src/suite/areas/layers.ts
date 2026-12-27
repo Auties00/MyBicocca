@@ -7,7 +7,7 @@ import { layers } from '../../config/scenarios.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, LANDSCAPE, named, PHONE, resize, SHORT_TABLET, type Box } from '../boxes.ts';
 import { besideItsAnchor, closeLayer, layerFits, leftOut, openLayer } from '../layers.ts';
-import { audit } from '../steps.ts';
+import { audit, onceFree } from '../steps.ts';
 
 area((c) => {
 	// Decided before the device starts: the kind of target says which sizes exist.
@@ -30,7 +30,7 @@ area((c) => {
 				await audit(d, `${layer.name} open`);
 				const lowest = await d.call('lowest', []);
 				// Proven drawn where a finger or the mouse reaches it: found in a screenshot on phones.
-				if (lowest) await d.locate({ css: lowest });
+				if (lowest) await onceFree(() => d.locate({ css: lowest }));
 				const unclosable = await closeLayer(d, layer);
 				if (unclosable) t.diagnostic(`Not closed: ${unclosable}`);
 			});

@@ -6,7 +6,7 @@ import { area, scenario, skip } from '../context.ts';
 import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
 import { messageShows, noMessage, staysUpright, turn } from '../upright.ts';
-import { inspect, settled, until } from '../steps.ts';
+import { inspect, onceFree, settled, until } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
 /** Phones and tablets both ways, desktop screens, and what browser zoom leaves of a 1280×800 window. */
@@ -65,8 +65,8 @@ area(() => {
 		if (sizes.note) t.diagnostic(sizes.note);
 		await resize(d, fits(d, PHONE) ? PHONE : [d.window.min.width, Math.max(d.window.min.height, 600)]);
 		await settled(d);
-		await d.locate({ css: PIN.submit });
-		await d.press({ css: PIN.submit });
+		await onceFree(() => d.locate({ css: PIN.submit }));
+		await onceFree(() => d.press({ css: PIN.submit }));
 		await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
 		if (problems.length) throw Error(problems.join(' | '));
 		// An iPad's window is dragged to each size by its corner: 704 s on a rented Mac (26.5, 26 Dec 2026), and

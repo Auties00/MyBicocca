@@ -10,7 +10,7 @@ import { barPositions } from '../../config/schema.ts';
 import type { Device } from '../../devices/device.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { useTheDialog } from '../layers.ts';
-import { inspect, path, settled, until, visit } from '../steps.ts';
+import { inspect, onceFree, path, settled, until, visit } from '../steps.ts';
 
 /** Swipes the middle of the screen up or down, as a thumb does: from 68% of the height to 30%, or back. */
 async function swipe(d: Device, direction: 'up' | 'down') {
@@ -46,7 +46,7 @@ area((c) => {
 		t.diagnostic(`Bars: ${states.join('; ')} (pictures in bars/)`);
 		if (tabs) {
 			const destination = await d.call('destination', [nav]);
-			await d.press({ css: nav });
+			await onceFree(() => d.press({ css: nav }));
 			await until(() => path(d), (p) => p === destination, `the tab bar to lead to ${destination}`, 30_000);
 		}
 	});

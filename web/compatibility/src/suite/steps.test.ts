@@ -9,12 +9,13 @@
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import type { Step } from '../config/schema.ts';
+import type { Layer, Step } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
-import { arrived, audit, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { closeLayer } from './layers.ts';
+import { arrived, audit, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -296,6 +297,54 @@ describe('presses', () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		page.seek['#go'] = 'busy';
 		await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), /to hold still \(last: busy\)/);
+	});
+});
+
+describe('what a scenario asks of the device itself', () => {
+	/** An act that throws each of `said` in turn, then answers. */
+	const saying = (...said: string[]) => {
+		const asked = { times: 0 };
+		return { asked, act: async () => (asked.times++, said.length ? Promise.reject(Error(said.shift()!)) : 'done') };
+	};
+
+	it('waits while the control is busy, and gives the answer', async () => {
+		const { asked, act } = saying('button "Chiudi": busy', 'button "Chiudi": busy');
+		assert.equal(await onceFree(act), 'done');
+		assert.equal(asked.times, 3);
+	});
+
+	it('fails at once on anything else, and in time on a control that stays busy', async () => {
+		for (const other of ['#go: disabled', '#go: missing', '#go: busy elsewhere', '#go meets div.bar']) {
+			const { asked, act } = saying(other, other);
+			await assert.rejects(onceFree(act), (error: Error) => error.message === other);
+			assert.equal(asked.times, 1, other);
+		}
+		const started = Date.now();
+		await assert.rejects(onceFree(() => Promise.reject(Error('#go: busy')), 400), /#go: busy/);
+		assert.ok(Date.now() - started < 5000);
+	});
+
+	it("closes a layer whose close button is busy at first (a field's keyboard on its way out)", async () => {
+		const page = fake('page', 'http://127.0.0.1/', { info: { browser: 'page', system: 'Test', touch: true } as unknown as Device['info'] });
+		const { asked, act } = saying('[data-ci-closer]: busy');
+		let depth = 1;
+		page.device.press = async () => void (await act(), depth--);
+		const call = page.device.call;
+		page.device.call = (async (fn: string, args: unknown[], options?: unknown) => {
+			if (fn === 'depth') return depth;
+			if (fn === 'closer') return '[data-ci-closer]';
+			return (call as (...a: unknown[]) => Promise<unknown>)(fn, args, options);
+		}) as Device['call'];
+		assert.equal(await closeLayer(page.device, { name: 'a sheet' } as Layer), undefined);
+		assert.equal(asked.times, 2);
+	});
+
+	it('a text waits for its field in the same way', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		const { asked, act } = saying('#user: busy');
+		page.device.fill = async () => void (await act());
+		await runSteps(page.device, [fill('#user')]);
+		assert.equal(asked.times, 2);
 	});
 });
 

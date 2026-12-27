@@ -3,7 +3,7 @@
 // its text nodes are taken away, must keep working through a navigation, and must still lay out.
 import { area, scenario } from '../context.ts';
 import { layerNamed, PIN } from '../layers.ts';
-import { audit, runSteps, settled, shown, until, visit } from '../steps.ts';
+import { audit, onceFree, runSteps, settled, shown, until, visit } from '../steps.ts';
 
 area(() => {
 	for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'services/exams'])
@@ -30,7 +30,7 @@ area(() => {
 					.join(', ');
 				const own = await d.call('exists', [link]);
 				if (!own) console.warn(`translated ${route}: no nav link leads to ${destination}; the first in reach is pressed`);
-				await d.press({ css: own ? link : nav });
+				await onceFree(() => d.press({ css: own ? link : nav }));
 				await until(async () => new URL(await d.call('url', [], { again: true })).pathname, (p) => p === destination, `the app to reach ${destination}`, 30_000);
 				await shown(d, `${destination} after translating`);
 			}

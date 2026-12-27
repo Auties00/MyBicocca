@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
-import { audit, controlled, deployed, keptOffline, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, controlled, deployed, keptOffline, onceFree, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { below } from '../../config/ios.ts';
 import { firefoxKeptOld } from '../firefoxWaiting.ts';
@@ -66,7 +66,7 @@ area(() => {
 		await audit(d, 'the message for storage that does not answer');
 		c.site.silentStorage = undefined;
 		// A real press: the button loads the page again, and a click asked of the page itself could lose its answer with it.
-		await d.press({ css: 'main [role=alert] button' });
+		await onceFree(() => d.press({ css: 'main [role=alert] button' }));
 		await until(() => d.call('states', [], { again: true }), (state) => state.errors.length === 0, 'the message to go', 30_000);
 		await shown(d, 'services, once storage answers', 30_000);
 	});

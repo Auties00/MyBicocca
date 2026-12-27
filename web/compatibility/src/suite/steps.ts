@@ -223,6 +223,25 @@ async function toastHeld(d: Device, what: { css: string; text?: string }) {
 }
 
 /**
+ * Does what needs a control in reach (a press, its place, a text for it) once the control is free: one the
+ * page calls busy, a keyboard on its way out over it among them (page/seek.ts), is waited for as a person
+ * waits, within the step's time. Whatever else is said of the control (disabled, missing, covered) fails at
+ * once. For the texts of `runSteps` and for what a scenario asks of the device itself; a step's press has
+ * its own wait (`pressSteadily`).
+ */
+export async function onceFree<T>(act: () => Promise<T>, timeout = 20_000): Promise<T> {
+	const end = Date.now() + timeout;
+	for (;;) {
+		try {
+			return await act();
+		} catch (error) {
+			if (fatal(error) || Date.now() > end || !/: busy$/.test(messageOf(error))) throw error;
+		}
+		await delay(150);
+	}
+}
+
+/**
  * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
  * time; anything else the press throws fails the step.
@@ -313,7 +332,7 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 				}
 				case 'fill': {
 					await steady(d, { css: step.css }, step.timeout);
-					await d.fill({ css: step.css }, step.value);
+					await onceFree(() => d.fill({ css: step.css }, step.value), step.timeout);
 					// What was typed must be what the field holds: a lost or doubled key is the device's fault.
 					await until(
 						() => d.call('written', [step.css], { again: true }),

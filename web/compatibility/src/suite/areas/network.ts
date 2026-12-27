@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
-import { audit, keptOffline, noAlerts, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, keptOffline, noAlerts, onceFree, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { astray, landing, leftHow, type Left } from '../backLanding.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
@@ -89,7 +89,7 @@ area(() => {
 			cutSomething(c.site, 'offline while using the app');
 			// Its only way on must work once the network is back.
 			c.site.network = 'ok';
-			await d.press({ css: RETRY });
+			await onceFree(() => d.press({ css: RETRY }));
 			await until(() => d.call('exists', [RETRY], { again: true }), (e) => !e, 'the error page to go once the network is back', 30_000);
 			await shown(d, 'the page never loaded, tried again with the network back');
 			return t.diagnostic(`No reload offline: ${none}`);
@@ -205,10 +205,10 @@ area(() => {
 		c.site.leave = { to: page };
 		await d.open(before);
 		c.site.leave = { to: away };
-		await d.press(leaveTo(page));
+		await onceFree(() => d.press(leaveTo(page)));
 		await until(() => d.call('url', [], { again: true }), (u) => u === page, 'the page pressed for', 30_000);
 		const came = Date.now();
-		await d.press(leaveTo(away));
+		await onceFree(() => d.press(leaveTo(away)));
 		await until(() => d.call('url', [], { again: true }), (u) => u === away, 'the page to be left by its press', 30_000);
 		c.site.leave = undefined;
 		return { before, page, away, after: Date.now() - came };

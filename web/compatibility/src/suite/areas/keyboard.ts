@@ -10,7 +10,7 @@ import type { PageApi } from '../../page/index.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
-import { describeStep, inspect, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
+import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { passedOver, passesLinks, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
@@ -98,7 +98,7 @@ area((c) => {
 			if (last?.do === 'press') {
 				await steady(d, { css: last.css, text: last.text }, last.timeout);
 				opener = await d.call('markOpener', []);
-				await d.press({ css: last.css, text: last.text });
+				await onceFree(() => d.press({ css: last.css, text: last.text }));
 			} else if (last) await runSteps(d, [last]);
 			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
 			if (layer.shows) await runSteps(d, [layer.shows]);
