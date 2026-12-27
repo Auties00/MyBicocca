@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TabStrips } from './windows.ts';
+import { BrowserWindows, tabAtStart, TabStrips } from './windows.ts';
 
 const page = (id: string, url: string, type = 'page') => ({ id, type, url });
 
@@ -49,4 +49,90 @@ test('the questions go through the device’s own page, not a popup that may be 
 	const targets = [page('closing', 'https://ci.test/popup'), page('app', 'https://ci.test/')];
 	assert.deepEqual([...(await new TabStrips().without(targets, 'app', asking))], []);
 	assert.deepEqual(through, ['app']);
+});
+
+test('at start the page takes a tab in a tab strip, not the new tab page’s footer the driver gave first', async () => {
+	const footer = { handle: 'footer', url: 'chrome://newtab-footer/', inStrip: false };
+	const newtab = { handle: 'newtab', url: 'chrome://newtab/', inStrip: true };
+	// Only the footer at first: the tab is waited for.
+	let looks = 0;
+	assert.equal(await tabAtStart('footer', async () => (++looks < 3 ? [footer] : [footer, newtab]), 1000, 1), 'newtab');
+	assert.equal(looks, 3);
+	// The driver's first one is kept where it is in a tab strip, whatever the order.
+	const other = { handle: 'other', url: 'https://ci.test/', inStrip: true };
+	assert.equal(await tabAtStart('newtab', async () => [footer, other, newtab], 1000, 1), 'newtab');
+	// A look that fails is tried again in the time left; one that always fails says so at the end.
+	let tries = 0;
+	assert.equal(await tabAtStart('footer', async () => (++tries < 3 ? Promise.reject(Error('No target with given id found')) : [footer, newtab]), 1000, 1), 'newtab');
+	await assert.rejects(tabAtStart('footer', () => Promise.reject(Error('fetch failed\nat …')), 20, 1), /no tab in a window's tab strip in 0\.02 s, only no window; the last look failed: fetch failed$/);
+	await assert.rejects(
+		tabAtStart('footer', async () => [footer, { handle: 'side', url: '', inStrip: false }], 20, 1),
+		/no tab in a window's tab strip in 0.02 s, only chrome:\/\/newtab-footer\/, \(no address yet\)/
+	);
+});
+
+test('only the question tells a tab at start: Opera’s Speed Dial counts while its tab is open, the footer not', async () => {
+	const strips = new TabStrips();
+	const asked: string[] = [];
+	const asking = async (_: string, work: (ask: (id: string) => Promise<unknown>) => Promise<void>) =>
+		work(async (id) => {
+			asked.push(id);
+			if (id === 'gone') throw Error('No target with given id found');
+			if (id === 'silent') throw Error('Browser.getWindowForTarget got no answer in 10 s');
+			if (id !== 'dial' && id !== 'newtab') throw Error('Browser window not found');
+			return { windowId: 1 };
+		});
+	const targets = [
+		page('footer', 'chrome://newtab-footer/'),
+		page('dial', 'chrome://startpage/'),
+		page('newtab', 'chrome://newtab/'),
+		page('dropdown', 'chrome://address-bar-dropdown/', 'other'),
+		// An unclear answer (gone meanwhile, or none) is no tab.
+		page('gone', 'https://ci.test/closed'),
+		page('silent', 'https://ci.test/busy')
+	];
+	assert.deepEqual([...(await strips.inOne(targets, asking))].sort(), ['dial', 'newtab']);
+	assert.deepEqual(asked, ['footer', 'dial', 'newtab', 'gone', 'silent']);
+});
+
+/** A browser's windows as the driver lists them, those of the browser's own apart, and those closed. */
+function browser(page: string, handles: string[], own: string[]) {
+	const open = [...handles];
+	const closed: string[] = [];
+	let current = page;
+	const session = {
+		getWindowHandles: async () => [...open],
+		getTitle: async () => current,
+		getUrl: async () => `https://ci.test/${current}`,
+		closeWindow: async () => {
+			closed.push(current);
+			open.splice(open.indexOf(current), 1);
+		}
+	};
+	const windows = new BrowserWindows({
+		handle: page,
+		live: () => session as unknown as WebdriverIO.Browser,
+		on: async () => session as unknown as WebdriverIO.Browser,
+		select: async (handle: string) => {
+			current = handle;
+		},
+		home: async () => {
+			current = page;
+		},
+		dismissDialog: async () => undefined,
+		surfaces: async (listed: string[]) => new Set(listed.filter((h) => own.includes(h)))
+	});
+	return { windows, closed };
+}
+
+test('the windows closed as others are never the browser’s last tab', async () => {
+	// The page given the footer, a page of the browser's own: the only tab is no popup to close.
+	const lost = browser('footer', ['footer', 'newtab'], ['footer']);
+	await assert.rejects(lost.windows.closeOthers(true), /would close the browser's last tab and end it/);
+	assert.deepEqual(lost.closed, []);
+	// The page in its tab: a popup beside it is closed, the footer is left.
+	const kept = browser('newtab', ['footer', 'newtab', 'popup'], ['footer']);
+	await kept.windows.closeOthers(true);
+	assert.deepEqual(kept.closed, ['popup']);
+	assert.deepEqual(kept.windows.closedAtStart, ['window "popup" (https://ci.test/popup), open at start']);
 });
