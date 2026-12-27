@@ -372,8 +372,8 @@ jobs:
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
-  # Wave 2: the macOS targets no runner took in the waves before (src/cli/waves.ts), with their
-  # groups' slots. A Mac's queue is not ours to shorten: GitHub cancels a job no Mac takes within
+  # Wave 2: the macOS targets no runner took in the waves before, or whose runner GitHub lost
+  # (src/cli/waves.ts), with their groups' slots. A Mac's queue is not ours to shorten: GitHub cancels a job no Mac takes within
   # about an hour, whatever its place in the matrix (26 of 44 in CI run 51154186076, while as few as 2
   # of the 5 slots ran). Nothing of such a target ran; a target no wave runs is reported as not run.
   macos-wave-2:
@@ -384,6 +384,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      # The annotations that tell a lost runner (src/cli/waves.ts).
+      checks: read
       contents: read
     outputs:
       groups-macos: ${{ steps.next.outputs.groups-macos }}
@@ -430,6 +432,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      # The annotations that tell a lost runner (src/cli/waves.ts).
+      checks: read
       contents: read
     outputs:
       groups-macos: ${{ steps.next.outputs.groups-macos }}
@@ -476,6 +480,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      # The annotations that tell a lost runner (src/cli/waves.ts).
+      checks: read
       contents: read
     outputs:
       groups-macos: ${{ steps.next.outputs.groups-macos }}
