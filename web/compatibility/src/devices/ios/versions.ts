@@ -174,8 +174,8 @@ export function barsProvenUpright(target: Pick<IosTarget, 'family' | 'device'>) 
  *   `EnableStandaloneTabBar`: the cstring went from MobileSafari.framework to SafariServices with the
  *   constant in 27.3 (blacktop/ipsw-diffs, 27.2 vs 27.3). Safari shows no separate tab bar for a
  *   single tab, so the layouts are measured with two tabs open (bars.ts).
- * - Firefox for iOS: `profile.SearchBarPositionUsersPrefsKey` (`top`/`bottom`) in its app group's
- *   defaults (ProfilePrefsReader.swift); the iPad has its address bar at the top only.
+ * - Firefox for iOS: `SearchBarPositionUsersPrefsKey` (`top`/`bottom`) in its app group's defaults, under
+ *   its profile's prefix (`FIREFOX_PREFS`); the iPad has its address bar at the top only.
  */
 type BarsPlan = { plist: 'safari' | 'firefox'; values: Record<string, number | boolean | string> } | { unsupported: string };
 
@@ -194,14 +194,22 @@ export function barsPlan(target: Pick<IosTarget, 'browser' | 'family' | 'device'
 		case 'firefox':
 			if (where === 'compact') return { unsupported: 'Firefox for iOS has no compact bar' };
 			if (tablet && where === 'bottom') return { unsupported: 'Firefox on iPad keeps its address bar at the top' };
-			return { plist: 'firefox', values: { 'profile.SearchBarPositionUsersPrefsKey': where } };
+			return { plist: 'firefox', values: { [`${FIREFOX_PREFS}SearchBarPositionUsersPrefsKey`]: where } };
 		default:
 			return { unsupported: `${target.browser} has no bar of its own to move` };
 	}
 }
 
+/**
+ * The prefix of the Firefox profile's own settings in its app group's defaults (NSUserDefaultsPrefs, "<profile
+ * name>."). Started with FIREFOX_PERFORMANCE_TEST (capabilities.ts FIREFOX_ARGUMENTS), Firefox 162 runs its
+ * UITestAppDelegate and its profile "testProfile", not "profile": the bar written as "profile.…" was not read,
+ * and the address bar stayed at the bottom where the top was asked (ios-26.5-phone-firefox, CI run 52060593509).
+ */
+export const FIREFOX_PREFS = 'testProfile.';
+
 /** Firefox's own settings that keep its offers from coming: it does not offer to save logins. */
-export const FIREFOX_PREVENT: Record<string, boolean> = { 'profile.saveLogins': false };
+export const FIREFOX_PREVENT: Record<string, boolean> = { [`${FIREFOX_PREFS}saveLogins`]: false };
 export const FIREFOX_GROUP = 'group.org.mozilla.ios.Fennec';
 
 /**

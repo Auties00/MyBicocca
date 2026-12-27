@@ -896,3 +896,53 @@ export async function addToHomeScreen(ui: Native, name: string) {
 		await turnTo(ui, 'auto');
 	}
 }
+
+/** iOS's own prompt to open another app with an address ("Open in “Firefox”?"), shown by SpringBoard. */
+const OPEN_IN = 'type == "XCUIElementTypeAlert" AND (label BEGINSWITH[c] "Open in" OR label CONTAINS[c] "Firefox")';
+/** Firefox's address field (AddressToolbar.address in Firefox 162 for iOS, CI run 52053778451). */
+const FIREFOX_ADDRESS = 'type == "XCUIElementTypeTextField" AND (name == "AddressToolbar.address" OR placeholderValue == "Search or enter address")';
+
+/**
+ * Asks Firefox once more for the page at `url`, the way the screen allows (firefoxOpen.ts): iOS's prompt to
+ * open Firefox accepted as a person would, where one stands; else the address typed into Firefox's own bar.
+ * Returns which way.
+ */
+export async function firefoxAskAgain(ui: Native, url: string): Promise<string> {
+	const accepted = await acceptOpenIn(ui);
+	if (accepted) return accepted;
+	const field = await appear(ui, FIREFOX_ADDRESS, "Firefox shows no address field to type the page's address into");
+	await ui.browser.elementClick(field);
+	await delay(500);
+	await ui.browser.elementClear(field).catch(() => {});
+	await ui.browser.elementSendKeys(field, `${url}\n`);
+	return "the address typed into Firefox's address bar";
+}
+
+/** What iOS's prompt to open Firefox says, where one stands; nothing is pressed. */
+export async function openInShown(ui: Native): Promise<string | undefined> {
+	await ui.native();
+	await turnTo(ui, 'com.apple.springboard');
+	try {
+		const [prompt] = await displayed(ui, OPEN_IN);
+		return prompt ? await labelOf(ui, prompt).catch(() => 'a prompt') : undefined;
+	} finally {
+		await turnTo(ui, 'auto');
+	}
+}
+
+/** Accepts iOS's prompt to open Firefox as a person would, where one stands; says which, else nothing. */
+export async function acceptOpenIn(ui: Native): Promise<string | undefined> {
+	await ui.native();
+	await turnTo(ui, 'com.apple.springboard');
+	try {
+		const [prompt] = await displayed(ui, OPEN_IN);
+		const [open] = prompt ? await displayed(ui, labelled(['Open', 'Apri'])) : [];
+		if (!prompt || !open) return undefined;
+		const said = await labelOf(ui, prompt).catch(() => 'a prompt');
+		await ui.browser.elementClick(open);
+		await delay(1000);
+		return `iOS's prompt "${said}", accepted`;
+	} finally {
+		await turnTo(ui, 'auto');
+	}
+}

@@ -22,9 +22,12 @@ import {
 	runtimeSource,
 	screenCommands,
 	windowModes,
+	FIREFOX_PREFS,
+	FIREFOX_PREVENT,
 	type IosTarget
 } from './versions.ts';
 import { dividerDrag, noStageManager } from './ui.ts';
+import { FIREFOX_ARGUMENTS } from './capabilities.ts';
 
 const phone: IosTarget = {
 	kind: 'ios',
@@ -152,7 +155,7 @@ test('bar positions per browser, device and version, and those that do not exist
 	assert.deepEqual(barsPlan(pad, '26.6', 'compact'), { plist: 'safari', values: { EnableStandaloneTabBar: false } });
 	assert.match((barsPlan(pad, '18.7', 'bottom') as { unsupported: string }).unsupported, /no bottom/);
 	const firefox = { ...phone, browser: 'firefox' as const };
-	assert.deepEqual(barsPlan(firefox, '27.2', 'bottom'), { plist: 'firefox', values: { 'profile.SearchBarPositionUsersPrefsKey': 'bottom' } });
+	assert.deepEqual(barsPlan(firefox, '27.2', 'bottom'), { plist: 'firefox', values: { 'testProfile.SearchBarPositionUsersPrefsKey': 'bottom' } });
 	assert.ok('unsupported' in barsPlan({ ...firefox, family: 'tablet', device: 'iPad (A16)' }, '27.2', 'bottom'));
 	assert.ok('unsupported' in barsPlan(firefox, '27.2', 'compact'));
 	assert.ok('unsupported' in barsPlan({ ...phone, browser: 'wkwebview' }, '27.2', 'top'));
@@ -249,4 +252,10 @@ test('a page that is asked for and never answered for is given up in time', asyn
 	} finally {
 		clearInterval(hold);
 	}
+});
+
+test("Firefox's settings are written under the profile it runs: testProfile, as FIREFOX_PERFORMANCE_TEST makes it", () => {
+	assert.ok(FIREFOX_ARGUMENTS.includes('FIREFOX_PERFORMANCE_TEST'));
+	assert.equal(FIREFOX_PREFS, 'testProfile.');
+	assert.deepEqual(Object.keys(FIREFOX_PREVENT), ['testProfile.saveLogins']);
 });

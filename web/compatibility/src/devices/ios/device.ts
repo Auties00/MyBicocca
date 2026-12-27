@@ -43,6 +43,7 @@ import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
+import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
 import {
 	crop,
@@ -295,6 +296,7 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 	try {
 		await core.session();
 		await show(core);
+		if (target.browser === 'firefox') await device.openFirefox();
 		await device.reset();
 		core.pageTimeZone = (await device.sees()).timeZone;
 		await device.prepare();
@@ -314,6 +316,8 @@ async function show(core: Core, sim: ReturnType<typeof simctl> = simctl(core.sim
 function browserPage(target: IosTarget): Chooser {
 	if (target.browser === 'safari') return (c) => !c.bundleId || c.bundleId === SAFARI;
 	if (target.browser === 'sfsafariviewcontroller') return (c) => c.bundleId !== SAFARI;
+	// Firefox's own pages (its translations engine, its home) are never the test's (firefoxOpen.ts).
+	if (target.browser === 'firefox') return (c) => (!c.bundleId || c.bundleId === bundleOf(target)) && !firefoxOwn(c.url);
 	return (c) => !c.bundleId || c.bundleId === bundleOf(target);
 }
 
@@ -570,7 +574,8 @@ export class IosDevice implements Device {
 	 * sign-in's closes itself, on iOS 15.5 before the press in it was asked for its click, and was waited for
 	 * for ten minutes with Safari taken for dead (rented Mac, 26 Dec 2026, an iPhone and an iPad).
 	 */
-	async toWeb(timeout = WEBVIEW_TIMEOUT): Promise<void> {
+	/** `quiet`: a page not listed in time throws `NotListed`, with no evidence kept (the caller keeps its own). */
+	async toWeb(timeout = WEBVIEW_TIMEOUT, quiet = false): Promise<void> {
 		const { core } = this;
 		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context, timeout);
 		const end = Date.now() + timeout;
@@ -604,6 +609,7 @@ export class IosDevice implements Device {
 				if (gone && Date.now() - gone > 10000) throw new DeviceDied(`${this.app} is not running`);
 			}
 			if (Date.now() > end) {
+				if (quiet) throw new NotListed(`The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s`);
 				const kept = await this.inspectorEvidence().catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
 				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2); ${kept}`;
 				if (this.app) throw new DeviceDied(`${message}: the browser is treated as dead`);
@@ -655,7 +661,8 @@ export class IosDevice implements Device {
 	private async inspectorEvidence() {
 		const { core } = this;
 		const n = ++core.inspectorEvidence;
-		const process = core.target.browser === 'wkwebview' || core.target.browser === 'sfsafariviewcontroller' ? APPS[core.target.browser].name : 'MobileSafari';
+		// Firefox for iOS runs as Client (its Xcode target), Safari as MobileSafari.
+		const process = core.target.browser === 'wkwebview' || core.target.browser === 'sfsafariviewcontroller' ? APPS[core.target.browser].name : core.target.browser === 'firefox' ? 'Client' : 'MobileSafari';
 		const predicate = `process == "${process}" OR process == "webinspectord" OR process BEGINSWITH "com.apple.WebKit" OR eventMessage CONTAINS "ci.compat"`;
 		const log = await xcrun(['simctl', 'spawn', core.sim.udid, 'log', 'show', '--last', '15m', '--style', 'compact', '--predicate', predicate], {
 			timeout: 180000
@@ -1576,6 +1583,7 @@ return true;`,
 			// after it was not run (iPadOS 26.5, 26 Dec 2026).
 			core.state.orientation = await this.readOrientation();
 			await show(core, this.sim());
+			if (core.target.browser === 'firefox') await this.openFirefox();
 			await this.reset();
 			await this.prepare();
 		});
@@ -1631,6 +1639,57 @@ return true;`,
 		}
 		await this.toWeb();
 		await this.ready();
+	}
+
+	/**
+	 * Firefox's first page, the blank one: waited for, and asked for again where Firefox does not open it
+	 * (firefoxOpen.ts). Its address must be the one asked for. Evidence: the whole screen, SpringBoard's and
+	 * Firefox's trees, and at the end the simulator's log.
+	 */
+	async openFirefox() {
+		const { core } = this;
+		core.expected = core.blank;
+		let kept = 0;
+		await openFirstPage({
+			look: async (ms) => {
+				try {
+					await this.toWeb(ms, true);
+				} catch (error) {
+					if (error instanceof NotListed) return false;
+					throw error;
+				}
+				const at = (await this.contexts()).find((c) => c.id === core.context)?.url;
+				if (at && withoutHash(at) === withoutHash(core.blank)) return true;
+				core.context = undefined;
+				throw Error(`Firefox's page is at ${at ?? 'no address'}, not at ${core.blank}`);
+			},
+			askAgain: () => ui.firefoxAskAgain(this.native, core.blank),
+			promptShown: () => ui.openInShown(this.native),
+			acceptPrompt: () => ui.acceptOpenIn(this.native),
+			keep: async (label) => {
+				const n = ++kept;
+				const base = join(core.results, `firefox-open-${n}-${label}`);
+				const lines: string[] = [];
+				await xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', `${base}-screen.png`], { timeout: 60000 })
+					.then(() => lines.push(`${base}-screen.png`))
+					.catch((e: unknown) => lines.push(`no picture (${messageOf(e)})`));
+				for (const app of ['com.apple.springboard', 'auto'] as const) {
+					const file = `${base}-${app === 'auto' ? 'firefox' : 'springboard'}.xml`;
+					await this.native.native();
+					await core.browser
+						.updateSettings({ defaultActiveApplication: app })
+						.then(() => core.browser.getPageSource())
+						.then((xml) => writeFile(file, xml))
+						.then(() => lines.push(file))
+						.catch((e: unknown) => lines.push(`no tree of ${app} (${messageOf(e)})`));
+				}
+				if (label === 'end') lines.push(await this.inspectorEvidence().catch((e: unknown) => `no simulator log (${messageOf(e)})`));
+				return `kept: ${lines.join(', ')}`;
+			},
+			now: () => Date.now(),
+			sleep: (ms) => delay(ms),
+			log: (line) => console.log(line)
+		});
 	}
 
 	async close() {
