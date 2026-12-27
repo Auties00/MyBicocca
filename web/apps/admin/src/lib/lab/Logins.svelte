@@ -194,8 +194,8 @@
 	onconfirm={() => link(leaving, null)}
 >
 	<p>
-		It becomes a person of its own again, with its old name and picture. Both get back the role they
-		had before.
+		It becomes a person of its own again, with its old name and picture. Each gets back the role it
+		had before, or keeps the one it was given while linked.
 	</p>
 </Confirm>
 

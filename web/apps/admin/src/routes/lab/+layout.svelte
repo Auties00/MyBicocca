@@ -69,7 +69,11 @@
 		const who = { ...before.me, id, role };
 		if (role === before.me.role) {
 			lab = { ...before, me: who };
-			lab.venue.notice = `You are ${lab.venue.nameOf(id)} here now.`;
+			// The names don't know of an unlinked login yet.
+			lab.venue.notice =
+				id === who.name
+					? `${id} is a person of its own again.`
+					: `You are ${lab.venue.nameOf(id)} here now.`;
 			return;
 		}
 		const unsent = before.venue.waiting;
