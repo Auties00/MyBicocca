@@ -186,6 +186,20 @@ test('an offer that Back does not close, or that comes a fourth time, is not tak
 	assert.deepEqual(keys, []);
 });
 
+test("the close button of the browser's own tab answers no question", () => {
+	const tablet = captured('opera-105-tablet-tab.xml');
+	const nodes = parseHierarchy(tablet);
+	assert.ok(nodes.some((n) => n.id === 'com.opera.browser:id/close_button' && n.desc === 'Chiudi'));
+	assert.equal(answerable(nodes, [OPERA_PKG, 'android']), null);
+	// A question over the page is still closed by its own, the tab's in the same tree.
+	const card = '<android.widget.ImageView package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Chiudi" resource-id="com.opera.browser:id/close_button" clickable="true" bounds="[1080,900][1160,980]" />';
+	const asked = answerable(parseHierarchy(tablet.replace(/<\/hierarchy>\s*$/, `${card}</hierarchy>`)), [OPERA_PKG, 'android']);
+	assert.deepEqual(asked?.node.bounds, { left: 1080, top: 900, right: 1160, bottom: 980 });
+	// Also one drawn over the strip: the tab's own are those inside it, not those at its place.
+	const over = card.replace('[1080,900][1160,980]', '[1080,150][1160,220]');
+	assert.equal(answerable(parseHierarchy(tablet.replace(/<\/hierarchy>\s*$/, `${over}</hierarchy>`)), [OPERA_PKG, 'android'])?.node.bounds.top, 150);
+});
+
 test("answering declines the browser's question, never the page's buttons", () => {
 	const found = answerable(parseHierarchy(CHROME), ['com.android.chrome']);
 	assert.equal(found?.label, 'Never');

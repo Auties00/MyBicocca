@@ -456,9 +456,18 @@ const DECLINE =
  */
 const PAST = /^(continue|agree|accept|start|ok|got it|continua|accetta|accetto|avvia|capito|ho capito)$/i;
 
+/**
+ * Whether a control belongs to one of the browser's tabs, in the strip a tablet shows them in. Opera's tab
+ * has a "Chiudi" of its own: taken for a question's, it closed the page's tab before each scenario (CI run
+ * 51976516744, android-30-tablet-opera-1-part2, 418 failures; fixtures/opera-105-tablet-tab.xml).
+ */
+function inTabStrip(nodes: UiNode[], node: UiNode): boolean {
+	return nodes.some((n, i) => /[/_]tab_(bar|strip)$/.test(n.id) && inside(nodes, node, i));
+}
+
 /** The first control that answers a question over the page, with the question's words. */
 export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; label: string; context: string } | null {
-	const candidates = controls(nodes, DECLINE).filter((n) => !n.pkg || pkgs.includes(n.pkg));
+	const candidates = controls(nodes, DECLINE).filter((n) => (!n.pkg || pkgs.includes(n.pkg)) && !inTabStrip(nodes, n));
 	if (!candidates.length) return null;
 	// Prefer declining over going past: "Not now" before "OK".
 	const order = (n: UiNode) => {
