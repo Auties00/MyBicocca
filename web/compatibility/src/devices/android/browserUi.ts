@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -36,6 +36,8 @@ export interface BrowserUi {
 	turned(): boolean;
 	/** Runs `work` with the screen upright, and turns it back after. */
 	upright<T>(work: () => Promise<T>): Promise<T>;
+	/** Closes an offer of the browser's own that lies over the page (ui.ts `offerSheet`). Whether one was. */
+	closeOffer?(): Promise<boolean>;
 }
 
 /**
@@ -218,6 +220,33 @@ async function unblock(ui: BrowserUi): Promise<boolean> {
 	return true;
 }
 
+/**
+ * Closes an offer the browser laid over the page by itself (ui.ts `offerSheet`) with Back, as a person
+ * who wants none does, and returns what the report says of it. `seen`: how often each was closed in this
+ * run. One that comes a fourth time, or that Back does not close, is left there and fails what it
+ * covers: Opera shows it once per installation.
+ */
+export async function closeOffer(
+	ui: Pick<BrowserUi, 'browser' | 'pkg' | 'tree' | 'sleep'> & { e: Pick<BrowserUi['e'], 'keyevent'> },
+	nodes: UiNode[],
+	seen: Map<string, number>
+): Promise<string | undefined> {
+	const title = offerSheet(nodes, ui.pkg);
+	if (!title) return undefined;
+	const times = (seen.get(title) ?? 0) + 1;
+	if (times > 3) return undefined;
+	seen.set(title, times);
+	await ui.e.keyevent(BACK);
+	await ui.sleep(700);
+	if (offerSheet(await ui.tree(), ui.pkg)) {
+		console.log(`::warning title=Browser offer::${ui.browser}: its offer "${title}" stays over the page after Back`);
+		return undefined;
+	}
+	const what = `${ui.browser}: its offer "${title}" closed with Back${times > 1 ? ` (time ${times} of this run)` : ''}`;
+	console.log(`::warning title=Browser offer::${what}`);
+	return what;
+}
+
 /** Taps a step of a settings path, or fails naming it: a setting never silently stays as it was. */
 async function step(ui: BrowserUi, pattern: string, where: string) {
 	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
@@ -239,7 +268,7 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 	let end = Date.now() + 10_000;
 	let answered = 0;
 	const find = async () => {
-		if (answered < 3 && (await unblock(ui))) {
+		if (answered < 3 && ((await unblock(ui)) || (await ui.closeOffer?.()))) {
 			answered++;
 			end = Date.now() + 10_000;
 		}

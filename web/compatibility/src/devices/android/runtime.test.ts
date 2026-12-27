@@ -27,7 +27,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, declineNightMode, setTimeZone, staticLibraries } from './provision.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 
 after(stopMarkers);
@@ -613,4 +613,43 @@ test('API 37.0 gets three buttons first, before any other setting; other levels 
 	const other = settingsEmulator(36, false);
 	await applyDeviceSettings(other.emulator, target);
 	assert.ok(!other.commands.some((c) => c.includes('enable-exclusive')));
+});
+
+test('Opera is told before its first start not to offer its night mode, by its own preference, and never to turn it on', async () => {
+	const run = async (answer: (line: string) => string) => {
+		const commands: string[] = [];
+		const written: [string, string][] = [];
+		await declineNightMode(
+			{
+				sh: async (args: string[]) => (commands.push(args.join(' ')), answer(args.join(' '))),
+				write: async (path: string, text: string) => void written.push([path, text])
+			},
+			'com.opera.browser'
+		);
+		return { commands, written };
+	};
+	const prefs = '/data/data/com.opera.browser/shared_prefs';
+	const fresh = await run((line) => {
+		if (line === `su 0 ls ${prefs}`) throw Error('No such file or directory');
+		return line.startsWith('su 0 stat') ? '10154:10154\n' : '';
+	});
+	assert.deepEqual(fresh.written, [['/data/local/tmp/opera-night-mode.xml', NO_NIGHT_MODE_OFFER]]);
+	assert.deepEqual([...NO_NIGHT_MODE_OFFER.matchAll(/name="(\w+)" value="(\w+)"/g)].map((x) => x.slice(1)), [['onboarding_show', 'false']]);
+	assert.deepEqual(fresh.commands.slice(1), [
+		'su 0 stat -c %u:%g /data/data/com.opera.browser',
+		`su 0 mkdir -p ${prefs}`,
+		`su 0 cp /data/local/tmp/opera-night-mode.xml ${prefs}/night_mode.xml`,
+		`su 0 chown -R 10154:10154 ${prefs}`,
+		`su 0 chmod 771 ${prefs}`,
+		`su 0 chmod 660 ${prefs}/night_mode.xml`,
+		`su 0 restorecon -R ${prefs}`
+	]);
+	// Opera has one already (an emulator used before): left as it is.
+	const used = await run(() => 'night_mode.xml\nother.xml\n');
+	assert.deepEqual([used.commands, used.written], [[`su 0 ls ${prefs}`], []]);
+	// An image without root: the offer is closed when it comes, and provisioning goes on.
+	const rootless = await run(() => {
+		throw Error('/system/bin/sh: su: inaccessible or not found');
+	});
+	assert.deepEqual(rootless.written, []);
 });

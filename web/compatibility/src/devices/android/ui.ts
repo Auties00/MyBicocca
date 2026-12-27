@@ -482,6 +482,27 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 }
 
 /**
+ * What Opera offers in a sheet over the page by itself, by the sheet's title. Its night mode comes from
+ * nine in the evening to midnight, once per installation (Opera 105.1's own code), and has no button
+ * that declines: "Provala" turns it on, which recolours pages, and "Ulteriori informazioni" opens its
+ * settings. Nothing answered it, and it lay over the page for an hour and a half (CI run 51976516744,
+ * android-30-phone-opera-3-part1, 124 failures; fixtures/opera-105-night-mode-sheet.xml).
+ */
+const OFFERS = /^(try night mode|prova modalità notte)$/i;
+
+/**
+ * The title of such an offer, when one lies over the page: a person puts it away with Back. A sheet
+ * with any other title is none, stays, and fails what it covers.
+ */
+export function offerSheet(nodes: UiNode[], pkg: string): string | null {
+	const own = (n: UiNode, name: string) => n.pkg === pkg && !n.inPage && n.id === `${pkg}:id/${name}` && area(n.bounds) > 0;
+	const sheet = nodes.find((n) => own(n, 'design_bottom_sheet'));
+	if (!sheet || !nodes.some((n) => own(n, 'touch_outside'))) return null;
+	const title = nodes.find((n) => own(n, 'title') && n.bounds.top >= sheet.bounds.top && n.bounds.bottom <= sheet.bounds.bottom);
+	return title && OFFERS.test(title.text.trim()) ? title.text.trim() : null;
+}
+
+/**
  * Android's own hint over a page shown full screen ("Visualizzazione a schermo intero / Per uscire,
  * scorri verso il basso dalla parte superiore dello schermo", "Viewing full screen"), with its one
  * button. It comes once per install, the first time an app goes full screen, from the system

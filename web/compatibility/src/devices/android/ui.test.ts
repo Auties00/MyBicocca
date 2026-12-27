@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { ownSelectors, swipeArea } from './browserUi.ts';
+import { closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -21,6 +21,7 @@ import {
 	lists,
 	named,
 	notResponding,
+	offerSheet,
 	ownDialog,
 	tabsOpen,
 	otherWindows,
@@ -125,6 +126,64 @@ test("Opera's page view is its Chromium container, less its own bars and the sys
 	const found = answerable(sheet, ['com.opera.browser', 'android']);
 	assert.equal(found?.label, 'Ho capito');
 	assert.equal(found?.context, 'Hai guadagnato: \uFFFC 40');
+});
+
+const OPERA_PKG = 'com.opera.browser';
+const nightCard = () => captured('opera-105-night-mode-sheet.xml');
+
+/** Opera's screens one after another, the last one staying, and the keys pressed. */
+function operaShowing(...screens: string[]) {
+	const keys: (string | number)[] = [];
+	return {
+		keys,
+		ui: {
+			browser: 'opera',
+			pkg: OPERA_PKG,
+			tree: async () => parseHierarchy(screens.length > 1 ? screens.shift()! : screens[0]),
+			sleep: async () => {},
+			e: { keyevent: async (key: string | number) => void keys.push(key) }
+		} as unknown as Parameters<typeof closeOffer>[0]
+	};
+}
+
+test("Opera's offer of night mode hides the page and has no button that declines: put away with Back, once, and said", async () => {
+	const night = nightCard();
+	const nodes = parseHierarchy(night);
+	assert.equal(pageView(nodes, OPERA_PKG), null);
+	assert.equal(ownDialog(nodes, OPERA_PKG), null);
+	assert.equal(answerable(nodes, [OPERA_PKG, 'android']), null, '"Provala" would turn it on, "Ulteriori informazioni" opens its settings');
+	assert.equal(offerSheet(nodes, OPERA_PKG), 'Prova modalità notte');
+	assert.equal(offerSheet(parseHierarchy(night.replace('Prova modalità notte', 'Try night mode')), OPERA_PKG), 'Try night mode');
+	const seen = new Map<string, number>();
+	const first = operaShowing(captured('opera-105-page-bar-top.xml'));
+	assert.equal(await closeOffer(first.ui, nodes, seen), 'opera: its offer "Prova modalità notte" closed with Back');
+	assert.deepEqual(first.keys, [4]);
+	const again = operaShowing(captured('opera-105-page-bar-top.xml'));
+	assert.match((await closeOffer(again.ui, nodes, seen))!, /closed with Back \(time 2 of this run\)$/);
+});
+
+test('a card over the page that is not known is left there, for the scenario to fail on', async () => {
+	const night = nightCard();
+	const unknown = night.replace('Prova modalità notte', 'Prova la nuova VPN');
+	assert.notEqual(unknown, night);
+	const nodes = parseHierarchy(unknown);
+	assert.equal(pageView(nodes, OPERA_PKG), null);
+	const { ui, keys } = operaShowing(unknown);
+	assert.equal(await closeOffer(ui, nodes, new Map()), undefined);
+	assert.deepEqual(keys, [], 'no Back: it would leave the page once the card is gone');
+	// Nor the same words anywhere but in the browser's own sheet: on the page, or in another app.
+	assert.equal(offerSheet(parseHierarchy(night.replaceAll('design_bottom_sheet', 'main_frame')), OPERA_PKG), null);
+	assert.equal(offerSheet(parseHierarchy(night), 'com.android.chrome'), null);
+	assert.equal(offerSheet(parseHierarchy(captured('opera-105-points-sheet.xml')), OPERA_PKG), null);
+});
+
+test('an offer that Back does not close, or that comes a fourth time, is not taken for closed', async () => {
+	const night = nightCard();
+	const stays = operaShowing(night);
+	assert.equal(await closeOffer(stays.ui, parseHierarchy(night), new Map()), undefined);
+	const { ui, keys } = operaShowing(captured('opera-105-page-bar-top.xml'));
+	assert.equal(await closeOffer(ui, parseHierarchy(night), new Map([['Prova modalità notte', 3]])), undefined);
+	assert.deepEqual(keys, []);
 });
 
 test("answering declines the browser's question, never the page's buttons", () => {

@@ -62,7 +62,7 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { seekMarkers } from './samePicture.ts';
@@ -251,6 +251,7 @@ export class AndroidDevice implements Device {
 			tree: () => this.#tree(),
 			sleep: (ms) => this.#sleep(ms),
 			keep: (label) => this.#keepScreen(label),
+			closeOffer: async () => !!(await this.#closeOffer(await this.#tree(), true)),
 			turned: () => this.#turned,
 			upright: (work) => this.#upright(work)
 		};
@@ -289,7 +290,7 @@ export class AndroidDevice implements Device {
 			fold: () => this.#foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
-		this.popups = { answer: () => this.#answer(), windows: () => this.#windows() };
+		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer())], windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
 		this.resetNotes = () => [...this.#resetNotes];
@@ -2109,7 +2110,7 @@ export class AndroidDevice implements Device {
 	async #pageViewOrKept(keep: boolean): Promise<{ view: Bounds | null; kept: boolean }> {
 		let nodes = await this.#tree();
 		let view = pageView(nodes, this.#pkg());
-		if (!view && (await this.#closeOwnDialog(nodes))) view = pageView((nodes = await this.#tree()), this.#pkg());
+		if (!view && ((await this.#closeOffer(nodes, true)) || (await this.#closeOwnDialog(nodes)))) view = pageView((nodes = await this.#tree()), this.#pkg());
 		const { width, height } = await display(this.#e);
 		const where = `${width}x${height} ${this.#placed ?? '-'} ${this.#window}`;
 		if (view) {
@@ -2129,6 +2130,23 @@ export class AndroidDevice implements Device {
 
 	/** Where the page view stood last, by the screen's size, where the bar is and the window: `#pageViewOrKept`. */
 	readonly #views = new Map<string, Bounds>();
+
+	/** How often each offer of the browser's own was closed (`#closeOffer`), and those closed in a step, for the next `popups.answer`. */
+	readonly #offers = new Map<string, number>();
+	readonly #offersClosed: string[] = [];
+
+	/**
+	 * Closes an offer the browser laid over the page by itself (browserUi.ts `closeOffer`). One closed in
+	 * the middle of a step (`inStep`) is said in the scenario's notes and at the next `popups.answer`.
+	 */
+	async #closeOffer(nodes: UiNode[], inStep = false): Promise<string | undefined> {
+		const closed = await closeOffer(this.#ui, nodes, this.#offers);
+		if (closed && inStep) {
+			this.#actionNotes.push(closed);
+			this.#offersClosed.push(closed);
+		}
+		return closed;
+	}
 
 	/** Closes a dialog of the browser's own over the page (ui.ts `ownDialog`) with Back. Whether one was. */
 	async #closeOwnDialog(nodes: UiNode[]): Promise<string | undefined> {
@@ -2244,6 +2262,12 @@ export class AndroidDevice implements Device {
 				await this.#e.tap(at.x, at.y);
 				answered.push(`android: "${(stuck.node.text || stuck.node.desc).trim()}" to "${stuck.title}"`);
 				await this.#sleep(1500);
+				continue;
+			}
+			// An offer the browser made by itself, with no button that declines (Opera's night mode).
+			const offer = await this.#closeOffer(nodes);
+			if (offer) {
+				answered.push(offer);
 				continue;
 			}
 			// A dialog of the browser's own hiding the page (a link's long-press menu): once per round of answers.

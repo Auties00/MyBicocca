@@ -343,6 +343,39 @@ export async function installedVersion(emulator: Emulator, pkg: string): Promise
 	return dump.match(/versionName=(\S+)/)?.[1];
 }
 
+/** Opera's own preferences for its night mode, with one set: not to offer it (`declineNightMode`). */
+export const NO_NIGHT_MODE_OFFER = `<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="onboarding_show" value="false" />
+</map>
+`;
+
+/**
+ * Keeps Opera from offering its night mode, which it does over the page from nine in the evening (ui.ts
+ * `offerSheet`): `onboarding_show` false is what Opera writes itself once a person has seen the night
+ * mode's settings, and leaves night mode off. Written before its first start, as the app's own file,
+ * which takes the root the Google APIs images give. Where it cannot be written, or a file is there
+ * already, the offer is closed when it comes.
+ */
+export async function declineNightMode(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string): Promise<void> {
+	const [data, folder, ready] = [`/data/data/${pkg}`, `/data/data/${pkg}/shared_prefs`, '/data/local/tmp/opera-night-mode.xml'];
+	const root = (...args: string[]) => emulator.sh(['su', '0', ...args]);
+	try {
+		if ((await root('ls', folder).catch(() => '')).includes('night_mode.xml')) return;
+		const owner = (await root('stat', '-c', '%u:%g', data)).trim();
+		if (!/^\d+:\d+$/.test(owner)) throw Error(`the owner of ${data} reads "${owner}"`);
+		await emulator.write(ready, NO_NIGHT_MODE_OFFER);
+		await root('mkdir', '-p', folder);
+		await root('cp', ready, `${folder}/night_mode.xml`);
+		await root('chown', '-R', owner, folder);
+		await root('chmod', '771', folder);
+		await root('chmod', '660', `${folder}/night_mode.xml`);
+		await root('restorecon', '-R', folder);
+	} catch (error) {
+		console.log(`::warning title=Popups::Opera may offer its night mode, which is closed then: ${messageOf(error)}`);
+	}
+}
+
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
 async function writeFlags(emulator: Emulator, app: BrowserApp, camera: boolean) {
 	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera)));
@@ -410,6 +443,7 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);
 	}
+	if (app.name === 'opera') await declineNightMode(emulator, app.package);
 	// geckodriver writes the same prefs into its own config file when it starts Firefox.
 	if (app.name === 'firefox' && driving(target) === 'geckodriver') log('Firefox will be started by geckodriver');
 	await emulator.sh(['am', 'force-stop', app.package]);
