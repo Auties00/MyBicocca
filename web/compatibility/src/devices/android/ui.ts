@@ -214,8 +214,16 @@ export function coveredBy(nodes: UiNode[], item: Bounds, pkg: string): UiNode | 
 
 /** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`). */
 export function reachable(nodes: UiNode[], label: RegExp, pkg: string): UiNode[] {
-	return named(nodes, label).filter((n) => !coveredBy(nodes, n.bounds, pkg));
+	return named(nodes, label).filter((n) => ownedBy(n, pkg) && !coveredBy(nodes, n.bounds, pkg));
 }
+
+/**
+ * Whether a node is of the package `pkg`: the browser's own, or the system window a step means (Android's
+ * settings, a permission dialog), as its caller names it. Never another app's that shows the same name:
+ * the launcher's taskbar stays on an unfolded foldable's screen, and its "Impostazioni" icon was tapped
+ * for Firefox's menu item, opening Android's settings (android-34-foldable-firefox-2, CI run 51976516744).
+ */
+export const ownedBy = (n: UiNode, pkg: string) => !n.pkg || n.pkg === pkg;
 
 /**
  * A Java regular expression as UiAutomator takes it (`(?i)^(settings|impostazioni)$`), for JavaScript:

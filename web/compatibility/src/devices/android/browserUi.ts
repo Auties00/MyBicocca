@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -58,8 +58,7 @@ async function withMenuUpright<T>(ui: BrowserUi, attempt: () => Promise<T | unde
  * of what it found, whatever is drawn there.
  */
 async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<boolean> {
-	const java = pattern.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-	const selectors = [`new UiSelector().textMatches("${java}")`, `new UiSelector().descriptionMatches("${java}")`];
+	const selectors = ownSelectors(pattern, ui.pkg);
 	const dead = (error: unknown) => {
 		if (isDead(error)) throw error;
 		return undefined;
@@ -92,6 +91,16 @@ async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<b
 	await ui.e.tap(at.x, at.y);
 	await ui.sleep(700);
 	return true;
+}
+
+/**
+ * UiAutomator's searches for a text or a description matching `pattern` (a Java regular expression),
+ * in the windows of `pkg` alone (ui.ts `ownedBy`): its first match is otherwise whatever window is
+ * listed first, the launcher's taskbar on an unfolded foldable among them.
+ */
+export function ownSelectors(pattern: string, pkg: string): string[] {
+	const java = (text: string) => text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+	return ['textMatches', 'descriptionMatches'].map((by) => `new UiSelector().packageName("${java(pkg)}").${by}("${java(pattern)}")`);
 }
 
 /** What the browser's own UI shows (the clock and other apps' windows left out), to tell whether a tap or a swipe changed it. */
@@ -267,7 +276,7 @@ export async function menu(ui: BrowserUi, item: string): Promise<void> {
 }
 
 async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
-	const found = (await ui.tree()).find((n) => !n.inPage && id.test(n.id) && area(n.bounds) > 0);
+	const found = (await ui.tree()).find((n) => !n.inPage && ownedBy(n, ui.pkg) && id.test(n.id) && area(n.bounds) > 0);
 	if (!found) return false;
 	const at = middle(found.bounds);
 	await ui.e.tap(at.x, at.y);
@@ -447,7 +456,7 @@ export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
 	const label = /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri|dimensione automatica (dei )?caratteri)$/i;
 	const read = async () => {
 		const nodes = await ui.tree();
-		const item = named(nodes, label)[0];
+		const item = named(nodes, label).find((n) => ownedBy(n, ui.pkg));
 		return { item, on: item ? checkedState(nodes, item) : null };
 	};
 	let now = await read();
